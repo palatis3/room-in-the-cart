@@ -1,10 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { OfficialAppleBillingGateway, appleGatewaysFromEnvironment } from '../../../dist/billing/apple.js';
+import { readOperationsAppleRoot } from '../../../dist/billing/operations-apple-roots.js';
+
+test('maintenance trust roots match the repository even without the source files in its working directory', () => {
+  const source = new URL('../certificates/', import.meta.url);
+  const certificates = readdirSync(source).filter(name => name.endsWith('.cer'));
+  assert.ok(certificates.length);
+  const previous = process.cwd();
+  const directory = mkdtempSync(join(tmpdir(), 'ritc-operations-apple-roots-'));
+  try {
+    process.chdir(directory);
+    for (const certificate of certificates) {
+      assert.deepEqual(readOperationsAppleRoot('service/src/billing/certificates/' + certificate),
+        readFileSync(new URL(certificate, source)));
+    }
+  } finally {
+    process.chdir(previous);
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 function createTestCredentials(dir) {
   // Ephemeral test-only CA. It is never deployed or accepted as a production Apple root.

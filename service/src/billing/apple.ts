@@ -161,7 +161,8 @@ export interface ReviewBilling {
 }
 
 /** Configuration and the signing key belong to the deployment. Clients never select a gateway. */
-export function appleGatewaysFromEnvironment(env: NodeJS.ProcessEnv = process.env): { primary: AppleBillingGateway | null; review?: ReviewBilling; notifications?: NotificationDestinations } {
+export function appleGatewaysFromEnvironment(env: NodeJS.ProcessEnv = process.env, readRootCertificate: (path: string) => Buffer = readFileSync):
+  { primary: AppleBillingGateway | null; review?: ReviewBilling; notifications?: NotificationDestinations } {
   const names = ['APPLE_BUNDLE_ID','APPLE_PRODUCT_ID','APPLE_ENVIRONMENT','APPLE_ROOT_CA_PATHS','APPLE_SIGNING_KEY_PATH','APPLE_SIGNING_KEY_PEM','APPLE_KEY_ID','APPLE_ISSUER_ID'] as const;
   const householdIDs = new Set(env.APPLE_REVIEW_HOUSEHOLD_IDS ? env.APPLE_REVIEW_HOUSEHOLD_IDS.split(',').map(id => id.trim().toLowerCase()) : []);
   if (householdIDs.size && (env.APPLE_ENVIRONMENT !== 'Production' || [...householdIDs].some(id => !uuid.test(id)))) {
@@ -173,7 +174,7 @@ export function appleGatewaysFromEnvironment(env: NodeJS.ProcessEnv = process.en
   const verification: NotificationConfiguration = {
     bundleID: env.APPLE_BUNDLE_ID, environment: env.APPLE_ENVIRONMENT as 'Production' | 'Sandbox',
     ...(appAppleID === undefined ? {} : { appAppleID }),
-    rootCertificates: env.APPLE_ROOT_CA_PATHS.split(',').map(path => readFileSync(path.trim())),
+    rootCertificates: env.APPLE_ROOT_CA_PATHS.split(',').map(path => readRootCertificate(path.trim())),
   };
   const sandboxVerifier = () => new OfficialNotificationGateway({ ...verification, environment: 'Sandbox' });
   const signingKeyPath = env.APPLE_SIGNING_KEY_PATH;

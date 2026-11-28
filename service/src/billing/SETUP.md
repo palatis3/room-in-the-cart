@@ -8,7 +8,7 @@ The submitted app connects to the service origin embedded in Release. On that se
 | --- | --- |
 | `APPLE_BUNDLE_ID`, `APPLE_PRODUCT_ID` | The Release app's bundle identifier and auto-renewable subscription product identifier, matching the signed build and App Store Connect. |
 | `APPLE_APP_ID` | The positive numeric Apple ID from the Release app record. |
-| `APPLE_ROOT_CA_PATHS` | Comma-separated paths to trusted Apple root CA certificate files available in the deployed runtime. Vercel packages the certificates under `service/src/billing/certificates` with the API function. |
+| `APPLE_ROOT_CA_PATHS` | Comma-separated paths to trusted Apple root CA certificates. The application uses the deployed certificate files. The maintenance function includes the same public bytes for the standard relative paths below. |
 | `APPLE_KEY_ID`, `APPLE_ISSUER_ID` | The In-App Purchase key ID and issuer UUID. |
 | `APPLE_SIGNING_KEY_PEM` or `APPLE_SIGNING_KEY_PATH` | Supply exactly one source. Vercel uses the complete multiline `.p8` contents as a server-side Secret. A standalone process can read the same key from a protected file path. Keep the private key outside the repository and app bundle. |
 | `APPLE_REVIEW_HOUSEHOLD_IDS` | Optional comma-separated UUIDs of dedicated fictional review households on the Release service. An empty or absent value routes every household to the primary environment. |
@@ -18,6 +18,8 @@ For Vercel, set `APPLE_ROOT_CA_PATHS` to the following repository-relative paths
 ```text
 service/src/billing/certificates/AppleIncRootCertificate.cer,service/src/billing/certificates/AppleRootCA-G2.cer,service/src/billing/certificates/AppleRootCA-G3.cer
 ```
+
+After a local Vercel build, run `node service/scripts/check-vercel-maintenance-bundle.mjs` from the repository root. It compares the built maintenance function's public trust roots with the repository certificates and checks send-mode initialization with fixture settings.
 
 From a directory linked to the intended Vercel project, use `vercel env add APPLE_SIGNING_KEY_PEM production --type secret < /absolute/private/path/SubscriptionKey.p8` to supply the existing key without copying its contents into a command. Use the Production target of the separately linked staging project for a staging deployment built with `--prod`. Check the selected project's deployment protection and target before creating the deployment.
 
