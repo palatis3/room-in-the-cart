@@ -23,6 +23,12 @@ struct SharedMessageField: Hashable {
         }
         return fields
     }
+    static func mealIdeaTitle(_ idea: SharedMealIdeaPage.Idea, shopper: Bool, memberID: String) -> Self? {
+        guard shopper, idea.canReportContent == true, let source = idea.moderationSourceId,
+              let viewer = UUID(uuidString: memberID), viewer != idea.actorId else { return nil }
+        return Self(.mealIdea, source.uuidString, idea.revision, .text, idea.draft.title)
+    }
+
     static func cookCopy(_ copy: SharedCookCopy) -> [Self] {
         // A long dated note can be reported without disclosing its other lines.
         var excerpts: [Self] = []

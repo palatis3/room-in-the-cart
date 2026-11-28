@@ -58,6 +58,8 @@ private struct SharedMealIdeaEditor: View {
     @State private var ideaID = UUID()
     @State private var draft = SharedMealIdeaDraft()
     @State private var reviewed = false
+    @State private var blockedAuthors: Set<UUID> = []
+    @State private var selectedAuthor: UUID?
     @State private var reviewApproval = false
     @FocusState private var inputFocus: String?
     private var saved: SharedMealIdeaPage.Idea? { model.page?.ideas.first { $0.id == ideaID } }
@@ -70,12 +72,20 @@ private struct SharedMealIdeaEditor: View {
             }
             if let page = model.page {
                 Section(ht("Saved household ideas")) {
-                    ForEach(page.ideas) { idea in
-                        Button { ideaID = idea.id; draft = idea.draft; reviewed = false } label: {
+                    ForEach(page.ideas.filter { !blockedAuthors.contains($0.actorId) }) { idea in
+                        Button { ideaID = idea.id; selectedAuthor = idea.actorId; draft = idea.draft; reviewed = false } label: {
                             VStack(alignment: .leading) { Text(verbatim: idea.draft.title); Text(idea.state == "approved" ? ht("Adult approved") : ht("Draft only")) }
                         }.disabled(model.pending != nil)
+                        if let field = SharedMessageField.mealIdeaTitle(idea, shopper: page.shopper, memberID: model.scope.memberID) {
+                            SharedSafetyButton(channel: household.sharedSafetyChannel(afterBlock: {
+                                guard model.live else { return }
+                                if selectedAuthor == idea.actorId { newDraft() }
+                                blockedAuthors.insert(idea.actorId)
+                                await model.load()
+                            }), fields: [field])
+                        }
                     }
-                    Button(ht("New manual household idea")) { ideaID = UUID(); draft = .init(); reviewed = false }
+                    Button(ht("New manual household idea")) { newDraft() }
                         .disabled(model.pending != nil)
                     Button(ht("Use editable household idea template")) { template() }.disabled(model.pending != nil)
                 }
@@ -183,6 +193,11 @@ private struct SharedMealIdeaEditor: View {
         }.disabled(model.busy || !model.live)
         .keyboardDoneAction(visible: inputFocus != nil, title: ht("Done"), identifier: "household-idea-keyboard-done") { inputFocus = nil }
         .onChange(of: draft) { _, _ in reviewed = false }
+        .onChange(of: model.page?.ideas) { _, rows in
+            guard let selectedAuthor, selectedAuthor.uuidString.lowercased() != model.scope.memberID.lowercased(),
+                  let rows, !rows.contains(where: { $0.id == ideaID && $0.actorId == selectedAuthor }) else { return }
+            newDraft()
+        }
         .confirmationDialog(ht("Approve this household idea?"), isPresented: $reviewApproval, titleVisibility: .visible) {
             Button(ht("Approve meal and quantities")) { Task { await model.write(ideaID: ideaID, draft: draft, approve: true, reviewed: reviewed) } }
             Button(ht("Cancel")) { reviewApproval = false }
@@ -203,8 +218,15 @@ private struct SharedMealIdeaEditor: View {
                 set: { value.wrappedValue = $0.components(separatedBy: "\n") })
     }
     private func number(_ title: String, value: Binding<Int?>) -> some View { TextField(title, value: value, format: .number).keyboardType(.numberPad) }
+    private func newDraft() {
+        ideaID = UUID()
+        selectedAuthor = nil
+        draft = .init()
+        reviewed = false
+    }
+
     private func template() {
-        ideaID = UUID(); reviewed = false
+        newDraft()
         draft = .init(title: ht("Bean and rice bowls"), source: "app_template", servings: 2, minutes: 25,
             assumedExtras: [ht("Water and cooking equipment; review any seasoning separately")],
             ingredients: [.init(name: ht("Rice"), required: 150, evidence: ht("Template quantity; household stock and package evidence still needed")),

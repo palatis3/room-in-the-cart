@@ -187,6 +187,21 @@ final class HouseholdClientTests: XCTestCase {
         try await auth.requestEmailCode(email: "new@example.test", createAccountWithAdultDeclaration: true)
     }
 
+    func testMealIdeaSafetyReferenceUsesOnlyOpaqueIDRevisionAndTextField() throws {
+        let sourceID = UUID().uuidString.lowercased()
+        let ref = try XCTUnwrap(SharedMessageSource(kind: .mealIdea, id: sourceID, revision: 3, field: .text))
+        XCTAssertNil(SharedMessageSource(kind: .mealIdea, id: sourceID, revision: 3, field: .item))
+        XCTAssertNil(SharedMessageSource(kind: .mealIdea, id: sourceID, revision: 3, field: .text, index: 0))
+        let omitted = try JSONEncoder().encode(SharedContentAction.report(source: ref, reason: .other, excerpt: nil))
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: omitted) as? [String: Any])
+        XCTAssertNil(payload["text"])
+        let reference = try XCTUnwrap(payload["source"] as? [String: Any])
+        XCTAssertEqual(Set(reference.keys), ["kind", "field", "id", "revision"])
+        XCTAssertEqual(reference["kind"] as? String, "mealIdea")
+        XCTAssertEqual(reference["field"] as? String, "text")
+        XCTAssertEqual(reference["id"] as? String, sourceID)
+    }
+
     func testInvalidRefreshClearsStoredCredential() async throws {
         let vault = MemoryVault(); try vault.write("expired")
         let auth = try auth(vault)
