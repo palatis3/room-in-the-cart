@@ -48,6 +48,7 @@ private struct FallbackApprovalReview: Identifiable {
 
 struct SharedFallbackLibraryView: View {
     @ObservedObject var model: SharedFallbackModel
+    @ObservedObject var household: HouseholdModel
     let recovery: SharedRecoveryPage
     @State private var enteringRecipe = false
     @State private var approval: FallbackApprovalReview?
@@ -74,7 +75,7 @@ struct SharedFallbackLibraryView: View {
                     if library.candidates.isEmpty { Text(fallbackText("No household fallback recipes accepted yet.")) }
                     ForEach(library.candidates) { candidate in
                         NavigationLink {
-                            SharedFallbackCandidateView(model: model, candidateID: candidate.id)
+                            SharedFallbackCandidateView(model: model, household: household, candidateID: candidate.id)
                         } label: {
                             VStack(alignment: .leading) {
                                 Text(verbatim: candidate.recipe.title)
@@ -168,6 +169,7 @@ struct SharedFallbackLibraryView: View {
 
 private struct SharedFallbackCandidateView: View {
     @ObservedObject var model: SharedFallbackModel
+    @ObservedObject var household: HouseholdModel
     let candidateID: UUID
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scene
@@ -183,6 +185,15 @@ private struct SharedFallbackCandidateView: View {
         WorkingForm {
             if let candidate, let library = model.library {
                 SharedFallbackRecipeFacts(recipe: candidate.recipe)
+                let fields = SharedMessageField.fallbackRecipe(candidate)
+                if !fields.isEmpty, household.projection?.role == "shopper" {
+                    SharedSafetyButton(channel: household.sharedSafetyChannel(sourceIsCurrent: {
+                        guard model.live, let row = model.library?.candidates.first(where: { $0.id == candidateID }) else { return false }
+                        return SharedMessageField.fallbackRecipe(row) == fields
+                    }, afterBlock: {
+                        await model.refreshAfterBlockingPublication()
+                    }), fields: fields, refreshOnConfirmedBlock: true)
+                }
                 if candidate.usual { Text(fallbackText("Usual fallback")) }
                 if model.canSuggest {
                     Button(fallbackText("Review household approval")) {

@@ -54,7 +54,7 @@ private struct SharedFallbackMenu: View {
         JournalList {
             if let library = model.library, model.live {
                 NavigationLink(fallbackText("Manage accepted recipes")) {
-                    SharedFallbackLibraryView(model: model, recovery: page)
+                    SharedFallbackLibraryView(model: model, household: household, recovery: page)
                 }.accessibilityIdentifier("fallback.library")
                 if model.canSuggest, !library.candidates.isEmpty, model.pending == nil {
                     Section(fallbackText("Meal to repair")) {

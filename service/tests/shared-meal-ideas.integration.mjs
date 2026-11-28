@@ -346,6 +346,20 @@ test('accepted fallback registry paginates whole recipes within native read boun
    cursor=page.nextCursor;if(cursor)assert.equal(cursor,page.candidates.at(-1).candidateId);
  }while(cursor);
  assert.equal(seen.size,25);
+ // Earlier versions accepted unscreened notes. A full first batch of hidden
+ // publications must not hide the later eligible recipes or expose a hidden cursor.
+ const sorted=[...seen].sort(),legacy=sorted.slice(0,22);
+ await admin.query("UPDATE ritc.accepted_fallback_revision SET recipe=jsonb_set(recipe,'{notes}',to_jsonb('go die'::text)) WHERE household_id=$1 AND candidate_id=ANY($2::uuid[])",[f.h,legacy]);
+ ok(await call(f.owner,f.base+'/commands','POST',{v:1,clientKey:randomUUID(),replayWindow:f.owner.window,shopId:f.shopId,kind:'shop.transferAuthority',
+   base:{shopRevision:2,authorityEpoch:1},body:{newShopperId:f.planner.id}}));
+ const remaining=new Set();let visibleCursor=null;
+ do{
+   const visible=ok(await call(f.planner,path+(visibleCursor?'?cursor='+visibleCursor:'')));
+   for(const entry of visible.candidates)remaining.add(entry.candidateId);
+   visibleCursor=visible.nextCursor;
+ }while(visibleCursor);
+ assert.deepEqual([...remaining].sort(),sorted.slice(22));
+ assert.equal((await call(f.planner,path+'?cursor='+legacy[0])).data.error.code,'stale_fallback');
 });
 
 test('approved shared idea can be selected with unknown night before a separate date proposal',async()=>{

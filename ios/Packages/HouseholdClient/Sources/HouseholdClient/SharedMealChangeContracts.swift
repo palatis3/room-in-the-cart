@@ -137,6 +137,9 @@ public struct SharedMealChangeRequest: Codable, Equatable, Sendable {
 public struct SharedMealChangePage: Codable, Equatable, Sendable {
     public struct Proposal: Codable, Equatable, Identifiable, Sendable {
         public var requiresPreferenceReview: Bool? = nil
+        public var canReportContent: Bool? = nil
+        public var moderationSourceId: UUID? = nil
+        public var moderationRevision: Int? = nil
         public let proposalId: UUID; public let request: SharedMealChangeRequest; public let original: SharedMeal?; public let state: String
         public var id: UUID { proposalId }
         public func isCurrent(in page: SharedMealChangePage) -> Bool {

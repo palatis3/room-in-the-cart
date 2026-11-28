@@ -206,11 +206,11 @@ private struct DeletionSessionVault: RefreshTokenVault {
         configured = true
     }
     private let safetyReviews = SharedSafetyReviews()
-    func sharedSafetyChannel(afterBlock: (() async -> Void)? = nil) -> SharedSafetyChannel? {
+    func sharedSafetyChannel(sourceIsCurrent: @escaping () -> Bool = { true }, afterBlock: (() async -> Void)? = nil) -> SharedSafetyChannel? {
         guard !locked, let scope = projection else { return nil }
         let session = generation
         return SharedSafetyChannel(reviews: safetyReviews, generation: session, scope: scope, service: service,
-            current: { [weak self] in self?.generation == session && self?.locked == false && self?.projection == scope },
+            current: { [weak self] in self?.generation == session && self?.locked == false && self?.projection == scope && sourceIsCurrent() },
             afterBlock: { [weak self] in
                 if let afterBlock { await afterBlock() }
                 else if let self {

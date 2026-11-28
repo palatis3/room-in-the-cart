@@ -57,6 +57,12 @@ final class SharedFallbackModel: ObservableObject {
         ranking = nil
     }
 
+    func refreshAfterBlockingPublication() async {
+        invalidate()
+        await load()
+        if live, notice == nil { notice = ht("Sender blocked.") }
+    }
+
     func load() async {
         guard live, !busy else { return }
         let token = generation
