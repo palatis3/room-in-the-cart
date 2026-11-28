@@ -147,7 +147,7 @@ export async function maintainRenewalNotices(pool:Database,config:RenewalConfig,
   if(config.mode==='off')return {...tally,attention:lostRoutes};
   if(mode==='run'&&config.provider){
     if(!gateway||!issuer||!await config.provider.ready(signal)){
-      await pool.query('SELECT ritc.renewal_worker_result(false)');return {...tally,attention:1};
+      await pool.query('SELECT ritc.renewal_worker_result(false)');return {...tally,attention:lostRoutes+1};
     }
     // Keyset pages bound each read. Advance even when a stale row changes concurrently.
     // The earliest known renewal takes priority over recently enrolled distant terms.

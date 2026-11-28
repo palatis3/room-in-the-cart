@@ -165,6 +165,18 @@ test('verified payer enrollment and renewal delivery under real app/worker datab
         assert.equal(removed.enabled,false);
       assert.equal(await losses(),previousLosses+1);
       assert.equal((await work(dark)).attention,previousLosses+1);
+      // The next scheduled run must still see withdrawals after yesterday's check.
+      await admin.query("UPDATE ritc.renewal_route_loss SET day=day-1 WHERE day=(now() AT TIME ZONE 'UTC')::date");
+      await assert.rejects(()=>app.query('SELECT ritc.renewal_housekeeping(false)'),{code:'42501'});
+      assert.equal(Number((await worker.query('SELECT ritc.renewal_housekeeping(false) AS lost')).rows[0].lost),previousLosses+1);
+      assert.equal((await work(dark)).attention,previousLosses+1);
+      const providerUnavailable={ready:async()=>false,send:async()=>assert.fail('Unexpected email while provider is unavailable')};
+      assert.equal((await work({...config,provider:providerUnavailable})).attention,previousLosses+2);
+      assert.equal((await admin.query('SELECT ready FROM ritc.renewal_worker_health')).rows[0].ready,false);
+      await contact(payer,false,checkoutHeld);
+      assert.equal(await losses(),previousLosses+1);
+      await admin.query("UPDATE ritc.renewal_route_loss SET day=day-1 WHERE day=(now() AT TIME ZONE 'UTC')::date-1");
+      assert.equal((await work(dark)).attention,0);
       await work();assert.equal(sends.length,before);
       assert.equal((await contact(payer,true)).enabled,true);
       await admin.query("UPDATE auth.users SET email='different@example.invalid' WHERE id=$1",[payer.subject]);
