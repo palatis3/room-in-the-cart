@@ -28,6 +28,34 @@ import HouseholdClient
         XCTAssertNil(SharedMessageField(.suggestion, id, 0, .correction, "legacy suggestion"))
     }
 
+    func testMealIdeaReportUsesTheEligibleRecipientsOpaqueSourceAndOnlyTheirSelectedTitle() throws {
+        let author = UUID(), viewer = UUID(), planningID = UUID(), sourceID = UUID()
+        let draft = SharedMealIdeaDraft(title: "Sopa de limón", ingredients: [.init(name: "Caldo", evidence: "private to household")])
+        var object: [String: Any] = [
+            "ideaId": planningID.uuidString, "revision": 3, "actorId": author.uuidString, "state": "draft",
+            "draft": try JSONSerialization.jsonObject(with: JSONEncoder().encode(draft)),
+            "preview": ["canApprove": false, "ingredients": []]
+        ]
+        func field(shopper: Bool = true, member: UUID? = nil) throws -> SharedMessageField? {
+            let row = try JSONDecoder().decode(SharedMealIdeaPage.Idea.self, from: JSONSerialization.data(withJSONObject: object))
+            return SharedMessageField.mealIdeaTitle(row, shopper: shopper, memberID: (member ?? viewer).uuidString)
+        }
+        XCTAssertNil(try field())
+        object["canReportContent"] = true
+        XCTAssertNil(try field())
+        object["moderationSourceId"] = sourceID.uuidString
+        XCTAssertNil(try field(shopper: false))
+        XCTAssertNil(try field(member: author))
+        let chosen = try XCTUnwrap(field())
+        XCTAssertEqual(chosen.source.id, sourceID.uuidString.lowercased())
+        XCTAssertEqual(chosen.source.revision, 3)
+        XCTAssertEqual(chosen.source.kind, .mealIdea)
+        XCTAssertEqual(chosen.source.field, .text)
+        XCTAssertNil(try wire(.report(source: chosen.source, reason: .other, excerpt: nil))["text"])
+        XCTAssertEqual(try wire(.report(source: chosen.source, reason: .other, excerpt: chosen.wording))["text"] as? String, "Sopa de limón")
+        XCTAssertNil(try wire(.block(source: chosen.source))["text"])
+    }
+
     func testLostReportReplyRequiresTheSameActionAndKeyBeforeShowingReceipt() async throws {
         let field = try XCTUnwrap(SharedMessageField(.request, id, 1, .item, "Exact reviewed wording"))
         let report = SharedContentAction.report(source: field.source, reason: .other, excerpt: nil)

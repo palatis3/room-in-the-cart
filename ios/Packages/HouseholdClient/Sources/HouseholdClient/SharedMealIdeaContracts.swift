@@ -159,6 +159,8 @@ public struct SharedMealIdeaPage: Codable, Equatable, Sendable {
     public struct Idea: Codable, Equatable, Identifiable, Sendable {
         public let ideaId: UUID; public let revision: Int; public let actorId: UUID; public let state: String
         public let draft: SharedMealIdeaDraft; public let preview: SharedMealIdeaPreview
+        public var canReportContent: Bool? = nil
+        public var moderationSourceId: UUID? = nil
         public var id: UUID { ideaId }
     }
     public let shopId: UUID; public let shopRevision: Int; public let authorityEpoch: Int; public let grantRevision: Int; public let shopper: Bool
