@@ -1,3 +1,5 @@
+import {SharedMealIdeas} from './shared-meal-ideas.js';
+import {MealMoves} from './meal-moves.js';
 import {cookingStepWording} from './cooking-step.js';
 import type {BillingService} from './billing/service.js';
 import {tripSubstitution} from './trip-substitutions.js';
@@ -19,6 +21,7 @@ const source=z.discriminatedUnion('kind',[
   z.object({...reference,kind:z.literal('substitution'),field:z.literal('alternative')}).strict(),
   z.object({...reference,kind:z.literal('pickingRow'),field:z.literal('label')}).strict(),
   z.object({...reference,kind:z.literal('cookStep'),field:z.literal('text')}).strict(),
+  z.object({...reference,kind:z.literal('mealIdea'),field:z.literal('text')}).strict(),
   z.object({...reference,kind:z.literal('cookCopy'),field:z.literal('text')}).strict(),
 ]).refine(value=>value.kind!=='instruction'||(value.field==='shopLabel')===(value.index===undefined));
 export const moderationAction=z.discriminatedUnion('action',[
@@ -38,6 +41,14 @@ export function moderationConfiguration(env:NodeJS.ProcessEnv) {
 
 async function currentWording(repo:HouseholdRepository,ctx:Context,ref:Source,billing?:BillingService):Promise<Wording> {
   const h=ctx.householdId;
+  if(ref.kind==='mealIdea'){
+    const row=(await ctx.db.query('SELECT shop_id FROM ritc.shared_meal_idea WHERE household_id=$1 AND moderation_id=$2',[h,ref.id])).rows[0];
+    if(!row)throw unavailable();
+    const page=await new SharedMealIdeas(repo,new MealMoves(repo,billing)).read(ctx,row.shop_id);
+    const idea=page.ideas.find(i=>i.moderationSourceId===ref.id);
+    if(!page.shopper||!idea?.canReportContent)throw unavailable();
+    return {author:idea.actorId,first:1,revision:idea.revision,text:idea.draft.title};
+  }
   if(ref.kind==='cookStep')return cookingStepWording(repo,billing,ctx,ref.id);
   if(ref.kind==='pickingRow')return pickingWording(repo,ctx,ref.id);
   if(ref.kind==='substitution'){

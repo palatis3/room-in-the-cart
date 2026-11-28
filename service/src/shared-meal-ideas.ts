@@ -1,3 +1,4 @@
+import {checkPublishingMember,reviewSharedWording,sharedWordingNeedsReview} from './shared-content-filter.js';
 import {mealConstraints, mealEligibility, mealEvidence} from './meal-preferences.js';
 import { z } from 'zod';
 import type { Context, HouseholdRepository } from './repository.js';
@@ -10,6 +11,11 @@ const positive = z.number().int().min(1).max(1_000_000), nonnegative = z.number(
 const amount = z.union([nonnegative,z.object({numerator:nonnegative,denominator:positive}).strict()]);
 const positiveAmount = amount.refine(v=>typeof v==='number'?v>0:v.numerator>0);
 export type IdeaAmount = z.infer<typeof amount>;
+export function sharedIdeaWording(draft:SharedIdeaDraft):string[] {
+  const evidence=draft.preferenceEvidence;
+  return [draft.title,...draft.assumedExtras,...draft.exclusions,...draft.ingredients.flatMap(i=>[i.name,i.evidence,...i.reservations.map(r=>r.name)]),
+    ...(evidence?.reviewedIngredientDetails??[]),...(evidence?.requiredAppliances??[]),...(evidence?.brands??[])];
+}
 type Fraction = {n:bigint;d:bigint};
 const fraction=(v:IdeaAmount):Fraction=>typeof v==='number'?{n:BigInt(v),d:1n}:{n:BigInt(v.numerator),d:BigInt(v.denominator)};
 function reduced(v:Fraction):Fraction {let a=v.n<0n?-v.n:v.n,b=v.d;while(b){const r=a%b;a=b;b=r;}return{n:v.n/(a||1n),d:v.d/(a||1n)};}
@@ -62,17 +68,21 @@ export class SharedMealIdeas {
   async read(ctx:Context,id:string){
     const {shop,shopper,plannerId,grantRevision}=await this.moves.context(ctx,id,true);
     const profile=await mealConstraints(ctx);
-    const rows=(await ctx.db.query(`SELECT idea_id,revision,actor_id,state,draft,preference_revision FROM ritc.shared_meal_idea
+    const rows=(await ctx.db.query(`SELECT idea_id,moderation_id,revision,actor_id,state,draft,preference_revision FROM ritc.shared_meal_idea
       WHERE household_id=$1 AND shop_id=$2 AND authority_epoch=$3 AND grant_revision=$4
-      AND actor_id IN ($5,$6) ORDER BY updated_at DESC,idea_id LIMIT 100`,
+      AND actor_id IN ($5,$6)
+      AND (actor_id=$5 OR ritc.shared_content_visible(household_id,$5,actor_id,'mealIdea',moderation_id,1,revision)) ORDER BY updated_at DESC,idea_id LIMIT 100`,
       [ctx.householdId,id,shop.authority_epoch,grantRevision,ctx.member.member_id,shopper?plannerId:ctx.member.member_id])).rows;
     return {...(profile.revision ? {preferenceRevision:profile.revision}:{}),shopId:id,shopRevision:shop.revision,authorityEpoch:shop.authority_epoch,grantRevision,shopper,
-      ideas:rows.map(row=>{
+      ideas:rows.flatMap(row=>{
         const draft=sharedIdeaDraftSchema.parse(row.draft), preview=evaluateSharedIdea(draft);
+        const foreign=row.actor_id!==ctx.member.member_id;
+        if(foreign&&sharedWordingNeedsReview(...sharedIdeaWording(draft)))return [];
         const match=mealEligibility(profile.settings,draft.ingredients.map(i=>i.name),draft.preferenceEvidence,draft.minutes);
         const requiresReview=row.state==='approved' && (row.preference_revision??null)!==profile.revision;
-        return {ideaId:row.idea_id,revision:row.revision,actorId:row.actor_id,state:row.state,draft:row.draft,
-          preview:{...preview,canApprove:preview.canApprove&&match.eligible,...(profile.revision?{preferenceCheck:match,requiresPreferenceReview:requiresReview}:{})}};
+        return [{ideaId:row.idea_id,revision:row.revision,actorId:row.actor_id,state:row.state,draft:row.draft,
+          ...(foreign&&ctx.sharedContentSafety?{moderationSourceId:row.moderation_id,canReportContent:true}:{}),
+          preview:{...preview,canApprove:preview.canApprove&&match.eligible,...(profile.revision?{preferenceCheck:match,requiresPreferenceReview:requiresReview}:{})}}];
       })};
   }
   async write(ctx:Context,id:string,input:SharedIdeaWrite){
@@ -83,6 +93,8 @@ export class SharedMealIdeas {
     if(shop.revision!==input.shopRevision)throw stale();
     const current=(await ctx.db.query('SELECT revision,actor_id,authority_epoch,grant_revision,state,draft FROM ritc.shared_meal_idea WHERE household_id=$1 AND shop_id=$2 AND idea_id=$3',[ctx.householdId,id,input.ideaId])).rows[0];
     if(current ? current.actor_id!==ctx.member.member_id||current.authority_epoch!==shop.authority_epoch||current.grant_revision!==grantRevision||current.revision!==input.baseRevision : input.baseRevision!==null)throw stale();
+    await checkPublishingMember(ctx);
+    reviewSharedWording(...sharedIdeaWording(input.draft));
     const preview=evaluateSharedIdea(input.draft);
     const profile=await mealConstraints(ctx);
     if(input.action==='approve'){
@@ -107,10 +119,12 @@ export class SharedMealIdeas {
 export async function requireApprovedSharedIdea(ctx:Context,shopId:string,authorityEpoch:number,grantRevision:number,
   actorId:string,ideaId:string,revision:number,meal:unknown,exactProposalReceipt=false) {
   const row=(await ctx.db.query(`SELECT draft,preference_revision FROM ritc.shared_meal_idea WHERE household_id=$1 AND shop_id=$2 AND idea_id=$3
-    AND actor_id=$4 AND authority_epoch=$5 AND grant_revision=$6 AND revision=$7 AND state='approved'`,
-    [ctx.householdId,shopId,ideaId,actorId,authorityEpoch,grantRevision,revision])).rows[0];
+    AND actor_id=$4 AND authority_epoch=$5 AND grant_revision=$6 AND revision=$7 AND state='approved'
+    AND ritc.shared_content_visible(household_id,$8,actor_id,'mealIdea',moderation_id,1,revision)`,
+    [ctx.householdId,shopId,ideaId,actorId,authorityEpoch,grantRevision,revision,ctx.member.member_id])).rows[0];
   if(!row)throw stale();
   const draft=sharedIdeaDraftSchema.parse(row.draft),day=(meal as {day?:unknown})?.day;
+  reviewSharedWording(...sharedIdeaWording(draft));
   if(!evaluateSharedIdea(draft).canApprove)throw stale();
   if(!exactProposalReceipt){
     const profile=await mealConstraints(ctx);

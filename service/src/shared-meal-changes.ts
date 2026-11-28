@@ -1,11 +1,12 @@
+import {checkPublishingMember,reviewSharedWording,sharedWordingNeedsReview} from './shared-content-filter.js';
 import { z } from 'zod';
 import type { Context, HouseholdRepository } from './repository.js';
 import type { MealMoves } from './meal-moves.js';
 import {checkIngredientChange, ingredientsChanged, mealConstraints, recipeReview} from './meal-preferences.js';
 import { digest } from './database.js';
 import { ServiceError, unavailable } from './errors.js';
-import { requireApprovedSharedIdea } from './shared-meal-ideas.js';
-import { sharedMealSchema, preserveProtectedMeal } from './shared-meal-planning.js';
+import { requireApprovedSharedIdea,sharedIdeaDraftSchema,sharedIdeaWording } from './shared-meal-ideas.js';
+import { sharedMealSchema, preserveProtectedMeal, type SharedMealValue } from './shared-meal-planning.js';
 
 const positive = z.number().int().positive();
 export const sharedMealChangeSchema = z.object({
@@ -18,20 +19,30 @@ export const sharedMealDismissSchema = z.object({
   proposalId: z.string().uuid().transform(value => value.toLowerCase()), shopRevision: positive, authorityEpoch: positive, grantRevision: z.number().int().nonnegative(),
 }).strict();
 const stale = () => new ServiceError(409, 'stale_proposal', 'Read the current shared occurrence and review this proposal again.');
+function proposalWording(reason:string,meal:SharedMealValue):string[] {
+  const planning=meal.planning;
+  return [reason,meal.title,...(planning?.exclusions??[]),...(planning?.completedSteps??[]),
+    ...(planning?.groups.map(group=>group.name)??[]),
+    ...(planning?.ingredients.flatMap(ingredient=>[ingredient.name,...ingredient.exclusions,...(ingredient.quantity?[ingredient.quantity.originalLiteral]:[])])??[]),
+    ...(planning?.bindings?.map(binding=>binding.quantity.originalLiteral)??[])];
+}
 export class SharedMealChanges {
   constructor(private readonly repo: HouseholdRepository, private readonly moves: MealMoves) {}
   async read(ctx: Context, id: string) {
     const { shop, shopper, plannerId, grantRevision } = await this.moves.context(ctx, id, true);
     const rows = (await ctx.db.query(`SELECT c.proposal_id,c.body,c.original_meal,c.state,
-       i.preference_revision AS idea_preference_revision,i.revision AS idea_revision FROM ritc.shared_meal_change c
+       i.preference_revision AS idea_preference_revision,i.revision AS idea_revision,i.draft AS idea_draft,c.actor_id FROM ritc.shared_meal_change c
       LEFT JOIN ritc.shared_meal_idea i ON i.household_id=c.household_id AND i.shop_id=c.shop_id AND i.idea_id=(c.body->>'approvedIdeaId')::uuid
       JOIN ritc.member a ON a.household_id=c.household_id AND a.member_id=c.actor_id AND a.state='active'
       WHERE c.household_id=$1 AND c.shop_id=$2 AND c.authority_epoch=$3 AND c.grant_revision=$4 AND (c.actor_id=$5 OR (c.base_meal_revision IS NULL AND c.actor_id=$6))
-      ORDER BY (c.state='pending') DESC,c.created_at DESC,c.proposal_id LIMIT 100`, [ctx.householdId,id,shop.authority_epoch,grantRevision,plannerId,shopper?ctx.member.member_id:plannerId])).rows;
+      AND (c.base_meal_revision IS NOT NULL OR i.idea_id IS NOT NULL)
+      AND (c.actor_id=$7 OR ritc.shared_content_visible(c.household_id,$7,c.actor_id,'mealIdea',i.moderation_id,1,i.revision))
+      ORDER BY (c.state='pending') DESC,c.created_at DESC,c.proposal_id LIMIT 100`, [ctx.householdId,id,shop.authority_epoch,grantRevision,plannerId,shopper?ctx.member.member_id:plannerId,ctx.member.member_id])).rows;
     const profile = await mealConstraints(ctx);
     return { ...(profile.revision ? {preferenceRevision:profile.revision}:{}), shopId:id, shopRevision:shop.revision, authorityEpoch:shop.authority_epoch, grantRevision,
       phase:shop.phase, shopper, meals:await this.repo.meals(ctx,id),
-      proposals:rows.map(row => {
+      proposals:rows.filter(row=>row.actor_id===ctx.member.member_id||(!sharedWordingNeedsReview(...proposalWording(row.body.reason,row.body.meal))&&
+        (!row.idea_draft||!sharedWordingNeedsReview(...sharedIdeaWording(sharedIdeaDraftSchema.parse(row.idea_draft)))))).map(row => {
         const changed = !row.original_meal || ingredientsChanged(row.original_meal,row.body.meal) ||
           ((profile.settings?.timeLimit || row.body.preferenceReview) && row.original_meal.planning?.leadTimeMinutes !== row.body.meal.planning?.leadTimeMinutes);
         const revision = row.original_meal ? row.body.preferenceReview?.revision ?? null : row.idea_preference_revision;
@@ -64,6 +75,8 @@ export class SharedMealChanges {
       preserveProtectedMeal(prior,input.meal);
       await checkIngredientChange(ctx,prior,input.meal,input.preferenceReview);
     }
+    await checkPublishingMember(ctx);
+    reviewSharedWording(...proposalWording(input.reason,input.meal));
     const count = await ctx.db.query("SELECT count(*)::int AS n FROM ritc.shared_meal_change WHERE household_id=$1 AND shop_id=$2 AND grant_revision=$3 AND authority_epoch=$4 AND state='pending'",[ctx.householdId,id,grantRevision,shop.authority_epoch]);
     if (count.rows[0].n >= 100) throw new ServiceError(409,'proposal_limit','Review this planning grant before sending more changes.');
     await ctx.db.query(`INSERT INTO ritc.shared_meal_change(household_id,shop_id,proposal_id,actor_id,authority_epoch,grant_revision,shop_revision,occurrence_id,base_meal_revision,body,original_meal,fingerprint)
@@ -90,10 +103,12 @@ export async function requireSharedMealChange(ctx: Context, shop: {shop_id:strin
     JOIN ritc.member a ON a.household_id=c.household_id AND a.member_id=c.actor_id AND a.state='active' AND a.kind='adult'
     WHERE c.household_id=$1 AND c.shop_id=$2 AND c.proposal_id=$3 AND c.occurrence_id=$4 AND c.shop_revision=$5
     AND c.authority_epoch=$6 AND c.base_meal_revision IS NOT DISTINCT FROM $7 AND c.state='pending'
+    AND ritc.shared_content_visible(c.household_id,$8,c.actor_id,'mealIdea',NULL,1,NULL)
     AND ((p.planner_id=c.actor_id AND p.revision=c.grant_revision)
       OR (c.base_meal_revision IS NULL AND c.actor_id=$8 AND c.grant_revision=COALESCE(p.revision,0)))`,
     [ctx.householdId,shop.shop_id,proposalId,occurrenceId,shop.revision,shop.authority_epoch,baseMealRevision,ctx.member.member_id])).rows[0];
   if (!proposal || digest(proposal.body.meal) !== digest(meal)) throw stale();
+  reviewSharedWording(...proposalWording(proposal.body.reason,proposal.body.meal));
   if(baseMealRevision===null) await requireApprovedSharedIdea(ctx,shop.shop_id,shop.authority_epoch,proposal.grant_revision,
     proposal.actor_id,proposal.body.approvedIdeaId,proposal.body.approvedIdeaRevision,meal);
   else await checkIngredientChange(ctx,sharedMealSchema.parse(proposal.original_meal),proposal.body.meal,proposal.body.preferenceReview);
