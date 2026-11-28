@@ -50,8 +50,8 @@ extension EnvironmentValues {
 
     @ViewBuilder private var primaryWindow: some View {
         if #available(iOS 26.2, *), Bundle.main.object(forInfoDictionaryKey: "RITCRegionalAgeCheckEnabled") as? String == "YES" {
-            RegionalAgeCheckWindow { approvedURL in
-                GroceryWindow(notificationDelegate: notificationDelegate, approvedURL: approvedURL)
+            RegionalAgeCheckWindow { approvedURL, access in
+                GroceryWindow(notificationDelegate: notificationDelegate, approvedURL: approvedURL, accountAccess: access)
             }
         } else {
             GroceryWindow(notificationDelegate: notificationDelegate)
@@ -91,10 +91,10 @@ struct GroceryWindow: View {
 
     @State private var invitedDinner: InvitedDinnerLink?
     private let approvedURL: Binding<URL?>?
-    init(notificationDelegate: SurfaceNotificationDelegate, household: HouseholdModel? = nil, approvedURL: Binding<URL?>? = nil) {
+    init(notificationDelegate: SurfaceNotificationDelegate, household: HouseholdModel? = nil, approvedURL: Binding<URL?>? = nil, accountAccess: HouseholdAccountAccess = .declarationRequired) {
         self.approvedURL = approvedURL
         self.notificationDelegate = notificationDelegate
-        _household = StateObject(wrappedValue: household ?? HouseholdModel())
+        _household = StateObject(wrappedValue: household ?? HouseholdModel(accountAccess: accountAccess))
     }
     @StateObject private var access = WorkspaceAccess()
     @StateObject private var membership = MembershipCoordinator()
@@ -200,6 +200,7 @@ struct GroceryWindow: View {
                     .environmentObject(membership).environmentObject(surfaces).environmentObject(navigation)
             }
             .modifier(HouseholdWorkspaceProtection(household: household, access: access))
+            .onDisappear { membership.stop(); household.lock() }
             .onChange(of: privatePantryIdentity) { previous, identity in
                 pantryRuntime.update(identity)
                 if previous != nil { pickup.suspendPrivatePantry() }

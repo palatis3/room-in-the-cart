@@ -41,6 +41,8 @@ private final class DeletionProtocol: URLProtocol {
     private var loseNextWorkspaceRead = false
     private var duringWorkspaceRead: (() -> Void)?
     private var codeRequestStatus = 200
+    private var createUserFlags = [Bool]()
+    private var declarations = [[String: String]?]()
     private var duringCodeRequest: (() -> Void)?
     private var verifiedCodes = 0
     private var workspaceReads = 0
@@ -72,6 +74,9 @@ private final class DeletionProtocol: URLProtocol {
         var output: [String: Any] = [:]
         switch path {
         case "/auth/v1/otp":
+            let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: requestBody(req)) as? [String: Any])
+            createUserFlags.append(try XCTUnwrap(payload["create_user"] as? Bool))
+            declarations.append(payload["data"] as? [String: String])
             code = codeRequestStatus
             duringCodeRequest?()
         case "/auth/v1/verify": verifiedCodes += 1; output = ["access_token":"verified","refresh_token":"rotated","expires_in":3600,"user":user]
@@ -162,14 +167,14 @@ private final class DeletionProtocol: URLProtocol {
          "appDataErased":complete,"providerAccountDeleted":complete,
          "completedAt":complete ? "2026-10-03T00:00:00Z" as Any : NSNull(),"receiptExpiresAt":"2026-11-03T00:00:00Z"]
     }
-    private func model(signIn: Bool = true) async throws -> HouseholdModel {
+    private func model(signIn: Bool = true, access: HouseholdAccountAccess = .declarationRequired) async throws -> HouseholdModel {
         let config = URLSessionConfiguration.ephemeral; config.protocolClasses = [DeletionProtocol.self]
         let transport = HTTPTransport(session: URLSession(configuration: config))
         let auth = AdultAuth(configuration: try .init(projectURL: URL(string: "https://auth.test")!, publishableKey: "sb_publishable_test"), vault: ReceiptTestVault(), transport: transport)
         let service = HouseholdService(configuration: try .init(baseURL: URL(string: "https://app.test")!), auth: auth, deviceVault: ReceiptTestVault(), transport: transport)
         DeletionProtocol.handle = { request in try DispatchQueue.main.sync { try self.respond(request) } }
         let model = HouseholdModel(auth: auth, service: service,
-            outboxURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("outbox.json"), deletionVault: receiptVault, exitVault: exitVault)
+            outboxURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("outbox.json"), deletionVault: receiptVault, exitVault: exitVault, accountAccess: access)
         if signIn { model.email = "adult@example.test"; model.code = "123456"; await model.verifyCode(); XCTAssertNotNil(model.identity) }
         return model
     }
@@ -179,13 +184,60 @@ private final class DeletionProtocol: URLProtocol {
         flow.choices.shops[.init(household: house, id: shop)] = .archiveOrClose
         flow.choices.children.insert(.init(household: house, id: child))
     }
+    func testRestrictedAgeCannotStartSignInOrActivateMembershipEvenWithACode() async throws {
+        let account = try await model(signIn: false, access: .privatePlanning)
+        defer { DeletionProtocol.handle = nil }
+        account.email = "fixture@example.test"
+        account.adultSignInConfirmed = true
+        account.code = "123456"
+        await account.sendCode()
+        await account.verifyCode()
+        await account.unlock()
+        XCTAssertTrue(createUserFlags.isEmpty)
+        XCTAssertEqual(verifiedCodes, 0)
+        XCTAssertEqual(workspaceReads, 0)
+        XCTAssertNil(account.identity)
+        XCTAssertNil(account.membershipSession)
+        XCTAssertFalse(account.canOpenMembership)
+        XCTAssertNotNil(account.accountDeletion)
+    }
+
+    func testRestrictedAccountDeletionNeverCreatesAnAccountOrOpensAnEnrolledHousehold() async throws {
+        testingMemberships = true
+        let account = try await model(signIn: false, access: .existingAccountDeletion)
+        defer { DeletionProtocol.handle = nil }
+        account.email = "fixture@example.test"
+        await account.sendCode()
+        XCTAssertEqual(createUserFlags, [false])
+        XCTAssertNil(declarations[0])
+        account.code = "123456"
+        await account.verifyCode()
+        XCTAssertEqual(verifiedCodes, 1)
+        XCTAssertEqual(account.identity?.subject, "same-subject")
+        XCTAssertEqual(workspaceReads, 0)
+        XCTAssertEqual(deviceEnrollments, 0)
+        XCTAssertNil(account.lifecycle)
+        XCTAssertNil(account.membershipSession)
+        let deletion = try XCTUnwrap(account.accountDeletion)
+        await deletion.review(subject: "same-subject")
+        XCTAssertNotNil(deletion.preview)
+    }
+
     func testEmailCodeBelongsToTheAddressThatRequestedIt() async throws {
         let account = try await model(signIn: false)
         defer { DeletionProtocol.handle = nil }
         account.email = "first@example.test"
+        account.creatingAdultAccount = true
         codeRequestStatus = 429
         await account.sendCode()
+        XCTAssertNil(account.notice)
+        XCTAssertTrue(createUserFlags.isEmpty)
+        XCTAssertFalse(account.codeSent)
+        account.adultSignInConfirmed = true
+        await account.sendCode()
         XCTAssertEqual(account.email, "first@example.test")
+        XCTAssertEqual(createUserFlags, [true])
+        XCTAssertEqual(declarations.first ?? nil, ["ritc_adult_signup": "adult-18-v1"])
         XCTAssertFalse(account.codeSent)
         XCTAssertEqual(account.notice, ht("Too many attempts. Wait before trying again."))
 
@@ -203,6 +255,8 @@ private final class DeletionProtocol: URLProtocol {
         XCTAssertFalse(account.codeSent)
         XCTAssertTrue(account.code.isEmpty)
         codeRequestStatus = 422
+        XCTAssertFalse(account.canRequestAdultCode)
+        account.adultSignInConfirmed = true
         await account.sendCode()
         XCTAssertEqual(account.email, "second@example.test")
         XCTAssertFalse(account.codeSent)
@@ -215,6 +269,8 @@ private final class DeletionProtocol: URLProtocol {
         await account.sendCode()
         XCTAssertFalse(account.codeSent)
         duringCodeRequest = nil
+        XCTAssertFalse(account.canRequestAdultCode)
+        account.adultSignInConfirmed = true
         await account.sendCode()
         XCTAssertTrue(account.codeSent)
         XCTAssertEqual(account.email, "corrected@example.test")

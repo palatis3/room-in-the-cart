@@ -20,7 +20,10 @@ struct HouseholdSettingsView: View {
     }
     var body: some View {
         Group {
-            if !model.locked, let scope = model.projection, scope.grantId != nil {
+            if model.accountAccess == .privatePlanning {
+                WorkingForm { PrivatePlanningAccountOptions() }
+                    .navigationTitle(ht("Household"))
+            } else if !model.locked, let scope = model.projection, scope.grantId != nil {
                 if let lifecycle = model.lifecycle {
                     HouseholdHelperView(model: lifecycle, expectedScope: scope)
                         .id(scope.grantId)
@@ -71,10 +74,19 @@ struct HouseholdSettingsView: View {
                 Section(ht("Adult sign-in")) {
                     Button(ht("Resume saved account")) { Task { await model.unlock() } }
                     if model.emailOTPEnabled {
+                        Picker(ht("Account access"), selection: $model.creatingAdultAccount) {
+                            Text(ht("Sign in")).tag(false)
+                            Text(ht("Create an account")).tag(true)
+                        }.pickerStyle(.segmented)
                         TextField(ht("Email"), text: $model.email).textContentType(.emailAddress)
                             .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+                        if model.creatingAdultAccount {
+                            Toggle(ht("I confirm I am 18 or older"), isOn: $model.adultSignInConfirmed)
+                                .disabled(model.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                .accessibilityIdentifier("household.adultEmailDeclaration")
+                        }
                         Button(ht("Email me a code")) { Task { await model.sendCode() } }
-                            .disabled(model.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .disabled(!model.canRequestAdultCode || model.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         if model.codeSent {
                             SecureField(ht("Email sign-in code"), text: $model.code).textContentType(.oneTimeCode).privacySensitive()
                             Button(ht("Verify code")) {
@@ -457,5 +469,57 @@ struct HouseholdScopeHeading: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, 4)
+    }
+}
+
+/// A shared age band that does not establish adulthood can still use local shopping
+/// and existing account rights. No household or StoreKit session is opened here.
+struct PrivatePlanningAccountOptions: View {
+    var body: some View {
+        Section {
+            Text(ht("Household accounts are for adults. You can keep using your private shopping list, pantry and dinners on this iPhone."))
+                .accessibilityIdentifier("household.privatePlanning")
+        }
+        Section {
+            Link(ht("Manage App Store subscriptions"), destination: URL(string: "https://apps.apple.com/account/subscriptions/")!)
+            NavigationLink(ht("Account deletion")) {
+                ExistingAccountDeletionEntry()
+            }.accessibilityIdentifier("household.accountDeletion")
+        }
+    }
+}
+
+private struct ExistingAccountDeletionEntry: View {
+    @StateObject private var account = HouseholdModel(accountAccess: .existingAccountDeletion)
+    @Environment(\.scenePhase) private var phase
+    var body: some View {
+        WorkingForm {
+            if account.emailOTPEnabled, account.identity == nil || account.locked {
+                Section(ht("Account deletion")) {
+                    Text(ht("Use the email of your existing account to review deletion. This will not create an account."))
+                    TextField(ht("Email"), text: $account.email)
+                        .textContentType(.emailAddress).keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+                    Button(ht("Email me a code")) { Task { await account.sendCode() } }
+                        .disabled(account.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if account.codeSent {
+                        SecureField(ht("Email sign-in code"), text: $account.code).textContentType(.oneTimeCode).privacySensitive()
+                        Button(ht("Verify code")) { Task { await account.verifyCode() } }
+                            .disabled(account.code.isEmpty)
+                    }
+                }
+            }
+            if let notice = account.notice { Text(notice) }
+            if let deletion = account.accountDeletion {
+                NavigationLink(ht("Review deletion or check a saved receipt")) {
+                    AccountDeletionView(account: account, deletion: deletion)
+                }
+            } else {
+                Text(ht("Account deletion is unavailable on this iPhone. Open Support in Settings for help."))
+            }
+        }
+        .disabled(account.busy)
+        .navigationTitle(ht("Account deletion"))
+        .onChange(of: phase) { _, phase in if phase == .background { account.lock() } }
     }
 }

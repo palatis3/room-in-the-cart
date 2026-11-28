@@ -170,6 +170,23 @@ final class HouseholdClientTests: XCTestCase {
         do { _ = try await auth.access(); XCTFail("OTP delivery granted access") }
         catch { XCTAssertEqual(error as? ClientError, .sessionNeeded) }
     }
+    func testOnlyExplicitNewAdultSignupIncludesTheDeclaration() async throws {
+        let auth = try auth(MemoryVault())
+        MockURLProtocol.handler = { request in
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: mockRequestBody(request)) as? [String: Any])
+            if body["email"] as? String == "existing@example.test" {
+                XCTAssertEqual(body["create_user"] as? Bool, false)
+                XCTAssertNil(body["data"])
+            } else {
+                XCTAssertEqual(body["create_user"] as? Bool, true)
+                XCTAssertEqual(body["data"] as? [String: String], ["ritc_adult_signup": "adult-18-v1"])
+            }
+            return (200, Data("{}".utf8))
+        }
+        try await auth.requestEmailCode(email: "existing@example.test")
+        try await auth.requestEmailCode(email: "new@example.test", createAccountWithAdultDeclaration: true)
+    }
+
     func testInvalidRefreshClearsStoredCredential() async throws {
         let vault = MemoryVault(); try vault.write("expired")
         let auth = try auth(vault)

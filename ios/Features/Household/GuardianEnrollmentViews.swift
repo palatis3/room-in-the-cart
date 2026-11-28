@@ -297,7 +297,7 @@ private struct FamilyPermissionSections: View {
 
     var body: some View {
         Section {
-            Text(GuardianCopy.text("With guardian permission, a child can send grocery requests and see the status of their own requests. The assigned shopper decides what goes in the basket. The household budget stays private."))
+            Text(GuardianCopy.text("When child setup is available, a child with an approved account and guardian permission can send grocery requests and see the status of their own requests. The assigned shopper decides what goes in the basket. The household budget stays private."))
                 .accessibilityIdentifier("guardian.familyGuide.scope")
         } header: {
             Text(GuardianCopy.text("What a child can do"))
