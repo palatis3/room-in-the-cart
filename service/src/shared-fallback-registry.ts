@@ -102,7 +102,15 @@ export async function loadAcceptedFallbacks(ctx:Context,ids?:string[]):Promise<A
     [ctx.householdId,ctx.member.member_id,ctx.selectedShopId??null]);
   if(!authority.rowCount)throw unavailable();
   const selected=ids===undefined?null:z.array(id).max(100).parse(ids);
-  return (await visibleFallbackBatch(ctx,selected,null,100)).candidates;
+  if(selected)return (await visibleFallbackBatch(ctx,selected,null,100)).candidates;
+  const result:AcceptedFallback[]=[];
+  let cursor:string|null=null;
+  do{
+    const batch=await visibleFallbackBatch(ctx,null,cursor,21);
+    result.push(...batch.candidates);
+    cursor=batch.after;
+  }while(cursor&&result.length<100);
+  return result.slice(0,100);
 }
 export async function linkAcceptedFallback(ctx:Context,operationId:string,candidateId:string,revision:number) {
   if(ctx.viewGrantId || ctx.member.kind!=='adult')throw unavailable();
@@ -122,6 +130,35 @@ export async function linkAcceptedFallback(ctx:Context,operationId:string,candid
   await ctx.db.query(`INSERT INTO ritc.meal_recovery_source_shop(household_id,operation_id,shop_id)
     SELECT household_id,$4,unnest(source_shops) FROM ritc.accepted_fallback_revision WHERE household_id=$1 AND candidate_id=$2 AND revision=$3
     ON CONFLICT DO NOTHING`,args);
+}
+
+async function checkFallbackCapacity(ctx:Context,candidateId:string,requestedUsual:boolean) {
+  // A publisher cannot block themselves. Quotas follow household dispositions
+  // independently of which shopper has blocked a sender.
+  const eligible=`FROM (${currentHeads()}) latest WHERE candidate_id<>$2 AND accepted AND recipe IS NOT NULL
+    AND ritc.shared_content_visible(household_id,actor_id,actor_id,'fallbackRecipe',moderation_id,revision,revision)`;
+  const scope=[ctx.householdId,candidateId];
+  const summary=(await ctx.db.query(`SELECT count(*)::int AS count,bool_or(usual) AS usual ${eligible}`,scope)).rows[0];
+  const checkCount=summary.count>=100;
+  if(!checkCount&&!(requestedUsual&&summary.usual))return;
+
+  // Legacy approvals can contain wording filtered from every current library.
+  // Fetch recipe bodies only on a potential conflict; for usual-only checks
+  // inspect just the existing usual head. Bound memory at the 512 KB recipe limit.
+  let cursor:string|null=null,visibleCount=0,usualExists=false;
+  type CapacityRow={candidate_id:string;recipe:Recipe;usual:boolean};
+  for(;;){
+    const rows:CapacityRow[]=(await ctx.db.query<CapacityRow>(`SELECT candidate_id,recipe,usual ${eligible}
+      AND ($3::boolean OR usual) AND ($4::uuid IS NULL OR candidate_id>$4) ORDER BY candidate_id LIMIT 8`,[...scope,checkCount,cursor])).rows;
+    for(const row of rows){
+      if(sharedWordingNeedsReview(...recipeWording(row.recipe)))continue;
+      if(++visibleCount>=100)throw new ServiceError(409,'fallback_limit','Review existing household fallbacks before adding another.');
+      if(row.usual)usualExists=true;
+    }
+    if(rows.length<8)break;
+    cursor=rows[rows.length-1]!.candidate_id;
+  }
+  if(requestedUsual&&usualExists)throw new ServiceError(409,'usual_fallback_exists','Review the current usual fallback before changing the usual dish.');
 }
 
 interface Material { recipe:Recipe; members:string[]; shops:string[] }
@@ -253,13 +290,7 @@ export class SharedFallbackRegistry {
       if(digest(material.recipe)!==digest(request.recipe))throw stale();
       await checkPublishingMember(ctx);
       reviewSharedWording(...recipeWording(material.recipe));
-      // These limits are household-wide. The author cannot block themselves, so
-      // their visibility excludes adjudicated publications while ignoring personal blocks.
-      const other=(await ctx.db.query(`SELECT count(*)::int AS count,bool_or(usual) AS usual FROM (${currentHeads()}) latest
-        WHERE candidate_id<>$2 AND accepted AND recipe IS NOT NULL
-        AND ritc.shared_content_visible(household_id,actor_id,actor_id,'fallbackRecipe',moderation_id,revision,revision)`,scope)).rows[0];
-      if(other.count>=100) throw new ServiceError(409,'fallback_limit','Review existing household fallbacks before adding another.');
-      if(request.usual && other.usual)throw new ServiceError(409,'usual_fallback_exists','Review the current usual fallback before changing the usual dish.');
+      await checkFallbackCapacity(ctx,request.candidateId,request.usual);
     }else if(!current?.accepted)throw stale();
     const registryRevision=stamp.registryRevision+1,revision=(request.baseRevision??0)+1;
     const members=unique([ctx.member.member_id,...(material?.members??[]),...(current?.source_members??[])]),shops=unique([...(material?.shops??[]),...(current?.source_shops??[])]);

@@ -26,11 +26,41 @@ function proposalWording(reason:string,meal:SharedMealValue):string[] {
     ...(planning?.ingredients.flatMap(ingredient=>[ingredient.name,...ingredient.exclusions,...(ingredient.quantity?[ingredient.quantity.originalLiteral]:[])])??[]),
     ...(planning?.bindings?.map(binding=>binding.quantity.originalLiteral)??[])];
 }
+function proposalNeedsReview(body:{reason:string;meal:SharedMealValue},ideaDraft:unknown) {
+  return sharedWordingNeedsReview(...proposalWording(body.reason,body.meal)) ||
+    (ideaDraft!=null && sharedWordingNeedsReview(...sharedIdeaWording(sharedIdeaDraftSchema.parse(ideaDraft))));
+}
+
+async function checkPendingCapacity(ctx:Context,shopId:string,grantRevision:number,authorityEpoch:number) {
+  // Using each publication's own author excludes global removals and suspensions.
+  // The database forbids self-blocks, so a viewer's block cannot free a shared slot.
+  const eligible=`FROM ritc.shared_meal_change c LEFT JOIN ritc.shared_meal_idea i
+      ON i.household_id=c.household_id AND i.shop_id=c.shop_id AND i.idea_id=(c.body->>'approvedIdeaId')::uuid
+    WHERE c.household_id=$1 AND c.shop_id=$2 AND c.grant_revision=$3 AND c.authority_epoch=$4 AND c.state='pending'
+      AND ritc.shared_content_visible(c.household_id,c.actor_id,c.actor_id,'mealChange',c.moderation_id,1,1)
+      AND (c.base_meal_revision IS NOT NULL OR (i.idea_id IS NOT NULL AND
+        ritc.shared_content_visible(i.household_id,i.actor_id,i.actor_id,'mealIdea',i.moderation_id,1,i.revision)))`;
+  const scope=[ctx.householdId,shopId,grantRevision,authorityEpoch];
+  if((await ctx.db.query(`SELECT count(*)::int AS n ${eligible}`,scope)).rows[0].n<100)return;
+  let cursor:string|null=null,visibleCount=0;
+  type CapacityRow={proposal_id:string;body:{reason:string;meal:SharedMealValue};idea_draft:unknown};
+  for(;;){
+    const rows:CapacityRow[]=(await ctx.db.query<CapacityRow>(`SELECT c.proposal_id,c.body,i.draft AS idea_draft ${eligible}
+      AND ($5::uuid IS NULL OR c.proposal_id>$5) ORDER BY c.proposal_id LIMIT 8`,[...scope,cursor])).rows;
+    for(const row of rows){
+      if(!proposalNeedsReview(row.body,row.idea_draft)&&++visibleCount>=100)
+        throw new ServiceError(409,'proposal_limit','Review this planning grant before sending more changes.');
+    }
+    if(rows.length<8)return;
+    cursor=rows[rows.length-1]!.proposal_id;
+  }
+}
 export class SharedMealChanges {
   constructor(private readonly repo: HouseholdRepository, private readonly moves: MealMoves) {}
   async read(ctx: Context, id: string) {
     const { shop, shopper, plannerId, grantRevision } = await this.moves.context(ctx, id, true);
-    const rows = (await ctx.db.query(`SELECT c.proposal_id,c.moderation_id,c.body,c.original_meal,c.state,
+    const batchAt=async(offset:number)=>{
+      const {rows}=await ctx.db.query(`SELECT c.proposal_id,c.moderation_id,c.body,c.original_meal,c.state,
        i.preference_revision AS idea_preference_revision,i.revision AS idea_revision,i.draft AS idea_draft,c.actor_id FROM ritc.shared_meal_change c
       LEFT JOIN ritc.shared_meal_idea i ON i.household_id=c.household_id AND i.shop_id=c.shop_id AND i.idea_id=(c.body->>'approvedIdeaId')::uuid
       JOIN ritc.member a ON a.household_id=c.household_id AND a.member_id=c.actor_id AND a.state='active'
@@ -38,12 +68,19 @@ export class SharedMealChanges {
       AND (c.base_meal_revision IS NOT NULL OR i.idea_id IS NOT NULL)
       AND (c.actor_id=$7 OR (ritc.shared_content_visible(c.household_id,$7,c.actor_id,'mealChange',c.moderation_id,1,1)
         AND (i.idea_id IS NULL OR ritc.shared_content_visible(c.household_id,$7,c.actor_id,'mealIdea',i.moderation_id,1,i.revision))))
-      ORDER BY (c.state='pending') DESC,c.created_at DESC,c.proposal_id LIMIT 100`, [ctx.householdId,id,shop.authority_epoch,grantRevision,plannerId,shopper?ctx.member.member_id:plannerId,ctx.member.member_id])).rows;
+      ORDER BY (c.state='pending') DESC,c.created_at DESC,c.proposal_id LIMIT 100 OFFSET $8`, [ctx.householdId,id,shop.authority_epoch,grantRevision,plannerId,shopper?ctx.member.member_id:plannerId,ctx.member.member_id,offset]);
+      return {count:rows.length,visible:rows.filter(row=>row.actor_id===ctx.member.member_id||!proposalNeedsReview(row.body,row.idea_draft))};
+    };
+    let batch=await batchAt(0);
+    const rows=batch.visible;
+    for(let offset=100;batch.count===100&&rows.length<100;offset+=100){
+      batch=await batchAt(offset);
+      rows.push(...batch.visible.slice(0,100-rows.length));
+    }
     const profile = await mealConstraints(ctx);
     return { ...(profile.revision ? {preferenceRevision:profile.revision}:{}), shopId:id, shopRevision:shop.revision, authorityEpoch:shop.authority_epoch, grantRevision,
       phase:shop.phase, shopper, meals:await this.repo.meals(ctx,id),
-      proposals:rows.filter(row=>row.actor_id===ctx.member.member_id||(!sharedWordingNeedsReview(...proposalWording(row.body.reason,row.body.meal))&&
-        (!row.idea_draft||!sharedWordingNeedsReview(...sharedIdeaWording(sharedIdeaDraftSchema.parse(row.idea_draft)))))).map(row => {
+      proposals:rows.map(row => {
         const changed = !row.original_meal || ingredientsChanged(row.original_meal,row.body.meal) ||
           ((profile.settings?.timeLimit || row.body.preferenceReview) && row.original_meal.planning?.leadTimeMinutes !== row.body.meal.planning?.leadTimeMinutes);
         const revision = row.original_meal ? row.body.preferenceReview?.revision ?? null : row.idea_preference_revision;
@@ -79,16 +116,7 @@ export class SharedMealChanges {
     }
     await checkPublishingMember(ctx);
     reviewSharedWording(...proposalWording(input.reason,input.meal));
-    // Self-blocks are forbidden by the database. Evaluate each publication as its
-    // author so that an individual shopper's block cannot free a shared slot.
-    const count = await ctx.db.query(`SELECT count(*)::int AS n FROM ritc.shared_meal_change c
-      LEFT JOIN ritc.shared_meal_idea i ON i.household_id=c.household_id AND i.shop_id=c.shop_id AND i.idea_id=(c.body->>'approvedIdeaId')::uuid
-      WHERE c.household_id=$1 AND c.shop_id=$2 AND c.grant_revision=$3 AND c.authority_epoch=$4 AND c.state='pending'
-        AND ritc.shared_content_visible(c.household_id,c.actor_id,c.actor_id,'mealChange',c.moderation_id,1,1)
-        AND (c.base_meal_revision IS NOT NULL OR (i.idea_id IS NOT NULL AND
-          ritc.shared_content_visible(i.household_id,i.actor_id,i.actor_id,'mealIdea',i.moderation_id,1,i.revision)))`,
-      [ctx.householdId,id,grantRevision,shop.authority_epoch]);
-    if (count.rows[0].n >= 100) throw new ServiceError(409,'proposal_limit','Review this planning grant before sending more changes.');
+    await checkPendingCapacity(ctx,id,grantRevision,shop.authority_epoch);
     await ctx.db.query(`INSERT INTO ritc.shared_meal_change(household_id,shop_id,proposal_id,actor_id,authority_epoch,grant_revision,shop_revision,occurrence_id,base_meal_revision,body,original_meal,fingerprint)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
       [ctx.householdId,id,input.proposalId,ctx.member.member_id,shop.authority_epoch,grantRevision,shop.revision,input.occurrenceId,input.baseMealRevision,input,original?.meal??null,digest(input)]);

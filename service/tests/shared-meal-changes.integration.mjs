@@ -2919,7 +2919,13 @@ test('only a household-wide removal releases a pending meal-change slot in the c
   const publish=()=>call(f.planner,f.changePath,'POST',{...f.proposal,proposalId:randomUUID()});
   for(let n=0;n<100;n++)ok(await publish());
   assert.equal((await publish()).data.error.code,'proposal_limit');
-  const [first]=ok(await call(f.owner,f.changePath,'GET',undefined,headers)).proposals;
+  const [first,old]=ok(await call(f.owner,f.changePath,'GET',undefined,headers)).proposals;
+  // A historical proposal stored before wording screening frees one slot, and does not mask older eligible rows in the 100-item view.
+  await admin.query("UPDATE ritc.shared_meal_change SET body=jsonb_set(body,'{reason}',to_jsonb('go die'::text)) WHERE moderation_id=$1",[old.moderationSourceId]);
+  ok(await publish());
+  const eligible=ok(await call(f.owner,f.changePath)).proposals;
+  assert.equal(eligible.length,100);assert(!eligible.some(p=>p.proposalId===old.proposalId));
+  assert.equal((await publish()).data.error.code,'proposal_limit');
   const source={kind:'mealChange',field:'reason',id:first.moderationSourceId,revision:first.moderationRevision};
   const moderate=input=>call(f.owner,f.base+'/moderation/actions','POST',{clientKey:randomUUID(),source,...input},headers);
   const receipt=ok(await moderate({action:'report',reason:'other'}));
@@ -2958,7 +2964,11 @@ test('moderator removal releases the shared usual and capacity slots while a per
   assert.deepEqual(ok(await call(f.owner,registry(f.shopId))).candidates,[]);
   assert.equal((await accept(f.owner,f.shopId,true)).data.error.code,'usual_fallback_exists');
   await removeReportedPublication(usualCase);
+  const oldUsual=ok(await accept(f.owner,f.shopId,true));
+  await admin.query("UPDATE ritc.accepted_fallback_revision SET recipe=jsonb_set(recipe,'{notes}',to_jsonb('eres un idiota'::text)) WHERE household_id=$1 AND candidate_id=$2",[f.h,oldUsual.candidateId]);
+  assert.deepEqual(ok(await call(f.owner,registry(f.shopId))).candidates,[]);
   ok(await accept(f.owner,f.shopId,true));
+  assert.equal((await accept(f.owner,f.shopId,true)).data.error.code,'usual_fallback_exists');
   for(let n=0;n<98;n++)ok(await accept(f.planner,second));
   assert.equal((await accept(f.owner,f.shopId)).data.error.code,'fallback_limit');
   await removeReportedPublication(anotherCase);
