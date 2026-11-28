@@ -7,7 +7,6 @@ import {createPrivacyRuntime} from './privacy-runtime.js';
 import {renewalConfig} from './billing/renewal-provider.js';
 import {maintainRenewalNotices} from './billing/renewal-worker.js';
 import {appleGatewaysFromEnvironment} from './billing/apple.js';
-import {readOperationsAppleRoot} from './billing/operations-apple-roots.js';
 import {guardianRetentionPolicy} from './guardian-policy.js';
 import {SupabaseEmailOTPProvider} from './browser-auth.js';
 
@@ -58,7 +57,7 @@ export function createOperationsRuntime(environment:NodeJS.ProcessEnv=process.en
  const configuration=workerDatabaseConfiguration(environment);
  const guardianPolicy=guardianRetentionPolicy(environment);
  const renewal=renewalConfig(environment);
- const noticeGateway=renewal.mode==='send'?appleGatewaysFromEnvironment(environment,readOperationsAppleRoot).primary:null;
+ const noticeGateway=renewal.mode==='send'?appleGatewaysFromEnvironment(environment).primary:null;
  let provider:SupabaseEmailOTPProvider|undefined;
  if(environment.BFF_TOKEN_ENCRYPTION_KEY){
   if(!environment.SUPABASE_URL||!environment.SUPABASE_PUBLISHABLE_KEY)throw Error('Complete logout provider and encryption configuration required');

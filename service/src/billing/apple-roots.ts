@@ -1,9 +1,9 @@
 import {readFileSync} from 'node:fs';
 import {posix} from 'node:path';
 
-// These public DER certificates mirror certificates/*.cer. The maintenance
-// function must carry them in traced JavaScript because its configured paths
-// alone can disappear from the function bundle. Verify updates with
+// These public DER certificates mirror certificates/*.cer. Both functions
+// carry these roots in traced JavaScript because configured filesystem paths
+// can disappear from the function bundles. Verify updates with
 // service/scripts/check-vercel-maintenance-bundle.mjs.
 const roots = new Map([
   ['service/src/billing/certificates/AppleIncRootCertificate.cer',
@@ -70,7 +70,7 @@ const roots = new Map([
     'F1vLUagM6BgD56KyKA=='],
 ]);
 
-export function readOperationsAppleRoot(path: string): Buffer {
+export function readAppleRoot(path: string): Buffer {
   const bundled = roots.get(posix.normalize(path));
   return bundled === undefined ? readFileSync(path) : Buffer.from(bundled, 'base64');
 }

@@ -19,7 +19,7 @@ For Vercel, set `APPLE_ROOT_CA_PATHS` to the following repository-relative paths
 service/src/billing/certificates/AppleIncRootCertificate.cer,service/src/billing/certificates/AppleRootCA-G2.cer,service/src/billing/certificates/AppleRootCA-G3.cer
 ```
 
-After a local Vercel build, run `node service/scripts/check-vercel-maintenance-bundle.mjs` from the repository root. It compares the built maintenance function's public trust roots with the repository certificates and checks send-mode initialization with fixture settings.
+After a local Vercel build, run `node service/scripts/check-vercel-maintenance-bundle.mjs` from the repository root. It compares the public and maintenance functions’ bundled trust roots with the repository certificates and checks maintenance send-mode initialization with fixture settings. Other configured certificate paths are read from the filesystem; a missing or invalid certificate prevents startup.
 
 From a directory linked to the intended Vercel project, use `vercel env add APPLE_SIGNING_KEY_PEM production --type secret < /absolute/private/path/SubscriptionKey.p8` to supply the existing key without copying its contents into a command. Use the Production target of the separately linked staging project for a staging deployment built with `--prod`. Check the selected project's deployment protection and target before creating the deployment.
 

@@ -12,17 +12,21 @@ const certificates = (await readdir(join(source, directory)))
   .filter(name => name.endsWith('.cer')).sort().map(name => join(directory, name));
 assert.ok(certificates.length, 'Repository contains no Apple roots to check');
 
-const rootsModule = await realpath(join(bundle, 'service/dist/billing/operations-apple-roots.js'));
-assert.ok(rootsModule.startsWith(bundle + sep), 'Apple root module is outside the maintenance bundle');
-const { readOperationsAppleRoot } = await import(pathToFileURL(rootsModule));
-process.chdir(bundle);
-for (const certificate of certificates) {
-  const path = join(source, certificate);
-  const expected = await readFile(path);
-  assert.ok(readOperationsAppleRoot(certificate).equals(expected), `Maintenance bundle contains a different Apple root: ${certificate}`);
-  assert.ok(readOperationsAppleRoot('./' + certificate).equals(expected), `Relative Apple root path did not resolve: ${certificate}`);
-  assert.ok(readOperationsAppleRoot(path).equals(expected), `Custom Apple root file path did not resolve: ${certificate}`);
+for (const entry of ['index', 'maintenance']) {
+  const functionDir = await realpath(join(output, 'functions/api', entry + '.func'));
+  const module = await realpath(join(functionDir, 'service/dist/billing/apple-roots.js'));
+  assert.ok(module.startsWith(functionDir + sep), 'Apple root module is outside ' + entry + ' bundle');
+  const { readAppleRoot } = await import(pathToFileURL(module));
+  process.chdir(functionDir);
+  for (const certificate of certificates) {
+    const path = join(source, certificate);
+    const expected = await readFile(path);
+    assert.deepEqual(readAppleRoot(certificate), expected);
+    assert.deepEqual(readAppleRoot('./' + certificate), expected);
+    assert.deepEqual(readAppleRoot(path), expected);
+  }
 }
+process.chdir(bundle);
 
 const { createOperationsRuntime } = await import(pathToFileURL(join(bundle, 'service/dist/operations-runtime.js')));
 const signingKey = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey;
