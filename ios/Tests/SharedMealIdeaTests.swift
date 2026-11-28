@@ -5,13 +5,19 @@ import HouseholdClient
 private actor IdeaServiceFixture: SharedMealIdeasServing {
     var page: SharedMealIdeaPage
     var lost = false
+    var readDenied = false
     var requests: [SharedMealIdeaWrite] = []
     var onRead: (@Sendable () async -> Void)?
     init(page: SharedMealIdeaPage) { self.page = page }
     func setLost(_ value: Bool) { lost = value }
+    func denyRead() { readDenied = true }
     func readHook(_ hook: @escaping @Sendable () async -> Void) { onRead = hook }
     func sent() -> [SharedMealIdeaWrite] { requests }
-    func sharedMealIdeas(shopID: UUID) async throws -> SharedMealIdeaPage { await onRead?(); return page }
+    func sharedMealIdeas(shopID: UUID) async throws -> SharedMealIdeaPage {
+        await onRead?()
+        if readDenied { throw ClientError.accessEnded }
+        return page
+    }
     func writeSharedMealIdea(shopID: UUID, request: SharedMealIdeaWrite) async throws -> SharedMealIdeaReceipt {
         requests.append(request)
         if lost { throw URLError(.networkConnectionLost) }
@@ -24,6 +30,55 @@ private actor IdeaServiceFixture: SharedMealIdeasServing {
     private func page(_ scope: SharedMealChangeScope) throws -> SharedMealIdeaPage {
         try JSONDecoder().decode(SharedMealIdeaPage.self, from: JSONSerialization.data(withJSONObject: ["shopId":scope.shopID.uuidString,"shopRevision":1,"authorityEpoch":1,"grantRevision":1,"shopper":false,"ideas":[]]))
     }
+    func testForeignDraftFollowsTheAuthorizedRowAndDoesNotBecomeALocalDraftAfterDeniedRefresh() async throws {
+        let scope = scope(), planner = UUID(), ideaID = UUID()
+        func returnedPage(_ actor: UUID, _ revision: Int, _ title: String) throws -> SharedMealIdeaPage {
+            var content = draft()
+            content.title = title
+            let row: [String: Any] = ["ideaId": ideaID.uuidString, "actorId": actor.uuidString, "revision": revision,
+                "state": "draft", "draft": try JSONSerialization.jsonObject(with: JSONEncoder().encode(content)),
+                "preview": ["canApprove": false, "ingredients": []]]
+            let object: [String: Any] = ["shopId": scope.shopID.uuidString, "shopRevision": revision,
+                "authorityEpoch": 1, "grantRevision": 1, "shopper": true, "ideas": [row]]
+            return try JSONDecoder().decode(SharedMealIdeaPage.self, from: JSONSerialization.data(withJSONObject: object))
+        }
+        let initial = try returnedPage(planner, 1, "Guiso inicial"), service = IdeaServiceFixture(page: initial)
+        let model = SharedMealIdeaModel(scope: scope, service: service, runtime: { scope })
+        await model.load()
+        var selection = SharedMealIdeaSelection()
+        selection.select(try XCTUnwrap(model.page?.ideas.first), memberID: scope.memberID)
+        XCTAssertEqual(selection.foreignAuthor, planner)
+        XCTAssertTrue(selection.localDraft.title.isEmpty)
+        XCTAssertEqual(selection.saved(in: try returnedPage(planner, 2, "Guiso revisado"))?.draft.title, "Guiso revisado")
+        let replacement = try returnedPage(UUID(), 2, "Different author")
+        XCTAssertNil(selection.saved(in: replacement))
+        for unavailable in [nil, try page(scope), replacement] {
+            var rechecked = selection
+            rechecked.reconcile(unavailable)
+            XCTAssertNotEqual(rechecked.id, ideaID)
+            XCTAssertTrue(rechecked.localDraft.title.isEmpty)
+        }
+
+        await service.denyRead()
+        await model.load()
+        XCTAssertNil(model.page)
+        XCTAssertNil(selection.saved(in: model.page))
+        selection.reconcile(model.page)
+        XCTAssertTrue(selection.localDraft.title.isEmpty)
+        XCTAssertNotEqual(selection.id, ideaID)
+
+        var local = SharedMealIdeaSelection()
+        local.localDraft.title = "New local draft"
+        local.reconcile(nil)
+        XCTAssertEqual(local.localDraft.title, "New local draft")
+        let own = try returnedPage(try XCTUnwrap(UUID(uuidString: scope.memberID)), 1, "Own saved draft")
+        local.select(try XCTUnwrap(own.ideas.first), memberID: scope.memberID)
+        local.localDraft.title = "Own unsaved changes"
+        local.reconcile(nil)
+        XCTAssertEqual(local.id, ideaID)
+        XCTAssertEqual(local.localDraft.title, "Own unsaved changes")
+    }
+
     func testApprovedIdeaCanBecomeAnUnscheduledOccurrenceBeforeItsNightIsKnown() throws {
         let approved = draft()
         var occurrence = try approved.proposedMeal(day: nil)
