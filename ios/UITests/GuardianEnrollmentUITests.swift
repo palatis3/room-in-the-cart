@@ -432,7 +432,11 @@ import XCTest
         tap("guardian.confirmChildDeletion")
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout:5))
-        XCTAssertTrue(alert.staticTexts.containing(NSPredicate(format:"label CONTAINS %@", "Fixture child")).firstMatch.exists)
+        let confirmation = alert.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Fixture child")).firstMatch
+        XCTAssertTrue(confirmation.exists)
+        XCTAssertTrue(confirmation.label.contains("the child’s access ends"))
+        XCTAssertTrue(confirmation.label.contains("daily at 08:00 UTC"))
+        XCTAssertTrue(confirmation.label.contains("more than one run"))
         alert.buttons["Cancel"].tap()
         XCTAssertFalse(alert.exists)
         XCTAssertTrue(element("guardian.confirmChildDeletion").exists)

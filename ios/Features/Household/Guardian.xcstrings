@@ -1912,18 +1912,18 @@
         }
       }
     },
-    "I confirm that I am the current parent or legal guardian of %@ and authorize permanent deletion of this child’s account in every household. An accepted request cannot be undone.": {
+    "I confirm that I am the current parent or legal guardian of %@ and authorize permanent deletion of this child’s account in every household. Once accepted, the child’s access ends and I can’t undo the request. Deletions are processed daily at 08:00 UTC. Some requests need more than one run.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "I confirm that I am the current parent or legal guardian of %@ and authorize permanent deletion of this child’s account in every household. An accepted request cannot be undone."
+            "value": "I confirm that I am the current parent or legal guardian of %@ and authorize permanent deletion of this child’s account in every household. Once accepted, the child’s access ends and I can’t undo the request. Deletions are processed daily at 08:00 UTC. Some requests need more than one run."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Confirmo que actualmente soy la madre, el padre o el tutor legal de %@ y autorizo la eliminación permanente de su cuenta en todos los hogares. Una vez aceptada la solicitud, no se puede deshacer."
+            "value": "Confirmo que actualmente soy la madre, el padre o el tutor legal de %@ y autorizo la eliminación permanente de su cuenta en todos los hogares. Una vez aceptada la solicitud, el menor pierde el acceso y no podré deshacerla. Las eliminaciones se procesan a diario a las 08:00 UTC. Algunas solicitudes requieren más de un día."
           }
         }
       }
