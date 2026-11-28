@@ -164,6 +164,9 @@ test('auth API sends only same-origin code requests and ignores unexpected priva
   const calls=[];const api=new API(async(path,options)=>{calls.push({path,options});return Response.json(path.endsWith('/start')?{status:'check_email'}:{available:true,authenticated:path.endsWith('/verify'),csrf:'server-csrf',access_token:'MUST_NOT_ESCAPE',refresh_token:'MUST_NOT_ESCAPE'});});
   const state=await api.authState();assert.deepEqual(state,{available:true,authenticated:false,csrf:'server-csrf'});
   await api.sendEmailCode('adult@example.invalid',state.csrf);await api.verifyEmailCode('123456',state.csrf);
+  await api.sendEmailCode('adult@example.invalid',state.csrf,'adult-18-v1');
+  assert.deepEqual(JSON.parse(calls[1].options.body),{email:'adult@example.invalid'});
+  assert.deepEqual(JSON.parse(calls[3].options.body),{email:'adult@example.invalid',adultSignup:'adult-18-v1'});
   for(const call of calls){assert.equal(call.options.credentials,'same-origin');assert.equal(call.options.cache,'no-store');assert.equal(call.options.headers.Authorization,undefined);}
   assert.deepEqual(JSON.parse(calls[2].options.body),{code:'123456'});assert.equal(calls[2].options.headers['X-CSRF-Token'],'server-csrf');
   await assert.rejects(api.verifyEmailCode('12345','csrf'),e=>e.status===422);
@@ -602,3 +605,23 @@ for(const [offeredRole,scopedRole] of [['adult_contributor','contributor'],['hel
     assert.match(root.querySelector('[role=status]').textContent,/You joined Weekend kitchen/);
   });
 }
+
+test('adult account creation requires a fresh declaration and existing sign-in sends no declaration',async()=>{
+  const calls=[];
+  const {dom,root}=await fixture({sendEmailCode:async(...args)=>calls.push(args)});
+  const press=label=>[...root.querySelectorAll('button')].find(b=>b.textContent===label).click();
+  input(dom,'login-email','adult@example.invalid');
+  press('Create an adult account');
+  const check=root.querySelector('#adult-account-confirmation');
+  assert.equal(check.checked,false);
+  submit(dom);await waitForIdle(root);assert.equal(calls.length,0);
+  check.checked=true;submit(dom);await waitForIdle(root);
+  assert.deepEqual(calls,[['adult@example.invalid','challenge-csrf','adult-18-v1']]);
+  press('Use a different email');
+  assert.equal(root.querySelector('#adult-account-confirmation').checked,false);
+  press('Sign in to an existing account');
+  assert.equal(root.querySelector('#adult-account-confirmation'),null);
+  submit(dom);await waitForIdle(root);
+  assert.deepEqual(calls[1],['adult@example.invalid','challenge-csrf',undefined]);
+  dom.window.close();
+});
