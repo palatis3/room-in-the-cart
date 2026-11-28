@@ -8,6 +8,28 @@ protocol SharedMealIdeasServing: Sendable {
 }
 extension HouseholdService: SharedMealIdeasServing {}
 
+/// Only a draft authored by the viewer belongs in mutable editor state. Resolve a
+/// planner's read-only wording from the latest authorized page on every render.
+struct SharedMealIdeaSelection {
+    private(set) var id = UUID()
+    private(set) var foreignAuthor: UUID?
+    var localDraft = SharedMealIdeaDraft()
+
+    mutating func select(_ idea: SharedMealIdeaPage.Idea, memberID: String) {
+        id = idea.id
+        foreignAuthor = idea.actorId == UUID(uuidString: memberID) ? nil : idea.actorId
+        localDraft = foreignAuthor == nil ? idea.draft : .init()
+    }
+
+    func saved(in page: SharedMealIdeaPage?) -> SharedMealIdeaPage.Idea? {
+        page?.ideas.first { $0.id == id && (foreignAuthor == nil || $0.actorId == foreignAuthor) }
+    }
+
+    mutating func reconcile(_ page: SharedMealIdeaPage?) {
+        if foreignAuthor != nil && saved(in: page) == nil { self = .init() }
+    }
+}
+
 @MainActor final class SharedMealIdeaModel: ObservableObject {
     let scope: SharedMealChangeScope
     private let service: any SharedMealIdeasServing
