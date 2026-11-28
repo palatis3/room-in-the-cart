@@ -4,7 +4,8 @@ import { digest } from './database.js';
 import { ServiceError, unavailable } from './errors.js';
 import type { Context, HouseholdRepository, Shop } from './repository.js';
 import { mealAmount, mealQuantity, sharedMealSchema } from './shared-meal-planning.js';
-import { sharedIdeaDraftSchema } from './shared-meal-ideas.js';
+import { sharedWordingNeedsReview } from './shared-content-filter.js';
+import { sharedIdeaDraftSchema, sharedIdeaWording } from './shared-meal-ideas.js';
 import { readRecoveryDesk } from './shared-recovery-publication.js';
 import { add, amount, cmp, dimension, zero } from './physical-quantity.js';
 import { reviewedID } from './shared-recovery-basis.js';
@@ -137,10 +138,12 @@ export class SharedFallbackRegistry {
         LEFT JOIN ritc.meal_planner p ON p.household_id=i.household_id AND p.shop_id=i.shop_id
         JOIN ritc.member a ON a.household_id=i.household_id AND a.member_id=i.actor_id AND a.state='active'
         WHERE i.household_id=$1 AND i.shop_id=$2 AND i.idea_id=$3 AND i.revision=$4 AND i.authority_epoch=$5
+          AND ritc.shared_content_visible(i.household_id,$6,i.actor_id,'mealIdea',i.moderation_id,1,i.revision)
           AND i.grant_revision=coalesce(p.revision,0) AND (i.actor_id=$6 OR (p.authority_epoch=$5 AND i.actor_id=p.planner_id))`,
         [...scope,source.ideaId,source.revision,shop.authority_epoch,ctx.member.member_id])).rows[0];
       if(!row) throw stale();
       const d=sharedIdeaDraftSchema.parse(row.draft);
+      if(sharedWordingNeedsReview(...sharedIdeaWording(d)))throw stale();
       const ingredients=d.ingredients.map(i=>{
         const a=typeof i.required==='number'?{numerator:i.required,denominator:1}:i.required;
         const literal=a?(a.denominator===1?String(a.numerator):a.numerator+'/'+a.denominator):null;

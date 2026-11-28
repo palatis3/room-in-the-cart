@@ -12,7 +12,7 @@ import {createHTTPServer} from '../dist/http.js';
 const admin=new pg.Pool({connectionString:process.env.TEST_ADMIN_DATABASE_URL}),runtime=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL}),subscriptions=new Map();let verifiedCalls=0;
 const gateway={verifyTransaction:async value=>{const current=subscriptions.get(value);if(!current)throw Error('fixture signature');return current;},current:async id=>{verifiedCalls++;const value=subscriptions.get(id);if(!value)throw Error('fixture unavailable');return value;},verifyNotification:async()=>{throw Error('unused');}};
 const issuer='https://history.fixture.invalid',audience='authenticated';const {publicKey,privateKey}=await generateKeyPair('ES256'),jwk=await exportJWK(publicKey);jwk.kid='history';
-const verifier=new JWTIdentityVerifier({issuer,audience,jwksUrl:issuer+'/keys'},createLocalJWKSet({keys:[jwk]})),repo=new HouseholdRepository(runtime,{allowChildNetwork:false,noticeVersion:'fixture',sessionStatus:new SupabaseSessionVerifier(issuer)}),billing=new BillingService(gateway),server=createHTTPServer({repository:repo,verifier,billing,maxRequestsPerMinute:20000});let origin;
+const verifier=new JWTIdentityVerifier({issuer,audience,jwksUrl:issuer+'/keys'},createLocalJWKSet({keys:[jwk]})),repo=new HouseholdRepository(runtime,{allowChildNetwork:false,noticeVersion:'fixture',sharedContentSafety:true,moderationRetentionDays:30,sessionStatus:new SupabaseSessionVerifier(issuer)}),billing=new BillingService(gateway),server=createHTTPServer({repository:repo,verifier,billing,maxRequestsPerMinute:20000});let origin;
 before(async()=>{if(!process.env.TEST_DATABASE_URL||!process.env.TEST_ADMIN_DATABASE_URL)throw Error('Explicit isolated local database URLs required');await admin.query('CREATE SCHEMA IF NOT EXISTS auth; CREATE TABLE IF NOT EXISTS auth.sessions(id uuid PRIMARY KEY,user_id uuid NOT NULL,not_after timestamptz)');await migrate(process.env.TEST_ADMIN_DATABASE_URL);await new Promise(r=>server.listen(0,'127.0.0.1',r));origin='http://127.0.0.1:'+server.address().port;});after(async()=>{await new Promise(r=>server.close(r));await Promise.all([admin.end(),runtime.end()]);});
 async function actor(){const subject=randomUUID(),session=randomUUID();await admin.query('INSERT INTO auth.sessions(id,user_id) VALUES($1,$2)',[session,subject]);const token=await new SignJWT({session_id:session}).setProtectedHeader({alg:'ES256',kid:jwk.kid}).setIssuer(issuer).setSubject(subject).setAudience(audience).setIssuedAt().setExpirationTime('1h').sign(privateKey);return{subject,session,token};}
 async function call(a,path,method='GET',body,headers={}){const r=await fetch(origin+path,{method,headers:{Authorization:'Bearer '+a.token,...(a.device?{'X-Device-Token':a.device}:{}),...(body===undefined?{}:{'Content-Type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});return{status:r.status,data:await r.json()};}
@@ -436,4 +436,102 @@ test('the reviewed elapsed cooking-time limit uses each recipe duration and surv
   ok(await approve(approved.revision,amended.revision));
   const cleared=ok(await change(base,amended.revision,{timeLimitReviewed:true}));
   assert.equal(cleared.settings.timeLimit,undefined);
+});
+
+test('paid shared idea moderation respects the actual author, shop, grant, revision and explicit title consent',async()=>{
+  const f=await mealFixture(), idea=await approved(f), safety={'X-Shared-Content-Safety':'1'};
+  const post=(a,input)=>call(a,f.base+'/moderation/actions','POST',input,safety);
+  const ideas=async(a,headers=safety)=>ok(await call(a,idea.path,'GET',undefined,headers)).ideas;
+  const shown=(await ideas(f.owner))[0],own=(await ideas(f.planner))[0];
+  assert.equal(shown.canReportContent,true);
+  assert.match(shown.moderationSourceId,/^[0-9a-f-]{36}$/);
+  assert.notEqual(shown.moderationSourceId,shown.ideaId);
+  assert.equal(own.moderationSourceId,undefined);
+  assert.equal((await ideas(f.owner,{}))[0].canReportContent,undefined);
+  const source={kind:'mealIdea',id:shown.moderationSourceId,revision:shown.revision,field:'text'};
+  const report={clientKey:randomUUID(),action:'report',source,reason:'other'};
+  assert.equal((await post(f.planner,report)).status,404);
+  assert.equal((await post(f.owner,{...report,source:{...source,id:shown.ideaId}})).status,404);
+  assert.equal((await post(f.owner,{...report,source:{...source,revision:shown.revision-1}})).status,409);
+  assert.equal((await post(f.owner,{...report,text:shown.draft.ingredients[0].evidence})).status,409);
+  const other=await fixture();
+  assert.equal((await call(other.owner,other.base+'/moderation/actions','POST',report,safety)).status,404);
+  const received=ok(await post(f.owner,report));
+  assert.deepEqual(ok(await post(f.owner,report)),received);
+  const explicit=ok(await post(f.owner,{...report,clientKey:randomUUID(),text:shown.draft.title}));
+  const cases=(await admin.query('SELECT case_id,excerpt,author_id,reporter_id,expires_at-created_at AS ttl FROM ritc.moderation_case WHERE household_id=$1',[f.h])).rows;
+  assert.equal(cases.length,2);
+  assert.equal(cases.find(row=>row.case_id===received.receiptId).excerpt,null);
+  assert.equal(cases.find(row=>row.case_id===explicit.receiptId).excerpt,shown.draft.title);
+  for(const row of cases){assert.equal(row.author_id,f.planner.id);assert.equal(row.reporter_id,f.owner.id);assert.equal(row.ttl.days,30);}
+  ok(await call(f.planner,f.changePath,'POST',idea.proposal));
+  const fallbackSource={source:{kind:'idea',ideaId:shown.ideaId,revision:shown.revision}};
+  const preview=()=>call(f.owner,f.path+'/accepted-fallbacks/source','POST',fallbackSource);
+  assert.equal(ok(await preview()).recipe.title,shown.draft.title);
+  const operator=await admin.connect();
+  try {
+    await operator.query('BEGIN');
+    await operator.query('SET LOCAL ROLE ritc_moderator');
+    await operator.query("SELECT ritc.moderation_resolve($1,'remove')",[explicit.receiptId]);
+    await operator.query('COMMIT');
+  } finally {operator.release();}
+  assert.equal((await preview()).status,409);
+  assert.deepEqual(await ideas(f.owner),[]);
+  assert.deepEqual(ok(await call(f.owner,f.changePath)).proposals,[]);
+  const edit={occurrenceId:idea.proposal.occurrenceId,baseMealRevision:null,meal:idea.proposal.meal,changeProposalId:idea.proposal.proposalId};
+  assert.equal((await call(f.owner,f.base+'/commands','POST',f.patch(2,edit))).status,409);
+  const replacement=await approved(f);
+  const newSource={...source,id:(await ideas(f.owner))[0].moderationSourceId};
+  ok(await call(f.owner,f.path+'/meal-plan/planner','PUT',{authorityEpoch:1,grantRevision:1,plannerId:null}));
+  assert.deepEqual(await ideas(f.owner),[]);
+  assert.equal((await post(f.owner,{...report,clientKey:randomUUID(),source:newSource})).status,404);
+  assert.notEqual(replacement.save.ideaId,idea.save.ideaId);
+});
+
+test('meal idea filtering and shopper block cover nested wording, earlier proposals and future publications',async()=>{
+  const f=await mealFixture(), idea=await approved(f), safety={'X-Shared-Content-Safety':'1'};
+  const ideas=async(a)=>ok(await call(a,idea.path,'GET',undefined,safety)).ideas;
+  for(const update of [d=>{d.title='Go die';},d=>{d.ingredients[0].reservations[0].name='Eres un idiota';},
+    d=>{d.preferenceEvidence={brands:['Go die']};}]){
+    const draft=ideaDraft();update(draft);
+    const rejected=await call(f.planner,idea.path,'POST',{...idea.save,ideaId:randomUUID(),clientKey:randomUUID(),draft});
+    assert.equal(rejected.data.error.code,'content_review_required');
+  }
+  const changed={...f.proposal,meal:{...f.proposal.meal,title:'Eres un idiota'}};
+  assert.equal((await call(f.planner,f.changePath,'POST',changed)).data.error.code,'content_review_required');
+  assert.equal((await call(f.planner,f.changePath,'POST',{...idea.proposal,reason:'Go die'})).data.error.code,'content_review_required');
+  ok(await call(f.planner,f.changePath,'POST',idea.proposal));
+  ok(await call(f.planner,f.changePath,'POST',f.proposal));
+  assert.equal(ok(await call(f.owner,f.changePath)).proposals.length,2);
+  const [shown]=await ideas(f.owner);
+  const source={kind:'mealIdea',id:shown.moderationSourceId,revision:shown.revision,field:'text'};
+  const block={clientKey:randomUUID(),action:'block',source};
+  assert.equal(ok(await call(f.owner,f.base+'/moderation/actions','POST',block,safety)).status,'blocked');
+  await approved(f);
+  assert.equal((await ideas(f.planner)).length,2);
+  assert.deepEqual(await ideas(f.owner),[]);
+  assert.deepEqual(ok(await call(f.owner,f.changePath)).proposals,[]);
+  const edit={occurrenceId:f.proposal.occurrenceId,baseMealRevision:f.proposal.baseMealRevision,meal:f.proposal.meal,changeProposalId:f.proposal.proposalId};
+  assert.equal((await call(f.owner,f.base+'/commands','POST',f.patch(2,edit))).status,409);
+  assert.equal((await admin.query('SELECT 1 FROM ritc.moderation_case WHERE household_id=$1',[f.h])).rowCount,0);
+});
+
+
+test('shop-local idea IDs have separate moderation identities and historical filtered drafts stay out of shopper reviews',async()=>{
+  const f=await mealFixture(), first=await approved(f), otherShop=await f.shop(), safety={'X-Shared-Content-Safety':'1'};
+  const otherPath=f.base+'/shops/'+otherShop, secondIdeas=otherPath+'/meal-plan/ideas';
+  ok(await call(f.owner,otherPath+'/meal-plan/planner','PUT',{authorityEpoch:1,grantRevision:0,plannerId:f.planner.id}));
+  ok(await call(f.planner,secondIdeas,'POST',{...first.save,clientKey:randomUUID(),shopRevision:1}));
+  const page=async path=>ok(await call(f.owner,path,'GET',undefined,safety)).ideas;
+  const a=(await page(first.path))[0], b=(await page(secondIdeas))[0];
+  assert.equal(a.ideaId,b.ideaId);
+  assert.notEqual(a.moderationSourceId,b.moderationSourceId);
+  ok(await call(f.planner,f.changePath,'POST',first.proposal));
+  // Recreate a draft saved before moderation was introduced while keeping its current approval and proposal.
+  await admin.query("UPDATE ritc.shared_meal_idea SET draft=jsonb_set(draft,'{assumedExtras}',to_jsonb(ARRAY['go die'])) WHERE moderation_id=$1",[a.moderationSourceId]);
+  assert.deepEqual(await page(first.path),[]);
+  assert.deepEqual(ok(await call(f.owner,f.changePath)).proposals,[]);
+  const preview=await call(f.owner,f.path+'/accepted-fallbacks/source','POST',{source:{kind:'idea',ideaId:a.ideaId,revision:a.revision}});
+  assert.equal(preview.status,409);
+  assert.equal((await page(secondIdeas))[0].moderationSourceId,b.moderationSourceId);
 });
