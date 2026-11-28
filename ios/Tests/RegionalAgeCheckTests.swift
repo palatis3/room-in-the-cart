@@ -182,6 +182,19 @@ import XCTest
         try await Task.sleep(for: .milliseconds(50))
         XCTAssertIdentical(receiptField(in: controller.view), field)
         XCTAssertEqual(field.text, "Avocados, three usable")
+
+        // A different authority boundary must discard the previous presentation,
+        // even if iCloud did not issue a separate account-change notification.
+        check.reset()
+        await check.start(required: { true }, request: { .privatePlanning })?.value
+        let changedDeadline = ContinuousClock.now + .seconds(2)
+        while (receiptField(in: controller.view) == nil || receiptField(in: controller.view) === field)
+                && ContinuousClock.now < changedDeadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let replacement = try XCTUnwrap(receiptField(in: controller.view))
+        XCTAssertFalse(replacement === field)
+        XCTAssertTrue(replacement.text?.isEmpty != false)
     }
 
 }
