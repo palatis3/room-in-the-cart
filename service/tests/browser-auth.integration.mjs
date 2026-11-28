@@ -14,7 +14,7 @@ const {publicKey,privateKey}=await generateKeyPair('ES256'),jwk=await exportJWK(
 const verifier=new JWTIdentityVerifier({issuer,audience,jwksUrl:issuer+'/jwks'},createLocalJWKSet({keys:[jwk]}));
 const repo=new HouseholdRepository(runtime,{allowChildNetwork:false,noticeVersion:'fixture',sessionStatus:new SupabaseSessionVerifier(issuer)});
 const encryptionKey=randomBytes(32).toString('base64'),accounts=new Map(),refreshes=new Map();
-const calls={otp:0,verify:0,refresh:0,logout:0};let providerOrigin;let refreshWrongSubject=false,logoutFailure=false,verifyMissingSession=false;
+const calls={otp:0,verify:0,refresh:0,logout:0};let lastOtpRequest,providerOrigin;let refreshWrongSubject=false,logoutFailure=false,verifyMissingSession=false;
 async function issue(account){
   const access_token=await new SignJWT({session_id:account.sessionId}).setProtectedHeader({alg:'ES256',kid:jwk.kid}).setIssuer(issuer).setAudience(audience).setSubject(account.subject).setIssuedAt().setExpirationTime('1h').sign(privateKey);
   const refresh_token=randomBytes(32).toString('base64url');refreshes.set(refresh_token,account);
@@ -25,7 +25,7 @@ const providerServer=createServer(async(req,res)=>{
   const send=(status,value)=>{res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(value===undefined?undefined:JSON.stringify(value));};
   if(req.headers.apikey!=='sb_publishable_fictional_bff_integration'){send(401,{});return;}
   if(req.url==='/auth/v1/otp'){
-    calls.otp++;if(!accounts.has(input.email))accounts.set(input.email,{subject:randomUUID(),sessionId:randomUUID()});send(200,{});return;
+    lastOtpRequest=input;calls.otp++;if(!accounts.has(input.email))accounts.set(input.email,{subject:randomUUID(),sessionId:randomUUID()});send(200,{});return;
   }
   if(req.url==='/auth/v1/verify'){
     calls.verify++;const account=accounts.get(input.email);if(input.token!=='123456'||!account){send(422,{msg:'PRIVATE wrong code'});return;}
@@ -71,6 +71,28 @@ async function createScope(logged,label='Fictional OTP household'){
   return{householdId:created.data.householdId,session:activated.data};
 }
 function cookieHash(client){return createHash('sha256').update(client.jar.get('__Host-ritc_auth')).digest('hex');}
+
+test('browser forwards the declared signup only on its ordinary account creation challenge',async t=>{
+  const server=createHTTPServer({repository:repo,verifier,webOrigin,browserAuth:bff,clientAddress:()=>'127.0.0.9'});
+  const base=await listen(server);
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const email='new-adult@example.invalid';
+  for(const [extra,expected] of [
+    [{},{email,create_user:false}],
+    [{adultSignup:'adult-18-v1'},{email,create_user:true,data:{ritc_adult_signup:'adult-18-v1'}}],
+  ]){
+    const client=browser(()=>base);
+    const {data}=await client.call('/v1/auth/session');
+    assert.equal((await client.call('/v1/auth/email/start','POST',{email,...extra},data.csrf)).status,200);
+    assert.deepEqual(lastOtpRequest,expected);
+  }
+
+  const child=await bff.challenge('127.0.0.8');
+  const before=calls.otp;
+  await assert.rejects(bff.start(child.cookie,child.csrf,{email,adultSignup:'adult-18-v1'},'127.0.0.8',
+    {householdId:randomUUID(),inviteId:randomUUID()}),error=>error.code==='session_needed');
+  assert.equal(calls.otp,before);
+});
 
 test('browser invitation preview verifies CSRF and live sign-in without changing either session',async t=>{
   const server=createHTTPServer({repository:repo,verifier,webOrigin,browserAuth:bff,clientAddress:()=>'127.0.0.2'});

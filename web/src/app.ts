@@ -54,6 +54,7 @@ export class WebApp {
   private joinedSession: {session:Session; dinnerInviteId?:string} | null = null;
   private browserAuth:BrowserAuthState|null=null;
   private loginEmail='';
+  private creatingAdultAccount=false;
   private loginCode='';
   private codeRequested=false;
   private reviewedScope:string|null = null;
@@ -203,6 +204,7 @@ export class WebApp {
   }
   private clearInvitationDraft():void {
     this.loginEmail='';
+    this.creatingAdultAccount=false;
     this.loginCode='';
     this.codeRequested=false;
     this.invitation=null;
@@ -515,6 +517,7 @@ export class WebApp {
       return;
     }
     else if(e.code==='login_unavailable')this.notice='Email sign-in is not available yet. Your invitation stays on this page.';
+    else if(e.code==='email_request_rejected')this.notice='Check your email address and the sign-in option you selected.';
     else if(e.code==='code_not_accepted')this.notice='That code was not accepted. Check the latest code or request another one.';
     else if(e.code==='login_rate_limited')this.notice='Wait before requesting or checking another code.';
     else if(e.code==='consent_unavailable')this.notice='Child enrollment is not available here yet. Ask a guardian to use the verified setup.';
@@ -595,7 +598,7 @@ export class WebApp {
     return link;
   }
   private renderLogin(main:HTMLElement):void{
-    main.append(this.el('h1',this.t('Sign in to continue')));
+    main.append(this.el('h1',this.t(this.creatingAdultAccount?'Create an adult account':'Sign in to continue')));
     if (!this.browserAuth?.available) {
       const reason = !this.browserAuth ? 'Connect to load sign-in options.'
         : this.invitation ? 'Email sign-in is not available yet. Your invitation stays on this page.'
@@ -612,8 +615,21 @@ export class WebApp {
     const form=this.el('form');
     if(!this.codeRequested){
       const label=this.el('label',this.t('Email address'));label.htmlFor='login-email';const email=this.el('input');email.id='login-email';email.type='email';email.autocomplete='email';email.required=true;email.maxLength=254;email.value=this.loginEmail;email.addEventListener('input',()=>{this.loginEmail=email.value;});form.append(label,email);
+      const confirmation=this.el('input');
+      if(this.creatingAdultAccount){
+        confirmation.type='checkbox';confirmation.required=true;confirmation.id='adult-account-confirmation';
+        const declaration=this.el('label',this.t('I confirm I am 18 or older.'));declaration.htmlFor=confirmation.id;
+        form.append(confirmation,declaration);
+      }
       const submit=this.button('Send sign-in code',()=>{},true);submit.type='submit';form.append(submit);
-      form.addEventListener('submit',event=>{event.preventDefault();void this.run(async()=>{await this.api.sendEmailCode(this.loginEmail,this.browserAuth!.csrf!);this.codeRequested=true;this.loginCode='';this.notice='Check your email for a six-digit code.';});});
+      form.addEventListener('submit',event=>{event.preventDefault();
+        if(this.creatingAdultAccount&&!confirmation.checked)return;
+        const declaration=this.creatingAdultAccount?'adult-18-v1':undefined;
+        void this.run(async()=>{await this.api.sendEmailCode(this.loginEmail,this.browserAuth!.csrf!,declaration);this.codeRequested=true;this.loginCode='';this.notice='Check your email for a six-digit code.';});
+      });
+      form.append(this.button(this.creatingAdultAccount?'Sign in to an existing account':'Create an adult account',()=>{
+        this.creatingAdultAccount=!this.creatingAdultAccount;this.loginCode='';this.notice='';this.render();
+      }));
     }else{
       const label=this.el('label',this.t('Six-digit code'));label.htmlFor='login-code';const code=this.el('input');code.id='login-code';code.type='text';code.inputMode='numeric';code.autocomplete='one-time-code';code.pattern='[0-9]{6}';code.maxLength=6;code.required=true;code.value=this.loginCode;code.addEventListener('input',()=>{this.loginCode=code.value;});form.append(label,code);
       const submit=this.button('Verify code',()=>{},true);submit.type='submit';form.append(submit,this.button('Use a different email',()=>{this.codeRequested=false;this.loginCode='';this.render();}));
