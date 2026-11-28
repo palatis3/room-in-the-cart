@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {transformWithEsbuild} from 'vite';
+import {transform} from 'esbuild';
 import {JSDOM} from 'jsdom';
 import {IDBFactory} from 'fake-indexeddb';
 export {JSDOM};
@@ -10,7 +10,7 @@ const sourceFiles = fs.readdirSync(sourceDirectory).filter(file => file.endsWith
 const compiledModules = new Map(await Promise.all(sourceFiles.map(async file => {
  const filename = path.join(sourceDirectory, file);
  const source = await fs.promises.readFile(filename, 'utf8');
- const {code} = await transformWithEsbuild(source, filename, {format: 'cjs', target: 'es2022'});
+ const {code} = await transform(source, {sourcefile: filename, loader: 'ts', format: 'cjs', target: 'es2022'});
  return [path.basename(file, '.ts'), code];
 })));
 // Execute the actual source entry point with per-document API/storage dependencies.
