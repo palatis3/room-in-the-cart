@@ -4327,7 +4327,12 @@ import XCTest
         enableSwitch("I reviewed identity, exclusions and usable quantity")
         tap(element("stockReview.preview"))
         enableSwitch("stockReview.effectsChecked")
+        let batchDetails = app.navigationBars["Batch details"]
+        XCTAssertTrue(batchDetails.exists)
         tap(element("stockReview.apply"))
+        XCTAssertTrue(batchDetails.waitForNonExistence(timeout: 10), "The reviewed correction must finish saving")
+        XCTAssertTrue(app.navigationBars["Repair the meal"].waitForExistence(timeout: 8))
+        assertText("Allocated: 1 · Still short: 3")
         restart()
         tap(app.shopToolButton("Pickup, repairs and handoffs"))
         tap(app.buttons["Repair a meal"])
