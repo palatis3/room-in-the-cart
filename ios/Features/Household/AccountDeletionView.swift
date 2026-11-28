@@ -63,7 +63,7 @@ struct AccountDeletionView: View {
                 guard let subject else { return }
                 Task { await account.submitAccountDeletion(subject: subject) }
             }
-        } message: { Text(ht("You cannot undo an accepted request. The service will apply the household choices you reviewed.")) }
+        } message: { Text(ht("Once accepted, your request can’t be undone. Your access ends immediately and your household choices apply. Deletions are processed daily at 08:00 UTC. Some requests need more than one run.")) }
         .alert(ht("Remove this receipt from this phone?"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { receipt in
             Button(ht("Cancel"), role: .cancel) {}
             Button(ht("Remove receipt"), role: .destructive) { deletion.forget(receipt) }
@@ -102,7 +102,7 @@ struct AccountDeletionView: View {
                         Text(String.localizedStringWithFormat(ht("Receipt available until %@."), expiry.formatted(date: .abbreviated, time: .shortened)))
                     }
                 } else {
-                    Text(ht("Deletion accepted and still pending. Check this receipt again later."))
+                    Text(ht("Access to this account has ended. Deletion is still pending. Check this receipt after the next daily run at 08:00 UTC. If it stays pending, open Support in Settings for help."))
                     if status.appDataErased { Text(ht("Live application data has been erased.")) }
                 }
             } else { Text(ht("This device saved a receipt. Check it to learn whether the service accepted the request.")) }

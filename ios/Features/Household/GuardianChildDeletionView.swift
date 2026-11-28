@@ -111,7 +111,7 @@ private struct GuardianChildDeletionView: View {
             Button(ht("Cancel"), role: .cancel) {}
             Button(GuardianCopy.text("Confirm permanent deletion"), role: .destructive) { Task { await model.submit(review) } }
         } message: { review in
-            Text(String.localizedStringWithFormat(GuardianCopy.text("I confirm that I am the current parent or legal guardian of %@ and authorize permanent deletion of this child’s account in every household. An accepted request cannot be undone."), review.childAlias))
+            Text(String.localizedStringWithFormat(GuardianCopy.text("I confirm that I am the current parent or legal guardian of %@ and authorize permanent deletion of this child’s account in every household. Once accepted, the child’s access ends and I can’t undo the request. Deletions are processed daily at 08:00 UTC. Some requests need more than one run."), review.childAlias))
         }
         .alert(ht("Remove this receipt from this phone?"),
                isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }), presenting: forgetting) { receipt in
@@ -133,7 +133,7 @@ private struct GuardianChildDeletionView: View {
                 if status.status == .complete {
                     Text(GuardianCopy.text("Deletion complete. The service erased the child’s private account data and confirmed deletion of their sign-in."))
                 } else {
-                    Text(ht("Deletion accepted and still pending. Check this receipt again later."))
+                    Text(ht("Access to this account has ended. Deletion is still pending. Check this receipt after the next daily run at 08:00 UTC. If it stays pending, open Support in Settings for help."))
                     if status.appDataErased { Text(ht("Live application data has been erased.")) }
                 }
                 Text(String.localizedStringWithFormat(ht("Receipt available until %@."), GuardianCopy.date(status.receiptExpiresAt)))

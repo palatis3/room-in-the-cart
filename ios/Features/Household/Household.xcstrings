@@ -5597,18 +5597,18 @@
         }
       }
     },
-    "Deletion accepted and still pending. Check this receipt again later.": {
+    "Access to this account has ended. Deletion is still pending. Check this receipt after the next daily run at 08:00 UTC. If it stays pending, open Support in Settings for help.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deletion accepted and still pending. Check this receipt again later."
+            "value": "Access to this account has ended. Deletion is still pending. Check this receipt after the next daily run at 08:00 UTC. If it stays pending, open Support in Settings for help."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La solicitud de eliminación se ha aceptado y sigue pendiente. Vuelve a consultar este comprobante más tarde."
+            "value": "El acceso a esta cuenta ha terminado. La eliminación sigue pendiente. Consulta este comprobante después del próximo proceso diario, programado para las 08:00 UTC. Si sigue pendiente, abre Soporte en Configuración."
           }
         }
       }
@@ -17952,18 +17952,18 @@
         }
       }
     },
-    "You cannot undo an accepted request. The service will apply the household choices you reviewed.": {
+    "Once accepted, your request can’t be undone. Your access ends immediately and your household choices apply. Deletions are processed daily at 08:00 UTC. Some requests need more than one run.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You cannot undo an accepted request. The service will apply the household choices you reviewed."
+            "value": "Once accepted, your request can’t be undone. Your access ends immediately and your household choices apply. Deletions are processed daily at 08:00 UTC. Some requests need more than one run."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una vez aceptada la solicitud, no podrás deshacerla. El servicio aplicará las decisiones que revisaste para cada hogar."
+            "value": "Una vez aceptada la solicitud, no podrás deshacerla. Tu acceso termina de inmediato y se aplican las decisiones que revisaste para cada hogar. Las eliminaciones se procesan a diario a las 08:00 UTC. Algunas solicitudes requieren más de un día."
           }
         }
       }
