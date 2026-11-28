@@ -105,6 +105,7 @@ export function createHTTPServer(options:HTTPOptions) {
   const placementReports = new PlacementReports(repository);
   const devices = new HouseholdDeviceManagement();
   const guardian = options.guardian??new GuardianEnrollmentService(repository);
+  const renewalNotices:RenewalConfig=options.renewalNotices??{mode:'off',provider:null,checkoutEnabled:false,sandboxHomes:new Set()};
   const limits=new Map<string,{count:number;until:number}>();
   return createServer(async(req,res)=>{
     const correlationId=randomUUID();
@@ -436,13 +437,13 @@ export function createHTTPServer(options:HTTPOptions) {
           if(path==='/billing/seat-candidates'&&method==='GET')return options.billing.seatCandidates(ctx);
           if(path==='/billing/renewal-notice-contact'&&(method==='GET'||method==='PUT')) {
             const enabled=method==='PUT'?contactChange.parse(payload).enabled:undefined;
-            return renewalContact(ctx,auth.identity,options.renewalNotices??{mode:'off',provider:null,sandboxHomes:new Set<string>()},options.billing.usesReviewSandbox(householdId),enabled);
+            return renewalContact(ctx,auth.identity,renewalNotices,options.billing.usesReviewSandbox(householdId),enabled);
           }
           if(path==='/billing/purchase-context'&&method==='POST'){
             const request=z.object({storefront:z.literal('MEX').optional()}).strict().parse(payload);
             if(request.storefront==='MEX'){
-              const notice=await renewalContact(ctx,auth.identity,options.renewalNotices??{mode:'off',provider:null,sandboxHomes:new Set<string>()},options.billing.usesReviewSandbox(householdId));
-              await requireRenewalCheckout(notice,options.renewalNotices?.provider??null);
+              const notice=await renewalContact(ctx,auth.identity,renewalNotices,options.billing.usesReviewSandbox(householdId));
+              await requireRenewalCheckout(notice,renewalNotices.provider,renewalNotices.checkoutEnabled);
             }
             return options.billing.prepare(ctx);
           }

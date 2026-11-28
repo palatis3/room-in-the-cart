@@ -61,11 +61,13 @@ test('final checkout rechecks the sender even after positive worker health and e
   const state={scope:'prospective',emailVerified:true,enabled:true,dispatchEnabled:true};
   let probes=0;
   const provider={ready:async()=>{probes++;return false;}};
-  await assert.rejects(()=>requireRenewalCheckout(state,provider),e=>e.code==='renewal_notice_unavailable');
-  await assert.rejects(()=>requireRenewalCheckout({...state,enabled:false},provider));
-  await requireRenewalCheckout({...state,sandboxOnly:true,dispatchEnabled:false},null);
+  await assert.rejects(()=>requireRenewalCheckout(state,provider,false),e=>e.code==='renewal_notice_unavailable');
+  assert.equal(probes,0);
+  await assert.rejects(()=>requireRenewalCheckout(state,provider,true),e=>e.code==='renewal_notice_unavailable');
+  await assert.rejects(()=>requireRenewalCheckout({...state,enabled:false},provider,true));
+  await requireRenewalCheckout({...state,sandboxOnly:true,dispatchEnabled:false},null,false);
   assert.equal(probes,1);
-  await requireRenewalCheckout(state,{ready:async()=>true});
+  await requireRenewalCheckout(state,{ready:async()=>true},true);
 });
 test('raw signed delivery events project only opaque identifiers and outcome; replay changes no recipient or content',async()=>{
   const key=webhookKey('whsec_'+randomBytes(32).toString('base64')),time=String(Math.floor(now/1000)),id='msg_test_event';
@@ -92,4 +94,20 @@ test('live dispatch defaults to off and Sandbox can never add a household outsid
   const scoped={APPLE_ENVIRONMENT:'Production',APPLE_REVIEW_HOUSEHOLD_IDS:home,MX_RENEWAL_SANDBOX_PREFLIGHT_HOUSEHOLDS:home};
   assert.deepEqual([...renewalConfig(scoped).sandboxHomes],[home]);assert.equal(renewalConfig(scoped).provider,null);
   assert.throws(()=>renewalConfig({...scoped,MX_RENEWAL_SANDBOX_PREFLIGHT_HOUSEHOLDS:randomUUID()}));
+});
+test('Production dispatch requires the relay’s exact publisher address and confirmed tracking configuration',()=>{
+  const approved={
+    MX_RENEWAL_NOTICES_MODE:'send',MX_RENEWAL_FROM:'notice@renewals.roominthecart.com',
+    MX_RENEWAL_RESEND_KEY:'fixture-send-key',MX_RENEWAL_WEBHOOK_SECRET:'whsec_'+randomBytes(32).toString('base64'),
+    MX_RENEWAL_TRACKING_DISABLED:'true',JWT_ISSUER:'https://issuer.example.invalid',APPLE_ENVIRONMENT:'Production',
+  };
+  assert.ok(renewalConfig(approved).provider instanceof ResendRenewalProvider);
+  assert.equal(renewalConfig(approved).checkoutEnabled,false);
+  const selection={...approved,MX_RENEWAL_MEX_CHECKOUT_ENABLED:'true'};
+  assert.equal(renewalConfig(selection).checkoutEnabled,true);
+  assert.equal(renewalConfig({...selection,MX_RENEWAL_NOTICES_MODE:'off'}).checkoutEnabled,false);
+  for(const from of ['notice@roominthecart.com','otp@auth.roominthecart.com','other@renewals.roominthecart.com'])
+    assert.throws(()=>renewalConfig({...approved,MX_RENEWAL_FROM:from}),/Incomplete Production renewal configuration/);
+  assert.throws(()=>renewalConfig({...approved,MX_RENEWAL_TRACKING_DISABLED:'false'}),/Incomplete Production renewal configuration/);
+  assert.equal(renewalConfig({...approved,MX_RENEWAL_NOTICES_MODE:'observe'}).provider,null);
 });

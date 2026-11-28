@@ -10,10 +10,10 @@ export interface NoticeContactState {scope:'unavailable'|'prospective'|'bound';e
 const unavailable:NoticeContactState={scope:'unavailable',emailVerified:false,enabled:false,dispatchEnabled:false};
 export const contactChange=z.object({enabled:z.boolean()}).strict();
 export const noNoticeRoute=()=>new ServiceError(409,'renewal_notice_unavailable','Keep using Free or manage your existing subscription in Apple settings.');
-export async function requireRenewalCheckout(state:NoticeContactState,provider:NoticeProvider|null){
+export async function requireRenewalCheckout(state:NoticeContactState,provider:NoticeProvider|null,checkoutEnabled:boolean){
   if(state.scope==='unavailable'||!state.emailVerified||!state.enabled)throw noNoticeRoute();
   if(state.sandboxOnly)return;
-  if(state.dispatchEnabled&&provider){
+  if(checkoutEnabled&&state.dispatchEnabled&&provider){
     // Worker capacity is checked in the contact projection. Recheck the current
     // sending credential immediately before a real MEX purchase context is issued.
     try{if(await provider.ready(AbortSignal.timeout(2500)))return;}catch{/* Keep the Free path. */}
@@ -25,7 +25,7 @@ export async function renewalContact(ctx:Context,identity:VerifiedIdentity,confi
   const sandboxOnly=sandbox&&config.sandboxHomes.has(ctx.householdId.toLowerCase());
   if(ctx.member.kind!=='adult'||ctx.ownRequestsOnly||ctx.viewGrantId)return unavailable;
   // Withdrawal always remains available, including after configuration changes.
-  if(change===false)await ctx.db.query('DELETE FROM ritc.renewal_contact WHERE household_id=$1 AND purchaser_id=$2',key);
+  if(change===false)await ctx.db.query('SELECT ritc.withdraw_renewal_contact($1,$2)',key);
   if((sandbox&&!sandboxOnly)||(config.mode==='off'&&!sandboxOnly))return unavailable;
   const row=(await ctx.db.query<{purchaser_id:string;subscription:VerifiedSubscription}>(
     'SELECT purchaser_id,subscription FROM ritc.billing_state WHERE household_id=$1',[ctx.householdId])).rows[0];
@@ -59,6 +59,8 @@ export async function renewalContact(ctx:Context,identity:VerifiedIdentity,confi
     enabled=true;
   }
   let ready=false;
-  if(config.provider&&!sandboxOnly){try{ready=(await ctx.db.query('SELECT ritc.renewal_delivery_ready() AS ready')).rows[0]?.ready===true;}catch{ready=false;}}
+  if(config.provider&&!sandboxOnly&&(covered||config.checkoutEnabled)){
+    try{ready=(await ctx.db.query('SELECT ritc.renewal_delivery_ready() AS ready')).rows[0]?.ready===true;}catch{ready=false;}
+  }
   return {scope:covered?'bound':'prospective',emailVerified:Boolean(email),enabled,dispatchEnabled:ready,...(sandboxOnly?{sandboxOnly:true}:{})};
 }
