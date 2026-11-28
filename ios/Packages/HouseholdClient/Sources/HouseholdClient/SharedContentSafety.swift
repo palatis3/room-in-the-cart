@@ -2,8 +2,8 @@ import Foundation
 
 /// Selects one field of a currently authorized shared record. Sender identity is resolved by the service.
 public struct SharedMessageSource: Codable, Equatable, Hashable, Sendable {
-    public enum Kind: String, Codable, Sendable { case request, clarification, instruction, suggestion, cookCopy, cookStep, substitution, pickingRow, mealIdea }
-    public enum Field: String, Codable, Sendable { case item, amount, question, shopLabel, label, unit, action, correction, text, alternative }
+    public enum Kind: String, Codable, Sendable { case request, clarification, instruction, suggestion, cookCopy, cookStep, substitution, pickingRow, mealIdea, mealChange, fallbackRecipe }
+    public enum Field: String, Codable, Sendable { case item, amount, question, shopLabel, label, unit, action, correction, text, alternative, reason, title, notes }
     public let kind: Kind
     public let id: String
     public let revision: Int
@@ -16,7 +16,8 @@ public struct SharedMessageSource: Codable, Equatable, Hashable, Sendable {
         case (.instruction, .label), (.instruction, .amount), (.instruction, .unit), (.instruction, .action):
             guard let index, (0..<200).contains(index) else { return nil }
         case (.request, .item), (.request, .amount), (.clarification, .question), (.instruction, .shopLabel),
-             (.suggestion, .correction), (.cookStep, .text), (.cookCopy, .text), (.mealIdea, .text), (.substitution, .alternative), (.pickingRow, .label):
+             (.suggestion, .correction), (.cookStep, .text), (.cookCopy, .text), (.mealIdea, .text), (.substitution, .alternative), (.pickingRow, .label),
+             (.mealChange, .reason), (.fallbackRecipe, .title), (.fallbackRecipe, .notes):
             guard index == nil else { return nil }
         default: return nil
         }

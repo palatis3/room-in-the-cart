@@ -1320,7 +1320,16 @@ public actor HouseholdService {
             guard action.source.kind == .instruction, action.source.id == selectedGrantID?.lowercased() else { throw ClientError.accessEnded }
         }
         if childAdoptionBinding != nil, action.source.kind != .clarification { throw ClientError.accessEnded }
-        let receipt: SharedContentReceipt = try await perform("moderation/actions", method: "POST", body: encoded(action))
+        let reportingShop: String?
+        switch action.source.kind {
+        case .mealChange, .fallbackRecipe:
+            guard scope.role == "shopper", scope.grantId == nil, let shop = scope.shopId.flatMap(UUID.init(uuidString:))
+            else { throw ClientError.accessEnded }
+            reportingShop = shop.uuidString.lowercased()
+        default: reportingShop = nil
+        }
+        let receipt: SharedContentReceipt = try await perform("moderation/actions", method: "POST", body: encoded(action),
+                                                              reportingShopID: reportingShop)
         guard receipt.status == (action.action == .report ? .received : .blocked) else { throw ClientError.invalidResponse }
         return receipt
     }

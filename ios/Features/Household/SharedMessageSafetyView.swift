@@ -29,6 +29,24 @@ struct SharedMessageField: Hashable {
         return Self(.mealIdea, source.uuidString, idea.revision, .text, idea.draft.title)
     }
 
+    static func mealChangeReason(_ proposal: SharedMealChangePage.Proposal, shopper: Bool) -> Self? {
+        guard shopper, proposal.canReportContent == true, let id = proposal.moderationSourceId,
+              proposal.moderationRevision == 1 else { return nil }
+        return Self(.mealChange, id.uuidString, 1, .reason, proposal.request.reason)
+    }
+
+    static func fallbackRecipe(_ candidate: SharedFallbackLibrary.Candidate) -> [Self] {
+        guard candidate.canReportContent == true, let id = candidate.moderationSourceId,
+              let revision = candidate.moderationRevision, revision > 0 else { return [] }
+        let recipe = candidate.recipe
+        var fields = [Self(.fallbackRecipe, id.uuidString, revision, .title, recipe.title)].compactMap { $0 }
+        if recipe.notes.utf16.count <= 1000,
+           let field = Self(.fallbackRecipe, id.uuidString, revision, .notes, recipe.notes) {
+            fields.append(field)
+        }
+        return fields
+    }
+
     static func cookCopy(_ copy: SharedCookCopy) -> [Self] {
         // A long dated note can be reported without disclosing its other lines.
         var excerpts: [Self] = []
@@ -121,9 +139,10 @@ struct SharedMessageField: Hashable {
 struct SharedSafetyButton: View {
     let channel: SharedSafetyChannel?
     let fields: [SharedMessageField]
+    var refreshOnConfirmedBlock = false
     var body: some View {
         if let channel, let first = fields.first, channel.scoped() {
-            SharedSafetyPresentation(channel: channel, fields: fields)
+            SharedSafetyPresentation(channel: channel, fields: fields, refreshOnConfirmedBlock: refreshOnConfirmedBlock)
                 .id(Identity(generation: channel.generation, source: first.source))
         }
     }
@@ -133,6 +152,7 @@ struct SharedSafetyButton: View {
 private struct SharedSafetyPresentation: View {
     let channel: SharedSafetyChannel
     let fields: [SharedMessageField]
+    let refreshOnConfirmedBlock: Bool
     @State private var selectedReview: SharedSafetyReview?
     var body: some View {
         Button(ht("Report or block")) {
@@ -142,7 +162,7 @@ private struct SharedSafetyPresentation: View {
             .accessibilityIdentifier("safety.open")
             .sheet(item: $selectedReview) { review in
                 NavigationStack {
-                    SharedSafetyEditor(channel: channel, fields: fields, review: review)
+                    SharedSafetyEditor(channel: channel, fields: fields, review: review, refreshOnConfirmedBlock: refreshOnConfirmedBlock)
                 }
             }
     }
@@ -152,6 +172,7 @@ private struct SharedSafetyEditor: View {
     let channel: SharedSafetyChannel
     let fields: [SharedMessageField]
     @ObservedObject var review: SharedSafetyReview
+    let refreshOnConfirmedBlock: Bool
     @State private var action = SharedContentAction.Action.report
     @State private var reason: SharedContentAction.Reason?
     @State private var include = false
@@ -198,7 +219,7 @@ private struct SharedSafetyEditor: View {
                             } else {
                                 submission = .block(source: source.source)
                             }
-                            Task { await review.submit(submission, through: channel) }
+                            Task { await submit(submission) }
                         }.disabled(action == .report && reason == nil).accessibilityIdentifier("safety.confirm")
                     }
                 case .sending: ProgressView(ht("Sending…"))
@@ -210,7 +231,7 @@ private struct SharedSafetyEditor: View {
                             LabeledContent(ht("Reason for reporting"), value: sharedSafetyReason(reason))
                         }
                         if let text = pending.text { Section(ht("Exact excerpt to send")) { Text(verbatim: text) } }
-                        Button(ht("Retry the same action")) { Task { await review.submit(pending, through: channel) } }
+                        Button(ht("Retry the same action")) { Task { await submit(pending) } }
                     }
                 case .reported:
                     Text(ht("Your private report was received."))
@@ -231,7 +252,14 @@ private struct SharedSafetyEditor: View {
             }
         }
         .interactiveDismissDisabled(review.status == .sending)
-        .onDisappear { if review.status == .blocked { Task { await channel.refreshAfterBlock() } } }
+        .onDisappear {
+            if !refreshOnConfirmedBlock, review.status == .blocked { Task { await channel.refreshAfterBlock() } }
+        }
+    }
+
+    private func submit(_ action: SharedContentAction) async {
+        await review.submit(action, through: channel)
+        if refreshOnConfirmedBlock, review.status == .blocked { await channel.refreshAfterBlock() }
     }
 }
 

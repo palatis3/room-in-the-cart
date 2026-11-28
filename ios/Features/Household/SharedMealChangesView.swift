@@ -27,6 +27,7 @@ struct SharedMealChangesView: View {
         Group {
             if let model, model.scope == scope {
                 SharedMealChangeContent(model: model, household: household, seed: seed, selectedDinner: selectedDinner, onReviewOpened: onReviewOpened)
+                    .id(model.scope)
             } else { ContentUnavailableView(ht("Shared meal changes"), systemImage: "person.2", description: Text(ht("Refresh the household and check meal planning access."))) }
         }
         .navigationTitle(ht("Shared meal changes"))
@@ -129,6 +130,17 @@ private struct SharedMealChangeContent: View {
                             else { Text(ht("New meal from an explicitly approved household idea")) }
                             Text(ht("Proposed meal")); SharedMealFacts(meal: proposal.request.meal)
                             LabeledContent(ht("Reason for change"), value: proposal.request.reason)
+                            if household.projection?.role == "shopper",
+                               let field = SharedMessageField.mealChangeReason(proposal, shopper: page.shopper) {
+                                SharedSafetyButton(channel: household.sharedSafetyChannel(sourceIsCurrent: {
+                                    guard model.live, let current = model.page, current.shopper,
+                                          let row = current.proposals.first(where: { $0.id == proposal.id }) else { return false }
+                                    return SharedMessageField.mealChangeReason(row, shopper: current.shopper) == field
+                                }, afterBlock: {
+                                    dismissing = nil
+                                    await model.refreshAfterBlockingPublication()
+                                }), fields: [field], refreshOnConfirmedBlock: true)
+                            }
                             Text(status(proposal, page))
                             if page.shopper && proposal.state == "pending" {
                                 Button(ht("Review change with shared packs")) { Task { await review(proposal) } }
