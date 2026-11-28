@@ -50,6 +50,12 @@ extension HouseholdService: SharedMealChangesServing {}
     func invalidate() { generation = UUID(); page = nil; review = nil; pending = nil; epoch = nil; hasPending = false; savedCandidate = nil; busy = false; notice = nil; confirmed = [] }
     func cancelReview() { review = nil }
     private func current(_ start: UUID) -> Bool { live && generation == start }
+    func refreshAfterBlockingPublication() async {
+        invalidate()
+        await load()
+        if live, notice == nil { notice = ht("Sender blocked.") }
+    }
+
     func load() async {
         guard live, !busy else { return }
         let start = generation; busy = true; page = nil; review = nil; pending = nil; notice = nil

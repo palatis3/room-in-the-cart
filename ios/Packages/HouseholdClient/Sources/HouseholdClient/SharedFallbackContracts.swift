@@ -107,6 +107,9 @@ public enum SharedFallbackSource: Codable, Equatable, Sendable {
 
 public struct SharedFallbackLibrary: Decodable, Equatable, Sendable {
     public struct Candidate: Decodable, Equatable, Sendable, Identifiable {
+        public var canReportContent: Bool? = nil
+        public var moderationSourceId: UUID? = nil
+        public var moderationRevision: Int? = nil
         public var id: UUID { candidateId }
         public let candidateId: UUID
         public let revision: Int

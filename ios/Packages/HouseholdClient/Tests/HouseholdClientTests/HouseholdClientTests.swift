@@ -202,6 +202,52 @@ final class HouseholdClientTests: XCTestCase {
         XCTAssertEqual(reference["id"] as? String, sourceID)
     }
 
+    func testPublicationSafetySendsTheReviewedShopWithoutExplicitShopSelection() async throws {
+        let auth = try auth()
+        let service = HouseholdService(configuration: try .init(baseURL: URL(string: "https://service.test")!),
+                                       auth: auth, deviceVault: MemoryVault(), transport: transport())
+        let shop = UUID().uuidString.lowercased(), opaque = UUID().uuidString.lowercased()
+        var reads = 0
+        let lock = MockURLProtocol.installHandlerWithStateLock { req in
+            if let response = self.authResponse(req) { return response }
+            if req.url!.path.hasSuffix("/devices") { return (200, Data(#"{"deviceId":"device","deviceToken":"test-device"}"#.utf8)) }
+            if req.url!.path.hasSuffix("/bootstrap") {
+                let body: [String: Any] = ["household": ["id": self.household, "label":"Home"], "memberId": self.member,
+                    "role": "shopper", "shopId": shop, "enrolled": true, "queueConsent": false, "capabilities": ["shared_content_safety"]]
+                return (200, try JSONSerialization.data(withJSONObject: body))
+            }
+            XCTAssertTrue(req.url!.path.hasSuffix("/moderation/actions"))
+            XCTAssertEqual(req.value(forHTTPHeaderField: "X-Shop-ID"), shop)
+            XCTAssertEqual(req.value(forHTTPHeaderField: "X-Device-Token"), "test-device")
+            let data = try XCTUnwrap(JSONSerialization.jsonObject(with: mockRequestBody(req)) as? [String: Any])
+            XCTAssertNil(data["text"])
+            let ref = try XCTUnwrap(data["source"] as? [String: Any])
+            XCTAssertEqual(ref["id"] as? String, opaque)
+            reads += 1
+            return (200, try JSONSerialization.data(withJSONObject: ["status": "received", "receiptId": UUID().uuidString]))
+        }
+        _ = try await auth.verifyEmailCode(email: "account@example.test", code: "123456")
+        let scope = try await service.enroll(householdID: household)
+        for pair: (SharedMessageSource.Kind, SharedMessageSource.Field) in [(.mealChange, .reason), (.fallbackRecipe, .notes)] {
+            let ref = try XCTUnwrap(SharedMessageSource(kind: pair.0, id: opaque, revision: 1, field: pair.1))
+            _ = try await service.submitSharedContentAction(.report(source: ref, reason: .other, excerpt: nil), reviewed: scope)
+        }
+        let ref = try XCTUnwrap(SharedMessageSource(kind: .fallbackRecipe, id: opaque, revision: 1, field: .title))
+        for (role, shopID) in [("contributor", shop as String?), ("shopper", nil)] {
+            var raw: [String: Any] = ["household": ["id": household, "label": "Home"], "memberId": member,
+                "role": role, "enrolled": true, "queueConsent": false, "capabilities": ["shared_content_safety"]]
+            raw["shopId"] = shopID
+            let denied = try JSONDecoder().decode(HouseholdBootstrap.self, from: JSONSerialization.data(withJSONObject: raw))
+            do {
+                _ = try await service.submitSharedContentAction(.block(source: ref), reviewed: denied)
+                XCTFail("A shopper and the reviewed shop are required")
+            } catch { XCTAssertEqual(error as? ClientError, .accessEnded) }
+        }
+        XCTAssertEqual(lock.withLock { reads }, 2)
+        XCTAssertNil(SharedMessageSource(kind: .mealChange, id: opaque, revision: 1, field: .title))
+        XCTAssertNil(SharedMessageSource(kind: .fallbackRecipe, id: opaque, revision: 1, field: .reason))
+    }
+
     func testInvalidRefreshClearsStoredCredential() async throws {
         let vault = MemoryVault(); try vault.write("expired")
         let auth = try auth(vault)
