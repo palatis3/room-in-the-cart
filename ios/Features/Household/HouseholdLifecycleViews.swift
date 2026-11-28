@@ -147,7 +147,9 @@ struct InvitedDinnerLanding: View {
     let link: InvitedDinnerLink
     var body: some View {
         WorkingForm {
-            if !household.locked, let scope = household.projection, scope.enrolled, scope.grantId == nil,
+            if !household.accountAccess.allowsHousehold {
+                PrivatePlanningAccountOptions()
+            } else if !household.locked, let scope = household.projection, scope.enrolled, scope.grantId == nil,
                scope.capabilities.contains("meal_proposals"), let lifecycle = household.lifecycle {
                 HouseholdInvitedDinnerEntry(model: lifecycle, scope: scope, link: link)
             } else {

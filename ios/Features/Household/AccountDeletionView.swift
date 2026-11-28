@@ -20,7 +20,7 @@ struct AccountDeletionView: View {
         WorkingForm {
             if account.guardianRuntimeScope != nil {
                 Section { GuardianChildDeletionLink(household: account) }
-            } else {
+            } else if account.accountAccess != .existingAccountDeletion {
                 Section { Text(GuardianCopy.text("To manage a child’s account, sign in to your guardian account, choose the child’s household, and open Guardian controls.")) }
                 GuardianDeletionSupportSection()
             }
@@ -40,7 +40,7 @@ struct AccountDeletionView: View {
                         } else { Text(ht("You need a new email code to delete your account. Email verification is unavailable.")) }
                     }
                 }
-            } else {
+            } else if account.accountAccess != .existingAccountDeletion {
                 Section {
                     Text(account.locked ? ht("Unlock household access to review your account.") :
                             ht("Sign in to your adult account to review deletion. Saved receipts can be checked after sign-out."))

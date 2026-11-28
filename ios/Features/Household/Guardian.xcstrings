@@ -145,18 +145,18 @@
         }
       }
     },
-    "With guardian permission, a child can send grocery requests and see the status of their own requests. The assigned shopper decides what goes in the basket. The household budget stays private.": {
+    "When child setup is available, a child with an approved account and guardian permission can send grocery requests and see the status of their own requests. The assigned shopper decides what goes in the basket. The household budget stays private.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "With guardian permission, a child can send grocery requests and see the status of their own requests. The assigned shopper decides what goes in the basket. The household budget stays private."
+            "value": "When child setup is available, a child with an approved account and guardian permission can send grocery requests and see the status of their own requests. The assigned shopper decides what goes in the basket. The household budget stays private."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Con el permiso de su tutor, el menor puede pedir productos y ver el estado de sus propias solicitudes. La persona encargada de comprar decide qué agrega a la cesta. El presupuesto del hogar es privado."
+            "value": "Cuando esté disponible el registro de menores, el menor con una cuenta aprobada y el permiso de su tutor podrá pedir productos y ver el estado de sus propias solicitudes. La persona encargada de comprar decide qué agrega a la cesta. El presupuesto del hogar es privado."
           }
         }
       }

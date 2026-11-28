@@ -40,9 +40,15 @@ public actor AdultAuth {
         guard start == generation else { throw ClientError.cancelled }
         return try .verifiedProjection(value, expectedIssuer: config.projectURL.appendingPathComponent("auth/v1").absoluteString)
     }
-    public func requestEmailCode(email: String) async throws {
-        struct Body: Encodable { let email: String; let create_user: Bool }
-        _ = try await transport.send(authRequest("otp", body: try encoded(Body(email: email, create_user: true))))
+    public func requestEmailCode(email: String, createAccountWithAdultDeclaration: Bool = false) async throws {
+        struct Body: Encodable {
+            let email: String
+            let create_user: Bool
+            let data: [String: String]?
+        }
+        let request = Body(email: email, create_user: createAccountWithAdultDeclaration,
+                           data: createAccountWithAdultDeclaration ? ["ritc_adult_signup": "adult-18-v1"] : nil)
+        _ = try await transport.send(authRequest("otp", body: try encoded(request)))
     }
     public func verifyEmailCode(email: String, code: String) async throws -> AdultAccess {
         struct Body: Encodable { let email: String; let token: String; let type = "email" }

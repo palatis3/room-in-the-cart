@@ -139,10 +139,32 @@ import XCTest
         XCTAssertTrue(settings.waitForExistence(timeout:15))
         settings.tap()
         tap("Household requests")
+        tap("Create an account")
         type("Email", "shopper@example.invalid")
+        toggle("household.adultEmailDeclaration")
         tap("Email me a code")
         type("Email sign-in code", "123456")
         tap("Verify code")
+    }
+
+    func testPrivatePlanningAgeBandKeepsFreeAndAccountRightsInEnglish() { checkPrivatePlanningAgeBand(spanish: false) }
+    func testPrivatePlanningAgeBandKeepsFreeAndAccountRightsInMexicanSpanish() { checkPrivatePlanningAgeBand(spanish: true) }
+
+    private func checkPrivatePlanningAgeBand(spanish: Bool) {
+        app.launchArguments = ["--ui-testing", "--guardian-enrollment-fixture", "--guardian-fixture-root",
+                               "--reset-guardian-root-fixture", "--household-first-sign-in", "--shared-age-private-planning",
+                               "-AppleLanguages", spanish ? "(es-MX)" : "(en-US)", "-AppleLocale", spanish ? "es_MX" : "en_US"]
+        app.launch()
+        tap("settings")
+        XCTAssertFalse(element(spanish ? "Membresía del hogar" : "Household membership").exists)
+        tap(spanish ? "Solicitudes del hogar" : "Household requests")
+        let guidance = app.staticTexts["household.privatePlanning"]
+        XCTAssertTrue(guidance.waitForExistence(timeout: 10))
+        XCTAssertTrue(guidance.label.contains(spanish ? "lista privada" : "private shopping list"))
+        XCTAssertFalse(app.textFields[spanish ? "Correo electrónico" : "Email"].exists)
+        XCTAssertTrue(element("household.accountDeletion").exists)
+        XCTAssertTrue(element(spanish ? "Administrar suscripciones del App Store" : "Manage App Store subscriptions").exists)
+        XCTAssertFalse(app.buttons[spanish ? "Restaurar compras" : "Restore Purchases"].exists)
     }
 
     func testSignedOutAdultSeesHowToStartSharingAndFindSubscriptionPrice() {
@@ -203,10 +225,13 @@ import XCTest
         let email = spanish ? "Correo electrónico" : "Email"
         let send = spanish ? "Enviarme un código por correo" : "Email me a code"
         let address = "shopper@example.invalid"
+        tap(spanish ? "Crear una cuenta" : "Create an account")
         let field = app.textFields[email]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
-        field.typeText(address)
+        field.typeText(address + "\n")
+        XCTAssertFalse(app.buttons[send].isEnabled)
+        toggle("household.adultEmailDeclaration")
         tap(send)
         let notice = app.staticTexts["household.notice"]
         XCTAssertTrue(notice.waitForExistence(timeout: 10))
