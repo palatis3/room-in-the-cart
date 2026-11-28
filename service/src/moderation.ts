@@ -1,3 +1,5 @@
+import {loadAcceptedFallbacks} from './shared-fallback-registry.js';
+import {SharedMealChanges} from './shared-meal-changes.js';
 import {SharedMealIdeas} from './shared-meal-ideas.js';
 import {MealMoves} from './meal-moves.js';
 import {cookingStepWording} from './cooking-step.js';
@@ -21,6 +23,8 @@ const source=z.discriminatedUnion('kind',[
   z.object({...reference,kind:z.literal('substitution'),field:z.literal('alternative')}).strict(),
   z.object({...reference,kind:z.literal('pickingRow'),field:z.literal('label')}).strict(),
   z.object({...reference,kind:z.literal('cookStep'),field:z.literal('text')}).strict(),
+  z.object({...reference,kind:z.literal('mealChange'),field:z.literal('reason')}).strict(),
+  z.object({...reference,kind:z.literal('fallbackRecipe'),field:z.enum(['title','notes'])}).strict(),
   z.object({...reference,kind:z.literal('mealIdea'),field:z.literal('text')}).strict(),
   z.object({...reference,kind:z.literal('cookCopy'),field:z.literal('text')}).strict(),
 ]).refine(value=>value.kind!=='instruction'||(value.field==='shopLabel')===(value.index===undefined));
@@ -41,6 +45,23 @@ export function moderationConfiguration(env:NodeJS.ProcessEnv) {
 
 async function currentWording(repo:HouseholdRepository,ctx:Context,ref:Source,billing?:BillingService):Promise<Wording> {
   const h=ctx.householdId;
+  if(ref.kind==='mealChange'){
+    const row=(await ctx.db.query('SELECT shop_id,actor_id FROM ritc.shared_meal_change WHERE household_id=$1 AND moderation_id=$2',[h,ref.id])).rows[0];
+    if(!row)throw unavailable();
+    const page=await new SharedMealChanges(repo,new MealMoves(repo,billing)).read(ctx,row.shop_id);
+    const proposal=page.proposals.find(p=>p.canReportContent&&p.moderationSourceId===ref.id);
+    if(!proposal)throw unavailable();
+    return {author:row.actor_id,first:1,revision:1,text:proposal.request.reason};
+  }
+  if(ref.kind==='fallbackRecipe'){
+    if(!ctx.sharedContentSafety||!ctx.selectedShopId)throw unavailable();
+    repo.requireShopper(ctx,await repo.shop(ctx,ctx.selectedShopId));
+    const row=(await ctx.db.query('SELECT candidate_id,actor_id FROM ritc.accepted_fallback_revision WHERE household_id=$1 AND moderation_id=$2',[h,ref.id])).rows[0];
+    if(!row)throw unavailable();
+    const [current]=await loadAcceptedFallbacks(ctx,[row.candidate_id]);
+    if(!current?.canReportContent||current.moderationSourceId!==ref.id)throw unavailable();
+    return {author:row.actor_id,first:current.revision,revision:current.revision,text:current.recipe[ref.field]};
+  }
   if(ref.kind==='mealIdea'){
     const row=(await ctx.db.query('SELECT shop_id FROM ritc.shared_meal_idea WHERE household_id=$1 AND moderation_id=$2',[h,ref.id])).rows[0];
     if(!row)throw unavailable();

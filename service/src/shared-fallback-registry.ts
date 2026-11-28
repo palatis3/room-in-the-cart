@@ -4,7 +4,7 @@ import { digest } from './database.js';
 import { ServiceError, unavailable } from './errors.js';
 import type { Context, HouseholdRepository, Shop } from './repository.js';
 import { mealAmount, mealQuantity, sharedMealSchema } from './shared-meal-planning.js';
-import { sharedWordingNeedsReview } from './shared-content-filter.js';
+import { checkPublishingMember, reviewSharedWording, sharedWordingNeedsReview } from './shared-content-filter.js';
 import { sharedIdeaDraftSchema, sharedIdeaWording } from './shared-meal-ideas.js';
 import { readRecoveryDesk } from './shared-recovery-publication.js';
 import { add, amount, cmp, dimension, zero } from './physical-quantity.js';
@@ -48,7 +48,16 @@ export const fallbackRecipe=z.object({
   }
 });
 type Recipe=z.infer<typeof fallbackRecipe>;
-export interface AcceptedFallback { candidateId:string; revision:number; recipe:Recipe; usual:boolean }
+export interface AcceptedFallback {
+  candidateId:string; revision:number; recipe:Recipe; usual:boolean;
+  moderationSourceId?:string; moderationRevision?:number; canReportContent?:boolean;
+}
+function recipeWording(recipe:Recipe):string[] {
+  return [recipe.title,recipe.notes,recipe.sourceURL??'',...recipe.exclusions,
+    ...(recipe.groups??[]).flatMap(group=>[group.name,...group.exclusions]),
+    ...recipe.ingredients.flatMap(ingredient=>[ingredient.name,ingredient.notes,...ingredient.exclusions,
+      ingredient.quantity?.originalLiteral??'',...(ingredient.bindings??[]).map(binding=>binding.quantity.originalLiteral)])];
+}
 const sourceRef=z.discriminatedUnion('kind',[
   z.object({kind:z.literal('meal'),occurrenceId:id,mealRevision:rev,revisionId:id.nullable()}).strict(),
   z.object({kind:z.literal('idea'),ideaId:id,revision:rev}).strict(),
@@ -65,24 +74,43 @@ function currentHeads(filter='') {
   return `SELECT DISTINCT ON(candidate_id) * FROM ritc.accepted_fallback_revision WHERE household_id=$1 ${filter} ORDER BY candidate_id,revision DESC`;
 }
 
-// Internal to an authenticated shopper transaction; the route separately verifies the current paid seat.
+// Select the latest revision before evaluating its author or disposition. A hidden
+// head must never reinstate an older acceptance for the same candidate.
+async function visibleFallbackBatch(ctx:Context,ids:string[]|null,after:string|null,limit:number) {
+  const heads=currentHeads('AND ($3::uuid[] IS NULL OR candidate_id=ANY($3)) AND ($4::uuid IS NULL OR candidate_id>$4)');
+  const {rows}=await ctx.db.query<AcceptedFallback & {actor_id:string;moderation_id:string}>(`SELECT candidate_id AS "candidateId",revision,recipe,usual,actor_id,moderation_id
+    FROM (${heads}) latest WHERE accepted AND recipe IS NOT NULL
+    AND ritc.shared_content_visible(household_id,$2,actor_id,'fallbackRecipe',moderation_id,revision,revision)
+    ORDER BY candidate_id LIMIT $5`,[ctx.householdId,ctx.member.member_id,ids,after,limit]);
+  const candidates:AcceptedFallback[]=[];
+  for(const {actor_id,moderation_id,...candidate} of rows){
+    if(sharedWordingNeedsReview(...recipeWording(candidate.recipe)))continue;
+    if(ctx.sharedContentSafety&&actor_id!==ctx.member.member_id){
+      candidate.moderationSourceId=moderation_id;
+      candidate.moderationRevision=candidate.revision;
+      candidate.canReportContent=true;
+    }
+    candidates.push(candidate);
+  }
+  return {candidates,after:rows.length===limit?rows.at(-1)!.candidateId:null};
+}
+
+// Suggestions and recovery publication consume the same household-scoped heads as the library.
 export async function loadAcceptedFallbacks(ctx:Context,ids?:string[]):Promise<AcceptedFallback[]> {
-  if(ctx.viewGrantId || ctx.member.kind!=='adult') throw unavailable();
+  if(ctx.viewGrantId || ctx.ownRequestsOnly || ctx.member.kind!=='adult') throw unavailable();
   const authority=await ctx.db.query(`SELECT 1 FROM ritc.shop WHERE household_id=$1 AND shopper_id=$2 AND ($3::uuid IS NULL OR shop_id=$3) LIMIT 1`,
     [ctx.householdId,ctx.member.member_id,ctx.selectedShopId??null]);
   if(!authority.rowCount)throw unavailable();
-  const selected=ids===undefined?undefined:z.array(id).max(100).parse(ids);
-  const heads=currentHeads(selected===undefined?'':'AND candidate_id=ANY($2::uuid[])');
-  const rows=await ctx.db.query<AcceptedFallback>(`SELECT candidate_id AS "candidateId",revision,recipe,usual
-    FROM (${heads}) latest WHERE accepted AND recipe IS NOT NULL ORDER BY candidate_id`,selected===undefined?[ctx.householdId]:[ctx.householdId,selected]);
-  return rows.rows;
+  const selected=ids===undefined?null:z.array(id).max(100).parse(ids);
+  return (await visibleFallbackBatch(ctx,selected,null,100)).candidates;
 }
 export async function linkAcceptedFallback(ctx:Context,operationId:string,candidateId:string,revision:number) {
   if(ctx.viewGrantId || ctx.member.kind!=='adult')throw unavailable();
   const args=[ctx.householdId,candidateId,revision,operationId];
   const linked=await ctx.db.query(`INSERT INTO ritc.meal_recovery_fallback(household_id,candidate_id,revision,operation_id)
     SELECT household_id,candidate_id,revision,$4 FROM (${currentHeads()}) latest
-    WHERE candidate_id=$2 AND revision=$3 AND accepted AND recipe IS NOT NULL AND EXISTS(
+    WHERE candidate_id=$2 AND revision=$3 AND accepted AND recipe IS NOT NULL
+      AND ritc.shared_content_visible(household_id,$5,actor_id,'fallbackRecipe',moderation_id,revision,revision) AND EXISTS(
       SELECT FROM ritc.meal_recovery_revision r JOIN ritc.shop s USING(household_id,shop_id)
       WHERE r.household_id=$1 AND r.operation_id=$4 AND r.actor_id=$5 AND s.shopper_id=$5 AND r.current_meal IS NOT NULL
         AND r.authority_epoch=s.authority_epoch AND ($6::uuid IS NULL OR s.shop_id=$6)) RETURNING operation_id`,
@@ -118,17 +146,21 @@ export class SharedFallbackRegistry {
   async read(ctx:Context,shopId:string,after:string|null){
     const {stamp}=await this.scope(ctx,shopId);
     const cursor=after===null?null:id.parse(after);
-    if(cursor && !(await ctx.db.query(`SELECT 1 FROM (${currentHeads()}) latest WHERE candidate_id=$2 AND accepted AND recipe IS NOT NULL`,[ctx.householdId,cursor])).rowCount)throw stale();
-    const rows=(await ctx.db.query<AcceptedFallback>(`SELECT candidate_id AS "candidateId",revision,recipe,usual FROM (${currentHeads()}) latest
-      WHERE accepted AND recipe IS NOT NULL AND ($2::uuid IS NULL OR candidate_id>$2) ORDER BY candidate_id LIMIT 21`,[ctx.householdId,cursor])).rows;
+    if(cursor&&!(await visibleFallbackBatch(ctx,[cursor],null,1)).candidates.length)throw stale();
     const candidates:AcceptedFallback[]=[];
-    let bytes=0;
-    for(const row of rows){
-      const size=Buffer.byteLength(JSON.stringify(row));
-      if(candidates.length===20 || bytes+size>1400000)break;
-      candidates.push(row);bytes+=size;
-    }
-    return {...stamp,candidates,nextCursor:rows.length>candidates.length?candidates.at(-1)!.candidateId:null};
+    let bytes=0,next=cursor;
+    do {
+      const batch=await visibleFallbackBatch(ctx,null,next,21);
+      for(const row of batch.candidates){
+        const size=Buffer.byteLength(JSON.stringify(row));
+        if(candidates.length===20 || bytes+size>1400000){
+          return {...stamp,candidates,nextCursor:candidates.at(-1)!.candidateId};
+        }
+        candidates.push(row);bytes+=size;
+      }
+      next=batch.after;
+    } while(next);
+    return {...stamp,candidates,nextCursor:null};
   }
 
   private async material(ctx:Context,shop:Shop,source:Source):Promise<Material> {
@@ -216,8 +248,11 @@ export class SharedFallbackRegistry {
     const accepted=request.action==='accept';
     let material:Material|null=null;
     if(accepted){
+      if(current?.accepted&&!(await visibleFallbackBatch(ctx,[request.candidateId],null,1)).candidates.length)throw stale();
       material=request.source.kind==='disclosed'?{recipe:request.recipe,members:[],shops:[]}:await this.material(ctx,shop,request.source);
       if(digest(material.recipe)!==digest(request.recipe))throw stale();
+      await checkPublishingMember(ctx);
+      reviewSharedWording(...recipeWording(material.recipe));
       const other=(await ctx.db.query(`SELECT count(*)::int AS count,bool_or(usual) AS usual FROM (${currentHeads()}) latest
         WHERE candidate_id<>$2 AND accepted AND recipe IS NOT NULL`,scope)).rows[0];
       if(other.count>=100) throw new ServiceError(409,'fallback_limit','Review existing household fallbacks before adding another.');

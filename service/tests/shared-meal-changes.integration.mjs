@@ -11,7 +11,7 @@ import {createHTTPServer} from '../dist/http.js';
 const admin=new pg.Pool({connectionString:process.env.TEST_ADMIN_DATABASE_URL}),runtime=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL}),subscriptions=new Map();let verifiedCalls=0;
 const gateway={verifyTransaction:async value=>{const current=subscriptions.get(value);if(!current)throw Error('fixture signature');return current;},current:async id=>{verifiedCalls++;const value=subscriptions.get(id);if(!value)throw Error('fixture unavailable');return value;},verifyNotification:async()=>{throw Error('unused');}};
 const issuer='https://history.fixture.invalid',audience='authenticated';const {publicKey,privateKey}=await generateKeyPair('ES256'),jwk=await exportJWK(publicKey);jwk.kid='history';
-const verifier=new JWTIdentityVerifier({issuer,audience,jwksUrl:issuer+'/keys'},createLocalJWKSet({keys:[jwk]})),repo=new HouseholdRepository(runtime,{allowChildNetwork:false,noticeVersion:'fixture',sessionStatus:new SupabaseSessionVerifier(issuer)}),billing=new BillingService(gateway),server=createHTTPServer({repository:repo,verifier,billing,maxRequestsPerMinute:20000});let origin;
+const verifier=new JWTIdentityVerifier({issuer,audience,jwksUrl:issuer+'/keys'},createLocalJWKSet({keys:[jwk]})),repo=new HouseholdRepository(runtime,{allowChildNetwork:false,noticeVersion:'fixture',sharedContentSafety:true,moderationRetentionDays:30,sessionStatus:new SupabaseSessionVerifier(issuer)}),billing=new BillingService(gateway),server=createHTTPServer({repository:repo,verifier,billing,maxRequestsPerMinute:20000});let origin;
 before(async()=>{if(!process.env.TEST_DATABASE_URL||!process.env.TEST_ADMIN_DATABASE_URL)throw Error('Explicit isolated local database URLs required');await admin.query('CREATE SCHEMA IF NOT EXISTS auth; CREATE TABLE IF NOT EXISTS auth.sessions(id uuid PRIMARY KEY,user_id uuid NOT NULL,not_after timestamptz)');await migrate(process.env.TEST_ADMIN_DATABASE_URL);await new Promise(r=>server.listen(0,'127.0.0.1',r));origin='http://127.0.0.1:'+server.address().port;});after(async()=>{await new Promise(r=>server.close(r));await Promise.all([admin.end(),runtime.end()]);});
 async function actor(){const subject=randomUUID(),session=randomUUID();await admin.query('INSERT INTO auth.sessions(id,user_id) VALUES($1,$2)',[session,subject]);const token=await new SignJWT({session_id:session}).setProtectedHeader({alg:'ES256',kid:jwk.kid}).setIssuer(issuer).setSubject(subject).setAudience(audience).setIssuedAt().setExpirationTime('1h').sign(privateKey);return{subject,session,token};}
 async function call(a,path,method='GET',body,headers={}){const r=await fetch(origin+path,{method,headers:{Authorization:'Bearer '+a.token,...(a.device?{'X-Device-Token':a.device}:{}),...(body===undefined?{}:{'Content-Type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});return{status:r.status,data:await r.json()};}
@@ -2817,4 +2817,99 @@ test('saved-week tracked basket recomputes whole packs from stable dinner source
  assert.equal(saved.lines[0].packs,1);assert.deepEqual(saved.meals.map(row=>row.occurrenceId),[ids[2]]);
  assert.equal(graph.contributions.find(c=>c.id===manualId).removedAt,null);
  assert.equal(graph.contributions.find(c=>c.source.kind==='reservation').removedAt,null);
+});
+
+async function removeReportedPublication(receipt) {
+  const operator=await admin.connect();
+  try {
+    await operator.query('BEGIN');
+    await operator.query('SET LOCAL ROLE ritc_moderator');
+    await operator.query("SELECT ritc.moderation_resolve($1,'remove')",[receipt.receiptId]);
+    await operator.query('COMMIT');
+  } catch(error){await operator.query('ROLLBACK');throw error;} finally{operator.release();}
+}
+
+test('a shopper can report a planner’s standalone meal-change reason and block its actual sender',async()=>{
+  const f=await mealFixture(),headers={'X-Shared-Content-Safety':'1','X-Shop-ID':f.shopId};
+  const proposals=async(who=f.owner,h=headers)=>ok(await call(who,f.changePath,'GET',undefined,h)).proposals;
+  const post=(body,who=f.owner,h=headers)=>call(who,f.base+'/moderation/actions','POST',body,h);
+  const send=async reason=>{const p={...f.proposal,proposalId:randomUUID(),reason};ok(await call(f.planner,f.changePath,'POST',p));return p;};
+  const first=await send('Keep a second portion for Thursday');
+  const [shown]=await proposals(),source={kind:'mealChange',field:'reason',id:shown.moderationSourceId,revision:shown.moderationRevision};
+  assert.equal(shown.canReportContent,true);assert.equal(source.revision,1);assert.notEqual(source.id,first.proposalId);
+  assert.equal((await proposals(f.planner))[0].canReportContent,undefined);
+  assert.equal((await proposals(f.owner,{}))[0].moderationSourceId,undefined);
+  const report={clientKey:randomUUID(),action:'report',source,reason:'other'};
+  assert.equal((await post(report,f.planner)).status,404);
+  assert.equal((await post(report,f.owner,{...headers,'X-Shop-ID':await f.shop()})).status,404);
+  assert.equal((await post({...report,source:{...source,id:first.proposalId}})).status,404);
+  assert.equal((await post({...report,source:{...source,revision:2}})).status,409);
+  assert.equal((await post({...report,text:first.meal.title})).status,409);
+  const a=ok(await post(report));assert.deepEqual(ok(await post(report)),a);
+  const b=ok(await post({...report,clientKey:randomUUID(),text:first.reason}));
+  const {rows}=await admin.query('SELECT case_id,author_id,excerpt FROM ritc.moderation_case WHERE household_id=$1',[f.h]);
+  assert.equal(rows.find(r=>r.case_id===a.receiptId).excerpt,null);
+  assert.equal(rows.find(r=>r.case_id===b.receiptId).excerpt,first.reason);
+  assert(rows.every(r=>r.author_id===f.planner.id));
+  await removeReportedPublication(b);
+  assert.deepEqual(await proposals(),[]);
+  const edit={occurrenceId:first.occurrenceId,baseMealRevision:first.baseMealRevision,meal:first.meal,changeProposalId:first.proposalId};
+  assert.equal((await call(f.owner,f.base+'/commands','POST',f.patch(2,edit))).status,409);
+  const second=await send('The others are eating earlier');
+  const [latest]=await proposals();
+  const block={clientKey:randomUUID(),action:'block',source:{...source,id:latest.moderationSourceId}};
+  assert.equal(ok(await post(block)).status,'blocked');
+  await send('Use the earlier dinner slot');
+  assert.deepEqual(await proposals(),[]);assert.equal((await proposals(f.planner)).length,3);
+  assert.equal((await call(f.owner,f.changePath+'/dismissals','POST',{proposalId:second.proposalId,shopRevision:2,authorityEpoch:1,grantRevision:1})).status,409);
+});
+
+test('accepted fallback revisions keep consented notes private, suppress blocked heads and refuse stale ranked suggestions',async()=>{
+  const f=await reservationFixture(),other=await f.shop(),sourcePath=f.base+'/shops/'+other+'/accepted-fallbacks';
+  ok(await call(f.owner,f.base+'/commands','POST',{v:1,clientKey:randomUUID(),shopId:other,replayWindow:f.owner.window,
+    kind:'shop.transferAuthority',base:{shopRevision:1,authorityEpoch:1},body:{newShopperId:f.planner.id}}));
+  const safety={'X-Shared-Content-Safety':'1','X-Shop-ID':f.shopId},path=f.path+'/accepted-fallbacks';
+  const read=async()=>ok(await call(f.owner,path,'GET',undefined,safety)).candidates;
+  const recipe={title:'Household rice supper',portions:2,notes:'Warm the skillet first.',sourceURL:null,exclusions:[],elapsedMinutes:10,requiredLeadMinutes:null,
+    ingredients:[{id:randomUUID(),name:'Rice',notes:'Rinse the rice.',quantity:null,exclusions:[]}]};
+  const accept=async(draft=recipe,candidateId=randomUUID(),baseRevision=null)=>{
+    const {shopRevision,authorityEpoch,registryRevision}=ok(await call(f.planner,sourcePath));
+    return call(f.planner,sourcePath,'POST',{v:1,clientKey:randomUUID(),shopRevision,authorityEpoch,registryRevision,
+      action:'accept',reviewed:true,candidateId,baseRevision,source:{kind:'disclosed'},recipe:draft,usual:false});
+  };
+  assert.equal((await accept({...recipe,notes:'Go die'})).data.error.code,'content_review_required');
+  assert.equal((await accept({...recipe,ingredients:[{...recipe.ingredients[0],notes:'Eres un idiota'}]})).data.error.code,'content_review_required');
+  const first=ok(await accept());const [v1]=await read();
+  const report=(row,field='title')=>({clientKey:randomUUID(),action:'report',reason:'unsafe',
+    source:{kind:'fallbackRecipe',id:row.moderationSourceId,revision:row.moderationRevision,field}});
+  const post=(body,h=safety,who=f.owner)=>call(who,f.base+'/moderation/actions','POST',body,h);
+  assert.notEqual(v1.moderationSourceId,first.candidateId);assert.equal(v1.canReportContent,true);
+  assert.equal((await post(report(v1),{'X-Shared-Content-Safety':'1'})).status,404);
+  assert.equal((await post(report(v1),{...safety,'X-Shop-ID':other})).status,404);
+  assert.equal((await post(report(v1),{...safety,'X-Shop-ID':other},f.planner)).status,404);
+  assert.equal(ok(await call(f.owner,path)).candidates[0].canReportContent,undefined);
+  ok(await accept({...recipe,notes:'Warm slowly.'},first.candidateId,1));
+  const [v2]=await read();assert.notEqual(v2.moderationSourceId,v1.moderationSourceId);assert.equal(v2.moderationRevision,2);
+  assert.equal((await post(report(v1))).status,404);
+  assert.equal((await post({...report(v2,'notes'),text:recipe.ingredients[0].notes})).status,409);
+  const a=ok(await post(report(v2)));
+  const chosen={...report(v2,'notes'),text:v2.recipe.notes};
+  const b=ok(await post(chosen));assert.deepEqual(ok(await post(chosen)),b);
+  const {rows}=await admin.query('SELECT case_id,excerpt,author_id FROM ritc.moderation_case WHERE household_id=$1',[f.h]);
+  assert.equal(rows.find(r=>r.case_id===a.receiptId).excerpt,null);assert.equal(rows.find(r=>r.case_id===b.receiptId).excerpt,v2.recipe.notes);
+  assert(rows.every(r=>r.author_id===f.planner.id));
+  await removeReportedPublication(b);
+  assert.deepEqual(await read(),[]);assert.equal((await accept(recipe,first.candidateId,2)).status,409);
+  const next=ok(await accept());const [shown]=await read();
+  const desk=ok(await call(f.owner,f.path+'/meal-recovery'));
+  const target=desk.meals.find(item=>item.occurrenceId===f.match.occurrenceId);
+  const review={candidateId:next.candidateId,revision:1,remainingElapsedMinutes:null,advanceStepsCompleted:false,
+    ingredients:recipe.ingredients.map(i=>({ingredientId:i.id,sourceIds:[],offer:null}))};
+  const rank=()=>call(f.owner,f.path+'/meal-recovery/options','POST',{v:1,base:desk.base,occurrenceId:target.occurrenceId,
+    targetDigest:desk.targetDigests.find(x=>x.occurrenceId===target.occurrenceId).digest,reviews:[review],trip:null});
+  ok(await rank());
+  const block={action:'block',clientKey:randomUUID(),source:report(shown).source};
+  assert.equal(ok(await post(block)).status,'blocked');ok(await accept());
+  assert.deepEqual(await read(),[]);assert.equal((await rank()).status,409);
+  assert.equal((await admin.query('SELECT 1 FROM ritc.moderation_case WHERE household_id=$1',[f.h])).rowCount,2);
 });

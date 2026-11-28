@@ -30,13 +30,14 @@ export class SharedMealChanges {
   constructor(private readonly repo: HouseholdRepository, private readonly moves: MealMoves) {}
   async read(ctx: Context, id: string) {
     const { shop, shopper, plannerId, grantRevision } = await this.moves.context(ctx, id, true);
-    const rows = (await ctx.db.query(`SELECT c.proposal_id,c.body,c.original_meal,c.state,
+    const rows = (await ctx.db.query(`SELECT c.proposal_id,c.moderation_id,c.body,c.original_meal,c.state,
        i.preference_revision AS idea_preference_revision,i.revision AS idea_revision,i.draft AS idea_draft,c.actor_id FROM ritc.shared_meal_change c
       LEFT JOIN ritc.shared_meal_idea i ON i.household_id=c.household_id AND i.shop_id=c.shop_id AND i.idea_id=(c.body->>'approvedIdeaId')::uuid
       JOIN ritc.member a ON a.household_id=c.household_id AND a.member_id=c.actor_id AND a.state='active'
       WHERE c.household_id=$1 AND c.shop_id=$2 AND c.authority_epoch=$3 AND c.grant_revision=$4 AND (c.actor_id=$5 OR (c.base_meal_revision IS NULL AND c.actor_id=$6))
       AND (c.base_meal_revision IS NOT NULL OR i.idea_id IS NOT NULL)
-      AND (c.actor_id=$7 OR ritc.shared_content_visible(c.household_id,$7,c.actor_id,'mealIdea',i.moderation_id,1,i.revision))
+      AND (c.actor_id=$7 OR (ritc.shared_content_visible(c.household_id,$7,c.actor_id,'mealChange',c.moderation_id,1,1)
+        AND (i.idea_id IS NULL OR ritc.shared_content_visible(c.household_id,$7,c.actor_id,'mealIdea',i.moderation_id,1,i.revision))))
       ORDER BY (c.state='pending') DESC,c.created_at DESC,c.proposal_id LIMIT 100`, [ctx.householdId,id,shop.authority_epoch,grantRevision,plannerId,shopper?ctx.member.member_id:plannerId,ctx.member.member_id])).rows;
     const profile = await mealConstraints(ctx);
     return { ...(profile.revision ? {preferenceRevision:profile.revision}:{}), shopId:id, shopRevision:shop.revision, authorityEpoch:shop.authority_epoch, grantRevision,
@@ -50,6 +51,7 @@ export class SharedMealChanges {
         const staleReview = bound && row.state === 'pending' && changed &&
           (revision !== profile.revision || (!row.original_meal && row.idea_revision !== row.body.approvedIdeaRevision));
         return { proposalId:row.proposal_id, request:row.body, original:row.original_meal, state:row.state,
+          ...(shopper && row.actor_id!==ctx.member.member_id && ctx.sharedContentSafety ? {moderationSourceId:row.moderation_id,moderationRevision:1,canReportContent:true}:{}),
           ...(staleReview ? {requiresPreferenceReview:true}:{}) };
       }) };
   }
@@ -89,7 +91,8 @@ export class SharedMealChanges {
     if (!shopper) throw unavailable();
     if (shop.revision !== input.shopRevision || shop.authority_epoch !== input.authorityEpoch || grantRevision !== input.grantRevision) throw stale();
     const result = await ctx.db.query(`UPDATE ritc.shared_meal_change SET state='dismissed' WHERE household_id=$1 AND shop_id=$2 AND proposal_id=$3
-      AND authority_epoch=$4 AND grant_revision=$5 AND (actor_id=$6 OR (base_meal_revision IS NULL AND actor_id=$7)) AND state IN ('pending','dismissed')`,
+      AND authority_epoch=$4 AND grant_revision=$5 AND (actor_id=$6 OR (base_meal_revision IS NULL AND actor_id=$7)) AND state IN ('pending','dismissed')
+      AND ritc.shared_content_visible(household_id,$7,actor_id,'mealChange',moderation_id,1,1)`,
       [ctx.householdId,id,input.proposalId,shop.authority_epoch,grantRevision,plannerId,ctx.member.member_id]);
     if (!result.rowCount) throw stale();
     return {saved:true,proposalId:input.proposalId};
@@ -103,7 +106,7 @@ export async function requireSharedMealChange(ctx: Context, shop: {shop_id:strin
     JOIN ritc.member a ON a.household_id=c.household_id AND a.member_id=c.actor_id AND a.state='active' AND a.kind='adult'
     WHERE c.household_id=$1 AND c.shop_id=$2 AND c.proposal_id=$3 AND c.occurrence_id=$4 AND c.shop_revision=$5
     AND c.authority_epoch=$6 AND c.base_meal_revision IS NOT DISTINCT FROM $7 AND c.state='pending'
-    AND ritc.shared_content_visible(c.household_id,$8,c.actor_id,'mealIdea',NULL,1,NULL)
+    AND ritc.shared_content_visible(c.household_id,$8,c.actor_id,'mealChange',c.moderation_id,1,1)
     AND ((p.planner_id=c.actor_id AND p.revision=c.grant_revision)
       OR (c.base_meal_revision IS NULL AND c.actor_id=$8 AND c.grant_revision=COALESCE(p.revision,0)))`,
     [ctx.householdId,shop.shop_id,proposalId,occurrenceId,shop.revision,shop.authority_epoch,baseMealRevision,ctx.member.member_id])).rows[0];
