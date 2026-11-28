@@ -1,0 +1,16 @@
+{
+  "main_module": "worker.mjs",
+  "compatibility_date": "2026-11-27",
+  "bindings": [
+    { "type": "plain_text", "name": "MX_RENEWAL_RELAY_ENABLED", "text": "false" }
+  ],
+  "observability": {
+    "enabled": false,
+    "head_sampling_rate": 0,
+    "logs": { "enabled": false, "invocation_logs": false, "persist": false, "destinations": [] },
+    "traces": { "enabled": false, "persist": false, "destinations": [] },
+    "issues": { "enabled": false }
+  },
+  "logpush": false,
+  "tail_consumers": []
+}

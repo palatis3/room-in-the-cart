@@ -19,9 +19,13 @@ function normalized(value:string):string {
     .replace(/\p{Cf}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 }
 
-export function reviewSharedWording(...fields:(string|null)[]) {
+export function sharedWordingNeedsReview(...fields:(string|null)[]) {
   const wording=normalized(fields.join(' '));
-  if(harmfulPhrases.some(pattern=>pattern.test(wording))) {
+  return harmfulPhrases.some(pattern=>pattern.test(wording));
+}
+
+export function reviewSharedWording(...fields:(string|null)[]) {
+  if(sharedWordingNeedsReview(...fields)) {
     throw new ServiceError(422,'content_review_required','Edit the shared wording and try again.');
   }
 }

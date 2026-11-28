@@ -140,7 +140,8 @@ private final class GuardianRootFixtureProtocol: URLProtocol {
         let service = auth.map { HouseholdService(configuration:try! .init(baseURL:URL(string:"https://guardian-root-fixture.invalid")!),
             auth:$0, deviceVault:GuardianRootMemoryVault(), transport:transport) }
         household = HouseholdModel(bundle:disconnected,auth:auth,service:service,outboxURL:directory.appendingPathComponent("unused-adult-outbox.json"),
-            deletionVault:GuardianRootMemoryVault(),exitVault:GuardianRootMemoryVault(),guardianVault:GuardianRootMemoryVault())
+            deletionVault:GuardianRootMemoryVault(),exitVault:GuardianRootMemoryVault(),guardianVault:GuardianRootMemoryVault(),
+            accountAccess: arguments.contains("--shared-age-private-planning") ? .privatePlanning : .declarationRequired)
         access = WorkspaceAccess(defaults:defaults)
         surfaces = DeviceSurfacesComposition(directory:directory.appendingPathComponent("surfaces"),bundle:disconnected,launchArguments:arguments)
         navigation = NavigationRestorationModel(store:NavigationSnapshotStore(url:directory.appendingPathComponent("unused-navigation.json")))

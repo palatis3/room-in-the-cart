@@ -19,6 +19,14 @@ struct DeviceReminderPersona: Equatable {
     }
 }
 
+/// Deletion requires a fresh code. Let the verified short-lived access token live
+/// in AdultAuth's memory without replacing this installation's saved household login.
+private struct DeletionSessionVault: RefreshTokenVault {
+    func read() throws -> String? { nil }
+    func write(_ token: String) throws {}
+    func clear() throws {}
+}
+
 @MainActor final class HouseholdModel: ObservableObject {
     @Published private(set) var identity: VerifiedAdultIdentity?
     enum WorkspaceListState { case notLoaded, loaded, unavailable }
@@ -70,6 +78,7 @@ struct DeviceReminderPersona: Equatable {
     @Published var email = "" {
         didSet {
             guard signInAddress != oldValue.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+            adultSignInConfirmed = false
             if codeSent { notice = nil }
             codeSent = false
             code = ""
@@ -84,6 +93,20 @@ struct DeviceReminderPersona: Equatable {
     @Published var forNextShop = false
     @Published var keepLocalPrivate = false
     let configured: Bool
+    let accountAccess: HouseholdAccountAccess
+    @Published var creatingAdultAccount = false {
+        didSet {
+            guard creatingAdultAccount != oldValue else { return }
+            adultSignInConfirmed = false
+            codeSent = false
+            code = ""
+            notice = nil
+        }
+    }
+    @Published var adultSignInConfirmed = false
+    var canRequestAdultCode: Bool {
+        !guardianChildOnly && accountAccess.allowsHousehold && (!creatingAdultAccount || adultSignInConfirmed)
+    }
     let guardianChildOnly: Bool
     let emailOTPEnabled: Bool
     var serviceURL: URL? { service?.baseURL }
@@ -131,8 +154,9 @@ struct DeviceReminderPersona: Equatable {
     private var contributorDeviceID: String?
     private var contributorReplayWindow: (value: ReplayWindow, expiresAt: Date)?
 
-    init(bundle: Bundle = .main, auth: AdultAuth? = nil, service: HouseholdService? = nil, outboxURL: URL? = nil, deletionVault: (any RefreshTokenVault)? = nil, exitVault: (any RefreshTokenVault)? = nil, guardianVault: (any RefreshTokenVault)? = nil, guardianChildOnly: Bool = false,
+    init(bundle: Bundle = .main, auth: AdultAuth? = nil, service: HouseholdService? = nil, outboxURL: URL? = nil, deletionVault: (any RefreshTokenVault)? = nil, exitVault: (any RefreshTokenVault)? = nil, guardianVault: (any RefreshTokenVault)? = nil, guardianChildOnly: Bool = false, accountAccess: HouseholdAccountAccess = .declarationRequired,
          captureCorrections: CaptureCorrectionStore = .shared) {
+        self.accountAccess = accountAccess
         self.guardianChildOnly = guardianChildOnly
         self.captureCorrections = captureCorrections
         let otpSetting = bundle.object(forInfoDictionaryKey: "RITCEmailOTPEnabled")
@@ -167,7 +191,10 @@ struct DeviceReminderPersona: Equatable {
             self.auth = nil; self.service = nil; configured = false; return
         }
         let namespace = (bundle.bundleIdentifier ?? "RoomInTheCart") + "." + (projectURL.host ?? "auth")
-        let managedAuth = AdultAuth(configuration: authConfig, vault: KeychainRefreshTokenVault(service: namespace))
+        // A deletion-only login must never become the saved login for adult household access.
+        let authVault: any RefreshTokenVault = accountAccess == .existingAccountDeletion
+            ? DeletionSessionVault() : KeychainRefreshTokenVault(service: namespace)
+        let managedAuth = AdultAuth(configuration: authConfig, vault: authVault)
         self.auth = managedAuth
         let householdService = HouseholdService(configuration: serviceConfig, auth: managedAuth,
             deviceVault: KeychainRefreshTokenVault(service: namespace, account: "household-device"))
@@ -194,17 +221,19 @@ struct DeviceReminderPersona: Equatable {
     }
     func sendCode() async {
         guard !guardianChildOnly, emailOTPEnabled else { notice = ht("Email sign-in is unavailable. You can still use your private shopping tools."); return }
+        guard canRequestAdultCode || accountAccess == .existingAccountDeletion else { return }
         guard let auth, !busy else { return }
         busy = true; notice = nil; defer { busy = false }
         let start = generation
         let address = signInAddress
+        let createAccount = creatingAdultAccount && accountAccess.allowsHousehold
         do {
-            try await auth.requestEmailCode(email: address)
-            guard start == generation, signInAddress == address else { return }
+            try await auth.requestEmailCode(email: address, createAccountWithAdultDeclaration: createAccount)
+            guard start == generation, signInAddress == address, createAccount == creatingAdultAccount else { return }
             codeSent = true
             notice = ht("Check your email for a sign-in code.")
         } catch {
-            guard start == generation, signInAddress == address else { return }
+            guard start == generation, signInAddress == address, createAccount == creatingAdultAccount else { return }
             if case ClientError.service(422, _, _, _) = error {
                 notice = ht("A sign-in code could not be sent. Check the email address or continue planning for free.")
             } else {
@@ -226,7 +255,8 @@ struct DeviceReminderPersona: Equatable {
 
     func verifyCode(continueInHousehold: () -> Bool = { false }) async {
         guard !guardianChildOnly, emailOTPEnabled else { notice = ht("Email sign-in is unavailable. You can still use your private shopping tools."); return }
-        guard let auth, service != nil, !busy else { return }
+        guard accountAccess.allowsHousehold || (accountAccess == .existingAccountDeletion && codeSent),
+              let auth, service != nil, !busy else { return }
         busy = true; notice = nil; defer { busy = false }
         let start = generation
         do {
@@ -235,6 +265,7 @@ struct DeviceReminderPersona: Equatable {
             verifiedHouseholdSubject = identity == nil && continueInHousehold() ? access.identity.subject : nil
             if identity?.subject != access.identity.subject { clearWorkspaceList() }
             identity = access.identity; code = ""; locked = false
+            guard accountAccess.allowsHousehold else { return }
             configureLifecycle(access.identity)
             await readWorkspaceList(subject: access.identity.subject)
         } catch { await show(error, start: start) }
@@ -246,7 +277,7 @@ struct DeviceReminderPersona: Equatable {
     }
 
     func retryWorkspaceList() async {
-        guard !guardianChildOnly, !locked, !busy, workspaceListState == .unavailable,
+        guard accountAccess.allowsHousehold, !guardianChildOnly, !locked, !busy, workspaceListState == .unavailable,
               let subject = identity?.subject else { return }
         busy = true
         defer { busy = false }
@@ -276,7 +307,7 @@ struct DeviceReminderPersona: Equatable {
     }
     /// Explicit consent keeps local data private. There is deliberately no automatic local import.
     func join(_ workspace: WorkspaceList.Workspace) async {
-        guard !guardianChildOnly, keepLocalPrivate, let service, !busy, !locked else { return }
+        guard accountAccess.allowsHousehold, !guardianChildOnly, keepLocalPrivate, let service, !busy, !locked else { return }
         onScopeChange?()
         clearProjection()
         busy = true; notice = nil; defer { busy = false }
@@ -937,6 +968,7 @@ struct DeviceReminderPersona: Equatable {
     }
     /// Scene transitions hide protected projections; returning requires OS owner authentication and fresh authorization.
     func lock() {
+        adultSignInConfirmed = false
         suspendedReminderPersona = deviceReminderPersona
         placementEvidenceUnlocked = false
         if !guardianChildOnly, let identity, let scope = projection, scope.enrolled, scope.grantId == nil,
@@ -948,7 +980,7 @@ struct DeviceReminderPersona: Equatable {
         clearProjection(preservePlacementEvidence: true); lifecycle?.clear(); lifecycle = nil; clearWorkspaceList(); code = ""; notice = nil
     }
     func unlock(context: LAContext = LAContext()) async {
-        guard !guardianChildOnly, let auth, let service, !busy else { return }
+        guard accountAccess.allowsHousehold, !guardianChildOnly, let auth, let service, !busy else { return }
         busy = true; defer { busy = false }; let start = generation
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
@@ -1052,10 +1084,21 @@ struct DeviceReminderPersona: Equatable {
     }
     private func finishSignOut(allDevices: Bool, alreadyRevoked: Bool) async {
         guard alreadyRevoked || !busy else { return }
+        if accountAccess == .existingAccountDeletion {
+            invalidateSessionActions()
+            accountDeletion?.clearReview()
+            identity = nil
+            email = ""; code = ""; codeSent = false; locked = false
+            if alreadyRevoked { try? await auth?.clearLocalSession() }
+            else { try? await auth?.signOut(allDevices: false) }
+            return
+        }
         busy = true; defer { busy = false }
         onScopeChange?()
         accountDeletion?.clearReview(); householdExit?.clear()
         invalidateSessionActions(); identity = nil; clearWorkspaceList(); clearProjection(); lifecycle?.clear(); lifecycle = nil
+        creatingAdultAccount = false
+        adultSignInConfirmed = false
         delivery = .localDraft; code = ""; email = ""; item = ""; quantity = ""; codeSent = false; locked = false
         keepLocalPrivate = false; editing = nil
         var failed = false
@@ -1080,7 +1123,7 @@ struct DeviceReminderPersona: Equatable {
         notice = failed ? ht("Signed out on this phone. Remote sign-out or local cleanup could not be confirmed.") : nil
     }
     func adultAccessToken() async throws -> String {
-        guard !guardianChildOnly, let auth, identity != nil, let projection, !["helper", "editor"].contains(projection.role), !locked else { throw ClientError.sessionNeeded }
+        guard accountAccess.allowsHousehold, !guardianChildOnly, let auth, identity != nil, let projection, !["helper", "editor"].contains(projection.role), !locked else { throw ClientError.sessionNeeded }
         let start = generation
         let access = try await auth.access()
         guard start == generation, !locked else { throw ClientError.cancelled }

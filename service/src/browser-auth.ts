@@ -6,12 +6,14 @@ import type {Transaction} from './database.js';
 import {tokenHash} from './database.js';
 import {HouseholdRepository} from './repository.js';
 import {ServiceError} from './errors.js';
-export const emailStartSchema=z.object({email:z.string().trim().email().max(254)}).strict();
+const adultSignupVersion='adult-18-v1';
+type EmailPurpose='existing'|'adult_signup'|'guardian_invitation';
+export const emailStartSchema=z.object({email:z.string().trim().email().max(254),adultSignup:z.literal(adultSignupVersion).optional()}).strict();
 export const emailVerifySchema=z.object({code:z.string().regex(/^\d{6}$/)}).strict();
 const tokensSchema=z.object({accessToken:z.string().min(1).max(16_384),refreshToken:z.string().min(1).max(4096)}).strict();
 type ProviderTokens=z.infer<typeof tokensSchema>;
 export interface EmailOTPProvider {
-  start(email:string):Promise<void>;
+  start(email:string,purpose?:EmailPurpose):Promise<void>;
   verify(email:string,code:string):Promise<ProviderTokens>;
   refresh(refreshToken:string):Promise<ProviderTokens>;
   logout(accessToken:string):Promise<void>;
@@ -38,6 +40,7 @@ export class SupabaseEmailOTPProvider implements EmailOTPProvider {
     let response:Response;
     try{response=await this.fetcher(this.base+path,{method:'POST',redirect:'error',signal:AbortSignal.timeout(timeoutMs),headers:{apikey:this.publicKey,'Content-Type':'application/json',...(accessToken?{Authorization:'Bearer '+accessToken}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});}catch{throw unavailable();}
     if(response.status===429)throw limited();
+    if(response.status===422 && path==='/otp')throw new ServiceError(422,'email_request_rejected','Check your email address and the sign-in option you selected.');
     if(!response.ok){if([400,401,403,422].includes(response.status)&&(path==='/verify'||path.startsWith('/token')))throw codeRejected();throw unavailable();}
     if(response.status===204)return null;
     if(!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type')??''))throw unavailable();
@@ -50,7 +53,12 @@ export class SupabaseEmailOTPProvider implements EmailOTPProvider {
     const response=z.object({access_token:z.string().min(1).max(16_384),refresh_token:z.string().min(1).max(4096)}).safeParse(value);
     if(!response.success)throw unavailable();return{accessToken:response.data.access_token,refreshToken:response.data.refresh_token};
   }
-  async start(email:string){await this.request('/otp',{email,create_user:true});}
+  async start(email:string,purpose:EmailPurpose='existing'){
+    const body=purpose==='adult_signup'
+      ? {email,create_user:true,data:{ritc_adult_signup:adultSignupVersion}}
+      : {email,create_user:purpose==='guardian_invitation'};
+    await this.request('/otp',body);
+  }
   async verify(email:string,code:string){return this.tokens(await this.request('/verify',{email,token:code,type:'email'}));}
   async refresh(refreshToken:string){return this.tokens(await this.request('/token?grant_type=refresh_token',{refresh_token:refreshToken}));}
   async logout(accessToken:string){await this.request('/logout?scope=local',undefined,accessToken);}
@@ -106,6 +114,7 @@ export class BrowserAuthService {
     const existing=await this.transaction(hash,async(db,now)=>{const row=await this.record(db,hash,now);this.csrf(row,csrf);return row.guardian_household_id&&row.guardian_invite_id?{householdId:row.guardian_household_id,inviteId:row.guardian_invite_id}:undefined;});
     if(childBinding&&existing&&(childBinding.householdId!==existing.householdId||childBinding.inviteId!==existing.inviteId))throw sessionNeeded();
     const binding=existing??childBinding;
+    if(binding && input.adultSignup)throw sessionNeeded();
     if(binding){if(!this.options.childSignin)throw unavailable();await this.options.childSignin.beforeChildSignin(binding,email);}
     const reservation = await this.transaction<Outcome<Date>>(hash,async(db,now)=>{
       const row=await this.record(db,hash,now);this.csrf(row,csrf);
@@ -122,7 +131,7 @@ export class BrowserAuthService {
     // Delivery can take seconds. Release both challenge and rate-bucket locks
     // while waiting, then verify the challenge still owns this send attempt.
     if(binding)await this.options.childSignin!.noteChildSigninRequest(binding);
-    try { await this.provider.start(email); }
+    try { await this.provider.start(email,binding?'guardian_invitation':input.adultSignup?'adult_signup':'existing'); }
     catch (error) { throw error instanceof ServiceError ? error : unavailable(); }
     return this.transaction(hash,async(db,now)=>{
       const row = await this.record(db,hash,now);

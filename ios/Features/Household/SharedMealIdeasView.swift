@@ -20,7 +20,7 @@ struct SharedMealIdeasView: View {
                     guard idea.state == "approved", reviewedScope == scope else { return }
                     selectedProposal = .init(idea: idea, scope: reviewedScope)
                     showingProposal = true
-                })
+                }).id(model.scope)
             } else {
                 ContentUnavailableView(ht("Household dinner ideas"), systemImage: "person.2", description: Text(ht("Refresh the household and check meal planning access.")))
             }
@@ -55,13 +55,23 @@ private struct SharedMealIdeaEditor: View {
     @ObservedObject var model: SharedMealIdeaModel
     @ObservedObject var household: HouseholdModel
     let onPropose: (SharedMealIdeaPage.Idea, SharedMealChangeScope) -> Void
-    @State private var ideaID = UUID()
-    @State private var draft = SharedMealIdeaDraft()
+    @State private var selection = SharedMealIdeaSelection()
     @State private var reviewed = false
+    @State private var blockedAuthors: Set<UUID> = []
     @State private var reviewApproval = false
     @FocusState private var inputFocus: String?
-    private var saved: SharedMealIdeaPage.Idea? { model.page?.ideas.first { $0.id == ideaID } }
-    private var own: Bool { saved == nil || saved?.actorId.uuidString.lowercased() == model.scope.memberID.lowercased() }
+    private var saved: SharedMealIdeaPage.Idea? { selection.saved(in: model.page) }
+    private var own: Bool {
+        selection.foreignAuthor == nil && (saved == nil || saved?.actorId == UUID(uuidString: model.scope.memberID))
+    }
+    private var draftBinding: Binding<SharedMealIdeaDraft> {
+        if own { return $selection.localDraft }
+        return .constant(saved?.draft ?? selection.localDraft)
+    }
+    private var draft: SharedMealIdeaDraft {
+        get { draftBinding.wrappedValue }
+        nonmutating set { if own { selection.localDraft = newValue } }
+    }
     var body: some View {
         WorkingForm {
             Section(ht("Household scope")) {
@@ -70,25 +80,33 @@ private struct SharedMealIdeaEditor: View {
             }
             if let page = model.page {
                 Section(ht("Saved household ideas")) {
-                    ForEach(page.ideas) { idea in
-                        Button { ideaID = idea.id; draft = idea.draft; reviewed = false } label: {
+                    ForEach(page.ideas.filter { !blockedAuthors.contains($0.actorId) }) { idea in
+                        Button { selection.select(idea, memberID: model.scope.memberID); reviewed = false } label: {
                             VStack(alignment: .leading) { Text(verbatim: idea.draft.title); Text(idea.state == "approved" ? ht("Adult approved") : ht("Draft only")) }
                         }.disabled(model.pending != nil)
+                        if let field = SharedMessageField.mealIdeaTitle(idea, shopper: page.shopper, memberID: model.scope.memberID) {
+                            SharedSafetyButton(channel: household.sharedSafetyChannel(afterBlock: {
+                                guard model.live else { return }
+                                if selection.foreignAuthor == idea.actorId { newDraft() }
+                                blockedAuthors.insert(idea.actorId)
+                                await model.load()
+                            }), fields: [field])
+                        }
                     }
-                    Button(ht("New manual household idea")) { ideaID = UUID(); draft = .init(); reviewed = false }
+                    Button(ht("New manual household idea")) { newDraft() }
                         .disabled(model.pending != nil)
                     Button(ht("Use editable household idea template")) { template() }.disabled(model.pending != nil)
                 }
             }
             Section(ht("Editable household idea")) {
-                TextField(ht("Meal name"), text: $draft.title)
+                TextField(ht("Meal name"), text: draftBinding.title)
                     .autocorrectionDisabled()
                     .focused($inputFocus, equals: "title")
                 Text(draft.source == "app_template" ? ht("Source: app-owned editable template") : ht("Source: household manual entry"))
-                Stepper(value: $draft.servings, in: 1...1000) { LabeledContent(ht("Suggested servings"), value: draft.servings.formatted()) }
-                number(dinnerText("Total elapsed preparation minutes, if known"), value: $draft.minutes).focused($inputFocus, equals: "minutes")
-                multilineField(ht("Assumed extras, one per line"), values: $draft.assumedExtras, focus: "extras")
-                multilineField(ht("Shared household exclusions, one per line"), values: $draft.exclusions, focus: "exclusions")
+                Stepper(value: draftBinding.servings, in: 1...1000) { LabeledContent(ht("Suggested servings"), value: draft.servings.formatted()) }
+                number(dinnerText("Total elapsed preparation minutes, if known"), value: draftBinding.minutes).focused($inputFocus, equals: "minutes")
+                multilineField(ht("Assumed extras, one per line"), values: draftBinding.assumedExtras, focus: "extras")
+                multilineField(ht("Shared household exclusions, one per line"), values: draftBinding.exclusions, focus: "exclusions")
                 Text(ht("Review exclusions with the household. This does not read private decision history."))
             }.disabled(!own || model.pending != nil)
             if model.page?.preferenceRevision != nil {
@@ -98,7 +116,7 @@ private struct SharedMealIdeaEditor: View {
                 }.disabled(!own || model.pending != nil)
             }
             ForEach(draft.ingredients) { snapshot in
-                let ingredient = dinnerDraftBinding(snapshot, in: $draft.ingredients)
+                let ingredient = dinnerDraftBinding(snapshot, in: draftBinding.ingredients)
                 let id = snapshot.id
                 let prefix = "ingredient.\(id)."
                 Section {
@@ -141,7 +159,7 @@ private struct SharedMealIdeaEditor: View {
             if own {
                 Button(ht("Add ingredient")) { draft.ingredients.append(.init()); draft.preferenceEvidence = nil; reviewed = false }.disabled(draft.ingredients.count >= 60 || model.pending != nil)
                 Button(ht("Save household draft for review")) {
-                    let reviewedDraft = draft.normalizedForSave(), selectedID = ideaID
+                    let reviewedDraft = draft.normalizedForSave(), selectedID = selection.id
                     draft = reviewedDraft
                     Task { await model.write(ideaID: selectedID, draft: reviewedDraft, approve: false, reviewed: false) }
                 }
@@ -183,8 +201,9 @@ private struct SharedMealIdeaEditor: View {
         }.disabled(model.busy || !model.live)
         .keyboardDoneAction(visible: inputFocus != nil, title: ht("Done"), identifier: "household-idea-keyboard-done") { inputFocus = nil }
         .onChange(of: draft) { _, _ in reviewed = false }
+        .onChange(of: model.page) { _, page in selection.reconcile(page) }
         .confirmationDialog(ht("Approve this household idea?"), isPresented: $reviewApproval, titleVisibility: .visible) {
-            Button(ht("Approve meal and quantities")) { Task { await model.write(ideaID: ideaID, draft: draft, approve: true, reviewed: reviewed) } }
+            Button(ht("Approve meal and quantities")) { Task { await model.write(ideaID: selection.id, draft: draft, approve: true, reviewed: reviewed) } }
             Button(ht("Cancel")) { reviewApproval = false }
                 .accessibilityIdentifier("household-idea-cancel-approval")
         } message: { Text(ht("This saves adult approval only. Linking a meal and changing shared packs require separate reviews.")) }
@@ -203,8 +222,13 @@ private struct SharedMealIdeaEditor: View {
                 set: { value.wrappedValue = $0.components(separatedBy: "\n") })
     }
     private func number(_ title: String, value: Binding<Int?>) -> some View { TextField(title, value: value, format: .number).keyboardType(.numberPad) }
+    private func newDraft() {
+        selection = .init()
+        reviewed = false
+    }
+
     private func template() {
-        ideaID = UUID(); reviewed = false
+        newDraft()
         draft = .init(title: ht("Bean and rice bowls"), source: "app_template", servings: 2, minutes: 25,
             assumedExtras: [ht("Water and cooking equipment; review any seasoning separately")],
             ingredients: [.init(name: ht("Rice"), required: 150, evidence: ht("Template quantity; household stock and package evidence still needed")),

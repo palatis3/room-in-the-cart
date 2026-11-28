@@ -32,7 +32,8 @@ test('verified payer enrollment and renewal delivery under real app/worker datab
       sends.push({key,to,...msg});
       if(ambiguous)throw Error('provider reply lost');return deliveries.get(key);
     }};
-  const config={mode:'send',provider,sandboxHomes:new Set([otherHome])},dark={mode:'off',provider:null,sandboxHomes:new Set()};
+  const config={mode:'send',provider,checkoutEnabled:true,sandboxHomes:new Set([otherHome])},
+    dark={mode:'off',provider:null,checkoutEnabled:false,sandboxHomes:new Set()},checkoutHeld={...config,checkoutEnabled:false};
   let state={environment:'Production',originalTransactionID:'9134',transactionID:'9135',productID:'annual',appAccountToken:'',
     purchasedAt:Date.now()-300*day,signedAt:Date.now()-180*day,expiresAt:Date.now()+6.9*day,graceExpiresAt:null,status:'active',mxAnnual:true};
   state.noticeFacts={date:state.expiresAt,signedAt:state.signedAt,amountMilli:193400,currency:'MXN'};
@@ -95,7 +96,8 @@ test('verified payer enrollment and renewal delivery under real app/worker datab
       assert.equal(persisted.mxAnnual,true);assert.equal('noticeFacts' in persisted,false);
     });
     await t.test('fresh confirmation, concurrent execution, provider acknowledgment and post-dispatch correction',async()=>{
-      await Promise.all([work(),work()]);assert.equal(deliveries.size,1);
+      assert.equal((await contact(payer,undefined,checkoutHeld)).dispatchEnabled,true);
+      await Promise.all([work(checkoutHeld),work(checkoutHeld)]);assert.equal(deliveries.size,1);
       const [first]=await records();
       assert.equal(first.state,'accepted');assert.equal(first.purpose,'reminder');
       assert.ok(sends.every(s=>s.to==='current@example.invalid'&&s.amountMilli===193400));
@@ -152,7 +154,30 @@ test('verified payer enrollment and renewal delivery under real app/worker datab
     });
     await t.test('withdrawal and provider address changes require new consent; deletion leaves only anonymous oversight',async()=>{
       const before=sends.length;
-      assert.equal((await contact(payer,false)).enabled,false);await work();assert.equal(sends.length,before);
+      const losses=async()=>Number((await admin.query('SELECT coalesce(sum(count),0) AS n FROM ritc.renewal_route_loss')).rows[0].n);
+      const previousLosses=await losses();
+      const withdrawSQL='SELECT ritc.withdraw_renewal_contact($1,$2)';
+      await assert.rejects(()=>worker.query(withdrawSQL,[home,payer.id]),e=>e.code==='42501');
+      await run(other,ctx=>ctx.db.query(withdrawSQL,[home,payer.id]));
+      assert.equal((await contact(payer,undefined)).enabled,true);
+      assert.equal(await losses(),previousLosses);
+      for(const removed of await Promise.all([contact(payer,false,checkoutHeld),contact(payer,false,dark)]))
+        assert.equal(removed.enabled,false);
+      assert.equal(await losses(),previousLosses+1);
+      assert.equal((await work(dark)).attention,previousLosses+1);
+      // The next scheduled run must still see withdrawals after yesterday's check.
+      await admin.query("UPDATE ritc.renewal_route_loss SET day=day-1 WHERE day=(now() AT TIME ZONE 'UTC')::date");
+      await assert.rejects(()=>app.query('SELECT ritc.renewal_housekeeping(false)'),{code:'42501'});
+      assert.equal(Number((await worker.query('SELECT ritc.renewal_housekeeping(false) AS lost')).rows[0].lost),previousLosses+1);
+      assert.equal((await work(dark)).attention,previousLosses+1);
+      const providerUnavailable={ready:async()=>false,send:async()=>assert.fail('Unexpected email while provider is unavailable')};
+      assert.equal((await work({...config,provider:providerUnavailable})).attention,previousLosses+2);
+      assert.equal((await admin.query('SELECT ready FROM ritc.renewal_worker_health')).rows[0].ready,false);
+      await contact(payer,false,checkoutHeld);
+      assert.equal(await losses(),previousLosses+1);
+      await admin.query("UPDATE ritc.renewal_route_loss SET day=day-1 WHERE day=(now() AT TIME ZONE 'UTC')::date-1");
+      assert.equal((await work(dark)).attention,0);
+      await work();assert.equal(sends.length,before);
       assert.equal((await contact(payer,true)).enabled,true);
       await admin.query("UPDATE auth.users SET email='different@example.invalid' WHERE id=$1",[payer.subject]);
       await admin.query("UPDATE auth.users SET email='current@example.invalid' WHERE id=$1",[payer.subject]);
@@ -178,7 +203,12 @@ test('verified payer enrollment and renewal delivery under real app/worker datab
       assert.deepEqual((await admin.query("SELECT column_name FROM information_schema.columns WHERE table_schema='ritc' AND table_name='renewal_route_loss' ORDER BY column_name")).rows.map(r=>r.column_name),['count','day']);
     });
     await t.test('dark cleanup retires provisional contacts and expired history without provider work',async()=>{
-      await contact(other,true,{...dark,sandboxHomes:new Set([otherHome])},otherHome,true);
+      const sandbox={...dark,sandboxHomes:new Set([otherHome])};
+      const before=(await work(dark)).attention;
+      await contact(other,true,sandbox,otherHome,true);
+      assert.equal((await contact(other,false,sandbox,otherHome,true)).enabled,false);
+      assert.equal((await work(dark)).attention,before);
+      await contact(other,true,sandbox,otherHome,true);
       await admin.query("UPDATE ritc.renewal_contact SET enrolled_at=now()-interval '31 days'");
       await admin.query(`INSERT INTO ritc.renewal_dispatch
         (household_id,purchaser_id,contact_id,original_id,term,edition,purpose,due_at,amount_milli,signed_at,purge_at)
@@ -222,13 +252,14 @@ test('verified payer enrollment and renewal delivery under real app/worker datab
         assert.equal(offer.scope,'prospective');assert.equal(offer.enabled,false);
         assert.equal((await contact(other,undefined,config,h)).scope,'unavailable');
         assert.equal((await f.read()).enabled,false);assert.equal(await f.entry(),undefined);
-        await assert.rejects(()=>requireRenewalCheckout(offer,provider),e=>e.code==='renewal_notice_unavailable');
+        await assert.rejects(()=>requireRenewalCheckout(offer,provider,true),e=>e.code==='renewal_notice_unavailable');
         const opted=await f.change(true);assert.equal(opted.enabled,true);assert.equal(opted.scope,'prospective');
         const registration=await f.entry();assert.equal(registration.original_id,null);assert.equal(registration.after_term,current.transactionID);
         assert.deepEqual(await persisted(),ended);
         assert.equal((await act(ctx=>f.service.prepare(ctx))).appAccountToken,current.appAccountToken);
         const repo=new HouseholdRepository(app,{allowChildNetwork:false,noticeVersion:'fixture',sessionStatus:new SupabaseSessionVerifier(issuer)});
-        const server=createHTTPServer({repository:repo,billing:f.service,renewalNotices:config,
+        const httpRenewal={...config};
+        const server=createHTTPServer({repository:repo,billing:f.service,renewalNotices:httpRenewal,
           verifier:{verify:async token=>{const a=[payer,other].find(person=>person.session===token);assert.ok(a);return {issuer,subject:a.subject,sessionId:a.session,expiresAt:new Date(Date.now()+day)};}}});
         await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
         const route=async(a,path,method='GET',body)=>fetch('http://127.0.0.1:'+server.address().port+'/v1/households/'+h+'/billing/'+path,
@@ -242,9 +273,13 @@ test('verified payer enrollment and renewal delivery under real app/worker datab
           const again=await route(payer,'renewal-notice-contact','PUT',{enabled:true});
           assert.deepEqual(await again.json(),opted);
           assert.equal((await route(payer,'purchase-context','POST',{storefront:'MEX'})).status,200);
+          httpRenewal.checkoutEnabled=false;
+          assert.equal((await (await route(payer,'renewal-notice-contact')).json()).dispatchEnabled,false);
+          assert.equal((await route(payer,'purchase-context','POST',{storefront:'MEX'})).status,409);
+          assert.equal((await route(payer,'purchase-context','POST',{})).status,200);
         }finally{await new Promise(resolve=>server.close(resolve));}
         const currentEnrollment=await f.entry();
-        await requireRenewalCheckout(await f.read(),provider);
+        await requireRenewalCheckout(await f.read(),provider,true);
         await f.verify();assert.equal((await f.read()).enabled,true);assert.deepEqual(await f.entry(),currentEnrollment);
         await f.wake();await f.worker();assert.equal(sends.length,initialSends);
         const seatsBefore=(await admin.query('SELECT slot,member_id FROM ritc.billing_seat WHERE household_id=$1',[h])).rows;

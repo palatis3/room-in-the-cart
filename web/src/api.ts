@@ -205,9 +205,9 @@ export class API {
     return data;
   }
   async authState():Promise<BrowserAuthState>{return parseBrowserAuth(await this.call('/v1/auth/session'));}
-  async sendEmailCode(email:string,csrf:string):Promise<void>{
+  async sendEmailCode(email:string,csrf:string,adultSignup?:'adult-18-v1'):Promise<void>{
     const clean=email.trim();if(clean.length>254||!/^\S+@\S+\.\S+$/.test(clean))throw new ApiError('invalid_entry',422);
-    const result=record(await this.call('/v1/auth/email/start','POST',{email:clean},csrf));if(result.status!=='check_email')return invalid();
+    const result=record(await this.call('/v1/auth/email/start','POST',{email:clean,...(adultSignup?{adultSignup}:{})},csrf));if(result.status!=='check_email')return invalid();
   }
   async verifyEmailCode(code:string,csrf:string):Promise<BrowserAuthState>{
     if(!/^\d{6}$/.test(code))throw new ApiError('invalid_entry',422);

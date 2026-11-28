@@ -3,29 +3,56 @@ import XCTest
 @testable import RoomInTheCart
 
 @MainActor final class RegionalAgeCheckTests: XCTestCase {
+    func testSharedAgeBandsPreservePrivateAccessAndClassifyOnlyAnAdultLowerBound() async throws {
+        for (lower, upper) in [(nil, 13), (13, 16), (16, 18), (16, nil), (nil, 21)] as [(Int?, Int?)] {
+            let check = RegionalAgeCheck()
+            await check.start(required: { true }, request: { try HouseholdAccountAccess.sharedRange(lower: lower, upper: upper) })?.value
+            XCTAssertEqual(check.state, .ready)
+            XCTAssertEqual(check.accountAccess, .privatePlanning)
+        }
+        XCTAssertEqual(try HouseholdAccountAccess.sharedRange(lower: 18, upper: nil), .confirmedAdult)
+        XCTAssertThrowsError(try HouseholdAccountAccess.sharedRange(lower: nil, upper: nil))
+        XCTAssertThrowsError(try HouseholdAccountAccess.sharedRange(lower: 18, upper: 13))
+    }
+
+    func testChangingAppleAccountsInvalidatesWorkspaceAndInvitationBeforeNewCheck() async throws {
+        let check = RegionalAgeCheck()
+        await check.start(required: { true }, request: { .confirmedAdult })?.value
+        let previous = check.accountGeneration
+        check.deferredURL = URL(string: "ritc://household/dinner")
+        check.reset(accountChanged: true)
+        XCTAssertNil(check.approvedURL(active: true))
+        XCTAssertFalse(check.hasOpenedWorkspace)
+        XCTAssertNotEqual(previous, check.accountGeneration)
+        await check.start(required: { true }, request: { .privatePlanning })?.value
+        XCTAssertEqual(check.accountAccess, .privatePlanning)
+        XCTAssertNil(check.approvedURL(active: true))
+    }
+
     func testOptionalSharingIsNeverRequested() async {
         let check = RegionalAgeCheck()
         await check.start(required: { false }, request: {
             XCTFail("Optional age ranges must stay private")
-            return false
+            return nil
         })?.value
         XCTAssertEqual(check.state, .ready)
+        XCTAssertEqual(check.accountAccess, .declarationRequired)
     }
 
     func testMandatorySharingAndDuplicateRequests() async {
         let check = RegionalAgeCheck()
-        let running = check.start(required: { true }, request: { true })
-        XCTAssertNil(check.start(required: { true }, request: { XCTFail(); return true }))
+        let running = check.start(required: { true }, request: { .confirmedAdult })
+        XCTAssertNil(check.start(required: { true }, request: { XCTFail(); return .confirmedAdult }))
         await running?.value
         XCTAssertEqual(check.state, .ready)
-        XCTAssertNil(check.start(required: { true }, request: { XCTFail(); return true }))
+        XCTAssertNil(check.start(required: { true }, request: { XCTFail(); return .confirmedAdult }))
     }
 
     func testDecliningNeverAuthorizesAndRetryCanSucceed() async {
         let check = RegionalAgeCheck()
-        await check.start(required: { true }, request: { false })?.value
+        await check.start(required: { true }, request: { nil })?.value
         XCTAssertEqual(check.state, .declined)
-        await check.start(required: { true }, request: { true })?.value
+        await check.start(required: { true }, request: { .confirmedAdult })?.value
         XCTAssertEqual(check.state, .ready)
     }
 
@@ -33,26 +60,26 @@ import XCTest
         let check = RegionalAgeCheck()
         await check.start(required: { throw URLError(.notConnectedToInternet) }, request: {
             XCTFail("Never ask while eligibility is unknown")
-            return false
+            return nil
         })?.value
         XCTAssertEqual(check.state, .unavailable)
         await check.start(required: { true }, request: { throw URLError(.timedOut) })?.value
         XCTAssertEqual(check.state, .unavailable)
-        await check.start(required: { false }, request: { XCTFail(); return false })?.value
+        await check.start(required: { false }, request: { XCTFail(); return nil })?.value
         XCTAssertEqual(check.state, .ready)
     }
 
     func testStaleAppleAccountResponseCannotOpenNextSession() async throws {
         let check = RegionalAgeCheck()
         let entered = expectation(description: "Apple request started")
-        var pending: CheckedContinuation<Bool, Never>?
+        var pending: CheckedContinuation<HouseholdAccountAccess?, Never>?
         let first = check.start(required: { true }, request: {
             await withCheckedContinuation { pending = $0; entered.fulfill() }
         })
         await fulfillment(of: [entered], timeout: 5)
         check.reset()
-        await check.start(required: { true }, request: { false })?.value
-        try XCTUnwrap(pending).resume(returning: true)
+        await check.start(required: { true }, request: { nil })?.value
+        try XCTUnwrap(pending).resume(returning: .confirmedAdult)
         await first?.value
         XCTAssertEqual(check.state, .declined)
     }
@@ -63,10 +90,10 @@ import XCTest
         check.deferredURL = link
         XCTAssertFalse(check.hasOpenedWorkspace)
         XCTAssertNil(check.approvedURL(active: true))
-        await check.start(required: { true }, request: { false })?.value
+        await check.start(required: { true }, request: { nil })?.value
         XCTAssertFalse(check.hasOpenedWorkspace)
         XCTAssertNil(check.approvedURL(active: true))
-        await check.start(required: { false }, request: { XCTFail(); return false })?.value
+        await check.start(required: { false }, request: { XCTFail(); return nil })?.value
         XCTAssertEqual(check.approvedURL(active: true), link)
         XCTAssertNil(check.approvedURL(active: false))
         check.reset()
@@ -94,7 +121,7 @@ import XCTest
         }
         line.text = "Avocados — 3 to put away"
         let check = RegionalAgeCheck()
-        await check.start(required: { false }, request: { XCTFail(); return false })?.value
+        await check.start(required: { false }, request: { XCTFail(); return nil })?.value
         check.reset()
         let shield = RegionalAgeWindowShield()
         shield.attach(to: source)
@@ -108,7 +135,7 @@ import XCTest
         XCTAssertTrue(controller.view.accessibilityViewIsModal)
         XCTAssertIdentical(shopper.presentedViewController, draft)
 
-        await check.start(required: { false }, request: { XCTFail(); return false })?.value
+        await check.start(required: { false }, request: { XCTFail(); return nil })?.value
         shield.uncover()
         XCTAssertIdentical(scene.keyWindow, source)
         XCTAssertTrue(source.isUserInteractionEnabled)
@@ -123,7 +150,7 @@ import XCTest
         let originalKey = scene.keyWindow
         let window = UIWindow(windowScene: scene)
         let check = RegionalAgeCheck()
-        let controller = UIHostingController(rootView: CheckedShoppingWorkspace(check: check, phase: .active) { _ in
+        let controller = UIHostingController(rootView: CheckedShoppingWorkspace(check: check, phase: .active) { _, _ in
             ReceiptDraftEditor()
         })
         window.rootViewController = controller
@@ -140,7 +167,7 @@ import XCTest
 
         controller.view.layoutIfNeeded()
         XCTAssertNil(receiptField(in: controller.view))
-        await check.start(required: { false }, request: { XCTFail(); return false })?.value
+        await check.start(required: { false }, request: { XCTFail(); return nil })?.value
         let deadline = ContinuousClock.now + .seconds(2)
         while receiptField(in: controller.view) == nil && ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
@@ -151,10 +178,23 @@ import XCTest
         check.reset()
         try await Task.sleep(for: .milliseconds(50))
         XCTAssertIdentical(receiptField(in: controller.view), field)
-        await check.start(required: { false }, request: { XCTFail(); return false })?.value
+        await check.start(required: { false }, request: { XCTFail(); return nil })?.value
         try await Task.sleep(for: .milliseconds(50))
         XCTAssertIdentical(receiptField(in: controller.view), field)
         XCTAssertEqual(field.text, "Avocados, three usable")
+
+        // A different authority boundary must discard the previous presentation,
+        // even if iCloud did not issue a separate account-change notification.
+        check.reset()
+        await check.start(required: { true }, request: { .privatePlanning })?.value
+        let changedDeadline = ContinuousClock.now + .seconds(2)
+        while (receiptField(in: controller.view) == nil || receiptField(in: controller.view) === field)
+                && ContinuousClock.now < changedDeadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let replacement = try XCTUnwrap(receiptField(in: controller.view))
+        XCTAssertFalse(replacement === field)
+        XCTAssertTrue(replacement.text?.isEmpty != false)
     }
 
 }

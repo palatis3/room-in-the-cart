@@ -28,7 +28,12 @@ struct MembershipEntryView: View {
 
     var body: some View {
         Group {
-            if !household.canOpenMembership || child?.presented == true {
+            if household.accountAccess == .privatePlanning, child?.presented != true {
+                WorkingForm {
+                    PrivatePlanningAccountOptions()
+                    freeButton
+                }.navigationTitle(mtr("Free planning"))
+            } else if !household.canOpenMembership || child?.presented == true {
                 Text(mtr("This view is unavailable.")).navigationTitle("")
             } else if let model = membership.model(for: household.membershipSession) {
                 MembershipView(model: model, household: household, returnsToDinnerComparison: returnsToDinnerComparison,
@@ -140,7 +145,7 @@ extension HouseholdModel: MembershipSessionSource {
     }
 
     var canOpenMembership: Bool {
-        guard !guardianChildOnly, !locked else { return false }
+        guard accountAccess.allowsHousehold, !guardianChildOnly, !locked else { return false }
         guard let projection else { return true }
         return projection.grantId == nil && ["organizer", "shopper", "contributor"].contains(projection.role)
     }

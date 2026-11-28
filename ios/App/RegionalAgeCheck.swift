@@ -1,6 +1,21 @@
 import DeclaredAgeRange
 import SwiftUI
 
+/// No date of birth, raw range or eligibility decision is saved.
+enum HouseholdAccountAccess: Hashable {
+    case declarationRequired, confirmedAdult, privatePlanning, existingAccountDeletion
+
+    var allowsHousehold: Bool { self == .confirmedAdult || self == .declarationRequired }
+
+    enum InvalidRange: Error { case missingOrContradictoryBounds }
+
+    static func sharedRange(lower: Int?, upper: Int?) throws -> Self {
+        guard lower != nil || upper != nil else { throw InvalidRange.missingOrContradictoryBounds }
+        if let lower, let upper, lower > upper { throw InvalidRange.missingOrContradictoryBounds }
+        return (lower ?? 0) >= 18 ? .confirmedAdult : .privatePlanning
+    }
+}
+
 /// The response describes the iCloud account on this device, independently of any
 /// household or guardian profile. Keep only the outcome of this foreground check.
 @MainActor final class RegionalAgeCheck: ObservableObject {
@@ -8,6 +23,8 @@ import SwiftUI
 
     @Published private(set) var state: State = .waiting
     private(set) var hasOpenedWorkspace = false
+    private(set) var accountAccess: HouseholdAccountAccess = .privatePlanning
+    @Published private(set) var accountGeneration = UUID()
     @Published var deferredURL: URL?
     private var task: Task<Void, Never>?
 
@@ -15,7 +32,11 @@ import SwiftUI
         active && state == .ready ? deferredURL : nil
     }
 
-    func reset() {
+    func reset(accountChanged: Bool = false) {
+        if accountChanged {
+            hasOpenedWorkspace = false
+            accountGeneration = UUID()
+        }
         task?.cancel()
         task = nil
         deferredURL = nil
@@ -24,21 +45,22 @@ import SwiftUI
 
     @discardableResult
     func start(required: @escaping @MainActor () async throws -> Bool,
-               request: @escaping @MainActor () async throws -> Bool) -> Task<Void, Never>? {
+               request: @escaping @MainActor () async throws -> HouseholdAccountAccess?) -> Task<Void, Never>? {
         guard state != .checking, state != .ready else { return nil }
         state = .checking
         let work = Task { @MainActor in
             do {
                 let isRequired = try await required()
                 try Task.checkCancellation()
-                var outcome: State = .ready
-                if isRequired {
-                    let shared = try await request()
-                    outcome = shared ? .ready : .declined
-                }
+                let access: HouseholdAccountAccess? = isRequired ? try await request() : .declarationRequired
                 try Task.checkCancellation()
-                if outcome == .ready { hasOpenedWorkspace = true }
-                state = outcome
+                if let access {
+                    accountAccess = access
+                    hasOpenedWorkspace = true
+                    state = .ready
+                } else {
+                    state = .declined
+                }
             } catch {
                 if !Task.isCancelled { state = .unavailable }
             }
@@ -70,7 +92,7 @@ struct RegionalAgeCheckWindow<Content: View>: View {
     @Environment(\.scenePhase) private var phase
     @StateObject private var check = RegionalAgeCheck()
     @StateObject private var shield = RegionalAgeWindowShield()
-    @ViewBuilder let content: (Binding<URL?>) -> Content
+    @ViewBuilder let content: (Binding<URL?>, HouseholdAccountAccess) -> Content
 
     private var allowed: Bool { check.state == .ready && phase == .active }
 
@@ -87,7 +109,7 @@ struct RegionalAgeCheckWindow<Content: View>: View {
                 synchronize()
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSUbiquityIdentityDidChange)) { _ in
-                check.reset()
+                check.reset(accountChanged: true)
                 synchronize()
             }
             .onDisappear {
@@ -125,14 +147,11 @@ struct RegionalAgeCheckWindow<Content: View>: View {
             return try await AgeRangeService.shared.isEligibleForAgeFeatures
         } request: {
             // Apple defines the categories for a regulated account. These request
-            // boundaries confer no household permissions or minimum age.
+            // boundaries distinguish an adult range from private Free access.
             switch try await AgeRangeService.shared.requestAgeRange(ageGates: 13, 16, 18, in: presenter) {
             case .sharing(let range):
-                guard range.lowerBound != nil || range.upperBound != nil else {
-                    throw AgeRangeService.Error.invalidRequest
-                }
-                return true
-            case .declinedSharing: return false
+                return try HouseholdAccountAccess.sharedRange(lower: range.lowerBound, upper: range.upperBound)
+            case .declinedSharing: return nil
             @unknown default: throw AgeRangeService.Error.invalidRequest
             }
         }
@@ -144,13 +163,15 @@ struct RegionalAgeCheckWindow<Content: View>: View {
 struct CheckedShoppingWorkspace<Content: View>: View {
     @ObservedObject var check: RegionalAgeCheck
     let phase: ScenePhase
-    @ViewBuilder let content: (Binding<URL?>) -> Content
+    @ViewBuilder let content: (Binding<URL?>, HouseholdAccountAccess) -> Content
 
     var body: some View {
         let allowed = check.state == .ready && phase == .active
         ZStack {
             if check.hasOpenedWorkspace {
-                content(Binding(get: { check.approvedURL(active: phase == .active) }, set: { check.deferredURL = $0 }))
+                content(Binding(get: { check.approvedURL(active: phase == .active) }, set: { check.deferredURL = $0 }), check.accountAccess)
+                    .id(check.accountAccess.allowsHousehold)
+                    .id(check.accountGeneration)
                     .environment(\.scenePhase, check.state == .ready ? phase : .background)
                     .allowsHitTesting(allowed)
                     .accessibilityHidden(!allowed)
