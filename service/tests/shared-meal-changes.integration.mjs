@@ -2913,3 +2913,56 @@ test('accepted fallback revisions keep consented notes private, suppress blocked
   assert.deepEqual(await read(),[]);assert.equal((await rank()).status,409);
   assert.equal((await admin.query('SELECT 1 FROM ritc.moderation_case WHERE household_id=$1',[f.h])).rowCount,2);
 });
+
+test('only a household-wide removal releases a pending meal-change slot in the current grant',async()=>{
+  const f=await mealFixture(),headers={'X-Shared-Content-Safety':'1','X-Shop-ID':f.shopId};
+  const publish=()=>call(f.planner,f.changePath,'POST',{...f.proposal,proposalId:randomUUID()});
+  for(let n=0;n<100;n++)ok(await publish());
+  assert.equal((await publish()).data.error.code,'proposal_limit');
+  const [first]=ok(await call(f.owner,f.changePath,'GET',undefined,headers)).proposals;
+  const source={kind:'mealChange',field:'reason',id:first.moderationSourceId,revision:first.moderationRevision};
+  const moderate=input=>call(f.owner,f.base+'/moderation/actions','POST',{clientKey:randomUUID(),source,...input},headers);
+  const receipt=ok(await moderate({action:'report',reason:'other'}));
+  ok(await moderate({action:'block'}));
+  assert.deepEqual(ok(await call(f.owner,f.changePath)).proposals,[]);
+  assert.equal((await publish()).data.error.code,'proposal_limit');
+  await removeReportedPublication(receipt);
+  ok(await publish());
+  assert.equal((await publish()).data.error.code,'proposal_limit');
+});
+
+test('moderator removal releases the shared usual and capacity slots while a personal recipe block preserves both',async()=>{
+  const f=await mealFixture(),second=await f.shop();
+  ok(await call(f.owner,f.base+'/commands','POST',{v:1,clientKey:randomUUID(),shopId:second,replayWindow:f.owner.window,
+    kind:'shop.transferAuthority',base:{shopRevision:1,authorityEpoch:1},body:{newShopperId:f.planner.id}}));
+  const registry=shop=>f.base+'/shops/'+shop+'/accepted-fallbacks';
+  const headers={'X-Shared-Content-Safety':'1','X-Shop-ID':f.shopId};
+  const recipe={title:'Reviewed supper',notes:'',sourceURL:null,portions:2,exclusions:[],elapsedMinutes:null,requiredLeadMinutes:null,
+    ingredients:[{id:randomUUID(),name:'Rice',notes:'',quantity:null,exclusions:[]}]};
+  const stamps=new Map([[f.shopId,ok(await call(f.owner,registry(f.shopId)))],[second,ok(await call(f.planner,registry(second)))]]);
+  let registryRevision=0;
+  const accept=async(who,shop,usual=false)=>{
+    const {shopRevision,authorityEpoch}=stamps.get(shop);
+    const response=await call(who,registry(shop),'POST',{v:1,clientKey:randomUUID(),shopRevision,authorityEpoch,registryRevision,
+      action:'accept',reviewed:true,candidateId:randomUUID(),baseRevision:null,source:{kind:'disclosed'},recipe,usual});
+    if(response.status===200)registryRevision=response.data.registryRevision;
+    return response;
+  };
+  ok(await accept(f.planner,second,true));ok(await accept(f.planner,second));
+  const rows=ok(await call(f.owner,registry(f.shopId),'GET',undefined,headers)).candidates;
+  const moderate=(row,input)=>call(f.owner,f.base+'/moderation/actions','POST',{clientKey:randomUUID(),
+    source:{kind:'fallbackRecipe',field:'title',id:row.moderationSourceId,revision:row.moderationRevision},...input},headers);
+  const usual=rows.find(x=>x.usual),another=rows.find(x=>!x.usual);
+  const usualCase=ok(await moderate(usual,{action:'report',reason:'other'})),anotherCase=ok(await moderate(another,{action:'report',reason:'other'}));
+  ok(await moderate(usual,{action:'block'}));
+  assert.deepEqual(ok(await call(f.owner,registry(f.shopId))).candidates,[]);
+  assert.equal((await accept(f.owner,f.shopId,true)).data.error.code,'usual_fallback_exists');
+  await removeReportedPublication(usualCase);
+  ok(await accept(f.owner,f.shopId,true));
+  for(let n=0;n<98;n++)ok(await accept(f.planner,second));
+  assert.equal((await accept(f.owner,f.shopId)).data.error.code,'fallback_limit');
+  await removeReportedPublication(anotherCase);
+  ok(await accept(f.owner,f.shopId));
+  assert.equal((await accept(f.owner,f.shopId)).data.error.code,'fallback_limit');
+  assert.equal((await admin.query("SELECT 1 FROM ritc.moderation_removal WHERE household_id=$1 AND source_kind='fallbackRecipe'",[f.h])).rowCount,2);
+});

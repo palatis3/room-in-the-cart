@@ -253,8 +253,11 @@ export class SharedFallbackRegistry {
       if(digest(material.recipe)!==digest(request.recipe))throw stale();
       await checkPublishingMember(ctx);
       reviewSharedWording(...recipeWording(material.recipe));
+      // These limits are household-wide. The author cannot block themselves, so
+      // their visibility excludes adjudicated publications while ignoring personal blocks.
       const other=(await ctx.db.query(`SELECT count(*)::int AS count,bool_or(usual) AS usual FROM (${currentHeads()}) latest
-        WHERE candidate_id<>$2 AND accepted AND recipe IS NOT NULL`,scope)).rows[0];
+        WHERE candidate_id<>$2 AND accepted AND recipe IS NOT NULL
+        AND ritc.shared_content_visible(household_id,actor_id,actor_id,'fallbackRecipe',moderation_id,revision,revision)`,scope)).rows[0];
       if(other.count>=100) throw new ServiceError(409,'fallback_limit','Review existing household fallbacks before adding another.');
       if(request.usual && other.usual)throw new ServiceError(409,'usual_fallback_exists','Review the current usual fallback before changing the usual dish.');
     }else if(!current?.accepted)throw stale();

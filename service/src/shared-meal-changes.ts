@@ -79,7 +79,15 @@ export class SharedMealChanges {
     }
     await checkPublishingMember(ctx);
     reviewSharedWording(...proposalWording(input.reason,input.meal));
-    const count = await ctx.db.query("SELECT count(*)::int AS n FROM ritc.shared_meal_change WHERE household_id=$1 AND shop_id=$2 AND grant_revision=$3 AND authority_epoch=$4 AND state='pending'",[ctx.householdId,id,grantRevision,shop.authority_epoch]);
+    // Self-blocks are forbidden by the database. Evaluate each publication as its
+    // author so that an individual shopper's block cannot free a shared slot.
+    const count = await ctx.db.query(`SELECT count(*)::int AS n FROM ritc.shared_meal_change c
+      LEFT JOIN ritc.shared_meal_idea i ON i.household_id=c.household_id AND i.shop_id=c.shop_id AND i.idea_id=(c.body->>'approvedIdeaId')::uuid
+      WHERE c.household_id=$1 AND c.shop_id=$2 AND c.grant_revision=$3 AND c.authority_epoch=$4 AND c.state='pending'
+        AND ritc.shared_content_visible(c.household_id,c.actor_id,c.actor_id,'mealChange',c.moderation_id,1,1)
+        AND (c.base_meal_revision IS NOT NULL OR (i.idea_id IS NOT NULL AND
+          ritc.shared_content_visible(i.household_id,i.actor_id,i.actor_id,'mealIdea',i.moderation_id,1,i.revision)))`,
+      [ctx.householdId,id,grantRevision,shop.authority_epoch]);
     if (count.rows[0].n >= 100) throw new ServiceError(409,'proposal_limit','Review this planning grant before sending more changes.');
     await ctx.db.query(`INSERT INTO ritc.shared_meal_change(household_id,shop_id,proposal_id,actor_id,authority_epoch,grant_revision,shop_revision,occurrence_id,base_meal_revision,body,original_meal,fingerprint)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
