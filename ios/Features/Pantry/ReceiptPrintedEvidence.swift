@@ -97,6 +97,43 @@ struct ReceiptPrintedEvidence: Equatable, Codable {
         standaloneAmount(text) != nil
     }
 
+    /// A detached size describes the printed package. It supplies no received amount.
+    static func isStandaloneSize(_ text: String) -> Bool {
+        guard text.utf8.count <= 512 else { return false }
+        var value = text.trimmingCharacters(in: .whitespaces)
+        if value.first == "(", value.last == ")" {
+            value = value.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
+        }
+        guard let size = value.wholeMatch(of: measure) else { return false }
+        return measurement(String(size.1), unit: String(size.2)) != nil
+    }
+
+    // Match the whole observation. “Low sodium broth” and “proteína de soya”
+    // are merchandise, even though their names contain nutrition vocabulary.
+    private static let nutrient = #/(?i)^(?:sodium|sodio|calories|calor[ií]as|total fat|grasa total|saturated fat|grasa saturada|carbohydrates?|carbohidratos?|total sugars|az[uú]cares totales|protein|prote[ií]na|dietary fiber|fibra diet[eé]tica)\b\s*:?\s*/#
+    private static let nutrientValue = #/(?i)[0-9]+(?:[.,][0-9]+)?\s*(?:mg|mcg|µg|g|kcal|kj|%)(?:\s+[0-9]+\s*%)?/#
+
+    static func isReceiptDetail(_ wording: String) -> Bool {
+        let text = wording.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.utf8.count <= 512 else { return false }
+        if let total = text.firstMatch(of: price) {
+            let label = text[..<total.range.lowerBound].trimmingCharacters(in: .whitespaces)
+            return label.isEmpty || isStandaloneSize(label) || isNutritionDetail(label)
+        }
+        return isStandaloneSize(text) || text.wholeMatch(of: bareAmount) != nil || isNutritionDetail(text)
+    }
+
+    static func isNutritionDetail(_ wording: String) -> Bool {
+        let text = wording.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.utf8.count <= 512 else { return false }
+        if text.wholeMatch(of: #/(?i)(?:nutrition facts|informaci[oó]n (?:nutrimental|nutricional)|datos de nutrici[oó]n)\s*:?/#) != nil {
+            return true
+        }
+        guard let label = text.prefixMatch(of: nutrient) else { return false }
+        let suffix = text[label.range.upperBound...].trimmingCharacters(in: .whitespaces)
+        return suffix.isEmpty || suffix.wholeMatch(of: nutrientValue) != nil || isStandaloneSize(suffix)
+    }
+
     static func standaloneAmount(_ text: String) -> String? {
         guard PrintedCurrencyEvidence(text) != .conflicting else { return nil }
         return text.trimmingCharacters(in: .whitespaces).wholeMatch(of: price).map { normalizedAmount($0.1) }
@@ -135,6 +172,7 @@ struct ReceiptPrintedEvidence: Equatable, Codable {
         return name.contains(where: \.isLetter)
             && name.allSatisfy { $0.isLetter || $0.isWhitespace || "-'’".contains($0) }
             && !name.contains(nonItem) && !name.contains(mixed) && !name.contains(adjustment)
+            && !isReceiptDetail(name)
             && promotionalWords.isDisjoint(with: words)
             && !zip(words, words.dropFirst()).contains { $0 == "special" && $1 == "offer" }
             && !isVoidedOrUnreceived(name)
@@ -163,6 +201,7 @@ struct ReceiptPrintedEvidence: Equatable, Codable {
         }
         if text.contains(Self.adjustment) { kind = .adjustment; return }
         if ReceiptPrintedDate.looksLikeDate(text) { kind = .date; return }
+        if Self.isReceiptDetail(text) { kind = .unclear; uncertain = true; return }
         let rateColumns = text.count <= 512 ? Self.printedQuantityPriceColumns(text) : nil
         if let document = row.documentLine, document.stage != .order, rateColumns != nil,
            row.reviewedText.utf8.count <= 4096 {
@@ -220,6 +259,12 @@ struct ReceiptPrintedEvidence: Equatable, Codable {
                 amount = nil; priceWording = nil; uncertain = true; return
             }
             candidate = String(item.1)
+        }
+        // Parenthesized size following the name is a package description.
+        if candidate.last == ")", let opening = candidate.lastIndex(of: "("),
+           Self.isStandaloneSize(String(candidate[opening...])),
+           Self.isPlainColumnItem(String(candidate[..<opening])) {
+            candidate = candidate[..<opening].trimmingCharacters(in: .whitespaces)
         }
         let measurements = candidate.matches(of: Self.measure)
         if measurements.count == 1, let match = measurements.first,

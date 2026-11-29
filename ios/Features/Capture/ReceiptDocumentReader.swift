@@ -166,7 +166,7 @@ struct ExtractedReceiptDocument: Equatable, Codable, Sendable {
     /// Keep OCR observations separate. Offer a price only when the image supports
     /// an isolated item/amount pair on one printed row in reading order.
     var amountAssociations: [Selection: Selection] {
-        var result: [Selection: Selection] = [:]
+        var result = sizeColumnAssociations.amounts
         for page in pages where page.method == .imageOCR || page.method == .pdfOCR {
             for (first, second) in zip(page.lines, page.lines.dropFirst()) {
                 guard second.id == first.id + 1, !first.uncertain, !second.uncertain,
@@ -186,6 +186,44 @@ struct ExtractedReceiptDocument: Equatable, Codable, Sendable {
             }
         }
         return result
+    }
+
+    /// Display-only packaging evidence. Keep its source row independently editable.
+    var sizeAssociations: [Selection: Selection] { sizeColumnAssociations.sizes }
+
+    private var sizeColumnAssociations: (sizes: [Selection: Selection], amounts: [Selection: Selection]) {
+        var sizes: [Selection: Selection] = [:]
+        var amounts: [Selection: Selection] = [:]
+        for page in pages where page.method == .imageOCR || page.method == .pdfOCR {
+            guard page.lines.allSatisfy({ $0.bounds?.isEmpty == false }) else { continue }
+            for size in page.lines where !size.uncertain && ReceiptPrintedEvidence.isStandaloneSize(size.text) {
+                guard let baseline = size.bounds else { continue }
+                // Include partially overlapping cells so a tall label or an offset
+                // second price makes the row ambiguous rather than being ignored.
+                let cells = page.lines.filter { line in
+                    guard let box = line.bounds else { return false }
+                    return min(baseline.maxY, box.maxY) - max(baseline.minY, box.minY) > 0
+                }.sorted { ($0.bounds?.minX ?? 0) < ($1.bounds?.minX ?? 0) }
+                guard (2...3).contains(cells.count), cells[1].id == size.id,
+                      let item = cells.first, ReceiptPrintedEvidence.isPlainColumnItem(item.text),
+                      !cells.contains(where: \.uncertain),
+                      let firstID = cells.map(\.id).min(), let lastID = cells.map(\.id).max(),
+                      lastID - firstID == cells.count - 1,
+                      zip(cells, cells.dropFirst()).allSatisfy({ left, right in
+                          guard let lhs = left.bounds, let rhs = right.bounds else { return false }
+                          return lhs.maxX <= rhs.minX && Self.samePrintedRow(lhs, rhs)
+                              && Self.samePrintedRow(baseline, lhs) && Self.samePrintedRow(baseline, rhs)
+                      }) else { continue }
+                let itemPosition = Selection(page: page.id, line: item.id)
+                if cells.count == 3 {
+                    let amount = cells[2]
+                    guard ReceiptPrintedEvidence.isStandaloneAmount(amount.text) else { continue }
+                    amounts[itemPosition] = .init(page: page.id, line: amount.id)
+                }
+                sizes[itemPosition] = .init(page: page.id, line: size.id)
+            }
+        }
+        return (sizes, amounts)
     }
 
     /// Expose a named choice for a price printed directly below an item.
@@ -346,9 +384,11 @@ struct ExtractedReceiptDocument: Equatable, Codable, Sendable {
     func source(target: CaptureTarget, merchant: String, stage: ReceiptAcquisition.DocumentLine.Stage,
                 selection: Set<Selection>, linkedAmountItems: Set<Selection> = [], reviewedWording: [Selection: String] = [:], at date: Date) throws -> SourceMediaRecord {
         var associations: [Selection: Selection] = [:]
+        var sizeCells: [Selection: Selection] = [:]
         if !linkedAmountItems.isEmpty {
             let suggested = amountAssociations
             associations = suggested.merging(splitAmountAssociations(excluding: suggested)) { suggested, _ in suggested }
+            sizeCells = sizeAssociations
         }
         let amounts = linkedAmountItems.compactMap { associations[$0] }
         let included = selection.union(amounts)
@@ -373,6 +413,10 @@ struct ExtractedReceiptDocument: Equatable, Codable, Sendable {
                     row.reviewedText = correction
                 }
                 if linkedAmountItems.contains(position), let amount = associations[position], let printed = pageLines[amount.line] {
+                    if let size = sizeCells[position] {
+                        guard reviewedWording[size] == nil, let sizeLine = pageLines[size.line] else { throw ReceiptDocumentFailure.selection }
+                        if abs(amount.line - position.line) == 2 { row.interveningPrintedSize = sizeLine.text }
+                    }
                     let amountPlace = ReceiptAcquisition.DocumentLine(method: page.method, stage: stage, page: page.id, line: amount.line)
                     row.linkedAmountLineID = ReceiptAcquisition.lineID(receiptID: id, ordinal: amountPlace.ordinal)
                     row.priceNote = printed.text

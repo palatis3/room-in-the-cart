@@ -41,6 +41,8 @@ struct ScanReceiptLine: Codable, Equatable, Identifiable, Sendable {
     var printedItemColumn: String?
     var documentLine: ReceiptAcquisition.DocumentLine?
     var linkedAmountLineID: UUID?
+    /// Literal size in the intervening OCR cell of a reviewed three-column price link.
+    var interveningPrintedSize: String?
     var reviewedText: String
     var quantityNote: String
     var priceNote: String
@@ -95,16 +97,28 @@ struct SourceMediaRecord: Codable, Equatable, Identifiable, Sendable {
         let linesByID = Dictionary(uniqueKeysWithValues: receiptLines.map { ($0.id, $0) })
         var linkedAmountIDs: Set<UUID> = []
         for row in receiptLines {
-            guard let linkedID = row.linkedAmountLineID else { continue }
+            guard let linkedID = row.linkedAmountLineID else {
+                guard row.interveningPrintedSize == nil else { throw ScanFailure.invalidText }
+                continue
+            }
             guard let amount = linesByID[linkedID], linkedAmountIDs.insert(linkedID).inserted,
                   amount.linkedAmountLineID == nil, let itemPlace = row.documentLine, let pricePlace = amount.documentLine,
                   itemPlace.method == .imageOCR || itemPlace.method == .pdfOCR,
                   itemPlace.method == pricePlace.method, itemPlace.stage == pricePlace.stage, itemPlace.stage != .order,
-                  itemPlace.page == pricePlace.page, abs(pricePlace.line - itemPlace.line) == 1,
+                  itemPlace.page == pricePlace.page,
                   row.uncertainOCR != true, amount.uncertainOCR != true, row.reviewedText == row.originalText,
-                  ReceiptPrintedEvidence.canSuggestAmount(for: row.originalText),
+                  ReceiptPrintedEvidence.canSuggestAmount(for: row.originalText)
+                    || (row.interveningPrintedSize == nil && ReceiptPrintedEvidence.isNutritionDetail(row.originalText)),
                   ReceiptPrintedEvidence.isStandaloneAmount(amount.originalText), row.priceNote == amount.originalText
             else { throw ScanFailure.invalidText }
+            let distance = abs(pricePlace.line - itemPlace.line)
+            if let size = row.interveningPrintedSize {
+                guard distance == 2, size.utf8.count <= 512, ReceiptPrintedEvidence.isStandaloneSize(size) else { throw ScanFailure.invalidText }
+                let middle = min(pricePlace.line, itemPlace.line) + 1
+                if let recorded = receiptLines.first(where: { $0.documentLine?.page == itemPlace.page && $0.documentLine?.line == middle }) {
+                    guard recorded.originalText == size, recorded.reviewedText == size else { throw ScanFailure.invalidText }
+                }
+            } else if distance != 1 { throw ScanFailure.invalidText }
         }
         try ScanLimits.text(originalText)
         if let reviewedText { try ScanLimits.text(reviewedText) }
