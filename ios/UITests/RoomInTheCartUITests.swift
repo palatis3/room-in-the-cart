@@ -1739,11 +1739,13 @@ final class RoomInTheCartUITests: XCTestCase {
                                  "Shop scrolling content must end above the tabs")
         XCTAssertTrue(shopViewport.contains(shortcut.frame), "The entire repair shortcut must be visible")
         XCTAssertTrue(shortcut.isHittable)
+        XCTAssertEqual(shortcut.label, "Missing a meal ingredient?")
         captureShopFrames(largeDark ? "Largest-Shop-repair-visible" : "Default-Shop-repair-visible")
         screenshot(largeDark ? "Largest-Shop-repair-visible" : "Default-Shop-repair-visible")
         shortcut.tap()
-        XCTAssertTrue(app.navigationBars["Something is missing"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.navigationBars["Missing ingredient"].waitForExistence(timeout: 5),
                       "The visible shortcut must open the real repair screen")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Use your shopping list for groceries you want to buy.")).firstMatch.exists)
         screenshot(largeDark ? "Largest-urgent-repair-opened" : "Default-urgent-repair-opened")
     }
 

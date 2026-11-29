@@ -4199,7 +4199,7 @@ import XCTest
         tap(app.shopToolButton("urgentRepairShortcut"))
         enterNeed(food: "Peppers", meal: "Wednesday rice", required: "4", available: "1")
         enableSwitch("I checked this food’s identity and usable amount", diagnosticName: "free-repair-confirmation")
-        tap(app.buttons["Save need and repair meal"])
+        tap(app.buttons["Save and review meal options"])
         tap(app.buttons["Recover with an accepted dinner"])
         assertText("This assisted tool requires paid access.")
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -4232,7 +4232,7 @@ import XCTest
         tap(app.shopToolButton("urgentRepairShortcut"))
         enterNeed(food: "Beans", meal: "Soup", required: "4", available: "1")
         enableSwitch("I checked this food’s identity and usable amount")
-        tap(app.buttons["Save need and repair meal"])
+        tap(app.buttons["Save and review meal options"])
         tap(app.buttons["Preview a dated cook instruction"])
         enableSwitch("Include private budget in this copy")
         tap(app.buttons["Prepare complete dated instruction"])
@@ -4277,9 +4277,9 @@ import XCTest
         launch(reset: true)
         shopRoot()
         tap(app.shopToolButton("urgentRepairShortcut"))
-        tap(app.textFields["Food that is short"])
-        for (label, value) in [("Food that is short", "Rice"), ("Meal or purpose", "Dinner"),
-                               ("Required amount", "3"), ("Usable amount available now", "1")] {
+        tap(app.textFields["Ingredient"])
+        for (label, value) in [("Ingredient", "Rice"), ("Meal or purpose", "Dinner"),
+                               ("Amount the meal needs", "3"), ("Amount you can use now", "1")] {
             let field = app.textFields[label]
             field.typeText(value)
             XCTAssertEqual(field.value as? String, value)
@@ -4287,7 +4287,7 @@ import XCTest
         }
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         enableSwitch("I checked this food’s identity and usable amount")
-        tap(app.buttons["Save need and repair meal"])
+        tap(app.buttons["Save and review meal options"])
         assertText("Open meal need")
         restart()
         tap(app.shopToolButton("Pickup, repairs and handoffs"))
@@ -4309,8 +4309,8 @@ import XCTest
 
     private func enterNeed(food: String, meal: String, required: String, available: String) {
         // Enter a need in one editing session, then dismiss the keyboard for review.
-        for (label, value) in [("Food that is short", food), ("Meal or purpose", meal),
-                               ("Required amount", required), ("Usable amount available now", available)] {
+        for (label, value) in [("Ingredient", food), ("Meal or purpose", meal),
+                               ("Amount the meal needs", required), ("Amount you can use now", available)] {
             let field = app.textFields[label]
             tap(field)
             field.typeText(value)
@@ -4327,7 +4327,7 @@ import XCTest
         tap(app.shopToolButton("urgentRepairShortcut"))
         enterNeed(food: "Wraps", meal: "Dinner", required: "4", available: "0")
         enableSwitch("I checked this food’s identity and usable amount")
-        tap(app.buttons["Save need and repair meal"])
+        tap(app.buttons["Save and review meal options"])
         choose("Reviewed matching food need", value: "Wraps")
         fill("Opened freezer wraps", into: "Actual food or freezer batch")
         let amount = app.textFields["Confirmed usable amount"]
@@ -4377,21 +4377,21 @@ import XCTest
         tap(app.shopToolButton("urgentRepairShortcut"))
         enterNeed(food: "Tortillas", meal: "Wednesday supper", required: "6", available: "2")
         enableSwitch("I checked this food’s identity and usable amount")
-        let available = app.textFields["Usable amount available now"]
+        let available = app.textFields["Amount you can use now"]
         tap(available)
         XCTAssertEqual(available.value as? String, "2")
         available.typeText(XCUIKeyboardKey.delete.rawValue + "3\n")
         XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"))
         XCTAssertEqual(available.value as? String, "3")
-        XCTAssertFalse(app.buttons["Save need and repair meal"].isEnabled)
+        XCTAssertFalse(app.buttons["Save and review meal options"].isEnabled)
         enableSwitch("I checked this food’s identity and usable amount")
-        tap(app.buttons["Save need and repair meal"])
+        tap(app.buttons["Save and review meal options"])
         assertText("Open meal need")
         assertText("Wednesday supper")
         capture("Free-urgent-need-before-shopping")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         enterNeed(food: "Beans", meal: "Thursday lunch", required: "4", available: "1")
-        let save = app.buttons["Save need and repair meal"]
+        let save = app.buttons["Save and review meal options"]
         XCTAssertTrue(save.waitForExistence(timeout: 5))
         XCTAssertFalse(save.isEnabled, "The second need requires its own confirmation")
         enableSwitch("I checked this food’s identity and usable amount")

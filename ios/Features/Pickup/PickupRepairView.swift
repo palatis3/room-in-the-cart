@@ -3,6 +3,7 @@ import UIKit
 import CoreDomain
 
 struct UrgentRepairView: View {
+    static var entryTitle: String { pTr("Missing a meal ingredient?") }
     @ObservedObject var model: PickupModel
     private enum Field { case food, meal, required, available }
     @FocusState private var field: Field?
@@ -19,8 +20,8 @@ struct UrgentRepairView: View {
     var body: some View {
         WorkingForm {
             PickupSaveStatus(model: model)
-            Text(pTr("Make a private meal need from food you have checked. This does not create an order, delivery or charge."))
-            WorkingField(pTr("Food that is short")) {
+            Text(pTr("If a meal needs four eggs and you have two, enter both amounts here to review your meal options. Use your shopping list for groceries you want to buy."))
+            WorkingField(pTr("Ingredient")) {
                 TextField("", text: $food)
                     .textFieldStyle(.roundedBorder)
                     .focused($field, equals: .food)
@@ -36,7 +37,7 @@ struct UrgentRepairView: View {
                     .submitLabel(.next)
                     .onSubmit { field = .required }
             }
-            WorkingField(pTr("Required amount")) {
+            WorkingField(pTr("Amount the meal needs")) {
                 TextField("", text: $required)
                     .textFieldStyle(.roundedBorder)
                     .focused($field, equals: .required)
@@ -44,7 +45,7 @@ struct UrgentRepairView: View {
                     .submitLabel(.next)
                     .onSubmit { field = .available }
             }
-            WorkingField(pTr("Usable amount available now")) {
+            WorkingField(pTr("Amount you can use now")) {
                 TextField("", text: $available)
                     .textFieldStyle(.roundedBorder)
                     .focused($field, equals: .available)
@@ -58,8 +59,9 @@ struct UrgentRepairView: View {
             ))
             Toggle(pTr("Meal deadline is known"), isOn: $hasDue)
             if hasDue { DatePicker(pTr("Needed by"), selection: $due) }
-            Button(pTr("Save need and repair meal")) { save() }.buttonStyle(.borderedProminent).disabled(confirmedAt == nil)
-        }.navigationTitle(pTr("Something is missing"))
+            Button(pTr("Save and review meal options")) { save() }.buttonStyle(.borderedProminent).disabled(confirmedAt == nil)
+        }.navigationTitle(pTr("Missing ingredient"))
+            .navigationBarTitleDisplayMode(.inline)
             .onChange(of: [food, meal, required, available, unit.rawValue]) { _, _ in confirmedAt = nil }
             .scrollDismissesKeyboard(.interactively)
             .keyboardDoneAction(visible: field != nil, title: tr("Done")) { field = nil }

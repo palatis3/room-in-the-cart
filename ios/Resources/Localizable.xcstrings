@@ -2075,22 +2075,6 @@
         }
       }
     },
-    "Something is missing": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Something is missing"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Falta algo"
-          }
-        }
-      }
-    },
     "Source: prices and usable amounts you entered. Estimates for this item only.": {
       "comment": "US Spanish draft: human language review required before release. User-entered food names are not translated.",
       "extractionState": "manual",

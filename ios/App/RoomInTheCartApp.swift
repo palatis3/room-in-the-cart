@@ -755,7 +755,7 @@ struct ShopView: View {
                 }.accessibilityIdentifier("shop.checkOneChange")
             }
             NavigationLink { UrgentRepairView(model: pickup).environment(\.pickupLedger, ledger) } label: {
-                ShopToolLabel(tr("Something is missing"), "basket")
+                ShopToolLabel(UrgentRepairView.entryTitle, "fork.knife", chevron: true)
             }.accessibilityIdentifier("urgentRepairShortcut")
             pantryShortcut
             NavigationLink { DeviceSurfacesEntry(composition: surfaces) } label: {
