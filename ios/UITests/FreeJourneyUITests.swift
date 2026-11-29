@@ -5211,8 +5211,13 @@ import XCTest
             // Observe the result of the final allowed drag before failing.
             // There are still at most 24 gestures, not 25.
             if attempt == 24 { break }
-            // A lazy row outside the viewport can be above or below the current position.
-            scrollContent(upward: exists ? frame.midY > area.midY : attempt < 12)
+            // Position a located row with a held drag. A fling can coast across the
+            // keyboard-sized viewport and put its center beyond the opposite edge.
+            let hasFrame = exists && !frame.isEmpty
+            let distance = hasFrame && !area.contains(CGPoint(x: frame.midX, y: frame.midY))
+                ? abs(frame.midY - area.midY) : nil
+            scrollContent(upward: hasFrame ? frame.midY > area.midY : attempt < 12,
+                          area: area, positioningDistance: distance)
         }
         XCTFail("No visible center for form row: \(row.debugDescription)")
     }
