@@ -33,6 +33,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Require the reviewed Xcode 27.1 toolchain
+        run: bash scripts/check_ci_xcode27.sh
       - name: Require the reviewed staging candidate
         env:
           REVIEWED_CANDIDATE_SHA: ${{ github.event_name == 'pull_request' && github.sha || inputs.candidate_sha }}
@@ -45,8 +47,6 @@ jobs:
               raise SystemExit('Reviewed staging candidate differs from the event or checked-out revision')
           print(f'Validated frozen staging candidate {candidate}')
           PYTHON
-      - name: Require the reviewed Xcode 27.1 toolchain
-        run: bash scripts/check_ci_xcode27.sh
       - name: Select an iPhone for the staging scheme
         run: xcrun simctl list devices available -j | python3 scripts/select_ci_iphone.py
       - name: Test the installed app, anonymous service access and Safari round trip
