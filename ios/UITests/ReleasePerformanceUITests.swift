@@ -33,7 +33,7 @@ final class ReleasePerformanceUITests: XCTestCase {
             app.launch()
             // Let the responsive-frame signpost arrive before closing the
             // collection window. The signpost defines the reported duration.
-            XCTAssertTrue(app.tabBars.buttons["Shop"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.tabBars.buttons["Pantry"].waitForExistence(timeout: 10))
             stopMeasuring()
         }
     }
@@ -213,6 +213,9 @@ final class ReleasePerformanceUITests: XCTestCase {
         XCTAssertEqual(Set(lines).count, fixtureCount)
 
         app.launch()
+        let shop = app.tabBars.buttons["Shop"]
+        XCTAssertTrue(shop.waitForExistence(timeout: 10))
+        tap(shop)
         let startShop = element("openPickupList")
         XCTAssertTrue(startShop.waitForExistence(timeout: 10))
         XCTAssertTrue(startShop.label.contains("Open shopping list"), "Install the Release app on a fresh simulator for each pickup test")
