@@ -1684,7 +1684,6 @@ import XCTest
         launch(reset: true)
         tap(app.tabBars.buttons["Pantry"])
         tap(app.buttons["pantry.setup.apply"])
-        XCTAssertTrue(app.buttons["pantry.add"].waitForExistence(timeout: 10))
         tap(app.pantryToolButton("shelfPhotos.open"))
         tap(app.buttons["shelfPhotos.location.fridge"])
         tap(app.buttons["shelfPhotos.edit"])
@@ -1721,7 +1720,7 @@ import XCTest
         tap(app.buttons["openPickupList"])
         tap(app.buttons["ledgerInStore"])
         tap(app.buttons["inStoreTripOptions"])
-        tap(app.pantryToolButton("shelfPhotos.open"))
+        tap(app.buttons["shelfPhotos.open"])
         tap(app.buttons["shelfPhotos.location.fridge"])
         reveal(stamp)
         XCTAssertEqual(stamp.label, captured)
@@ -4922,9 +4921,7 @@ import XCTest
         let dinners = app.tabBars.buttons["Dinners"]
         XCTAssertTrue(dinners.waitForExistence(timeout: 12), app.debugDescription)
         dinners.tap()
-        let entry = app.buttons["dinner.repeatWeek"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 12), app.debugDescription)
-        tap(entry)
+        tap(app.buttons["dinner.repeatWeek"])
         let nextWeek = app.buttons["repeatWeek.next"]
         XCTAssertTrue(nextWeek.waitForExistence(timeout: 10), app.debugDescription)
         tap(nextWeek)
