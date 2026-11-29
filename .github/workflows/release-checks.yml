@@ -75,6 +75,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      statuses: read
       security-events: write
     uses: ./.github/workflows/ci.yml
     with:

@@ -195,6 +195,19 @@ class ReleasePreflightTests(unittest.TestCase):
             self.assertNotIn("continue-on-error", step)
             self.assertNotIn("if", step)
 
+    def test_release_caller_grants_the_permissions_requested_by_reusable_jobs(self):
+        levels = {"none": 0, "read": 1, "write": 2}
+        for job in self.jobs.values():
+            if "uses" not in job:
+                continue
+            granted = job.get("permissions", self.workflow["permissions"])
+            called = parse_workflow(ROOT / job["uses"])[0]
+            for name, nested in called["jobs"].items():
+                requested = nested.get("permissions", called.get("permissions", {}))
+                for scope, level in requested.items():
+                    with self.subTest(workflow=job["uses"], job=name, scope=scope):
+                        self.assertGreaterEqual(levels[granted.get(scope, "none")], levels[level])
+
     def test_release_gate_rejects_failed_or_skipped_preflight_and_keeps_full_checks(self):
         gate = self.jobs["release-checks"]
         self.assertEqual(set(gate["needs"]), {
