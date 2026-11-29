@@ -933,9 +933,12 @@ extension XCUIApplication {
     func pantryToolButton(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let disclosure = buttons["pantry.moreTools"]
         XCTAssertTrue(disclosure.waitForExistence(timeout: 8), file: file, line: line)
-        if ["Collapsed", "Contraído"].contains(disclosure.value as? String ?? "") {
+        let target = buttons[identifier]
+        // The native toolbar can omit its accessibility value. Package lookup is
+        // always in the expanded tools section, including in a newly opened pantry.
+        if !target.exists && !buttons["pantry.findPack"].exists {
             disclosure.tap()
         }
-        return buttons[identifier]
+        return target
     }
 }
