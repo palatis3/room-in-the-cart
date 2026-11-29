@@ -110,11 +110,12 @@ struct BrandScopeLabel: View {
         }
         .font(.subheadline.weight(.semibold))
         .foregroundStyle(showsSelection ? Theme.onSelection : Theme.secondary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(showsSelection ? Theme.selection : Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, showsSelection ? 10 : 0)
+        .padding(.vertical, showsSelection ? 6 : 2)
+        .background(showsSelection ? Theme.selection : Color.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityAddTraits(showsSelection ? .isSelected : [])
         .overlay {
-            if contrast == .increased {
+            if showsSelection && contrast == .increased {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(Theme.controlEdge, lineWidth: 1)
                     .accessibilityHidden(true)
@@ -194,6 +195,7 @@ struct JournalList<Content: View>: View {
 struct JournalActionLabel: View {
     let title: String
     let systemImage: String
+    @Environment(\.colorSchemeContrast) private var contrast
 
     init(_ title: String, systemImage: String) {
         self.title = title
@@ -208,7 +210,16 @@ struct JournalActionLabel: View {
         }
         .font(.body.weight(.medium))
         .foregroundStyle(Theme.action)
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Theme.controlEdge, lineWidth: contrast == .increased ? 2 : 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         .contentShape(Rectangle())
         .accessibilityLabel(title)
     }
@@ -274,14 +285,14 @@ struct WorkingRecordHeading: View {
             if !typeSize.isAccessibilitySize {
                 Image(systemName: systemImage)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(Theme.onSelection)
+                    .foregroundStyle(Theme.secondary)
                     .frame(width: 40, height: 40)
-                    .background(Theme.selection, in: RoundedRectangle(cornerRadius: 12))
+                    .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(detail).font(.subheadline).foregroundStyle(Theme.secondary)
+                Text(title).font(.system(.title2, design: .serif, weight: .semibold)).foregroundStyle(Theme.ink)
+                Text(detail).font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -319,15 +330,23 @@ struct WorkingRecordHeading: View {
     }
 }
 
-/// Explicit prompt color keeps native empty-field purposes readable. Return the
-/// native TextField so callers retain their existing focus and input modifiers.
+/// Keep the system text field in charge of selection, editing and keyboard focus.
 struct WorkingInputStyle: TextFieldStyle {
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.isFocused) private var isFocused
+
     func _body(configuration: TextField<Self._Label>) -> some View {
         configuration
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.plain)
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(minHeight: 44, alignment: .leading)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 5)
-                    .strokeBorder(Theme.controlEdge, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(isFocused ? Theme.focus : Theme.controlEdge,
+                                  lineWidth: isFocused || contrast == .increased ? 2 : 1)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -349,31 +368,31 @@ struct PrimaryActionLabel<Label: View>: View {
     @Environment(\.isFocused) private var isFocused
 
     var body: some View {
-        label.font(.headline).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, minHeight: 44)
-            .padding(.horizontal, 12).padding(.vertical, 4)
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        label.font(.headline)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .frame(minWidth: 44, maxWidth: .infinity, minHeight: 48)
             .foregroundStyle(isEnabled ? Theme.onAction : Theme.ink)
             // Normalize label rendering only; the enclosing control keeps its disabled state.
             .environment(\.isEnabled, true)
-            .background(isEnabled ? Theme.action : Theme.surface, in: RoundedRectangle(cornerRadius: 14))
+            .background(isEnabled ? Theme.action : Theme.surface, in: shape)
+            .contentShape(Rectangle())
             .overlay {
-                if !isEnabled {
-                    RoundedRectangle(cornerRadius: 14)
-                        .strokeBorder(Theme.controlEdge, lineWidth: 1)
-                        .accessibilityHidden(true)
-                } else if isPressed {
-                    RoundedRectangle(cornerRadius: 14)
-                        .inset(by: 3)
-                        .strokeBorder(Theme.onAction, lineWidth: 1)
-                        .accessibilityHidden(true)
+                ZStack {
+                    if !isEnabled {
+                        shape.strokeBorder(Theme.controlEdge, lineWidth: 1)
+                    } else if isPressed {
+                        shape.inset(by: 3).strokeBorder(Theme.onAction, lineWidth: 1)
+                    }
+                    if isFocused {
+                        shape.inset(by: -3).strokeBorder(Theme.surface, lineWidth: 3)
+                        shape.inset(by: -6).strokeBorder(Theme.focus, lineWidth: 3)
+                    }
                 }
-                if isFocused {
-                    RoundedRectangle(cornerRadius: 14)
-                        .inset(by: -3)
-                        .strokeBorder(Theme.surface, lineWidth: 3)
-                    RoundedRectangle(cornerRadius: 14)
-                        .inset(by: -6)
-                        .strokeBorder(Theme.focus, lineWidth: 3)
-                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
     }
 }
