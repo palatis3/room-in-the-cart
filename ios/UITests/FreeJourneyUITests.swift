@@ -42,7 +42,6 @@ import XCTest
             tap(returnToMembership)
             if existingAccountsOnly {
                 XCTAssertEqual(account.label, "Saved adult account options")
-                XCTAssertLessThan(free.frame.maxY, account.frame.minY, "Free should come first when new accounts cannot sign in.")
                 let quote = app.staticTexts["membership.catalogPrice"]
                 if quote.exists {
                     XCTAssertTrue(quote.label.contains("per year"))
@@ -55,11 +54,18 @@ import XCTest
             }
         }
 
-        tap(free)
-        XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 8))
+        let membershipBar = app.navigationBars["Household membership"]
+        XCTAssertTrue(membershipBar.exists)
+        XCTAssertGreaterThan(free.frame.minY, membershipBar.frame.maxY)
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(free.frame))
+        XCTAssertTrue(free.isHittable, "Free must remain reachable after returning from account setup.")
+        free.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(membershipBar.waitForNonExistence(timeout: 5))
+        let historyBar = app.navigationBars["History"]
+        XCTAssertTrue(historyBar.waitForExistence(timeout: 8))
         XCTAssertTrue(app.tabBars.buttons["History"].isSelected)
         XCTAssertTrue(app.navigationBars["Settings"].waitForNonExistence(timeout: 5))
-        let returnedSettings = app.buttons["settings"]
+        let returnedSettings = historyBar.buttons["settings"]
         XCTAssertTrue(returnedSettings.wait(for: \.isHittable, toEqual: true, timeout: 5))
         returnedSettings.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))

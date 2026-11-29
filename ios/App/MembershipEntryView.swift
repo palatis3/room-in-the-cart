@@ -61,6 +61,7 @@ struct MembershipEntryView: View {
     @EnvironmentObject private var membership: MembershipCoordinator
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var catalogOffer: MembershipOffer?
     @State private var checkingCatalog = true
 
@@ -127,6 +128,17 @@ struct MembershipEntryView: View {
                     }
                     MembershipLegalLinks(configuration: .fromBundle())
                 }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if household.membershipSession == nil, typeSize.isAccessibilitySize {
+                        freeButton
+                            .buttonStyle(MembershipReturnButtonStyle())
+                            .frame(maxWidth: 560)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity)
+                            .background(.bar)
+                    }
+                }
                 .navigationTitle(tr("Household membership"))
                 .navigationBarTitleDisplayMode(.inline)
             }
@@ -138,7 +150,9 @@ struct MembershipEntryView: View {
     private var householdEntry: some View {
         VStack(alignment: .leading, spacing: 14) {
             MembershipHeading(title: mtr("Plan dinners together"), symbol: "person.2")
-            freeButton.buttonStyle(MembershipReturnButtonStyle())
+            if !typeSize.isAccessibilitySize {
+                freeButton.buttonStyle(MembershipReturnButtonStyle())
+            }
             if let catalogOffer {
                 Text(String(format: mtr("Household · %@ per year for up to two named adult planners"), catalogOffer.displayPrice))
                     .font(.headline).accessibilityIdentifier("membership.catalogPrice")
