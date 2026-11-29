@@ -256,7 +256,7 @@ import XCTest
     }
 
     func testSpanishLargeTextKeepsPantryInputAndClarificationVisible() throws {
-        openPantry(reset: true, spanish: true, accessibilityText: true, locale: "es_MX")
+        openPantry(reset: true, spanish: true, accessibilityText: true, locale: "es_MX", startWithTools: true)
         tapPantryEntry(app.pantryToolButton("pantry.voiceEntry"))
         let words = "Gasté dos huevos y un poco de harina. Me queda menos de media botella de kétchup. Se acabó el pan blanco."
         let field = element("pantry.voiceText")
@@ -328,7 +328,7 @@ import XCTest
     }
 
     func testSpanishAccessibilityStorageFilterDisplaysAndChangesTheFullSelection() throws {
-        openPantry(reset: true, spanish: true, accessibilityText: true, locale: "es_MX")
+        openPantry(reset: true, spanish: true, accessibilityText: true, locale: "es_MX", startWithTools: true)
         let filter = app.buttons["pantry.locationFilter"]
         reveal(filter)
         XCTAssertEqual(filter.label, "Filtrar por lugar")
@@ -713,7 +713,7 @@ import XCTest
     func testOnDeviceDictationOffersTypingWhenRecognitionOrPermissionIsUnavailable() {
         app.resetAuthorizationStatus(for: .microphone)
         defer { app.resetAuthorizationStatus(for: .microphone) }
-        openPantry(reset: true)
+        openPantry(reset: true, startWithTools: true)
         tapPantryEntry(app.pantryToolButton("pantry.voiceEntry"))
         assertDictationIdle()
         let typed = "Is my ketchup expired"
@@ -818,7 +818,7 @@ import XCTest
     }
 
     private func openPantry(reset: Bool, spanish: Bool = false, expectEmptyShop: Bool = false, accessibilityText: Bool = false,
-                            locale: String? = nil) {
+                            locale: String? = nil, startWithTools: Bool = false) {
         app.launchArguments = [
             "--ui-testing", "-AppleLanguages", spanish ? "(es)" : "(en)",
             "-AppleLocale", locale ?? (spanish ? "es_US" : "en_US")
@@ -833,8 +833,12 @@ import XCTest
             XCTAssertTrue(app.buttons["shop.addFirstList"].waitForExistence(timeout: 12), app.debugDescription)
         }
         tap(app.tabBars.buttons[spanish ? "Despensa" : "Pantry"])
-        if reset { tap(app.buttons["pantry.setup.apply"]) }
-        XCTAssertTrue(app.buttons["pantry.add"].waitForExistence(timeout: 10))
+        if reset {
+            XCTAssertTrue(app.buttons["pantry.setup.firstFood"].waitForExistence(timeout: 10), app.debugDescription)
+            if !startWithTools { return }
+            tap(app.buttons["pantry.setup.apply"])
+        }
+        XCTAssertTrue(app.buttons["pantry.moreTools"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     private func assertTranscript(_ expected: String) {
@@ -890,7 +894,8 @@ import XCTest
     }
 
     @discardableResult private func addLot(_ name: String, amount: String) -> String {
-        tapPantryEntry(app.buttons["pantry.add"])
+        let firstFood = app.buttons["pantry.setup.firstFood"]
+        tap(firstFood.exists ? firstFood : app.buttons["pantry.add"])
         let nameField = app.textFields["pantry.foodName"], amountField = app.textFields["pantry.amount"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 8), app.debugDescription)
         tap(nameField)
