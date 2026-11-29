@@ -17,6 +17,42 @@ final class RoomInTheCartUITests: XCTestCase {
         app.terminate()
     }
 
+    func testQuickGrocerySpellingCanBeRestoredAndAddedAsTyped() {
+        launch()
+        let field = element("quickGrocery.name")
+        let suggestion = app.buttons["quickGrocery.suggestSpelling"]
+        tap(field)
+        field.typeText("wggs")
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+        XCTAssertEqual(suggestion.label, "Did you mean “eggs”?")
+        XCTAssertEqual(field.value as? String, "wggs")
+        tap(suggestion)
+        XCTAssertEqual(field.value as? String, "eggs")
+        tap(app.buttons["quickGrocery.restoreSpelling"])
+        XCTAssertEqual(field.value as? String, "wggs")
+        tap(app.buttons["quickGrocery.add"])
+        let added = element("quickGrocery.added")
+        XCTAssertTrue(added.waitForExistence(timeout: 8))
+        XCTAssertTrue(added.label.contains("wggs"))
+    }
+
+    func testSpanishQuickGrocerySpellingRequiresChoosingTheSuggestion() {
+        launch(language: "es", region: "MX")
+        let field = element("quickGrocery.name")
+        let suggestion = app.buttons["quickGrocery.suggestSpelling"]
+        tap(field)
+        field.typeText("huveos")
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+        XCTAssertEqual(suggestion.label, "¿Quisiste decir «huevos»?")
+        XCTAssertEqual(field.value as? String, "huveos")
+        tap(suggestion)
+        XCTAssertEqual(app.buttons["quickGrocery.restoreSpelling"].label, "Restaurar «huveos»")
+        tap(app.buttons["quickGrocery.add"])
+        let added = element("quickGrocery.added")
+        XCTAssertTrue(added.waitForExistence(timeout: 8))
+        XCTAssertTrue(added.label.contains("huevos"))
+    }
+
     func testBatchShortcutPreservesUnsentGroceryAcrossFirstSaveAndPopulatedReturn() {
         launch()
         let field = element("quickGrocery.name")

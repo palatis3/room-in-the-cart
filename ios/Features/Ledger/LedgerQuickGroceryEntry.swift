@@ -38,6 +38,7 @@ extension EnvironmentValues {
     let store: LedgerStore
     let owner: Data
     private(set) var text: String
+    private(set) var originalSpelling: String?
     private(set) var version: FirstListDraftVersion?
     private var saved: String
     private var writer: Task<Void, Never>?
@@ -61,7 +62,8 @@ extension EnvironmentValues {
 
     var hasLocalEdits: Bool { writer != nil || text != saved }
 
-    func update(_ wording: String, revision: Int64) {
+    func update(_ wording: String, revision: Int64, originalSpelling: String? = nil) {
+        if text != wording { self.originalSpelling = originalSpelling }
         text = wording
         guard writer == nil else { return }
         failure = nil
@@ -101,7 +103,10 @@ extension EnvironmentValues {
         await writer?.value
         guard version == consumed else { return }
         version = nil
-        if text == wording { text = "" }
+        if text == wording {
+            text = ""
+            originalSpelling = nil
+        }
         saved = ""
         update(text, revision: revision)
     }
@@ -241,10 +246,10 @@ private struct QuickGroceryField: View {
         })
     }
 
-    private func edit(_ updated: String) {
+    private func edit(_ updated: String, originalSpelling: String? = nil) {
         guard authorize(), let draft = currentDraft, draft.text != updated else { return }
         receipt = nil
-        draft.update(updated, revision: model.revision)
+        draft.update(updated, revision: model.revision, originalSpelling: originalSpelling)
     }
 
     var body: some View {
@@ -277,6 +282,7 @@ private struct QuickGroceryField: View {
             layout {
                 TextField("", text: groceryInput, axis: .vertical)
                     .textFieldStyle(.plain).font(.body)
+                    .autocorrectionDisabled()
                     .fixedSize(horizontal: false, vertical: !text.isEmpty)
                     .frame(height: emptyLineHeight)
                     .focused($editing)
@@ -307,6 +313,21 @@ private struct QuickGroceryField: View {
                     .accessibilityHint(quickGroceryFormat("For the list “%@”.", model.shop?.title ?? ledgerText("Shopping list")))
                     .accessibilityIdentifier("quickGrocery.add")
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
+            }
+            if editing && !busy, let draft = currentDraft {
+                let original = draft.originalSpelling
+                let wording = draft.text
+                if let replacement = original ?? QuickGrocery.suggestedSpelling(for: wording, recentNames: recent) {
+                    Button {
+                        guard currentDraft === draft, text == wording else { return }
+                        edit(replacement, originalSpelling: original == nil ? wording : nil)
+                    } label: {
+                        Text(quickGroceryFormat(original == nil ? "Did you mean “%@”?" : "Restore “%@”", replacement))
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier(original == nil ? "quickGrocery.suggestSpelling" : "quickGrocery.restoreSpelling")
+                }
             }
             addReceipt
             if prominent, model.shop == nil {
