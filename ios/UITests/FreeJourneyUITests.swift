@@ -865,7 +865,8 @@ import XCTest
         launch(reset: true, spanish: true, contentSize: .extraLarge)
         tap(app.tabBars.buttons["Despensa"])
         tap(app.buttons["pantry.setup.receipt"])
-        XCTAssertTrue(app.staticTexts["Borrador privado"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Captura tu recibo"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["receipt.draft.resume"].exists)
         let openFile = app.buttons["receipt.document"]
         XCTAssertEqual(openFile.label, "Abrir archivo")
         receiptTap(openFile)
@@ -1976,14 +1977,22 @@ import XCTest
         reveal(commit)
         let save = app.buttons["receipt.draft.save"]
         reveal(save)
+        // XCTest reports a partly occluded button as hittable. Scroll the receipt itself
+        // until the complete draft action clears the pinned stock confirmation.
+        for _ in 0..<3 where save.frame.maxY > commit.frame.minY {
+            let area = scrollableArea()
+            let content = CGRect(x: area.minX, y: area.minY, width: area.width,
+                                 height: min(area.maxY, commit.frame.minY) - area.minY)
+            scrollContent(upward: true, area: content, positioningDistance: max(80, save.frame.maxY - commit.frame.minY + 20))
+        }
         let status = app.staticTexts[saveAtLineSelection ? "receipt.draft.saved" : "receipt.unsavedReviewNotice"]
         XCTAssertEqual(status.label, saveAtLineSelection
             ? "Al salir, solo se conserva el último borrador guardado. Actualízalo para conservar estos cambios."
             : "Leaving the app clears this review unless you save a draft.")
         XCTAssertEqual(save.label, saveAtLineSelection ? "Actualizar el borrador guardado" : "Save draft on this iPhone")
-        XCTAssertGreaterThanOrEqual(status.frame.minY, commit.frame.maxY - 1)
+        XCTAssertTrue(commit.isHittable && save.isHittable, "Both choices must be reachable before any stock is saved.")
         XCTAssertGreaterThanOrEqual(save.frame.minY, status.frame.maxY - 1)
-        XCTAssertLessThan(save.frame.minY - commit.frame.maxY, 200, "The shopper must see the draft choice beside the final action")
+        XCTAssertLessThanOrEqual(save.frame.maxY, commit.frame.minY + 1, "The pinned confirmation must leave the draft choice unobstructed.")
         tapReceiptFormCenter(save)
         waitForReceiptDraftSave(spanish: spanish)
         XCUIDevice.shared.press(.home)
