@@ -108,9 +108,9 @@ final class RoomInTheCartUITests: XCTestCase {
         let largest = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
         let lineHeight = UIFont.preferredFont(forTextStyle: .body, compatibleWith: largest).lineHeight
         XCTAssertGreaterThanOrEqual(field.frame.height, floor(lineHeight))
-        let label = app.staticTexts["Nombre del producto"]
-        XCTAssertTrue(label.exists && shopViewport.contains(label.frame))
-        XCTAssertEqual(field.label, label.label)
+        XCTAssertEqual(field.label, "Nombre del producto")
+        XCTAssertFalse(app.staticTexts["Nombre del producto"].exists,
+                       "VoiceOver should encounter the name once, on the editable field.")
         screenshot("Largest-text-Spanish-grocery-name")
         let emptyHeight = field.frame.height
         let name = "aceite de oliva virgen extra"
