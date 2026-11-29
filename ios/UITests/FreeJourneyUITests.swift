@@ -1760,8 +1760,8 @@ import XCTest
         SimulatorPhotosFixture(app: app).saveSourcePhoto()
         app.terminate()
         launch(reset: true, spanish: spanish)
-        tap(app.pantryTab); tap(app.buttons["pantry.setup.apply"])
-        tap(app.buttons["pantry.receipt"])
+        tap(app.pantryTab)
+        openReceiptAfterPantrySetup()
         let screenshot = app.buttons["receipt.chooseScreenshot"]
         XCTAssertTrue(screenshot.waitForExistence(timeout: 5) && screenshot.isHittable, app.debugDescription)
         screenshot.tap()
@@ -1905,10 +1905,11 @@ import XCTest
         receiptTap(app.buttons["receipt.document.close"])
         let discard = app.buttons["receipt.draft.discard"]
         receiptTap(discard)
-        let dialog = app.sheets["Permanently discard the saved receipt draft?"]
-        XCTAssertTrue(dialog.waitForExistence(timeout: 8))
+        let title = app.staticTexts["Permanently discard the saved receipt draft?"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8))
         let confirmID = "receipt.draft.confirmDiscard"
-        let action = dialog.buttons.matching(identifier: confirmID).firstMatch
+        let action = app.buttons.matching(identifier: confirmID).firstMatch
+        XCTAssertTrue(action.isHittable)
         // Some runtimes expose the destructive action as a button inside an identically named button.
         let nestedButton = action.children(matching: .button).matching(identifier: confirmID).firstMatch
         receiptTap(nestedButton.exists ? nestedButton : action)
@@ -2187,14 +2188,8 @@ import XCTest
     }
 
     private func openReceiptAfterPantrySetup() {
-        receiptTap(app.buttons["pantry.setup.apply"])
-        // Setup persists asynchronously. Scrolling before the ready list appears can
-        // move its first actions offscreen before XCTest ever sees the receipt row.
-        guard app.buttons["pantry.add"].waitForExistence(timeout: 8) else {
-            XCTFail("My Pantry did not finish setup. " + app.debugDescription)
-            return
-        }
-        tap(app.buttons["pantry.receipt"])
+        receiptTap(app.buttons["pantry.setup.receipt"])
+        XCTAssertTrue(app.buttons["receipt.sections"].waitForExistence(timeout: 8))
     }
 
     // A partially clipped row can report hittable beneath a sheet navigation bar.
