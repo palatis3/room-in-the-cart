@@ -276,7 +276,7 @@ private struct QuickGroceryField: View {
             if typeSize.isAccessibilitySize {
                 Text(quickGroceryText("Grocery name"))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
-                    .accessibilityHidden(true)
+                    .accessibilityRepresentation { EmptyView() }
             }
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
