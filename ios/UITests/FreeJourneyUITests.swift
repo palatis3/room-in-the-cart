@@ -5972,7 +5972,10 @@ import XCTest
         while let element = elements.popLast() {
             let frame = element.frame
             if frame.height > 0 && frame.intersects(bounds) {
-                if element.elementType == .keyboard { keyboardTop = min(keyboardTop, frame.minY) }
+                // The prediction strip is a separate input view above the keyboard keys.
+                if element.elementType == .keyboard || element.identifier == "SystemInputAssistantView" {
+                    keyboardTop = min(keyboardTop, frame.minY)
+                }
                 if element.elementType == .tabBar { tabBarTop = min(tabBarTop, frame.minY) }
                 if element.elementType == .navigationBar { barBottom = max(barBottom, frame.maxY) }
                 if element.identifier == "productBatch.review" || element.identifier == "productBatch.reviewPending" {
