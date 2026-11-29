@@ -69,19 +69,19 @@
         }
       }
     },
-    "Eggs\nRolled oats": {
+    "Example list\nEggs\nRolled oats": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eggs\nRolled oats"
+            "value": "Example list\nEggs\nRolled oats"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Huevos\nAvena en hojuelas"
+            "value": "Ejemplo de lista\nHuevos\nAvena en hojuelas"
           }
         }
       }

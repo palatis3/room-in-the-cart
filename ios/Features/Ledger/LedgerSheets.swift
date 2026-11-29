@@ -195,10 +195,11 @@ struct LedgerImportView: View {
                     Section {
                         Text(singleGroceryReview ? quickGroceryText("Check the grocery name and amount") : ledgerText("Type or paste your list")).marketJournalTitle(.title2)
                         Text(ledgerText("List text")).font(.subheadline.weight(.semibold))
+                            .accessibilityHidden(true)
                         TextEditor(text: $original)
                             .overlay(alignment: .topLeading) {
                                 if original.isEmpty {
-                                    Text(ledgerText("Eggs\nRolled oats"))
+                                    Text(ledgerText("Example list\nEggs\nRolled oats"))
                                         .foregroundStyle(Theme.secondary)
                                         .padding(.leading, 5).padding(.top, 8)
                                         .accessibilityHidden(true).allowsHitTesting(false)
