@@ -240,8 +240,11 @@ import UIKit
 
         tap(editor)
         editor.typeText("Bananas")
-        tap(app.buttons["Done"])
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"))
+        XCTAssertEqual(editor.value as? String, "Bananas")
+        let editorDone = "ledgerImport.keyboardDone"
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: editorDone))
+        app.buttons[editorDone].tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: editorDone))
         revealContent(paste)
         let image = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).pngData { context in
             UIColor.blue.setFill()

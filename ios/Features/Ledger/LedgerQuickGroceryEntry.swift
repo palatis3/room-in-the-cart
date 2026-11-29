@@ -482,10 +482,14 @@ private struct QuickGroceryField: View {
     @ViewBuilder private var addReceipt: some View {
         if let receipt, let shop = model.shop, let batch = confirmedBatch {
             VStack(alignment: .leading, spacing: 0) {
-                Label(addedMessage(batch.originalText, to: shop), systemImage: "checkmark.circle.fill")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onSelection)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("quickGrocery.added")
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
+                    Text(verbatim: addedMessage(batch.originalText, to: shop))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("quickGrocery.added")
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.onSelection)
                 let actions = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 16))
                 actions {
                     Button {

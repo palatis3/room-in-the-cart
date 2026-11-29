@@ -312,7 +312,7 @@ struct LedgerImportView: View {
                         .background(Theme.canvas)
                     }
                 }
-                .keyboardDoneAction(visible: inputFocus == .original, title: ledgerText("Done")) { inputFocus = nil }
+                .keyboardDoneAction(visible: inputFocus == .original, title: ledgerText("Done"), identifier: "ledgerImport.keyboardDone") { inputFocus = nil }
                 .onChange(of: inputFocus) { _, field in
                     if let field { scroll.scrollTo(field, anchor: .center) }
                 }
