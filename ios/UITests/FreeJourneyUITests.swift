@@ -58,8 +58,11 @@ import XCTest
         tap(free)
         XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.tabBars.buttons["History"].isSelected)
-        XCTAssertFalse(app.navigationBars["Settings"].exists)
-        XCTAssertTrue(app.buttons["settings"].isHittable)
+        XCTAssertTrue(app.navigationBars["Settings"].waitForNonExistence(timeout: 5))
+        let returnedSettings = app.buttons["settings"]
+        XCTAssertTrue(returnedSettings.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        returnedSettings.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
     }
 
     func testHouseholdDiscoveryReturnsToDinnersAndRecordsInUSSpanish() {
