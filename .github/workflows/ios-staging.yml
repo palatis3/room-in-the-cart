@@ -1,0 +1,101 @@
+name: Installed iPhone staging checks
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ios-staging.yml'
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Full reviewed commit SHA to qualify; must match the selected ref
+        type: string
+        required: true
+  workflow_call:
+    inputs:
+      candidate_sha:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-staging-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  staging-iphone:
+    name: Installed iPhone app against staging
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: xcode-27
+    # A slow cold runner needed nearly 45 minutes before its first XCTest.
+    timeout-minutes: 55
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+      CI_IPHONE_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-0
+      CI_IPHONE_NAME: iPhone 17
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require the reviewed Xcode 27.1 toolchain
+        run: bash scripts/check_ci_xcode27.sh
+      - name: Require the reviewed staging candidate
+        env:
+          REVIEWED_CANDIDATE_SHA: ${{ github.event_name == 'pull_request' && github.sha || inputs.candidate_sha }}
+        run: |
+          python3 - <<'PYTHON'
+          import os, re, subprocess
+          candidate = os.environ['REVIEWED_CANDIDATE_SHA']
+          checked_out = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          if not re.fullmatch(r'[0-9a-f]{40}', candidate) or candidate != os.environ['GITHUB_SHA'] or candidate != checked_out:
+              raise SystemExit('Reviewed staging candidate differs from the event or checked-out revision')
+          print(f'Validated frozen staging candidate {candidate}')
+          PYTHON
+      - name: Select an iPhone for the staging scheme
+        run: xcrun simctl list devices available -j | python3 scripts/select_ci_iphone.py
+      - name: Test the installed app, anonymous service access and Safari round trip
+        shell: bash
+        run: |
+          result=.build/staging-results
+          mkdir -p "$result"
+          args=(-project ios/RoomInTheCart.xcodeproj -scheme RoomInTheCart-Staging -configuration Staging
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID,arch=arm64"
+            -parallel-testing-enabled NO -jobs 2 -derivedDataPath .build/StagingDerivedData ARCHS=arm64
+            CODE_SIGN_IDENTITY=-)
+          python3 scripts/boot_ios_simulator.py "$SIMULATOR_ID" > "$result/boot.log" 2>&1 &
+          boot_pid=$!
+          build_status=0
+          xcodebuild "${args[@]}" build-for-testing 2>&1 | tee "$result/build.log" || build_status=$?
+          boot_status=0
+          wait "$boot_pid" || boot_status=$?
+          cat "$result/boot.log"
+          if (( build_status != 0 )); then exit "$build_status"; fi
+          if (( boot_status != 0 )); then exit "$boot_status"; fi
+          xcodebuild "${args[@]}" -resultBundlePath "$result/staging.xcresult" \
+            test-without-building 2>&1 | tee "$result/test.log"
+      - name: Require all four staging checks and inspect runtime warnings
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          result=.build/staging-results
+          xcrun xcresulttool get test-results summary --path "$result/staging.xcresult" --compact > "$result/summary.json"
+          xcrun xcresulttool get test-results tests --path "$result/staging.xcresult" --compact > "$result/tests.json"
+          cat > "$result/selectors.txt" <<'TESTS'
+          RoomInTheCartTests/StagingServiceTests/testInstalledAppReachesItsStagingServiceAnonymously
+          RoomInTheCartUITests/StagingHelpUITests/testOnlineHelpOpensItsPageInSafari
+          RoomInTheCartUITests/StagingHelpUITests/testOnlineSupportOpensItsPageInSafari
+          RoomInTheCartUITests/StagingHelpUITests/testConfiguredSpanishFamilyGuideReturnsFromSafariToNativeHelp
+          TESTS
+          python3 scripts/check_ios_test_results.py --selectors "$result/selectors.txt" --expected-count 4 \
+            --summary "$result/summary.json" --tests "$result/tests.json" \
+            --result-bundle "$result/staging.xcresult" --test-log "$result/test.log"
+      - name: Preserve staging test evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: staging-iphone-results-${{ github.run_attempt }}
+          path: .build/staging-results/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7

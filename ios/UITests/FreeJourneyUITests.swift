@@ -345,21 +345,6 @@ import XCTest
         XCTAssertEqual(home.value as? String, "1")
     }
 
-    private func addTypedProduct(_ value: String, using field: XCUIElement) {
-        tapVisibleFormRow(field, marker: "PRODUCT_INPUT_TAP")
-        field.typeText(value)
-        XCTAssertEqual(field.value as? String, value)
-        let doneID = "productBatch.keyboardDone"
-        guard app.waitForDoneAboveKeyboard(identifier: doneID) else {
-            XCTFail("The product scan Done button did not settle above the keyboard.")
-            return
-        }
-        app.buttons[doneID].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
-        XCTAssertEqual(field.value as? String, value)
-        tap(app.buttons["productBatch.add"])
-    }
-
     func testColdPantryLotSeparatesOneOuterPackageFromUnknownUsableContents() {
         launch(reset: true)
         tap(app.tabBars.buttons["Pantry"])
@@ -5095,6 +5080,21 @@ import XCTest
         tapVisibleFormRow(app.buttons["dinnerWeekEntry"])
         XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 8))
         XCTAssertTrue(app.navigationBars[title].buttons.firstMatch.isHittable, "The pushed week must have a native Back control")
+    }
+
+    private func addTypedProduct(_ value: String, using field: XCUIElement) {
+        tapVisibleFormRow(field, marker: "PRODUCT_INPUT_TAP")
+        field.typeText(value)
+        XCTAssertEqual(field.value as? String, value)
+        let doneID = "productBatch.keyboardDone"
+        guard app.waitForDoneAboveKeyboard(identifier: doneID) else {
+            XCTFail("The product scan Done button did not settle above the keyboard.")
+            return
+        }
+        app.buttons[doneID].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
+        XCTAssertEqual(field.value as? String, value)
+        tap(app.buttons["productBatch.add"])
     }
 
     private func tapVisibleFormRow(_ row: XCUIElement, marker: String = "S25_ROW_TAP", expectedEnabled: Bool = true) {

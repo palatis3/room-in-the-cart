@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from app_configuration import compiled_metadata, resolve_configuration
+from prepare_release_ci import metadata_digest, prepare
 from check_ci_workflows import parse_workflow
 from check_release_performance_preflight import validate as validate_performance
 
@@ -59,7 +61,8 @@ class ReleasePreflightTests(unittest.TestCase):
             root = Path(directory)
             scripts = root / step["working-directory"]
             scripts.mkdir()
-            (scripts / "app_configuration.py").write_bytes((ROOT / "scripts/app_configuration.py").read_bytes())
+            for module in ("app_configuration.py", "prepare_release_ci.py"):
+                (scripts / module).write_bytes((ROOT / "scripts" / module).read_bytes())
             config = root / "config"
             config.mkdir()
             store_fields = {"householdSubscriptionProductID": "org.grocery.annual", "supportURL": "https://grocery.org/support",
@@ -70,21 +73,32 @@ class ReleasePreflightTests(unittest.TestCase):
                 **store_fields, "environment": "staging", "supabaseURL": "https://staging-identity.grocery.org",
                 "publishableKey": "sb_publishable_staging", "serviceURL": "https://staging-api.grocery.org",
             }))
-            for release, error in ((None, "Release metadata is incomplete"),
+            approved = {**store_fields, **backend, "emailOTPEnabled": True}
+            digest = metadata_digest(compiled_metadata(resolve_configuration(root, "Release", approved), "Release"))
+            (config / "release-client.sha256").write_text(digest)
+            for release, error in ((None, "Missing RITC_RELEASE_CLIENT_CONFIG"),
+                                   ({**approved, "extra": "fixture"}, "only public"),
+                                   ({**approved, "regionalAgeCheckEnabled": True}, "reviewed candidate"),
                                    ({"supportURL": "http://grocery.org/support"}, "supportURL"),
                                    (store_fields, "HouseholdServiceURL"),
                                    ({**store_fields, **backend}, "emailOTPEnabled"),
                                    ({**store_fields, **backend, "emailOTPEnabled": False}, "emailOTPEnabled"),
                                    ({**store_fields, **backend, "emailOTPEnabled": True}, None)):
                 with self.subTest(error=error):
-                    if release is not None:
-                        (config / "release.json").write_text(json.dumps(release))
-                    run = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=scripts, capture_output=True, text=True)
+                    env = {**os.environ, "RITC_RELEASE_CLIENT_CONFIG": json.dumps(release) if release is not None else ""}
+                    run = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=scripts, env=env,
+                                         capture_output=True, text=True)
+                    self.assertFalse((config / "release.json").exists())
                     if error is None:
                         self.assertEqual(run.returncode, 0, run.stderr)
                     else:
                         self.assertNotEqual(run.returncode, 0)
                         self.assertIn(error, run.stderr)
+
+            prepare(root, json.dumps(approved), install=True)
+            self.assertEqual(json.loads((config / "release.json").read_text()), approved)
+            with self.assertRaises(FileExistsError):
+                prepare(root, json.dumps(approved), install=True)
 
     def test_candidate_guard_accepts_matching_dispatch_and_actual_checkout(self):
         result = self.run_candidate_guard(self.sha, self.sha)
@@ -180,6 +194,19 @@ class ReleasePreflightTests(unittest.TestCase):
         for step in self.jobs["source-preflight"]["steps"]:
             self.assertNotIn("continue-on-error", step)
             self.assertNotIn("if", step)
+
+    def test_release_caller_grants_the_permissions_requested_by_reusable_jobs(self):
+        levels = {"none": 0, "read": 1, "write": 2}
+        for job in self.jobs.values():
+            if "uses" not in job:
+                continue
+            granted = job.get("permissions", self.workflow["permissions"])
+            called = parse_workflow(ROOT / job["uses"])[0]
+            for name, nested in called["jobs"].items():
+                requested = nested.get("permissions", called.get("permissions", {}))
+                for scope, level in requested.items():
+                    with self.subTest(workflow=job["uses"], job=name, scope=scope):
+                        self.assertGreaterEqual(levels[granted.get(scope, "none")], levels[level])
 
     def test_release_gate_rejects_failed_or_skipped_preflight_and_keeps_full_checks(self):
         gate = self.jobs["release-checks"]

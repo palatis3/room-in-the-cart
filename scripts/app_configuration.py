@@ -140,8 +140,14 @@ def load_configuration(root, name):
     # A Release build must never inherit the staging service, public key or URLs.
     path = root / "config" / ("release.json" if name == "Release" else "staging.json")
     config = json.loads(path.read_text()) if path.exists() else {}
-    if not isinstance(config, dict):
-        raise ValueError(f"{path.name} must contain a JSON object")
+    return resolve_configuration(root, name, config)
+
+
+def resolve_configuration(root, name, supplied):
+    if not isinstance(supplied, dict):
+        raise ValueError("Native configuration must contain a JSON object")
+    config = supplied.copy()
+    path = root / "config" / ("release.json" if name == "Release" else "staging.json")
     contact_path = root / "config/public-contact.json"
     contact = json.loads(contact_path.read_text()) if contact_path.exists() else {}
     if not isinstance(contact, dict):
