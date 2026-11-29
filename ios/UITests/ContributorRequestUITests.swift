@@ -99,7 +99,8 @@ import XCTest
         app.launch()
         tap(app.buttons["settings"])
         tap(app.buttons["household.pantry"])
-        tap(app.buttons["household.tonight"])
+        let householdPantry = app.collectionViews.containing(.button, identifier: "householdPantry.staples")
+        tap(householdPantry.buttons["household.tonight"])
         XCTAssertTrue(app.staticTexts["No household recipes are available for tonight."].waitForExistence(timeout: 10), app.debugDescription)
         tap(app.buttons["householdTonight.recipe.new"])
         func finishRecipeEntry() {
@@ -151,7 +152,8 @@ import XCTest
         app.launch()
         tap(app.buttons["settings"])
         tap(app.buttons["household.pantry"])
-        tap(app.buttons["household.tonight"])
+        let householdPantry = app.collectionViews.containing(.button, identifier: "householdPantry.staples")
+        tap(householdPantry.buttons["household.tonight"])
         tap(app.buttons["householdTonight.recipe.new"])
         let servingsID = "householdTonight.recipe.servings"
         let doneID = "householdTonight.keyboardDone"
