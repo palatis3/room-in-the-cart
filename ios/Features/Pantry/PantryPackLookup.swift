@@ -189,7 +189,11 @@ struct PantryPackFind: View {
         .sheet(item: $review, onDismiss: {
             if canReview, unmatched != nil, recordedBarcodeBatches.isEmpty { returnToReview = UUID() }
         }) { review in
-            NavigationStack { PantryProductBatchView(model: model, lookupBatch: review.batch, access: review.access) }
+            NavigationStack {
+                PantryProductBatchView(model: model, lookupBatch: review.batch, access: review.access) {
+                    if self.review?.id == review.id { self.review = nil }
+                }
+            }
                 .environment(\.pantryDigestAccess, review.access.forPackReview(current: access, scene: scene, saving: model.busy))
         }
         .onChange(of: presentationScope) { _, newScope in

@@ -505,7 +505,11 @@ import XCTest
         }
         guard remember.exists else { return XCTFail("Missing pack confirmation in Review product: " + app.debugDescription) }
         XCTAssertFalse(remember.isEnabled, "A name alone cannot confirm an exact pack size.")
-        tap(app.buttons["productBatch.cancelLookupReview"])
+        let cancelLookup = app.buttons["productBatch.cancelLookupReview"]
+        tap(cancelLookup)
+        guard cancelLookup.waitForNonExistence(timeout: 8) else {
+            return XCTFail("Cancel must close the package editor and return to the original barcode.")
+        }
         tap(resolve)
         reveal(review)
         XCTAssertEqual(lots.count, 0)

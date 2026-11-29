@@ -33,6 +33,7 @@ struct PantryProductBatchView: View {
     @State private var inputMessage: String?
     private let didFinishWithLot: ((UUID) -> Void)?
     private let lookupAccess: PantryDigestAccess?
+    private let closeLookup: (() -> Void)?
     @State private var savedLotID: UUID?
     @State private var initialAccess: PantryDigestAccess?
     @Environment(\.scenePhase) private var scene
@@ -53,13 +54,15 @@ struct PantryProductBatchView: View {
 
     init(model: PantryModel, workspaceID: UUID, didFinishWithLot: ((UUID) -> Void)? = nil) {
         lookupAccess = nil
+        closeLookup = nil
         self.didFinishWithLot = didFinishWithLot
         self.model = model
         _batch = State(initialValue: PantryProductBatch(workspaceID: workspaceID))
     }
-    init(model: PantryModel, lookupBatch: PantryProductBatch, access: PantryDigestAccess) {
+    init(model: PantryModel, lookupBatch: PantryProductBatch, access: PantryDigestAccess, close: @escaping () -> Void) {
         self.model = model
         lookupAccess = access
+        closeLookup = close
         didFinishWithLot = nil
         _batch = State(initialValue: lookupBatch)
         _initialAccess = State(initialValue: access)
@@ -103,7 +106,7 @@ struct PantryProductBatchView: View {
 
     @ViewBuilder private var content: some View {
         if reviewingLookup, !draftChangedElsewhere, offeredDraft == nil, recovery == nil, !recoveryReadFailed, inspectedDraft, authorized, let row = batch.candidates.first {
-            candidateEditor(row, finishEditing: { reviewingLookup = false }, cancelLookup: { dismiss() }, current: { authorized })
+            candidateEditor(row, finishEditing: { reviewingLookup = false }, cancelLookup: closeLookup, current: { authorized })
         } else {
             batchForm
         }
@@ -121,7 +124,7 @@ struct PantryProductBatchView: View {
         .keyboardDoneAction(visible: focus != nil, title: pantryText("Done"), identifier: "productBatch.keyboardDone") { focus = nil }
         .toolbar {
             if review == nil {
-                ToolbarItem(placement: .cancellationAction) { Button(pantryText("Cancel")) { dismiss() }.disabled(working) }
+                ToolbarItem(placement: .cancellationAction) { Button(pantryText("Cancel"), action: closeBatch).disabled(working) }
             }
         }
         .interactiveDismissDisabled(working)
@@ -172,7 +175,7 @@ struct PantryProductBatchView: View {
                 }
             } else if draftChangedElsewhere {
                 Text(pantryText("This scan changed in another window. Reopen Scan products to see the current draft."))
-                Button(pantryText("Close")) { dismiss() }.accessibilityIdentifier("productBatch.closeChangedDraft")
+                Button(pantryText("Close"), action: closeBatch).accessibilityIdentifier("productBatch.closeChangedDraft")
             } else if let offeredDraft {
                 Section {
                     let count = offeredDraft.value.batch.candidates.count
@@ -483,8 +486,12 @@ struct PantryProductBatchView: View {
         if let lotID, let didFinishWithLot {
             didFinishWithLot(lotID)
         } else {
-            dismiss()
+            closeBatch()
         }
+    }
+
+    private func closeBatch() {
+        if let closeLookup { closeLookup() } else { dismiss() }
     }
 
     @ViewBuilder private func barcodeLookupNote(_ code: CapturedBarcode?) -> some View {
@@ -843,12 +850,6 @@ private struct PantryProductCandidateEditor: View {
 
     var body: some View {
         WorkingForm {
-            if let cancelLookup {
-                Button(action: cancelLookup) {
-                    Text(pantryText("Cancel")).font(.headline).frame(maxWidth: .infinity, minHeight: 52)
-                }
-                .buttonStyle(.bordered).accessibilityIdentifier("productBatch.cancelLookupReview")
-            }
             if authorized() {
                 Section {
                     Toggle(pantryText("Include this product"), isOn: $row.included)
@@ -959,6 +960,12 @@ private struct PantryProductCandidateEditor: View {
         }
         .navigationTitle(pantryText("Review product")).privacySensitive()
         .toolbar {
+            if let cancelLookup {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(pantryText("Cancel"), action: cancelLookup)
+                        .accessibilityIdentifier("productBatch.cancelLookupReview")
+                }
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button(pantryText("Keep edits")) {
                     if let finishEditing { finishEditing() } else { dismiss() }
