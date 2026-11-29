@@ -1,5 +1,6 @@
 import { mexicoRenewal } from './renewal-facts.js';
 import { readFileSync } from 'node:fs';
+import { readAppleRoot } from './apple-roots.js';
 import { createPrivateKey, X509Certificate } from 'node:crypto';
 import {
   AppStoreServerAPIClient, Environment, SignedDataVerifier, Status,
@@ -161,7 +162,7 @@ export interface ReviewBilling {
 }
 
 /** Configuration and the signing key belong to the deployment. Clients never select a gateway. */
-export function appleGatewaysFromEnvironment(env: NodeJS.ProcessEnv = process.env, readRootCertificate: (path: string) => Buffer = readFileSync):
+export function appleGatewaysFromEnvironment(env: NodeJS.ProcessEnv = process.env):
   { primary: AppleBillingGateway | null; review?: ReviewBilling; notifications?: NotificationDestinations } {
   const names = ['APPLE_BUNDLE_ID','APPLE_PRODUCT_ID','APPLE_ENVIRONMENT','APPLE_ROOT_CA_PATHS','APPLE_SIGNING_KEY_PATH','APPLE_SIGNING_KEY_PEM','APPLE_KEY_ID','APPLE_ISSUER_ID'] as const;
   const householdIDs = new Set(env.APPLE_REVIEW_HOUSEHOLD_IDS ? env.APPLE_REVIEW_HOUSEHOLD_IDS.split(',').map(id => id.trim().toLowerCase()) : []);
@@ -174,7 +175,7 @@ export function appleGatewaysFromEnvironment(env: NodeJS.ProcessEnv = process.en
   const verification: NotificationConfiguration = {
     bundleID: env.APPLE_BUNDLE_ID, environment: env.APPLE_ENVIRONMENT as 'Production' | 'Sandbox',
     ...(appAppleID === undefined ? {} : { appAppleID }),
-    rootCertificates: env.APPLE_ROOT_CA_PATHS.split(',').map(path => readRootCertificate(path.trim())),
+    rootCertificates: env.APPLE_ROOT_CA_PATHS.split(',').map(path => readAppleRoot(path.trim())),
   };
   const sandboxVerifier = () => new OfficialNotificationGateway({ ...verification, environment: 'Sandbox' });
   const signingKeyPath = env.APPLE_SIGNING_KEY_PATH;

@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { OfficialAppleBillingGateway, appleGatewaysFromEnvironment } from '../../../dist/billing/apple.js';
-import { readOperationsAppleRoot } from '../../../dist/billing/operations-apple-roots.js';
+import { readAppleRoot } from '../../../dist/billing/apple-roots.js';
 
-test('maintenance trust roots match the repository even without the source files in its working directory', () => {
+test('shared Apple trust roots match the repository even without the source files in its working directory', () => {
   const source = new URL('../certificates/', import.meta.url);
   const certificates = readdirSync(source).filter(name => name.endsWith('.cer'));
   assert.ok(certificates.length);
@@ -16,7 +16,7 @@ test('maintenance trust roots match the repository even without the source files
   try {
     process.chdir(directory);
     for (const certificate of certificates) {
-      assert.deepEqual(readOperationsAppleRoot('service/src/billing/certificates/' + certificate),
+      assert.deepEqual(readAppleRoot('service/src/billing/certificates/' + certificate),
         readFileSync(new URL(certificate, source)));
     }
   } finally {
