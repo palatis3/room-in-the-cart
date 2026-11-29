@@ -1,6 +1,142 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Open shopping list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open shopping list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir lista de compras"
+          }
+        }
+      }
+    },
+    "Type or paste a list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type or paste a list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribir o pegar una lista"
+          }
+        }
+      }
+    },
+    "List text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List text"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texto de la lista"
+          }
+        }
+      }
+    },
+    "Eggs\nRolled oats": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eggs\nRolled oats"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Huevos\nAvena en hojuelas"
+          }
+        }
+      }
+    },
+    "The copied text is blank. Copy a grocery list or type one here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copied text is blank. Copy a grocery list or type one here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El texto copiado está en blanco. Copia una lista de compras o escríbela aquí."
+          }
+        }
+      }
+    },
+    "Type one grocery per line, or copy text from a message to enable Paste.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type one grocery per line, or copy text from a message to enable Paste."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe un producto por línea o copia el texto de un mensaje para activar Pegar."
+          }
+        }
+      }
+    },
+    "Edit one grocery per line. Paste replaces this text.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit one grocery per line. Paste replaces this text."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edita un producto por línea. Al pegar se reemplaza este texto."
+          }
+        }
+      }
+    },
+    "Add your first grocery.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add your first grocery."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade tu primer producto."
+          }
+        }
+      }
+    },
     "Reset store order": {
       "localizations": {
         "en": {

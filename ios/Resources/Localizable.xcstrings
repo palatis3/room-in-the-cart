@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "For example, if you need 500 g of oats, enter 500 and choose grams. Then enter the weight and price of each box.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example, if you need 500 g of oats, enter 500 and choose grams. Then enter the weight and price of each box."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por ejemplo, si necesitas 500 g de avena, escribe 500 y elige gramos. Después, indica el peso y el precio de cada caja."
+          }
+        }
+      }
+    },
     "Recalculate": {
       "extractionState": "manual",
       "localizations": {

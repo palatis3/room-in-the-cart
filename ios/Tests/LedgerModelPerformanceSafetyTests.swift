@@ -38,6 +38,7 @@ import LocalStore
         let created = await model.addQuickGrocery(first, selectedShopID: nil, workspaceID: workspaceID, authorize: { true })
         XCTAssertTrue(created)
         XCTAssertEqual(model.shop?.lines.map(\.name), ["eggs"])
+        XCTAssertEqual(model.shop?.title, ledgerText("Shopping list"))
         let reopened = LedgerModel(databaseURL: url)
         await reopened.open()
         let replayed = await reopened.addQuickGrocery(first, selectedShopID: nil, workspaceID: workspaceID, authorize: { true })

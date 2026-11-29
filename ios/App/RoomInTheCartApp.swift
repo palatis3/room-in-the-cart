@@ -702,35 +702,40 @@ struct ShopView: View {
     }
 
     @ViewBuilder private func resumeList(_ shop: ShoppingLedger) -> some View {
-        if shop.lines.contains(where: { $0.isChecked && !$0.isHandled && !$0.isTrashed }),
-           shop.lines.contains(where: { !$0.isChecked && !$0.isHandled && !$0.isTrashed }) {
-            Button(quickGroceryText("Resume picking")) { inStoreShop = InStoreSelection(id: shop.id) }
-                .buttonStyle(PrimaryAction()).accessibilityIdentifier("shop.resumePicking")
+        if shop.lines.contains(where: { !$0.isChecked && !$0.isHandled && !$0.isTrashed }) {
+            let started = shop.lines.contains(where: { $0.isChecked && !$0.isHandled && !$0.isTrashed })
+            Button(started ? quickGroceryText("Resume picking") : shoppingText("Shop in store")) {
+                inStoreShop = InStoreSelection(id: shop.id)
+            }
+            .buttonStyle(PrimaryAction())
+            .accessibilityIdentifier(started ? "shop.resumePicking" : "shop.startPicking")
         }
     }
 
     private var shopTools: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if ledger.shop == nil {
-                VStack(alignment: .leading, spacing: 0) {
-                    NavigationLink { NewComparisonDestination() } label: { ShopToolLabel(tr("Compare packs"), "arrow.left.arrow.right", chevron: true) }
-                        .accessibilityIdentifier("newComparison")
+            VStack(alignment: .leading, spacing: 0) {
+                if ledger.shop == nil {
+                    RestorableShoppingListLink {
+                        ShopToolLabel(ledgerText("Open shopping list"), "list.bullet", chevron: true)
+                    }
                     Divider()
-                    RestorableShoppingListLink { ShopToolLabel(ledgerText("Start pickup"), "cart", chevron: true) }
                 }
-                .buttonStyle(.plain)
-                .overlay(alignment: .top) { Divider() }
-                .overlay(alignment: .bottom) { Divider() }
-                DisclosureGroup(isExpanded: $showingMoreTools) { secondaryShopTools } label: {
-                    Text(quickGroceryText("More shopping tools")).font(.headline)
-                }
-                .disclosureGroupStyle(LabeledFormDisclosureStyle(label: quickGroceryText("More shopping tools"), identifier: Self.moreToolsID))
-                .id(Self.moreToolsID)
-            } else {
-                Text(quickGroceryText("Shopping tools")).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                secondaryShopTools
+                NavigationLink { NewComparisonDestination() } label: {
+                    ShopToolLabel(tr("Compare packs"), "arrow.left.arrow.right", chevron: true)
+                }.accessibilityIdentifier("newComparison")
+            }
+            .buttonStyle(.plain)
+            .overlay(alignment: .top) { Divider() }
+            .overlay(alignment: .bottom) { Divider() }
+            if ledger.shop != nil {
                 FirstListResumeButton(model: ledger, showingEditor: showingFirstList) { showingFirstList = true }
             }
+            DisclosureGroup(isExpanded: $showingMoreTools) { secondaryShopTools } label: {
+                Text(quickGroceryText("More shopping tools")).font(.headline)
+            }
+            .disclosureGroupStyle(LabeledFormDisclosureStyle(label: quickGroceryText("More shopping tools"), identifier: Self.moreToolsID))
+            .id(Self.moreToolsID)
         }
     }
 
@@ -743,9 +748,6 @@ struct ShopView: View {
             if ledger.shop == nil {
                 Button { showingStandingList = true } label: { ShopToolLabel(shoppingText("Standing list"), "list.star") }
                     .disabled(!ledger.ready).accessibilityIdentifier("shop.standingList")
-            } else {
-                NavigationLink { NewComparisonDestination() } label: { ShopToolLabel(tr("Compare packs"), "arrow.left.arrow.right") }
-                    .accessibilityIdentifier("newComparison")
             }
             if canReviewCheckout {
                 NavigationLink { CheckOneChangeView() } label: {

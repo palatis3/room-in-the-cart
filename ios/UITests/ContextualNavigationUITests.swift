@@ -62,7 +62,7 @@ import UIKit
         tap(shortcut)
         XCTAssertTrue(app.navigationBars["Check one change"].waitForExistence(timeout: 5))
         tap(app.buttons["Leave without saving"])
-        XCTAssertTrue(element("openPickupList").label.contains("Start pickup"))
+        XCTAssertTrue(element("openPickupList").label.contains("Open shopping list"))
         tap(shortcut)
         let doneTyping = app.buttons["oneChange.done"]
         func enter(_ fields: [(String, String)]) {
@@ -215,6 +215,41 @@ import UIKit
         assertText(label)
         assertText("24 US fluid ounces")
         assertText("Amount per pack on the original label: 12 US fluid ounces")
+    }
+
+    func testMessageListAndInStoreComparison() {
+        // The runner represents the messaging app, on this simulator only.
+        UIPasteboard.general.setItems([], options: [.localOnly: true])
+        launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
+        capture("Shop with an empty shopping list")
+        tap(app.buttons["shop.addFirstList"])
+        let paste = app.buttons["Paste list"]
+        revealContent(paste)
+        XCTAssertFalse(paste.isEnabled)
+        let editor = app.textViews["ledgerImportText"]
+        XCTAssertTrue(editor.exists)
+        XCTAssertFalse(app.buttons["ledgerReviewImport"].isEnabled)
+        capture("Editable list when the clipboard is empty")
+
+        UIPasteboard.general.setItems([["public.utf8-plain-text": Data("Eggs\nRolled oats".utf8)]], options: [.localOnly: true])
+        XCTAssertTrue(paste.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        paste.coordinate(withNormalizedOffset: CGVector(dx: 0.14, dy: 0.5)).tap()
+        let pasted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Eggs\nRolled oats"), object: editor)
+        XCTAssertEqual(XCTWaiter.wait(for: [pasted], timeout: 8), .completed)
+        capture("Pasted message before review")
+        tap(app.buttons["ledgerReviewImport"])
+        tap(app.buttons["ledgerCommitImport"])
+        XCTAssertTrue(app.navigationBars["Shopping list"].waitForExistence(timeout: 8))
+        tap(app.buttons["ledgerInStore"])
+        tap(app.buttons["inStoreTripOptions"])
+        tap(app.buttons["inStoreComparePacks"])
+        let compare = app.navigationBars["Compare packs"]
+        XCTAssertTrue(compare.waitForExistence(timeout: 8))
+        capture("Pack comparison entered from the aisle")
+        compare.buttons.firstMatch.tap()
+        tap(app.navigationBars["List options"].buttons["Done"])
+        XCTAssertTrue(app.navigationBars["Shop in store"].waitForExistence(timeout: 8))
     }
 
     func testOversizedNativePasteKeepsTheOriginalAndAcceptsASmallerList() {

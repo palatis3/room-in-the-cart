@@ -149,7 +149,7 @@ final class RoomInTheCartUITests: XCTestCase {
         let added = app.buttons["quickGrocery.undo"]
         XCTAssertTrue(added.waitForExistence(timeout: 10))
         XCTAssertTrue(added.label.contains("Oats"))
-        XCTAssertTrue(app.staticTexts["Added Oats to Pickup on this iPhone."].exists)
+        XCTAssertTrue(app.staticTexts["Added Oats to your shopping list."].exists)
         XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "quickGrocery.dismissKeyboard"),
                       "Tapping Add after returning to Shop should close the keyboard.")
         tap(app.buttons["openPickupList"])
@@ -588,13 +588,13 @@ final class RoomInTheCartUITests: XCTestCase {
         for language in ["en", "es"] {
             launch(language: language, largeDark: language == "es")
             let add = app.buttons["shop.addFirstList"]
-            let destination = language == "en" ? "Pickup" : "Recogida"
+            let destination = language == "en" ? "Shopping list" : "Lista de compras"
             let firstDestination = app.staticTexts["quickGrocery.firstDestination"]
             XCTAssertTrue(firstDestination.waitForExistence(timeout: 10))
-            XCTAssertTrue(firstDestination.label.contains(destination))
+            XCTAssertEqual(firstDestination.label, language == "en" ? "Works offline without an account." : "Funciona sin conexión y sin cuenta.")
             XCTAssertLessThanOrEqual(firstDestination.frame.maxY, add.frame.minY,
                                      "Show the list destination before optional entry methods.")
-            XCTAssertEqual(add.label, language == "en" ? "Add several items" : "Añadir varios artículos")
+            XCTAssertEqual(add.label, language == "en" ? "Type or paste a list" : "Escribir o pegar una lista")
             tap(add)
             let close = app.buttons[language == "en" ? "Close" : "Cerrar"]
             tap(close)
@@ -643,8 +643,8 @@ final class RoomInTheCartUITests: XCTestCase {
             func assertSummary(_ expected: String, line: UInt = #line) {
                 XCTAssertEqual(compact ? summary.value as? String : summary.label, expected, line: line)
             }
-            let both = language == "en" ? "Pickup · Selected: 2 · Skipped: 0" : "Recogida · Incluidos: 2 · Omitidos: 0"
-            let onlyOne = language == "en" ? "Pickup · Selected: 1 · Skipped: 1" : "Recogida · Incluidos: 1 · Omitidos: 1"
+            let both = language == "en" ? "Shopping list · Selected: 2 · Skipped: 0" : "Lista de compras · Incluidos: 2 · Omitidos: 0"
+            let onlyOne = language == "en" ? "Shopping list · Selected: 1 · Skipped: 1" : "Lista de compras · Incluidos: 1 · Omitidos: 1"
             XCTAssertTrue(summary.waitForExistence(timeout: 10))
             XCTAssertEqual(confirm.label, language == "en" ? "Add and open list" : "Añadir y abrir lista")
             assertSummary(both)
@@ -715,8 +715,8 @@ final class RoomInTheCartUITests: XCTestCase {
             XCTAssertEqual(undo.label, language == "en" ? "Undo last import · 2 entries" : "Deshacer la última importación · 2 entradas")
             tap(undo)
             XCTAssertTrue(undo.waitForNonExistence(timeout: 10))
-            reveal(app.staticTexts[language == "en" ? "Add the groceries you need for this pickup." :
-                "Añade los alimentos que necesitas para esta compra."])
+            reveal(app.staticTexts[language == "en" ? "Add your first grocery." :
+                "Añade tu primer producto."])
             app.terminate()
         }
     }
@@ -744,7 +744,7 @@ final class RoomInTheCartUITests: XCTestCase {
         let include = app.buttons["ledgerImportInclude-2"]
         let visible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             guard include.exists && include.isHittable && summary.exists && commit.exists else { return false }
-            let totals = "Recogida · Incluidos: 7 · Omitidos: 1"
+            let totals = "Lista de compras · Incluidos: 7 · Omitidos: 1"
             let aboveFooter = min(summary.frame.minY, commit.frame.minY)
             return (summary.label == totals || summary.value as? String == totals) &&
                 include.frame.midY > self.app.navigationBars.firstMatch.frame.maxY && include.frame.midY < aboveFooter

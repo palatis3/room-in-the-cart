@@ -35,6 +35,7 @@ struct LedgerImportView: View {
     @State private var skippedRowToShow: UUID?
     @State private var showingReviewTotals = false
     @State private var inputLimit: ImportTextLimit?
+    @State private var pastedBlankText = false
     @State private var preview: StagedListImport?
     @State private var choices: [UUID: ImportResolution] = [:]
     @State private var invalidAmounts: [UUID: InvalidImportAmount] = [:]
@@ -101,7 +102,7 @@ struct LedgerImportView: View {
             return workspace
         }
         guard firstDraft.authorize(), firstDraft.content.shopID == shopID else { return nil }
-        let proposed = ShoppingLedger(id: shopID, title: ledgerText("Pickup"))
+        let proposed = ShoppingLedger(id: shopID, title: ledgerText("Shopping list"))
         return LedgerWorkspace(shops: [proposed], selectedShopID: shopID)
     }
     private var currentShop: ShoppingLedger? { reviewWorkspace?.shops.first { $0.id == shopID } }
@@ -193,17 +194,40 @@ struct LedgerImportView: View {
                 } else {
                     Section {
                         Text(singleGroceryReview ? quickGroceryText("Check the grocery name and amount") : ledgerText("Type or paste your list")).marketJournalTitle(.title2)
+                        Text(ledgerText("List text")).font(.subheadline.weight(.semibold))
                         TextEditor(text: $original)
+                            .overlay(alignment: .topLeading) {
+                                if original.isEmpty {
+                                    Text(ledgerText("Eggs\nRolled oats"))
+                                        .foregroundStyle(Theme.secondary)
+                                        .padding(.leading, 5).padding(.top, 8)
+                                        .accessibilityHidden(true).allowsHitTesting(false)
+                                }
+                            }
                             .frame(height: min(importEditorHeight, 240))
                             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.controlEdge).allowsHitTesting(false))
                             .focused($inputFocus, equals: .original)
                             .id(LedgerImportField.original)
                             .accessibilityLabel(ledgerText("List to review")).accessibilityIdentifier("ledgerImportText")
                         PasteButton(payloadType: String.self) { values in
-                            original = values.joined(separator: "\n")
+                            let pasted = values.joined(separator: "\n")
+                            guard !pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                                pastedBlankText = true
+                                return
+                            }
+                            pastedBlankText = false
+                            original = pasted
                             source = .paste
                         }.accessibilityLabel(ledgerText("Paste list"))
-                        Text(ledgerText("One item per line. For example: 12 wraps or 2 kg rice.")).font(.footnote).foregroundStyle(Theme.secondary)
+                        if pastedBlankText {
+                            Text(ledgerText("The copied text is blank. Copy a grocery list or type one here."))
+                                .foregroundStyle(Theme.warning)
+                                .accessibilityIdentifier("ledgerImportBlankPaste")
+                        }
+                        Text(ledgerText(original.isEmpty
+                            ? "Type one grocery per line, or copy text from a message to enable Paste."
+                            : "Edit one grocery per line. Paste replaces this text."))
+                            .font(.footnote).foregroundStyle(Theme.secondary)
                     }.disabled(model.saving || model.hasPendingSave)
                     if let inputLimit {
                         Section {
@@ -334,7 +358,7 @@ struct LedgerImportView: View {
                     }
                 }
                 .onChange(of: firstDraft == nil ? nil : firstContents) { _, next in if let next { firstDraft?.update(next) } }
-                .onChange(of: original) { _, _ in inputLimit = nil }
+                .onChange(of: original) { _, _ in inputLimit = nil; pastedBlankText = false }
                 .onChange(of: liveCaptureBinding) { _, current in
                     if let binding = capturePresentation?.binding ?? captureBinding, current != binding { invalidateCapture() }
                 }
@@ -488,7 +512,7 @@ struct LedgerImportView: View {
                 let decisions = review.choices
                 if let firstDraft {
                     guard preview.shopID == shopID, firstDraft.authorize(), let draft = await firstDraft.flush(firstContents) else { return }
-                    if await model.commitFirstList(preview, decisions: decisions, draft: draft, title: ledgerText("Pickup"), quickDraft: quickDraft, authorize: firstDraft.authorize) {
+                    if await model.commitFirstList(preview, decisions: decisions, draft: draft, title: ledgerText("Shopping list"), quickDraft: quickDraft, authorize: firstDraft.authorize) {
                         onSaved?(shopID); dismiss()
                     } else {
                         if !model.hasPendingSave, model.error == nil {

@@ -4373,7 +4373,7 @@ import XCTest
         launch(reset: true)
         let pickup = element("openPickupList")
         XCTAssertTrue(pickup.waitForExistence(timeout: 10))
-        XCTAssertTrue(pickup.label.contains("Start pickup"), pickup.label)
+        XCTAssertTrue(pickup.label.contains("Open shopping list"), pickup.label)
         tap(pickup)
         XCTAssertTrue(app.textFields["ledgerSearch"].waitForExistence(timeout: 10))
         tap(element("ledgerImport"))
@@ -5475,7 +5475,7 @@ import XCTest
         XCTAssertTrue(app.buttons["ledgerChooseTemplate"].isEnabled)
         XCTAssertEqual(app.buttons.matching(identifier: "ledgerChooseTemplate").count, 1)
         openShoppingList()
-        assertText(copy("Add the groceries you need for this pickup.", "Añade los alimentos que necesitas para esta compra."))
+        assertText(copy("Add your first grocery.", "Añade tu primer producto."))
     }
 
     private func dinnerAcceptanceViewport(for gestureArea: CGRect, bounds measuredBounds: CGRect? = nil) -> CGRect {

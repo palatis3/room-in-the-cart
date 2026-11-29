@@ -248,7 +248,7 @@ struct ComparisonView: View {
                 if model.draft.hasMoneyEntries {
                     Text(changeText("Clear both pack prices and the item spending limit to change currency."))
                 } else {
-                    Text(tr("Compare the cost of enough usable food for one item. No account or connection needed."))
+                    Text(tr("For example, if you need 500 g of oats, enter 500 and choose grams. Then enter the weight and price of each box."))
                 }
             }
             offerSection("Pack A", label: $model.draft.aLabel, quantity: $model.draft.aQuantity, unit: $model.draft.aUnit, price: $model.draft.aPrice, conversion: $model.draft.aConversion, prefix: "a")

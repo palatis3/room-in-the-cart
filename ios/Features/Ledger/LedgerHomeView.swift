@@ -211,7 +211,7 @@ struct LedgerHomeView: View {
         if groups.allSatisfy({ $0.lines.isEmpty }) {
             Section(ledgerText("Shopping list")) {
                 Text(model.search.isEmpty && (hasCheckedItems || hasExcludedLines) ? quickGroceryText("No active items.") :
-                    ledgerText(model.search.isEmpty ? "Add the groceries you need for this pickup." : "No active items match your search."))
+                    ledgerText(model.search.isEmpty ? "Add your first grocery." : "No active items match your search."))
                     .foregroundStyle(Theme.secondary)
                     .id(SearchAnchor.empty)
                 if !hasCheckedItems { recentHistory(count: 0) }
@@ -369,9 +369,9 @@ struct LedgerHomeView: View {
     private var importButton: some View {
         Button { sheet = .entry } label: {
             if dynamicTypeSize.isAccessibilitySize {
-                Text(ledgerText("Add several items"))
+                Text(ledgerText("Type or paste a list"))
             } else {
-                Label(ledgerText("Add several items"), systemImage: "plus")
+                Label(ledgerText("Type or paste a list"), systemImage: "plus")
             }
         }.buttonStyle(PrimaryAction()).disabled(model.saving || model.hasPendingSave)
             .accessibilityIdentifier("ledgerImport")
