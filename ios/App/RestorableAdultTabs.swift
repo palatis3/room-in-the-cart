@@ -7,13 +7,13 @@ struct RestorableAdultTabs: View {
     @EnvironmentObject private var navigation: NavigationRestorationModel
     var body: some View {
         TabView(selection: Binding(get: { navigation.selection }, set: navigation.select)) {
-            NavigationStack(path: path(.shop)) {
-                ShopView().navigationDestination(for: RestorableDestination.self) { RestoredDestinationView(destination: $0) }
-            }.tabItem { Label(tr("Shop"), systemImage: "cart") }.tag(AdultTab.shop)
             NavigationStack(path: path(.pantry)) {
                 AdultPantryTab().settingsButton()
                     .navigationDestination(for: RestorableDestination.self) { RestoredDestinationView(destination: $0) }
             }.tabItem { Label(quickGroceryText("Pantry"), systemImage: "cabinet") }.tag(AdultTab.pantry)
+            NavigationStack(path: path(.shop)) {
+                ShopView().navigationDestination(for: RestorableDestination.self) { RestoredDestinationView(destination: $0) }
+            }.tabItem { Label(tr("Shop"), systemImage: "cart") }.tag(AdultTab.shop)
             NavigationStack(path: path(.dinners)) {
                 DinnerPlanningEntry().settingsButton()
                     .navigationDestination(for: RestorableDestination.self) { RestoredDestinationView(destination: $0) }
@@ -86,7 +86,7 @@ struct RestorableShoppingListLink<Label: View>: View {
                     Task {
                         guard access.unlocked, access.localActorID == actor, navigation.selection == .shop,
                               navigation.shopPath.isEmpty, ledger.sourceWorkspaceID == workspace, ledger.shop == nil else { return }
-                        let saved = await ledger.startShop(title: ledgerText("Pickup"))
+                        let saved = await ledger.startShop(title: ledgerText("Shopping list"))
                         guard saved, let shop = ledger.shop, ledger.sourceWorkspaceID == workspace,
                               access.unlocked, access.localActorID == actor,
                               navigation.selection == .shop, navigation.shopPath.isEmpty else { return }

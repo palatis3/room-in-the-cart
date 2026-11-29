@@ -3,7 +3,7 @@ import Combine
 
 /// These locators contain identities only. No grant, role, consent, financial
 /// projection, form draft or verified session is recovered from this file.
-enum AdultTab: String, Codable, CaseIterable { case shop, pantry, dinners, records }
+enum AdultTab: String, Codable, CaseIterable { case pantry, shop, dinners, records }
 struct HouseholdNavigationIdentity: Codable, Hashable {
     let subject: String
     let householdID: String
@@ -30,7 +30,7 @@ struct NavigationSnapshot: Codable, Equatable {
     var pantry: [RestorableDestination] = []
     var dinners: [RestorableDestination]
     var records: [RestorableDestination]
-    static let empty = Self(version: 1, selection: .shop, shop: [], dinners: [], records: [])
+    static let empty = Self(version: 1, selection: .pantry, shop: [], dinners: [], records: [])
     subscript(_ tab: AdultTab) -> [RestorableDestination] {
         get { switch tab { case .shop: shop; case .pantry: pantry; case .dinners: dinners; case .records: records } }
         set { switch tab { case .shop: shop = newValue; case .pantry: pantry = newValue; case .dinners: dinners = newValue; case .records: records = newValue } }
@@ -143,12 +143,16 @@ final class NavigationSnapshotStore {
     func resume() { suspended = false; reconcile() }
     /// An explicit incoming shortcut wins even if it arrives before stores open.
     func preferIncomingLink() {
-        snapshot = .empty; selection = .shop; publishPaths(shop: [], pantry: [], dinners: [], records: []); store.save(snapshot)
+        snapshot = .empty
+        snapshot.selection = .shop
+        selection = snapshot.selection
+        publishPaths(shop: [], pantry: [], dinners: [], records: [])
+        store.save(snapshot)
     }
     func reconcile() {
         guard !suspended, let household, let access else { return }
         if household.usesScopedHouseholdRoot {
-            snapshot = .empty; selection = .shop; publishPaths(shop: [], pantry: [], dinners: [], records: []); store.save(snapshot)
+            snapshot = .empty; selection = snapshot.selection; publishPaths(shop: [], pantry: [], dinners: [], records: []); store.save(snapshot)
             sawLiveHousehold = true; return
         }
         let live = contextualScope(household)
