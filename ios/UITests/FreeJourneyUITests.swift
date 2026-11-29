@@ -32,9 +32,22 @@ import XCTest
         XCTAssertTrue(free.waitForExistence(timeout: 8))
         XCTAssertTrue(app.windows.firstMatch.frame.contains(free.frame), "Free must be visible before scrolling.")
         capture("Market Journal - Membership at largest Dynamic Type")
+        let membershipBar = app.navigationBars["Household membership"]
         let account = app.buttons["membership.accountOptions"]
         if account.exists {
-            tap(account)
+            let window = app.windows.firstMatch.frame
+            let top = membershipBar.frame.maxY + 12
+            let area = CGRect(x: window.minX + 20, y: top, width: window.width - 40,
+                              height: free.frame.minY - top - 12)
+            let center = CGVector(dx: 0.5, dy: 0.5)
+            for _ in 0..<16 {
+                let point = account.coordinate(withNormalizedOffset: center).screenPoint
+                if area.contains(point), account.isHittable { break }
+                scrollContent(upward: point.y > area.midY, area: area)
+            }
+            XCTAssertTrue(area.contains(account.coordinate(withNormalizedOffset: center).screenPoint))
+            XCTAssertTrue(account.isHittable)
+            account.coordinate(withNormalizedOffset: center).tap()
             let existingAccountsOnly = app.staticTexts["Email sign-in is unavailable. You can still use your private shopping tools."].exists
             let returnToMembership = app.navigationBars.buttons.matching(NSPredicate(
                 format: "label == %@ OR identifier == %@", "Household membership", "BackButton"
@@ -54,7 +67,6 @@ import XCTest
             }
         }
 
-        let membershipBar = app.navigationBars["Household membership"]
         XCTAssertTrue(membershipBar.exists)
         XCTAssertGreaterThan(free.frame.minY, membershipBar.frame.maxY)
         XCTAssertTrue(app.windows.firstMatch.frame.contains(free.frame))
