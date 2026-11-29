@@ -616,12 +616,12 @@
         }
       }
     },
-    "Finish the pending cleanup in Records to reopen this workspace.": {
+    "Finish the pending cleanup in History to reopen this workspace.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finish the pending cleanup in Records to reopen this workspace."
+            "value": "Finish the pending cleanup in History to reopen this workspace."
           }
         },
         "es": {

@@ -403,12 +403,12 @@
         }
       }
     },
-    "In Shop, choose Add a grocery to start your private list. Pantry, Dinners and Records are also available without an account.": {
+    "In Shop, choose Add a grocery to start your private list. Pantry, Dinners and History are also available without an account.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Shop, choose Add a grocery to start your private list. Pantry, Dinners and Records are also available without an account."
+            "value": "In Shop, choose Add a grocery to start your private list. Pantry, Dinners and History are also available without an account."
           }
         },
         "es": {
@@ -1331,13 +1331,13 @@
         }
       }
     },
-    "Review the whole packs needed, the usable food and the cost. An unknown usable amount or missing price stays unresolved. Save the comparison to reopen it in Records.": {
+    "Review the whole packs needed, the usable food and the cost. An unknown usable amount or missing price stays unresolved. Save the comparison to reopen it in History.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Review the whole packs needed, the usable food and the cost. An unknown usable amount or missing price stays unresolved. Save the comparison to reopen it in Records."
+            "value": "Review the whole packs needed, the usable food and the cost. An unknown usable amount or missing price stays unresolved. Save the comparison to reopen it in History."
           }
         },
         "es": {
@@ -1586,13 +1586,13 @@
         }
       }
     },
-    "In Records, open Recovery, exports and saved records. Choose one source to prepare and preview a readable cook copy. For a readable owner export, select your records and acknowledge the private data before preparing it. For encrypted recovery, save your key separately from the file. Choose where to save or share each copy.": {
+    "In History, open Recovery, exports and saved records. Choose one source to prepare and preview a readable cook copy. For a readable owner export, select your records and acknowledge the private data before preparing it. For encrypted recovery, save your key separately from the file. Choose where to save or share each copy.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Records, open Recovery, exports and saved records. Choose one source to prepare and preview a readable cook copy. For a readable owner export, select your records and acknowledge the private data before preparing it. For encrypted recovery, save your key separately from the file. Choose where to save or share each copy."
+            "value": "In History, open Recovery, exports and saved records. Choose one source to prepare and preview a readable cook copy. For a readable owner export, select your records and acknowledge the private data before preparing it. For encrypted recovery, save your key separately from the file. Choose where to save or share each copy."
           }
         },
         "es": {
@@ -1908,13 +1908,13 @@
         }
       }
     },
-    "Open Records, then Recovery, exports and saved records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent.": {
+    "Open History, then Recovery, exports and saved records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Records, then Recovery, exports and saved records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent."
+            "value": "Open History, then Recovery, exports and saved records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent."
           }
         },
         "es": {
@@ -2720,12 +2720,12 @@
         }
       }
     },
-    "In Records, open Recovery, exports and saved records. Choose your records and save the encrypted file. Keep the key separately.": {
+    "In History, open Recovery, exports and saved records. Choose your records and save the encrypted file. Keep the key separately.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Records, open Recovery, exports and saved records. Choose your records and save the encrypted file. Keep the key separately."
+            "value": "In History, open Recovery, exports and saved records. Choose your records and save the encrypted file. Keep the key separately."
           }
         },
         "es": {
@@ -2752,12 +2752,12 @@
         }
       }
     },
-    "Open recovery in Records. Choose the file, enter the key and review the dates before importing. Your records open as separate copies.": {
+    "Open recovery in History. Choose the file, enter the key and review the dates before importing. Your records open as separate copies.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open recovery in Records. Choose the file, enter the key and review the dates before importing. Your records open as separate copies."
+            "value": "Open recovery in History. Choose the file, enter the key and review the dates before importing. Your records open as separate copies."
           }
         },
         "es": {

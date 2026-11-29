@@ -462,7 +462,7 @@ struct AdultPantryTab: View {
                       CapturePrivateIdentity.current(access: access, household: household) != nil {
                 if ledger.hasPendingLedgerDeletion || pickup.pantryCleanupPending {
                     WorkingForm {
-                        Text(quickGroceryText("Finish the pending cleanup in Records to reopen this workspace."))
+                        Text(quickGroceryText("Finish the pending cleanup in History to reopen this workspace."))
                         RecordsRecoveryLink(accessibilityID: "pantry.recovery")
                     }.navigationTitle(quickGroceryText("Pantry"))
                 } else {
@@ -958,7 +958,7 @@ struct RecordsView: View {
                     }
                 }
             }
-        }.navigationTitle(tr("Records")).settingsButton().task { await model.refresh() }
+        }.navigationTitle(tr("History")).settingsButton().task { await model.refresh() }
     }
 
     private func historyLabel(_ title: String, source: String, symbol: String) -> some View {

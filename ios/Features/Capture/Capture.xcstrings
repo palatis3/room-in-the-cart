@@ -5585,13 +5585,13 @@
         }
       }
     },
-    "Saved references stay on this device until removed or their saved pickup or grocery workspace is deleted. You can choose references separately for an encrypted recovery file in Records.": {
+    "Saved references stay on this device until removed or their saved pickup or grocery workspace is deleted. You can choose references separately for an encrypted recovery file in History.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved references stay on this device until removed or their saved pickup or grocery workspace is deleted. You can choose references separately for an encrypted recovery file in Records."
+            "value": "Saved references stay on this device until removed or their saved pickup or grocery workspace is deleted. You can choose references separately for an encrypted recovery file in History."
           }
         },
         "es": {
@@ -5602,13 +5602,13 @@
         }
       }
     },
-    "The original source stays with this recipe. Saved photos stay on this device unless you choose them for an encrypted recovery file in Records.": {
+    "The original source stays with this recipe. Saved photos stay on this device unless you choose them for an encrypted recovery file in History.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The original source stays with this recipe. Saved photos stay on this device unless you choose them for an encrypted recovery file in Records."
+            "value": "The original source stays with this recipe. Saved photos stay on this device unless you choose them for an encrypted recovery file in History."
           }
         },
         "es": {
@@ -5619,13 +5619,13 @@
         }
       }
     },
-    "The source photo is local evidence. Encrypted recovery includes it only when you select it in Records.": {
+    "The source photo is local evidence. Encrypted recovery includes it only when you select it in History.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The source photo is local evidence. Encrypted recovery includes it only when you select it in Records."
+            "value": "The source photo is local evidence. Encrypted recovery includes it only when you select it in History."
           }
         },
         "es": {

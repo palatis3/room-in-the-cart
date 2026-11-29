@@ -396,7 +396,7 @@ struct TonightRecipeReview: View {
                     return
                 }
                 if let source, source.recipe.ingredients.count > 200 {
-                    ingredients = []; error = tonightText("This source exceeds the supported recipe size. Review a smaller recipe in Records before continuing.")
+                    ingredients = []; error = tonightText("This source exceeds the supported recipe size. Review a smaller recipe in History before continuing.")
                 } else if let source {
                     servings = source.recipe.suggestedServings?.description ?? ""
                     initialSourceRows = source.recipe.ingredients.map(ImportedRecipe.ingredientDraft)
@@ -526,7 +526,7 @@ struct TonightRecipeReview: View {
                ingredients.allSatisfy({ $0.positiveQuantity != nil }) {
                 review(scroll)
             }
-        } catch { self.error = tonightText("This source exceeds the supported recipe size. Review a smaller recipe in Records before continuing.") }
+        } catch { self.error = tonightText("This source exceeds the supported recipe size. Review a smaller recipe in History before continuing.") }
     }
 
     private func confirmSaved(_ recipe: MealTemplate) {

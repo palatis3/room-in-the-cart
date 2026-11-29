@@ -28,7 +28,7 @@ import SwiftUI
         WorkingForm {
             Section {
                 Text(captureText("References are private source evidence. They do not change quantities, prices, payments or arrivals."))
-                Text(captureText("Saved references stay on this device until removed or their saved pickup or grocery workspace is deleted. You can choose references separately for an encrypted recovery file in Records."))
+                Text(captureText("Saved references stay on this device until removed or their saved pickup or grocery workspace is deleted. You can choose references separately for an encrypted recovery file in History."))
                 if target.kind == .receiptEvidence {
                     ReceiptPhotoShortcuts(target: target, authorize: { authorize() && !saving && pending == nil }, reviewsPrivateReceipt: true, reviewed: save)
                 }

@@ -20,7 +20,7 @@ struct RestorableAdultTabs: View {
             }.tabItem { Label(tr("Dinners"), systemImage: "fork.knife") }.tag(AdultTab.dinners)
             NavigationStack(path: path(.records)) {
                 RecordsView().navigationDestination(for: RestorableDestination.self) { RestoredDestinationView(destination: $0) }
-            }.tabItem { Label(tr("Records"), systemImage: "clock.arrow.circlepath") }.tag(AdultTab.records)
+            }.tabItem { Label(tr("History"), systemImage: "clock.arrow.circlepath") }.tag(AdultTab.records)
         }
     }
     private func path(_ tab: AdultTab) -> Binding<[RestorableDestination]> {

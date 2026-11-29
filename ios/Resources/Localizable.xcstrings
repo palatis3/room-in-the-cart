@@ -1802,14 +1802,14 @@
         }
       }
     },
-    "Records": {
+    "History": {
       "comment": "US Spanish draft: human language review required before release. User-entered food names are not translated.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Records"
+            "value": "History"
           }
         },
         "es": {
