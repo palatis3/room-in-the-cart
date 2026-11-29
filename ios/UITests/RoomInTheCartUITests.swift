@@ -2141,8 +2141,13 @@ final class RoomInTheCartUITests: XCTestCase {
     }
 
     private func comparisonInput(_ id: String) -> XCUIElement {
-        // SwiftUI's vertical item-name field is a TextView on iOS 17 and a TextField on iOS 27.
-        id == "itemName" ? element(id) : app.textFields[id]
+        guard id == "itemName" else { return app.textFields[id] }
+        // The vertical editor can be either native input type. After an
+        // accessibility audit its styling can also appear in the full element tree.
+        let editableTypes = [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]
+        return app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ AND elementType IN %@", id, editableTypes
+        )).element
     }
 
     private func focusComparisonInput(_ field: XCUIElement, id: String) {

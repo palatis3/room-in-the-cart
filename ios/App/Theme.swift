@@ -342,7 +342,12 @@ struct WorkingInputStyle: TextFieldStyle {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(minHeight: 44, alignment: .leading)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Theme.surface)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             .overlay {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(isFocused ? Theme.focus : Theme.controlEdge,
