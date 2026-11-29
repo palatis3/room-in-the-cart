@@ -235,7 +235,8 @@ struct ComparisonView: View {
             Section {
                 Text(tr("What are you buying?")).marketJournalTitle()
                 WorkingField(tr("Item name")) {
-                    workingTextField(tr("Item name"), text: $model.draft.item, axis: .vertical)
+                    TextField(tr("Item name"), text: $model.draft.item, prompt: Text(verbatim: ""), axis: .vertical)
+                        .textFieldStyle(WorkingInputStyle())
                         .focused($inputFocused, equals: "itemName").accessibilityIdentifier("itemName")
                         .frame(minHeight: 44)
                 }
@@ -278,12 +279,11 @@ struct ComparisonView: View {
     }
 
     private func entry(_ label: String, text: Binding<String>, id: String, keyboard: UIKeyboardType = .numbersAndPunctuation) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.subheadline).foregroundStyle(Theme.secondary)
+        WorkingField(label) {
             workingTextField(tr("Unknown if blank"), text: text)
+                .textFieldStyle(WorkingInputStyle())
                 .keyboardType(keyboard).focused($inputFocused, equals: id)
-                .accessibilityLabel(label).accessibilityIdentifier(id)
-                .frame(minHeight: 44)
+                .accessibilityIdentifier(id)
         }
         // iOS 17 exposes the entire Form row as the text field's activation
         // frame. Its center can sit between the caption and the editor.
@@ -314,7 +314,8 @@ struct ComparisonView: View {
             }), id: prefix + "Unit")
             entry(groceryCurrencyLabel("Price for one pack (%@)", model.draft.currency), text: price, id: prefix + "Price", keyboard: .decimalPad)
             WorkingField(tr("Pack name (optional)")) {
-                workingTextField(tr("Pack name (optional)"), text: label, axis: .vertical)
+                TextField(tr("Pack name (optional)"), text: label, prompt: Text(verbatim: ""), axis: .vertical)
+                    .textFieldStyle(WorkingInputStyle())
                     .focused($inputFocused, equals: prefix + "Label").accessibilityIdentifier(prefix + "Label")
                     .frame(minHeight: 44)
             }
@@ -594,7 +595,8 @@ private struct MissingPackAmountEditor: View {
             WorkingForm {
                 Section {
                     WorkingField(tr("Usable amount in one pack")) {
-                        workingTextField(tr("Usable amount in one pack"), text: $literal)
+                        TextField(tr("Usable amount in one pack"), text: $literal, prompt: Text(verbatim: ""))
+                            .textFieldStyle(WorkingInputStyle())
                             .keyboardType(.numbersAndPunctuation).focused($focused)
                             .accessibilityIdentifier(pack.rawValue + "Quantity")
                     }
@@ -639,7 +641,8 @@ private struct MissingPackPriceEditor: View {
             WorkingForm {
                 Section {
                     WorkingField(groceryCurrencyLabel("Price for one pack (%@)", currency)) {
-                        workingTextField(groceryCurrencyLabel("Price for one pack (%@)", currency), text: $literal)
+                        TextField(groceryCurrencyLabel("Price for one pack (%@)", currency), text: $literal, prompt: Text(verbatim: ""))
+                            .textFieldStyle(WorkingInputStyle())
                             .keyboardType(.decimalPad).focused($focused)
                             .accessibilityIdentifier(target.rawValue + "Price")
                     }
