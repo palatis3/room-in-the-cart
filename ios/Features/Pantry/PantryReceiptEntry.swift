@@ -59,7 +59,13 @@ struct PantryReceiptEntry: View {
     @State private var targetID = UUID()
     @AccessibilityFocusState private var resultFocused: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     private(set) var dates = ReceiptDateDisplay()
+
+    private var captureGuidance: some View {
+        Text(putawayText("Check the printed lines, then choose what to record or put away."))
+            .foregroundStyle(Theme.secondary)
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -378,12 +384,13 @@ struct PantryReceiptEntry: View {
                     }
                 }
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(pantryText("Capture your receipt")).marketJournalTitle()
-                        Text(putawayText("Check the printed lines, then choose what to record or put away."))
-                            .foregroundStyle(Theme.secondary)
+                    if !typeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(pantryText("Capture your receipt")).marketJournalTitle()
+                            captureGuidance
+                        }
+                        .padding(.vertical, 4)
                     }
-                    .padding(.vertical, 4)
                     if let state = model.snapshot?.state {
                         ReceiptPhotoShortcuts(target: .init(workspaceID: state.workspaceID, containerID: targetID, objectID: targetID,
                             revision: state.revision, kind: .receiptEvidence), authorize: {
@@ -392,6 +399,7 @@ struct PantryReceiptEntry: View {
                                 accept(source, printedPaidTotal: printedTotal)
                             }
                     }
+                    if typeSize.isAccessibilitySize { captureGuidance }
                 }
                 Section {
                     Button { scan = true } label: {

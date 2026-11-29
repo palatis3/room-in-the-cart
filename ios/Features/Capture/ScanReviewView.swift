@@ -630,6 +630,18 @@ extension View {
 }
 
 /// The system picker grants access to the single chosen image. No library scan is needed.
+private struct ReceiptPhotoLabelStyle: LabelStyle {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func makeBody(configuration: Configuration) -> some View {
+        if typeSize.isAccessibilitySize {
+            configuration.title.lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+        } else {
+            Label(configuration).labelStyle(.titleAndIcon)
+        }
+    }
+}
+
 struct ReceiptPhotoShortcuts: View {
     enum Start: String, Identifiable { case camera, screenshot, sections; var id: Self { self } }
     let target: CaptureTarget
@@ -670,6 +682,7 @@ struct ReceiptPhotoShortcuts: View {
             Text(captureText("Only the photo you take or choose is read on this iPhone. Choosing an iCloud photo may download it through Apple."))
                 .font(.footnote).foregroundStyle(Theme.secondary)
         }
+        .labelStyle(ReceiptPhotoLabelStyle())
         .buttonStyle(.borderless)
         .disabled(!authorize())
         .photosPicker(isPresented: $pickingScreenshot, selection: $screenshot, matching: .images, preferredItemEncoding: .current)
