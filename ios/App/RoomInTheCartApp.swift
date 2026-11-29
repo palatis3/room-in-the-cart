@@ -722,7 +722,7 @@ struct ShopView: View {
                     Divider()
                 }
                 NavigationLink { NewComparisonDestination() } label: {
-                    ShopToolLabel(tr("Compare packs"), "arrow.left.arrow.right", chevron: true)
+                    ShopToolLabel(tr("Compare pack prices"), "arrow.left.arrow.right", chevron: true)
                 }.accessibilityIdentifier("newComparison")
             }
             .buttonStyle(.plain)
@@ -983,7 +983,7 @@ struct RecordsView: View {
                 }.padding(.vertical, 4)
                 NavigationLink {
                     NewComparisonDestination()
-                } label: { Label(tr("Compare packs"), systemImage: "plus") }
+                } label: { Label(tr("Compare pack prices"), systemImage: "plus") }
                 .accessibilityIdentifier("records.startComparison")
             }
             ForEach(model.records.dropFirst(model.hasLoadedRecords && model.error == nil ? 1 : 0), id: \.id) {

@@ -320,20 +320,20 @@
         }
       }
     },
-    "Compare packs": {
+    "Compare pack prices": {
       "comment": "US Spanish draft: human language review required before release. User-entered food names are not translated.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compare packs"
+            "value": "Compare pack prices"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comparar paquetes"
+            "value": "Comparar precios por tamaño"
           }
         }
       }

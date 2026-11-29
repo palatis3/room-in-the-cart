@@ -244,7 +244,7 @@ import UIKit
         tap(app.buttons["ledgerInStore"])
         tap(app.buttons["inStoreTripOptions"])
         tap(app.buttons["inStoreComparePacks"])
-        let compare = app.navigationBars["Compare packs"]
+        let compare = app.navigationBars["Compare pack prices"]
         XCTAssertTrue(compare.waitForExistence(timeout: 8))
         capture("Pack comparison entered from the aisle")
         compare.buttons.firstMatch.tap()

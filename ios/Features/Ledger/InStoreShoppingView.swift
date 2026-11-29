@@ -546,7 +546,7 @@ struct InStoreShoppingView: View {
         case .options:
             List {
                 NavigationLink { NewComparisonDestination() } label: {
-                    Label(tr("Compare packs"), systemImage: "arrow.left.arrow.right")
+                    Label(tr("Compare pack prices"), systemImage: "arrow.left.arrow.right")
                 }.accessibilityIdentifier("inStoreComparePacks")
                 NavigationLink(ledgerText("List order and aisles")) {
                     LedgerLayoutEditor(model: model, shop: shop)

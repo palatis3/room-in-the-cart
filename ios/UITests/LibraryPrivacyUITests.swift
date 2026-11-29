@@ -534,7 +534,7 @@ import XCTest
         back(to: "Settings")
         tap(element("settings.help"), upward: true)
         tap(element("help.topic.comparison"))
-        assertText("Open Compare packs in Shop.")
+        assertText("Open Compare pack prices in Shop.")
         capture("Native offline pack comparison help in disconnected fixture")
         assertSpellingEvidence(english: 0, enabled: false)
     }

@@ -556,7 +556,7 @@ import XCTest
     private func tap(_ element: XCUIElement) { reveal(element); XCTAssertTrue(element.isHittable, element.debugDescription); element.tap() }
     private func fillComparisonField(_ text: String, into id: String) {
         let field: XCUIElement
-        let bar = app.navigationBars["Compare packs"]
+        let bar = app.navigationBars["Compare pack prices"]
         if id == "itemName" {
             XCTAssertTrue(bar.waitForExistence(timeout: 8), "The comparison editor must open after the Shop tap")
             // The multiline name is a TextView on iOS 17 and a TextField on newer iOS.

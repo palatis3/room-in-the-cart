@@ -1264,7 +1264,7 @@ final class RoomInTheCartUITests: XCTestCase {
 
     func testKnownComparisonSavesAndReopensWithItemOnlyLimit() throws {
         launch()
-        XCTAssertEqual(app.buttons["newComparison"].label, "Compare packs")
+        XCTAssertEqual(app.buttons["newComparison"].label, "Compare pack prices")
         XCTAssertFalse(element("savedComparison").exists)
         openEmptyComparison()
         enterComparison(item: "Family wraps", firstQuantity: "7 1/2", cap: "30", omitPriceFor: "b")
@@ -1524,7 +1524,7 @@ final class RoomInTheCartUITests: XCTestCase {
 
     func testSpanishEntryPreservesOriginalFoodNameAndSavedAnswer() throws {
         launch(language: "es")
-        XCTAssertEqual(app.buttons["newComparison"].label, "Comparar paquetes")
+        XCTAssertEqual(app.buttons["newComparison"].label, "Comparar precios por tamaño")
         openEmptyComparison()
         // Use the existing displayed-key path for each whole-number input.
         // Grouped typeText followed by Done stalled XCTest's animation wait here.

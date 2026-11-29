@@ -13,11 +13,11 @@ struct NewComparisonDestination: View {
         } else if appeared {
             ComparisonView()
         } else {
-            ProgressView(tr("Compare packs"))
+            ProgressView(tr("Compare pack prices"))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.canvas)
                 .background { ComparisonAppearanceObserver { appeared = true } }
-                .navigationTitle(tr("Compare packs"))
+                .navigationTitle(tr("Compare pack prices"))
                 .navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -141,7 +141,7 @@ struct ComparisonView: View {
             Text(error)
         }
         .workingSurface()
-        .navigationTitle(tr("Compare packs"))
+        .navigationTitle(tr("Compare pack prices"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.canvas, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
