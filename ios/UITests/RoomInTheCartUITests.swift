@@ -1785,7 +1785,11 @@ final class RoomInTheCartUITests: XCTestCase {
         revealFullyInComparison(element("saveComparison"))
         captureComparisonFrames("Complete-Save-before-audit")
         screenshot("Complete-Save-before-audit")
-        XCTAssertNoThrow(try auditAccessibility("Complete Save control"))
+        let sourceNote = app.staticTexts["comparisonSourceNote"]
+        XCTAssertTrue(sourceNote.isHittable && comparisonViewport.contains(sourceNote.frame))
+        // Measure contrast before the Dynamic Type audit resizes and scrolls the results.
+        XCTAssertNoThrow(try auditAccessibility("Complete Save contrast", types: .contrast))
+        XCTAssertNoThrow(try auditAccessibility("Complete Save remaining checks", types: .all.subtracting(.contrast)))
     }
 
     private var shopViewport: CGRect {
@@ -1945,9 +1949,9 @@ final class RoomInTheCartUITests: XCTestCase {
         attachment.name = name + " — exact frames"; attachment.lifetime = .keepAlways; add(attachment)
     }
 
-    private func auditAccessibility(_ viewport: String) throws {
+    private func auditAccessibility(_ viewport: String, types: XCUIAccessibilityAuditType = .all) throws {
         try XCTContext.runActivity(named: "Accessibility audit — " + viewport) { _ in
-            try app.performAccessibilityAudit { issue in
+            try app.performAccessibilityAudit(for: types) { issue in
                 let context = "\(viewport); category=\(issue.auditType.rawValue); \(issue.compactDescription)"
                 let element = issue.element
                 if let element {
