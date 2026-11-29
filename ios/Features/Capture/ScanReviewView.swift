@@ -456,8 +456,7 @@ import CoreDomain
                         storeFocusRequest = UUID()
                         scroll.scrollTo("scan.receipt.store", anchor: .center)
                     } label: {
-                        Label(storeIssue, systemImage: "exclamationmark.circle")
-                            .frame(minHeight: 44, alignment: .leading)
+                        JournalActionLabel(storeIssue, systemImage: "arrow.up.circle")
                     }
                     .accessibilityIdentifier("scan.receipt.storeIssue")
                     .disabled(!canReview)
@@ -613,8 +612,8 @@ import CoreDomain
 
 func receiptStoreIssue(_ value: String) -> String? {
     let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
-    if name.isEmpty { return captureText("Enter the store or receipt name to continue.") }
-    if name.utf8.count > 256 || name.contains("\0") { return captureText("Enter a shorter store or receipt name.") }
+    if name.isEmpty { return captureText("Enter store or receipt name") }
+    if name.utf8.count > 256 || name.contains("\0") { return captureText("Shorten the store or receipt name") }
     return nil
 }
 

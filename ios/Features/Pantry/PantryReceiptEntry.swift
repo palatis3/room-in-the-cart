@@ -324,7 +324,7 @@ struct PantryReceiptEntry: View {
                         storeFocusRequest = UUID()
                         proxy.scrollTo("receipt.store", anchor: .center)
                     } label: {
-                        Label(storeIssue, systemImage: "exclamationmark.circle").frame(minHeight: 44, alignment: .leading)
+                        JournalActionLabel(storeIssue, systemImage: "arrow.up.circle")
                     }.disabled(working || !model.canEdit)
                         .accessibilityIdentifier("receipt.storeIssue")
                 } else if !displayed.dateConfirmed {
@@ -332,8 +332,7 @@ struct PantryReceiptEntry: View {
                         field = nil
                         proxy.scrollTo(ReceiptPurchaseDateFields.confirmationID, anchor: .center)
                     } label: {
-                        Label(putawayText("Check the purchase date to continue."), systemImage: "exclamationmark.circle")
-                            .frame(minHeight: 44, alignment: .leading)
+                        JournalActionLabel(putawayText("Check purchase date"), systemImage: "arrow.up.circle")
                     }.disabled(working || !model.canEdit)
                         .accessibilityIdentifier("receipt.purchaseDateIssue")
                 } else if displayed.selectedLines.isEmpty {

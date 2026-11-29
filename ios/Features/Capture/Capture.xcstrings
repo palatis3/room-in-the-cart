@@ -409,36 +409,36 @@
         }
       }
     },
-    "Enter the store or receipt name to continue.": {
+    "Enter store or receipt name": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter the store or receipt name to continue."
+            "value": "Enter store or receipt name"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escribe la tienda o el nombre del recibo para continuar."
+            "value": "Escribir la tienda o el nombre del recibo"
           }
         }
       }
     },
-    "Enter a shorter store or receipt name.": {
+    "Shorten the store or receipt name": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter a shorter store or receipt name."
+            "value": "Shorten the store or receipt name"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escribe un nombre más corto para la tienda o el recibo."
+            "value": "Acortar el nombre de la tienda o del recibo"
           }
         }
       }

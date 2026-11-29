@@ -265,7 +265,7 @@ struct PantryReceiptDocuments: View {
                             storeFocusRequest = UUID()
                             scroll.scrollTo("receipt.document.store", anchor: .center)
                         } label: {
-                            Label(storeIssue, systemImage: "arrow.up.circle").frame(minHeight: 44, alignment: .leading)
+                            JournalActionLabel(storeIssue, systemImage: "arrow.up.circle")
                         }
                         .disabled(!authorize())
                         .accessibilityIdentifier("receipt.document.storeIssue")
