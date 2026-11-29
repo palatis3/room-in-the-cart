@@ -973,6 +973,7 @@ import XCTest
         reveal(savedLot)
         XCTAssertTrue(savedLot.label.contains("Some left — amount unknown"))
         XCTAssertFalse(app.buttons["pantry.setup.apply"].exists)
+        capture("Restored pantry lot with unmeasured amount")
     }
 
     func testPrivateLotPrintedWordingCanBeReviewedReopenedInSpanishAndRemoved() throws {

@@ -650,13 +650,21 @@ private struct PantryShelfLotLabel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 16) {
-                    name.fixedSize()
-                    Spacer(minLength: 0)
-                    count.fixedSize()
+            if let quantity = lot.count.quantity {
+                let amount = Text(pantryQuantity(quantity)).monospacedDigit().foregroundStyle(Theme.ink)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 16) {
+                        name.fixedSize()
+                        Spacer(minLength: 0)
+                        amount.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 4) { name; amount }
                 }
-                VStack(alignment: .leading, spacing: 4) { name; count }
+            } else {
+                name
+                Text(verbatim: pantryCount(lot.count, estimate: lot.countWording))
+                    .foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if let place = lot.namedPlace {
                 Text(verbatim: pantryPlacePath(lot.location, place)).font(.caption).foregroundStyle(Theme.secondary)
@@ -680,15 +688,6 @@ private struct PantryShelfLotLabel: View {
         Text(verbatim: lot.name).font(.system(.headline, design: .serif, weight: .semibold)).foregroundStyle(Theme.ink)
     }
 
-    @ViewBuilder private var count: some View {
-        let value = pantryCount(lot.count, estimate: lot.countWording)
-        if lot.count == .someLeft || lot.count == .haveEnough {
-            Label(value, systemImage: "text.quote").foregroundStyle(Theme.secondary)
-        } else {
-            Text(value).monospacedDigit()
-                .foregroundStyle(lot.count.quantity == nil ? Theme.secondary : Theme.ink)
-        }
-    }
 }
 
 private func onlyNeedsRecount(_ lot: InventoryLot, _ availability: InventoryLotAvailability?) -> Bool {
