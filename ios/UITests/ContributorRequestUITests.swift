@@ -284,7 +284,7 @@ import XCTest
         }
         func back(from title: String) { tap(app.navigationBars[title].buttons.element(boundBy: 0)) }
         func privateHistoryIsEmpty() {
-            tap(app.buttons["pantry.receiptHistory"])
+            tap(app.pantryToolButton("pantry.receiptHistory"))
             XCTAssertTrue(app.staticTexts["No confirmed receipt lines yet."].waitForExistence(timeout: 8), app.debugDescription)
             tap(app.buttons["Done"])
         }
@@ -400,6 +400,8 @@ import XCTest
         back(from: "Household pantry")
         tap(app.navigationBars["Settings"].buttons["Done"])
         tap(app.shopToolButton("shop.myPantry"))
+        _ = app.pantryToolButton("pantry.receiptHistory")
+        reveal(app.buttons["pantry.add"])
         XCTAssertEqual(allBatchIDs(prefix: "pantry.lot.", from: "pantry.add", through: "pantry.receiptHistory"), [privateID])
         let samePrivateLot = app.buttons[privateID]
         reveal(samePrivateLot)

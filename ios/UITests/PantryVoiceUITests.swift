@@ -257,7 +257,7 @@ import XCTest
 
     func testSpanishLargeTextKeepsPantryInputAndClarificationVisible() throws {
         openPantry(reset: true, spanish: true, accessibilityText: true, locale: "es_MX")
-        tapPantryEntry(app.buttons["pantry.voiceEntry"])
+        tapPantryEntry(app.pantryToolButton("pantry.voiceEntry"))
         let words = "Gasté dos huevos y un poco de harina. Me queda menos de media botella de kétchup. Se acabó el pan blanco."
         let field = element("pantry.voiceText")
         let review = app.buttons["pantry.voiceReview"]
@@ -480,7 +480,7 @@ import XCTest
         let words = spanish ? "Usé arroz integral, creo que queda un poco." : "I used some brown rice."
         openPantry(reset: true, spanish: spanish)
         let lotID = addLot(name, amount: "2")
-        tapPantryEntry(app.buttons["pantry.voiceEntry"])
+        tapPantryEntry(app.pantryToolButton("pantry.voiceEntry"))
         fill(words, into: "pantry.voiceText")
         XCTAssertTrue(app.keyboards.firstMatch.exists)
         let reviewWords = app.buttons["pantry.voiceReview"]
@@ -714,7 +714,7 @@ import XCTest
         app.resetAuthorizationStatus(for: .microphone)
         defer { app.resetAuthorizationStatus(for: .microphone) }
         openPantry(reset: true)
-        tapPantryEntry(app.buttons["pantry.voiceEntry"])
+        tapPantryEntry(app.pantryToolButton("pantry.voiceEntry"))
         assertDictationIdle()
         let typed = "Is my ketchup expired"
         fill(typed, into: "pantry.voiceText")
@@ -798,7 +798,7 @@ import XCTest
     }
 
     private func enterCommand(_ wording: String) {
-        tapPantryEntry(app.buttons["pantry.voiceEntry"])
+        tapPantryEntry(app.pantryToolButton("pantry.voiceEntry"))
         assertDictationIdle()
         let field = element("pantry.voiceText")
         reveal(field)
@@ -923,5 +923,19 @@ import XCTest
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+}
+
+
+@MainActor
+extension XCUIApplication {
+    /// Pantry management stays reachable from the toolbar at any scroll position.
+    func pantryToolButton(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let disclosure = buttons["pantry.moreTools"]
+        XCTAssertTrue(disclosure.waitForExistence(timeout: 8), file: file, line: line)
+        if ["Collapsed", "Contraído"].contains(disclosure.value as? String ?? "") {
+            disclosure.tap()
+        }
+        return buttons[identifier]
     }
 }

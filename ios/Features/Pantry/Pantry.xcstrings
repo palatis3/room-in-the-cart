@@ -16309,6 +16309,74 @@
         }
       }
     },
+    "My check dates": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My check dates"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mis fechas de revisión"
+          }
+        }
+      }
+    },
+    "Storage guide estimate · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage guide estimate · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimación de la guía de conservación · %@"
+          }
+        }
+      }
+    },
+    "Your check date · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your check date · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fecha que elegiste para revisar · %@"
+          }
+        }
+      }
+    },
+    "Keep track of what’s in your fridge, freezer and cupboards.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep track of what’s in your fridge, freezer and cupboards."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lleva la cuenta de lo que tienes en el refrigerador, el congelador y la alacena."
+          }
+        }
+      }
+    },
     "My check day": {
       "extractionState": "manual",
       "localizations": {

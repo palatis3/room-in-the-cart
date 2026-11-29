@@ -604,7 +604,7 @@ import XCTest
         app.launch()
         tap(app.shopToolButton("shop.myPantry"))
         tap(app.buttons["pantry.setup.apply"])
-        tap(app.buttons["pantry.tonight"])
+        tap(app.pantryToolButton("pantry.tonight"))
         XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 12))
         let empty = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Save a recipe you cook.")).firstMatch
         XCTAssertTrue(empty.waitForExistence(timeout: 12))
@@ -676,7 +676,7 @@ import XCTest
                 tap(confirm)
                 XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
             }
-            tap(app.buttons["pantry.tonight"])
+            tap(app.pantryToolButton("pantry.tonight"))
             let search = app.textFields["dinner.recipeSearch"]
             tap(search)
             search.typeText("cilantrox")
@@ -772,7 +772,7 @@ import XCTest
             app.launch()
             tap(app.shopToolButton("shop.myPantry"))
             tap(app.buttons["pantry.setup.apply"])
-            tap(app.buttons["pantry.tonight"])
+            tap(app.pantryToolButton("pantry.tonight"))
             let text = spanish ? "La ayuda en línea requiere una cuenta de adulto autorizada. Puedes seguir revisando coincidencias locales sin iniciar sesión." : "Online help requires an authorized adult account. Keep reviewing local matches without signing in."
             let fallback = app.staticTexts[text]
             revealInList(fallback)
