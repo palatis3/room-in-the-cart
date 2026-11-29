@@ -151,7 +151,8 @@ for (const [role, canPropose] of [['helper',false], ['editor',false], ['editor',
 
 test('unconfigured email service is honest and cannot display a sent-code success',async()=>{
   const {root}=await fixture({authState:async()=>({available:false,authenticated:false,csrf:null})});
-  assert.match(root.textContent,/Email sign-in is not available yet/);assert.equal(root.querySelector('form'),null);assert.doesNotMatch(root.textContent,/Check your email|Signed in/);
+  assert.match(root.textContent,/Browser sign-in is unavailable/);assert.match(root.textContent,/only received a link, ask them for the code/);
+  assert.equal(root.querySelector('form'),null);assert.doesNotMatch(root.textContent,/Check your email|Signed in|retained-invitation-secret/);
 });
 
 test('wrong code and rate limits remain recoverable failures with Spanish copy',async()=>{
@@ -361,6 +362,67 @@ test('leaving an invitation clears only its draft and the public destination car
     assert.deepEqual(calls, []);
   }
 });
+
+for (const [language, labels] of Object.entries({
+  en: {
+    invite: 'Use your household invitation on iPhone', view: 'Open your cook invitation on iPhone',
+    newAccount: 'Create an account', returningAccount: 'Sign in', unlock: 'Unlock household access',
+    settings: 'Settings, then Household requests', code: 'Household invitation code', join: 'Join with invitation',
+    cook: 'also suggest changes', shopping: 'send your grocery requests directly', signIn: 'Sign in to continue',
+    invitation: 'Enter an invitation code', refresh: 'Refresh'
+  },
+  es: {
+    invite: 'Usa tu invitación al hogar en el iPhone', view: 'Abre tu invitación para cocinar en el iPhone',
+    newAccount: 'Crear una cuenta', returningAccount: 'Iniciar sesión', unlock: 'Desbloquear acceso al hogar',
+    settings: 'Configuración y luego Solicitudes del hogar', code: 'Código de invitación al hogar', join: 'Unirse con una invitación',
+    cook: 'también sugerir cambios', shopping: 'enviar tus solicitudes de compra directamente', signIn: 'Inicia sesión para continuar',
+    invitation: 'Ingresa un código de invitación', refresh: 'Actualizar'
+  }
+})) {
+  for (const route of ['invite', 'view']) {
+    test(`disabled ${route} gives the native code path and resumes browser sign-in when available (${language})`, async t => {
+      const dom = new JSDOM('<div id="app"></div>', {url: `https://food.example/${route}?enterCode=1&lang=${language}`});
+      t.after(() => dom.window.close());
+      const {document, location, history} = dom.window;
+      const root = document.getElementById('app');
+      let available = false, authenticated = false;
+      const calls = [];
+      const api = new API(async (path, options) => {
+        calls.push([options.method, path]);
+        if (path === '/v1/session') return Response.json({authenticated:false});
+        if (path === '/v1/auth/session') return Response.json({available, authenticated, csrf:available ? 'challenge' : null});
+        if (path === '/v1/auth/email/start') return Response.json({status:'check_email'});
+        if (path === '/v1/auth/email/verify') {
+          authenticated = true;
+          return Response.json({available, authenticated, csrf:'challenge'});
+        }
+        throw new Error('Unexpected API request');
+      });
+      const app = new WebApp(root, api, new Outbox(new IDBFactory()), consumeInvitation(location, history));
+      await app.start();
+      assert.equal(root.querySelector('h1').textContent, labels[route]);
+      const steps = [...root.querySelectorAll('ol li')].map(item => item.textContent);
+      for (const [index, label] of [labels.settings, labels.code, labels.join].entries()) assert.ok(steps[index].includes(label));
+      assert.ok(steps[0].includes(labels.newAccount) && steps[0].includes(labels.returningAccount));
+      assert.ok(root.querySelector('details p').textContent.includes(labels.unlock));
+      assert.ok(root.textContent.includes(route === 'view' ? labels.cook : labels.shopping));
+      assert.equal(root.querySelector('input, form'), null);
+      assert.deepEqual([...root.querySelectorAll('a')].map(link => link.getAttribute('href')), ['/help?lang=' + language, '/support?lang=' + language]);
+      assert.equal(location.search, '?lang=' + language);
+      assert.deepEqual(calls, [['GET','/v1/session'], ['GET','/v1/auth/session']]);
+      available = true;
+      [...root.querySelectorAll('button')].find(button => button.textContent === labels.refresh).click();
+      await waitForIdle(root);
+      assert.equal(root.querySelector('h1').textContent, labels.signIn);
+      input(dom, 'login-email', 'adult@example.invalid'); submit(dom); await waitForIdle(root);
+      input(dom, 'login-code', '123456'); submit(dom); await waitForIdle(root);
+      assert.equal(root.querySelector('h1').textContent, labels.invitation);
+      assert.equal(root.querySelector('#invitation').value, '');
+      assert.equal(root.querySelector('#adult-attestation').checked, false);
+      assert.deepEqual(calls.filter(([method]) => method !== 'GET'), [['POST','/v1/auth/email/start'], ['POST','/v1/auth/email/verify']]);
+    });
+  }
+}
 
 test('an unavailable invitation offers language-matched public help and support without carrying the invitation', async () => {
   for (const language of ['en', 'es']) {
