@@ -52,7 +52,7 @@ class WorkflowGuardTests(unittest.TestCase):
     def test_current_inventory_and_existing_workflow_supersession(self):
         positions = validate_workflows(sorted((ROOT / '.github/workflows').glob('*.yml')))
         self.assertEqual({(value['workflow'], value['job']) for value in positions.values()}, ROUTED_NATIVE_JOBS)
-        self.assertEqual(len(positions), 9)
+        self.assertEqual(len(positions), 10)
         self.assertEqual(len(POLICY), 18)
         data, _, _ = parse_workflow(self.path)
         self.assertIn('on', data)
@@ -89,7 +89,7 @@ class WorkflowGuardTests(unittest.TestCase):
                                'github.repository': repository,
                                'github.run_id': 1635, 'github.run_attempt': 2, 'matrix.locale': 'es',
                                'matrix.provider': provider, 'matrix.macos_slot': 2, 'matrix.pool_slot': 0,
-                               'matrix.profile': 'contributor', 'matrix.shard': 'ui-03'}
+                               'matrix.profile': 'contributor', 'matrix.shard': 'ui-03', 'matrix.sample': 'scroll-m4-1'}
                     trusted = i < 5
                     self.assertEqual(evaluate(FIXTURE_RUNNER, context), A1_LABEL if trusted else 'xcode-27')
                     self.assertEqual(evaluate(A2_RUNNER, context), A2_LABEL if trusted else 'xcode-27')
@@ -112,13 +112,16 @@ class WorkflowGuardTests(unittest.TestCase):
                             continue
                         workflow, job = identity
                         suffix = '-es' if identity == STOREKIT_JOB else (
-                            '-ui-03' if identity == core else '-contributor-ui-03' if identity not in fixed_groups else '')
+                            '-ui-03' if identity == core else '-scroll-m4-1' if identity == ('ios-performance.yml', 'performance-tests') else
+                            '-contributor-ui-03' if identity not in fixed_groups else '')
                         self.assertEqual(group, f'ritc-github-job-{workflow[:-4]}-{job}-1635-2{suffix}')
                         changes = {'github.run_id': 1636, 'github.run_attempt': 3}
                         if identity == STOREKIT_JOB:
                             changes['matrix.locale'] = 'en'
                         if identity in (core, fixture, ('ios-fixtures.yml', 'dinner-tests')):
                             changes['matrix.shard'] = 'ui-04'
+                        if identity == ('ios-performance.yml', 'performance-tests'):
+                            changes['matrix.sample'] = 'scroll-m4-2'
                         for key, value in changes.items():
                             self.assertNotEqual(evaluate(expression, {**context, key: value}), group)
                     fallbacks = [value.casefold() for value in groups.values() if value.startswith('ritc-github-job-')]

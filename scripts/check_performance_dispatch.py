@@ -17,7 +17,7 @@ WORKFLOW = ROOT / '.github/workflows/ios-performance.yml'
 STEP = 'Validate performance selection before allocating macOS'
 FLAGS = ('enforce_baselines', 'fresh_performance_simulator', 'observe_app_scroll_signposts',
          'capture_scroll_signposts', 'capture_preflight_only', 'enable_performance_diagnostics',
-         'simulator_signpost_control')
+         'simulator_signpost_control', 'bitrise_m4_calibration')
 
 
 def input_manifest():
@@ -42,7 +42,7 @@ def literal(value):
     raise ValueError('Unsupported workflow value')
 
 
-def profile(document, event, case, options):
+def profile(document, event, case, options, *, github_mac_only=False):
     trigger = document.get('on', document.get(True))  # PyYAML's YAML 1.1 spelling.
     declared = trigger['workflow_dispatch']['inputs']
     if {name for name, row in declared.items() if row.get('type') == 'boolean'} != set(FLAGS):
@@ -56,6 +56,8 @@ def profile(document, event, case, options):
 
     def evaluate(expression):
         expression = expression.strip()
+        if expression == 'vars.RITC_GITHUB_MAC_ONLY':
+            return literal(github_mac_only)
         if expression == 'github.event_name':
             return event
         if expression == "github.event_name == 'pull_request' || inputs.enforce_baselines":
@@ -79,6 +81,7 @@ def profile(document, event, case, options):
     script = expand(steps[0]['run'])
     environment = {name: expand(value) for name, value in document.get('env', {}).items()}
     environment['GITHUB_EVENT_NAME'] = event
+    environment['GITHUB_REPOSITORY'] = 'palatis3/room-in-the-cart'
     return script, environment, inputs
 
 
@@ -86,13 +89,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--event', choices=('workflow_dispatch', 'pull_request'), default='workflow_dispatch')
     parser.add_argument('--case', choices=('all', 'launch', 'rendered', 'scroll'), default='all')
+    parser.add_argument('--github-mac-only', action='store_true', help='simulate the repository runner outage switch')
     for flag in FLAGS:
         parser.add_argument('--' + flag.replace('_', '-'), action=argparse.BooleanOptionalAction, default=False)
     parser.add_argument('--evidence', type=Path, required=True, help='new output directory; never replaces an attempt')
     args = parser.parse_args()
     original = WORKFLOW.read_bytes()
     script, selected, inputs = profile(yaml.safe_load(original), args.event, args.case,
-                                      {flag: getattr(args, flag) for flag in FLAGS})
+                                      {flag: getattr(args, flag) for flag in FLAGS}, github_mac_only=args.github_mac_only)
     args.evidence.mkdir(parents=True, exist_ok=False)
     (args.evidence / 'preflight.sh').write_text(script)
     manifest = input_manifest()

@@ -12,7 +12,8 @@ import unittest
 from unittest.mock import patch
 
 from plan_ios_performance_tests import (CLASS_PREFIX, METHODS, SUITE, UI_TARGET, performance_matrix,
-                                        plan_from_binary, select_matrix, validate_request, validate_diagnostics_request, main)
+                                        plan_from_binary, select_matrix, validate_request, validate_diagnostics_request, main,
+                                        measurement_matrix, validate_m4_calibration)
 
 
 def symbol(method, effects=""):
@@ -23,6 +24,29 @@ COMPILED = [symbol(METHODS["launch"]), symbol(METHODS["rendered"], " throws"), s
 
 
 class PlanIOSPerformanceTests(unittest.TestCase):
+    def test_paired_m4_is_explicit_manual_and_shares_the_exact_original_selectors(self):
+        env = {"BITRISE_M4_CALIBRATION": "true", "GITHUB_EVENT_NAME": "workflow_dispatch",
+               "GITHUB_REPOSITORY": "palatis3/room-in-the-cart", "ENFORCE_BASELINES": "false"}
+        self.assertTrue(validate_m4_calibration(env))
+        self.assertFalse(validate_m4_calibration({}))
+        for key, value in (("GITHUB_EVENT_NAME", "pull_request"), ("GITHUB_REPOSITORY", "other/fork"),
+                           ("ENFORCE_BASELINES", "true"), ("REQUESTED_PERFORMANCE_CASE", "scroll"),
+                           ("RITC_GITHUB_MAC_ONLY", "true"), ("ENABLE_PERFORMANCE_DIAGNOSTICS", "true"),
+                           ("CAPTURE_SCROLL_SIGNPOSTS", "true"), ("CAPTURE_PREFLIGHT_ONLY", "true"),
+                           ("OBSERVE_APP_SCROLL_SIGNPOSTS", "true"), ("SIMULATOR_SIGNPOST_CONTROL", "true"),
+                           ("FRESH_PERFORMANCE_SIMULATOR", "true"), ("BITRISE_M4_CALIBRATION", "typo")):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                validate_m4_calibration({**env, key: value})
+        compiled = performance_matrix("\n".join(COMPILED))
+        ordinary = measurement_matrix(compiled, False)["include"]
+        self.assertEqual([row["sample"] for row in ordinary], list(METHODS))
+        self.assertTrue(all("provider" not in row for row in ordinary))
+        paired = measurement_matrix(compiled, True)["include"]
+        self.assertEqual([row["selector"] for row in paired], [r["selector"] for r in ordinary] * 2)
+        self.assertEqual(len({row["sample"] for row in paired}), 6)
+        self.assertEqual(len({(row["provider"], row["pool_slot"]) for row in paired}), 6)
+        self.assertEqual({row["provider"] for row in paired}, {"bitrise-A1", "bitrise-A2"})
+
     def test_diagnostics_admission_is_manual_single_case_and_never_acceptance(self):
         for event, case, enforce, capture, preflight in itertools.product(
                 ('workflow_dispatch', 'pull_request', 'workflow_call'),
@@ -182,6 +206,7 @@ class FreshPerformanceWorkflowTests(unittest.TestCase):
                 env = dict(os.environ, PATH=str(root) + os.pathsep + os.defpath, ARGUMENTS=str(args),
                            NATIVE_EXIT=str(native_exit), SIMULATOR_ID='fixture-device', ENABLE_PERFORMANCE_DIAGNOSTICS=enabled,
                            GITHUB_EVENT_NAME='workflow_dispatch', REQUESTED_PERFORMANCE_CASE='scroll', ENFORCE_BASELINES=enforce,
+                           BITRISE_M4_CALIBRATION='false',
                            CAPTURE_SCROLL_SIGNPOSTS='false', CAPTURE_PREFLIGHT_ONLY='false',
                            OBSERVE_APP_SCROLL_SIGNPOSTS='false', FRESH_PERFORMANCE_SIMULATOR='false')
                 r = subprocess.run(['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', script],

@@ -25,6 +25,14 @@ class DispatchProfileTests(unittest.TestCase):
         self.assertIn('python3 scripts/plan_ios_performance_tests.py --validate-request', script)
         self.assertTrue(inputs['observe_app_scroll_signposts'])
 
+    def test_m4_calibration_replays_explicit_runner_outage_and_owner(self):
+        for outage in (True, False):
+            _, env, _ = profile(self.workflow, 'workflow_dispatch', 'all',
+                                dict(self.off, bitrise_m4_calibration=True), github_mac_only=outage)
+            self.assertEqual(env['RITC_GITHUB_MAC_ONLY'], 'true' if outage else 'false')
+            self.assertEqual(env['BITRISE_M4_CALIBRATION'], 'true')
+            self.assertEqual(env['GITHUB_REPOSITORY'], 'palatis3/room-in-the-cart')
+
     def test_ordinary_profile_cannot_inherit_ambient_observer(self):
         with patch.dict(os.environ, {'OBSERVE_APP_SCROLL_SIGNPOSTS': 'true', 'FRESH_PERFORMANCE_SIMULATOR': 'true'}):
             _, env, _ = profile(self.workflow, 'workflow_dispatch', 'all', self.off)

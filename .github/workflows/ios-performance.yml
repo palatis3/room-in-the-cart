@@ -5,6 +5,10 @@ on:
   # Run deliberately during development; release-checks always calls this workflow.
   workflow_dispatch:
     inputs:
+      bitrise_m4_calibration:
+        description: Collect two complete calibration samples on the Bitrise M4 pool using one Release archive
+        type: boolean
+        default: false
       case:
         description: Diagnostic case; use all for the full performance suite
         type: choice
@@ -49,7 +53,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-performance-${{ github.workflow }}-${{ github.ref }}${{ inputs.simulator_signpost_control && '-simulator-helper' || '' }}${{ inputs.capture_scroll_signposts && '-scroll-capture' || '' }}${{ inputs.capture_preflight_only && '-capabilities-only' || '' }}${{ inputs.fresh_performance_simulator && '-fresh-simulator' || '' }}${{ inputs.enable_performance_diagnostics && '-performance-diagnostics' || '' }}${{ inputs.observe_app_scroll_signposts && '-app-observation' || '' }}
+  group: ios-performance-${{ github.workflow }}-${{ github.ref }}${{ inputs.bitrise_m4_calibration && '-m4' || '' }}${{ inputs.simulator_signpost_control && '-simulator-helper' || '' }}${{ inputs.capture_scroll_signposts && '-scroll-capture' || '' }}${{ inputs.capture_preflight_only && '-capabilities-only' || '' }}${{ inputs.fresh_performance_simulator && '-fresh-simulator' || '' }}${{ inputs.enable_performance_diagnostics && '-performance-diagnostics' || '' }}${{ inputs.observe_app_scroll_signposts && '-app-observation' || '' }}
   cancel-in-progress: true
 
 env:
@@ -57,6 +61,8 @@ env:
   CI_IPHONE_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-0
   CI_IPHONE_NAME: iPhone 17
   ENFORCE_BASELINES: ${{ inputs.enforce_baselines }}
+  BITRISE_M4_CALIBRATION: ${{ inputs.bitrise_m4_calibration || false }}
+  RITC_GITHUB_MAC_ONLY: ${{ vars.RITC_GITHUB_MAC_ONLY }}
   REQUESTED_PERFORMANCE_CASE: ${{ github.event_name == 'workflow_dispatch' && inputs.case != 'all' && inputs.case || '' }}
   ENABLE_PERFORMANCE_DIAGNOSTICS: ${{ inputs.enable_performance_diagnostics || false }}
   CAPTURE_SCROLL_SIGNPOSTS: ${{ inputs.capture_scroll_signposts || false }}
@@ -223,9 +229,13 @@ jobs:
 
   performance-tests:
     if: ${{ !inputs.capture_preflight_only && !inputs.simulator_signpost_control }}
-    name: Release performance (${{ matrix.case }})
+    name: Release performance (${{ matrix.sample }})
     needs: performance-build
-    runs-on: xcode-27
+    concurrency:
+      group: ${{ vars.RITC_GITHUB_MAC_ONLY != 'true' && github.repository == 'palatis3/room-in-the-cart' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (vars.RITC_BITRISE_A3_ENABLED == 'true' && matrix.provider == 'bitrise-A3' && format('ritc-bitrise-a3-slot-{0}', matrix.pool_slot) || matrix.provider == 'bitrise-A2' && format('ritc-bitrise-a2-slot-{0}', matrix.pool_slot) || matrix.provider == 'bitrise-A1' && format('ritc-bitrise-a1-slot-{0}', matrix.pool_slot)) || format('ritc-github-job-ios-performance-performance-tests-{0}-{1}-{2}', github.run_id, github.run_attempt, matrix.sample) }}
+      queue: max
+      cancel-in-progress: false
+    runs-on: ${{ vars.RITC_GITHUB_MAC_ONLY != 'true' && github.repository == 'palatis3/room-in-the-cart' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (vars.RITC_BITRISE_A3_ENABLED == 'true' && matrix.provider == 'bitrise-A3' && 'bitrise-runner-a3' || matrix.provider == 'bitrise-A2' && 'bitrise-runner-A2' || matrix.provider == 'bitrise-A1' && 'bitrise-runner-A1') || 'xcode-27' }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -239,7 +249,33 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Require the reviewed Xcode 27.1 toolchain
-        run: bash scripts/check_ci_xcode27.sh
+        run: |
+          if [[ "$BITRISE_M4_CALIBRATION" == true ]]; then
+            test "$RUNNER_ENVIRONMENT" = self-hosted
+            bitrise_xcode=/Applications/Xcode-27.1.0.app/Contents/Developer
+            test "$(DEVELOPER_DIR="$bitrise_xcode" xcodebuild -version)" = $'Xcode 27.1\nBuild version 27A9275'
+            if [[ ! -e /Applications/Xcode_27.1.app ]]; then
+              sudo ln -s /Applications/Xcode-27.1.0.app /Applications/Xcode_27.1.app
+            fi
+          fi
+          bash scripts/check_ci_xcode27.sh
+          mkdir -p .build/performance
+          {
+            printf 'Runner environment %s\n' "$RUNNER_ENVIRONMENT"
+            sw_vers
+            sysctl hw.model hw.ncpu hw.memsize machdep.cpu.brand_string
+          } | tee .build/performance/host-hardware.txt
+          if [[ "$BITRISE_M4_CALIBRATION" == true ]]; then
+            grep -Eq '^machdep.cpu.brand_string: Apple M4( |$)' .build/performance/host-hardware.txt
+            python3 - <<'PYCODE'
+          import os, sys
+          sys.path.insert(0, 'scripts')
+          from select_ci_iphone import runtime_identity
+          runtime = runtime_identity(os.environ['CI_IPHONE_RUNTIME'])
+          if (runtime['version'], runtime['buildversion']) != ('27.0', '24A434'):
+              raise SystemExit('Expected iOS 27.0 build 24A434 for the paired calibration')
+          PYCODE
+          fi
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           artifact-ids: ${{ needs.performance-build.outputs.artifact }}
@@ -448,7 +484,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: iphone-performance-${{ matrix.case }}-${{ github.run_attempt }}
+          name: iphone-performance-${{ matrix.sample }}-${{ github.run_attempt }}
           path: ${{ inputs.observe_app_scroll_signposts && (steps.observation_archive.outputs.artifact_path || '.build/app-observation-portable/report/') || '.build/performance/' }}
           include-hidden-files: true
           retention-days: 7

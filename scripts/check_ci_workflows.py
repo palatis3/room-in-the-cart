@@ -58,7 +58,7 @@ POLICY = {
     ('ios-fixtures.yml', 'dinner-tests'): ('${{ fromJSON(needs.fixture-plan.outputs.dinner_matrix) }}', ('profile', 'shard')),
     ('ios-performance.yml', 'performance-build'): None,
     ('ios-performance.yml', 'simulator-signpost-control'): None,
-    ('ios-performance.yml', 'performance-tests'): ('${{ fromJSON(needs.performance-build.outputs.test_matrix) }}', ('case',)),
+    ('ios-performance.yml', 'performance-tests'): ('${{ fromJSON(needs.performance-build.outputs.test_matrix) }}', ('sample',)),
     ('ios-deep.yml', 'sanitizers'): ([('thread', 0), ('address', 1)], 'sanitizer'),
     ('ios-deep.yml', 'storekit-build'): None,
     STOREKIT_JOB: 2,
@@ -66,7 +66,7 @@ POLICY = {
     ('ios-toggle-diagnostic.yml', 'control'): None,
 }
 ROUTED_NATIVE_JOBS = PRODUCER_JOBS | {
-    STOREKIT_JOB, ('ci.yml', 'ios-tests'), ('ios-fixtures.yml', 'contributor-tests'), ('ios-fixtures.yml', 'dinner-tests')}
+    STOREKIT_JOB, ('ci.yml', 'ios-tests'), ('ios-performance.yml', 'performance-tests'), ('ios-fixtures.yml', 'contributor-tests'), ('ios-fixtures.yml', 'dinner-tests')}
 
 
 def github_job_group(identity, matrix_fields=()):
