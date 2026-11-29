@@ -2977,7 +2977,7 @@ import XCTest
         launch(reset: true, privateRecovery: true)
         func arrivals() {
             shopRoot()
-            tap(app.buttons["Pickup, repairs and handoffs"])
+            tap(app.shopToolButton("Pickup, repairs and handoffs"))
             tap(app.buttons["Record what came home"])
             XCTAssertTrue(app.navigationBars["What came home"].waitForExistence(timeout: 8))
         }
@@ -3010,7 +3010,7 @@ import XCTest
     private func createReplacementFromPrivatePickup(replaceDraftIngredient: Bool = false) {
         launch(reset: true, privateRecovery: true)
         shopRoot()
-        tap(app.buttons["Pickup, repairs and handoffs"])
+        tap(app.shopToolButton("Pickup, repairs and handoffs"))
         tap(app.buttons["Repair a meal"])
         tap(element("pickup.mealRecovery"))
         let replace = app.buttons["Replace Wednesday quesadillas"]
@@ -3165,7 +3165,7 @@ import XCTest
         createReplacementFromPrivatePickup(replaceDraftIngredient: true)
         restart()
         shopRoot()
-        tap(app.buttons["Pickup, repairs and handoffs"])
+        tap(app.shopToolButton("Pickup, repairs and handoffs"))
         tap(app.buttons["Tell the cook"])
         tap(app.buttons["Prepare complete dated instruction"])
         let instruction = app.textViews["Editable cook instruction"]
@@ -3181,7 +3181,7 @@ import XCTest
         XCTAssertTrue(share.isEnabled)
         restart()
         shopRoot()
-        tap(app.buttons["Pickup, repairs and handoffs"])
+        tap(app.shopToolButton("Pickup, repairs and handoffs"))
         tap(app.buttons["Tell the cook"])
         tap(app.buttons["Review this saved copy"])
         let reopenedInstruction = app.textViews["Editable cook instruction"]
@@ -3513,7 +3513,7 @@ import XCTest
         tap(element("ledgerReviewImport"))
         tap(element("ledgerCommitImport"))
         shopRoot()
-        tap(app.buttons["Review checkout"])
+        tap(app.shopToolButton("Review checkout"))
         tap(app.buttons["Continue to checkout review"])
         let apply = app.buttons["Apply reviewed checkout copy"]
         reveal(apply)
@@ -3573,7 +3573,7 @@ import XCTest
                           "Show the saved Share cancelled history before relaunching.")
         restart()
         shopRoot()
-        tap(app.buttons["Pickup, repairs and handoffs"])
+        tap(app.shopToolButton("Pickup, repairs and handoffs"))
         XCTAssertTrue(app.navigationBars["Pickup"].waitForExistence(timeout: 8))
         assertText("Frozen · placement unconfirmed")
         tap(app.collectionViews.buttons["Prepare retailer handoff"])
@@ -3642,7 +3642,7 @@ import XCTest
         enableSwitch("Offer optional feedback after a pickup")
         tap(app.buttons["Done"])
         shopRoot()
-        tap(app.buttons["Pickup, repairs and handoffs"])
+        tap(app.shopToolButton("Pickup, repairs and handoffs"))
         tap(app.buttons["Close the pickup"])
         tap(app.buttons["Close this pickup"])
         verifyFeedbackRemovalAndOptOut()
@@ -3816,7 +3816,7 @@ import XCTest
         capture("Free-whole-packs-saved-for-checkout-review")
         tap(app.buttons["ledgerPackDone"])
         shopRoot()
-        tap(app.buttons["Review checkout"])
+        tap(app.shopToolButton("Review checkout"))
         tap(app.buttons["Continue to checkout review"])
         assertText("Lunch")
         tap(app.buttons["Apply reviewed checkout copy"])
@@ -3902,7 +3902,7 @@ import XCTest
         capture("Free-frozen-placement-unconfirmed")
         restart()
         shopRoot()
-        tap(app.buttons["Pickup, repairs and handoffs"])
+        tap(app.shopToolButton("Pickup, repairs and handoffs"))
         assertText("Frozen · placement unconfirmed")
         tap(app.collectionViews.buttons["Prepare retailer handoff"])
         let placeOrder = app.buttons["I placed this order"]
@@ -3962,7 +3962,7 @@ import XCTest
         capture("Free-complete-cook-note")
         restart()
         shopRoot()
-        tap(app.buttons["Pickup, repairs and handoffs"])
+        tap(app.shopToolButton("Pickup, repairs and handoffs"))
         tap(app.buttons["Tell the cook"])
         assertText("Set aside two lunch wraps first")
         back(to: "Close the pickup")

@@ -616,8 +616,7 @@ extension XCUIApplication {
         XCTAssertTrue(grocery.exists && grocery.isHittable, "The restored grocery must return to the active list.", file: file, line: line)
     }
 
-    /// The fresh Shop exposes infrequent shortcuts through its disclosure.
-    /// Existing pickups already show those actions with the named trip.
+    /// Shop groups infrequent actions under More shopping tools, including on an existing trip.
     func shopToolButton(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let tool = buttons[identifier]
         let collapsed = buttons.matching(NSPredicate(format: "identifier == %@ AND value IN %@",

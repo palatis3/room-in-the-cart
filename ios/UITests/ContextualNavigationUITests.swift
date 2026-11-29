@@ -58,7 +58,7 @@ import UIKit
 
     func testFirstRunCheckOneChangeCanLeaveOrSaveAndReopenExactRetailerEvidence() {
         launch(reset: true)
-        let shortcut = app.shopToolButton("shop.checkOneChange")
+        var shortcut: XCUIElement { app.shopToolButton("shop.checkOneChange") }
         tap(shortcut)
         XCTAssertTrue(app.navigationBars["Check one change"].waitForExistence(timeout: 5))
         tap(app.buttons["Leave without saving"])
@@ -575,7 +575,7 @@ import UIKit
         shopRoot(); tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.buttons["Review checkout"]); tap(app.buttons["Continue to checkout review"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
         let apply = app.buttons["Apply reviewed checkout copy"]
         revealContent(apply)
         apply.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -638,7 +638,7 @@ import UIKit
         shopRoot(); tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.buttons["Review checkout"]); tap(app.buttons["Continue to checkout review"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
         tap(app.buttons["Apply reviewed checkout copy"]); tap(app.buttons["Review whole checkout"])
         let done = app.buttons["Done"]
         enterCheckoutTerms([("Store", "Market"), ("Branch", "West branch"),
@@ -704,7 +704,7 @@ import UIKit
         shopRoot(); tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("1 apples\n1 rice", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.buttons["Review checkout"]); tap(app.buttons["Continue to checkout review"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
         tap(app.buttons["Apply reviewed checkout copy"]); tap(app.buttons["Review whole checkout"])
         let done = app.buttons["Done"]
         let terms = [("Store", "Family market"), ("Branch", "Main branch"),
@@ -810,7 +810,7 @@ import UIKit
         tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.buttons["Review checkout"])
+        shopRoot(); tap(app.shopToolButton("Review checkout"))
         tap(app.buttons["Continue to checkout review"]); tap(app.buttons["Apply reviewed checkout copy"])
         tap(app.buttons["Review whole checkout"])
         tap(element("checkout.twoStoreQuotes"))
@@ -877,7 +877,7 @@ import UIKit
         tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.buttons["Review checkout"])
+        shopRoot(); tap(app.shopToolButton("Review checkout"))
         tap(app.buttons["Continue to checkout review"]); tap(app.buttons["Apply reviewed checkout copy"])
         tap(app.buttons["Review whole checkout"]); tap(element("checkout.twoStoreQuotes"))
 
