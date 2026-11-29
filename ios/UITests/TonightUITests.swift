@@ -171,6 +171,7 @@ import XCTest
     func testJustPlannedDinnerKeepsAllocationReviewWhenMissingListAmountsAreSaved() {
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_CA"]
         app.launch()
+        tap(app.tabBars.buttons["Shop"])
         for name in ["Milk", "Oats"] {
             let grocery = app.descendants(matching: .any).matching(identifier: "quickGrocery.name").element
             tap(grocery)
@@ -602,7 +603,7 @@ import XCTest
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
         app.launch()
-        tap(app.shopToolButton("shop.myPantry"))
+        tap(app.pantryTab)
         tap(app.buttons["pantry.setup.apply"])
         tap(app.pantryToolButton("pantry.tonight"))
         XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 12))
@@ -634,8 +635,6 @@ import XCTest
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tonight.choose.")).firstMatch.isEnabled,
                        "No stock match cannot be offered as a pantry-based dinner")
         tap(app.navigationBars["Tonight"].buttons["My Pantry"])
-        let pantryClose = app.navigationBars["My Pantry"].buttons["Close"]
-        if pantryClose.exists { tap(pantryClose) }
         tap(app.tabBars.buttons["Dinners"])
         tap(app.buttons["dinner.tonight"])
         XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 8))
@@ -770,7 +769,7 @@ import XCTest
         for spanish in [false, true] {
             app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", spanish ? "(es)" : "(en)", "-AppleLocale", spanish ? "es_US" : "en_US"]
             app.launch()
-            tap(app.shopToolButton("shop.myPantry"))
+            tap(app.pantryTab)
             tap(app.buttons["pantry.setup.apply"])
             tap(app.pantryToolButton("pantry.tonight"))
             let text = spanish ? "La ayuda en línea requiere una cuenta de adulto autorizada. Puedes seguir revisando coincidencias locales sin iniciar sesión." : "Online help requires an authorized adult account. Keep reviewing local matches without signing in."

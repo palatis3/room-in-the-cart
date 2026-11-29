@@ -216,6 +216,7 @@ import XCTest
         app.launchArguments = ["--ui-testing", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if reset { app.launchArguments.append("--reset-test-workspace") }
         app.launch()
+        if reset { tap(app.tabBars.buttons["Shop"]) }
         XCTAssertTrue(element("newComparison").waitForExistence(timeout: 15))
     }
     private func restart() { app.terminate(); launch(reset: false) }

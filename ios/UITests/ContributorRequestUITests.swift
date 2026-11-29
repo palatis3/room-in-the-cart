@@ -223,7 +223,7 @@ import XCTest
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "--household-tonight-fixture", "--tonight-package-review",
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        tap(app.shopToolButton("shop.myPantry"))
+        tap(app.pantryTab)
         tap(app.buttons["household.tonight"])
         let choose = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "householdTonight.choose.")).firstMatch
         XCTAssertTrue(app.staticTexts["Reviewed rice supper"].waitForExistence(timeout: 8))
@@ -288,7 +288,7 @@ import XCTest
             XCTAssertTrue(app.staticTexts["No confirmed receipt lines yet."].waitForExistence(timeout: 8), app.debugDescription)
             tap(app.buttons["Done"])
         }
-        tap(app.shopToolButton("shop.myPantry"))
+        tap(app.pantryTab)
         tap(app.buttons["pantry.setup.apply"])
         tap(app.buttons["pantry.add"])
         fill("Private lentils", into: "pantry.foodName")
@@ -300,7 +300,7 @@ import XCTest
         reveal(privateLot)
         let privateID = privateLot.identifier, privateLabel = privateLot.label
         privateHistoryIsEmpty()
-        back(from: "My Pantry")
+        tap(shop)
         tap(app.buttons["settings"])
         let entry = app.buttons["household.pantry"]
         tap(entry)
@@ -399,7 +399,7 @@ import XCTest
         }
         back(from: "Household pantry")
         tap(app.navigationBars["Settings"].buttons["Done"])
-        tap(app.shopToolButton("shop.myPantry"))
+        tap(app.pantryTab)
         _ = app.pantryToolButton("pantry.receiptHistory")
         reveal(app.buttons["pantry.add"])
         XCTAssertEqual(allBatchIDs(prefix: "pantry.lot.", from: "pantry.add", through: "pantry.receiptHistory"), [privateID])

@@ -763,6 +763,7 @@ final class RoomInTheCartUITests: XCTestCase {
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(es)", "-AppleLocale", "es_US",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL", "-UIUserInterfaceStyle", "Dark"]
         app.launch()
+        tap(tabButton("Compras", symbol: "cart"))
         tap(app.buttons["shop.addFirstList"])
         let paste = app.buttons["Pegar lista"]
         reveal(paste)
@@ -1111,7 +1112,7 @@ final class RoomInTheCartUITests: XCTestCase {
         enterComparison(item: title, firstQuantity: "8", cap: "30")
         compare()
         saveAndAssertDurableStatus()
-        tap(tabButton("Records", symbol: "clock.arrow.circlepath"))
+        tap(tabButton("History", symbol: "clock.arrow.circlepath"))
         tap(app.buttons["Recovery, exports and saved records"])
         XCTAssertTrue(app.navigationBars["Data and recovery"].waitForExistence(timeout: 5))
 
@@ -1161,7 +1162,7 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Your file is ready to review and save."].exists)
         app.terminate()
         launch(reset: false)
-        reopenSavedRecord(recordsLabel: "Records", item: title)
+        reopenSavedRecord(recordsLabel: "History", item: title)
         assertKnownTotals()
     }
 
@@ -1175,7 +1176,7 @@ final class RoomInTheCartUITests: XCTestCase {
         compare()
         assertContains("No packs needed for this item.")
         saveAndAssertDurableStatus()
-        tap(tabButton("Records", symbol: "clock.arrow.circlepath"))
+        tap(tabButton("History", symbol: "clock.arrow.circlepath"))
         tap(app.buttons["Recovery, exports and saved records"])
         tap(app.buttons["Delete this source"])
         tap(app.buttons["Delete from this iPhone"])
@@ -1187,7 +1188,7 @@ final class RoomInTheCartUITests: XCTestCase {
         screenshot("Confirmed-fictional-source-deletion")
         app.terminate()
         launch(reset: false)
-        tap(tabButton("Records", symbol: "clock.arrow.circlepath"))
+        tap(tabButton("History", symbol: "clock.arrow.circlepath"))
         assertContains("Your comparisons live here")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "savedComparison").count, 0)
     }
@@ -1228,7 +1229,7 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(saved.waitForExistence(timeout: 10))
         app.terminate()
         launch(reset: false)
-        reopenSavedRecord(recordsLabel: "Records", item: "Avena")
+        reopenSavedRecord(recordsLabel: "History", item: "Avena")
         editComparisonResult()
         backToResult()
         XCTAssertTrue(saved.exists)
@@ -1252,7 +1253,7 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertFalse(unsaved.exists)
         app.terminate()
         launch(reset: false)
-        reopenSavedRecord(recordsLabel: "Records", item: "Avena")
+        reopenSavedRecord(recordsLabel: "History", item: "Avena")
         editComparisonResult()
         let amount = comparisonInput("aQuantity")
         reveal(amount)
@@ -1310,7 +1311,7 @@ final class RoomInTheCartUITests: XCTestCase {
 
         app.terminate()
         launch(reset: false)
-        reopenSavedRecord(recordsLabel: "Records", item: "Family wraps")
+        reopenSavedRecord(recordsLabel: "History", item: "Family wraps")
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
         XCTAssertFalse(save.exists)
         assertScope("Item-only comparison")
@@ -1364,7 +1365,7 @@ final class RoomInTheCartUITests: XCTestCase {
 
         app.terminate()
         launch(reset: false)
-        reopenSavedRecord(recordsLabel: "Records", item: item)
+        reopenSavedRecord(recordsLabel: "History", item: item)
         assertComparisonAmounts(code: "MXN", locale: "en_US")
         editComparisonResult()
         reveal(picker)
@@ -1383,7 +1384,7 @@ final class RoomInTheCartUITests: XCTestCase {
 
         app.terminate()
         launch(region: "MX", reset: false)
-        reopenSavedRecord(recordsLabel: "Records", item: item)
+        reopenSavedRecord(recordsLabel: "History", item: item)
         assertComparisonAmounts(code: "USD", locale: "en_MX")
     }
 
@@ -1426,7 +1427,7 @@ final class RoomInTheCartUITests: XCTestCase {
 
         app.terminate()
         launch(reset: false)
-        reopenSavedRecord(recordsLabel: "Records", item: "Unknown yield wraps")
+        reopenSavedRecord(recordsLabel: "History", item: "Unknown yield wraps")
         reveal(app.staticTexts.matching(identifier: "aIssue_usableQuantityUnknown").firstMatch)
         XCTAssertFalse(element("aTotal").exists)
         XCTAssertFalse(element("aPacks").exists)
@@ -1516,7 +1517,7 @@ final class RoomInTheCartUITests: XCTestCase {
 
         app.terminate()
         launch(reset: false)
-        reopenSavedRecord(recordsLabel: "Records", item: "Measured oats")
+        reopenSavedRecord(recordsLabel: "History", item: "Measured oats")
         assertMoney("aTotal", amount: "5.00")
         reveal(basis); XCTAssertEqual(basis.label, originalBasis)
     }
@@ -1663,7 +1664,7 @@ final class RoomInTheCartUITests: XCTestCase {
 
         app.terminate()
         launch(reset: false, largeDark: true)
-        reopenSavedRecord(recordsLabel: "Records", item: "Measured oats")
+        reopenSavedRecord(recordsLabel: "History", item: "Measured oats")
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
         XCTAssertFalse(save.exists)
         assertKnownTotals()
@@ -2015,7 +2016,9 @@ final class RoomInTheCartUITests: XCTestCase {
         }
         if largeDark { app.launchArguments += ["-UIUserInterfaceStyle", "Dark"] }
         app.launch()
-        XCTAssertTrue(tabButton(language == "es" ? "Compras" : "Shop", symbol: "cart").waitForExistence(timeout: 15))
+        let shop = tabButton(language == "es" ? "Compras" : "Shop", symbol: "cart")
+        XCTAssertTrue(shop.waitForExistence(timeout: 15))
+        if reset { tap(shop) }
     }
 
     private func tabButton(_ label: String, symbol: String) -> XCUIElement {

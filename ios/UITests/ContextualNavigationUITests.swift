@@ -768,7 +768,7 @@ import UIKit
     func testFreeContextualRoutesKeepPrivateAndSharedWorkSeparate() throws {
         launch(reset: true)
         XCTAssertFalse(element("shop.familyInbox").exists)
-        tap(app.tabBars.buttons["Records"])
+        tap(app.tabBars.buttons["History"])
         XCTAssertFalse(element("records.managedViews").exists)
         shopRoot()
         tap(element("openPickupList"))
@@ -1015,7 +1015,9 @@ import UIKit
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Shop"].waitForExistence(timeout: 15))
+        let shop = app.tabBars.buttons["Shop"]
+        XCTAssertTrue(shop.waitForExistence(timeout: 15))
+        if reset { tap(shop) }
     }
     private func restart() { app.terminate(); launch(reset: false) }
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }

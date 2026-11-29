@@ -93,6 +93,7 @@ import XCTest
         app.launchArguments = ["--ui-testing", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if reset { app.launchArguments.append("--reset-test-workspace") }
         app.launch()
+        if reset { tap(app.tabBars.buttons["Shop"]) }
         XCTAssertTrue(app.buttons["newComparison"].waitForExistence(timeout: 15))
     }
     private func enter(_ text: String, field: XCUIElement, replacing: Bool = false) {

@@ -265,7 +265,7 @@ import XCTest
         let currentDraft = element("pickupOpenCreatedNextList")
         XCTAssertTrue(currentDraft.waitForExistence(timeout: 8))
 
-        tap(app.tabBars.buttons["Records"])
+        tap(app.tabBars.buttons["History"])
         let orders = app.buttons["records.placedOrders"]
         XCTAssertTrue(orders.waitForExistence(timeout: 8), "Records should open an older placed order independently of the active pickup")
         tap(orders)
@@ -316,7 +316,7 @@ import XCTest
         assertText("Market confirmation ABC-51")
         assertText("5 units")
         capture("S06-confirmed-amendment-and-original-receipt")
-        tap(app.tabBars.buttons["Records"])
+        tap(app.tabBars.buttons["History"])
         tap(app.buttons["records.placedOrders"])
         let order = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "records.placedOrder.")).firstMatch
         tap(order)
@@ -456,6 +456,7 @@ import XCTest
         app.launchArguments = ["--ui-testing", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if reset { app.launchArguments.append("--reset-test-workspace") }
         app.launch()
+        if reset { tap(app.tabBars.buttons["Shop"]) }
         XCTAssertTrue(app.buttons["newComparison"].waitForExistence(timeout: 15))
     }
     private func restart() { app.terminate(); launch(reset: false) }

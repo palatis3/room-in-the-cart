@@ -143,6 +143,7 @@ import XCTest
 
     private func createWrapList() {
         launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
         openFullList()
         tap(element("ledgerImport"))
         let original = editableElement("ledgerImportText")
