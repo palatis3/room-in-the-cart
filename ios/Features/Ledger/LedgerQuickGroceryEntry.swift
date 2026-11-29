@@ -329,7 +329,8 @@ private struct QuickGroceryField: View {
                     .accessibilityIdentifier(original == nil ? "quickGrocery.suggestSpelling" : "quickGrocery.restoreSpelling")
                 }
             }
-            if !prominent { addReceipt }
+            // Keep the latest addition and Undo beside the field while the keyboard is open.
+            if editing || !prominent { addReceipt }
             if prominent, model.shop == nil {
                 Text(quickGroceryText("Works offline without an account."))
                     .font(.footnote).foregroundStyle(Theme.secondary)
@@ -372,8 +373,8 @@ private struct QuickGroceryField: View {
                     .id(shop.id)
                     .preference(key: ShopListLinkProvided.self, value: available ? shop.id : nil)
                 // Checking a grocery advances the revision and dismisses an earlier
-                // add receipt. Keep it below the preview's tap targets.
-                addReceipt
+                // add receipt. While shopping, keep it below the preview's tap targets.
+                if !editing { addReceipt }
             }
             if let openBatch {
                 Button {
