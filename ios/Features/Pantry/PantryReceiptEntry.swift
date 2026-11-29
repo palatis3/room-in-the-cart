@@ -361,7 +361,11 @@ struct PantryReceiptEntry: View {
                             }
                             Text(pantryText("Resume to review it. Nothing has been added to the pantry by saving a draft."))
                                 .font(.subheadline)
-                            Button(pantryText("Resume saved receipt draft")) { Task { await resume(revision: saved.revision) } }
+                            Button {
+                                Task { await resume(revision: saved.revision) }
+                            } label: {
+                                JournalActionLabel(pantryText("Resume saved receipt draft"), systemImage: "doc.text")
+                            }
                                 .disabled(!draftSession.ready)
                                 .accessibilityIdentifier("receipt.draft.resume")
                             Button(pantryText("Discard saved draft"), role: .destructive) { discardVersion = saved.revision }

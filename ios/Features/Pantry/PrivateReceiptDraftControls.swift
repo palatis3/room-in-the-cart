@@ -320,9 +320,11 @@ struct PrivateReceiptDraftSave: View {
     }
 
     private func saveButton(active: Bool) -> some View {
-        Button(pantryText(active ? "Update saved draft" : "Save draft on this iPhone")) {
+        Button {
             let value = payload()
             Task { await session.write(value, id: id, model: model) }
+        } label: {
+            JournalActionLabel(pantryText(active ? "Update saved draft" : "Save draft on this iPhone"), systemImage: "square.and.arrow.down")
         }.disabled(!session.ready || session.busy)
             .accessibilityIdentifier("receipt.draft.save")
     }
