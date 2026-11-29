@@ -4096,6 +4096,10 @@ import XCTest
             }
             assertField(name, value)
         }
+        func openLibrary() {
+            tapVisibleFormRow(app.buttons["dinnerLibrary"], marker: "RECIPE_SOURCE_LIBRARY")
+            XCTAssertTrue(app.navigationBars["Dinner library"].waitForExistence(timeout: 8), app.debugDescription)
+        }
         func openChosen(expectedID: String? = nil) -> String {
             tap(app.buttons["All chosen dinners, including earlier dates"])
             XCTAssertTrue(app.navigationBars["All chosen dinners"].waitForExistence(timeout: 8))
@@ -4128,8 +4132,10 @@ import XCTest
         tap(app.tabBars.buttons["Dinners"])
         tap(app.buttons["dinnerStartPickup"])
         enter("Unavailable-source pickup", "ledgerShopName")
-        tap(app.buttons["ledgerCreateShop"])
-        tap(app.buttons["dinnerLibrary"])
+        let create = app.buttons["ledgerCreateShop"]
+        tap(create)
+        XCTAssertTrue(create.waitForNonExistence(timeout: 10), "Saving the list must dismiss its sheet.")
+        openLibrary()
         tap(app.buttons["ledgerNewTemplate"])
         enter(title, "ledgerDinnerTitle")
         enter("3", "ledgerDinnerServings")
@@ -4220,8 +4226,7 @@ import XCTest
             backButton.tap()
             XCTAssertTrue(app.navigationBars[destination].waitForExistence(timeout: 8))
         }
-        revealScrollableContent(app.buttons["dinnerLibrary"])
-        tap(app.buttons["dinnerLibrary"])
+        openLibrary()
         tap(app.buttons["Review as a new dinner version"])
         assertField("ledgerDinnerTitle", title)
         assertField("ledgerDinnerServings", "3")
