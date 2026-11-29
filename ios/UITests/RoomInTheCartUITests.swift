@@ -531,16 +531,26 @@ final class RoomInTheCartUITests: XCTestCase {
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         let editor = app.textViews["ledgerImportText"]
+        let firstList = app.buttons["shop.addFirstList"]
+        func assertEmptyShop(file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(firstList.waitForExistence(timeout: 12), file: file, line: line)
+            XCTAssertTrue(tabButton("Shop", symbol: "cart").isSelected, file: file, line: line)
+            XCTAssertEqual(app.buttons["openPickupList"].label, "Open shopping list", file: file, line: line)
+        }
         XCTAssertTrue(editor.waitForExistence(timeout: 30))
         XCTAssertEqual(editor.value as? String, "2 kg rice")
         tap(app.buttons["Close"])
-        XCTAssertTrue(app.buttons["shop.addFirstList"].waitForExistence(timeout: 12))
+        assertEmptyShop()
         app.terminate()
         launch(reset: false)
-        tap(app.buttons["shop.addFirstList"])
+        assertEmptyShop()
+        tap(firstList)
         XCTAssertTrue(editor.waitForExistence(timeout: 10))
         XCTAssertEqual(editor.value as? String, "", "Closing untouched Shortcut wording must not save it in a seven-day draft")
         tap(app.buttons["Close"])
+        let dinners = tabButton("Dinners", symbol: "fork.knife")
+        tap(dinners)
+        XCTAssertTrue(dinners.isSelected)
         app.terminate()
 
         app.launchArguments.append("--test-shopping-add-intent")
@@ -555,8 +565,8 @@ final class RoomInTheCartUITests: XCTestCase {
         let done = app.buttons["Done"]
         if done.exists, done.isHittable { done.tap() }
         tap(app.buttons["Close"])
-        XCTAssertTrue(app.buttons["shop.addFirstList"].waitForExistence(timeout: 12))
-        tap(app.buttons["shop.addFirstList"])
+        assertEmptyShop()
+        tap(firstList)
         XCTAssertTrue(editor.waitForExistence(timeout: 10))
         XCTAssertEqual(editor.value as? String, edited)
     }

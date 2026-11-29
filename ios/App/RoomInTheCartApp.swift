@@ -187,6 +187,14 @@ struct GroceryWindow: View {
                     invitedDinner = link
                 } else { navigation.preferIncomingLink(); surfaces.handle(url: url) }
             })
+            .onChange(of: surfaces.destination?.id) { _, _ in
+                // App Intents can arrive without a URL, before the adult workspace is ready.
+                // Anchor the sheet only once its authorized grocery destination is available.
+                switch surfaces.destination {
+                case .shopping, .capture: navigation.preferIncomingLink()
+                default: break
+                }
+            }
             .sheet(item: Binding(get: { scenePhase == .active && !guardianChild.presented ? surfaces.destination : nil },
                                  set: { surfaces.destination = $0 })) { destination in
                 NavigationStack {
