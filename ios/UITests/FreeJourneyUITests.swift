@@ -437,8 +437,7 @@ import XCTest
     func testInvalidStickerDigitsKeepManualFoodFindableByNameAfterColdReturn() {
         launch(reset: true)
         tap(app.tabBars.buttons["Pantry"])
-        tap(app.buttons["pantry.setup.apply"])
-        tap(app.buttons["pantry.add"])
+        tap(app.buttons["pantry.setup.firstFood"])
         let addFoodForm = app.collectionViews.containing(.textField, identifier: "pantry.foodName")
         tap(addFoodForm.buttons["Scan products"])
         let digits = "020123400007"
@@ -984,10 +983,9 @@ import XCTest
 
         launch(reset: true)
         tap(app.tabBars.buttons["Pantry"])
-        tap(app.buttons["pantry.setup.apply"])
-        let addFood = app.buttons["pantry.add"]
-        XCTAssertTrue(addFood.waitForExistence(timeout: 10))
-        tapVisibleFormRow(addFood, marker: "ADD_LOT_FOR_PRINTED_DATE")
+        let firstFood = app.buttons["pantry.setup.firstFood"]
+        XCTAssertTrue(firstFood.waitForExistence(timeout: 10))
+        tapVisibleFormRow(firstFood, marker: "ADD_LOT_FOR_PRINTED_DATE")
         fill("Green lentils", into: "pantry.foodName")
         fill("2", into: "pantry.amount")
         tap(app.buttons["pantry.review"])

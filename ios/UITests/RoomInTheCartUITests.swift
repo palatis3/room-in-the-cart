@@ -123,8 +123,7 @@ final class RoomInTheCartUITests: XCTestCase {
     func testOpenProductScannerFromAddFoodAndEnterABarcode() {
         launch()
         tap(tabButton("Pantry", symbol: "cabinet"))
-        tap(app.buttons["pantry.setup.apply"])
-        tap(app.buttons["pantry.add"])
+        tap(app.buttons["pantry.setup.firstFood"])
         let addFoodForm = app.collectionViews.containing(.textField, identifier: "pantry.foodName")
         tap(addFoodForm.buttons["Scan products"])
         XCTAssertTrue(app.navigationBars["Scan products"].waitForExistence(timeout: 8))
