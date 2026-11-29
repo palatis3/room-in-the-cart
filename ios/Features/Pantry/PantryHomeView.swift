@@ -439,13 +439,16 @@ extension PantryDigestDocument {
         }
     }
 
-    /// Reuse the shopper’s current checks, on the same civil-day basis as the digest.
-    /// A check day is a reminder to look at food and never evidence that it has expired.
+    /// Show a recorded check by the end of the next two local calendar days.
+    /// Its source and date are displayed separately from any printed package date.
     func firstHomeCheck(lots: [InventoryLot], now: Date, zone: TimeZone) -> HomeCheck? {
-        guard let today = try? MealDay(date: now, timeZoneIdentifier: zone.identifier) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        guard let horizon = calendar.date(byAdding: .day, value: 2, to: now),
+              let lastDay = try? MealDay(date: horizon, timeZoneIdentifier: zone.identifier) else { return nil }
         var current = self
         current.reconcile(lots)
-        let eligible = current.rules.filter { $0.day.iso8601 <= today.iso8601 }
+        let eligible = current.rules.filter { $0.day.iso8601 <= lastDay.iso8601 }
         guard let first = eligible.min(by: { ($0.day.iso8601, $0.lotID.uuidString) < ($1.day.iso8601, $1.lotID.uuidString) }),
               let lot = lots.first(where: { $0.id == first.lotID }) else { return nil }
         return HomeCheck(food: lot.name, rule: first)
