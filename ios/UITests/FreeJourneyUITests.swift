@@ -1814,6 +1814,15 @@ import XCTest
         XCTAssertTrue(screenshot.waitForExistence(timeout: 5) && screenshot.isHittable, app.debugDescription)
         screenshot.tap()
         try SimulatorPhotosFixture(app: app).chooseNewestSourcePhoto()
+        // Dismissing Photos starts the on-device read. Wait for its result
+        // before looking for controls in the subsequent, lazily rendered form.
+        let review = app.staticTexts["receipt.unsavedReviewNotice"]
+        let failure = app.staticTexts["receipt.sections.error"]
+        let prepared = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            review.exists || failure.exists
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [prepared], timeout: 90), .completed, app.debugDescription)
+        XCTAssertTrue(review.exists, failure.exists ? failure.label : app.debugDescription)
     }
 
     func testFeeOnlyScreenshotCanBeSavedWithoutConfirmingReceivedFood() throws {
@@ -1851,9 +1860,11 @@ import XCTest
     func testReceiptReadingCorrectionKeepsOriginalAndSelection() throws {
         try openReceiptScreenshotFromPhotos()
         let inspect = app.buttons["receipt.document.inspect.1.1"]
-        XCTAssertTrue(inspect.waitForExistence(timeout: 25))
+        reveal(element("receipt.document.ocrGuidance.1"))
+        reveal(inspect)
         let original = inspect.label
-        tap(inspect)
+        XCTAssertTrue(original.uppercased().contains("OATS"), original)
+        tapReceiptFormCenter(inspect)
         let contrast = app.switches["Increase print contrast"]
         reveal(contrast)
         contrast.tap()
@@ -1974,10 +1985,9 @@ import XCTest
 
     private func checkDraftAtFinalConfirmation(spanish: Bool, saveAtLineSelection: Bool) throws {
         try openReceiptScreenshotFromPhotos(spanish: spanish)
-        let store = app.textFields["receipt.document.store"]
-        XCTAssertTrue(store.waitForExistence(timeout: 25))
-        fill("Mercado Familiar", into: "receipt.document.store", control: store)
-        receiptTap(app.buttons["receipt.document.details.1"])
+        enterMissingReceiptStore("Mercado Familiar")
+        receiptTap(app.buttons["receipt.document.keyboardDone"])
+        tapReceiptFormCenter(app.buttons["receipt.document.details.1"])
         enableSwitch("receipt.document.line.1.2")
         if saveAtLineSelection {
             tapReceiptFormCenter(app.buttons["receipt.draft.save"], initiallyUpward: false)
