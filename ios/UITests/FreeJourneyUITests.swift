@@ -492,8 +492,13 @@ import XCTest
         let evidence = element("productBatch.barcodeEvidence")
         XCTAssertTrue(evidence.waitForExistence(timeout: 8))
         XCTAssertTrue([evidence.label, evidence.value as? String ?? ""].joined().contains("012345678905"), evidence.debugDescription)
+        let online = app.buttons["productBatch.lookup"]
+        reveal(online)
+        XCTAssertEqual(online.label, "Look up name and size online")
+        XCTAssertTrue(app.staticTexts["Open Food Facts receives the barcode, the app version and your IP address. You can also enter the package details yourself."].exists)
+        XCTAssertFalse(app.buttons["productBatch.cancelLookup"].exists)
         fill("Unsaved cereal", into: "productBatch.productName", requireDone: true)
-        // The compact Form creates the Remember row only after scrolling past Public product lookup.
+        // The compact Form creates the Remember row after the editable package fields.
         for _ in 0..<8 {
             if remember.exists { break }
             scrollContent(upward: true, area: scrollableArea())

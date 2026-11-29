@@ -61,10 +61,15 @@ private struct PackLookupInput: View {
             if let status, selected == nil, !hasRecordedBatch { Text(status) }
             if !hasRecordedBatch, reviewUnmatched != nil, let unmatched, let access, authorized(), access.authorized(),
                unmatched.associationKey(retailer: retailer) != nil {
-                Button(pantryText("Review this package")) {
+                let title = pantryText(unmatched.catalogGTIN == nil ? "Review this package" : "Find the package name and size")
+                Button {
                     openReview(unmatched, access: access)
+                } label: {
+                    Label(title, systemImage: "barcode.viewfinder")
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .accessibilityLabel(pantryFormat("%@, %@", pantryText("Review this package"), query.isEmpty ? unmatched.value : query))
+                .buttonStyle(.bordered)
+                .accessibilityLabel(pantryFormat("%@, %@", title, query.isEmpty ? unmatched.value : query))
                 .accessibilityFocused($reviewFocused)
                 .accessibilityIdentifier("pack.find.review")
                 .onChange(of: returnToReview) { _, request in
@@ -129,6 +134,8 @@ private struct PackLookupInput: View {
             status = pantryText("Check the barcode digits and format, or search for the food by name.")
         } else if code.lookupScope == .retailer && retailer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             status = pantryText("Enter the retailer for a saved barcode match, or search by food name.")
+        } else if code.catalogGTIN != nil, reviewUnmatched != nil, access?.authorized() == true {
+            status = pantryText("No saved package matches this barcode.")
         } else {
             status = pantryText("No confirmed match. Search by product name or check the retailer.")
         }
