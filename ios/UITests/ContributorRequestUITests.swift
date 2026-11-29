@@ -401,8 +401,10 @@ import XCTest
         tap(app.navigationBars["Settings"].buttons["Done"])
         tap(app.pantryTab)
         _ = app.pantryToolButton("pantry.receiptHistory")
-        reveal(app.buttons["pantry.add"])
-        XCTAssertEqual(allBatchIDs(prefix: "pantry.lot.", from: "pantry.add", through: "pantry.receiptHistory"), [privateID])
+        // Opening Pantry tools scrolls past the lots. Start at the filter in
+        // the scrolling list; Add food stays pinned even when no lots are onscreen.
+        reveal(app.buttons["pantry.locationFilter"], fullyVisible: true, initiallyUpward: false)
+        XCTAssertEqual(allBatchIDs(prefix: "pantry.lot.", from: "pantry.locationFilter", through: "pantry.receiptHistory"), [privateID])
         let samePrivateLot = app.buttons[privateID]
         reveal(samePrivateLot)
         XCTAssertEqual(samePrivateLot.label, privateLabel)
@@ -888,7 +890,7 @@ import XCTest
             capture("Bilingual-keyboard-card-dismissed")
         }
     }
-    private func reveal(_ target: XCUIElement, fullyVisible: Bool = false) {
+    private func reveal(_ target: XCUIElement, fullyVisible: Bool = false, initiallyUpward: Bool = true) {
         for attempt in 0..<24 {
             let area = scrollableArea()
             // A partly visible multiline switch can be hittable while its
@@ -898,7 +900,7 @@ import XCTest
             let upward: Bool
             if target.exists && !target.frame.isEmpty {
                 upward = target.frame.midY > area.midY
-            } else { upward = attempt < 16 }
+            } else { upward = attempt < 16 ? initiallyUpward : !initiallyUpward }
             // A tall accessibility row may fit the viewport but not tolerate
             // another full swipe. Center it with a measured, bounded drag.
             let distance = fullyVisible && target.exists && !target.frame.isEmpty
