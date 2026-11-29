@@ -244,8 +244,9 @@ import XCTest
                       "This dinner should now have a saved at-home purchase decision.")
         let savedAllocation = app.collectionViews.containing(.button, identifier: restorePurchase.label).element
         tap(savedAllocation.buttons["Shopping list"])
-        let pickup = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "ledgerShopPicker", "Pickup")).element
-        XCTAssertTrue(pickup.waitForExistence(timeout: 8))
+        let listPicker = app.buttons["ledgerShopPicker"]
+        XCTAssertTrue(listPicker.waitForExistence(timeout: 8))
+        XCTAssertEqual(listPicker.label, "Shopping list")
         let checkBread = app.fullListCheck(labeled: "Check Bread")
         for name in ["Milk", "Oats", "Cheese"] {
             let check = app.fullListCheck(labeled: "Check " + name)
