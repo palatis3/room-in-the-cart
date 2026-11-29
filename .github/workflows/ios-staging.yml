@@ -28,8 +28,8 @@ jobs:
     name: Installed iPhone app against staging
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: xcode-27
-    # A cold Staging compile can take over 30 minutes before XCTest starts.
-    timeout-minutes: 45
+    # A slow cold runner needed nearly 45 minutes before its first XCTest.
+    timeout-minutes: 55
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
       CI_IPHONE_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-0
@@ -57,13 +57,23 @@ jobs:
       - name: Test the installed app, anonymous service access and Safari round trip
         shell: bash
         run: |
-          mkdir -p .build/staging-results
-          python3 scripts/boot_ios_simulator.py "$SIMULATOR_ID"
-          xcodebuild -project ios/RoomInTheCart.xcodeproj -scheme RoomInTheCart-Staging \
-            -destination "platform=iOS Simulator,id=$SIMULATOR_ID,arch=arm64" \
-            -parallel-testing-enabled NO -jobs 2 -derivedDataPath .build/StagingDerivedData ARCHS=arm64 \
-            CODE_SIGN_IDENTITY=- -resultBundlePath .build/staging-results/staging.xcresult \
-            test 2>&1 | tee .build/staging-results/test.log
+          result=.build/staging-results
+          mkdir -p "$result"
+          args=(-project ios/RoomInTheCart.xcodeproj -scheme RoomInTheCart-Staging -configuration Staging
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID,arch=arm64"
+            -parallel-testing-enabled NO -jobs 2 -derivedDataPath .build/StagingDerivedData ARCHS=arm64
+            CODE_SIGN_IDENTITY=-)
+          python3 scripts/boot_ios_simulator.py "$SIMULATOR_ID" > "$result/boot.log" 2>&1 &
+          boot_pid=$!
+          build_status=0
+          xcodebuild "${args[@]}" build-for-testing 2>&1 | tee "$result/build.log" || build_status=$?
+          boot_status=0
+          wait "$boot_pid" || boot_status=$?
+          cat "$result/boot.log"
+          if (( build_status != 0 )); then exit "$build_status"; fi
+          if (( boot_status != 0 )); then exit "$boot_status"; fi
+          xcodebuild "${args[@]}" -resultBundlePath "$result/staging.xcresult" \
+            test-without-building 2>&1 | tee "$result/test.log"
       - name: Require all four staging checks and inspect runtime warnings
         if: ${{ !cancelled() }}
         shell: bash
