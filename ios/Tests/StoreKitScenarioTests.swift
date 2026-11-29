@@ -154,6 +154,77 @@ import StoreKitTest
         XCTAssertEqual(product.price, amount)
     }
 
+    func testVerifiedPurchaseUnlocksNamedSeatsAndSurvivesRestore() async throws {
+        let service = LocalDurablePurchaseContext(productID: productID, accountToken: accountToken)
+        let configuration = MembershipConfiguration(productID: productID,
+            privacyURL: URL(string: "https://example.invalid/privacy"), termsURL: URL(string: "https://example.invalid/terms"))
+        let purchaser = service.context(for: service.purchaser, accountToken: accountToken)
+        let secondAdult = service.context(for: service.secondAdult, accountToken: nil)
+        func model(for context: MembershipContext, storefront: StoreKitMembershipStorefront? = nil) -> MembershipModel {
+            MembershipModel(configuration: configuration, context: context, service: service,
+                            storefront: storefront ?? StoreKitMembershipStorefront())
+        }
+
+        let storefront = StoreKitMembershipStorefront()
+        let first = model(for: purchaser, storefront: storefront)
+        defer { first.stop() }
+        await first.start()
+        XCTAssertEqual(first.state.snapshot?.status, .free)
+        XCTAssertTrue(first.state.freeManualPlanningAvailable)
+        XCTAssertFalse(first.hasPaidAccess)
+        XCTAssertFalse(first.canManageSeats)
+        let freeRevision = try XCTUnwrap(first.state.snapshot?.revision)
+        await first.replaceSeat(userID: secondAdult.purchaserID, replacingUserID: nil, reviewedRevision: freeRevision)
+        XCTAssertEqual(service.seatWrites, 0)
+
+        try await eventually("The fresh customer has no local StoreKit purchase or entitlement") {
+            guard self.session.allTransactions().isEmpty else { return false }
+            guard await storefront.currentTransactions().isEmpty else { return false }
+            return await storefront.unfinishedTransactions().isEmpty
+        }
+        XCTAssertEqual(first.offer?.storefrontCountryCode, "USA")
+        XCTAssertEqual(first.offer?.periodUnit, .year)
+        await first.purchase()
+        try await eventually("The matching durable acknowledgment unlocks the purchaser's seat") { first.hasPaidAccess }
+        try await eventually("The acknowledged StoreKit transaction finishes") { await storefront.unfinishedTransactions().isEmpty }
+        XCTAssertTrue(first.canManageSeats)
+        XCTAssertEqual(first.state.snapshot?.seats, [service.purchaser])
+        let purchase = try XCTUnwrap(session.allTransactions().first)
+        let current = await storefront.currentTransactions()
+        let verifiedPurchase = try verified(XCTUnwrap(current.first))
+        XCTAssertEqual(current.count, 1)
+        XCTAssertEqual(verifiedPurchase.transactionID, String(purchase.identifier))
+        XCTAssertEqual(service.originalTransactionID, verifiedPurchase.originalTransactionID)
+        XCTAssertEqual(first.deliveryOutcomes[verifiedPurchase.transactionID], .delivered)
+
+        let other = model(for: secondAdult)
+        defer { other.stop() }
+        await other.start()
+        XCTAssertFalse(other.hasPaidAccess)
+        XCTAssertNil(other.offer)
+        let activeRevision = try XCTUnwrap(first.state.snapshot?.revision)
+        await first.replaceSeat(userID: secondAdult.purchaserID, replacingUserID: nil, reviewedRevision: activeRevision)
+        await other.restore()
+        XCTAssertEqual(other.notice, .restored)
+        XCTAssertTrue(other.hasPaidAccess)
+        XCTAssertFalse(other.canManageSeats)
+        XCTAssertFalse(other.state.grantsShopperAuthority)
+        XCTAssertEqual(first.state.snapshot?.seats, [service.purchaser, service.secondAdult])
+        XCTAssertEqual(service.seatWrites, 1)
+
+        first.stop()
+        let relaunched = model(for: purchaser)
+        defer { relaunched.stop() }
+        await relaunched.loadOffer()
+        await relaunched.restore()
+        XCTAssertEqual(relaunched.notice, .restored)
+        XCTAssertTrue(relaunched.hasPaidAccess)
+        XCTAssertEqual(relaunched.state.snapshot?.seats, [service.purchaser, service.secondAdult])
+        XCTAssertEqual(service.activationWrites, 1)
+        XCTAssertEqual(service.seatWrites, 1)
+        XCTAssertEqual(session.allTransactions().map(\.identifier), [purchase.identifier])
+    }
+
     func testPurchaseDoesNotFinishOrGrantAccessWithoutDurableServiceDelivery() async throws {
         let (storefront, model) = try await loadedModel()
         defer { model.stop() }
@@ -494,11 +565,27 @@ import StoreKitTest
         try await AppStore.sync()
         // The session can reconcile the decline before the purchase API returns.
         let responseDeadline = ContinuousClock.now.advanced(by: askToBuyResponseTimeout)
-        try await eventually("The decline clears the pending flag and grants no entitlement") {
-            guard !self.session.allTransactions().contains(where: {
+        do {
+            try await eventually("The decline clears the pending flag and grants no entitlement") {
+                guard !self.session.allTransactions().contains(where: {
+                    $0.identifier == request.identifier && $0.pendingAskToBuyConfirmation
+                }) else { return false }
+                return await storefront.currentTransactions().isEmpty
+            }
+        } catch {
+            // Preserve the failure. Diagnose only after the original predicate has timed out.
+            let pending = session.allTransactions().contains {
                 $0.identifier == request.identifier && $0.pendingAskToBuyConfirmation
-            }) else { return false }
-            return await storefront.currentTransactions().isEmpty
+            }
+            let current = await storefront.currentTransactions()
+            let exactDeclined = await hasVerifiedCurrentDecline(UInt64(request.identifier))
+            let diagnostic = "pending=\(pending) current=\(current.count) verifiedUnexpiredXcodeDecline=\(exactDeclined) appPaid=\(model.hasPaidAccess) purchaseFinished=\(purchase.finished)"
+            FileHandle.standardError.write(Data(("StoreKitDeclineTimeout " + diagnostic + "\n").utf8))
+            let attachment = XCTAttachment(string: diagnostic)
+            attachment.name = "Ask to Buy decline timeout — structural state only"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            throw error
         }
         while !purchase.finished && ContinuousClock.now < responseDeadline {
             try await Task.sleep(for: .milliseconds(100))
@@ -512,15 +599,7 @@ import StoreKitTest
         let currentCount = current.count
         let verifiedCount = current.filter { if case .verified = $0 { return true }; return false }.count
         let unverifiedCount = current.filter { if case .unverified = $0 { return true }; return false }.count
-        var returnedDeclinedRequest = false
-        for await result in StoreKit.Transaction.currentEntitlements {
-            if case .verified(let transaction) = result, transaction.id == UInt64(request.identifier),
-               transaction.productID == productID, transaction.appAccountToken == accountToken,
-               transaction.environment == .xcode, transaction.revocationDate == nil,
-               let expiration = transaction.expirationDate, expiration > Date() {
-                returnedDeclinedRequest = true
-            }
-        }
+        let returnedDeclinedRequest = await hasVerifiedCurrentDecline(UInt64(request.identifier))
         let diagnostic = "purchaseFinished=\(purchase.finished); modelBusy=\(model.isBusy); pendingFlags=\(pendingCount); purchased=\(purchasedCount); failed=\(failedCount); deferred=\(deferredCount); currentWhilePending=\(pendingEntitlements.count); current=\(currentCount); verified=\(verifiedCount); unverified=\(unverifiedCount); verifiedUnexpiredDeclinedRequest=\(returnedDeclinedRequest); notice=\(String(describing: model.notice))"
         let attachment = XCTAttachment(string: diagnostic)
         attachment.name = "Ask to Buy decline — structural state only"; attachment.lifetime = .keepAlways
@@ -538,6 +617,19 @@ import StoreKitTest
         default: XCTFail("Unexpected declined purchase report: \(String(describing: model.purchaseReport)). " + diagnostic)
         }
         assertFree(model)
+    }
+
+    private func hasVerifiedCurrentDecline(_ identifier: UInt64) async -> Bool {
+        var found = false
+        for await result in StoreKit.Transaction.currentEntitlements {
+            if case .verified(let transaction) = result, transaction.id == identifier,
+               transaction.productID == productID, transaction.appAccountToken == accountToken,
+               transaction.environment == .xcode, transaction.revocationDate == nil,
+               let expiration = transaction.expirationDate, expiration > Date() {
+                found = true
+            }
+        }
+        return found
     }
 
     func testSimulatedPurchaseCancellationGrantsNothing() async throws {
@@ -824,4 +916,83 @@ import StoreKitTest
     func fetch(context: MembershipContext) async throws -> MembershipSnapshot { throw MembershipFailure.notConfigured }
     func seatCandidates(context: MembershipContext) async throws -> [MembershipSeat] { throw MembershipFailure.notConfigured }
     func replaceSeat(userID: String?, replacingUserID: String?, context: MembershipContext, revision: Int) async throws -> MembershipSnapshot { throw MembershipFailure.notConfigured }
+}
+
+/// The local Apple purchase must match this household before the test service acknowledges delivery.
+@MainActor private final class LocalDurablePurchaseContext: MembershipEntitlementService {
+    let purchaser = MembershipSeat(userID: "local-purchaser", displayName: "Test purchaser", isAdult: true)
+    let secondAdult = MembershipSeat(userID: "local-planner", displayName: "Test planner", isAdult: true)
+    private let householdID = "local-test-household"
+    private let productID: String
+    private let accountToken: UUID
+    private let expiry = Date().addingTimeInterval(3600)
+    private var seats: [MembershipSeat] = []
+    private var revision = 0
+    private(set) var originalTransactionID: String?
+    private(set) var activationWrites = 0
+    private(set) var seatWrites = 0
+
+    init(productID: String, accountToken: UUID) {
+        self.productID = productID
+        self.accountToken = accountToken
+    }
+
+    func context(for member: MembershipSeat, accountToken: UUID?) -> MembershipContext {
+        MembershipContext(purchaserID: member.userID, purchaserName: member.displayName,
+            householdID: householdID, householdName: "Test household", appAccountToken: accountToken)
+    }
+
+    func renewalNoticeContact(householdID: String, settingEnabledTo enabled: Bool?) async throws -> RenewalNoticeContact {
+        throw MembershipFailure.notConfigured
+    }
+
+    func purchaseContext(householdID: String, checkoutStorefront: String?) async throws -> UUID {
+        guard householdID == self.householdID, checkoutStorefront == nil else { throw MembershipFailure.unavailable }
+        return accountToken
+    }
+
+    func submit(_ transaction: SignedMembershipTransaction, context: MembershipContext) async throws -> MembershipDeliveryReceipt {
+        guard context.householdID == householdID, context.purchaserID == purchaser.userID else { throw MembershipFailure.wrongHousehold }
+        guard transaction.appAccountToken == accountToken, transaction.productID == productID,
+              !transaction.originalTransactionID.isEmpty, !transaction.signedTransactionInfo.isEmpty else { throw MembershipFailure.unverified }
+        if let originalTransactionID {
+            guard originalTransactionID == transaction.originalTransactionID else { throw MembershipFailure.accountMismatch }
+        } else {
+            originalTransactionID = transaction.originalTransactionID
+            activationWrites += 1
+            revision += 1
+            seats = [purchaser]
+        }
+        return .init(acceptedTransactionID: transaction.transactionID, durable: true, snapshot: snapshot(for: context))
+    }
+
+    func fetch(context: MembershipContext) async throws -> MembershipSnapshot {
+        guard context.householdID == householdID else { throw MembershipFailure.wrongHousehold }
+        return snapshot(for: context)
+    }
+
+    func seatCandidates(context: MembershipContext) async throws -> [MembershipSeat] {
+        guard context.purchaserID == purchaser.userID else { throw MembershipFailure.notPurchaser }
+        return [purchaser, secondAdult]
+    }
+
+    func replaceSeat(userID: String?, replacingUserID: String?, context: MembershipContext, revision reviewedRevision: Int) async throws -> MembershipSnapshot {
+        guard context.householdID == householdID, context.purchaserID == purchaser.userID else { throw MembershipFailure.notPurchaser }
+        guard reviewedRevision == revision, seats == [purchaser], userID == secondAdult.userID, replacingUserID == nil else {
+            throw MembershipFailure.refreshRequired
+        }
+        seats.append(secondAdult)
+        seatWrites += 1
+        revision += 1
+        return snapshot(for: context)
+    }
+
+    private func snapshot(for context: MembershipContext) -> MembershipSnapshot {
+        let now = Date()
+        let active = seats.contains { $0.userID == context.purchaserID }
+        return .init(householdID: householdID, purchaserID: active ? purchaser.userID : context.purchaserID,
+            revision: active ? revision : 0, status: active ? .active : .free,
+            expiresAt: active ? expiry : nil, graceExpiresAt: nil, verifiedAt: now, validUntil: now.addingTimeInterval(60),
+            seats: active ? seats : [])
+    }
 }

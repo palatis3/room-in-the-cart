@@ -184,9 +184,9 @@ jobs:
           assert info["MinimumOSVersion"] == "17.0"
           selectors = Path("scripts/ios_storekit_test_selectors.txt")
           names = selectors.read_text().splitlines()
-          assert len(names) == len(set(names)) == 15
+          assert len(names) == len(set(names)) == 16
           inventory = {"commit": os.environ["GITHUB_SHA"], "configurations": sorted(expected),
-                       "xctestrun": runs[0].name, "expectedCountPerLocale": 15,
+                       "xctestrun": runs[0].name, "expectedCountPerLocale": 16,
                        "buildSDK": info["DTSDKName"], "xcodeBuild": info["DTXcodeBuild"]}
           Path(".build/storekit-product-inventory.json").write_text(json.dumps(inventory, indent=2) + "\n")
           PYCODE
@@ -272,7 +272,7 @@ jobs:
           expected = {row["name"] for row in json.loads(Path("ios/Tests/LocalStoreKit.xctestplan").read_text())["configurations"]}
           assert len(inventory["configurations"]) == len(expected) == 2
           assert set(inventory["configurations"]) == expected
-          assert inventory["expectedCountPerLocale"] == 15
+          assert inventory["expectedCountPerLocale"] == 16
           assert inventory["buildSDK"] == "iphonesimulator27.1" and inventory["xcodeBuild"] == "27A9275"
           runs = list(products.glob("*.xctestrun"))
           assert len(runs) == 1 and runs[0].name == inventory["xctestrun"]
@@ -413,7 +413,7 @@ jobs:
           assert device["architecture"] == "arm64" and device["modelName"] == "iPhone 17" and device["platform"] == "iOS Simulator", device
           assert device["deviceId"].upper() == os.environ["SIMULATOR_ID"], device
           PYCODE
-          python3 scripts/check_ios_test_results.py --selectors scripts/ios_storekit_test_selectors.txt --expected-count 15 \
+          python3 scripts/check_ios_test_results.py --selectors scripts/ios_storekit_test_selectors.txt --expected-count 16 \
             --summary ".build/storekit-$STOREKIT_LOCALE/storekit-summary.json" --tests ".build/storekit-$STOREKIT_LOCALE/storekit-tests.json" \
             --result-bundle ".build/storekit-$STOREKIT_LOCALE/StoreKit.xcresult" --test-log ".build/storekit-$STOREKIT_LOCALE/StoreKit.log" 2>&1 | tee ".build/storekit-$STOREKIT_LOCALE/storekit-verification.txt"
       - name: Require stable imported image and no recovery or runner restart

@@ -87,8 +87,8 @@ class StoreKitWorkflowTests(unittest.TestCase):
         self.assertEqual(len(self.plan['testTargets']), 1)
         self.assertEqual(self.plan['testTargets'][0]['selectedTests'], ['StoreKitScenarioTests'])
         selectors = (ROOT / 'scripts/ios_storekit_test_selectors.txt').read_text().splitlines()
-        self.assertEqual(len(selectors), 15)
-        self.assertEqual(len(set(selectors)), 15)
+        self.assertEqual(len(selectors), 16)
+        self.assertEqual(len(set(selectors)), 16)
         self.assertTrue(all(value.startswith('RoomInTheCartTests/StoreKitScenarioTests/') for value in selectors))
         job = self.jobs['storekit']
         self.assertEqual(job['strategy'], {'fail-fast': False, 'matrix': {'locale': ['en', 'es']}})
@@ -137,7 +137,7 @@ class StoreKitWorkflowTests(unittest.TestCase):
         self.assertIn('-collect-test-diagnostics on-failure', command)
         self.assertEqual(native['timeout-minutes'], 35)
         verifier = self.step('storekit', identifier='storekit-verify')
-        self.assertIn('--expected-count 15', verifier['run'])
+        self.assertIn('--expected-count 16', verifier['run'])
         self.assertIn('testPlanConfiguration', verifier['run'])
         self.assertEqual(verifier['if'], "${{ !cancelled() && steps.storekit-results.outcome == 'success' }}")
         upload = next(step for step in tests['steps'] if step.get('with', {}).get('name') ==
