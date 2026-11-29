@@ -2363,8 +2363,14 @@ import XCTest
         reveal(action)
         XCTAssertEqual(action.label, "Receipt line action")
         XCTAssertEqual(action.value as? String, "Skip this line")
-        receiptTap(action)
-        receiptTap(app.buttons["Put this food away"])
+        func chooseTreatment(_ name: String) {
+            tapReceiptFormCenter(action)
+            let option = app.buttons[name]
+            // A form swipe while the native menu is appearing can dismiss it.
+            guard option.waitForExistence(timeout: 5) else { return XCTFail("Missing receipt treatment: " + name) }
+            option.tap()
+        }
+        chooseTreatment("Put this food away")
         reveal(action)
         XCTAssertEqual(action.label, "Receipt line action")
         XCTAssertEqual(action.value as? String, "Put this food away")
@@ -2393,8 +2399,7 @@ import XCTest
         for word in ["receipt", "line", "action", "put", "this", "food", "away"] {
             XCTAssertTrue(words.contains(Substring(word)), "Missing complete visible word: \(word). Read: \(words)")
         }
-        receiptTap(action)
-        receiptTap(app.buttons["Ate this"])
+        chooseTreatment("Ate this")
         XCTAssertEqual(action.value as? String, "Ate this")
         XCTAssertFalse(app.textFields["receipt.received.0"].exists)
     }
