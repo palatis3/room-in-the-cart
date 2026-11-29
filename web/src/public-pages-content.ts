@@ -43,11 +43,11 @@ export const publicPages = {
         },
         "paragraphs": [
           {
-            "en": "Open Compare packs in Shop. Enter the amount you need, the usable amount in each pack and the price. If the package uses a different kind of unit, enter two equivalent amounts from its label or your own measurement, such as 120 grams of this flour for 1 cup. Without that information, leave the conversion blank.",
-            "es": "Abre Comparar paquetes en Compras. Ingresa la cantidad que necesitas, la cantidad aprovechable de cada paquete y su precio. Si el paquete usa otro tipo de unidad, ingresa dos cantidades equivalentes de la etiqueta o de una medición propia, por ejemplo, 120 gramos de esa harina por 1 taza. Si no tienes ese dato, deja la conversión en blanco."
+            "en": "In Shop, choose Compare pack prices. Earlier versions call it Compare packs. Enter the amount you need, the usable amount in each pack and the price. If the package uses a different kind of unit, enter two equivalent amounts from its label or your own measurement, such as 120 grams of this flour for 1 cup. Without that information, leave the conversion blank.",
+            "es": "En Compras, toca Comparar precios por tamaño. En versiones anteriores se llama Comparar paquetes. Ingresa la cantidad que necesitas, la cantidad aprovechable de cada paquete y su precio. Si el paquete usa otro tipo de unidad, ingresa dos cantidades equivalentes de la etiqueta o de una medición propia, por ejemplo, 120 gramos de esa harina por 1 taza. Si no tienes ese dato, deja la conversión en blanco."
           },
           {
-            "en": "Review the whole packs needed, the usable food and the cost. An unknown usable amount or missing price stays unresolved. Save the comparison to reopen it in Records.",
+            "en": "Review the whole packs needed, the usable food and the cost. An unknown usable amount or missing price stays unresolved. Save the comparison to reopen it in History (Records in earlier versions).",
             "es": "Revisa los paquetes completos necesarios, la comida aprovechable y el costo. Si la cantidad aprovechable es desconocida o falta un precio, el resultado sigue sin resolverse. Guarda la comparación para volver a abrirla en Historial."
           },
           {
@@ -151,7 +151,7 @@ export const publicPages = {
         },
         "paragraphs": [
           {
-            "en": "In Records, open Recovery, exports and saved records. Choose one source to prepare and preview a readable cook copy. For a readable owner export, select your records and acknowledge the private data before preparing it. For encrypted recovery, save your key separately from the file. Choose where to save or share each copy.",
+            "en": "In History (Records in earlier versions), open Recovery, exports and saved records. Choose one source to prepare and preview a readable cook copy. For a readable owner export, select your records and acknowledge the private data before preparing it. For encrypted recovery, save your key separately from the file. Choose where to save or share each copy.",
             "es": "En Historial, abre Recuperación, exportaciones y registros guardados. Elige una fuente para preparar y revisar una copia legible para quien cocina. Para una exportación legible del propietario, selecciona los registros y confirma que entiendes que incluye datos privados antes de prepararla. Para la recuperación cifrada, guarda la clave por separado del archivo. Elige dónde guardar o compartir cada copia."
           },
           {
@@ -312,7 +312,7 @@ export const publicPages = {
         },
         "paragraphs": [
           {
-            "en": "Use Records to review recovery files and local deletion scope. Do not attach a full personal backup or receipt by default. An account-deletion request has its own status in household controls; do not mistake signing out for erasure.",
+            "en": "Open History (Records in earlier versions) to review recovery files and see what you can delete on this iPhone. Do not attach a full personal backup or receipt by default. An account-deletion request has its own status in household controls; do not mistake signing out for erasure.",
             "es": "Usa Historial para revisar archivos de recuperación y el alcance de la eliminación local. No adjuntes una copia personal completa ni un recibo de forma predeterminada. Una solicitud de eliminación de cuenta tiene su propio estado en los controles del hogar; no confundas cerrar sesión con borrar los datos."
           }
         ]
