@@ -156,7 +156,7 @@ import XCTest
                                "-AppleLanguages", spanish ? "(es-MX)" : "(en-US)", "-AppleLocale", spanish ? "es_MX" : "en_US"]
         app.launch()
         for (tab, entry) in [(spanish ? "Cenas" : "Dinners", "dinner.planTogether"),
-                             (spanish ? "Historial" : "Records", "records.planTogether")] {
+                             (spanish ? "Historial" : "History", "records.planTogether")] {
             app.tabBars.buttons[tab].tap()
             XCTAssertFalse(app.buttons[entry].exists)
         }
@@ -405,7 +405,7 @@ import XCTest
         XCTAssertTrue(app.buttons["Unlock private workspace"].waitForExistence(timeout:10))
         XCTAssertFalse(element("guardian.leaveChildSpace").exists)
         XCTAssertEqual(app.tabBars.count,0)
-        XCTAssertFalse(app.buttons["Shop"].exists); XCTAssertFalse(app.buttons["Records"].exists)
+        XCTAssertFalse(app.buttons["Shop"].exists); XCTAssertFalse(app.buttons["History"].exists)
         XCTAssertFalse(app.staticTexts["Fictional adult private item"].exists)
         let exitNotice=app.staticTexts.matching(identifier:"guardian.childExitNotice").firstMatch
         XCTAssertTrue(exitNotice.waitForExistence(timeout:5))
