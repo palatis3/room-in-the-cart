@@ -2055,15 +2055,15 @@ import XCTest
         XCTAssertTrue(notice.waitForExistence(timeout: 25))
         XCTAssertEqual(notice.label, "Leaving the app clears this unsaved review. Reopen or rescan the receipt to start again.")
         let oats = app.switches["receipt.document.line.1.1"]
-        XCTAssertTrue(oats.waitForExistence(timeout: 25), app.debugDescription)
-        XCTAssertTrue(oats.label.uppercased().contains("OATS"))
-        reveal(element("receipt.document.ocrGuidance.1"), initiallyUpward: false)
+        // The first printed line follows the source fields and OCR notice
+        // in a lazy form. Scroll from that notice before inspecting the switch.
+        reveal(element("receipt.document.ocrGuidance.1"))
         reveal(oats)
+        XCTAssertTrue(oats.label.uppercased().contains("OATS"))
         XCTAssertEqual(oats.value as? String, "0")
         let fee = app.switches["receipt.document.line.1.2"]
         XCTAssertFalse(fee.exists)
-        receiptTap(app.buttons["receipt.document.details.1"])
-        reveal(fee)
+        expandReceiptDetails(toReveal: fee)
         XCTAssertTrue(fee.label.uppercased().contains("SERVICE FEE"), fee.debugDescription)
         XCTAssertEqual(fee.value as? String, "0")
         XCTAssertFalse(app.buttons["receipt.commit"].exists)
