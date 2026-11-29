@@ -175,6 +175,83 @@ final class PrivateReceiptDraftSession: ObservableObject {
     }
 }
 
+/// Shows only a revision and its display name while this private, authorized entry is visible.
+struct ReceiptStartButton: View {
+    @ObservedObject var model: PantryModel
+    let presentingReceipt: Bool
+    let identifier: String
+    var didSaveReceipt: () -> Void = {}
+    let open: () -> Void
+    @Environment(\.scenePhase) private var scene
+    @State private var saved: Summary?
+    @State private var opening: Summary?
+
+    private struct Scope: Equatable {
+        let model: ObjectIdentifier
+        let generation: UUID
+        let workspace: UUID
+    }
+    private struct Summary: Identifiable {
+        let scope: Scope
+        let id: UUID
+        let name: String
+        let count: Int
+    }
+    private var scope: Scope? {
+        guard scene == .active, model.permitsPrivateReceiptDraft, let workspace = model.snapshot?.state.workspaceID else { return nil }
+        return Scope(model: ObjectIdentifier(model), generation: model.generation, workspace: workspace)
+    }
+    private var visibleScope: Scope? {
+        presentingReceipt || opening != nil ? nil : scope
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let saved, saved.scope == scope {
+                Button {
+                    guard saved.scope == scope else { return }
+                    opening = saved
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label(pantryText("Resume receipt draft"), systemImage: "doc.text")
+                        Text(verbatim: [saved.name, pantryFormat("%@ receipt lines", saved.count.formatted())]
+                            .filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .accessibilityIdentifier(identifier + ".resume")
+            }
+            Button(action: open) {
+                JournalActionLabel(pantryText("Add a receipt"), systemImage: pantryReceiptSymbol)
+            }.disabled(!model.canEdit).accessibilityIdentifier(identifier)
+        }
+        .buttonStyle(.borderless)
+        .task(id: visibleScope) {
+            let requested = visibleScope
+            saved = nil
+            guard let requested, let result = try? await model.savedReceiptDraft(), !Task.isCancelled,
+                  requested == visibleScope, result.payload.workspaceID == requested.workspace else { return }
+            switch result.payload {
+            case .lines(let draft):
+                saved = Summary(scope: requested, id: result.revision, name: draft.merchant, count: draft.selection.count)
+            case .putaway(let draft):
+                saved = Summary(scope: requested, id: result.revision, name: draft.merchant, count: draft.lines.count)
+            }
+        }
+        .onChange(of: scope) { _, next in
+            if opening?.scope != next { opening = nil }
+        }
+        .sheet(item: $opening) { choice in
+            if choice.scope == scope {
+                NavigationStack {
+                    PantryReceiptEntry(model: model, didSaveReceipt: didSaveReceipt, resumeRevision: choice.id)
+                }
+            }
+        }
+    }
+}
+
 struct PrivateReceiptDraftContext {
     let model: PantryModel
     let session: PrivateReceiptDraftSession
@@ -214,10 +291,11 @@ struct PrivateReceiptDraftSave: View {
                 UnsavedReceiptReviewNotice()
             }
             if session.saved == nil || active {
-                if atConfirmation { saveButton(active: active) }
-                Text(pantryText(draftContents))
-                    .font(.footnote).foregroundStyle(Theme.secondary)
-                if !atConfirmation { saveButton(active: active) }
+                saveButton(active: active)
+                DisclosureGroup(pantryText("What the draft keeps")) {
+                    Text(pantryText(draftContents)).font(.footnote).foregroundStyle(Theme.secondary)
+                }.disclosureGroupStyle(LabeledFormDisclosureStyle(label: pantryText("What the draft keeps"),
+                    identifier: "receipt.draft.contents"))
             } else {
                 Text(pantryText("Another receipt draft is saved. Resume or discard it from Review a receipt before saving a different one."))
                     .font(.footnote).foregroundStyle(Theme.secondary)

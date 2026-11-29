@@ -658,12 +658,18 @@ struct ReceiptPhotoShortcuts: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            imageButtons
-            Button { start = .sections } label: {
-                Label(captureText("Scan a long receipt in sections"), systemImage: "rectangle.stack")
-                    .frame(minHeight: 44)
+            if reviewsPrivateReceipt {
+                Button { start = .sections } label: {
+                    Label(captureText("Scan a long receipt in sections"), systemImage: "rectangle.stack")
+                }.buttonStyle(PrimaryAction()).accessibilityIdentifier("receipt.sections")
             }
-            .accessibilityIdentifier("receipt.sections")
+            imageButtons
+            if !reviewsPrivateReceipt {
+                Button { start = .sections } label: {
+                    Label(captureText("Scan a long receipt in sections"), systemImage: "rectangle.stack")
+                        .frame(minHeight: 44)
+                }.accessibilityIdentifier("receipt.sections")
+            }
             Text(captureText("Only the photo you take or choose is read on this iPhone. Choosing an iCloud photo may download it through Apple."))
                 .font(.footnote).foregroundStyle(Theme.secondary)
         }

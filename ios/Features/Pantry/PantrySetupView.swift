@@ -78,7 +78,7 @@ struct PantrySetupView: View {
             } else if case .ready(let original, let model) = phase, original == scope, model.phase != .accessDenied {
                 switch destination {
                 case .prices: PantryPriceHistoryView(model: model, startEntry: $startPriceEntry)
-                case .receipts: PantryReceiptHistory(model: model, showsDone: false)
+                case .receipts: PantryReceiptHistory(model: model, openOnFirstVisit: $initialSheet, showsDone: false)
                 case .home:
                     LivePantryHomeView(pickup: pickup, model: model, household: household, holdsLoadedReview: {
                         pantryVoicePrompt?.holdsPresentation() == true && scope == original
@@ -113,7 +113,12 @@ struct PantrySetupView: View {
                                     startPriceEntry = true
                                     Task { await perform(.apply) }
                                 }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantry.setup.firstPrice")
-                            } else if startsEmpty { applySetup(startsEmpty: true) }
+                            } else if startsEmpty && destination == .receipts {
+                                Text(pantryText("No reviewed receipts on this iPhone yet.")).font(.headline)
+                                Button(pantryText("Add a receipt")) {
+                                    Task { await perform(.apply, opening: .receipt) }
+                                }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantry.setup.apply")
+                            }
                             VStack(alignment: .leading, spacing: 12) {
                                 if !startsEmpty && destination != .home { Text(pantryText("Set up My Pantry")).font(.title2.bold()) }
                                 Text(pantryText(setupExplanation(startsEmpty: startsEmpty)))
@@ -152,7 +157,7 @@ struct PantrySetupView: View {
         }
         .privacySensitive()
         .navigationTitle(title)
-        .navigationBarTitleDisplayMode(destination == .home ? .inline : .automatic)
+        .navigationBarTitleDisplayMode(destination == .prices ? .automatic : .inline)
         .task(id: scope) {
             if case .ready(let original, let model) = phase {
                 if original == scope && model.phase != .accessDenied { return }

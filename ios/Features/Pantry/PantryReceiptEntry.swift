@@ -8,6 +8,7 @@ struct PantryReceiptEntry: View {
     @ObservedObject var model: PantryModel
     var didFinishWithLot: (UUID) -> Void = { _ in }
     var didSaveReceipt: () -> Void = {}
+    var resumeRevision: UUID? = nil
     var initialSource: SourceMediaRecord? = nil
     var verifySource: @MainActor () async throws -> Void = {}
     @StateObject private var draftSession = PrivateReceiptDraftSession()
@@ -51,6 +52,7 @@ struct PantryReceiptEntry: View {
     @State private var storeFocusRequest: UUID?
     @State private var receiptViewport = CGRect.null
     @State private var savedLotIDs: [UUID]?
+    @State private var savedCounts: (stock: Int, other: Int)?
     @State private var savedHeader: ReviewedReceiptHeader?
     @State private var savedPickupID: UUID?
     @FocusState private var field: String?
@@ -79,6 +81,13 @@ struct PantryReceiptEntry: View {
         }
     }
 
+    private var receiptTitle: String {
+        if savedLotIDs != nil { return pantryText("Receipt saved") }
+        if review != nil { return pantryText("Review receipt changes") }
+        if draft != nil { return pantryText("Check receipt items") }
+        return pantryText("Add a receipt")
+    }
+
     private var showsFailureAtPreview: Bool {
         previewFailureRequest != nil && draft != nil && overlap == nil && rescan == nil && review == nil && savedLotIDs == nil
     }
@@ -96,6 +105,20 @@ struct PantryReceiptEntry: View {
             .id("receipt.status")
     }
 
+    private func usesPinnedPreview(_ value: ReceiptImportDraft) -> Bool {
+        value.tracksPutaway && value.lines.count > 4
+    }
+
+    private func previewButton(_ value: ReceiptImportDraft) -> some View {
+        Button(value.tracksPutaway ? putawayText("Preview receipt changes") : pantryText("Review selected food")) {
+            guard let current = draft, current.draftID == value.draftID, receiptStoreIssue(current.merchant) == nil else { return }
+            prepare(current)
+        }
+        .buttonStyle(PrimaryAction())
+        .disabled(working || !model.canEdit || receiptStoreIssue(value.merchant) != nil || !value.dateConfirmed || value.selectedLines.isEmpty)
+        .accessibilityIdentifier("receipt.review")
+    }
+
     private func form(_ proxy: ScrollViewProxy) -> some View {
         WorkingForm {
             if let message, !showsFailureAtPreview { status(message) }
@@ -103,6 +126,13 @@ struct PantryReceiptEntry: View {
                 let byID = Dictionary(uniqueKeysWithValues: (model.snapshot?.lots ?? []).map { ($0.id, $0) })
                 let lots = savedLotIDs.compactMap { byID[$0] }
                 if let savedHeader {
+                    Section {
+                        ReviewedReceiptHeading(header: savedHeader)
+                        if let savedCounts {
+                            LabeledContent(putawayText("Lines adding pantry stock"), value: savedCounts.stock.formatted())
+                            LabeledContent(putawayText("Lines keeping stock unchanged"), value: savedCounts.other.formatted())
+                        }
+                    }
                     let token = model.generation
                     ReceiptCouponReviewLink(source: .purchase(model, savedHeader), pickupID: savedPickupID, authorize: {
                         model.permitsReceiptSource && model.generation == token && self.savedHeader?.id == savedHeader.id
@@ -151,8 +181,6 @@ struct PantryReceiptEntry: View {
                     }
                     Text(pantryText("Saving receipt evidence does not post a payment."))
                         .font(.footnote).foregroundStyle(Theme.secondary)
-                    Button(review.putaway.map { _ in putawayActionTitle(review.newStockLineCount) } ?? pantryText("Confirm pantry changes")) { commit(review) }.buttonStyle(PrimaryAction()).disabled(working || draftSession.busy || !model.canEdit)
-                        .accessibilityIdentifier("receipt.commit")
                     if let value = draft { privatePutawaySave(value, atConfirmation: true).disabled(working) }
                     Button(pantryText("Edit receipt lines")) { self.review = nil; message = nil }.disabled(working)
                 }
@@ -319,12 +347,7 @@ struct PantryReceiptEntry: View {
                             .accessibilityIdentifier("receipt.preview.history")
                     }
                 }
-                Button(displayed.tracksPutaway ? putawayText("Preview receipt changes") : pantryText("Review selected food")) {
-                    guard storeIssue == nil else { return }
-                    prepare(value.wrappedValue)
-                }.buttonStyle(PrimaryAction())
-                    .disabled(working || !model.canEdit || storeIssue != nil || !displayed.dateConfirmed || displayed.selectedLines.isEmpty)
-                .accessibilityIdentifier("receipt.review")
+                if !usesPinnedPreview(displayed) { previewButton(displayed) }
             } else {
                 if initialSource == nil, model.permitsPrivateReceiptDraft {
                     if let saved = draftSession.saved {
@@ -353,7 +376,7 @@ struct PantryReceiptEntry: View {
                 }
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(pantryText("Private receipt draft")).marketJournalTitle()
+                        Text(pantryText("Capture your receipt")).marketJournalTitle()
                         Text(putawayText("Check the printed lines, then choose what to record or put away."))
                             .foregroundStyle(Theme.secondary)
                     }
@@ -382,6 +405,17 @@ struct PantryReceiptEntry: View {
             }
             if working { ProgressView() }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let review {
+                Button(review.putaway.map { _ in putawayActionTitle(review.newStockLineCount) } ?? pantryText("Confirm pantry changes")) { commit(review) }
+                    .buttonStyle(PrimaryAction()).disabled(working || draftSession.busy || !model.canEdit)
+                    .accessibilityIdentifier("receipt.commit")
+                    .padding(.horizontal).padding(.vertical, 6).background(Theme.canvas)
+            } else if let draft, usesPinnedPreview(draft), overlap == nil, rescan == nil, field == nil {
+                previewButton(draft)
+                    .padding(.horizontal).padding(.vertical, 6).background(Theme.canvas)
+            }
+        }
         .onChange(of: draft?.lines) { _, rows in
             correctionRequest = nil
             if let issue = amountCorrection, rows?.first(where: { $0.id == issue.lineID })?.amountCorrection != issue {
@@ -390,7 +424,10 @@ struct PantryReceiptEntry: View {
         }
         .disabled(draftSession.busy || (working && review != nil))
         .task(id: model.permitsPrivateReceiptDraft) {
-            if initialSource == nil, model.permitsPrivateReceiptDraft { await draftSession.load(model) }
+            if initialSource == nil, model.permitsPrivateReceiptDraft {
+                await draftSession.load(model)
+                if let resumeRevision, !Task.isCancelled { await resume(revision: resumeRevision) }
+            }
         }
         .onChange(of: model.generation) { _, _ in
             draftSession.reset()
@@ -411,7 +448,7 @@ struct PantryReceiptEntry: View {
         .onDisappear { correctionRequest = nil; storeFocusRequest = nil }
         .scrollDismissesKeyboard(.interactively)
         .keyboardDoneAction(visible: field != nil, title: pantryText("Done"), identifier: "receipt.keyboardDone") { field = nil }
-        .navigationTitle(pantryText("Review a receipt"))
+        .navigationTitle(receiptTitle)
         .privacySensitive()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -437,7 +474,7 @@ struct PantryReceiptEntry: View {
             }
         }
         .onChange(of: model.snapshot?.state.workspaceID) { _, origin in
-            if origin != draft?.workspaceID || origin == nil { reviewedSourceImage = nil; assistance = nil; draft = nil; review = nil; rescan = nil; overlap = nil; scan = false; fileSource = false; sharedSource = nil; savedLotIDs = nil; savedHeader = nil; savedPickupID = nil }
+            if origin != draft?.workspaceID || origin == nil { reviewedSourceImage = nil; assistance = nil; draft = nil; review = nil; rescan = nil; overlap = nil; scan = false; fileSource = false; sharedSource = nil; savedLotIDs = nil; savedCounts = nil; savedHeader = nil; savedPickupID = nil }
         }
         .onChange(of: draft?.draftID) { _, _ in
             receiptTripReview = .init()
@@ -739,6 +776,7 @@ struct PantryReceiptEntry: View {
                     try await model.saveReceipt(value)
                 }
                 didSaveReceipt()
+                savedCounts = value.putaway.map { (value.newStockLineCount, $0.decisions.count - value.newStockLineCount) }
                 savedHeader = value.putaway?.header
                 savedPickupID = draft?.savedPickup?.id
                 review = nil; draft = nil; reviewedSourceImage = nil
@@ -1037,6 +1075,12 @@ struct PantryReceiptLineEditor: View {
             Text(putawayText("Check these figures against the receipt. Enter what you actually received. If you know what you paid for this line, check the currency and enter that amount."))
                 .font(.subheadline)
                 .accessibilityIdentifier("receipt.reviewedRateGuidance.\(line.ordinal)")
+        } else if permitsPutaway, line.documentLine?.stage == .receipt {
+            DisclosureGroup(pantryText("Printed line")) {
+                ReceiptPaperLine(wording: line.original, provenance: line.documentLine.map(receiptProvenance))
+            }
+            .disclosureGroupStyle(LabeledFormDisclosureStyle(label: pantryText("Printed line"),
+                identifier: "receipt.printed.\(line.ordinal)"))
         } else {
             ReceiptPaperLine(wording: line.original, provenance: line.documentLine.map(receiptProvenance),
                              title: permitsPutaway ? putawayText("Original wording and price") : pantryText("Printed line"))
@@ -1273,6 +1317,7 @@ struct PantryReceiptHistory: View {
     @ObservedObject var model: PantryModel
     var receiptID: UUID? = nil
     var permittedLines: Set<UUID>? = nil
+    var openOnFirstVisit: Binding<PantrySheet?>? = nil
     var showsDone = true
     var isReadOnly = false
     @State private var hasPutaway = false
@@ -1296,6 +1341,10 @@ struct PantryReceiptHistory: View {
         List {
             if let message { Text(message) }
             if loading && facts.isEmpty { ProgressView(pantryText("Working…")) }
+            if !isReadOnly, receiptID == nil, permittedLines == nil, model.canEdit {
+                ReceiptStartButton(model: model, presentingReceipt: newReceipt, identifier: "receipt.history.start",
+                                   didSaveReceipt: refreshAfterSavingReceipt) { newReceipt = true }
+            }
             if hasPutaway, receiptID == nil, permittedLines == nil, model.canEdit {
                 NavigationLink {
                     PutawayHistory(model: model, isReadOnly: isReadOnly)
@@ -1310,10 +1359,6 @@ struct PantryReceiptHistory: View {
             if facts.isEmpty && !hasPutaway && !loading && !hasMore && model.phase == .ready {
                 Section {
                     Text(pantryText("No confirmed receipt lines yet.")).font(.headline)
-                    if !isReadOnly, receiptID == nil, model.canEdit {
-                        Button { newReceipt = true } label: { Label(pantryText("Review a receipt"), systemImage: pantryReceiptSymbol) }
-                            .accessibilityIdentifier("receipt.history.start")
-                    }
                 }
             }
             ForEach(facts) { row in
@@ -1368,7 +1413,14 @@ struct PantryReceiptHistory: View {
         }
         .task {
             if model.phase == .idle { await model.load() }
-            if model.phase == .ready { await loadPage() }
+            if model.phase == .ready {
+                if !isReadOnly, receiptID == nil, permittedLines == nil, model.canEdit,
+                   let openOnFirstVisit, openOnFirstVisit.wrappedValue?.id == "receipt" {
+                    openOnFirstVisit.wrappedValue = nil
+                    newReceipt = true
+                }
+                await loadPage()
+            }
         }
         .task(id: savedReceiptRefresh) {
             guard let token = savedReceiptRefresh, token == model.generation else { return }
