@@ -644,6 +644,13 @@ struct ShopGroceryPreview: View {
             if model.error != nil || model.hasPendingSave {
                 LedgerSaveStatus(model: model, showsLastSave: false)
             }
+            if !visible.isEmpty || !dinner.pending.isEmpty {
+                Text(ledgerText("To buy"))
+                    .marketJournalTitle(.title2)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, 8)
+                    .padding(.bottom, 4)
+            }
             ForEach(dinner.pending) { review in
                 VStack(alignment: .leading) {
                     Text(verbatim: review.mealTitle).font(.headline)

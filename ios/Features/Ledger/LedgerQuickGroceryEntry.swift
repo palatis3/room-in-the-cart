@@ -313,43 +313,6 @@ private struct QuickGroceryField: View {
                     .font(.footnote).foregroundStyle(Theme.secondary)
                     .accessibilityIdentifier("quickGrocery.firstDestination")
             }
-            if let openBatch {
-                Button {
-                    guard let draft = currentDraft, authorize(), !busy else { return }
-                    editing = false
-                    Task {
-                        guard await draft.prepareToSubmit(draft.text, revision: model.revision), draft.failure == nil,
-                              currentDraft === draft, authorize(), !busy else { return }
-                        openBatch()
-                    }
-                } label: {
-                    Label(ledgerText("Type or paste a list"), systemImage: "text.badge.plus")
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless).disabled(currentDraft == nil || busy)
-                .accessibilityIdentifier("shop.addFirstList")
-            }
-            Button {
-                guard authorize(), let draft = currentDraft, !busy else { return }
-                let selected = model.shop?.id, wording = draft.text
-                editing = false
-                submitting = true
-                Task {
-                    defer { submitting = false }
-                    do {
-                        if let speechPermission { try await OnDeviceSpeechCapture.prepareGroceryPermissions(speechPermission) }
-                    } catch { return } // A changed or locked workspace cancelled the route.
-                    guard visible, authorize(), selected == model.shop?.id, await draft.prepareToSubmit(wording, revision: model.revision), authorize(),
-                          currentDraft === draft, selected == model.shop?.id else { return }
-                    review = Review(shopID: selected, text: wording, preview: nil, draft: draft,
-                        version: draft.version, startsDictation: true)
-                }
-            } label: {
-                Label(captureText("Dictate on this iPhone"), systemImage: "mic").frame(minHeight: 44)
-            }
-            .buttonStyle(.borderless).disabled(busy || currentDraft == nil)
-            .accessibilityIdentifier("quickGrocery.dictate")
             if loadFailed || currentDraft?.failure != nil {
                 let reopen = loadFailed || currentDraft?.failure == .operationConflict
                 Text(ledgerText(loadFailed ? "Draft unavailable" : reopen ? "This draft changed or expired. Reopen it to review the saved version." :
@@ -387,6 +350,43 @@ private struct QuickGroceryField: View {
                     .id(shop.id)
                     .preference(key: ShopListLinkProvided.self, value: available ? shop.id : nil)
             }
+            if let openBatch {
+                Button {
+                    guard let draft = currentDraft, authorize(), !busy else { return }
+                    editing = false
+                    Task {
+                        guard await draft.prepareToSubmit(draft.text, revision: model.revision), draft.failure == nil,
+                              currentDraft === draft, authorize(), !busy else { return }
+                        openBatch()
+                    }
+                } label: {
+                    Label(ledgerText("Type or paste a list"), systemImage: "text.badge.plus")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless).disabled(currentDraft == nil || busy)
+                .accessibilityIdentifier("shop.addFirstList")
+            }
+            Button {
+                guard authorize(), let draft = currentDraft, !busy else { return }
+                let selected = model.shop?.id, wording = draft.text
+                editing = false
+                submitting = true
+                Task {
+                    defer { submitting = false }
+                    do {
+                        if let speechPermission { try await OnDeviceSpeechCapture.prepareGroceryPermissions(speechPermission) }
+                    } catch { return } // A changed or locked workspace cancelled the route.
+                    guard visible, authorize(), selected == model.shop?.id, await draft.prepareToSubmit(wording, revision: model.revision), authorize(),
+                          currentDraft === draft, selected == model.shop?.id else { return }
+                    review = Review(shopID: selected, text: wording, preview: nil, draft: draft,
+                        version: draft.version, startsDictation: true)
+                }
+            } label: {
+                Label(captureText("Dictate on this iPhone"), systemImage: "mic").frame(minHeight: 44)
+            }
+            .buttonStyle(.borderless).disabled(busy || currentDraft == nil)
+            .accessibilityIdentifier("quickGrocery.dictate")
         }
         .task(id: DraftQuery(shopID: model.shop?.id, store: available ? model.firstListStore.map(ObjectIdentifier.init) : nil, attempt: loadAttempt)) {
             await restoreDraft()

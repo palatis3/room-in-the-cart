@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "To buy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To buy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por comprar"
+          }
+        }
+      }
+    },
     "Open shopping list": {
       "extractionState": "manual",
       "localizations": {
