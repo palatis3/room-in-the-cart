@@ -3481,7 +3481,7 @@ import XCTest
         app.terminate()
         launch(reset: false, spanish: true)
         shopRoot()
-        tap(app.buttons["Recogida, ajustes y entregas"])
+        tap(app.shopToolButton("Recogida, ajustes y entregas"))
         tap(app.collectionViews.buttons["Preparar envío a la tienda"])
         reveal(preview)
         XCTAssertEqual(preview.label, spanish)

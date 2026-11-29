@@ -81,7 +81,7 @@ import XCTest
         capture("same-twelve-recount-requires-review-and-still-covers-meals")
 
         app.terminate(); launch(reset: false, spanish: true); shopRoot(spanish: true)
-        tap(app.buttons["Recogida, ajustes y entregas"])
+        tap(app.shopToolButton("Recogida, ajustes y entregas"))
         tap(app.buttons["Plan para usar comida en casa"])
         assertText("Las cantidades actuales aún cubren lo que necesitan estas comidas.")
         capture("es-recuento-de-doce-cubre-las-comidas")
