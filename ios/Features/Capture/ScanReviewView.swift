@@ -657,18 +657,16 @@ struct ReceiptPhotoShortcuts: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if reviewsPrivateReceipt {
-                Button { start = .sections } label: {
-                    Label(captureText("Scan a long receipt in sections"), systemImage: "rectangle.stack")
-                }.buttonStyle(PrimaryAction()).accessibilityIdentifier("receipt.sections")
+            if CameraCapturePermission.canOfferCapture {
+                photoButton(camera: true, primary: true)
+                photoButton(camera: false, primary: false)
+            } else {
+                photoButton(camera: false, primary: true)
+                photoButton(camera: true, primary: false)
             }
-            imageButtons
-            if !reviewsPrivateReceipt {
-                Button { start = .sections } label: {
-                    Label(captureText("Scan a long receipt in sections"), systemImage: "rectangle.stack")
-                        .frame(minHeight: 44)
-                }.accessibilityIdentifier("receipt.sections")
-            }
+            Button { start = .sections } label: {
+                JournalActionLabel(captureText("Scan a long receipt in sections"), systemImage: "rectangle.stack")
+            }.accessibilityIdentifier("receipt.sections")
             Text(captureText("Only the photo you take or choose is read on this iPhone. Choosing an iCloud photo may download it through Apple."))
                 .font(.footnote).foregroundStyle(Theme.secondary)
         }
@@ -696,29 +694,22 @@ struct ReceiptPhotoShortcuts: View {
         start = .screenshot
     }
 
-    @ViewBuilder private var imageButtons: some View {
-        Button { start = .camera } label: { sourceButton("Take a photo", symbol: "camera") }
-            .accessibilityIdentifier("receipt.takePhoto")
-        Button { pickingScreenshot = true } label: { sourceButton("Choose photo or screenshot", symbol: "photo") }
-            .accessibilityIdentifier("receipt.chooseScreenshot")
+    @ViewBuilder private func photoButton(camera: Bool, primary: Bool) -> some View {
+        let title = captureText(camera ? "Take a photo" : "Choose photo or screenshot")
+        let icon = camera ? "camera" : "photo"
+        let id = camera ? "receipt.takePhoto" : "receipt.chooseScreenshot"
+        let open = {
+            if camera { start = .camera } else { pickingScreenshot = true }
+        }
+        if primary {
+            Button(action: open) { Label(title, systemImage: icon) }
+                .buttonStyle(PrimaryAction()).accessibilityIdentifier(id)
+        } else {
+            Button(action: open) { JournalActionLabel(title, systemImage: icon) }
+                .accessibilityIdentifier(id)
+        }
     }
 
-    private func sourceButton(_ title: String, symbol: String) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: symbol)
-                .font(.title3.weight(.medium))
-                .foregroundStyle(Theme.action)
-                .frame(width: 32)
-                .accessibilityHidden(true)
-            Text(captureText(title)).font(.headline).fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-        .padding(.horizontal, 12)
-        .foregroundStyle(Theme.ink)
-        .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 9))
-        .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.controlEdge) }
-        .contentShape(Rectangle())
-    }
 }
 
 private struct ReceiptSectionCapture: View {
@@ -812,18 +803,20 @@ private struct ReceiptSectionCapture: View {
 
     private var captureForm: some View {
         WorkingForm {
-            Text(captureText("Only the photo you take or choose is read on this iPhone. Choosing an iCloud photo may download it through Apple."))
+            nextPhotoControls
+            if !draft.sections.isEmpty {
+                Button { beginReview() } label: {
+                    JournalActionLabel(captureText("Review receipt lines"), systemImage: "checklist")
+                }.disabled(draft.hasUnresolvedOverlap).accessibilityIdentifier("receipt.sections.review")
+            }
             if start == .sections {
                 Text(captureText("Capture from top to bottom. Include the last printed line again at the top of the next photo. Up to six sections, 10 MB per photo and 30 MB total."))
                 ForEach(draft.sections.indices, id: \.self) { position in
                     photoSection(at: position)
                 }
             }
-            nextPhotoControls
-            if !draft.sections.isEmpty {
-                Button(captureText("Review receipt lines")) { beginReview() }
-                    .disabled(draft.hasUnresolvedOverlap).accessibilityIdentifier("receipt.sections.review")
-            }
+            Text(captureText("Only the photo you take or choose is read on this iPhone. Choosing an iCloud photo may download it through Apple."))
+                .font(.footnote).foregroundStyle(Theme.secondary)
             if let error { Text(error).accessibilityIdentifier("receipt.sections.error") }
             if cameraNeedsAlternative {
                 Button(captureText("Choose photo or screenshot")) { picker = true }
@@ -871,15 +864,19 @@ private struct ReceiptSectionCapture: View {
 
     @ViewBuilder private var nextPhotoControls: some View {
         if draft.sections.count < ReceiptSectionDraft.maximumSections {
-            if start != .screenshot {
-                Button(captureText(start == .sections ? "Photograph next section" : "Take a photo")) {
-                    openCamera(at: draft.sections.count)
+            if start == .sections {
+                Button(captureText("Photograph next section")) { openCamera(at: draft.sections.count) }
+                    .buttonStyle(PrimaryAction()).accessibilityIdentifier("receipt.sections.camera")
+                if !cameraNeedsAlternative {
+                    Button { index = draft.sections.count; picker = true } label: {
+                        JournalActionLabel(captureText("Choose next section from Photos"), systemImage: "photo")
+                    }.accessibilityIdentifier("receipt.openSelectedPhoto")
                 }
-            }
-            if start != .camera && !cameraNeedsAlternative {
-                Button(captureText(start == .sections ? "Choose next section from Photos" : "Choose photo or screenshot")) {
-                    index = draft.sections.count; picker = true
-                }.accessibilityIdentifier("receipt.openSelectedPhoto")
+            } else if start == .camera {
+                Button(captureText("Take a photo")) { openCamera(at: draft.sections.count) }
+            } else if !cameraNeedsAlternative {
+                Button(captureText("Choose photo or screenshot")) { index = draft.sections.count; picker = true }
+                    .accessibilityIdentifier("receipt.openSelectedPhoto")
             }
         }
     }

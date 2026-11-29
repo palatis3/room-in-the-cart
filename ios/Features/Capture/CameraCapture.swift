@@ -4,6 +4,11 @@ import AVFoundation
 import UniformTypeIdentifiers
 
 @MainActor enum CameraCapturePermission {
+    static var canOfferCapture: Bool {
+        let status = AVCaptureDevice.authorizationStatus(for: .video)
+        return UIImagePickerController.isSourceTypeAvailable(.camera) && (status == .authorized || status == .notDetermined)
+    }
+
     static func request(bundle: Bundle = .main, presenting: PantryNotificationPresenter? = nil) async throws {
         guard let usage = bundle.object(forInfoDictionaryKey: "NSCameraUsageDescription") as? String,
               !usage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
