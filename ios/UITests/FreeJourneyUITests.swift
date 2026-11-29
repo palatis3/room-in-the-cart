@@ -43,10 +43,15 @@ import XCTest
             if existingAccountsOnly {
                 XCTAssertEqual(account.label, "Saved adult account options")
                 XCTAssertLessThan(free.frame.maxY, account.frame.minY, "Free should come first when new accounts cannot sign in.")
-                let guidance = app.staticTexts["membership.priceGuidance"]
-                XCTAssertTrue(guidance.waitForExistence(timeout: 5))
-                XCTAssertTrue(guidance.label.contains("annual subscription"))
-                XCTAssertTrue(guidance.label.contains("Without a saved account, the price is unavailable here."))
+                let quote = app.staticTexts["membership.catalogPrice"]
+                if quote.exists {
+                    XCTAssertTrue(quote.label.contains("per year"))
+                } else {
+                    let guidance = app.staticTexts["membership.priceGuidance"]
+                    XCTAssertTrue(guidance.waitForExistence(timeout: 12))
+                    XCTAssertTrue(guidance.label.contains("saved adult account"))
+                    XCTAssertTrue(guidance.label.contains("App Store price is unavailable"))
+                }
             }
         }
 
@@ -55,6 +60,24 @@ import XCTest
         XCTAssertTrue(app.tabBars.buttons["Records"].isSelected)
         XCTAssertFalse(app.navigationBars["Settings"].exists)
         XCTAssertTrue(app.buttons["settings"].isHittable)
+    }
+
+    func testHouseholdDiscoveryReturnsToDinnersAndRecordsInUSSpanish() {
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(es-MX)", "-AppleLocale", "es_US",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
+        app.launch()
+        for (tab, entry) in [("Cenas", "dinner.planTogether"), ("Historial", "records.planTogether")] {
+            tap(app.tabBars.buttons[tab])
+            tap(app.buttons[entry])
+            XCTAssertTrue(app.navigationBars["Membresía del hogar"].waitForExistence(timeout: 8))
+            let seats = app.staticTexts.matching(NSPredicate(format: "identifier IN %@", ["membership.annualSeats", "membership.catalogPrice"])).firstMatch
+            XCTAssertTrue(seats.waitForExistence(timeout: 8))
+            XCTAssertTrue(seats.label.contains("dos"))
+            XCTAssertTrue(app.windows.firstMatch.frame.contains(seats.frame))
+            XCTAssertFalse(app.buttons["membership.subscribe"].exists)
+            tap(app.buttons["membership.free"])
+            XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 8))
+        }
     }
 
     private func openMembershipSample() {

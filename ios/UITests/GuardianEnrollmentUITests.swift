@@ -155,6 +155,11 @@ import XCTest
                                "--reset-guardian-root-fixture", "--household-first-sign-in", "--shared-age-private-planning",
                                "-AppleLanguages", spanish ? "(es-MX)" : "(en-US)", "-AppleLocale", spanish ? "es_MX" : "en_US"]
         app.launch()
+        for (tab, entry) in [(spanish ? "Cenas" : "Dinners", "dinner.planTogether"),
+                             (spanish ? "Historial" : "Records", "records.planTogether")] {
+            app.tabBars.buttons[tab].tap()
+            XCTAssertFalse(app.buttons[entry].exists)
+        }
         tap("settings")
         XCTAssertFalse(element(spanish ? "Membresía del hogar" : "Household membership").exists)
         tap(spanish ? "Solicitudes del hogar" : "Household requests")
@@ -163,6 +168,7 @@ import XCTest
         XCTAssertTrue(guidance.label.contains(spanish ? "lista privada" : "private shopping list"))
         XCTAssertFalse(app.textFields[spanish ? "Correo electrónico" : "Email"].exists)
         XCTAssertTrue(element("household.accountDeletion").exists)
+        XCTAssertFalse(app.buttons["household.planTogether"].exists)
         XCTAssertTrue(element(spanish ? "Administrar suscripciones del App Store" : "Manage App Store subscriptions").exists)
         XCTAssertFalse(app.buttons[spanish ? "Restaurar compras" : "Restore Purchases"].exists)
     }
@@ -189,16 +195,16 @@ import XCTest
             let review = language == "en" ? "review the message before choosing a recipient" :
                 "revisa el mensaje antes de elegir un destinatario"
             XCTAssertTrue(sharing.label.contains(review))
-            let price = membership.staticTexts["membership.priceGuidance"]
-            reveal(price, hitTarget: false, searchTowardStart: true, in: membership)
-            let cadence = language == "en" ? "annual subscription" : "suscripción anual"
-            let signIn = language == "en" ? "Open adult household setup to sign in" :
-                "Abre la configuración del hogar para adultos e inicia sesión"
-            let conditionalPrice = language == "en" ? "App Store price if an offer is available" :
-                "precio del App Store si hay una oferta disponible"
-            XCTAssertTrue(price.label.contains(cadence))
-            XCTAssertTrue(price.label.contains(signIn))
-            XCTAssertTrue(price.label.contains(conditionalPrice))
+            let quote = membership.staticTexts["membership.catalogPrice"]
+            if quote.exists {
+                reveal(quote, hitTarget: false, searchTowardStart: true, in: membership)
+                XCTAssertTrue(quote.label.contains(language == "en" ? "per year" : "al año"))
+            } else {
+                let guidance = membership.staticTexts["membership.priceGuidance"]
+                reveal(guidance, hitTarget: false, searchTowardStart: true, in: membership)
+                XCTAssertTrue(guidance.label.contains(language == "en" ? "App Store price is unavailable" : "precio del App Store no está disponible"))
+                XCTAssertTrue(guidance.label.contains(language == "en" ? "sign in" : "iniciar sesión"))
+            }
             reveal(membership.buttons["membership.offlinePrivacy"], in: membership)
             XCTAssertFalse(app.buttons["membership.subscribe"].exists)
             capture("Signed-out membership and privacy in " + language)

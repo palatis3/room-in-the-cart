@@ -5,6 +5,7 @@ import HouseholdClient
 struct HouseholdSettingsView: View {
     @ObservedObject var model: HouseholdModel
     var continuesAfterWorkspaceLock = false
+    var showsMembershipDiscovery = false
     @State private var visibleEntry: UUID?
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var workspace: WorkspaceAccess
@@ -271,6 +272,9 @@ struct HouseholdSettingsView: View {
             }
             if !model.configured || (!model.locked && model.identity == nil) {
                 Section { PrivateListSharingGuide() }
+            }
+            if showsMembershipDiscovery, model.identity == nil {
+                HouseholdDiscoveryLink(household: model, accessibilityID: "household.planTogether")
             }
             accountControls
             // Shop selection briefly clears the projection. Keep this destination

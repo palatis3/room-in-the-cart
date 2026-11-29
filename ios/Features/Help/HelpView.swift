@@ -20,13 +20,13 @@ struct HelpSettingsSection: View {
     var body: some View {
         Section(helpText("Help and privacy")) {
             NavigationLink { HelpCenterView() } label: {
-                Label(helpText("Help"), systemImage: "questionmark.circle")
+                Label(helpText("Read help articles"), systemImage: "questionmark.circle")
             }.accessibilityIdentifier("settings.help")
             NavigationLink { HelpPrivacyView() } label: {
                 Label(helpText("Privacy and data"), systemImage: "lock")
             }.accessibilityIdentifier("settings.privacy")
             NavigationLink { HelpSupportView() } label: {
-                Label(helpText("Support"), systemImage: "lifepreserver")
+                Label(helpText("Contact support"), systemImage: "lifepreserver")
             }.accessibilityIdentifier("settings.support")
         }
     }
@@ -178,7 +178,7 @@ private struct MembershipHelpAccess: View {
             if let model = membership.model(for: household.membershipSession) {
                 MembershipHelpControls(model: model)
             } else if household.membershipSession == nil {
-                Text(household.membershipEntryRoute.priceGuidance)
+                Text(helpText("Open Household membership to see the annual App Store price when available."))
                     .accessibilityIdentifier("help.membershipPriceGuidance")
             } else {
                 Text(helpText("Open Household membership to check your current access."))

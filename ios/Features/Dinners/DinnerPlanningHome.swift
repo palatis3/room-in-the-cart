@@ -149,6 +149,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                         }
                     }
                     Section {
+                        if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.planTogether") }
                         if privateRecipeLibrary?.workspace.mealTemplates.first == nil { startPickupButton }
                         if let liveLedger, liveLedger.ready, model.store === liveLedger {
                             tonightLink
@@ -166,6 +167,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 } else if let shop = model.shop {
                     Section {
                         DinnerTonightPlan(model: model, shop: shop)
+                        if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.planTogether") }
                         if privateRecipeLibrary != nil { pasteRecipeButton.disabled(!model.editable) }
                         if let library = privateRecipeLibrary, let recipe = library.workspace.mealTemplates.first {
                             reusableCookLink(library, recipe: recipe)
