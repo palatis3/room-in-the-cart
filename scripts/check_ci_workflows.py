@@ -48,7 +48,7 @@ QUEUE_ERROR = 'unexpected key "queue" for "concurrency" section. expected one of
 POLICY = {
     SWIFT_PACKAGES_JOB: 'provider',
     RELEASE_BUILD_JOB: 'provider',
-    ('release-checks.yml', 'staging-iphone'): None,
+    ('ios-staging.yml', 'staging-iphone'): None,
     ('ci.yml', 'ios-swift-codeql'): None,
     CORE_BUILD_JOB: 'provider',
     ('ci.yml', 'ios-tests'): ('${{ fromJSON(needs.ios-build.outputs.test_matrix) }}', ('shard',)),

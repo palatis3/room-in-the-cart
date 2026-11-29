@@ -110,55 +110,10 @@ jobs:
   staging-iphone:
     needs: source-preflight
     name: Installed iPhone app against staging
-    runs-on: xcode-27
-    timeout-minutes: 30
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
-      CI_IPHONE_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-0
-      CI_IPHONE_NAME: iPhone 17
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Require the reviewed Xcode 27.1 toolchain
-        run: bash scripts/check_ci_xcode27.sh
-      - name: Select an iPhone for the staging scheme
-        run: xcrun simctl list devices available -j | python3 scripts/select_ci_iphone.py
-      - name: Test the staging service, Help and Support from the installed app
-        shell: bash
-        run: |
-          mkdir -p .build/staging-results
-          python3 scripts/boot_ios_simulator.py "$SIMULATOR_ID"
-          xcodebuild -project ios/RoomInTheCart.xcodeproj -scheme RoomInTheCart-Staging \
-            -destination "platform=iOS Simulator,id=$SIMULATOR_ID,arch=arm64" \
-            -parallel-testing-enabled NO -jobs 2 -derivedDataPath .build/StagingDerivedData ARCHS=arm64 \
-            CODE_SIGN_IDENTITY=- -resultBundlePath .build/staging-results/staging.xcresult \
-            test 2>&1 | tee .build/staging-results/test.log
-      - name: Require all four staging checks and inspect runtime warnings
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: |
-          result=.build/staging-results
-          xcrun xcresulttool get test-results summary --path "$result/staging.xcresult" --compact > "$result/summary.json"
-          xcrun xcresulttool get test-results tests --path "$result/staging.xcresult" --compact > "$result/tests.json"
-          cat > "$result/selectors.txt" <<'TESTS'
-          RoomInTheCartTests/StagingServiceTests/testInstalledAppReachesItsStagingServiceAnonymously
-          RoomInTheCartUITests/StagingHelpUITests/testOnlineHelpOpensItsPageInSafari
-          RoomInTheCartUITests/StagingHelpUITests/testOnlineSupportOpensItsPageInSafari
-          RoomInTheCartUITests/StagingHelpUITests/testConfiguredSpanishFamilyGuideReturnsFromSafariToNativeHelp
-          TESTS
-          python3 scripts/check_ios_test_results.py --selectors "$result/selectors.txt" --expected-count 4 \
-            --summary "$result/summary.json" --tests "$result/tests.json" \
-            --result-bundle "$result/staging.xcresult" --test-log "$result/test.log"
-      - name: Preserve staging test evidence
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: staging-iphone-results-${{ github.run_attempt }}
-          path: .build/staging-results/
-          include-hidden-files: true
-          if-no-files-found: warn
-          retention-days: 7
+    uses: ./.github/workflows/ios-staging.yml
+    with:
+      candidate_sha: ${{ inputs.candidate_sha }}
+
   dependencies:
     name: Existing dependencies (${{ matrix.package }})
     runs-on: ubuntu-24.04
