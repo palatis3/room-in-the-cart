@@ -1066,6 +1066,11 @@ import XCTest
         let check = app.buttons["pantry.digest"]
         XCTAssertTrue(check.waitForExistence(timeout: 10))
         XCTAssertTrue(check.label.contains("Your check date"), check.label)
+        XCTAssertTrue(check.isHittable)
+        XCTAssertTrue(lot.isHittable, "Show the first inventory row alongside the reviewed date.")
+        let add = app.buttons["pantry.add"]
+        XCTAssertTrue(add.isHittable)
+        XCTAssertGreaterThan(add.frame.minY, lot.frame.maxY, "Keep the primary action clear of the visible food.")
         capture("Kitchen journal - pantry with personal check date")
         tap(check)
         let item = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Green lentils")).firstMatch

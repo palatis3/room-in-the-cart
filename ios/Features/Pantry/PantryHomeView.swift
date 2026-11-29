@@ -102,6 +102,19 @@ struct PantryHomeView: View {
                     if expanded { reader.scrollTo("pantry.toolStart", anchor: .top) }
                 }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if showsActionBar {
+                HStack(alignment: .center, spacing: 14) {
+                    addFood
+                    VStack(alignment: .leading, spacing: 4) { receiptEntry }
+                        .buttonStyle(.plain)
+                        .lineLimit(2)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+                .background(Theme.canvas)
+            }
+        }
         .onChange(of: model.snapshot?.state.workspaceID) { _, _ in showingTools = false; selectedLocation = nil }
         .task(id: digestBasis) {
             digest = nil
@@ -190,12 +203,16 @@ struct PantryHomeView: View {
                 }
             }
         } else {
-            Picker(title, selection: $selectedLocation) {
+            Picker(selection: $selectedLocation) {
                 Text(allLocations).tag(nil as InventoryLocation?)
                 ForEach(InventoryLocation.allCases, id: \.self) { location in
                     Text(pantryLocationName(location)).tag(Optional(location))
                 }
+            } label: {
+                Text(pantryText("Your food")).font(.system(.title3, design: .serif, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
             }
+            .accessibilityLabel(title)
             .accessibilityIdentifier("pantry.locationFilter")
         }
     }
@@ -308,6 +325,52 @@ struct PantryHomeView: View {
         }
     }
 
+    private var showsActionBar: Bool {
+        accessAllowed && model.phase == .ready && model.snapshot?.lots.isEmpty == false && !typeSize.isAccessibilitySize
+    }
+
+    private var addFood: some View {
+        Button { sheet = .add } label: { Label(pantryText("Add food"), systemImage: "plus") }
+            .buttonStyle(PrimaryAction()).disabled(!model.canEdit)
+            .accessibilityIdentifier("pantry.add")
+    }
+
+    private var receiptEntry: some View {
+        ReceiptStartButton(model: model, presentingReceipt: sheet?.id == "receipt", identifier: "pantry.receipt") {
+            sheet = .receipt
+        }
+    }
+
+    private func checkCard(_ item: PantryDigestDocument.HomeCheck, access: PantryDigestAccess) -> some View {
+        Button {
+            guard access.authorized() else { return }
+            selectedDigest = DigestSelection(model: model, access: access)
+        } label: {
+            HStack(spacing: 12) {
+                Capsule().fill(Theme.action).frame(width: 4).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(pantryText("Use soon")).marketJournalTitle(.headline)
+                    Text(verbatim: item.lot.name).font(.system(.title2, design: .serif, weight: .semibold)).foregroundStyle(Theme.ink)
+                    Text(verbatim: [pantryCount(item.lot.count, estimate: item.lot.countWording), pantryLocationName(item.lot.location)].joined(separator: " · "))
+                        .font(.subheadline).foregroundStyle(Theme.ink)
+                    Text(item.caption).font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 12)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.action).accessibilityHidden(true)
+            }
+            .padding(.trailing, 12)
+            .background(Theme.selection.opacity(0.20), in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("pantry.digest")
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Theme.canvas)
+    }
+
     private var pantryList: some View {
         Group {
             if accessAllowed {
@@ -332,42 +395,16 @@ struct PantryHomeView: View {
                                 if snapshot.lots.isEmpty {
                                     Text(pantryText("No food recorded here.")).foregroundStyle(Theme.secondary)
                                 }
-                                Button { sheet = .add } label: {
-                                    Label(pantryText("Add food"), systemImage: "plus")
-                                }
-                                .buttonStyle(PrimaryAction()).disabled(!model.canEdit)
-                                .accessibilityIdentifier("pantry.add")
+                                if !showsActionBar { addFood }
+                                else { Rectangle().fill(Theme.action.opacity(0.65)).frame(height: 1).accessibilityHidden(true) }
                             }
                             .padding(.vertical, 4)
-                            ReceiptStartButton(model: model, presentingReceipt: sheet?.id == "receipt", identifier: "pantry.receipt") {
-                                sheet = .receipt
-                            }
+                            .listRowBackground(Theme.canvas)
+                            if !showsActionBar { receiptEntry }
                         }
                         if let digestAccess, let basis = digestBasis, let digest, digest.basis == basis,
                            let item = digest.document.firstHomeCheck(lots: snapshot.lots, now: clock, zone: .current) {
-                            Section {
-                                Button {
-                                    guard digestAccess.authorized() else { return }
-                                    selectedDigest = DigestSelection(model: model, access: digestAccess)
-                                } label: {
-                                    HStack(spacing: 12) {
-                                        Image(systemName: "calendar")
-                                            .foregroundStyle(Theme.onSelection)
-                                            .frame(width: 36, height: 36)
-                                            .background(Theme.selection, in: Circle())
-                                            .accessibilityHidden(true)
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(verbatim: item.food).font(.headline).foregroundStyle(Theme.ink)
-                                            Text(item.caption).font(.subheadline).foregroundStyle(Theme.secondary)
-                                        }
-                                        Spacer(minLength: 4)
-                                        Image(systemName: "chevron.forward").foregroundStyle(Theme.secondary).accessibilityHidden(true)
-                                    }
-                                    .frame(minHeight: 44)
-                                    .contentShape(Rectangle())
-                                }
-                                .accessibilityIdentifier("pantry.digest")
-                            } header: { Text(pantryText("Use soon")) }
+                            Section { checkCard(item, access: digestAccess) }
                         }
                         if !snapshot.lots.isEmpty || showingTools {
                             Section { locationFilter }
@@ -428,7 +465,7 @@ struct PantryHomeView: View {
 
 extension PantryDigestDocument {
     struct HomeCheck {
-        let food: String
+        let lot: InventoryLot
         let rule: PantryDigestRule
 
         var caption: String {
@@ -451,7 +488,7 @@ extension PantryDigestDocument {
         let eligible = current.rules.filter { $0.day.iso8601 <= lastDay.iso8601 }
         guard let first = eligible.min(by: { ($0.day.iso8601, $0.lotID.uuidString) < ($1.day.iso8601, $1.lotID.uuidString) }),
               let lot = lots.first(where: { $0.id == first.lotID }) else { return nil }
-        return HomeCheck(food: lot.name, rule: first)
+        return HomeCheck(lot: lot, rule: first)
     }
 }
 
@@ -640,7 +677,7 @@ private struct PantryShelfLotLabel: View {
     }
 
     private var name: some View {
-        Text(verbatim: lot.name).font(.headline).foregroundStyle(Theme.ink)
+        Text(verbatim: lot.name).font(.system(.headline, design: .serif, weight: .semibold)).foregroundStyle(Theme.ink)
     }
 
     @ViewBuilder private var count: some View {

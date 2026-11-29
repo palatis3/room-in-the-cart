@@ -16462,6 +16462,23 @@
         }
       }
     },
+    "Your food": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your food"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus alimentos"
+          }
+        }
+      }
+    },
     "My check dates": {
       "extractionState": "manual",
       "localizations": {
