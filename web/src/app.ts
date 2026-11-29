@@ -597,17 +597,39 @@ export class WebApp {
     link.rel = 'noreferrer';
     return link;
   }
+  private renderUnavailableLoginActions(main: HTMLElement): void {
+    const links = this.el('div');
+    links.className = 'actions';
+    links.append(this.publicLink('help', 'Public help'), this.publicLink('support', 'Support options'));
+    main.append(this.button('Refresh', () => void this.run(() => this.load(), 'load')), links);
+  }
   private renderLogin(main:HTMLElement):void{
+    const path = this.root.ownerDocument.defaultView?.location.pathname.replace(/\/$/, '');
+    if (this.browserAuth?.available === false && (path === '/invite' || path === '/view')) {
+      main.append(this.el('h1', this.t(path === '/view' ? 'Open your cook invitation on iPhone' : 'Use your household invitation on iPhone')));
+      main.append(this.el('p', this.t('Browser sign-in is unavailable. Use the separate invitation code from the person who invited you. If you only received a link, ask them for the code.')));
+      const steps = this.el('ol');
+      steps.append(
+        this.el('li', this.t('In Room in the Cart on iPhone, open Settings, then Household requests. Choose Sign in if you have an adult account, or Create an account if you need one.')),
+        this.el('li', this.t('Before choosing a household, confirm you are an adult and choose to keep your lists and plans private. Under Use an invitation, paste the code into Household invitation code.')),
+        this.el('li', this.t('Check the household name and the role offered. To accept, tap Join with invitation.'))
+      );
+      const returning = this.el('details');
+      returning.append(this.el('summary', this.t('Already in a household on this iPhone?')),
+        this.el('p', this.t('Go to the iPhone Home Screen and reopen the app. Open Household requests, then tap Unlock household access to return to the household choices.')));
+      main.append(steps, returning, this.el('p', this.t(path === '/view'
+        ? 'Your role shows whether you can read the shared instructions or also suggest changes. If you cannot use the app, ask the shopper to send you the instructions directly.'
+        : 'If you cannot use the app, you can send your grocery requests directly to the person who invited you.')));
+      this.renderUnavailableLoginActions(main);
+      return;
+    }
     main.append(this.el('h1',this.t(this.creatingAdultAccount?'Create an adult account':'Sign in to continue')));
     if (!this.browserAuth?.available) {
       const reason = !this.browserAuth ? 'Connect to load sign-in options.'
         : this.invitation ? 'Email sign-in is not available yet. Your invitation stays on this page.'
         : 'Email sign-in is not available yet.';
-      main.append(this.el('p', this.t(reason)), this.button('Refresh', () => void this.run(() => this.load(), 'load')));
-      const links = this.el('div');
-      links.className = 'actions';
-      links.append(this.publicLink('help', 'Public help'), this.publicLink('support', 'Support options'));
-      main.append(links);
+      main.append(this.el('p', this.t(reason)));
+      this.renderUnavailableLoginActions(main);
       return;
     }
     main.append(this.el('p',this.t('Use your email code. Signing in does not join a household.')));
