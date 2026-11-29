@@ -1539,6 +1539,21 @@ import XCTest
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'pantry.lot.'")).count, 0)
     }
 
+    private func expandReceiptDetails(toReveal line: XCUIElement) {
+        let details = app.buttons["receipt.document.details.1"]
+        tapReceiptFormCenter(details)
+        let expanded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Expanded"), object: details)
+        XCTAssertEqual(XCTWaiter.wait(for: [expanded], timeout: 5), .completed)
+        reveal(line)
+    }
+
+    private func enterMissingReceiptStore(_ value: String) {
+        tapReceiptFormCenter(app.buttons["receipt.document.storeIssue"])
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.typeText(value)
+        XCTAssertEqual(app.textFields["receipt.document.store"].value as? String, value)
+    }
+
     func testSystemFilesReceiptReviewsSelectedPDFLinesBeforeStock() throws {
         let exportID = UUID().uuidString
         let exportName = "Room Market Fixture Receipt " + exportID
@@ -1587,7 +1602,7 @@ import XCTest
         XCTAssertTrue(oats.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertTrue(oats.label.contains("OATS"))
         XCTAssertFalse(element("receipt.document.ocrGuidance.1").exists)
-        receiptTap(app.buttons["receipt.document.details.1"])
+        expandReceiptDetails(toReveal: fee)
         XCTAssertTrue(fee.label.contains("SERVICE FEE"))
         XCTAssertEqual(fee.value as? String, "0")
         let inspectOats = app.buttons["receipt.document.inspect.1.1"]
@@ -1599,11 +1614,7 @@ import XCTest
         XCTAssertEqual(fee.value as? String, "0")
         enableSwitch("receipt.document.line.1.1")
         let correctStore = app.buttons["receipt.document.storeIssue"]
-        receiptTap(correctStore)
-        let name = app.textFields["receipt.document.store"]
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        app.typeText("Room Market")
-        XCTAssertEqual(name.value as? String, "Room Market")
+        enterMissingReceiptStore("Room Market")
         capture("Market Journal - Correcting the original PDF receipt")
         receiptTap(app.buttons["receipt.document.keyboardDone"])
         XCTAssertFalse(correctStore.exists)
@@ -1805,11 +1816,11 @@ import XCTest
         try openReceiptScreenshotFromPhotos()
         let fee = app.switches["receipt.document.line.1.2"]
         XCTAssertTrue(app.staticTexts["receipt.unsavedReviewNotice"].waitForExistence(timeout: 25))
-        receiptTap(app.buttons["receipt.document.details.1"])
-        reveal(fee)
+        expandReceiptDetails(toReveal: fee)
         XCTAssertTrue(fee.label.uppercased().contains("SERVICE FEE"))
         enableSwitch("receipt.document.line.1.2")
-        fill("Room Market", into: "receipt.document.store", control: app.textFields["receipt.document.store"])
+        enterMissingReceiptStore("Room Market")
+        receiptTap(app.buttons["receipt.document.keyboardDone"])
         XCTAssertFalse(app.switches["I checked these printed lines and physically received food from this purchase."].exists)
         let sourceReview = app.buttons["receipt.document.accept"]
         reveal(sourceReview)
