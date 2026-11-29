@@ -940,8 +940,7 @@ import XCTest
         var pantry: XCUIElement { app.shopToolButton("shop.myPantry") }
         XCTAssertTrue(pantry.waitForExistence(timeout: 12), "Pantry entry is missing from the empty Shop")
         pantry.tap()
-        tap(app.buttons["pantry.setup.apply"])
-        tap(app.buttons["pantry.add"])
+        tap(app.buttons["pantry.setup.firstFood"])
         let name = app.textFields["pantry.foodName"]
         tap(name); name.typeText("Dry lentils")
         let amount = app.textFields["pantry.amount"]
@@ -951,7 +950,7 @@ import XCTest
         tap(app.buttons["pantry.confirm"])
         let lot = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "pantry.lot.", "Dry lentils")).firstMatch
         XCTAssertTrue(lot.waitForExistence(timeout: 10))
-        let lotID = lot.identifier
+        let savedLot = app.buttons[lot.identifier]
         tap(lot)
         let detail = app.navigationBars["Dry lentils"]
         XCTAssertTrue(detail.waitForExistence(timeout: 8), "The saved lot must open from the Shop pantry")
@@ -964,13 +963,15 @@ import XCTest
         XCTAssertTrue(detail.waitForExistence(timeout: 8))
         tap(detail.buttons.firstMatch)
         XCTAssertTrue(app.navigationBars["My Pantry"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.buttons[lotID].label.contains("Some left — amount unknown"))
+        reveal(savedLot)
+        XCTAssertTrue(savedLot.label.contains("Some left — amount unknown"))
         app.terminate()
         launch(reset: false)
         XCTAssertTrue(pantry.waitForExistence(timeout: 12), "Pantry entry is missing after relaunch")
         pantry.tap()
-        XCTAssertTrue(app.buttons[lotID].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons[lotID].label.contains("Some left — amount unknown"))
+        XCTAssertTrue(app.navigationBars["My Pantry"].waitForExistence(timeout: 8))
+        reveal(savedLot)
+        XCTAssertTrue(savedLot.label.contains("Some left — amount unknown"))
         XCTAssertFalse(app.buttons["pantry.setup.apply"].exists)
     }
 
