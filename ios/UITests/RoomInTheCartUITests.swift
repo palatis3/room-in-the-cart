@@ -104,14 +104,17 @@ final class RoomInTheCartUITests: XCTestCase {
 
         tap(tabButton("Pantry", symbol: "cabinet"))
         tap(app.buttons["pantry.setup.apply"])
-        XCTAssertTrue(app.buttons["pantry.add"].waitForExistence(timeout: 8))
+        tap(app.pantryToolButton("pantry.tonight"))
+        let chooser = app.navigationBars["Tonight"]
+        XCTAssertTrue(chooser.waitForExistence(timeout: 8))
+        tap(chooser.buttons.firstMatch)
+        XCTAssertTrue(app.buttons["pantry.moreTools"].waitForExistence(timeout: 8))
         tap(tabButton("Dinners", symbol: "fork.knife"))
         tap(app.buttons["dinner.tonight"])
         XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 8))
         tap(app.buttons["tonight.addRecipe"])
         XCTAssertTrue(app.navigationBars["Enter a recipe"].waitForExistence(timeout: 8))
         tap(app.buttons["Cancel"])
-        let chooser = app.navigationBars["Tonight"]
         XCTAssertTrue(chooser.waitForExistence(timeout: 8))
         tap(chooser.buttons.firstMatch)
         XCTAssertTrue(app.navigationBars["Dinners"].waitForExistence(timeout: 8))
