@@ -23,15 +23,22 @@ struct MembershipPage<Content: View>: View {
 struct MembershipHeading: View {
     let title: String
     let symbol: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        Label {
-            Text(title)
-                .marketJournalTitle()
-                .fixedSize(horizontal: false, vertical: true)
-        } icon: {
-            Image(systemName: symbol)
-                .font(.headline).foregroundStyle(Theme.action)
-                .accessibilityHidden(true)
+        let heading = Text(title)
+            .marketJournalTitle()
+            .fixedSize(horizontal: false, vertical: true)
+        Group {
+            if typeSize.isAccessibilitySize {
+                heading
+            } else {
+                Label { heading } icon: {
+                    Image(systemName: symbol)
+                        .font(.headline).foregroundStyle(Theme.action)
+                        .accessibilityHidden(true)
+                }
+            }
         }
         .foregroundStyle(Theme.ink)
         .accessibilityAddTraits(.isHeader)
