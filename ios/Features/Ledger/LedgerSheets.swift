@@ -225,7 +225,7 @@ struct LedgerImportView: View {
                                 .accessibilityIdentifier("ledgerImportBlankPaste")
                         }
                         Text(ledgerText(original.isEmpty
-                            ? "Type one grocery per line, or copy text from a message to enable Paste."
+                            ? "Type one grocery per line, or copy a list from a message and tap Paste."
                             : "Edit one grocery per line. Paste replaces this text."))
                             .font(.footnote).foregroundStyle(Theme.secondary)
                     }.disabled(model.saving || model.hasPendingSave)

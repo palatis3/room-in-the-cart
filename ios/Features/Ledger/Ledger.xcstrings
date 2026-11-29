@@ -103,19 +103,19 @@
         }
       }
     },
-    "Type one grocery per line, or copy text from a message to enable Paste.": {
+    "Type one grocery per line, or copy a list from a message and tap Paste.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Type one grocery per line, or copy text from a message to enable Paste."
+            "value": "Type one grocery per line, or copy a list from a message and tap Paste."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escribe un producto por línea o copia el texto de un mensaje para activar Pegar."
+            "value": "Escribe un producto por línea o copia una lista de un mensaje y toca Pegar."
           }
         }
       }

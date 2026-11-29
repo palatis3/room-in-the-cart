@@ -218,23 +218,46 @@ import UIKit
     }
 
     func testMessageListAndInStoreComparison() {
-        // The runner represents the messaging app, on this simulator only.
-        UIPasteboard.general.setItems([], options: [.localOnly: true])
         launch(reset: true)
         tap(app.tabBars.buttons["Shop"])
         capture("Shop with an empty shopping list")
         tap(app.buttons["shop.addFirstList"])
         let paste = app.buttons["Paste list"]
-        revealContent(paste)
-        XCTAssertFalse(paste.isEnabled)
         let editor = app.textViews["ledgerImportText"]
-        XCTAssertTrue(editor.exists)
-        XCTAssertFalse(app.buttons["ledgerReviewImport"].isEnabled)
+        let review = app.buttons["ledgerReviewImport"]
+        revealContent(paste)
+        let pastePoint = CGVector(dx: 0.14, dy: 0.5)
+        let beforePaste = editor.value as? String
+        // Set local-only fixtures just before each tap. The SwiftUI Form row
+        // can report enabled independently of its hosted system paste control.
+        let clipboard = UIPasteboard.general
+        clipboard.setItems([], options: [.localOnly: true])
+        XCTAssertEqual(clipboard.numberOfItems, 0)
+        paste.coordinate(withNormalizedOffset: pastePoint).tap()
+        XCTAssertEqual(editor.value as? String, beforePaste)
+        XCTAssertFalse(review.isEnabled)
         capture("Editable list when the clipboard is empty")
 
-        UIPasteboard.general.setItems([["public.utf8-plain-text": Data("Eggs\nRolled oats".utf8)]], options: [.localOnly: true])
-        XCTAssertTrue(paste.wait(for: \.isEnabled, toEqual: true, timeout: 8))
-        paste.coordinate(withNormalizedOffset: CGVector(dx: 0.14, dy: 0.5)).tap()
+        tap(editor)
+        editor.typeText("Bananas")
+        tap(app.buttons["Done"])
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"))
+        revealContent(paste)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).pngData { context in
+            UIColor.blue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+        }
+        clipboard.setItems([["public.png": image]], options: [.localOnly: true])
+        XCTAssertTrue(clipboard.hasImages)
+        XCTAssertFalse(clipboard.hasStrings)
+        paste.coordinate(withNormalizedOffset: pastePoint).tap()
+        XCTAssertEqual(editor.value as? String, "Bananas")
+        XCTAssertTrue(review.isEnabled)
+        capture("Image-only clipboard preserves manually entered grocery")
+
+        clipboard.setItems([["public.utf8-plain-text": Data("Eggs\nRolled oats".utf8)]], options: [.localOnly: true])
+        XCTAssertTrue(clipboard.hasStrings)
+        paste.coordinate(withNormalizedOffset: pastePoint).tap()
         let pasted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Eggs\nRolled oats"), object: editor)
         XCTAssertEqual(XCTWaiter.wait(for: [pasted], timeout: 8), .completed)
         capture("Pasted message before review")
