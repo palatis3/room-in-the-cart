@@ -781,9 +781,9 @@ import XCTest
         enableSwitch("I checked the wording, amounts, units and exclusions.")
         tap(element("capture.reviewFields"))
         fill("Wholemeal wraps", into: "Item name", replacing: true)
-        let packs = element("Number of packs, unknown if blank")
+        let packs = app.textFields["Number of packs, unknown if blank"]
         reveal(packs); XCTAssertEqual(packs.value as? String, "2")
-        let perPack = element("Usable amount in each pack, unknown if blank")
+        let perPack = app.textFields["Usable amount in each pack, unknown if blank"]
         reveal(perPack); XCTAssertEqual(perPack.value as? String, "8")
         enableSwitch("I reviewed this item, amounts, packs, purpose, destination and exclusions, including any unknowns.")
         tap(element("capture.continue"))
