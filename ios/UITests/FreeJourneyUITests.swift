@@ -908,8 +908,7 @@ import XCTest
     func testLargestTypePantryLocationUsesFullWidthAndAmountRowCenterAcceptsInput() {
         launch(reset: true, region: "CA", contentSize: .accessibilityExtraExtraExtraLarge)
         tap(app.tabBars.buttons["Pantry"])
-        tap(app.buttons["pantry.setup.apply"])
-        tap(app.buttons["pantry.add"])
+        tap(app.buttons["pantry.setup.firstFood"])
         fill("Sandwich bread", into: "pantry.foodName", useVisibleCenter: true)
         let location = app.buttons["pantry.foodLocation"]
         reveal(location)
