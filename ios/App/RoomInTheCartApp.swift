@@ -905,6 +905,7 @@ struct RecordsView: View {
             Section(recordsText("Files and recovery")) {
                 RecordsRecoveryLink()
             }
+            HouseholdDiscoveryLink(household: household, accessibilityID: "records.planTogether")
             if model.records.count != 1 || !model.hasLoadedRecords || model.error != nil {
                 comparisonHistory
             }
@@ -1031,7 +1032,7 @@ struct SettingsView: View {
         WorkingForm {
             Section {
                 NavigationLink {
-                    HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true)
+                    HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true, showsMembershipDiscovery: true)
                 } label: {
                     Label(tr("Household requests"), systemImage: "list.bullet")
                 }
