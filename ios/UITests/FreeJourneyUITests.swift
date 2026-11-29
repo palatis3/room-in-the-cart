@@ -223,6 +223,14 @@ import XCTest
             app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                 "tonight.result.", title)).firstMatch
         }
+        func openPantryTonight() {
+            let tonight = app.pantryToolButton("pantry.tonight")
+            // The populated shelf pins Add food and Add a receipt over the list.
+            let addFood = app.buttons["pantry.add"]
+            XCTAssertTrue(addFood.waitForExistence(timeout: 8))
+            tapVisibleFormRow(tonight, above: addFood.frame.minY)
+            XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 8), app.debugDescription)
+        }
         func saveFreeRecipe(_ title: String) {
             let manual = app.navigationBars["Tonight"].buttons["tonight.addRecipe"]
             XCTAssertEqual(app.buttons.matching(identifier: "tonight.addRecipe").count, 1)
@@ -318,7 +326,7 @@ import XCTest
         XCTAssertEqual(backing.value as? String, "2 units")
         let backingID = backing.identifier
         tap(app.navigationBars.buttons.firstMatch)
-        tap(app.pantryToolButton("pantry.tonight"))
+        openPantryTonight()
         tap(app.buttons["tonight.preferences"])
         enableSwitch("Limit recipes to available appliances")
         tap(app.buttons["preferences.review"])
@@ -383,7 +391,7 @@ import XCTest
         XCTAssertFalse(home.exists, app.debugDescription)
         tap(app.navigationBars["Tonight"].buttons.firstMatch)
         tap(app.navigationBars.buttons.firstMatch)
-        tap(app.pantryToolButton("pantry.tonight"))
+        openPantryTonight()
         reveal(home)
         XCTAssertEqual(home.value as? String, "1")
     }
@@ -5195,11 +5203,14 @@ import XCTest
         tap(app.buttons["productBatch.add"])
     }
 
-    private func tapVisibleFormRow(_ row: XCUIElement, marker: String = "S25_ROW_TAP", expectedEnabled: Bool = true) {
+    private func tapVisibleFormRow(_ row: XCUIElement, marker: String = "S25_ROW_TAP", expectedEnabled: Bool = true,
+                                   above pinnedTop: CGFloat? = nil) {
         // XCUI's default activation point can lie above the scrolled content.
         // Use the visible row center, clear of navigation and tab bars.
         for attempt in 0...24 {
-            let area = scrollableArea(usingTabBarFrame: true).insetBy(dx: 0, dy: 12)
+            var viewport = scrollableArea(usingTabBarFrame: true)
+            if let pinnedTop { viewport.size.height = min(viewport.maxY, pinnedTop) - viewport.minY }
+            let area = viewport.insetBy(dx: 0, dy: 12)
             let exists = row.exists
             let frame = exists ? row.frame : .zero
             if exists && row.isHittable && area.contains(CGPoint(x: frame.midX, y: frame.midY)) {
