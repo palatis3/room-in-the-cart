@@ -17,6 +17,10 @@ on:
         options: [github, circleci]
         default: github
   workflow_call:
+    secrets:
+      RITC_RELEASE_CLIENT_CONFIG:
+        description: Reviewed public iPhone configuration for strict release qualification
+        required: false
     inputs:
       require_release_metadata:
         description: Require production household endpoints, client key, Apple product ID and public support and policy URLs
@@ -309,6 +313,13 @@ jobs:
               raise SystemExit(f"Unexpected Release producer runtime: {runtime}")
           print(f"Release producer runtime: {runtime['version']}/{runtime['buildversion']}")
           PYCODE
+      - name: Apply the reviewed client settings for the release archive
+        if: inputs.require_release_metadata
+        env:
+          RITC_RELEASE_CLIENT_CONFIG: ${{ secrets.RITC_RELEASE_CLIENT_CONFIG }}
+        run: |
+          python3 scripts/prepare_release_ci.py --install
+          python3 scripts/generate_xcode_project.py
       - name: Activate Bitrise Xcode compilation cache
         id: compilation-cache
         if: runner.environment == 'self-hosted' && vars.RITC_BITRISE_CACHE_ENABLED == 'true'
