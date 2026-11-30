@@ -675,6 +675,31 @@ import XCTest
         XCTAssertTrue(app.textFields["productBatch.code"].exists)
     }
 
+    func testSameBarcodeWithDifferentLotGoesToSeparatePackageReview() {
+        launch(reset: true)
+        tap(app.pantryTab)
+        tap(app.buttons["pantry.setup.apply"])
+        tap(app.pantryToolButton("pantry.productBatch"))
+        let field = app.textFields["productBatch.code"]
+        addTypedProduct("(01)04006381333931(10)LOTA(17)270401", using: field)
+        addTypedProduct("(01)04006381333931(10)LOTB(17)270501", using: field)
+        let message = app.staticTexts["productBatch.inputStatus"]
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertEqual(message.label, "The lot or date differs. Review this package separately.")
+        XCTAssertFalse(app.buttons["productBatch.countOneMore"].exists)
+        capture("Same trade item with a different lot and date - separate review")
+        tap(app.buttons["productBatch.separateRepeated"])
+        let done = app.buttons["productBatch.editorDone"]
+        if done.waitForExistence(timeout: 3), done.isHittable { done.tap() }
+        let barcode = element("productBatch.barcodeEvidence")
+        reveal(barcode)
+        XCTAssertTrue([barcode.label, barcode.value as? String ?? ""].joined().contains("LOTB"), barcode.debugDescription)
+        tap(app.buttons["productBatch.finishEditing"])
+        reveal(app.buttons["productBatch.row.1"])
+        XCTAssertTrue(app.buttons["productBatch.row.0"].exists)
+        XCTAssertFalse(app.buttons["productBatch.commit"].exists)
+    }
+
     func testKnownRepeatPackageCountsOnceAndCanUndoOnSameScreen() {
         verifyRepeatCount(spanish: false)
     }
