@@ -501,7 +501,7 @@ struct ShopView: View {
     @State private var inStoreShop: InStoreSelection?
     @State private var shopWithListLink: UUID?
     private static let moreToolsID = "shop.moreTools"
-    @State private var showingSettings = false
+    @State private var settingsEntry: SettingsEntry?
     @State private var showingMoreTools = false
     @State private var showingStandingList = false
     @State private var showingFirstList = false
@@ -530,7 +530,7 @@ struct ShopView: View {
                 .background(Theme.canvas.ignoresSafeArea(edges: .bottom))
                 .accessibilityHidden(true)
         }.workingSurface().navigationTitle(tr("Shop")).navigationBarTitleDisplayMode(.inline)
-            .settingsButton(presentation: $showingSettings)
+            .settingsButton(presentation: $settingsEntry)
             .task { await model.refresh() }
             .sheet(item: $inStoreShop) { shop in
                 PrivateShoppingSheet(model: ledger) {
@@ -749,7 +749,7 @@ struct ShopView: View {
 
     private var secondaryShopTools: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { showingSettings = true } label: {
+            Button { settingsEntry = .household } label: {
                 ShopToolLabel(quickGroceryText("Household settings"), "person.2", chevron: true)
             }
             .accessibilityIdentifier("shop.familySharing")
@@ -1069,31 +1069,37 @@ struct RecordsView: View {
     }
 }
 
+enum SettingsEntry: Hashable, Identifiable {
+    case device, household
+    var id: Self { self }
+}
+
 private struct SettingsButton: ViewModifier {
-    let presentation: Binding<Bool>?
-    @State private var showingSettings = false
+    let presentation: Binding<SettingsEntry?>?
+    @State private var settingsEntry: SettingsEntry?
     @State private var settingsPath = NavigationPath()
 
     func body(content: Content) -> some View {
-        let presented = presentation ?? $showingSettings
+        let presented = presentation ?? $settingsEntry
         content.toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { presented.wrappedValue = true } label: { Image(systemName: "gearshape").frame(minWidth: 44, minHeight: 44) }
+                Button { presented.wrappedValue = .device } label: { Image(systemName: "gearshape").frame(minWidth: 44, minHeight: 44) }
                     .accessibilityLabel(tr("Settings")).accessibilityIdentifier("settings")
             }
-        }.sheet(isPresented: presented, onDismiss: { settingsPath = NavigationPath() }) {
-            NavigationStack(path: $settingsPath) { SettingsView() }
-                .environment(\.returnFromMembershipSettings, { presented.wrappedValue = false })
+        }.sheet(item: presented, onDismiss: { settingsPath = NavigationPath() }) { entry in
+            NavigationStack(path: $settingsPath) { SettingsView(entry: entry) }
+                .environment(\.returnFromMembershipSettings, { presented.wrappedValue = nil })
         }
     }
 }
 extension View {
-    func settingsButton(presentation: Binding<Bool>? = nil) -> some View {
+    func settingsButton(presentation: Binding<SettingsEntry?>? = nil) -> some View {
         modifier(SettingsButton(presentation: presentation))
     }
 }
 
 struct SettingsView: View {
+    var entry: SettingsEntry = .device
     @ObservedObject private var feedbackConsent = LocalPickupFeedbackConsent.shared
     @EnvironmentObject private var pickup: PickupModel
     @EnvironmentObject private var surfaces: DeviceSurfacesComposition
@@ -1109,6 +1115,7 @@ struct SettingsView: View {
     @State private var showingMembership = false
     var body: some View {
         WorkingForm {
+            if entry == .household { householdSection }
             Section {
                 let currentAppearance = appearance == "light" ? tr("Light") : appearance == "dark" ? tr("Dark") : tr("Use iPhone appearance")
                 journalStackedMenu(tr("Appearance"), value: currentAppearance, id: "settings.appearance") {
@@ -1151,32 +1158,7 @@ struct SettingsView: View {
                 Text(tr("Changing the app language keeps saved prices in their original currency."))
             }
             HelpSettingsSection()
-            Section {
-                NavigationLink {
-                    HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true, showsMembershipDiscovery: true)
-                } label: {
-                    Label(tr("Household requests"), systemImage: "list.bullet")
-                }
-                Button { showingFamilyGuide = true } label: {
-                    Label(GuardianCopy.text("Child permissions"), systemImage: "hand.raised")
-                        .fixedSize(horizontal: false, vertical: true)
-                }.accessibilityIdentifier("guardian.familyGuide")
-                if household.canOpenMembership {
-                    if #available(iOS 18, *) {
-                        NavigationLink(value: HouseholdSettingsDestination.membership) {
-                            Label(tr("Household membership"), systemImage: "person.2")
-                        }
-                    } else {
-                        Button { showingMembership = true } label: {
-                            Label(tr("Household membership"), systemImage: "person.2")
-                        }
-                    }
-                }
-                HouseholdPantryLink(household: household)
-            } header: {
-                Text(tr("Household"))
-                    .marketJournalTitle(.title2).textCase(nil)
-            }
+            if entry == .device { householdSection }
             Section(tr("Your data")) {
                 if surfaces.privateAuthorized {
                     RecordsRecoveryLink(accessibilityID: "settings.recovery")
@@ -1237,6 +1219,35 @@ struct SettingsView: View {
                     }
                 }
             }
+    }
+
+    private var householdSection: some View {
+        Section {
+            NavigationLink {
+                HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true, showsMembershipDiscovery: true)
+            } label: {
+                Label(tr("Household requests"), systemImage: "list.bullet")
+            }
+            Button { showingFamilyGuide = true } label: {
+                Label(GuardianCopy.text("Child permissions"), systemImage: "hand.raised")
+                    .fixedSize(horizontal: false, vertical: true)
+            }.accessibilityIdentifier("guardian.familyGuide")
+            if household.canOpenMembership {
+                if #available(iOS 18, *) {
+                    NavigationLink(value: HouseholdSettingsDestination.membership) {
+                        Label(tr("Household membership"), systemImage: "person.2")
+                    }
+                } else {
+                    Button { showingMembership = true } label: {
+                        Label(tr("Household membership"), systemImage: "person.2")
+                    }
+                }
+            }
+            HouseholdPantryLink(household: household)
+        } header: {
+            Text(tr("Household"))
+                .marketJournalTitle(.title2).textCase(nil)
+        }
     }
 
     @ViewBuilder private func householdDestination(_ route: HouseholdSettingsDestination) -> some View {
