@@ -126,6 +126,7 @@ export class WebApp {
       this.historySuspended=true;
     }
     if (purpose==='load') this.invitationOffer=null;
+    const wasRequestingCode = this.codeRequested;
     const previousOffer=this.invitationOffer;
     this.joinedSession=null;
     this.busy=true; this.render();
@@ -149,7 +150,10 @@ export class WebApp {
       this.busy=false;this.render();
       const receivedOffer=this.invitationOffer && this.invitationOffer!==previousOffer;
       const focus=receivedOffer ? this.invitationChanged ? '#invitation-change' : '#invitation-household' : '[role="status"]';
-      const target=this.root.querySelector<HTMLElement>(focus);
+      const newCodeField = !wasRequestingCode && this.codeRequested
+        ? this.root.querySelector<HTMLInputElement>('#login-code')
+        : null;
+      const target = newCodeField ?? this.root.querySelector<HTMLElement>(focus);
       target?.focus();
       if(focus==='#invitation-change')target?.scrollIntoView?.({block:'start'});
       if(this.refreshPending){this.refreshPending=false;void this.start();}
@@ -623,7 +627,9 @@ export class WebApp {
       this.renderUnavailableLoginActions(main);
       return;
     }
-    main.append(this.el('h1',this.t(this.creatingAdultAccount?'Create an adult account':'Sign in to continue')));
+    const heading = this.codeRequested ? 'Enter your sign-in code'
+      : this.creatingAdultAccount ? 'Create an adult account' : 'Sign in to continue';
+    main.append(this.el('h1', this.t(heading)));
     if (!this.browserAuth?.available) {
       const reason = !this.browserAuth ? 'Connect to load sign-in options.'
         : this.invitation ? 'Email sign-in is not available yet. Your invitation stays on this page.'
@@ -654,7 +660,14 @@ export class WebApp {
       }));
     }else{
       const label=this.el('label',this.t('Six-digit code'));label.htmlFor='login-code';const code=this.el('input');code.id='login-code';code.type='text';code.inputMode='numeric';code.autocomplete='one-time-code';code.pattern='[0-9]{6}';code.maxLength=6;code.required=true;code.value=this.loginCode;code.addEventListener('input',()=>{this.loginCode=code.value;});form.append(label,code);
-      const submit=this.button('Verify code',()=>{},true);submit.type='submit';form.append(submit,this.button('Use a different email',()=>{this.codeRequested=false;this.loginCode='';this.render();}));
+      const submit=this.button('Verify code',()=>{},true);submit.type='submit';
+      form.append(submit, this.button('Use a different email', () => {
+        this.codeRequested = false;
+        this.loginCode = '';
+        this.notice = '';
+        this.render();
+        this.root.querySelector<HTMLInputElement>('#login-email')?.focus();
+      }));
       form.addEventListener('submit',event=>{event.preventDefault();void this.run(async()=>{this.browserAuth=await this.api.verifyEmailCode(this.loginCode,this.browserAuth!.csrf!);this.loginCode='';this.loginEmail='';this.codeRequested=false;this.notice='Signed in. Review your invitation before joining.';await this.load();});});
     }
     main.append(form);

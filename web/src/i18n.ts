@@ -87,6 +87,7 @@ const es: Record<string, string> = {
   'If you cannot use the app, you can send your grocery requests directly to the person who invited you.':'Si no puedes usar la app, puedes enviar tus solicitudes de compra directamente a quien te invitó.',
   'Already in a household on this iPhone?':'¿Ya tienes un hogar abierto en este iPhone?',
   'Go to the iPhone Home Screen and reopen the app. Open Household requests, then tap Unlock household access to return to the household choices.':'Ve a la pantalla de inicio del iPhone y vuelve a abrir la app. Abre Solicitudes del hogar y toca Desbloquear acceso al hogar para volver a las opciones de hogar.',
+  'Enter your sign-in code':'Ingresa tu código de acceso',
   'Sign in to continue':'Inicia sesión para continuar',
   'Email sign-in is not available yet. Your invitation stays on this page.':'El inicio de sesión por correo aún no está disponible. Tu invitación permanece en esta página.',
   'Use your email code. Signing in does not join a household.':'Usa el código de tu correo. Iniciar sesión no te une a una familia.',

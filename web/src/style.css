@@ -55,6 +55,14 @@ input, textarea, select, button {
   border-radius: .6rem;
 }
 input, textarea, select { background: var(--surface); padding: .75rem; width: 100%; }
+/* Keep email codes in one editable field so pasting and iOS AutoFill work. */
+input[autocomplete="one-time-code"] {
+  display: block;
+  max-inline-size: 12ch;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .12em;
+}
 textarea { min-height: 6rem; resize: vertical; }
 input[type=checkbox] { width: 1.5rem; height: 1.5rem; min-height: 0; flex: none; }
 button {
