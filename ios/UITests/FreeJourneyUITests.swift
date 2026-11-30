@@ -2189,10 +2189,10 @@ import XCTest
         let leave = app.alerts["Leave receipt review?"]
         XCTAssertTrue(leave.waitForExistence(timeout: 5))
         capture("Explicit choices before leaving a private receipt")
-        leave.buttons["Keep editing"].tap()
+        tapReceiptAlertAction("receipt.exit.keepEditing", named: "Keep editing", in: leave)
         XCTAssertEqual(app.switches["receipt.document.line.1.1"].value as? String, "1")
         receiptTap(close)
-        leave.buttons["Save draft and close"].tap()
+        tapReceiptAlertAction("receipt.exit.save", named: "Save draft and close", in: leave)
         let resume = app.buttons["pantry.receipt.resume"]
         reveal(resume)
         XCTAssertTrue(resume.label.contains("Select printed lines"), resume.label)
@@ -2208,7 +2208,7 @@ import XCTest
         XCTAssertEqual(oats.value as? String, "1")
         oats.tap()
         receiptTap(close)
-        leave.buttons["Discard unsaved changes"].tap()
+        tapReceiptAlertAction("receipt.exit.discard", named: "Discard unsaved changes", in: leave)
         reveal(resume)
         XCTAssertTrue(resume.label.contains("1 selected"), "Discarding edits must retain the previously saved revision")
         XCTAssertFalse(app.buttons["receipt.commit"].exists)
@@ -2340,12 +2340,7 @@ import XCTest
         receiptTap(discard)
         let title = app.staticTexts["Permanently discard the saved receipt draft?"]
         XCTAssertTrue(title.waitForExistence(timeout: 8))
-        let confirmID = "receipt.draft.confirmDiscard"
-        let action = app.buttons.matching(identifier: confirmID).firstMatch
-        XCTAssertTrue(action.isHittable)
-        // Some runtimes expose the destructive action as a button inside an identically named button.
-        let nestedButton = action.children(matching: .button).matching(identifier: confirmID).firstMatch
-        receiptTap(nestedButton.exists ? nestedButton : action)
+        tapReceiptAlertAction("receipt.draft.confirmDiscard", named: "Discard saved draft", in: app)
         XCTAssertTrue(app.buttons["receipt.draft.resume"].waitForNonExistence(timeout: 8))
     }
 
@@ -2400,9 +2395,8 @@ import XCTest
         XCTAssertLessThanOrEqual(save.frame.maxY, commit.frame.minY + 1, "The pinned confirmation must leave the draft choice unobstructed.")
         if saveWhenClosing {
             receiptTap(app.navigationBars.buttons[spanish ? "Cerrar" : "Close"])
-            let saveAtExit = app.alerts.buttons[spanish ? "Guardar el borrador y cerrar" : "Save draft and close"]
-            XCTAssertTrue(saveAtExit.waitForExistence(timeout: 5))
-            saveAtExit.tap()
+            let leave = app.alerts[spanish ? "¿Salir de la revisión del recibo?" : "Leave receipt review?"]
+            tapReceiptAlertAction("receipt.exit.save", named: spanish ? "Guardar el borrador y cerrar" : "Save draft and close", in: leave)
             let resume = app.buttons["pantry.receipt.resume"]
             reveal(resume)
             XCTAssertTrue(resume.label.contains(spanish ? "Revisar qué guardar en la despensa" : "Review putaway decisions"), resume.label)
@@ -2657,6 +2651,18 @@ import XCTest
             return XCTFail("Receipt control center is outside its visible form: " + control.debugDescription)
         }
         point.tap()
+    }
+
+    private func tapReceiptAlertAction(_ id: String, named label: String, in container: XCUIElement) {
+        // iOS can expose one native alert action as a button wrapping an
+        // identically named button. Tap the inner action when it exists.
+        let action = container.buttons.matching(identifier: id).firstMatch
+        XCTAssertTrue(action.waitForExistence(timeout: 5), container.debugDescription)
+        let inner = action.children(matching: .button).matching(identifier: id).firstMatch
+        let target = inner.exists ? inner : action
+        XCTAssertEqual(target.label, label)
+        XCTAssertTrue(target.isHittable, target.debugDescription)
+        target.tap()
     }
 
     private func receiptTap(_ control: XCUIElement, initiallyUpward: Bool = true) {
@@ -2932,11 +2938,17 @@ import XCTest
         XCTAssertFalse(app.buttons["receipt.commit"].exists)
 
         receiptTap(receiptBar.buttons["Close"])
-        receiptTap(app.alerts.buttons["Discard draft"])
+        let leave = app.alerts["Leave receipt review?"]
+        tapReceiptAlertAction("receipt.exit.discard", named: "Discard draft", in: leave)
+        XCTAssertTrue(leave.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(receiptBar.waitForNonExistence(timeout: 5))
         let oats = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@", "pantry.lot.", "Oats"))
         XCTAssertTrue(oats.firstMatch.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertEqual(oats.count, 1)
         XCTAssertTrue(oats.firstMatch.label.contains("2 units"), oats.firstMatch.label)
+        reopenPrivateReceiptEntry()
+        XCTAssertTrue(app.buttons["receipt.chooseScreenshot"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["receipt.draft.resume"].exists, "Discarding the conflicting review must not create a private draft.")
     }
 
     func testRescanReviewRequiresChoosingTheOriginalBeforeSaving() {
