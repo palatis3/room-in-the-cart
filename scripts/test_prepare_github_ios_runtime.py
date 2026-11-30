@@ -1456,7 +1456,7 @@ class RuntimeWorkflowTests(unittest.TestCase):
                 self.assertLess(steps.index(verify), steps.index(cleanup))
                 if (path.name, name) == ("ci.yml", "ios-tests"):
                     self.assertEqual(native["timeout-minutes"],
-                                     "${{ matrix.shard == 'ui-01' && inputs.ios_scope != 'dinner' && 45 || 40 }}")
+                                     "${{ inputs.ios_scope != 'dinner' && matrix.expected_count > 1 && 50 || 40 }}")
                 elif not fixture_build:
                     self.assertEqual(native["timeout-minutes"], 40)
                 self.assertEqual(job["timeout-minutes"], 35 if fixture_build else 75)

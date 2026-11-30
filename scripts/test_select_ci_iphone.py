@@ -365,7 +365,7 @@ class OwnedSimulatorWorkflowTests(unittest.TestCase):
                 self.assertEqual(steps[boot]['timeout-minutes'], 8)
                 if key == ('ci.yml', 'ios-tests'):
                     self.assertEqual(steps[run]['timeout-minutes'],
-                                     "${{ matrix.shard == 'ui-01' && inputs.ios_scope != 'dinner' && 45 || 40 }}")
+                                     "${{ inputs.ios_scope != 'dinner' && matrix.expected_count > 1 && 50 || 40 }}")
                 else:
                     self.assertEqual(steps[run]['timeout-minutes'], 30 if performance else 40)
                 self.assertEqual(steps[clean[0]]['if'], 'always() && inputs.fresh_performance_simulator' if performance else 'always()')
