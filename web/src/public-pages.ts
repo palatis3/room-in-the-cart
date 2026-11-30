@@ -184,6 +184,7 @@ export function mountPublicPage(root: HTMLElement, configuration: PublicSiteConf
       row.append(link); contentsList.append(row);
     });
     contents.append(contentsTitle);
+    const articles: HTMLElement[] = [];
     if (key === 'help') {
       const searchLabel = element('label', labels.findHelp[language]);
       searchLabel.htmlFor = 'help-topic-search';
@@ -210,6 +211,7 @@ export function mountPublicPage(root: HTMLElement, configuration: PublicSiteConf
         let count = 0;
         rows.forEach((row, index) => {
           row.hidden = !terms.every(term => topics[index]!.includes(term));
+          articles[index]!.hidden = row.hidden;
           if (!row.hidden) count++;
         });
         clear.hidden = terms.length === 0;
@@ -232,6 +234,7 @@ export function mountPublicPage(root: HTMLElement, configuration: PublicSiteConf
       const article = element('section'); article.className = 'public-article'; article.id = sectionIds[index]!; article.tabIndex = -1;
       const title = element('h2', section.title[language]); title.id = article.id + '-title'; article.setAttribute('aria-labelledby', title.id);
       article.append(title); for (const paragraph of section.paragraphs) article.append(element('p', paragraph[language]));
+      articles.push(article);
       sections.append(article);
     });
     root.append(main);

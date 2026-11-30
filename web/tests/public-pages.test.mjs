@@ -275,13 +275,16 @@ test('Help finds translated topics without putting a private phrase in the URL, 
     assert.ok(visible().some(row => row.textContent === expected));
     assert.ok(visible().length < all);
     const section = visible()[0].querySelector('a').hash.slice(1);
-    assert.ok(document.getElementById(section));
+    assert.equal(document.getElementById(section).hidden, false);
+    assert.equal(root.querySelectorAll('.public-article:not([hidden])').length, visible().length);
     filter('private-search-phrase-no-match');
     assert.equal(visible().length, 0);
+    assert.equal(root.querySelectorAll('.public-article:not([hidden])').length, 0);
     assert.match(root.querySelector('[role=status]').textContent, /No matching topics|No hay temas/);
     assert.equal(dom.window.location.href, url);
     root.querySelector('.public-clear-search').click();
     assert.equal(visible().length, all);
+    assert.equal(root.querySelectorAll('.public-article:not([hidden])').length, all);
     assert.equal(input.value, '');
     assert.equal(document.activeElement, input);
   }
