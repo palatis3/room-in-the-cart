@@ -764,18 +764,23 @@ import XCTest
             tap(app.buttons["pantry.setup.apply"])
             let products = ["Red lentils", "Green lentils"]
             for product in products {
-                tap(app.buttons["pantry.add"])
+                let add = app.buttons["pantry.add"]
+                revealInList(add, towardEnd: false)
+                // The empty pantry can report Add food as hittable behind the navigation bar.
+                add.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
                 let name = app.textFields["pantry.foodName"], amount = app.textFields["pantry.amount"]
                 tap(name)
                 name.typeText(product)
-                XCTAssertEqual(name.value as? String, product)
+                let enteredName = NSPredicate(format: "value == %@", product)
+                XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: enteredName, object: name)], timeout: 5), .completed)
                 name.typeText("\n")
                 XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
                 let stockAmount = product == products[0] ? "2" : "1/2"
                 tap(amount, at: CGVector(dx: 0.5, dy: 0.72))
                 XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
                 amount.typeText(stockAmount)
-                XCTAssertEqual(amount.value as? String, stockAmount)
+                let enteredAmount = NSPredicate(format: "value == %@", stockAmount)
+                XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: enteredAmount, object: amount)], timeout: 5), .completed)
                 amount.typeText("\n")
                 XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
                 let unit = app.buttons["pantry.foodUnit"], cups = spanish ? "tazas" : "cups"
