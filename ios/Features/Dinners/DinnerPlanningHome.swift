@@ -140,7 +140,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                         Section {
                             VStack(alignment: .leading, spacing: 16) {
                                 DinnerTonightHeading(title: dinnerText(model.workspace.shops.isEmpty ? "No dinner planned" : "No pickup selected"),
-                                    detail: dinnerText("You can save a recipe now and choose it for a pickup later.")) { EmptyView() }
+                                    detail: dinnerText("You can add recipes before starting a shopping list.")) { EmptyView() }
                                 if let library = privateRecipeLibrary {
                                     recipeEditorButton(library).buttonStyle(PrimaryAction())
                                 }
@@ -157,8 +157,6 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                         }
                     } header: {
                         Text(dinnerText("Plan"))
-                    } footer: {
-                        Text(dinnerText("Start a pickup to plan dinners and review the groceries you’ll need."))
                     }
                 } else if pickupOpening != .ready {
                     DinnerPickupOpeningStatus(state: pickupOpening)
@@ -278,7 +276,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             } else if let recipe {
                 Text(verbatim: recipe.title).font(.system(.title3, design: .serif, weight: .semibold))
             } else {
-                Label(dinnerText(ledger.workspace.mealTemplates.isEmpty ? "Save a familiar dinner" : "Replace Free reusable dinner"), systemImage: "book")
+                Label(dinnerText(ledger.workspace.mealTemplates.isEmpty ? "Add a recipe" : "Replace Free reusable dinner"), systemImage: "book")
             }
         }.accessibilityIdentifier(recipe.map { "dinner.savedRecipe." + $0.id.uuidString } ?? "dinner.saveFirstRecipe")
     }
