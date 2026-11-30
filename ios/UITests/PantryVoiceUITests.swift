@@ -173,9 +173,13 @@ import XCTest
         XCTAssertEqual(edit.label, "Editar datos")
         capture("Kitchen 2 - vista previa de frijoles AX5")
         tap(edit)
+        XCTAssertTrue(amount.waitForExistence(timeout: 8))
+        XCTAssertEqual(amount.value as? String, "3")
+        // Editing returns to the quantity the shopper just changed. The name is above it at AX5.
+        let returnedForm = app.collectionViews.containing(.textField, identifier: "pantry.amount").firstMatch
+        for _ in 0..<3 where !name.exists { returnedForm.swipeDown() }
         XCTAssertTrue(name.waitForExistence(timeout: 8))
         XCTAssertEqual(name.value as? String, "Frijoles negros")
-        XCTAssertEqual(amount.value as? String, "3")
         XCTAssertFalse(app.buttons["pantry.confirm"].exists)
         tap(bar.buttons["Cancelar"])
         app.terminate()
