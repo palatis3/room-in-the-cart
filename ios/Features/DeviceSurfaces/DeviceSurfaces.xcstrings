@@ -850,13 +850,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save selected text for review in Room in the Cart. Nothing is added to a shop yet."
+            "value": "After saving, open “More shopping tools” in Shop, then “Device shortcuts” to review the text and choose a list."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guarda el texto seleccionado para revisarlo en Room in the Cart. Todavía no se añade nada a una compra."
+            "value": "Después de guardar, abre «Más herramientas de compra» en Compras y luego «Accesos del dispositivo» para revisar el texto y elegir una lista."
           }
         }
       }
@@ -1826,13 +1826,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In My Pantry, choose “Open receipt file” to review it within seven days. Sharing keeps the file on this device until review, discard or expiry."
+            "value": "In Pantry, choose “Add a receipt”, then “Open receipt file”. Your file stays on this device for up to seven days, until you review or discard it."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En Mi despensa, elige «Abrir archivo» para revisar el recibo en un plazo de siete días. El archivo se conserva en este dispositivo hasta que se revise, se descarte o venza."
+            "value": "En Despensa, elige «Añadir un recibo» y luego «Abrir archivo». El archivo se queda en este dispositivo hasta que lo revises o descartes, por un máximo de siete días."
           }
         }
       }
