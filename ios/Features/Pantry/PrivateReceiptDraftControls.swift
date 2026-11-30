@@ -216,7 +216,7 @@ struct ReceiptStartButton: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Label(pantryText("Resume receipt draft"), systemImage: "lock.doc")
                                 .font(.headline).foregroundStyle(Theme.action)
-                            Text(verbatim: [saved.name, pantryFormat("%@ receipt lines", saved.count.formatted())]
+                            Text(verbatim: [saved.name, pantryReceiptLineCount(saved.count)]
                                 .filter { !$0.isEmpty }.joined(separator: " · "))
                                 .font(.subheadline).foregroundStyle(Theme.secondary)
                         }
@@ -242,7 +242,8 @@ struct ReceiptStartButton: View {
                   requested == visibleScope, result.payload.workspaceID == requested.workspace else { return }
             switch result.payload {
             case .lines(let draft):
-                saved = Summary(scope: requested, id: result.revision, name: draft.merchant, count: draft.selection.count)
+                let lineCount = draft.document.pages.reduce(0) { $0 + $1.lines.count }
+                saved = Summary(scope: requested, id: result.revision, name: draft.merchant, count: lineCount)
             case .putaway(let draft):
                 saved = Summary(scope: requested, id: result.revision, name: draft.merchant, count: draft.lines.count)
             }

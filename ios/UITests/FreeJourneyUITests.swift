@@ -2052,6 +2052,8 @@ import XCTest
         let resume = app.buttons["receipt.history.start.resume"]
         XCTAssertTrue(resume.waitForExistence(timeout: 8))
         XCTAssertTrue(resume.label.contains("Park Market"))
+        XCTAssertTrue(resume.label.contains("2 receipt lines"), resume.label)
+        capture("Protected two-line receipt draft in Receipt history")
         receiptTap(resume)
         XCTAssertTrue(store.waitForExistence(timeout: 8))
         XCTAssertEqual(store.value as? String, "Park Market")

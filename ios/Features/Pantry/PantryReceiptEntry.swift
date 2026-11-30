@@ -606,9 +606,7 @@ struct PantryReceiptEntry: View {
             Text(pantryText("Nothing will be added to Pantry."))
                 .accessibilityIdentifier("receipt.preview.noStock")
         } else {
-            let lineCount = additions.count == 1 ? pantryText("1 receipt line")
-                : pantryFormat("%@ receipt lines", additions.count.formatted())
-            LabeledContent(pantryText("Food going into Pantry"), value: lineCount)
+            LabeledContent(pantryText("Food going into Pantry"), value: pantryReceiptLineCount(additions.count))
                 .font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(additions) { fact in
                 confirmationLine(fact, review: review)
