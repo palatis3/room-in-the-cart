@@ -55,7 +55,7 @@ import SwiftUI
                                     .accessibilityAddTraits(.isHeader)
                                 ProgressView(value: Double(index + 1), total: Double(steps.count))
                                     .tint(Theme.action).accessibilityHidden(true)
-                                Text(verbatim: step.instruction).font(.title3).textSelection(.enabled)
+                                Text(verbatim: step.instruction).font(.title2).textSelection(.enabled)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .accessibilityFocused($instructionFocused)
                             } else if !legacyNotes.isEmpty {
@@ -65,6 +65,11 @@ import SwiftUI
                                 Text(recordsText("This recipe has no written instructions."))
                             }
                         }.padding(.vertical, 6)
+                        if index + 1 >= steps.count, let finishTitle {
+                            NavigationLink { finish() } label: {
+                                Label(finishTitle, systemImage: "checkmark")
+                            }.buttonStyle(PrimaryAction()).accessibilityIdentifier("cooking.finish")
+                        }
                         if index + 1 < steps.count {
                             Button { select(index + 1) } label: {
                                 Label(recordsText("Next step"), systemImage: "arrow.forward")
@@ -77,14 +82,17 @@ import SwiftUI
                             }
                         }
                     }
-                    if let household = handoffHousehold, let current = step {
-                        let sourceIndex = index
-                        CookingStepHandoffLink(household: household, instruction: current.instruction) {
-                            model.context.authorize() && index == sourceIndex && step == current
+                    if !ingredients.isEmpty {
+                        Section(linked.isEmpty ? recordsText("All recipe ingredients") : recordsText("Ingredients for this step")) {
+                            if linked.isEmpty, step != nil {
+                                Text(recordsText("This step has no reviewed ingredient links. Use the original wording below."))
+                                    .font(.body).foregroundStyle(Theme.secondary)
+                            }
+                            ForEach(linked.isEmpty ? Array(ingredients.indices) : linked, id: \.self) { position in
+                                if ingredients.indices.contains(position) { Text(verbatim: ingredients[position]) }
+                            }
                         }
                     }
-                    CookingStepNoteView(model: model, steps: steps, index: index, noteFocus: $editingStepNote)
-                        .id(index)
                     if let amounts = model.session?.stepAmounts {
                         let rows = amounts.allocations.filter { $0.byStep[index] != nil && ingredients.indices.contains($0.ingredient) }
                         if !rows.isEmpty {
@@ -104,15 +112,7 @@ import SwiftUI
                             CookingAmountReview(model: model, steps: steps, ingredients: ingredients, yieldText: yieldText)
                         }.accessibilityIdentifier("cooking.reviewAmounts")
                     }
-                    Section(linked.isEmpty ? recordsText("All recipe ingredients") : recordsText("Ingredients for this step")) {
-                        if linked.isEmpty {
-                            Text(recordsText("This step has no reviewed ingredient links. Use the original wording below."))
-                                .font(.body).foregroundStyle(Theme.secondary)
-                        }
-                        ForEach(linked.isEmpty ? Array(ingredients.indices) : linked, id: \.self) { position in
-                            if ingredients.indices.contains(position) { Text(verbatim: ingredients[position]) }
-                        }
-                    }
+                    timers
                     if let step, !step.instruction.isEmpty {
                         Section {
                             Button(recordsText("Prepare read-aloud for this step")) { prepareReadback(step.instruction) }
@@ -143,12 +143,19 @@ import SwiftUI
                             Text(recordsText("Choose a line, then keep only the cooking instructions you want to hear."))
                         }
                     }
-                    timers
+                    if let household = handoffHousehold, let current = step {
+                        let sourceIndex = index
+                        CookingStepHandoffLink(household: household, instruction: current.instruction) {
+                            model.context.authorize() && index == sourceIndex && step == current
+                        }
+                    }
+                    CookingStepNoteView(model: model, steps: steps, index: index, noteFocus: $editingStepNote)
+                        .id(index)
                     ScreenAwakeToggle(owner: displayOwner, identifier: "cooking.keepAwake", authorize: model.context.authorize) { deadline in
                         String(format: cookCompletionText("Screen stays awake until %@"), deadline.formatted(date: .omitted, time: .shortened))
                     }
                     if let message = model.message { Text(message).accessibilityAddTraits(.updatesFrequently) }
-                    if let finishTitle {
+                    if index + 1 < steps.count, let finishTitle {
                         NavigationLink { finish() } label: { Text(verbatim: finishTitle) }
                             .accessibilityIdentifier("cooking.finish")
                     }

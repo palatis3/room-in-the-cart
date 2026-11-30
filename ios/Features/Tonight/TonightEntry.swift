@@ -25,7 +25,7 @@ struct TonightEntry: View {
         _model = StateObject(wrappedValue: TonightMealModel(batch: batch))
     }
     @State private var suggestedSecond: PantryMealMatcher.Review?
-    private enum ChoiceSection: Hashable { case destination, review }
+    private enum ChoiceSection: Hashable { case destination, review, saved }
     private enum RecipeSection { case matches, needsReview }
     private struct OpenRecipe {
         let id: UUID
@@ -110,7 +110,11 @@ struct TonightEntry: View {
                         await Task.yield()
                         guard !Task.isCancelled, requestedSection == section else { return }
                         requestedSection = nil
-                        guard choosing != nil, (preview != nil) == (section == .review) else { return }
+                        if section == .saved {
+                            guard choosing == nil, message != nil else { return }
+                        } else {
+                            guard choosing != nil, (preview != nil) == (section == .review) else { return }
+                        }
                         scroll.scrollTo(section, anchor: .top)
                         focusedSection = section
                     }
@@ -124,7 +128,7 @@ struct TonightEntry: View {
                 }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        if !showsEmptyLibrary { addRecipeButton }
+                        if choosing == nil, !showsEmptyLibrary { addRecipeButton }
                     }
                 }
             }
@@ -214,142 +218,171 @@ struct TonightEntry: View {
     private var content: some View {
         List {
             Group {
-                if choosing == nil, !filtering { plannedMeals }
-                if showsEmptyLibrary {
-                    Section(tonightText("Recipe library")) {
-                        Text(tonightText("Save a recipe you cook. You can then see which ingredients are in My Pantry and which you need."))
-                        addRecipeButton
-                    }
-                }
-                if model.input != nil {
+                if let message {
                     Section {
-                        PrivateRecipeSearchField(query: $query)
-                        Toggle(tonightText("Show Cook soon only"), isOn: $pinnedOnly)
-                    }
-                }
-                if filtering, model.input != nil {
-                    matchedRecipes
-                    recipesNeedingReview
-                    if !visibleSources.isEmpty {
-                        Section(tonightText("Saved sources to review")) { importedRecipes }
-                    }
-                    if !model.busy, !model.failed, visibleSuggestions.isEmpty, visibleReview.isEmpty, visibleSources.isEmpty,
-                       !model.conflictingRecipes.contains(where: { visible($0.template) }) {
-                        Text(tonightText("No matching recipes")).accessibilityIdentifier("tonight.recipeNoMatch")
-                    }
-                    if choosing == nil { plannedMeals }
-                }
-                if model.batch != nil, model.input != nil {
-                    Section(tonightText("Selected batch")) {
-                        if let lot = model.selectedLot {
-                            LabeledContent(lot.name, value: ledgerQuantity(lot.usable))
-                                .accessibilityIdentifier("tonight.batch.available")
-                            Text(tonightText("Available after reservations. Match a recipe ingredient to this food to see how much it can use."))
-                        } else {
-                            Text(tonightText("This batch has no confirmed unreserved quantity. Check its count and reservations in My Pantry."))
+                        Text(message)
+                            .accessibilityIdentifier("tonight.status")
+                            .id(ChoiceSection.saved)
+                            .accessibilityFocused($focusedSection, equals: .saved)
+                        if let receipt = linkedReceipt, scope?.adult.actorID == receipt.owner,
+                           pickup.currentDinnerActorID == receipt.owner, ledger.shop?.id == receipt.shop, choosing == nil {
+                            DinnerShoppingCheckLink(shopID: receipt.shop, occurrenceID: receipt.meal, linkedProducts: true)
                         }
                     }
                 }
-                NavigationLink(tonightText("Private meal preferences")) { PrivateMealPreferencesEntry(ledger: ledger) }
-                    .accessibilityIdentifier("tonight.preferences")
-                if model.busy { ProgressView(tonightText("Refreshing recipes and pantry…")) }
-                if model.failed {
-                    Section { Text(tonightText("Recipes or pantry changed or could not be read. Refresh before reviewing a meal.")) }
-                }
-                if let message { Section { Text(message).accessibilityIdentifier("tonight.status") } }
-                if let receipt = linkedReceipt, scope?.adult.actorID == receipt.owner, pickup.currentDinnerActorID == receipt.owner,
-                   ledger.shop?.id == receipt.shop, choosing == nil {
-                    Section { DinnerShoppingCheckLink(shopID: receipt.shop, occurrenceID: receipt.meal, linkedProducts: true) }
-                }
-                if let preview {
-                    Section(tonightText("Review dinner choice")) {
-                        Text(preview.recipe.title).font(.system(.title2, design: .serif, weight: .semibold))
-                            .id(ChoiceSection.review)
-                            .accessibilityFocused($focusedSection, equals: .review)
-                        Text(preview.destinationTitle)
-                        Text(ledgerMealDay(preview.plannedDay))
-                        Text(tonightText(preview.createsPickup ? "Apply creates a new pickup and one dinner. Cancel creates neither." : "Apply adds one dinner to this pickup."))
-                        if let purchase = preview.purchaseReview {
-                            Text(tonightText("Matched at home for purchase review")).font(.headline)
-                            ForEach(purchase.matched) { ingredient in
-                                LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
-                            }
-                            Text(dinnerText("Still to buy or check")).font(.headline)
-                            if purchase.remaining.isEmpty {
-                                Text(dinnerText("No additional amount needed for this dinner."))
-                            }
-                            ForEach(purchase.remaining) { ingredient in
-                                LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
-                            }
-                            Text(tonightText("After planning, open Review pantry purchases to confirm which groceries to leave off your list."))
-                        } else {
-                            ForEach(preview.recipe.ingredients) { ingredient in
-                                LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
-                            }
-                        }
-                        TonightPricesView(estimate: preview.estimate, hasHandCheckedIngredients: preview.recipe.ingredients.contains { $0.checkedWithoutAmount == true })
-                        Text(tonightText("Choosing records the full recipe need. It does not consume pantry food or reserve the matched batches."))
-                        Button(tonightText("Apply dinner choice")) { Task { await apply(preview) } }.buttonStyle(PrimaryAction())
-                            .disabled(applying || ledger.saving || ledger.hasPendingSave).accessibilityIdentifier("tonight.apply")
-                        Button(tonightText("Cancel preview")) { self.preview = nil; choosing = nil }.disabled(applying)
-                    }
-                } else if let choosing {
-                    Section(tonightText("Choose a destination")) {
-                        Text(choosing.title).font(.system(.title2, design: .serif, weight: .semibold))
-                            .id(ChoiceSection.destination)
-                            .accessibilityFocused($focusedSection, equals: .destination)
-                        Picker(tonightText("Pickup"), selection: $destination) {
-                            Text(tonightText("Start a new pickup")).tag(UUID?.none)
-                            ForEach(ledger.workspace.shops) { shop in Text(shop.title).tag(Optional(shop.id)) }
-                        }
-                        DatePicker(tonightText("Plan for a day"), selection: $plannedDate, displayedComponents: .date)
-                            .environment(\.timeZone, destinationZone)
-                        if canLinkProducts(for: choosing) {
-                            Toggle(dinnerText("Link matched pantry products for purchase review"), isOn: $includeMatchedProducts)
-                                .accessibilityIdentifier("tonight.includeMatchedProducts")
-                        }
-                        if destination == nil {
-                            TextField(tonightText("New pickup name"), text: $newTitle)
-                            GroceryCurrencyPicker(selection: $newShopCurrency)
-                        }
-                        Button(tonightText("Preview dinner choice")) { Task { await prepareChoice(choosing) } }
-                            .disabled(model.busy || (destination == nil && newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
-                        Button(tonightText("Cancel")) { self.choosing = nil }
-                    }
-                }
-
-                if !filtering { matchedRecipes }
-                if let original = scope, let ledgerID = ledger.sourceWorkspaceID {
-                    if model.suggestions.contains(where: canChoose) {
-                        wordingLink(following: false)
-                    }
-                    TonightExplanationEntry(meals: model, ledgerID: ledgerID,
-                        authorize: { scope == original && !ledger.saving && !ledger.hasPendingSave },
-                        refresh: { await refresh() }, choose: { recipe in
-                            guard scope == original else { return }
-                            beginChoice(recipe)
-                        })
-                }
-                if !filtering { recipesNeedingReview }
-                Section(tonightText("Recipe library")) {
-                    RecordsRecoveryLink(accessibilityID: "tonight.records")
-                    if !filtering { importedRecipes }
-                    Button(tonightText("Refresh recipes and pantry")) { Task { await refresh() } }.disabled(model.busy || applying)
-                        .accessibilityIdentifier("tonight.refresh")
-                }
-                if let current = homeAccess { AdultHomeSummaryPreference(kind: .tonight, access: current, ledgerID: ledger.sourceWorkspaceID) }
-                Section {
-                    if let input = model.input, input.workspace.dinnerPlanning.privateMealPreferences == nil {
-                        Text(tonightText("No private preference profile is saved. Restrictions have not been checked."))
-                    }
-                    Text(tonightText("This view is private. It does not use a household pantry or change a shopping list while you browse."))
+                if choosing != nil {
+                    dinnerChoice
+                } else {
+                    recipeBrowser
                 }
                 Section { LedgerSaveStatus(model: ledger) }
             }.listRowBackground(Theme.surface)
         }.listStyle(.insetGrouped).workingSurface()
     }
+
+    @ViewBuilder private var recipeBrowser: some View {
+        if model.batch != nil, model.input != nil {
+            Section(tonightText("Selected batch")) {
+                if let lot = model.selectedLot {
+                    LabeledContent(lot.name, value: ledgerQuantity(lot.usable))
+                        .accessibilityIdentifier("tonight.batch.available")
+                    Text(tonightText("Available after reservations. Match a recipe ingredient to this food to see how much it can use."))
+                } else {
+                    Text(tonightText("This batch has no confirmed unreserved quantity. Check its count and reservations in My Pantry."))
+                }
+            }
+        }
+        if !filtering { plannedMeals }
+        if showsEmptyLibrary {
+            Section(tonightText("Recipe library")) {
+                Text(tonightText("Save a recipe you cook. You can then see which ingredients are in My Pantry and which you need."))
+                addRecipeButton
+            }
+        }
+        if model.input != nil {
+            Section {
+                PrivateRecipeSearchField(query: $query)
+                Toggle(tonightText("Show Cook soon only"), isOn: $pinnedOnly)
+            }
+        }
+        if filtering, model.input != nil {
+            matchedRecipes
+            recipesNeedingReview
+            if !visibleSources.isEmpty {
+                Section(tonightText("Saved sources to review")) { importedRecipes }
+            }
+            if !model.busy, !model.failed, visibleSuggestions.isEmpty, visibleReview.isEmpty, visibleSources.isEmpty,
+               !model.conflictingRecipes.contains(where: { visible($0.template) }) {
+                Text(tonightText("No matching recipes")).accessibilityIdentifier("tonight.recipeNoMatch")
+            }
+            plannedMeals
+        }
+        NavigationLink(tonightText("Private meal preferences")) { PrivateMealPreferencesEntry(ledger: ledger) }
+            .accessibilityIdentifier("tonight.preferences")
+        if model.busy { ProgressView(tonightText("Refreshing recipes and pantry…")) }
+        if model.failed {
+            Section {
+                Text(tonightText("Recipes or pantry changed or could not be read. Refresh before reviewing a meal."))
+                refreshButton
+            }
+        }
+        if !filtering { matchedRecipes }
+        if let original = scope, let ledgerID = ledger.sourceWorkspaceID {
+            if model.suggestions.contains(where: canChoose) {
+                wordingLink(following: false)
+            }
+            TonightExplanationEntry(meals: model, ledgerID: ledgerID,
+                authorize: { scope == original && !ledger.saving && !ledger.hasPendingSave },
+                refresh: { await refresh() }, choose: { recipe in
+                    guard scope == original else { return }
+                    beginChoice(recipe)
+                })
+        }
+        if !filtering { recipesNeedingReview }
+        Section(tonightText("Recipe library")) {
+            RecordsRecoveryLink(accessibilityID: "tonight.records")
+            if !filtering { importedRecipes }
+            if !model.failed { refreshButton }
+        }
+        if let current = homeAccess { AdultHomeSummaryPreference(kind: .tonight, access: current, ledgerID: ledger.sourceWorkspaceID) }
+        Section {
+            if let input = model.input, input.workspace.dinnerPlanning.privateMealPreferences == nil {
+                Text(tonightText("No private preference profile is saved. Restrictions have not been checked."))
+            }
+            Text(tonightText("This view is private. It does not use a household pantry or change a shopping list while you browse."))
+        }
+    }
+
+    private var refreshButton: some View {
+        Button(tonightText("Refresh recipes and pantry")) { Task { await refresh() } }
+            .disabled(model.busy || applying).accessibilityIdentifier("tonight.refresh")
+    }
+
+    @ViewBuilder private var dinnerChoice: some View {
+        if let preview {
+            Section(tonightText("Review dinner choice")) {
+                Text(preview.recipe.title).font(.system(.title2, design: .serif, weight: .semibold))
+                    .id(ChoiceSection.review)
+                    .accessibilityFocused($focusedSection, equals: .review)
+                Text(preview.destinationTitle)
+                Text(ledgerMealDay(preview.plannedDay))
+                Text(tonightText(preview.createsPickup ? "Apply creates a new pickup and one dinner. Cancel creates neither." : "Apply adds one dinner to this pickup."))
+                if let purchase = preview.purchaseReview {
+                    Label(dinnerText("Still to buy or check"), systemImage: "cart")
+                        .font(.headline).accessibilityAddTraits(.isHeader)
+                    if purchase.remaining.isEmpty {
+                        Text(dinnerText("No additional amount needed for this dinner."))
+                    }
+                    ForEach(purchase.remaining) { ingredient in
+                        LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
+                    }
+                    if !purchase.matched.isEmpty {
+                        Label(tonightText("Matched at home for purchase review"), systemImage: "cabinet")
+                            .font(.headline).accessibilityAddTraits(.isHeader)
+                        ForEach(purchase.matched) { ingredient in
+                            LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
+                        }
+                    }
+                    Text(tonightText("After planning, open Review pantry purchases to confirm which groceries to leave off your list."))
+                } else {
+                    ForEach(preview.recipe.ingredients) { ingredient in
+                        LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
+                    }
+                }
+                TonightPricesView(estimate: preview.estimate, hasHandCheckedIngredients: preview.recipe.ingredients.contains { $0.checkedWithoutAmount == true })
+                Text(tonightText("Choosing records the full recipe need. It does not consume pantry food or reserve the matched batches."))
+                Button(tonightText("Apply dinner choice")) { Task { await apply(preview) } }.buttonStyle(PrimaryAction())
+                    .disabled(applying || ledger.saving || ledger.hasPendingSave).accessibilityIdentifier("tonight.apply")
+                Button(tonightText("Cancel preview")) { self.preview = nil; choosing = nil }.disabled(applying)
+            }
+        } else if let choosing {
+            Section(tonightText("Choose a destination")) {
+                Text(choosing.title).font(.system(.title2, design: .serif, weight: .semibold))
+                    .id(ChoiceSection.destination)
+                    .accessibilityFocused($focusedSection, equals: .destination)
+                Picker(tonightText("Pickup"), selection: $destination) {
+                    Text(tonightText("Start a new pickup")).tag(UUID?.none)
+                    ForEach(ledger.workspace.shops) { shop in Text(shop.title).tag(Optional(shop.id)) }
+                }
+                DatePicker(tonightText("Plan for a day"), selection: $plannedDate, displayedComponents: .date)
+                    .environment(\.timeZone, destinationZone)
+                if canLinkProducts(for: choosing) {
+                    Toggle(dinnerText("Link matched pantry products for purchase review"), isOn: $includeMatchedProducts)
+                        .accessibilityIdentifier("tonight.includeMatchedProducts")
+                }
+                if destination == nil {
+                    TextField(tonightText("New pickup name"), text: $newTitle)
+                    GroceryCurrencyPicker(selection: $newShopCurrency)
+                }
+                Button(tonightText("Preview dinner choice")) { Task { await prepareChoice(choosing) } }
+                    .disabled(model.busy || (destination == nil && newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                Button(tonightText("Cancel")) { self.choosing = nil }
+            }
+        }
+    }
+
     private var showsEmptyLibrary: Bool {
-        !filtering && model.input != nil && model.savedRecipes.isEmpty && !model.busy
+        !filtering && model.input?.sources.isEmpty == true && model.savedRecipes.isEmpty && !model.busy && !model.failed
     }
 
     private var addRecipeButton: some View {
@@ -505,10 +538,18 @@ struct TonightEntry: View {
         } label: {
             VStack(alignment: .leading, spacing: 5) {
                 Text(review.recipe.title).font(.system(.title3, design: .serif, weight: .semibold))
-                Text(tonightText(!review.eligibility.eligible ? "Review restrictions and missing information" :
-                    review.allIngredientsCovered ? "Ingredients covered — review to choose" :
-                    review.measuredIngredientsCovered ? "Measured ingredients covered" : "Review ingredient matches and missing amounts"))
-                    .font(.body).foregroundStyle(Theme.secondary)
+                if review.eligibility.eligible, !review.measuredIngredientsCovered,
+                   !review.numericIngredients.isEmpty {
+                    let covered = review.numericIngredients.filter(\.covered).count
+                    Text(String(format: tonightText("Ingredients covered at home · %1$lld of %2$lld"),
+                                Int64(covered), Int64(review.numericIngredients.count)))
+                        .font(.body).foregroundStyle(Theme.secondary)
+                } else {
+                    Text(tonightText(!review.eligibility.eligible ? "Review restrictions and missing information" :
+                        review.allIngredientsCovered ? "Ingredients covered — review to choose" :
+                        review.measuredIngredientsCovered ? "Measured ingredients covered" : "Review ingredient matches and missing amounts"))
+                        .font(.body).foregroundStyle(Theme.secondary)
+                }
             }.padding(.vertical, 4)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("tonight.result." + review.id.uuidString)
@@ -734,7 +775,9 @@ struct TonightEntry: View {
             if case .choose(let meal) = review.preview.proposal.changes.first, meal.pantryProducts != nil {
                 linkedReceipt = (review.preview.proposal.shopID, meal.occurrenceID, startingScope.adult.actorID)
             }
-            preview = nil; choosing = nil; message = tonightText("One dinner was added to your pickup."); await refresh()
+            preview = nil; choosing = nil; message = tonightText("One dinner was added to your pickup.")
+            requestedSection = .saved
+            await refresh()
         }
         else { message = tonightText("Dinner was not confirmed. Review changed information or retry the pending save.") }
     }

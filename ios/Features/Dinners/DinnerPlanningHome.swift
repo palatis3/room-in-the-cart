@@ -127,7 +127,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                                 recipeEditorButton(library, recipe: first, featured: true)
                             }.padding(.vertical, 6)
                             reusableCookLink(library, recipe: first)
-                            startPickupButton
+                            availableTonightLink
                         }
                         Section {
                             ForEach(library.workspace.mealTemplates.dropFirst()) { recipe in
@@ -145,14 +145,14 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                                     recipeEditorButton(library).buttonStyle(PrimaryAction())
                                 }
                             }.padding(.vertical, 6)
+                            availableTonightLink
                             if privateRecipeLibrary != nil { pasteRecipeButton }
                         }
                     }
                     Section {
+                        startPickupButton
                         if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.planTogether") }
-                        if privateRecipeLibrary?.workspace.mealTemplates.first == nil { startPickupButton }
                         if let liveLedger, liveLedger.ready, model.store === liveLedger {
-                            tonightLink
                             RecordsRecoveryLink(accessibilityID: "dinner.recipeFiles", dinnerModel: model)
                         }
                     } header: {
@@ -167,17 +167,9 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 } else if let shop = model.shop {
                     Section {
                         DinnerTonightPlan(model: model, shop: shop)
-                        if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.planTogether") }
-                        if privateRecipeLibrary != nil { pasteRecipeButton.disabled(!model.editable) }
-                        if let library = privateRecipeLibrary, let recipe = library.workspace.mealTemplates.first {
-                            reusableCookLink(library, recipe: recipe)
-                            Button { handoff = recipe } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(dinnerText("Plan a saved dinner")).font(.headline)
-                                    Text(verbatim: recipe.title)
-                                }
-                            }.accessibilityIdentifier("dinner.planSaved")
-                        }
+                        availableTonightLink
+                    }
+                    Section(dinnerText("Meal planner")) {
                         NavigationLink {
                             DinnerWeekView(model: model, shopID: shop.id, weekStart: $weekStart,
                                 showWeekGrid: $showWeekGrid, saveStatus: saveStatus)
@@ -187,7 +179,24 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                             DinnerLibraryView(model: model)
                         } label: { Label(dinnerText("Dinner library"), systemImage: "books.vertical") }
                             .accessibilityIdentifier("dinnerLibrary")
-                        if let liveLedger, liveLedger.ready, model.store === liveLedger { tonightLink }
+                        if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.planTogether") }
+                    }
+                    if model.preview != nil {
+                        Section { DinnerDecisionButton(model: model, title: dinnerText("Review pending dinner changes"), identifier: "dinnerPending", preservePending: false) { DinnerPreviewView(model: model) } }
+                    }
+                    if let library = privateRecipeLibrary {
+                        Section(dinnerText("Saved recipes")) {
+                            if let recipe = library.workspace.mealTemplates.first {
+                                Button { handoff = recipe } label: {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(verbatim: recipe.title).font(.headline)
+                                        Label(dinnerText("Plan a saved dinner"), systemImage: "calendar.badge.plus")
+                                    }
+                                }.accessibilityIdentifier("dinner.planSaved")
+                                reusableCookLink(library, recipe: recipe)
+                            }
+                            pasteRecipeButton.disabled(!model.editable)
+                        }
                     }
                     if model.basketPrepAccess(), model.localIdeaWorkspaceID != nil {
                         DinnerPrepAgenda(model: model)
@@ -217,9 +226,6 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                             NavigationLink(dinnerText("Compare two store trips")) { DinnerQuotesView(model: model) }
                         }
                     }.disabled(!model.editable)
-                    if model.preview != nil {
-                        Section { DinnerDecisionButton(model: model, title: dinnerText("Review pending dinner changes"), identifier: "dinnerPending", preservePending: false) { DinnerPreviewView(model: model) } }
-                    }
                 }
                 if let household { HouseholdTonightLink(household: household) }
                 if let liveLedger, liveLedger.ready, model.store === liveLedger, model.basketPrepAccess() {
@@ -287,6 +293,10 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             JournalActionLabel(ledgerText("Start pickup"), systemImage: "cart.badge.plus")
         }
         .accessibilityIdentifier("dinnerStartPickup")
+    }
+
+    @ViewBuilder private var availableTonightLink: some View {
+        if let liveLedger, liveLedger.ready, model.store === liveLedger { tonightLink }
     }
 
     private var tonightLink: some View {
@@ -776,7 +786,7 @@ private struct DinnerTonightPlan: View {
                     }
                     let cooked = current.cooked(on: day)
                     DinnerTonightHeading(title: away ? dinnerText("Night away") :
-                        meals.isEmpty && cooked.isEmpty ? dinnerText("No dinner planned") : nil, detail: shop.title) {
+                        meals.isEmpty && cooked.isEmpty ? dinnerText("No dinner planned") : nil, detail: shop.title, date: timeline.date) {
                         if !away {
                             ForEach(cooked) { claim in
                                 NavigationLink { DinnerCookedPortionsView(model: model, id: claim.id) } label: {
@@ -809,21 +819,19 @@ private struct DinnerTonightHeading<Meals: View>: View {
     var eyebrow: String = tonightText("Tonight")
     let title: String?
     let detail: String
+    var date: Date? = nil
     @ViewBuilder var meals: () -> Meals
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 12) {
-                Text(verbatim: eyebrow)
-                    .marketJournalTitle(.largeTitle)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if !typeSize.isAccessibilitySize {
-                    DinnerTableSetting().frame(width: 82, height: 64).accessibilityHidden(true)
-                }
+            if let date {
+                Text(date, format: .dateTime.weekday(.wide).month(.wide).day())
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
             }
-            Divider().accessibilityHidden(true)
+            Text(verbatim: eyebrow)
+                .marketJournalTitle(.largeTitle)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
             if let title { Text(title).font(.title3.weight(.semibold)) }
             meals()
             Text(verbatim: detail).font(.body).foregroundStyle(Theme.secondary)
@@ -831,55 +839,6 @@ private struct DinnerTonightHeading<Meals: View>: View {
     }
 }
 
-/// An overhead place setting on folded linen.
-private struct DinnerTableSetting: View {
-    var body: some View {
-        Canvas { context, size in
-            context.scaleBy(x: size.width / 70, y: size.height / 62)
-            let napkin = Path { p in
-                p.move(to: CGPoint(x: 22, y: 4))
-                p.addLine(to: CGPoint(x: 64, y: 10))
-                p.addLine(to: CGPoint(x: 57, y: 59))
-                p.addLine(to: CGPoint(x: 15, y: 53))
-                p.closeSubpath()
-            }
-            context.fill(napkin, with: .color(Theme.selection))
-            let plate = Path(ellipseIn: CGRect(x: 17, y: 10, width: 46, height: 46))
-            context.fill(plate, with: .color(Theme.surface))
-            context.stroke(plate, with: .color(Theme.action), lineWidth: 1.5)
-            context.stroke(Path(ellipseIn: CGRect(x: 22, y: 15, width: 36, height: 36)), with: .color(Theme.controlEdge), lineWidth: 0.8)
-            let sprig = Path { p in
-                p.move(to: CGPoint(x: 30, y: 41))
-                p.addQuadCurve(to: CGPoint(x: 49, y: 25), control: CGPoint(x: 39, y: 32))
-            }
-            context.stroke(sprig, with: .color(Theme.action), style: StrokeStyle(lineWidth: 1, lineCap: .round))
-            for point in [CGPoint(x: 36, y: 35), CGPoint(x: 42, y: 30)] {
-                let leaf = Path { p in
-                    p.move(to: point)
-                    p.addQuadCurve(to: CGPoint(x: point.x - 2, y: point.y - 8),
-                                   control: CGPoint(x: point.x - 5, y: point.y - 3))
-                    p.addQuadCurve(to: point, control: CGPoint(x: point.x + 2, y: point.y - 6))
-                    p.move(to: point)
-                    p.addQuadCurve(to: CGPoint(x: point.x + 8, y: point.y - 1),
-                                   control: CGPoint(x: point.x + 5, y: point.y + 2))
-                    p.addQuadCurve(to: point, control: CGPoint(x: point.x + 4, y: point.y - 4))
-                }
-                context.fill(leaf, with: .color(Theme.action))
-            }
-            let fork = Path { p in
-                p.move(to: CGPoint(x: 4, y: 13))
-                p.addLine(to: CGPoint(x: 4, y: 23))
-                p.addQuadCurve(to: CGPoint(x: 11, y: 23), control: CGPoint(x: 7.5, y: 30))
-                p.addLine(to: CGPoint(x: 11, y: 13))
-                p.move(to: CGPoint(x: 7.5, y: 13))
-                p.addLine(to: CGPoint(x: 7.5, y: 51))
-            }
-            context.stroke(fork, with: .color(Theme.action), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
-        }
-    }
-}
-
-/// A recipe can occupy the Free slot before the first pickup exists.
 struct DinnerPasteRecipeButton: View {
     @ObservedObject var ledger: LedgerModel
     @State private var presented = false
