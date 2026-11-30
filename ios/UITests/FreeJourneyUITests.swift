@@ -1880,12 +1880,12 @@ import XCTest
         capture("Checkout review preserves original OCR, accepted crop and shopper amount")
     }
 
-    private func openReceiptScreenshotFromPhotos(spanish: Bool = false) throws {
+    private func openReceiptScreenshotFromPhotos(spanish: Bool = false, contentSize: UIContentSizeCategory? = nil) throws {
         app.launchArguments = ["--ui-testing", "--receipt-file-source-fixture", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         SimulatorPhotosFixture(app: app).saveSourcePhoto()
         app.terminate()
-        launch(reset: true, spanish: spanish)
+        launch(reset: true, spanish: spanish, region: spanish ? "MX" : "US", contentSize: contentSize)
         tap(app.pantryTab)
         openReceiptAfterPantrySetup()
         let screenshot = app.buttons["receipt.chooseScreenshot"]
@@ -1986,6 +1986,22 @@ import XCTest
         tap(inspect)
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, printed)
+    }
+
+    func testSpanishLargestTypeReceiptCorrectionShowsOriginalRegionAndWording() throws {
+        try openReceiptScreenshotFromPhotos(spanish: true, contentSize: .accessibilityExtraExtraExtraLarge)
+        let notice = app.staticTexts["receipt.unsavedReviewNotice"]
+        reveal(notice)
+        XCTAssertTrue(notice.label.contains("antes de salir de la app o bloquear este iPhone"))
+        reveal(element("receipt.document.ocrGuidance.1"))
+        tapReceiptFormCenter(app.buttons["receipt.document.inspect.1.1"])
+        let region = element("receipt.reading.sourceRegion")
+        reveal(region, requiredHit: CGVector(dx: 0.5, dy: 0.5))
+        XCTAssertTrue((region.value as? String)?.uppercased().contains("OATS") == true, region.debugDescription)
+        capture("Región original del recibo en español con texto máximo")
+        let field = app.textFields["receipt.reading.edit"]
+        reveal(field, requiredHit: CGVector(dx: 0.5, dy: 0.5))
+        XCTAssertTrue((field.value as? String)?.uppercased().contains("OATS") == true)
     }
 
     func testSpanishInterruptedPhotoReviewReturnsToPantryAndRequiresReselection() throws {
