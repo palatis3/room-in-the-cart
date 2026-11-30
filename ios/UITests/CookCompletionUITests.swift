@@ -33,14 +33,14 @@ import XCTest
         let initialFrame = dinnerName.frame
         captureScreen("Manual dinner before tapping the name caption")
         XCTAssertEqual(dinnerName.frame, initialFrame, "The editor must settle before tapping its caption")
+        let nameRow = app.cells.containing(.textField, identifier: "ledgerDinnerTitle").firstMatch.frame
         let caption = app.staticTexts["Dinner name"]
         let captionFrame = caption.exists ? caption.frame : .zero
-        let fieldFrame = dinnerName.frame
         let captionPoint = captionFrame.isEmpty
-            ? CGPoint(x: fieldFrame.minX + 38, y: fieldFrame.minY + fieldFrame.height * 0.25)
+            ? CGPoint(x: nameRow.minX + 42, y: nameRow.minY + 17)
             : CGPoint(x: captionFrame.midX, y: captionFrame.midY)
-        XCTAssertTrue(fieldFrame.contains(captionPoint))
-        print("Dinner name field \(fieldFrame), caption \(captionFrame), tap \(captionPoint)")
+        XCTAssertTrue(nameRow.contains(captionPoint))
+        print("Dinner name row \(nameRow), field \(initialFrame), caption \(captionFrame), tap \(captionPoint)")
         app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: captionPoint.x, dy: captionPoint.y)).tap()
         let focusedDone = app.descendants(matching: .any)["dinnerFocusedKeyboardDoneBar"].buttons["Done"]
