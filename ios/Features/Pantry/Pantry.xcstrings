@@ -18433,6 +18433,57 @@
           }
         }
       }
+    },
+    "Schedule details": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schedule details"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detalles del horario"
+          }
+        }
+      }
+    },
+    "Saving a new time uses %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving a new time uses %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al guardar una hora nueva, se usa %@."
+          }
+        }
+      }
+    },
+    "Check dates keep their calendar day when you travel. If the clock skips your chosen time, the notification arrives at the next valid time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check dates keep their calendar day when you travel. If the clock skips your chosen time, the notification arrives at the next valid time."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las fechas de revisión conservan su día cuando viajas. Si el cambio de horario salta la hora elegida, la notificación llega a la siguiente hora válida."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

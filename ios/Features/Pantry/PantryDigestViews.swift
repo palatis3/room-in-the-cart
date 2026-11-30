@@ -186,6 +186,7 @@ extension PantryDigestAccess {
 }
 
 struct PantryDigestList: View {
+    @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scene
     @Environment(\.pantryDigestPermissionPrompt) private var notificationPrompt
     @ObservedObject var model: PantryModel
@@ -251,11 +252,7 @@ struct PantryDigestList: View {
                     }
                 }
                 Section(pantryText("Daily notification")) {
-                    if doc.rules.isEmpty && !doc.enabled {
-                        DisclosureGroup(pantryText("Notification settings")) { notificationSettings(doc) }
-                    } else {
-                        notificationSettings(doc)
-                    }
+                    notificationSettings(doc)
                 }.disabled(busy)
                 AdultHomeSummaryPreference(kind: .useSoon, access: access)
                 Section {
@@ -276,16 +273,12 @@ struct PantryDigestList: View {
         }
     }
     @ViewBuilder private func notificationSettings(_ doc: PantryDigestDocument) -> some View {
-        DatePicker(pantryText("Digest time"), selection: $time, displayedComponents: .hourAndMinute)
-            .accessibilityIdentifier("pantry.digest.time")
-        Text(pantryText("One private notification groups foods checked on the same day. Your food names stay in My Pantry."))
-        LabeledContent(pantryText("Saved digest time zone"), value: doc.digestZone)
-        Text(pantryFormat("Saving the time uses %@. Check dates keep their calendar day when you travel. If the clock skips the chosen time, the digest arrives at the next valid time.", TimeZone.current.identifier))
-        Button(pantryText(doc.enabled ? "Save digest time" : "Turn on daily notifications")) {
-            update(enabled: true)
-        }.accessibilityIdentifier("pantry.digest.enable")
         if doc.enabled {
             Button(pantryText("Turn off daily notifications")) { update(enabled: false) }
+                .accessibilityIdentifier("pantry.digest.disable")
+        } else {
+            Button(pantryText("Turn on daily notifications")) { update(enabled: true) }
+                .accessibilityIdentifier("pantry.digest.enable")
         }
         if let message {
             Text(message).accessibilityIdentifier("pantry.digest.status")
@@ -293,6 +286,30 @@ struct PantryDigestList: View {
         } else if store.notificationsUnavailable {
             Text(pantryText("Notifications are unavailable. Your check dates are still here."))
         }
+        DatePicker(pantryText("Digest time"), selection: $time, displayedComponents: .hourAndMinute)
+            .accessibilityIdentifier("pantry.digest.time")
+        if doc.enabled {
+            Button(pantryText("Save digest time")) { update(enabled: true) }
+                .accessibilityIdentifier("pantry.digest.enable")
+        }
+        DisclosureGroup {
+            Text(pantryText("One private notification groups foods checked on the same day. Your food names stay in My Pantry."))
+            LabeledContent(pantryText("Saved digest time zone"), value: zoneName(doc.digestZone))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(pantryText("Saved digest time zone"))
+                .accessibilityValue(zoneName(doc.digestZone))
+                .accessibilityIdentifier("pantry.digest.savedZone")
+            if doc.digestZone != TimeZone.current.identifier {
+                Text(pantryFormat("Saving a new time uses %@.", zoneName(TimeZone.current.identifier)))
+            }
+            Text(pantryText("Check dates keep their calendar day when you travel. If the clock skips your chosen time, the notification arrives at the next valid time."))
+        } label: {
+            Text(pantryText("Schedule details"))
+        }
+    }
+
+    private func zoneName(_ identifier: String) -> String {
+        TimeZone(identifier: identifier)?.localizedName(for: .generic, locale: locale) ?? identifier
     }
 
     private func currentDocument(_ lots: [InventoryLot]) -> PantryDigestDocument? {

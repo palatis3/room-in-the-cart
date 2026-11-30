@@ -436,8 +436,10 @@ typealias PantryNotificationPresenter = @MainActor (PantryNotificationRequest) a
         guard authorized() else { throw PantryDigestFailure.changed }
         try await change(scope) { doc in
             doc.enabled = enabled
-            doc.minute = minute
-            doc.digestZone = timeZone.identifier
+            if enabled {
+                doc.minute = minute
+                doc.digestZone = timeZone.identifier
+            }
         }
         if enabled && notificationsUnavailable { throw PantryDigestFailure.denied }
     }

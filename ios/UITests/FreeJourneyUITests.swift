@@ -1174,6 +1174,11 @@ import XCTest
         XCTAssertTrue(dinners.waitForExistence(timeout: 10))
         XCTAssertTrue(dinners.label.contains("Find dinners with Green lentils"), dinners.label)
         XCTAssertTrue(dinners.label.contains("Your check date"), dinners.label)
+        let enable = app.buttons["pantry.digest.enable"]
+        let details = app.buttons["Schedule details"]
+        XCTAssertTrue(enable.isHittable)
+        let zone = element("pantry.digest.savedZone")
+        XCTAssertFalse(zone.exists)
         capture("Kitchen 2 - use soon with this batch")
         tap(dinners)
         let contextualAmount = element("tonight.batch.available")
@@ -1182,7 +1187,13 @@ import XCTest
         tap(app.navigationBars["Tonight"].buttons.firstMatch)
         XCTAssertTrue(dinners.waitForExistence(timeout: 8))
         XCTAssertTrue(item.waitForExistence(timeout: 10))
-        tap(app.buttons["pantry.digest.enable"])
+        tap(details)
+        reveal(zone)
+        let expectedZone = TimeZone.current.localizedName(for: .generic, locale: Locale(identifier: "en_US")) ?? TimeZone.current.identifier
+        XCTAssertEqual(zone.value as? String, expectedZone)
+        tap(details)
+        XCTAssertFalse(zone.exists)
+        tap(enable)
         XCTAssertTrue(app.staticTexts["Notifications are unavailable. Your check dates are still here."].waitForExistence(timeout: 10))
         XCTAssertTrue(item.exists)
         capture("Private manual food check retained after notifications denied")
