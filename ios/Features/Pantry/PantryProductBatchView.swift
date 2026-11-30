@@ -980,6 +980,7 @@ private struct PantryProductCandidateEditor: View {
     let correctBarcode: (String, UUID) throws -> Void
     let authorized: () -> Bool
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var editingBarcode = false
     @State private var labelPhotoConsent = false
     @State private var labelProposal: PantryProductBatch.LabelReading?
@@ -1014,12 +1015,21 @@ private struct PantryProductCandidateEditor: View {
         Picker(pantryText("Unit"), selection: $row.unit) {
             ForEach(UnitOfMeasure.allCases, id: \.self) { Text(pantryUnit($0)).tag($0) }
         }
-        LabeledContent(pantryText(atHome ? "Packages counted" : "Packages received")) {
-            TextField(text: $row.packages, prompt: Text(verbatim: "—")) {
-                Text(pantryText(atHome ? "Packages counted" : "Packages received"))
+        let countTitle = pantryText(atHome ? "Packages counted" : "Packages received")
+        let countField = TextField(text: $row.packages, prompt: Text(verbatim: "—")) { Text(countTitle) }
+            .keyboardType(.numberPad)
+            .focused($field, equals: "count")
+            .accessibilityLabel(countTitle)
+            .accessibilityIdentifier("productBatch.packCount")
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(countTitle).font(.subheadline).foregroundStyle(.secondary).accessibilityHidden(true)
+                countField.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
-                .multilineTextAlignment(.trailing).keyboardType(.numberPad)
-                .focused($field, equals: "count").accessibilityIdentifier("productBatch.packCount")
+            .contentShape(Rectangle())
+            .onTapGesture { field = "count" }
+        } else {
+            LabeledContent(countTitle) { countField.multilineTextAlignment(.trailing) }
         }
         if let total = row.total {
             LabeledContent(pantryText("Amount usable")) {
