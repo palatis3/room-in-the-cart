@@ -108,7 +108,15 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     }
     @State private var editingRecipe: RecipeEditor?
     @State private var handoff: MealTemplate?
-    @State private var showingTonight = false
+    private struct PlannerSheet: Identifiable {
+        enum Destination {
+            case tonight
+            case chosen(DinnerFeatureModel.EditorIdentity)
+        }
+        let id = UUID()
+        let destination: Destination
+    }
+    @State private var plannerSheet: PlannerSheet?
     var body: some View {
         List {
             Group {
@@ -200,7 +208,13 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                         DinnerPrepAgenda(model: model)
                     }
                     Section(dinnerText("Plan")) {
-                        NavigationLink(dinnerText("All chosen dinners, including earlier dates")) { DinnerAllMealsView(model: model) }
+                        if #available(iOS 18, *) {
+                            NavigationLink(dinnerText("All chosen dinners, including earlier dates")) { DinnerAllMealsView(model: model) }
+                        } else {
+                            Button(dinnerText("All chosen dinners, including earlier dates")) {
+                                if let origin = model.editorIdentity { plannerSheet = PlannerSheet(destination: .chosen(origin)) }
+                            }
+                        }
                         NavigationLink(captureText("Review a recipe from text or photo")) { RecipeCaptureEntry(model: model) }
                             .accessibilityIdentifier("dinner.scanRecipe")
                         DinnerDecisionButton(model: model, title: dinnerText("Repeat last week"),
@@ -236,14 +250,30 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 Section { saveStatus() }
             }.listRowBackground(Theme.surface)
         }.workingSurface().navigationTitle(dinnerText("Dinners")).navigationBarTitleDisplayMode(.inline).listStyle(.insetGrouped)
-        .sheet(isPresented: $showingTonight) {
+        .sheet(item: $plannerSheet) { sheet in
             NavigationStack {
-                TonightEntry()
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(ledgerText("Close")) { showingTonight = false }
+                Group {
+                    switch sheet.destination {
+                    case .tonight:
+                        TonightEntry()
+                    case .chosen(let origin):
+                        if model.editorIdentity == origin {
+                            DinnerAllMealsView(model: model)
+                        } else {
+                            Text(dinnerText("Planning access changed or expired. Reconnect and review again.")).padding()
                         }
                     }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(ledgerText("Close")) { plannerSheet = nil }
+                    }
+                }
+            }
+        }
+        .onChange(of: model.editorIdentity) { _, current in
+            if case .chosen(let origin) = plannerSheet?.destination, origin != current {
+                plannerSheet = nil
             }
         }
         .sheet(item: $editingRecipe) { editor in
@@ -303,7 +333,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 NavigationLink { TonightEntry() } label: { tonightLabel }
             } else {
                 // Pushing from this observed list can stall during layout on iOS 17.
-                Button { showingTonight = true } label: { tonightLabel }
+                Button { plannerSheet = PlannerSheet(destination: .tonight) } label: { tonightLabel }
             }
         }.accessibilityIdentifier("dinner.tonight")
     }
