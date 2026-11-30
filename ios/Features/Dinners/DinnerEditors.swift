@@ -37,27 +37,26 @@ extension View {
     }
 }
 
-/// Keep the visible caption and all row padding tappable. The text field stays
-/// in front and retains its native caret, selection and accessibility actions.
+/// The caption focuses its separately editable field. VoiceOver exposes one native input.
 private struct DinnerNamedInput<Field: View>: View {
     let title: String
     let activate: () -> Void
     @ViewBuilder let field: () -> Field
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .allowsHitTesting(false).accessibilityHidden(true)
-            field().textFieldStyle(WorkingInputStyle()).accessibilityLabel(title)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 20).padding(.vertical, 8)
-        .background {
+        VStack(alignment: .leading, spacing: 0) {
             Button(action: activate) {
-                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.borderless).accessibilityHidden(true)
+            field().textFieldStyle(WorkingInputStyle()).accessibilityLabel(title)
+                .padding(.horizontal, 20).padding(.bottom, 8)
+                .contentShape(Rectangle())
+                .simultaneousGesture(TapGesture().onEnded(activate))
         }
         .listRowInsets(EdgeInsets())
     }
