@@ -548,6 +548,7 @@ struct PantryAddFoodEntryView: View {
     let refreshContext: () async -> Void
     @State private var sheet: PantrySheet?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Group {
@@ -575,7 +576,8 @@ struct PantryAddFoodEntryView: View {
                 }
             }
         }
-        .navigationTitle(pantryText("Add food"))
+        .navigationTitle(typeSize.isAccessibilitySize && accessAllowed && model.phase == .ready && model.pending == nil && !model.requiresFreshReview
+                         ? "" : pantryText("Add food"))
         .privacySensitive()
         .navigationBarBackButtonHidden(model.busy || model.pending != nil)
         .interactiveDismissDisabled(model.busy || model.pending != nil)
@@ -999,9 +1001,18 @@ private struct PantryFoodEditor: View {
         }
     }
 
+    private var editorTitle: String {
+        pantryText(purchase != nil ? "Review recent purchase" : lotID == nil ? "Add food" : "Recount food")
+    }
+
     var body: some View {
         WorkingForm {
             if accessAllowed && model.phase == .ready {
+                if typeSize.isAccessibilitySize {
+                    Text(verbatim: editorTitle).marketJournalTitle(.title2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("pantry.foodEditorHeading")
+                }
                 if lotID == nil {
                     if reviewedFood == nil, let origin = model.snapshot?.state.workspaceID {
                         if #available(iOS 18, *) {
@@ -1079,7 +1090,7 @@ private struct PantryFoodEditor: View {
                 if let notice = model.notice { Text(pantryNotice(notice)) }
             } else { Text(pantryText("Unlock the authorized private workspace to view pantry food.")) }
         }
-        .navigationTitle(pantryText(purchase != nil ? "Review recent purchase" : lotID == nil ? "Add food" : "Recount food"))
+        .navigationTitle(typeSize.isAccessibilitySize ? "" : editorTitle)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(pantryText("Cancel")) { dismiss() }.disabled(model.busy)

@@ -146,6 +146,14 @@ import XCTest
     func testSpanishLargeTextCanEditManualPreviewAndLeaveStockEmpty() {
         openPantry(reset: true, spanish: true, accessibilityText: true, locale: "es_MX")
         tap(app.buttons["pantry.setup.firstFood"])
+        let heading = app.staticTexts["pantry.foodEditorHeading"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 8))
+        XCTAssertEqual(heading.label, "Añadir alimento")
+        XCTAssertTrue(app.frame.contains(heading.frame))
+        let bar = app.navigationBars.containing(.button, identifier: "pantry.review").firstMatch
+        XCTAssertTrue(bar.buttons["Cancelar"].isHittable)
+        XCTAssertTrue(bar.buttons["pantry.review"].exists)
+        capture("Kitchen 2 - añadir alimento AX5")
         let name = app.textFields["pantry.foodName"]
         tap(name)
         name.typeText("Frijoles negros\n")
@@ -169,7 +177,7 @@ import XCTest
         XCTAssertEqual(name.value as? String, "Frijoles negros")
         XCTAssertEqual(amount.value as? String, "3")
         XCTAssertFalse(app.buttons["pantry.confirm"].exists)
-        tap(app.navigationBars["Añadir alimento"].buttons["Cancelar"])
+        tap(bar.buttons["Cancelar"])
         app.terminate()
         openPantry(reset: false, spanish: true, accessibilityText: true, locale: "es_MX")
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pantry.lot.")).count, 0)
