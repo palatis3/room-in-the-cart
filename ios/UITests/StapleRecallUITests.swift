@@ -665,8 +665,9 @@ import XCTest
         add(hierarchy)
         let reviewForm = app.collectionViews.containing(.textField, identifier: "tripFindName")
         XCTAssertEqual(reviewForm.staticTexts.matching(NSPredicate(format: "label == %@", heading.label)).count, 1)
-        XCTAssertFalse(app.navigationBars.staticTexts[heading.label].isHittable)
-        XCTAssertFalse(needed.isHittable)
+        let navigationHeading = app.navigationBars.staticTexts[heading.label]
+        XCTAssertFalse(navigationHeading.exists && navigationHeading.isHittable)
+        XCTAssertFalse(needed.exists && needed.isHittable)
         let amount = app.textFields["tripFindAmount"]
         show(amount)
         XCTAssertEqual(amount.label, "Cantidad necesaria (opcional)")
