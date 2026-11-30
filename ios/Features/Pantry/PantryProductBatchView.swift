@@ -228,8 +228,8 @@ struct PantryProductBatchView: View {
                     .accessibilityIdentifier("productBatch.newLotCount")
                 if !restoredRows.isEmpty {
                     ForEach(restoredRows) { row in
-                        savedRow(id: row.lotID, code: nil, dateWording: row.reviewedDateWording,
-                                 ordinal: nil)
+                        savedRow(id: row.lotID, code: row.barcode, dateWording: row.reviewedDateWording,
+                                 ordinal: row.ordinal)
                     }
                 } else {
                     ForEach(batch.candidates.filter(\.included)) { row in
@@ -428,10 +428,12 @@ struct PantryProductBatchView: View {
            access.scope.origin == batch.workspaceID {
             if let lot = model.snapshot?.lots.first(where: { $0.id == id }) {
                 let encoded = (code ?? lot.packageCode)?.gs1?.dates.map { "GS1 (" + $0.ai + ") " + $0.literal }.joined(separator: " · ")
+                let amount = lot.intakeOrdinal == nil ? pantryCount(lot.count, estimate: lot.countWording) : nil
                 let value = [lot.name, pantryPlacePath(lot.location, lot.namedPlace), lot.packageBatchLabel,
-                             dateWording, encoded].compactMap { $0 }.joined(separator: " · ")
+                             amount, dateWording, encoded].compactMap { $0 }.joined(separator: " · ")
                 Section {
                     PantryBatchHeading(lot: lot)
+                    if let amount { Text(amount) }
                     if !createdLotIDs.contains(id) {
                         Text(pantryText("Evidence linked to an existing batch."))
                     }

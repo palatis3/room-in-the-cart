@@ -157,6 +157,8 @@ struct ReviewedPackSave: Codable, Equatable {
         let name: String
         let description: String
         var reviewedDateWording: String? = nil
+        var barcode: CapturedBarcode?
+        var ordinal: Int?
     }
     let owner: String
     let sourceShelf: PantryShelfCount?
@@ -175,7 +177,7 @@ struct ReviewedPackSave: Codable, Equatable {
             let lot = atHome ? candidate.id : review.facts.first { $0.ordinal == candidate.ordinal }?.lotID
             guard let lot else { throw ProductBatchError.invalid }
             return Row(id: candidate.id, lotID: lot, name: candidate.name, description: candidate.reviewEvidenceLine,
-                       reviewedDateWording: candidate.reviewedDateWording)
+                       reviewedDateWording: candidate.reviewedDateWording, barcode: candidate.barcode, ordinal: candidate.ordinal)
         }
         try validate(scope)
     }

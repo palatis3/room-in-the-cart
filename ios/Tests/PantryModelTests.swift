@@ -943,10 +943,13 @@ extension PantryModelTests {
         let shelf = PantryShelfCount(id: UUID(), name: "Top shelf", location: .fridge, batches: [])
         try originalStore.updateShelf(nil, next: shelf, access: access)
         var intake = PantryProductBatch(workspaceID: db.workspaceID, sourceShelf: shelf)
-        for location in [InventoryLocation.fridge, .freezer] {
-            XCTAssertTrue(try intake.addManual(name: "Oat milk", code: nil))
-            let index = intake.candidates.count - 1
-            intake.candidates[index].location = location
+        let firstCode = CapturedBarcode(symbology: "manual", value: "(01)04006381333931(10)A12(17)261202")
+        let secondCode = CapturedBarcode(symbology: "manual", value: "(01)04006381333931(10)A19(17)261206")
+        XCTAssertTrue(try intake.addScan(firstCode))
+        intake.candidates[0].name = "Oat milk"
+        try intake.separate(intake.candidates[0].id, scanned: secondCode)
+        for index in intake.candidates.indices {
+            intake.candidates[index].location = index == 0 ? .fridge : .freezer
             intake.candidates[index].onePackageUnknown = true
         }
         let review = try await model.reviewHomePacks(intake)
@@ -961,6 +964,8 @@ extension PantryModelTests {
         let reopened = PantryDigestStore(folder: folder, scheduler: DigestSchedulerSpy())
         let pending = try XCTUnwrap(reopened.packMemory.pending(scope))
         XCTAssertEqual(pending, exact)
+        XCTAssertEqual(pending.rows.map(\.ordinal), [0, 1])
+        XCTAssertEqual(pending.rows.map(\.barcode), [firstCode, secondCode])
         let applied = try await model.packSaveAlreadyApplied(pending)
         XCTAssertTrue(applied)
         let denied = PantryDigestAccess(scope: scope, authorized: { false })
