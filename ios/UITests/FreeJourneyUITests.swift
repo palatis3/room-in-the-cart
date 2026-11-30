@@ -1689,7 +1689,11 @@ import XCTest
         XCTAssertTrue(app.staticTexts["Selected printed line"].waitForExistence(timeout: 5))
         let textOnly = app.textFields["receipt.reading.edit"]
         reveal(textOnly)
-        XCTAssertEqual(textOnly.value as? String, "OATS")
+        // PDFKit can preserve leading layout space. The editor must match the
+        // printed evidence exactly, including the whitespace the reader retained.
+        let printedOats = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", #"\s*OATS\s*"#)).firstMatch
+        XCTAssertTrue(printedOats.exists)
+        XCTAssertEqual(textOnly.value as? String, printedOats.label)
         XCTAssertFalse(element("receipt.reading.sourceRegion").exists, "A text PDF has no OCR box to highlight")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "SERVICE FEE")).firstMatch.exists)
         tap(app.buttons["Done"])
