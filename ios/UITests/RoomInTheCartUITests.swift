@@ -867,6 +867,28 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(app.fullListCheck(labeled: "Check " + name).exists)
     }
 
+    func testSpanishSettingsExposeAppearanceAndAppLanguageAtLargestType() {
+        launch(language: "es", region: "MX", largeDark: true)
+        tap(app.buttons["settings"])
+        let form = app.collectionViews.firstMatch
+        XCTAssertTrue(app.navigationBars["Configuración"].waitForExistence(timeout: 8))
+        let appearance = form.buttons["settings.appearance"]
+        reveal(appearance)
+        XCTAssertEqual(appearance.label, "Apariencia")
+        XCTAssertEqual(appearance.value as? String, "Oscuro")
+        tap(appearance)
+        let dark = app.buttons["Oscuro"]
+        XCTAssertTrue(dark.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Claro"].exists)
+        XCTAssertTrue(app.buttons["Usar la apariencia del iPhone"].exists)
+        dark.tap()
+        let language = form.buttons["settings.language"]
+        reveal(language)
+        XCTAssertTrue(language.label.contains("Idioma de la app: Español"))
+        XCTAssertTrue(language.label.contains("Abrir la configuración del iPhone"))
+        screenshot("Settings — Mexican Spanish, Dark, largest type")
+    }
+
     func testHouseholdHelpShowsPrivateSharingBeforeDetailedPermissions() {
         launch(language: "es")
         tap(app.buttons["settings"])

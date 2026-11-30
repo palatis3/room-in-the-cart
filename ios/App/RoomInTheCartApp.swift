@@ -1033,6 +1033,9 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("appearance") private var appearance = "system"
+    @Environment(\.openURL) private var openURL
+    @State private var settingsUnavailable = false
+    @AccessibilityFocusState private var settingsErrorFocused: Bool
     @State private var showingFamilyGuide = false
     @State private var dismissSettingsAfterGuide = false
     @State private var showingMembership = false
@@ -1065,22 +1068,45 @@ struct SettingsView: View {
                     .marketJournalTitle(.title2).textCase(nil)
             }
             Section {
-                Picker(tr("Appearance"), selection: $appearance) {
-                    Text(tr("System")).tag("system")
-                    Text(tr("Light")).tag("light")
-                    Text(tr("Dark")).tag("dark")
+                let currentAppearance = appearance == "light" ? tr("Light") : appearance == "dark" ? tr("Dark") : tr("Use iPhone appearance")
+                journalStackedMenu(tr("Appearance"), value: currentAppearance, id: "settings.appearance") {
+                    Picker(tr("Appearance"), selection: $appearance) {
+                        Text(tr("Use iPhone appearance")).tag("system")
+                        Text(tr("Light")).tag("light")
+                        Text(tr("Dark")).tag("dark")
+                    }
+                    .pickerStyle(.inline)
                 }
-            }
-            Section(tr("Language")) {
-                Text(tr("Your iPhone’s app language controls English and Spanish. Saved prices keep their original currency."))
-                Button(tr("Open iPhone settings")) {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                }.frame(minHeight: 44)
-            }
-            if surfaces.privateAuthorized {
-                Section(SurfaceCopy.text("Device shortcuts")) {
+
+                Button {
+                    guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                    openURL(url) { opened in settingsUnavailable = !opened }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        let language = Bundle.main.preferredLocalizations.first?.hasPrefix("es") == true ? "Español" : "English"
+                        Text(String(format: tr("App language: %@"), language))
+                            .font(.body.weight(.medium)).foregroundStyle(Theme.ink)
+                        Label(tr("Open iPhone settings"), systemImage: "arrow.up.forward.app")
+                            .font(.subheadline)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("settings.language")
+                if settingsUnavailable {
+                    Label(tr("Open Settings on your iPhone and look for Room in the Cart to change its language."),
+                          systemImage: "info.circle")
+                        .accessibilityFocused($settingsErrorFocused)
+                        .onAppear { settingsErrorFocused = true }
+                }
+                if surfaces.privateAuthorized {
                     NavigationLink(SurfaceCopy.text("Device shortcuts")) { DeviceSurfacesEntry(composition: surfaces) }
                 }
+            } header: {
+                Text(tr("On this iPhone"))
+            } footer: {
+                Text(tr("Changing the app language keeps saved prices in their original currency."))
             }
             HelpSettingsSection()
             Section(tr("Your data")) {
@@ -1088,12 +1114,19 @@ struct SettingsView: View {
                     RecordsRecoveryLink(accessibilityID: "settings.recovery")
                     CorrectionSettingsLink()
                 }
-                Toggle(pTr("Offer optional feedback after a pickup"), isOn: Binding(get: { feedbackConsent.enabled(for: pickup.sourceWorkspaceID) }, set: { feedbackConsent.setEnabled($0, for: pickup.sourceWorkspaceID) }))
-                Text(pTr("Local feedback stays on this iPhone. Your choice applies only to this local workspace and notice version. Nothing is sent."))
+                Text(tr("Private comparisons and planning stay on this iPhone. Joining a household does not upload existing work."))
+            }
+            Section(tr("Feedback")) {
+                Toggle(pTr("Offer optional feedback after a pickup"), isOn: Binding(
+                    get: { feedbackConsent.enabled(for: pickup.sourceWorkspaceID) },
+                    set: { feedbackConsent.setEnabled($0, for: pickup.sourceWorkspaceID) }
+                ))
+                .toggleStyle(LabeledRowToggleStyle())
+                Text(tr("Pickup feedback stays on this iPhone. This choice applies to this workspace and this version of the notice."))
+                    .foregroundStyle(Theme.secondary)
                 if household.identity != nil, household.projection?.grantId == nil, !household.locked {
                     NavigationLink(pTr("Optional household measurement")) { MeasurementSettingsView(household: household) }
                 }
-                Text(tr("Private comparisons and planning stay on this iPhone. Joining a household does not upload existing work."))
             }
             #if DEBUG
             Section(tr("Development")) { NavigationLink(tr("Component gallery")) { ComponentGallery() } }

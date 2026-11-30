@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Choose which spellings to remember when reviewing an item. Turning this off deletes the saved spellings for this language. Your earlier records keep their original wording.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose which spellings to remember when reviewing an item. Turning this off deletes the saved spellings for this language. Your earlier records keep their original wording."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al revisar un producto, elige qué correcciones quieres guardar. Si desactivas esta opción, se borran las correcciones guardadas para este idioma. Tus registros anteriores conservan el texto original."
+          }
+        }
+      }
+    },
     "Check the print": {
       "extractionState": "manual",
       "localizations": {

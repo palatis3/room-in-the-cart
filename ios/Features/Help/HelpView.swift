@@ -37,29 +37,42 @@ struct HelpCenterView: View {
     var body: some View {
         WorkingForm {
             Section {
-                Text(helpText("In Shop, choose Add a grocery to start your private list. Pantry, Dinners and History are also available without an account."))
-            } header: {
-                Text(helpText("Using Room in the Cart")).marketJournalTitle(.title2).textCase(nil)
-            }
-            Section {
-                FamilyPermissionGuideLink()
-                ForEach(HelpTopic.allCases) { topic in
-                    NavigationLink { HelpArticleView(topic: topic) } label: {
-                        Text(topic.title).fixedSize(horizontal: false, vertical: true)
-                    }
-                        .accessibilityIdentifier("help.topic." + topic.rawValue)
-                }
+                topicLink(.list)
+                topicLink(.pantry)
                 NavigationLink(helpText("Food storage guide")) { FoodKeeperLookupView() }
                     .accessibilityIdentifier("help.foodKeeper")
+                topicLink(.dinners)
+                topicLink(.comparison)
+                topicLink(.handoff)
+            } header: {
+                Text(helpText("Shopping and cooking")).marketJournalTitle(.title2).textCase(nil)
+            } footer: {
+                Text(helpText("You can use these tools without an account."))
             }
-            Section {
+            Section(helpText("Household and membership")) {
+                topicLink(.household)
+                FamilyPermissionGuideLink()
+                topicLink(.membership)
+            }
+            Section(helpText("Your iPhone and records")) {
+                topicLink(.shortcuts)
+                topicLink(.records)
                 NavigationLink(helpText("Privacy and data")) { HelpPrivacyView() }
-                NavigationLink(helpText("Support")) { HelpSupportView() }
+            }
+            Section(helpText("More help")) {
+                NavigationLink(helpText("Contact support")) { HelpSupportView() }
                 NavigationLink(helpText("About Room in the Cart")) { AboutRoomInTheCartView() }
                     .accessibilityIdentifier("help.about")
                 if let url = configuration.helpURL { Link(helpText("Online help"), destination: url) }
             }
         }.navigationTitle(helpText("Help"))
+    }
+
+    private func topicLink(_ topic: HelpTopic) -> some View {
+        NavigationLink { HelpArticleView(topic: topic) } label: {
+            Text(topic.title).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityIdentifier("help.topic." + topic.rawValue)
     }
 }
 
@@ -215,6 +228,15 @@ struct HelpPrivacyView: View {
             } header: {
                 Text(helpText("Your private workspace")).marketJournalTitle(.title2).textCase(nil)
             }
+            Section(helpText("Policy and terms")) {
+                if let name = configuration.operatorName {
+                    LabeledContent(helpText("Operator"), value: name).accessibilityIdentifier("help.policy.operator")
+                }
+                Text(helpText("When Resend delivers a sign-in code, it processes the recipient’s email address and the message containing the code. If you email support, Cloudflare Email Routing forwards your address, message and any attachments to the operator’s Gmail inbox so the operator can respond."))
+                Text(helpText("This guide describes the app’s data controls. The operator’s privacy policy and terms are separate pages."))
+                if let url = configuration.privacyURL { Link(helpText("Privacy policy"), destination: url) }
+                if let url = configuration.termsURL { Link(helpText("Terms of use"), destination: url) }
+            }
             Section(helpText("When you connect or share")) {
                 PrivateListSharingGuide()
                 Text(helpText("Account sign-in sends account information to the identity provider. Explicit household actions send the account, request, shop, budget or instruction fields needed for that action. The service checks the household, role and shop permissions."))
@@ -257,15 +279,6 @@ struct HelpPrivacyView: View {
                 Text(helpText("Deleting your account erases the household receipt lines you submitted. To prevent the same lines from being imported again, the service keeps receipt identification codes and the positions of the erased lines. These records omit the printed wording."))
                 NavigationLink(helpText("Open household and account controls")) { HouseholdSettingsView(model: household) }
             }
-            Section(helpText("Policy and terms")) {
-                if let name = configuration.operatorName {
-                    LabeledContent(helpText("Operator"), value: name).accessibilityIdentifier("help.policy.operator")
-                }
-                Text(helpText("When Resend delivers a sign-in code, it processes the recipient’s email address and the message containing the code. If you email support, Cloudflare Email Routing forwards your address, message and any attachments to the operator’s Gmail inbox so the operator can respond."))
-                Text(helpText("This guide describes the app’s data controls. The operator’s privacy policy and terms are separate pages."))
-                if let url = configuration.privacyURL { Link(helpText("Privacy policy"), destination: url) }
-                if let url = configuration.termsURL { Link(helpText("Terms of use"), destination: url) }
-            }
         }.navigationTitle(helpText("Privacy and data"))
     }
 }
@@ -274,13 +287,13 @@ struct HelpSupportView: View {
     @Environment(\.openURL) private var openURL
     @State private var emailUnavailable = false
     @State private var copiedAddress = false
+    @AccessibilityFocusState private var emailRecoveryFocused: Bool
     private let configuration = HelpConfiguration.fromBundle()
     private let diagnostics = SupportDiagnostics(systemVersion: UIDevice.current.systemVersion,
         language: Bundle.main.preferredLocalizations.first ?? "unknown")
     var body: some View {
         WorkingForm {
             Section(helpText("Get help")) {
-                FamilyPermissionGuideLink(title: GuardianCopy.text("Child permissions"))
                 Text(helpText("Describe the steps, what you expected and what happened. Leave out grocery details, budgets, names, receipts, sign-in codes and invitation links."))
                 if let url = configuration.supportEmailURL, let address = configuration.supportEmailAddress {
                     Button {
@@ -291,11 +304,14 @@ struct HelpSupportView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(helpText("Email support"))
-                            Text(address)
+                            Text(address).font(.subheadline).foregroundStyle(Theme.secondary)
                         }.frame(minHeight: 44)
                     }.accessibilityIdentifier("help.support.email")
                     if emailUnavailable {
-                        Text(helpText("Couldn’t open an email app. Copy the address to use in another app."))
+                        Label(helpText("Couldn’t open an email app. Copy the address to use in another app."),
+                              systemImage: "envelope.badge")
+                            .accessibilityFocused($emailRecoveryFocused)
+                            .onAppear { emailRecoveryFocused = true }
                         Button {
                             UIPasteboard.general.string = address
                             copiedAddress = true
@@ -311,6 +327,7 @@ struct HelpSupportView: View {
                 if let url = configuration.supportURL { Link(helpText("Open support"), destination: url).accessibilityIdentifier("help.support.open") }
                 else if configuration.supportEmailURL == nil { Text(helpText("Online support is unavailable. You can read the help articles here or share your support summary.")) }
                 NavigationLink(helpText("Read offline help")) { HelpCenterView() }
+                FamilyPermissionGuideLink(title: GuardianCopy.text("Child permissions"))
             }
             Section(helpText("Review support summary")) {
                 Text(helpText("This summary contains only the app version, build, iOS version, interface language, build environment and whether service and membership configuration are present. It contains no groceries, money, account or device identifiers, credentials, logs or photos."))
