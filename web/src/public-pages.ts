@@ -93,6 +93,7 @@ export function mountPublicPage(root: HTMLElement, configuration: PublicSiteConf
     if (text !== undefined) node.textContent = text;
     return node;
   };
+  let resetHelpSearch: (() => void) | undefined;
   const render = (restoreLanguageFocus = false): void => {
     root.replaceChildren(); root.classList.add('public-site'); root.dataset.publicPage = key;
     document.documentElement.lang = language;
@@ -218,9 +219,12 @@ export function mountPublicPage(root: HTMLElement, configuration: PublicSiteConf
         status.textContent = clear.hidden ? '' : count ? labels.helpMatches[language] + ' · ' + count : labels.noHelpMatch[language];
       };
       search.addEventListener('input', filterTopics);
-      clear.addEventListener('click', () => {
+      resetHelpSearch = () => {
         search.value = '';
         filterTopics();
+      };
+      clear.addEventListener('click', () => {
+        resetHelpSearch?.();
         search.focus();
       });
       contents.append(searchLabel, search, status, clear);
@@ -248,5 +252,12 @@ export function mountPublicPage(root: HTMLElement, configuration: PublicSiteConf
     } else if (restoreLanguageFocus) languageSelect.focus();
   };
   render();
+  if (key === 'help') window.addEventListener('hashchange', () => {
+    const destination = document.getElementById(currentAnchor().slice(1));
+    if (!destination?.hidden) return;
+    resetHelpSearch?.();
+    destination.focus({ preventScroll: true });
+    destination.scrollIntoView?.({ block: 'start' });
+  });
   return true;
 }

@@ -293,3 +293,16 @@ test('Help finds translated topics without putting a private phrase in the URL, 
     assert.equal(document.activeElement, input);
   }
 });
+
+test('returning to a filtered-out Help article restores that article and its reading position', () => {
+  const { dom, root } = setup('/help?lang=en#history');
+  const input = root.querySelector('#help-topic-search');
+  input.value = 'appearance language';
+  input.dispatchEvent(new dom.window.Event('input'));
+  const historyArticle = root.querySelector('#history');
+  assert.equal(historyArticle.hidden, true);
+  dom.window.dispatchEvent(new dom.window.HashChangeEvent('hashchange'));
+  assert.equal(input.value, '');
+  assert.equal(historyArticle.hidden, false);
+  assert.equal(root.ownerDocument.activeElement, historyArticle);
+});
