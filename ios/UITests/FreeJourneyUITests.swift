@@ -675,6 +675,87 @@ import XCTest
         XCTAssertTrue(app.textFields["productBatch.code"].exists)
     }
 
+    func testKnownRepeatPackageCountsOnceAndCanUndoOnSameScreen() {
+        verifyRepeatCount(spanish: false)
+    }
+
+    func testSpanishLargestTypeRepeatPackageNamesCountAndUndo() {
+        verifyRepeatCount(spanish: true)
+    }
+
+    private func verifyRepeatCount(spanish: Bool) {
+        let name = spanish ? "Avena" : "Rolled oats"
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "--test-package-camera",
+                               "-AppleLanguages", spanish ? "(es)" : "(en)", "-AppleLocale", spanish ? "es_MX" : "en_US"]
+        if spanish { app.launchArguments += ["-UIPreferredContentSizeCategoryName", UIContentSizeCategory.accessibilityExtraExtraExtraLarge.rawValue] }
+        app.launch()
+        tap(app.pantryTab)
+        tap(app.buttons["pantry.setup.apply"])
+        tap(app.pantryToolButton("pantry.productBatch"))
+        addTypedProduct("4006381333931", using: app.textFields["productBatch.code"])
+        tap(app.buttons["productBatch.latestReview"])
+        fill(name, into: "productBatch.productName", requireDone: true, control: app.textFields["productBatch.productName"])
+        fill("300", into: "productBatch.packSize", requireDone: true, control: app.textFields["productBatch.packSize"])
+        fill("1", into: "productBatch.packCount", requireDone: true, control: app.textFields["productBatch.packCount"])
+        tap(app.buttons["productBatch.finishEditing"])
+        tap(app.buttons["productBatch.live"])
+        tap(app.buttons["productBatch.fixtureRead"])
+
+        let status = element("productBatch.cameraResult")
+        let increment = app.buttons["productBatch.countOneMore"]
+        let undo = app.buttons["productBatch.undoOneMore"]
+        let one = spanish ? "1 paquete en este borrador" : "1 package in this draft"
+        let two = spanish ? "2 paquetes en este borrador" : "2 packages in this draft"
+        XCTAssertTrue(status.waitForExistence(timeout: 8))
+        XCTAssertTrue(status.label.contains(name) && status.label.contains("300") && status.label.contains(one), status.label)
+        XCTAssertEqual(increment.label, spanish ? "Contar un paquete más" : "Count one more package")
+        XCTAssertEqual(undo.label, spanish ? "Deshacer el último paquete" : "Undo last package")
+        XCTAssertEqual(app.buttons["productBatch.cameraSeparate"].label, spanish ? "Separar por lote o fecha" : "Separate batch or date")
+        XCTAssertFalse(undo.isEnabled)
+        reveal(increment)
+        XCTAssertGreaterThanOrEqual(increment.frame.height, 44)
+        let before = increment.frame
+        increment.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()
+        XCTAssertTrue(increment.wait(for: \.isEnabled, toEqual: false, timeout: 5))
+        XCTAssertTrue(status.label.contains(two), status.label)
+        XCTAssertEqual(increment.frame.midY, before.midY, accuracy: 2)
+        XCTAssertTrue(undo.isEnabled)
+        capture(spanish ? "Recuento y deshacer - es-MX AX5" : "Two packages in the draft - on-camera Undo")
+        tap(undo)
+        XCTAssertTrue(status.label.contains(one), status.label)
+        XCTAssertFalse(undo.isEnabled)
+        tap(increment)
+        XCTAssertTrue(status.label.contains(two), status.label)
+        XCTAssertFalse(app.buttons["productBatch.commit"].exists)
+        app.terminate()
+
+        launch(reset: false, spanish: spanish, region: spanish ? "MX" : "US",
+               contentSize: spanish ? .accessibilityExtraExtraExtraLarge : nil)
+        tap(app.pantryTab)
+        let lots = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pantry.lot."))
+        XCTAssertEqual(lots.count, 0)
+        tap(app.pantryToolButton("pantry.productBatch"))
+        tap(app.buttons["productBatch.resume"])
+        let resumed = element("productBatch.inputStatus")
+        reveal(resumed)
+        XCTAssertTrue(resumed.label.contains(two), resumed.label)
+        XCTAssertTrue(undo.isEnabled)
+        if spanish {
+            tap(undo)
+            XCTAssertTrue(resumed.label.contains(one), resumed.label)
+        } else {
+            enableSwitch("productBatch.received")
+            tap(app.buttons["productBatch.review"])
+            tap(app.buttons["productBatch.commit"])
+            XCTAssertTrue(app.staticTexts["productBatch.saved"].waitForExistence(timeout: 8))
+            restart()
+            tap(app.pantryTab)
+            let oats = lots.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+            reveal(oats)
+            XCTAssertTrue(oats.label.components(separatedBy: "Batch ").first?.contains("600 units") == true, oats.label)
+        }
+    }
+
     func testMexicanSpanishPantryReviewCancelKeepsUnknownContentsUnrecorded() {
         launch(reset: true, spanish: true, region: "MX", contentSize: .accessibilityExtraExtraExtraLarge)
         tap(app.tabBars.buttons["Despensa"])
