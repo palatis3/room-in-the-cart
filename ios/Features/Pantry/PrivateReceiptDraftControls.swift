@@ -138,21 +138,24 @@ final class PrivateReceiptDraftSession: ObservableObject {
         }
     }
 
-    func write(_ payload: SavedReceiptDraft.Payload, id: UUID, model: PantryModel) async {
-        guard !busy, ready, model.permitsPrivateReceiptDraft, saved == nil || activeRevision(for: id) != nil else { return }
+    @discardableResult
+    func write(_ payload: SavedReceiptDraft.Payload, id: UUID, model: PantryModel) async -> Bool {
+        guard !busy, ready, model.permitsPrivateReceiptDraft, saved == nil || activeRevision(for: id) != nil else { return false }
         let token = epoch, generation = model.generation
         busy = true
         defer { if epoch == token { busy = false } }
         do {
             let next = try await model.saveReceiptDraft(payload, replacing: activeRevision(for: id))
-            guard token == epoch, generation == model.generation, model.permitsPrivateReceiptDraft else { return }
+            guard token == epoch, generation == model.generation, model.permitsPrivateReceiptDraft else { return false }
             saved = next
             activeReceiptID = id
             lastWritten = payload
             problem = nil
+            return true
         } catch {
-            guard epoch == token, generation == model.generation else { return }
+            guard epoch == token, generation == model.generation else { return false }
             problem = pantryText("The draft could not be saved. Your review is still open. Try again or reopen the saved draft.")
+            return false
         }
     }
 
@@ -195,7 +198,8 @@ struct ReceiptStartButton: View {
         let scope: Scope
         let id: UUID
         let name: String
-        let count: Int
+        let stage: String
+        let progress: String
     }
     private var scope: Scope? {
         guard scene == .active, model.permitsPrivateReceiptDraft, let workspace = model.snapshot?.state.workspaceID else { return nil }
@@ -216,7 +220,8 @@ struct ReceiptStartButton: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Label(pantryText("Resume receipt draft"), systemImage: "lock.doc")
                                 .font(.headline).foregroundStyle(Theme.action)
-                            Text(verbatim: [saved.name, pantryReceiptLineCount(saved.count)]
+                            Text(verbatim: saved.stage).font(.subheadline.weight(.semibold))
+                            Text(verbatim: [saved.name, saved.progress]
                                 .filter { !$0.isEmpty }.joined(separator: " · "))
                                 .font(.subheadline).foregroundStyle(Theme.secondary)
                         }
@@ -240,13 +245,8 @@ struct ReceiptStartButton: View {
             saved = nil
             guard let requested, let result = try? await model.savedReceiptDraft(), !Task.isCancelled,
                   requested == visibleScope, result.payload.workspaceID == requested.workspace else { return }
-            switch result.payload {
-            case .lines(let draft):
-                let lineCount = draft.document.pages.reduce(0) { $0 + $1.lines.count }
-                saved = Summary(scope: requested, id: result.revision, name: draft.merchant, count: lineCount)
-            case .putaway(let draft):
-                saved = Summary(scope: requested, id: result.revision, name: draft.merchant, count: draft.lines.count)
-            }
+            saved = Summary(scope: requested, id: result.revision, name: result.payload.merchantName,
+                            stage: result.payload.resumeStage, progress: result.payload.resumeProgress)
         }
         .onChange(of: scope) { _, next in
             if opening?.scope != next { opening = nil }
@@ -264,6 +264,7 @@ struct ReceiptStartButton: View {
 struct PrivateReceiptDraftContext {
     let model: PantryModel
     let session: PrivateReceiptDraftSession
+    let closeReceipt: () -> Void
 }
 private struct PrivateReceiptDraftKey: EnvironmentKey {
     static let defaultValue: PrivateReceiptDraftContext? = nil
@@ -310,7 +311,7 @@ struct PrivateReceiptDraftSave: View {
                     .font(.footnote).foregroundStyle(Theme.secondary)
             }
             if let problem = session.problem {
-                Text(verbatim: problem).foregroundStyle(Theme.warning)
+                Text(verbatim: problem).foregroundStyle(Theme.warning).accessibilityIdentifier("receipt.draft.problem")
                 if !session.ready {
                     Button(pantryText("Try again")) { Task { await session.load(model) } }
                 }
@@ -336,5 +337,60 @@ struct PrivateReceiptDraftSave: View {
             JournalActionLabel(pantryText(active ? "Update saved draft" : "Save draft on this iPhone"), systemImage: "square.and.arrow.down")
         }.disabled(!session.ready || session.busy)
             .accessibilityIdentifier("receipt.draft.save")
+    }
+}
+
+extension SavedReceiptDraft.Payload {
+    var merchantName: String {
+        switch self {
+        case .lines(let draft): draft.merchant
+        case .putaway(let draft): draft.merchant
+        }
+    }
+
+    var resumeStage: String {
+        switch self {
+        case .lines: pantryText("Select printed lines")
+        case .putaway: pantryText("Review putaway decisions")
+        }
+    }
+
+    var resumeProgress: String {
+        let total: Int
+        let selected: Int
+        switch self {
+        case .lines(let draft):
+            total = draft.document.pages.reduce(0) { $0 + $1.lines.count }
+            selected = draft.selection.count
+        case .putaway(let draft):
+            total = draft.lines.count
+            selected = draft.selectedLines.count
+        }
+        let selectedCount = selected == 1 ? pantryText("1 selected") : pantryFormat("%@ selected", selected.formatted())
+        return pantryReceiptLineCount(total) + " · " + selectedCount
+    }
+}
+
+/// Discarding current edits never removes a previously saved revision.
+struct PrivateReceiptExitActions: View {
+    @ObservedObject var session: PrivateReceiptDraftSession
+    let model: PantryModel
+    let id: UUID
+    let payload: SavedReceiptDraft.Payload
+    let leave: () -> Void
+
+    var body: some View {
+        Button(pantryText("Save draft and close")) {
+            Task {
+                if await session.write(payload, id: id, model: model) { leave() }
+            }
+        }
+        .disabled(!session.ready || session.busy)
+        .accessibilityIdentifier("receipt.exit.save")
+        Button(session.activeRevision(for: id) == nil ? pantryText("Discard draft") : pantryText("Discard unsaved changes"),
+               role: .destructive, action: leave)
+            .accessibilityIdentifier("receipt.exit.discard")
+        Button(pantryText("Keep editing"), role: .cancel) {}
+            .accessibilityIdentifier("receipt.exit.keepEditing")
     }
 }

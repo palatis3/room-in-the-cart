@@ -2054,6 +2054,83 @@ import XCTest
         XCTAssertEqual(unselected.value as? String, "0")
     }
 
+    func testReceiptExitSavesSelectedLinesAndReturnsToPrivatePantry() throws {
+        try openReceiptScreenshotFromPhotos()
+        enterMissingReceiptStore("Harbor Market")
+        receiptTap(app.buttons["receipt.document.keyboardDone"])
+        enableSwitch("receipt.document.line.1.1")
+        let close = app.buttons["receipt.document.close"]
+        receiptTap(close)
+        let leave = app.alerts["Leave receipt review?"]
+        XCTAssertTrue(leave.waitForExistence(timeout: 5))
+        capture("Explicit choices before leaving a private receipt")
+        leave.buttons["Keep editing"].tap()
+        XCTAssertEqual(app.switches["receipt.document.line.1.1"].value as? String, "1")
+        receiptTap(close)
+        leave.buttons["Save draft and close"].tap()
+        let resume = app.buttons["pantry.receipt.resume"]
+        reveal(resume)
+        XCTAssertTrue(resume.label.contains("Select printed lines"), resume.label)
+        XCTAssertTrue(resume.label.contains("1 selected"), resume.label)
+        XCTAssertTrue(resume.label.contains("Harbor Market"), resume.label)
+        capture("Private saved receipt stage and selected progress")
+        receiptTap(resume)
+        let store = app.textFields["receipt.document.store"]
+        reveal(store)
+        XCTAssertEqual(store.value as? String, "Harbor Market")
+        let oats = app.switches["receipt.document.line.1.1"]
+        reveal(oats)
+        XCTAssertEqual(oats.value as? String, "1")
+        oats.tap()
+        receiptTap(close)
+        leave.buttons["Discard unsaved changes"].tap()
+        reveal(resume)
+        XCTAssertTrue(resume.label.contains("1 selected"), "Discarding edits must retain the previously saved revision")
+        XCTAssertFalse(app.buttons["receipt.commit"].exists)
+    }
+
+    func testSpanishUnclearQueueSkipsPriorEditAndKeepsWholeReceiptAvailable() {
+        app.launchArguments = ["--ui-testing", "--receipt-file-source-fixture", "--unclear-lines-fixture",
+                               "-AppleLanguages", "(es)", "-AppleLocale", "es_MX"]
+        app.launch()
+        let start = app.buttons["receipt.unclear.start"]
+        tapReceiptFormCenter(start)
+        let field = app.textFields["receipt.reading.edit"]
+        let progress = app.staticTexts["receipt.unclear.progress"]
+        XCTAssertEqual(progress.label, "Renglón dudoso 1 de 4")
+        reveal(field)
+        XCTAssertEqual(field.value as? String, "Rolled oats")
+        tapReceiptFormCenter(app.buttons["receipt.unclear.skip"])
+        XCTAssertEqual(progress.label, "Renglón dudoso 2 de 4")
+        reveal(field)
+        XCTAssertEqual(field.value as? String, "SERVICE FEE")
+        tapReceiptFormCenter(app.buttons["receipt.unclear.skip"])
+        XCTAssertEqual(progress.label, "Renglón dudoso 3 de 4")
+        reveal(field)
+        XCTAssertEqual(field.value as? String, "OATS")
+        field.tap()
+        field.typeText(" integral")
+        tapReceiptFormCenter(app.buttons["receipt.unclear.apply"])
+        XCTAssertEqual(progress.label, "Renglón dudoso 4 de 4")
+        reveal(field)
+        XCTAssertEqual(field.value as? String, "$3.00")
+        tapReceiptFormCenter(app.buttons["receipt.unclear.skip"])
+        reveal(start, initiallyUpward: false)
+        let selected = app.switches["receipt.document.line.1.1"]
+        reveal(selected)
+        XCTAssertEqual(selected.value as? String, "1")
+        reveal(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Rolled oats")).firstMatch)
+        let secondOats = app.switches["receipt.document.line.2.1"]
+        reveal(secondOats)
+        XCTAssertEqual(secondOats.value as? String, "0")
+        reveal(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "OATS integral")).firstMatch)
+        tapReceiptFormCenter(app.buttons["receipt.document.inspect.1.3"], initiallyUpward: false)
+        reveal(field)
+        XCTAssertEqual(field.value as? String, "APPIES")
+        XCTAssertFalse(progress.exists)
+        XCTAssertFalse(app.buttons["receipt.commit"].exists)
+    }
+
     func testPrivateReceiptLineDraftSurvivesRelaunchAndCanBeDiscarded() throws {
         try openReceiptScreenshotFromPhotos()
         let store = app.textFields["receipt.document.store"]

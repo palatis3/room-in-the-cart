@@ -23,6 +23,14 @@ struct ReceiptFileSourceFixture: View {
     }
 
     var body: some View {
+        if ProcessInfo.processInfo.arguments.contains("--unclear-lines-fixture") {
+            UnclearReceiptFixture()
+        } else {
+            exportControls
+        }
+    }
+
+    private var exportControls: some View {
         VStack {
             if let groceryTextURL {
                 ShareLink(item: groceryTextURL) { Text(verbatim: "Share sample grocery text file") }
@@ -115,6 +123,27 @@ struct ReceiptFileSourceFixture: View {
             self.bytes = bytes
         }
         func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: bytes) }
+    }
+}
+
+/// A text-only restored review with explicit OCR metadata. No system Photos or file writes are needed.
+private struct UnclearReceiptFixture: View {
+    @State private var target = CaptureTarget(workspaceID: UUID(), containerID: UUID(), objectID: UUID(),
+                                               revision: 1, kind: .receiptEvidence)
+    var body: some View {
+        let first = ExtractedReceiptDocument.Selection(page: 1, line: 1)
+        let document = ExtractedReceiptDocument(digest: Data(repeating: 23, count: 32), pages: [
+            .init(id: 1, method: .pdfOCR, lines: [.init(id: 1, text: "OATS", uncertain: true),
+                .init(id: 2, text: "SERVICE FEE", uncertain: true), .init(id: 3, text: "APPIES")]),
+            .init(id: 2, method: .pdfOCR, lines: [.init(id: 1, text: "OATS", uncertain: true), .init(id: 2, text: "$3.00", uncertain: true)])
+        ])
+        let draft = ReceiptLineDraft(workspaceID: target.workspaceID, document: document, merchant: "Fixture market",
+                                     stage: .receipt, selection: [first], linkedAmountItems: [],
+                                     reviewedWording: [first: "Rolled oats"], omittedLines: [])
+        NavigationStack {
+            PantryReceiptDocuments(target: target, authorize: { true }, reviewsPrivateReceipt: true,
+                                   resumedDraft: draft) { _, _, _ in }
+        }
     }
 }
 #endif
