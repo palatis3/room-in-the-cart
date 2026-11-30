@@ -1191,6 +1191,12 @@ private struct StoreOrderChecklist: View {
     let toggle: (ShoppingLine, ShoppingLedger) -> Void
     private var dinnerPantry = ShoppingDinnerPantry()
 
+    init(model: LedgerModel, shopID: UUID, toggle: @escaping (ShoppingLine, ShoppingLedger) -> Void) {
+        self.model = model
+        self.shopID = shopID
+        self.toggle = toggle
+    }
+
     var body: some View {
         JournalList {
             if let shop = model.shop, shop.id == shopID {
