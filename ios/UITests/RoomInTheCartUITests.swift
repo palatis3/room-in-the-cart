@@ -2172,8 +2172,9 @@ final class RoomInTheCartUITests: XCTestCase {
     private func openEmptyComparison() {
         tap(element("newComparison"))
         let name = comparisonInput("itemName")
+        // The comparison form may still be replacing the Shop scroll view.
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
         reveal(name)
-        XCTAssertTrue(name.exists)
         let value = name.value as? String ?? ""
         XCTAssertTrue(value.isEmpty || value == "Item name" || value == "Nombre del artículo", "Fresh form must not contain seeded food: \(value)")
     }
