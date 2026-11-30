@@ -13,7 +13,7 @@ struct TonightRecipeReview: View {
     @State private var pastedText: String?
     @State private var familySource: RecipeSourceEvidence?
     @State private var sourceInstructions = ""
-    @State private var unclassified = ""
+    @State private var lineReview = FamilyRecipeLineReview()
     let currentIdentity: @MainActor () -> CapturePrivateIdentity?
     @Environment(\.dismiss) private var dismiss
     @State private var identity: CapturePrivateIdentity?
@@ -37,6 +37,7 @@ struct TonightRecipeReview: View {
     @State private var savedDinnerDestination: SavedDinnerHandoffLink.Destination?
     @State private var showRestrictions = false
     @AccessibilityFocusState private var savedHeadingFocused: Bool
+    @AccessibilityFocusState private var focusedSourceLine: Int?
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var error: String?
     @State private var invalidAmountID: UUID?
@@ -48,6 +49,7 @@ struct TonightRecipeReview: View {
         var name = ""
         var amount = ""
         var unit: UnitOfMeasure = .count
+        var sourceLineID: Int?
         var originalWording: String?
         var originalQuantity: Quantity?
         var checkedWithoutAmount = false
@@ -68,8 +70,10 @@ struct TonightRecipeReview: View {
     }
     private var isNewManualRecipe: Bool { source == nil && template == nil && !pasteEntry }
 
-    private var hasUnsavedManualRecipe: Bool {
-        guard isNewManualRecipe, savedRecipe == nil, authorized else { return false }
+    private var hasUnsavedRecipe: Bool {
+        guard savedRecipe == nil, authorized else { return false }
+        if pasteEntry { return !sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard isNewManualRecipe else { return false }
         func hasText(_ text: String) -> Bool { text.contains { !$0.isWhitespace } }
         return [title, servings, minutes, sourceInstructions].contains(where: hasText)
             || detailsReviewed || appliancesReviewed || brandsReviewed || effort != nil
@@ -78,7 +82,7 @@ struct TonightRecipeReview: View {
 
     private func cancel() {
         guard !busy else { return }
-        if hasUnsavedManualRecipe { confirmDiscard = true } else { dismiss() }
+        if hasUnsavedRecipe { confirmDiscard = true } else { dismiss() }
     }
 
     // Preserve imported links and timers on structured steps. Plain native instructions can be entered or revised here.
@@ -122,6 +126,7 @@ struct TonightRecipeReview: View {
                                 .id("savedHeading")
                             Text(verbatim: savedRecipe.title).font(.system(.title, design: .serif, weight: .bold))
                             fact(ledgerText("Servings"), amountText(savedRecipe.servings))
+                            if let notes = retainedNotes(savedRecipe) { recipeNotes(notes) }
                             SavedDinnerHandoffLink.actions { savedDinnerDestination = $0 }
                             Button(ledgerText("Done")) { dismiss() }.accessibilityIdentifier("tonight.recipe.done")
                         }
@@ -149,18 +154,23 @@ struct TonightRecipeReview: View {
                                 reviewedFact(ingredient.name, ingredient.reviewedAmountLabel, field: field)
                             }
                         }
-                        if familySource != nil || (editsPlainSteps && !sourceInstructions.isEmpty) {
+                        if candidate.sourceEvidence != nil || (editsPlainSteps && !sourceInstructions.isEmpty) {
                             Section {
-                                if !sourceInstructions.isEmpty {
-                                    editableFact(dinnerText("Cooking instructions"), value: sourceInstructions, field: "instructions") {
-                                        VStack(alignment: .leading) {
-                                            Text(dinnerText("Cooking instructions")).font(.headline)
-                                            Text(verbatim: sourceInstructions)
+                                if let instructions = candidate.recipeSteps?.map(\.instruction).joined(separator: "\n"), !instructions.isEmpty {
+                                    if editsPlainSteps || familySource != nil {
+                                        let field = lineReview.rows.first(where: { $0.use == .step }).map { "source-step-\($0.id)" } ?? "instructions"
+                                        editableFact(dinnerText("Cooking instructions"), value: instructions, field: field) {
+                                            instructionSummary(instructions)
                                         }
+                                    } else {
+                                        instructionSummary(instructions)
                                     }
                                 }
-                                if !unclassified.isEmpty { unclassifiedLines }
-                                if let familySource { RecipeSourceDisclosure(evidence: familySource) }
+                                if let notes = retainedNotes(candidate) { recipeNotes(notes) }
+                                if !lineReview.undecided.isEmpty {
+                                    Text(verbatim: pendingLineCount)
+                                }
+                                if let evidence = candidate.sourceEvidence { RecipeSourceDisclosure(evidence: evidence) }
                             }
                         }
                         Section {
@@ -201,7 +211,12 @@ struct TonightRecipeReview: View {
                         if let evidence = familySource ?? template?.sourceEvidence {
                             Section {
                                 RecipeSourceDisclosure(evidence: evidence)
-                                if !unclassified.isEmpty { unclassifiedLines }
+                                if let template, let notes = retainedNotes(template) { recipeNotes(notes) }
+                            }
+                        }
+                        if lineReview.rows.contains(where: { $0.suggestedUse == nil }) {
+                            Section(dinnerText("Choose how to use these lines")) {
+                                lineChoices
                             }
                         }
                         if let source {
@@ -247,7 +262,7 @@ struct TonightRecipeReview: View {
                             .id("minutes")
                         }
                         Section(ledgerText("Ingredients")) {
-                            ForEach(ingredients) { ingredient in
+                            ForEach(visibleIngredients) { ingredient in
                                 let row = dinnerDraftBinding(ingredient, in: $ingredients)
                                 if let wording = ingredient.originalWording {
                                     Text(verbatim: wording).font(.subheadline).foregroundStyle(Theme.secondary)
@@ -285,11 +300,18 @@ struct TonightRecipeReview: View {
                                     }
                                 }
                             }
-                            .onDelete { ingredients.remove(atOffsets: $0) }
+                            .onDelete(perform: deleteIngredients)
                             Button(tonightText("Add ingredient")) { ingredients.append(Ingredient()) }
                         }
                         if pasteEntry || editsPlainSteps {
                             Section(dinnerText("Cooking instructions")) {
+                                ForEach($lineReview.rows) { $line in
+                                    if line.use == .step {
+                                        TextField(dinnerText("Cooking instructions"), text: $line.instruction, axis: .vertical)
+                                            .focused($focusedInput, equals: "source-step-\(line.id)")
+                                            .id("source-step-\(line.id)")
+                                    }
+                                }
                                 TextField(dinnerText("Cooking instructions"), text: $sourceInstructions, axis: .vertical)
                                     .focused($focusedInput, equals: "instructions").id("instructions")
                             }
@@ -365,7 +387,7 @@ struct TonightRecipeReview: View {
         }.navigationTitle(screenTitle)
             .navigationBarTitleDisplayMode(.inline)
             .privacySensitive()
-            .interactiveDismissDisabled(hasUnsavedManualRecipe || (isNewManualRecipe && busy))
+            .interactiveDismissDisabled(hasUnsavedRecipe || ((isNewManualRecipe || pasteEntry) && busy))
             .alert(tonightText("Discard this unsaved recipe?"), isPresented: $confirmDiscard) {
                 Button(tonightText("Keep editing"), role: .cancel) {}
                 Button(tonightText("Discard recipe"), role: .destructive) { dismiss() }
@@ -408,7 +430,7 @@ struct TonightRecipeReview: View {
         switch focusedInput {
         case "title": return "servings"
         case "servings": return "minutes"
-        case "minutes": return ingredients.first.map { "ingredient-\($0.id)" }
+        case "minutes": return visibleIngredients.first.map { "ingredient-\($0.id)" }
         default:
             if let ingredient = ingredients.first(where: { "ingredient-\($0.id)" == focusedInput }), !ingredient.checkedWithoutAmount {
                 return ingredient.id.uuidString
@@ -488,12 +510,101 @@ struct TonightRecipeReview: View {
         }
     }
 
-    private var unclassifiedLines: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(dinnerText("Other source wording")).font(.headline)
-            Text(verbatim: unclassified)
-            Text(dinnerText("These lines stay in the original note. Add any that belong in the recipe.")).font(.footnote)
+    private var visibleIngredients: [Ingredient] {
+        guard familySource != nil else { return ingredients }
+        let active = Set(lineReview.rows.filter { $0.use == .ingredient }.map(\.id))
+        return ingredients.filter { $0.sourceLineID.map(active.contains) ?? true }
+    }
+
+    private func deleteIngredients(_ offsets: IndexSet) {
+        let removed = offsets.map { visibleIngredients[$0] }
+        for row in removed {
+            if let id = row.sourceLineID,
+               lineReview.rows.contains(where: { $0.id == id && $0.suggestedUse == nil }) {
+                lineReview.choose(nil, for: id)
+            } else {
+                ingredients.removeAll { $0.id == row.id }
+            }
         }
+    }
+
+    private var pendingLineCount: String {
+        String(format: dinnerText("Lines still in the original only: %lld"), Int64(lineReview.undecided.count))
+    }
+
+    private func instructionSummary(_ text: String) -> some View {
+        VStack(alignment: .leading) {
+            Text(dinnerText("Cooking instructions")).font(.headline)
+            Text(verbatim: text)
+        }
+    }
+
+    private func retainedNotes(_ recipe: MealTemplate) -> String? {
+        if familySource != nil { return lineReview.notes.isEmpty ? nil : lineReview.notes }
+        return recipe.sourceEvidence != nil && !recipe.notes.isEmpty ? recipe.notes : nil
+    }
+
+    private func recipeNotes(_ text: String) -> some View {
+        VStack(alignment: .leading) {
+            Text(dinnerText("Recipe notes")).font(.headline)
+            Text(verbatim: text)
+                .accessibilityIdentifier("dinner.recipe.keptNotes")
+        }
+    }
+
+    @ViewBuilder private var lineChoices: some View {
+        Text(verbatim: pendingLineCount).accessibilityIdentifier("dinner.recipe.pendingLines")
+        ForEach(lineReview.rows.filter { $0.suggestedUse == nil }) { row in
+            Menu {
+                ForEach(FamilyRecipeLine.Use.allCases, id: \.self) { use in
+                    Button(choiceTitle(use)) { classify(use, row: row) }
+                        .accessibilityIdentifier("dinner.recipe.use." + use.rawValue)
+                }
+                if row.use != nil {
+                    Button(choiceTitle(nil)) { classify(nil, row: row) }
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: row.wording).foregroundStyle(.primary)
+                    Label(choiceTitle(row.use), systemImage: "chevron.up.chevron.down").font(.subheadline)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text(verbatim: row.wording))
+            .accessibilityValue(Text(verbatim: choiceTitle(row.use)))
+            .accessibilityIdentifier("dinner.recipe.sourceLine.\(row.id)")
+            .accessibilityFocused($focusedSourceLine, equals: row.id)
+            if lineReview.lastChangedID == row.id {
+                Button(dinnerText("Undo last line choice")) {
+                    guard authorized, let restored = lineReview.undo() else { return }
+                    focusedSourceLine = restored
+                    UIAccessibility.post(notification: .announcement, argument: dinnerText("Line choice undone."))
+                }
+                .accessibilityIdentifier("dinner.recipe.undoLine")
+            }
+        }
+    }
+
+    private func choiceTitle(_ use: FamilyRecipeLine.Use?) -> String {
+        switch use {
+        case .ingredient: dinnerText("Use as ingredient")
+        case .step: dinnerText("Use as step")
+        case .note: dinnerText("Keep as note")
+        case nil: dinnerText("Leave in original only")
+        }
+    }
+
+    private func classify(_ use: FamilyRecipeLine.Use?, row: FamilyRecipeLine) {
+        guard authorized else { return }
+        if use == .ingredient, !ingredients.contains(where: { $0.sourceLineID == row.id }) {
+            var entry = Ingredient(ImportedRecipe.ingredientDraft(row.wording, classifiedAsIngredient: true))
+            entry.sourceLineID = row.id
+            let index = ingredients.firstIndex { ($0.sourceLineID ?? Int.max) > row.id } ?? ingredients.endIndex
+            ingredients.insert(entry, at: index)
+        }
+        lineReview.choose(use, for: row.id)
+        error = nil
     }
 
     private func reviewPasteButton(_ scroll: ScrollViewProxy) -> some View {
@@ -517,12 +628,15 @@ struct TonightRecipeReview: View {
             title = draft.title
             servings = draft.servings
             minutes = draft.prepMinutes.map(String.init) ?? ""
-            sourceInstructions = draft.notes
-            unclassified = draft.unclassifiedText
-            ingredients = draft.ingredientLines.map { Ingredient(ImportedRecipe.ingredientDraft($0)) }
-            if ingredients.isEmpty { ingredients = [Ingredient()] }
+            lineReview = FamilyRecipeLineReview(draft.familyLines)
+            ingredients = draft.familyLines.filter { $0.use == .ingredient }.map { line in
+                var entry = Ingredient(ImportedRecipe.ingredientDraft(line.wording))
+                entry.sourceLineID = line.id
+                return entry
+            }
+            if ingredients.isEmpty && lineReview.undecided.isEmpty { ingredients = [Ingredient()] }
             error = nil
-            if !title.isEmpty, !servings.isEmpty, unclassified.isEmpty,
+            if !title.isEmpty, !servings.isEmpty, lineReview.undecided.isEmpty,
                ingredients.allSatisfy({ $0.positiveQuantity != nil }) {
                 review(scroll)
             }
@@ -547,7 +661,7 @@ struct TonightRecipeReview: View {
             let amount = minutes.trimmingCharacters(in: .whitespacesAndNewlines)
             guard amount.isEmpty || Int(amount) != nil else { throw TonightMealModel.Failure.unavailable }
             var rows: [MealIngredient] = []
-            for ingredient in ingredients {
+            for ingredient in visibleIngredients {
                 let quantity = ingredient.checkedWithoutAmount ? nil : ingredient.positiveQuantity
                 guard ingredient.checkedWithoutAmount || quantity != nil else {
                     error = nil
@@ -572,8 +686,9 @@ struct TonightRecipeReview: View {
                 revision: (editingFree?.revision ?? -1) + 1, servingGroups: template?.servingGroups ?? [],
                 leadTimeMinutes: Int(amount), completedSteps: template?.completedSteps ?? [], sourceEvidence: template?.sourceEvidence ?? familySource)
             if familySource != nil {
-                result.notes = sourceInstructions
-                result.recipeSteps = lines(sourceInstructions).map { RecipeStep($0) }
+                let instructions = lineReview.instructions.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } + lines(sourceInstructions)
+                result.recipeSteps = instructions.map { RecipeStep($0) }
+                result.notes = lineReview.notes
             } else if editsPlainSteps, sourceInstructions != (template?.recipeSteps?.map(\.instruction).joined(separator: "\n") ?? "") {
                 result.recipeSteps = lines(sourceInstructions).map { RecipeStep($0) }
             } else if let template, let steps = template.recipeSteps {

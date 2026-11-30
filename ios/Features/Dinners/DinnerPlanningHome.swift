@@ -358,6 +358,7 @@ struct DinnerWeekView<SaveStatus: View>: View {
     @Binding var showWeekGrid: Bool
     @ViewBuilder let saveStatus: () -> SaveStatus
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.locale) private var locale
     private enum Destination: Hashable { case meal(UUID), cooked(UUID), note(MealDay), reservation }
     @State private var destination: Destination?
 
@@ -433,6 +434,9 @@ struct DinnerWeekView<SaveStatus: View>: View {
                 if let shop = model.shop, let start = try? MealDay(date: weekStart, timeZoneIdentifier: shop.basis.timeZoneIdentifier),
                    let week = try? model.week(start: start),
                    case .success(let current) = currentMeals {
+                    Text(dinnerFormat("Week time zone: %@", DinnerWeekDate.zoneLabel(start, locale: locale)))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                        .accessibilityIdentifier("dinner.weekZone")
                     if showWeekGrid {
                         weekGrid(week.days, in: shop, current: current)
                     } else {
@@ -481,19 +485,26 @@ struct DinnerWeekView<SaveStatus: View>: View {
     }
     private func dayContent(_ day: DinnerMealWeek.Day, in shop: ShoppingLedger, current: DinnerCurrentMeals) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(dinnerDay(day.day)).font(.headline).accessibilityAddTraits(.isHeader)
+            Text(DinnerWeekDate.label(day.day, locale: locale)).font(.headline).accessibilityAddTraits(.isHeader)
+            if DinnerWeekDate.changesOffset(on: day.day, weekStart: weekStart) {
+                Text(dinnerFormat("Time change: %@", DinnerWeekDate.zoneLabel(day.day, locale: locale)))
+                    .font(.caption)
+            }
             ForEach(current.on(day.day)) { meal in mealLink(meal, calendarZone: day.day.timeZoneIdentifier) }
             ForEach(current.cooked(on: day.day)) { claim in
-                Button { destination = .cooked(claim.id) } label: { DinnerCookedPortionsLabel(claim: claim) }
+                Button { destination = .cooked(claim.id) } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        DinnerCookedPortionsLabel(claim: claim)
+                        savedZone(claim.cookedDinner?.day, calendarZone: day.day.timeZoneIdentifier)
+                    }
+                }
                     .buttonStyle(.borderless).accessibilityIdentifier("dinner.leftover.\(claim.id)")
             }
             ForEach(day.notes) { note in
                 VStack(alignment: .leading) {
                     Text(dinnerNoteKind(note.kind)).font(.subheadline.bold())
                     if !note.text.isEmpty { Text(note.text) }
-                    if note.day.timeZoneIdentifier != day.day.timeZoneIdentifier {
-                        Text(note.day.timeZoneIdentifier).font(.caption)
-                    }
+                    savedZone(note.day, calendarZone: day.day.timeZoneIdentifier)
                 }.accessibilityElement(children: .combine)
             }
             ForEach(day.protectedContributionIDs, id: \.self) { id in
@@ -502,10 +513,8 @@ struct DinnerWeekView<SaveStatus: View>: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(dinnerFormat("Protected: %@ · %@", source.productName, dinnerQuantity(source.quantity)))
                         Text(dinnerFormat("Purpose: %@", purpose)).font(.subheadline)
-                        if let savedDay = model.state.protectedDays.first(where: { $0.shopID == shop.id && $0.contributionID == id })?.day,
-                           savedDay.timeZoneIdentifier != day.day.timeZoneIdentifier {
-                            Text(savedDay.timeZoneIdentifier).font(.caption)
-                        }
+                        let savedDay = model.state.protectedDays.first { $0.shopID == shop.id && $0.contributionID == id }?.day
+                        savedZone(savedDay, calendarZone: day.day.timeZoneIdentifier)
                     }.accessibilityElement(children: .combine).accessibilityIdentifier("dinnerProtected-\(id)")
                 }
             }
@@ -515,6 +524,12 @@ struct DinnerWeekView<SaveStatus: View>: View {
                 .accessibilityIdentifier("dinnerDayNote-\(day.day.year)-\(day.day.month)-\(day.day.day)")
         }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
     }
+    @ViewBuilder private func savedZone(_ day: MealDay?, calendarZone: String) -> some View {
+        if let day, day.timeZoneIdentifier != calendarZone {
+            Text(dinnerFormat("Saved time zone: %@", DinnerWeekDate.zoneLabel(day, locale: locale)))
+                .font(.caption)
+        }
+    }
     private func mealLink(_ meal: DinnerCurrentMeal, calendarZone: String? = nil) -> some View {
         // Several calendar actions share one List row in Grid. Explicit selection
         // avoids the row-wide NavigationLink activation choosing a different day.
@@ -522,9 +537,7 @@ struct DinnerWeekView<SaveStatus: View>: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(meal.title).font(.headline)
                 Text(dinnerFormat("Servings: %@", meal.servings.description))
-                if let calendarZone, let savedDay = meal.scheduledDay, savedDay.timeZoneIdentifier != calendarZone {
-                    Text(savedDay.timeZoneIdentifier).font(.caption)
-                }
+                if let calendarZone { savedZone(meal.scheduledDay, calendarZone: calendarZone) }
                 if meal.isHidden { Text(dinnerText("Hidden dinner")) }
             }.frame(minHeight: 44, alignment: .leading)
         }.buttonStyle(.borderless).accessibilityIdentifier("dinnerOccurrence-\(meal.id)")

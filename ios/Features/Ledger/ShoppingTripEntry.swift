@@ -99,8 +99,19 @@ struct TripItemDetail<SourceContent: View>: View {
                     if let value = shop.tripAmountLabel(line, measure: measure) { Text(value) }
                     if let note = measure?.packNote { Text(note) }
                     sourceContent(shop, line)
-                    ForEach(affectedDinners(in: shop)) { meal in
-                        Text(tripFormat("For %@", meal.title)).foregroundStyle(Theme.secondary)
+                    if authorize(), let workspaceID = model.sourceWorkspaceID {
+                        NavigationLink(quickGroceryText("Check pantry stock")) {
+                            TripGroceryStock(model: model, workspaceID: workspaceID, shopID: shopID,
+                                             lineID: lineID, shopRevision: shop.revisionID)
+                        }
+                        .accessibilityIdentifier("trip.stock.open")
+                        ForEach(TripDinnerOrigin.origins(in: shop, lineID: lineID)) { origin in
+                            NavigationLink(tripFormat("For %@", origin.meal.title)) {
+                                TripDinnerOriginView(model: model, workspaceID: workspaceID, shopID: shopID,
+                                                     lineID: lineID, mealID: origin.id, shopRevision: shop.revisionID)
+                            }
+                            .accessibilityIdentifier("trip.origin." + origin.id.uuidString)
+                        }
                     }
                 }
                 if !line.isChecked && shop.outcomeAtCurrentStop(line) == nil {
@@ -177,14 +188,6 @@ struct TripItemDetail<SourceContent: View>: View {
         }
     }
 
-    private func affectedDinners(in shop: ShoppingLedger) -> [MealOccurrence] {
-        let ids = Set(shop.contributions(forLineID: lineID).compactMap { contribution -> UUID? in
-            if case let .meal(id) = contribution.source { return id }
-            return nil
-        })
-        return shop.mealOccurrences.filter { ids.contains($0.id) && !$0.isHidden && $0.removedAt == nil }
-    }
-
     private func save(_ shop: ShoppingLedger, _ edit: @escaping (inout ShoppingLedger) throws -> Void) {
         guard !model.hasPendingSave, !model.saving, authorize() else { return }
         Task {
@@ -194,6 +197,68 @@ struct TripItemDetail<SourceContent: View>: View {
     }
 
     private func finish() { onSaved(lineID); dismiss() }
+}
+
+/// Resolve source contributions inside the selected shop, including merged groceries.
+struct TripDinnerOrigin: Identifiable {
+    var id: UUID { meal.id }
+    let meal: MealOccurrence
+    let ingredients: [LedgerContribution]
+
+    static func origins(in shop: ShoppingLedger, lineID: UUID) -> [Self] {
+        var sources: [UUID: [LedgerContribution]] = [:]
+        for contribution in shop.contributions(forLineID: lineID) {
+            if case .meal(let id) = contribution.source { sources[id, default: []].append(contribution) }
+        }
+        return shop.mealOccurrences.compactMap { meal in
+            guard !meal.isHidden, meal.removedAt == nil, let matches = sources[meal.id] else { return nil }
+            let ids = Set(meal.ingredientContributionIDs)
+            return Self(meal: meal, ingredients: matches.filter { ids.contains($0.id) })
+        }
+    }
+}
+
+private struct TripDinnerOriginView: View {
+    @ObservedObject var model: LedgerModel
+    let workspaceID: UUID
+    let shopID: UUID
+    let lineID: UUID
+    let mealID: UUID
+    let shopRevision: UUID
+    @Environment(\.shoppingListAuthorization) private var authorize
+
+    var body: some View {
+        WorkingForm {
+            if authorize(), model.sourceWorkspaceID == workspaceID, let shop = model.shop,
+               shop.id == shopID, shop.revisionID == shopRevision,
+               let origin = TripDinnerOrigin.origins(in: shop, lineID: lineID).first(where: { $0.id == mealID }) {
+                Section {
+                    Text(verbatim: origin.meal.title).font(.headline)
+                    if let day = origin.meal.scheduledDay { Text(dinnerDay(day)) }
+                    Text(dinnerFormat("Servings: %@", origin.meal.servings.description))
+                }
+                Section(quickGroceryText("Planned ingredients for this grocery")) {
+                    if origin.ingredients.isEmpty {
+                        Text(quickGroceryText("The dinner is linked. The exact ingredient is unavailable."))
+                    }
+                    ForEach(origin.ingredients) { ingredient in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: ingredient.productName).font(.headline)
+                            Text(ledgerQuantity(ingredient.quantity))
+                            if !ingredient.originalText.isEmpty && ingredient.originalText != ingredient.productName {
+                                Text(verbatim: ingredient.originalText).foregroundStyle(Theme.secondary)
+                            }
+                        }.accessibilityElement(children: .combine)
+                    }
+                }
+            } else {
+                Text(tripText("The list changed. Reopen this item to check the amount."))
+            }
+        }
+        .navigationTitle(quickGroceryText("Planned dinner"))
+        .navigationBarTitleDisplayMode(.inline)
+        .privacySensitive()
+    }
 }
 
 private struct TripStorePreferences: View {

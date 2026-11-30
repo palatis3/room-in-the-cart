@@ -237,6 +237,28 @@ import XCTest
         verifySubtotal()
     }
 
+    func testExistingGroceryStockLookupReturnsToTheUncheckedRowWithInactivePantry() {
+        launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
+        let entry = element("quickGrocery.name")
+        tap(entry)
+        entry.typeText("Pears\n")
+        XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
+        tap(app.buttons["quickGrocery.dismissKeyboard"])
+        tap(app.buttons["openPickupList"])
+        tap(app.buttons["ledgerInStore"])
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                    "tripDetails-", "Pears")).firstMatch
+        tap(row)
+        tap(app.buttons["trip.stock.open"])
+        XCTAssertTrue(app.staticTexts["trip.stock.unavailable"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.staticTexts["trip.stock.noMatch"].exists)
+        tap(app.navigationBars["Check pantry stock"].buttons.firstMatch)
+        tap(app.navigationBars["Item details"].buttons["Done"])
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Check Pears"].exists)
+    }
+
     func testShopShowsRemainingQuantityAfterAPartialPick() {
         launch(reset: true)
         tap(app.tabBars.buttons["Shop"])

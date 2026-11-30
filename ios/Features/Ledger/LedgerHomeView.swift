@@ -824,7 +824,8 @@ struct LedgerNewShopView: View {
     @ObservedObject var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     private let originalID: UUID?
-    @State private var currency: Currency = .groceryDefault()
+    @State private var currency: Currency
+    private let fixedCurrency: Currency?
     private let namingShoppingList: Bool
     private let originalTitle: String
     private let onShopSelected: ((UUID) -> Void)?
@@ -832,8 +833,11 @@ struct LedgerNewShopView: View {
     @FocusState private var editingName: Bool
     @State private var title: String
 
-    init(model: LedgerModel, shopID: UUID? = nil, title: String = "", namingShoppingList: Bool = false, authorize: (@MainActor () -> Bool)? = nil, onShopSelected: ((UUID) -> Void)? = nil) {
+    init(model: LedgerModel, shopID: UUID? = nil, title: String = "", namingShoppingList: Bool = false,
+         fixedCurrency: Currency? = nil, authorize: (@MainActor () -> Bool)? = nil, onShopSelected: ((UUID) -> Void)? = nil) {
         self.model = model
+        self.fixedCurrency = fixedCurrency
+        _currency = State(initialValue: fixedCurrency ?? .groceryDefault())
         self.namingShoppingList = namingShoppingList && shopID == nil
         self.onShopSelected = onShopSelected
         self.authorize = authorize
@@ -854,7 +858,12 @@ struct LedgerNewShopView: View {
             }.contentShape(Rectangle())
                 .simultaneousGesture(TapGesture().onEnded { editingName = true })
                 .disabled(model.saving || model.hasPendingSave)
-            if originalID == nil {
+            if let fixedCurrency {
+                Text(shelfFormat("List currency · %@", fixedCurrency.rawValue))
+                    .accessibilityIdentifier("ledger.fixedCurrency")
+                Text(shelfText("After creating this list, open List options to choose groceries from a previous trip. Set quantities and prices on the new list."))
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+            } else if originalID == nil {
                 GroceryCurrencyPicker(selection: $currency)
                     .accessibilityIdentifier("ledgerShopCurrency")
                     .disabled(model.saving || model.hasPendingSave)
@@ -883,7 +892,10 @@ struct LedgerNewShopView: View {
                 guard model.workspace.selectedShopID == id, shop.title == originalTitle else { throw LedgerError.stalePreview }
                 shop.title = name
             }) { dismiss() }
-        } else if await model.startShop(title: name, currency: currency, authorize: authorize, onSelected: onShopSelected) { dismiss() }
+        } else if await model.startShop(title: name, currency: fixedCurrency ?? currency,
+                                        authorize: authorize, onSelected: onShopSelected) {
+            dismiss()
+        }
     }
 }
 

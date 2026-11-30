@@ -37,6 +37,7 @@ struct InStorePriceEditor: View {
     @ObservedObject var model: LedgerModel
     let shop: ShoppingLedger
     let line: ShoppingLine
+    let openSelectedList: (UUID) -> Void
     private let originalShelf: PickedShelfPrice?
     @Environment(\.shoppingListAuthorization) private var authorize
     @Environment(\.dismiss) private var dismiss
@@ -52,10 +53,11 @@ struct InStorePriceEditor: View {
     @State private var confirmed: Bool
     @State private var revision: UUID
 
-    init(model: LedgerModel, shop: ShoppingLedger, line: ShoppingLine) {
+    init(model: LedgerModel, shop: ShoppingLedger, line: ShoppingLine, openSelectedList: @escaping (UUID) -> Void) {
         self.model = model
         self.shop = shop
         self.line = line
+        self.openSelectedList = openSelectedList
         _revision = State(initialValue: shop.revisionID)
         let price = shop.priceForCurrentPick(lineID: line.id)
         let shelf = price?.shelf
@@ -94,6 +96,22 @@ struct InStorePriceEditor: View {
     var body: some View {
         WorkingForm {
             Section {
+                let other: Currency = shop.basis.currency == .usd ? .mxn : .usd
+                NavigationLink {
+                    LedgerNewShopView(model: model, namingShoppingList: true, fixedCurrency: other,
+                                      authorize: { authorize() && model.shop?.id == shop.id },
+                                      onShopSelected: { id in
+                                          if authorize() { openSelectedList(id) }
+                                      })
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(shelfFormat("List currency · %@", shop.basis.currency.rawValue))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                        Text(shelfFormat("Start a list in %@", other.rawValue))
+                    }.frame(minHeight: 44, alignment: .leading)
+                }
+                .accessibilityIdentifier("inStorePrice.otherCurrency")
+                .disabled(model.saving || model.hasPendingSave)
                 if let summary = shop.packagePickSummary(line) {
                     Text(summary)
                 } else if let quantity = try? shop.quantity(forLineID: line.id) {
@@ -195,7 +213,7 @@ struct InStorePriceEditor: View {
         let conditionsConfirmed = confirmed || mode == .weight && !membership && value.total != nil
         Task {
             if await model.editShop(key: "picked-price-\(line.id)", shopID: shop.id, authorize: authorize, { current in
-                guard model.workspace.selectedShopID == shop.id else { throw LedgerError.stalePreview }
+                guard model.workspace.selectedShopID == shop.id, current.basis.currency == shop.basis.currency else { throw LedgerError.stalePreview }
                 try current.recordPickedPrice(lineID: line.id, expectedRevision: revision, total: value.total,
                     membership: membership, weighted: isWeighted, conditionsConfirmed: conditionsConfirmed,
                     shelf: value.shelf, discount: value.discount)

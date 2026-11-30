@@ -59,7 +59,6 @@ struct PantryReceiptEntry: View {
     @State private var targetID = UUID()
     @AccessibilityFocusState private var resultFocused: Bool
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var typeSize
     private(set) var dates = ReceiptDateDisplay()
 
     private var captureGuidance: some View {
@@ -368,14 +367,7 @@ struct PantryReceiptEntry: View {
                         Button(pantryText("Try again")) { Task { await draftSession.load(model) } }
                     }
                 }
-                Section {
-                    if !typeSize.isAccessibilitySize {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(pantryText("Capture your receipt")).marketJournalTitle()
-                            captureGuidance
-                        }
-                        .padding(.vertical, 4)
-                    }
+                Section(captureText("Photo or screenshot")) {
                     if let state = model.snapshot?.state {
                         ReceiptPhotoShortcuts(target: .init(workspaceID: state.workspaceID, containerID: targetID, objectID: targetID,
                             revision: state.revision, kind: .receiptEvidence), authorize: {
@@ -384,16 +376,21 @@ struct PantryReceiptEntry: View {
                                 accept(source, printedPaidTotal: printedTotal)
                             }
                     }
-                    if typeSize.isAccessibilitySize { captureGuidance }
                 }
                 Section {
-                    Button { scan = true } label: {
-                        JournalActionLabel(captureText("Type or paste receipt lines"), systemImage: "text.cursor")
-                    }.accessibilityIdentifier("receipt.scan")
                     Button { fileSource = true } label: {
                         JournalActionLabel(pantryText("Read a receipt file"), systemImage: "doc")
                     }.accessibilityIdentifier("receipt.document")
-                    if model.supportsReceiptAliases {
+                    Button { scan = true } label: {
+                        JournalActionLabel(captureText("Type or paste receipt lines"), systemImage: "text.cursor")
+                    }.accessibilityIdentifier("receipt.scan")
+                } header: {
+                    Text(captureText("File or text"))
+                } footer: {
+                    captureGuidance
+                }
+                if model.supportsReceiptAliases {
+                    Section(captureText("Delivery receipts")) {
                         Button(pantryText("My delivery receipts")) { deliveryPurchases = true }
                             .accessibilityIdentifier("receipt.deliveryPurchases")
                     }
@@ -1407,6 +1404,9 @@ struct PantryReceiptHistory: View {
             if facts.isEmpty && !hasPutaway && !loading && !hasMore && model.phase == .ready {
                 Section {
                     Text(pantryText("No confirmed receipt lines yet.")).font(.headline)
+                    if !isReadOnly, receiptID == nil, permittedLines == nil, model.permitsPrivateReceiptDraft {
+                        ReceiptDraftHelpLink()
+                    }
                 }
             }
             ForEach(facts) { row in

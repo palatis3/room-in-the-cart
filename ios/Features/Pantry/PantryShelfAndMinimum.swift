@@ -29,6 +29,20 @@ struct PantryShelfCount: Codable, Equatable {
         return true
     }
 
+    /// A recovered save can mark only new, unchanged physical lots on the exact
+    /// shelf revision that supplied their default location.
+    mutating func markScanned(_ lots: [InventoryLot], from original: Self) -> Bool {
+        guard self == original else { return false }
+        var updated = self
+        for lot in lots where lot.location == location {
+            guard !batches.contains(where: { $0.id == lot.id }),
+                  updated.markSaved(lot, from: original, adding: true) else { return false }
+        }
+        guard updated != self else { return false }
+        self = updated
+        return true
+    }
+
     func answer(for lot: InventoryLot) -> Answer? {
         batches.first { $0.id == lot.id && $0.revision == lot.revision && location == lot.location }?.answer
     }

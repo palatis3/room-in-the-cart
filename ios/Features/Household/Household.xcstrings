@@ -2242,6 +2242,91 @@
         }
       }
     },
+    "Requesting a block on this sender’s shared messages…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requesting a block on this sender’s shared messages…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solicitando el bloqueo de los mensajes compartidos de esta persona…"
+          }
+        }
+      }
+    },
+    "Sending your private report to the safety team…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending your private report to the safety team…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviando tu reporte privado al equipo de seguridad…"
+          }
+        }
+      }
+    },
+    "The block is unconfirmed. Retry to check whether this sender’s shared messages are blocked from your view.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The block is unconfirmed. Retry to check whether this sender’s shared messages are blocked from your view."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El bloqueo está sin confirmar. Vuelve a intentarlo para comprobar si ya dejaste de ver los mensajes compartidos de esta persona."
+          }
+        }
+      }
+    },
+    "Your private report is unconfirmed. Retry to check whether the safety team received it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your private report is unconfirmed. Retry to check whether the safety team received it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu reporte privado está sin confirmar. Vuelve a intentarlo para comprobar si el equipo de seguridad lo recibió."
+          }
+        }
+      }
+    },
+    "This sender’s shared messages are blocked from your view.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This sender’s shared messages are blocked from your view."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya no verás los mensajes compartidos de esta persona."
+          }
+        }
+      }
+    },
     "Report or block": {
       "localizations": {
         "en": {

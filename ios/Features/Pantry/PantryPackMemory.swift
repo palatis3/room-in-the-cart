@@ -159,6 +159,7 @@ struct ReviewedPackSave: Codable, Equatable {
         var reviewedDateWording: String? = nil
     }
     let owner: String
+    let sourceShelf: PantryShelfCount?
     let intakeID: UUID?
     let batch: InventoryBatch
     let rows: [Row]
@@ -169,6 +170,7 @@ struct ReviewedPackSave: Codable, Equatable {
         guard let batch = review.batch else { return nil }
         guard scope.origin == intake.workspaceID, scope.origin == review.workspaceID, review.id == batch.operationID else { throw ProductBatchError.invalid }
         self.batch = batch; owner = scope.owner; intakeID = intake.id
+        sourceShelf = atHome ? intake.sourceShelf : nil
         rows = try intake.candidates.filter(\.included).map { candidate in
             let lot = atHome ? candidate.id : review.facts.first { $0.ordinal == candidate.ordinal }?.lotID
             guard let lot else { throw ProductBatchError.invalid }

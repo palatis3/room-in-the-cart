@@ -281,6 +281,7 @@ struct PrivateReceiptDraftSave: View {
     let model: PantryModel
     let id: UUID
     let isLineSelection: Bool
+    var originalUnavailable = false
     var atConfirmation = false
     let payload: () -> SavedReceiptDraft.Payload
 
@@ -291,8 +292,14 @@ struct PrivateReceiptDraftSave: View {
                 let changedMessage = atConfirmation
                     ? "Leaving keeps only the last saved draft. Update it to keep these changes."
                     : "There are changes since the last saved draft. Update it to keep them."
-                Text(pantryText(session.matchesLastSave(payload()) ? "Draft saved on this iPhone." : changedMessage))
+                let matches = session.matchesLastSave(payload())
+                Text(pantryText(matches ? "Draft saved on this iPhone." : changedMessage))
                     .accessibilityIdentifier("receipt.draft.saved")
+                if matches, let saved = session.saved {
+                    Text(verbatim: saved.payload.resumeProgress)
+                        .font(.subheadline)
+                        .accessibilityIdentifier("receipt.draft.savedProgress")
+                }
             } else if session.saved == nil {
                 Text(pantryText("Save a draft before leaving the app or locking this iPhone. Resume the saved text from Pantry or Receipt history."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -300,6 +307,7 @@ struct PrivateReceiptDraftSave: View {
             } else {
                 UnsavedReceiptReviewNotice()
             }
+            if originalUnavailable { ReceiptDraftOriginalUnavailable() }
             if session.saved == nil || active {
                 saveButton(active: active)
                 DisclosureGroup(pantryText("What the draft keeps")) {
@@ -340,6 +348,14 @@ struct PrivateReceiptDraftSave: View {
     }
 }
 
+struct ReceiptDraftOriginalUnavailable: View {
+    var body: some View {
+        Text(pantryText("The original photo or file is unavailable in a saved draft."))
+            .font(.footnote).foregroundStyle(Theme.secondary)
+            .accessibilityIdentifier("receipt.draft.originalUnavailable")
+    }
+}
+
 extension SavedReceiptDraft.Payload {
     var merchantName: String {
         switch self {
@@ -360,14 +376,14 @@ extension SavedReceiptDraft.Payload {
         let selected: Int
         switch self {
         case .lines(let draft):
-            total = draft.document.pages.reduce(0) { $0 + $1.lines.count }
+            total = draft.document.pages.reduce(0) { $0 + $1.lines.count } - draft.omittedLines.count
             selected = draft.selection.count
         case .putaway(let draft):
             total = draft.lines.count
             selected = draft.selectedLines.count
         }
-        let selectedCount = selected == 1 ? pantryText("1 selected") : pantryFormat("%@ selected", selected.formatted())
-        return pantryReceiptLineCount(total) + " · " + selectedCount
+        if total == 1 { return String(format: captureText("%@ of 1 line selected"), selected.formatted()) }
+        return String(format: captureText("%@ of %@ lines selected"), selected.formatted(), total.formatted())
     }
 }
 

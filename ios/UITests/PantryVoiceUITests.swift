@@ -177,10 +177,18 @@ import XCTest
         app.terminate()
         openPantry(reset: false, spanish: true, accessibilityText: true, locale: "es_MX", readyButton: "pantry.add")
         let card = app.buttons["pantry.digest"]
-        reveal(card)
-        let heading = formatter.calendar.isDateInToday(day) ? "Revisar hoy" : "Revisión del"
-        XCTAssertTrue(card.label.contains(heading), card.label)
-        XCTAssertTrue(card.label.contains("2 lotes"), card.label)
+        let heading = element("pantry.digest.heading")
+        reveal(heading, needsTap: false)
+        let expectedDay = formatter.calendar.isDateInToday(day) ? "Revisar hoy" : "Revisión del"
+        XCTAssertTrue(heading.label.contains(expectedDay) && heading.label.contains(name), heading.label)
+        XCTAssertTrue(heading.label.contains("2 lotes"), heading.label)
+        for (id, location, amount) in [(first, "Alacena", "2 unidades"), (second, "Refrigerador", "7 unidades")] {
+            let preview = element(id.replacingOccurrences(of: "pantry.lot.", with: "pantry.digest.preview."))
+            reveal(preview, needsTap: false)
+            XCTAssertTrue(preview.label.contains(location) && preview.label.contains(amount), preview.label)
+            XCTAssertTrue(preview.label.contains("Fecha que elegiste para revisar"), preview.label)
+        }
+        capture("Pantry - cantidades de ambos lotes en la portada AX5")
         let add = app.buttons["pantry.add"]
         let receipt = app.buttons["pantry.receipt"]
         reveal(add)
@@ -188,10 +196,8 @@ import XCTest
         XCTAssertTrue(receipt.exists)
         capture("Pantry - acciones de alimento y recibo AX5")
         reveal(card)
-        for _ in 0..<3 where card.frame.minY > app.frame.minY + 180 {
-            app.scrollForm(in: app.frame.insetBy(dx: 16, dy: 115), upward: true, besideFields: true)
-        }
-        capture("Pantry - dos lotes para revisar hoy AX5")
+        XCTAssertEqual(card.label, "Elige un lote")
+        XCTAssertGreaterThanOrEqual(card.frame.height, 44)
         tap(card)
         let shelf = app.buttons["pantry.digest.batch." + first.replacingOccurrences(of: "pantry.lot.", with: "")]
         reveal(shelf, needsTap: false)

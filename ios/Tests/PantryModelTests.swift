@@ -712,6 +712,10 @@ extension PantryModelTests {
         try doc.set(lot: later, day: tomorrow)
         let beforeMidnight = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-03-14T04:30:00Z"))
         let checks = doc.earliestHomeChecks(lots: [later, second, first], now: beforeMidnight, zone: newYork)
+        let shelfChecks = doc.earliestHomeChecks(lots: [later, second, first], now: beforeMidnight, zone: newYork, location: .fridge)
+        XCTAssertEqual(shelfChecks.map(\.lot.id), [second.id])
+        XCTAssertTrue(doc.earliestHomeChecks(lots: [first, second], now: beforeMidnight, zone: newYork, location: .freezer).isEmpty)
+
         XCTAssertEqual(Set(checks.map(\.lot.id)), [first.id, second.id])
         XCTAssertEqual(Set(checks.map(\.lot.location)), [.fridge, .cupboard])
         XCTAssertEqual(Set(checks.map(\.sourceTitle)), [pantryText("Your check date")])

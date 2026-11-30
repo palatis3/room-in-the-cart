@@ -54,6 +54,12 @@ public struct ImportedRecipe: Codable, Equatable, Sendable, Identifiable {
 
     /// Seed editable facts only where the source names a supported measure or an individual piece.
     public static func ingredientDraft(_ original: String) -> MealIngredient {
+        ingredientDraft(original, classifiedAsIngredient: false)
+    }
+
+    /// An explicit source-line choice can propose a count for individually named produce.
+    /// Packages, ranges and bare quantities still require the existing amount review.
+    public static func ingredientDraft(_ original: String, classifiedAsIngredient: Bool) -> MealIngredient {
         var tokens = ListQuantityParser.itemTokens(original)
         let unresolved = MealIngredient(name: original, quantity: nil, originalWording: original)
         guard original.utf8.count <= StagedListImport.maximumOriginalLineBytes,
@@ -66,10 +72,16 @@ public struct ImportedRecipe: Codable, Equatable, Sendable, Identifiable {
             quantity = total
         } else {
             let measure = ListQuantityParser.takeMeasure(number, from: &tokens)
-            let pieces: Set<String> = ["egg", "eggs", "huevo", "huevos", "onion", "onions", "cebolla", "cebollas",
+            var pieces: Set<String> = ["egg", "eggs", "huevo", "huevos", "onion", "onions", "cebolla", "cebollas",
                                        "carrot", "carrots", "zanahoria", "zanahorias", "tomato", "tomatoes", "tomate", "tomates",
                                        "lemon", "lemons", "limón", "limones", "tortilla", "tortillas", "pita", "pitas",
                                        "potato", "potatoes", "papa", "papas", "camote", "camotes"]
+            if classifiedAsIngredient {
+                // Match the whole produce name. “1 banana bunch” does not establish a banana count.
+                let fruit = ["banana", "bananas", "plátano", "plátanos", "apple", "apples", "manzana", "manzanas",
+                            "orange", "oranges", "naranja", "naranjas", "pear", "pears", "pera", "peras"]
+                if tokens.count == 1 { pieces.formUnion(fruit) }
+            }
             guard let amount = measure.amount, let first = tokens.first,
                   measure.unit != nil || pieces.contains(first.lowercased().trimmingCharacters(in: .punctuationCharacters))
                     || ["sweet potato", "sweet potatoes", "pan pita", "panes pita"].contains(tokens.joined(separator: " ").lowercased())

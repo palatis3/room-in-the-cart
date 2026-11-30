@@ -66,6 +66,11 @@ import SwiftUI
                                 timersShortcut
                             }
                         }.padding(.vertical, 6)
+                        if let step {
+                            CookingStepIngredientDisclosure(index: index, ingredients: ingredients,
+                                                           links: step.ingredientIndices, amounts: model.session?.stepAmounts)
+                                .id(index)
+                        }
                         if index + 1 >= steps.count, let finishTitle {
                             NavigationLink { finish() } label: {
                                 Label(finishTitle, systemImage: "checkmark")
@@ -91,20 +96,6 @@ import SwiftUI
                             }
                             ForEach(linked.isEmpty ? Array(ingredients.indices) : linked, id: \.self) { position in
                                 if ingredients.indices.contains(position) { Text(verbatim: ingredients[position]) }
-                            }
-                        }
-                    }
-                    if let amounts = model.session?.stepAmounts {
-                        let rows = amounts.allocations.filter { $0.byStep[index] != nil && ingredients.indices.contains($0.ingredient) }
-                        if !rows.isEmpty {
-                            Section(recordsText("Reviewed amounts for this step")) {
-                                Text(String(format: recordsText("Cooking for %@ servings"), cookingAmount(amounts.cookingServings)))
-                                ForEach(rows, id: \.ingredient) { row in
-                                    if let base = row.byStep[index], let scaled = try? amounts.scaled(base) {
-                                        LabeledContent(ingredients[row.ingredient], value: cookingAmount(scaled) + " " + cookingUnit(row.unit, singular: scaled <= .one))
-                                            .accessibilityIdentifier("cooking.scaledAmount." + String(row.ingredient))
-                                    }
-                                }
                             }
                         }
                     }
@@ -388,6 +379,84 @@ import SwiftUI
     }
 }
 
+/// This view receives a read-only snapshot. A recipe's original wording can describe
+/// the whole recipe; only a reviewed allocation establishes an amount for one step.
+private struct CookingStepIngredientDisclosure: View {
+    let index: Int
+    let ingredients: [String]
+    let links: [Int]
+    let amounts: CookingStepAmounts?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var expanded = false
+
+    var body: some View {
+        let title = cookCompletionText("Amounts for this step")
+        DisclosureGroup(isExpanded: $expanded) {
+            let reviewed = amounts?.allocations.filter { ingredients.indices.contains($0.ingredient) && $0.byStep[index] != nil } ?? []
+            if ingredients.isEmpty {
+                Text(cookCompletionText("No ingredient wording is available for this recipe."))
+                    .accessibilityIdentifier("cooking.stepAmounts.unavailable")
+            } else {
+                if let amounts, !reviewed.isEmpty {
+                    Text(String(format: recordsText("Cooking for %@ servings"), cookingAmount(amounts.cookingServings)))
+                        .font(.subheadline)
+                    ForEach(reviewed, id: \.ingredient) { row in
+                        if let original = row.byStep[index], let scaled = try? amounts.scaled(original) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(recordsText("Original ingredient")).font(.subheadline)
+                                Text(verbatim: ingredients[row.ingredient])
+                                if scaled != original {
+                                    Text(String(format: cookCompletionText("Reviewed step amount: %@"), quantity(original, unit: row.unit)))
+                                }
+                                Text(String(format: cookCompletionText("Use %@ in this step"), quantity(scaled, unit: row.unit)))
+                                    .font(.body.weight(.semibold)).monospacedDigit()
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("cooking.scaledAmount." + String(row.ingredient))
+                        }
+                    }
+                } else {
+                    Text(cookCompletionText("No amount has been reviewed for this step."))
+                        .accessibilityIdentifier("cooking.stepAmounts.unreviewed")
+                }
+                let measured = Set(reviewed.map(\.ingredient))
+                ForEach(links.filter { ingredients.indices.contains($0) && !measured.contains($0) }, id: \.self) { position in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(recordsText("Original ingredient")).font(.subheadline)
+                        Text(verbatim: ingredients[position])
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("cooking.linkedIngredient." + String(position))
+                }
+                let originals = recordsText("All recipe ingredients")
+                DisclosureGroup {
+                    ForEach(ingredients.indices, id: \.self) { position in
+                        Text(verbatim: ingredients[position])
+                            .accessibilityIdentifier("cooking.originalIngredient." + String(position))
+                    }
+                } label: {
+                    Text(originals)
+                }
+                .disclosureGroupStyle(LabeledFormDisclosureStyle(label: originals, identifier: "cooking.stepAmounts.originals"))
+            }
+        } label: {
+            Text(title).font(.body.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .disclosureGroupStyle(LabeledFormDisclosureStyle(label: title, identifier: "cooking.stepAmounts"))
+        .transaction { transaction in
+            if reduceMotion {
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
+        }
+    }
+
+    private func quantity(_ amount: Rational, unit: CookingStepAmounts.Unit) -> String {
+        cookingAmount(amount) + " " + cookingUnit(unit, singular: amount <= .one)
+    }
+}
+
 private func cookingUnit(_ unit: CookingStepAmounts.Unit, singular: Bool = false) -> String {
     switch unit {
     case .tablespoons: recordsText("tbsp")
@@ -508,6 +577,7 @@ private struct CookAllocationEditor: View {
                             Text(cookingUnit(u)).tag(Optional(u))
                         }
                     }
+                    .accessibilityIdentifier("cooking.amountUnit")
                 }
                 Section {
                     ForEach(steps.indices, id: \.self) { i in

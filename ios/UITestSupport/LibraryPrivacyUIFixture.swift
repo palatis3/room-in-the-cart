@@ -175,6 +175,13 @@ enum RecipeLibraryUIFixtureSamples {
         if arguments.contains("--recipe-notes-only") {
             recipe = ImportedRecipe(title: "Notes-only soup", yieldText: "4 bowls", ingredients: ["Beans"],
                                     notes: "Simmer for 10 minutes.\nPrivate family note.")
+        } else if arguments.contains("--recipe-amount-steps") {
+            let steps = [RecipeStep("Rinse the beans.", ingredientIndices: [0]),
+                         RecipeStep("Simmer the beans until tender.", ingredientIndices: [0]),
+                         RecipeStep("Add the reserved beans.")]
+            recipe = ImportedRecipe(title: "Beans for two meals", yieldText: "4 servings",
+                                    ingredients: ["Beans", "Beans for topping", "Tortillas"],
+                                    steps: steps.map(\.instruction), reviewedSteps: steps)
         } else if arguments.contains("--recipe-timer-steps") {
             let steps = [RecipeStep("Rinse the beans."), RecipeStep("Simmer the beans until tender."),
                          RecipeStep("Chop the onions."), RecipeStep("Toast the tortillas.", suggestedTimerMinutes: 1)]

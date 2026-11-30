@@ -117,6 +117,7 @@ import HouseholdClient
         let review = sessionReviews.review(for: field.source)
         var sends: [SharedContentAction] = []
         let channel = SharedSafetyChannel(generation: UUID(), scoped: { true }, send: { action in
+            XCTAssertEqual(review.statusMessage, ht("Sending your private report to the safety team…"))
             sends.append(action)
             if sends.count == 1 { throw ClientError.transport }
             return try self.receipt("received")
@@ -124,12 +125,14 @@ import HouseholdClient
         await review.submit(report, through: channel)
         XCTAssertEqual(review.status, .retry)
         XCTAssertEqual(review.pending, report)
+        XCTAssertEqual(review.statusMessage, ht("Your private report is unconfirmed. Retry to check whether the safety team received it."))
         XCTAssertTrue(sessionReviews.review(for: field.source) === review)
         await review.submit(.block(source: field.source), through: channel)
         XCTAssertEqual(sends, [report])
         await review.submit(report, through: channel)
         XCTAssertEqual(sends, [report, report])
         XCTAssertEqual(review.status, .reported)
+        XCTAssertEqual(review.statusMessage, ht("Your private report was received."))
         XCTAssertNil(review.pending)
         sessionReviews.clear()
         XCTAssertEqual(sessionReviews.review(for: field.source).status, .ready)
@@ -141,6 +144,7 @@ import HouseholdClient
         var live = true
         var attempts = 0
         let channel = SharedSafetyChannel(generation: UUID(), scoped: { live }, send: { _ in
+            XCTAssertEqual(review.statusMessage, ht("Requesting a block on this sender’s shared messages…"))
             attempts += 1
             if attempts == 2 { live = false }
             return try self.receipt(attempts == 1 ? "received" : "blocked")
@@ -148,8 +152,10 @@ import HouseholdClient
         let action = SharedContentAction.block(source: source)
         await review.submit(action, through: channel)
         XCTAssertEqual(review.status, .retry)
+        XCTAssertEqual(review.statusMessage, ht("The block is unconfirmed. Retry to check whether this sender’s shared messages are blocked from your view."))
         await review.submit(action, through: channel)
         XCTAssertEqual(review.status, .unavailable)
+        XCTAssertEqual(review.statusMessage, ht("This action is unavailable for the current household access."))
         XCTAssertNil(review.pending)
     }
 

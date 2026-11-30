@@ -198,3 +198,160 @@ private struct QuickGroceryBatchRow: View {
         }
     }
 }
+
+/// This lookup presents individual physical batches. Similar wording is only a prompt to choose a food.
+struct TripStockMatch {
+    typealias Lot = PantryLiveStockProjection.Lot
+    let lots: [Lot]
+    let suggested: [Lot]
+    var needsChoice: Bool { !suggested.isEmpty }
+
+    init(lineID: UUID, name: String, aliases: Set<UUID>, projection: PantryLiveStockProjection) {
+        let candidates = GroceryPantryCandidates(name: name, products: projection.lots.map {
+            ($0.current.foodID, $0.current.name)
+        }, confirmedAliases: aliases)
+        let exact = projection.lots.filter { $0.current.foodID == lineID }
+        if !exact.isEmpty {
+            lots = exact
+            suggested = []
+        } else {
+            let reviewed = projection.lots.filter { aliases.contains($0.current.foodID) }
+            let unique = Set(reviewed.map { $0.current.foodID }).count == 1
+            lots = unique ? reviewed : []
+            suggested = unique ? [] : projection.lots.filter { candidates.possible.contains($0.current.foodID) }
+        }
+    }
+
+    enum Balance: Equatable { case available(Quantity), unknown, incompatible(Quantity) }
+
+    static func balance(_ lot: Lot, for need: Quantity?) -> Balance {
+        guard let free = lot.free else { return .unknown }
+        if let need, (try? free.converted(to: need.unit, using: need.confirmedConversion)) == nil {
+            return .incompatible(free)
+        }
+        return .available(free)
+    }
+}
+
+struct TripGroceryStock: View {
+    @ObservedObject var model: LedgerModel
+    let workspaceID: UUID
+    let shopID: UUID
+    let lineID: UUID
+    let shopRevision: UUID
+    @EnvironmentObject private var pickup: PickupModel
+    @Environment(\.shoppingListAuthorization) private var authorize
+    @Environment(\.scenePhase) private var scene
+    @Environment(\.locale) private var locale
+    @State private var refresh = UUID()
+    @State private var displayed: Result?
+    @State private var failed: Request?
+    @State private var selection: UUID?
+
+    private struct Request: Equatable {
+        let generation: UUID
+        let shopRevision: UUID
+        let pantryRevision: Int64?
+        let name: String
+        let branch: String
+        let language: String
+        let refresh: UUID
+    }
+
+    private struct Result {
+        let request: Request
+        let match: TripStockMatch
+        let readAt: Date
+    }
+
+    private var request: Request? {
+        guard scene == .active, authorize(), model.sourceWorkspaceID == workspaceID,
+              !model.saving, !model.hasPendingSave, let shop = model.shop,
+              shop.id == shopID, shop.revisionID == shopRevision,
+              let line = shop.lines.first(where: { $0.id == lineID && !$0.isTrashed && !$0.isHandled }),
+              let generation = pickup.groceryStockGeneration(ledgerWorkspaceID: workspaceID) else { return nil }
+        return .init(generation: generation, shopRevision: shop.revisionID, pantryRevision: pickup.pantrySnapshot?.state.revision,
+                     name: line.name, branch: shop.currentStop.name,
+                     language: locale.language.languageCode?.identifier == "es" ? "es" : "en", refresh: refresh)
+    }
+
+    var body: some View {
+        let current = request
+        WorkingForm {
+            if let current, let displayed, displayed.request == current {
+                Section {
+                    Text(verbatim: current.name).font(.headline)
+                    Text(quickGroceryText("Pantry checked") + " · " + displayed.readAt.formatted(date: .abbreviated, time: .shortened))
+                        .font(.footnote)
+                }
+                let match = displayed.match
+                if match.needsChoice {
+                    Section(quickGroceryText("Choose a pantry batch to inspect")) {
+                        ForEach(match.suggested) { lot in
+                            Button {
+                                selection = lot.id
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    Text(verbatim: lot.current.name)
+                                    Text(pantryPlacePath(lot.current.location, lot.current.namedPlace) + " · " + lot.current.packageBatchLabel)
+                                }
+                            }
+                            .accessibilityIdentifier("trip.stock.choose." + lot.id.uuidString)
+                        }
+                    }
+                }
+                let lots = match.needsChoice ? match.suggested.filter { $0.id == selection } : match.lots
+                if lots.isEmpty && !match.needsChoice {
+                    Text(quickGroceryText("No matching pantry batch was found for this grocery."))
+                        .accessibilityIdentifier("trip.stock.noMatch")
+                }
+                ForEach(lots) { lot in
+                    Section {
+                        PantryBatchHeading(lot: lot.current)
+                        LabeledContent(pantryText("Last quantity confirmation"),
+                                       value: pantryCount(lot.current.count, estimate: lot.current.countWording) + " · "
+                                           + lot.current.confirmedAt.formatted(date: .abbreviated, time: .shortened))
+                        let need = try? model.shop?.quantity(forLineID: lineID)
+                        switch TripStockMatch.balance(lot, for: need) {
+                        case .available(let free):
+                            LabeledContent(pantryText("Available for other meals"), value: pantryQuantity(free))
+                        case .incompatible(let free):
+                            LabeledContent(pantryText("Available for other meals"), value: pantryQuantity(free))
+                            Text(quickGroceryText("The grocery and pantry units cannot be compared."))
+                        case .unknown:
+                            Text(pantryText("Availability needs review. Unknown food is not counted as free."))
+                        }
+                        LabeledContent(pantryText("Reserved"), value: pantryQuantity(lot.availability.held))
+                    }.accessibilityIdentifier("trip.stock.batch." + lot.id.uuidString)
+                }
+            } else if current == nil || failed == current {
+                Text(quickGroceryText("Pantry stock is unavailable for this grocery."))
+                    .accessibilityIdentifier("trip.stock.unavailable")
+            } else {
+                ProgressView(pantryText("Working…"))
+            }
+            if current != nil {
+                Button(pantryText("Refresh pantry")) { refresh = UUID() }
+            }
+        }
+        .privacySensitive()
+        .navigationTitle(quickGroceryText("Check pantry stock"))
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: current) {
+            displayed = nil; failed = nil; selection = nil
+            guard let current else { return }
+            do {
+                let projection = try await pickup.groceryStock(ledgerWorkspaceID: workspaceID, generation: current.generation)
+                let aliases = try await pickup.quickGroceryAliases(merchant: current.branch, language: current.language,
+                                                                   origin: projection.basis.originID)
+                guard !Task.isCancelled, request == current else { return }
+                let name = InventoryReceiptAlias.key(current.name)
+                let reviewed = Set(aliases.filter { InventoryReceiptAlias.key($0.wording) == name }.map(\.foodID))
+                displayed = Result(request: current, match: TripStockMatch(lineID: lineID, name: current.name,
+                    aliases: reviewed, projection: projection), readAt: projection.asOf)
+            } catch {
+                if !Task.isCancelled, request == current { failed = current }
+            }
+        }
+    }
+}

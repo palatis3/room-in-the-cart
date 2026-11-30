@@ -680,6 +680,25 @@ import CoreDomain
         let saved = await model.saveRotation(rotation); XCTAssertFalse(saved); XCTAssertTrue(model.state.rotations.isEmpty)
         XCTAssertTrue(model.prepare([.choose(PlannedDinner(template: try recipe()))]))
     }
+    func testWeekLabelsPreserveCivilDaysAndMarkOnlyTheOffsetTransition() throws {
+        let spanish = Locale(identifier: "es_MX")
+        let shopZone = "America/New_York"
+        let start = try MealDay(year: 2026, month: 10, day: 31, timeZoneIdentifier: shopZone)
+        let change = try MealDay(year: 2026, month: 11, day: 1, timeZoneIdentifier: shopZone)
+        let next = try MealDay(year: 2026, month: 11, day: 2, timeZoneIdentifier: shopZone)
+        let startDate = try XCTUnwrap(start.date)
+        XCTAssertFalse(DinnerWeekDate.changesOffset(on: start, weekStart: startDate))
+        XCTAssertTrue(DinnerWeekDate.changesOffset(on: change, weekStart: startDate))
+        XCTAssertFalse(DinnerWeekDate.changesOffset(on: next, weekStart: startDate))
+        XCTAssertFalse(DinnerWeekDate.changesOffset(on: change, weekStart: try XCTUnwrap(change.date)))
+        XCTAssertNotEqual(DinnerWeekDate.zoneLabel(start, locale: spanish), DinnerWeekDate.zoneLabel(change, locale: spanish))
+        XCTAssertTrue(DinnerWeekDate.label(change, locale: spanish).contains("noviembre"))
+        XCTAssertFalse(DinnerWeekDate.label(change, locale: spanish).contains(shopZone))
+        let travel = try MealDay(year: 2026, month: 11, day: 1, timeZoneIdentifier: "Pacific/Honolulu")
+        XCTAssertEqual(DinnerWeekDate.label(travel, locale: spanish), DinnerWeekDate.label(change, locale: spanish))
+        XCTAssertNotEqual(DinnerWeekDate.zoneLabel(travel, locale: spanish), DinnerWeekDate.zoneLabel(change, locale: spanish))
+    }
+
     func testStoreSlotReviewUsesTheRecordedBranchZoneAcrossMidnight() throws {
         let date = try XCTUnwrap(DinnerStoreDraft.slotDate("2026-11-13T01:30:00.358Z"))
         XCTAssertEqual(date, DinnerStoreDraft.slotDate("2026-11-12T17:30:00.358-08:00"))

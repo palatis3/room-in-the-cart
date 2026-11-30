@@ -47,7 +47,7 @@ struct PantryShelfView: View {
                                 }
                             }
                         }
-                        Button(pantryText("Add a found item")) { editingSession = session; adding = true; editingLot = nil; sheet = .found(session.location) }
+                        Button(pantryText("Add a found item")) { editingSession = session; adding = true; editingLot = nil; sheet = .found(session) }
                     } header: {
                         Text(session.name.isEmpty ? pantryLocationName(session.location) : session.name)
                     } footer: {
@@ -59,7 +59,7 @@ struct PantryShelfView: View {
                 } else {
                     Picker(pantryText("Storage location"), selection: $location) {
                         ForEach(InventoryLocation.allCases, id: \.self) { Text(pantryLocationName($0)).tag($0) }
-                    }
+                    }.accessibilityIdentifier("pantry.shelf.location")
                     TextField(pantryText("Shelf name (optional)"), text: $name)
                     let candidates = snapshot.lots.filter { $0.location == location && $0.count.quantity?.amount != .zero }
                     Section(pantryText("Choose batches to check")) {

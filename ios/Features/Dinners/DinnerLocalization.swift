@@ -27,6 +27,33 @@ func dinnerDay(_ day: MealDay) -> String {
     formatter.dateStyle = .full; formatter.timeStyle = .none
     return "\(formatter.string(from: date)) · \(day.timeZoneIdentifier)"
 }
+/// A saved civil day is always formatted in its own zone, including when the shopper is traveling.
+enum DinnerWeekDate {
+    static func label(_ day: MealDay, locale: Locale) -> String {
+        guard let date = day.date, let zone = TimeZone(identifier: day.timeZoneIdentifier) else { return day.iso8601 }
+        return date.formatted(Date.FormatStyle(date: .complete, time: .omitted, locale: locale, timeZone: zone))
+    }
+
+    static func zoneLabel(_ day: MealDay, locale: Locale) -> String {
+        guard let date = day.date, let zone = TimeZone(identifier: day.timeZoneIdentifier) else { return day.timeZoneIdentifier }
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = zone
+        // The location distinguishes saved zones with similar names. The offset is for this day.
+        formatter.dateFormat = "VVVV (OOOO)"
+        return formatter.string(from: date)
+    }
+
+    static func changesOffset(on day: MealDay, weekStart: Date) -> Bool {
+        guard let date = day.date, let zone = TimeZone(identifier: day.timeZoneIdentifier) else { return false }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        guard !calendar.isDate(date, inSameDayAs: weekStart),
+              let previous = calendar.date(byAdding: .day, value: -1, to: date) else { return false }
+        return zone.secondsFromGMT(for: previous) != zone.secondsFromGMT(for: date)
+    }
+}
+
 func dinnerStoreSlot(_ date: Date, zoneID: String?, locale: Locale = .current) -> String {
     let zone = zoneID.flatMap(TimeZone.init(identifier:))
     let text = date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, timeZone: zone ?? .current))

@@ -193,6 +193,9 @@ struct PantryDigestList: View {
     let access: PantryDigestAccess
     var selectedLotID: UUID?
     var selectedCheckDay: String?
+    var location: InventoryLocation?
+    @State private var returningLot: UUID?
+    @AccessibilityFocusState private var focusedBatch: UUID?
     @ObservedObject private var store = PantryDigestStore.shared
     @State private var message: String?
     @State private var busy = false
@@ -210,7 +213,7 @@ struct PantryDigestList: View {
             if originalAccessReady, let snapshot = model.snapshot, snapshot.state.workspaceID == access.scope.origin,
                let doc = currentDocument(snapshot.lots) {
                 if let selectedCheckDay {
-                    let checks = doc.checks(on: selectedCheckDay, lots: snapshot.lots)
+                    let checks = doc.checks(on: selectedCheckDay, lots: snapshot.lots).filter { location == nil || $0.lot.location == location }
                     Section(checks.first?.checkTitle(now: Date(), zone: .current) ?? pantryText("Foods to check")) {
                         if checks.isEmpty {
                             Text(pantryText("No batches still have this check date."))
@@ -227,7 +230,15 @@ struct PantryDigestList: View {
             } else if model.busy { ProgressView() }
             else { Text(pantryText("Unlock the authorized private workspace to view pantry food.")) }
         }
-        .privacySensitive().navigationTitle(pantryText("Use soon"))
+        .privacySensitive().navigationTitle(pantryText(selectedCheckDay == nil ? "Use soon" : "Choose a batch"))
+        .onAppear {
+            guard let returningLot else { return }
+            self.returningLot = nil
+            if UIAccessibility.isVoiceOverRunning, originalAccessReady,
+               model.snapshot?.lots.contains(where: { $0.id == returningLot }) == true {
+                focusedBatch = returningLot
+            }
+        }
         .task(id: ReviewRead(authorized: originalAccessReady, generation: model.generation)) {
             guard originalAccessReady else { return }
             await model.loadDigestReview { originalAccessReady }
@@ -239,7 +250,7 @@ struct PantryDigestList: View {
     }
     @ViewBuilder private func digestSections(_ doc: PantryDigestDocument, lots: [InventoryLot]) -> some View {
         if let selectedLotID, let rule = doc.rules.first(where: { $0.lotID == selectedLotID }),
-           let lot = lots.first(where: { $0.id == selectedLotID }) {
+           let lot = lots.first(where: { $0.id == selectedLotID && (location == nil || $0.location == location) }) {
             Section {
                 batchDinnerLink(.init(lot: lot, rule: rule), distinguishesBatch: false, identifier: "pantry.digest.selectedBatchMeals")
             }
@@ -274,10 +285,12 @@ struct PantryDigestList: View {
     private func batchDinnerLink(_ check: PantryDigestDocument.HomeCheck, distinguishesBatch: Bool, identifier: String) -> some View {
         NavigationLink {
             if originalAccessReady, let snapshot = model.snapshot, snapshot.state.workspaceID == access.scope.origin,
+               snapshot.lots.contains(where: { $0.id == check.lot.id && (location == nil || $0.location == location) }),
                currentDocument(snapshot.lots)?.rules.contains(where: {
                    $0.lotID == check.lot.id && (selectedCheckDay == nil || $0.day.iso8601 == selectedCheckDay)
                }) == true {
                 TonightEntry(batch: .init(originID: access.scope.origin, lotID: check.lot.id))
+                    .onAppear { returningLot = check.lot.id }
             } else {
                 Text(pantryText("This food is unavailable. Return to My Pantry and refresh."))
             }
@@ -291,7 +304,9 @@ struct PantryDigestList: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
-        }.accessibilityIdentifier(identifier)
+        }
+        .accessibilityFocused($focusedBatch, equals: check.lot.id)
+        .accessibilityIdentifier(identifier)
     }
 
     @ViewBuilder private func notificationSettings(_ doc: PantryDigestDocument) -> some View {

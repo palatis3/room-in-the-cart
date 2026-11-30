@@ -4,6 +4,16 @@ import SwiftUI
 struct ReceiptLineSourceRegion {
     let image: CGImage
     let highlight: CGRect
+    let pageHighlight: CGRect
+
+    /// A scanner reference includes the orientation transform used by OCR. Never
+    /// fall back to unverified pixel coordinates if that reference is unreadable.
+    static func uprightPage(original: UIImage, reference: Data?) -> UIImage? {
+        let page: UIImage?
+        if let reference { page = UIImage(data: reference) } else { page = original }
+        guard let page, page.imageOrientation == .up, page.cgImage != nil else { return nil }
+        return page
+    }
 
     init?(page: CGImage, bounds: CGRect) {
         guard let line = ReceiptWordReading.pixels(for: bounds, width: page.width, height: page.height) else { return nil }
@@ -12,6 +22,9 @@ struct ReceiptLineSourceRegion {
             .integral.intersection(pageRect)
         guard !context.isEmpty, let crop = page.cropping(to: context) else { return nil }
         image = crop
+        // Both rectangles come from the same rounded pixels on the upright OCR image.
+        pageHighlight = CGRect(x: line.minX / pageRect.width, y: line.minY / pageRect.height,
+                               width: line.width / pageRect.width, height: line.height / pageRect.height)
         highlight = CGRect(x: (line.minX - context.minX) / context.width,
                            y: (line.minY - context.minY) / context.height,
                            width: line.width / context.width, height: line.height / context.height)

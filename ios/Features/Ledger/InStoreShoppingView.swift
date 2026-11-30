@@ -293,7 +293,9 @@ struct InStoreShoppingView: View {
                     }
                 }
                     .sheet(item: $editingPrice) { line in
-                        NavigationStack { InStorePriceEditor(model: model, shop: shop, line: line) }
+                        NavigationStack {
+                            InStorePriceEditor(model: model, shop: shop, line: line, openSelectedList: openSelectedList)
+                        }
                     }
                     .sheet(item: $destination, onDismiss: {
                         if let completedDetailRow {
@@ -513,11 +515,18 @@ struct InStoreShoppingView: View {
     @ViewBuilder private func emptySearch(in shop: ShoppingLedger, matches: [UUID: CurrentStopSearchHit],
                                            covered: Set<UUID>) -> some View {
         let existing = shop.lines.filter { !$0.isTrashed && matches[$0.id] != nil }
-        Section {
-            Text(shelfText("No matching groceries at this stop."))
-            StoreSearchScope(shop: shop)
-        }
-        if !existing.isEmpty {
+        if existing.isEmpty {
+            Section {
+                recoveryActions
+                StoreSearchScope(shop: shop)
+            } header: {
+                Text(shelfText("No matching groceries at this stop.")).textCase(nil)
+            }
+        } else {
+            Section {
+                Text(shelfText("No matching groceries at this stop."))
+                StoreSearchScope(shop: shop)
+            }
             Section(tripText("Already on this list")) {
                 ForEach(existing) { line in
                     VStack(alignment: .leading, spacing: 4) {
@@ -539,8 +548,6 @@ struct InStoreShoppingView: View {
                 recoveryActions
             }
             .disclosureGroupStyle(LabeledFormDisclosureStyle(label: addSeparate, identifier: "inStoreSearch.addSeparate"))
-        } else {
-            recoveryActions
         }
     }
 
@@ -573,6 +580,13 @@ struct InStoreShoppingView: View {
                         separateGrocery = false
                         if !previous.isEmpty && current.isEmpty && searching { endSearch() }
                     }
+                if editingSearch {
+                    Button { editingSearch = false } label: {
+                        Image(systemName: "keyboard.chevron.compact.down").frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel(quickGroceryText("Dismiss keyboard"))
+                    .accessibilityIdentifier("inStoreSearch.dismissKeyboard")
+                }
                 if !query.isEmpty {
                     Button(action: endSearch) {
                         Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
@@ -706,6 +720,7 @@ struct InStoreShoppingView: View {
                 .accessibilityIdentifier("inStoreCompareThisGrocery")
             }
         }
+        .onAppear { if authorize() { completedDetailRow = id } }
         .toolbar { closeSheet }
     }
 

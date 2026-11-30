@@ -810,6 +810,24 @@ final class LedgerCheckoutAdapterTests: XCTestCase {
         return shop
     }
 
+    func testTripDinnerOriginsResolveExactMergedContributionsAndHideRemovedMeals() throws {
+        var shop = try wrapShop()
+        let line = try XCTUnwrap(shop.lines.first { $0.name == "Wraps" && !$0.isTrashed })
+        let before = shop
+        let origins = TripDinnerOrigin.origins(in: shop, lineID: line.id)
+        XCTAssertEqual(origins.map(\.meal.title), ["Tacos", "Quesadillas"])
+        XCTAssertEqual(origins.map { $0.ingredients.map(\.id) }, origins.map(\.meal.ingredientContributionIDs))
+        XCTAssertEqual(origins.compactMap { $0.ingredients.first?.quantity?.amount }, [try Rational(6), try Rational(4)])
+        XCTAssertEqual(shop, before)
+        let unrelated = try shop.addManualLine(name: "Wraps", quantity: nil)
+        XCTAssertTrue(TripDinnerOrigin.origins(in: shop, lineID: unrelated).isEmpty)
+        let first = try XCTUnwrap(origins.first)
+        try shop.setMealHidden(occurrenceID: first.id, hidden: true)
+        XCTAssertEqual(TripDinnerOrigin.origins(in: shop, lineID: line.id).map(\.id), Array(origins.dropFirst()).map(\.id))
+        try shop.removeMeal(occurrenceID: try XCTUnwrap(origins.last).id)
+        XCTAssertTrue(TripDinnerOrigin.origins(in: shop, lineID: line.id).isEmpty)
+    }
+
     @MainActor func testCheckoutMealProvenanceDistinguishesSameNamedOccurrencesAndSurvivesLegacyAndSQLiteRoundTrips() async throws {
         var shop = ShoppingLedger(basis: basis())
         let lunch = ServingGroup(name: "Lunch", servings: try Rational(2), isProtected: true)

@@ -1,4 +1,5 @@
 import CoreDomain
+import LocalStore
 import PhotosUI
 import SwiftUI
 
@@ -18,6 +19,7 @@ struct PantryProductBatchView: View {
     }
     @State private var inputFeedback: InputFeedback?
     @AccessibilityFocusState private var feedbackFocused: Bool
+    @State private var createdLotIDs = Set<UUID>()
     @State private var savedRows: [UUID: UUID] = [:]
     @State private var merchant = ""
     @State private var purchaseTimeZone = TimeZone.current
@@ -39,6 +41,7 @@ struct PantryProductBatchView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var result: String?
+    private let launchShelf: PantryShelfCount?
     private let didFinishWithLot: ((UUID) -> Void)?
     private let lookupAccess: PantryDigestAccess?
     private let closeLookup: (() -> Void)?
@@ -61,15 +64,17 @@ struct PantryProductBatchView: View {
     @FocusState private var focus: String?
     @Environment(\.dismiss) private var dismiss
 
-    init(model: PantryModel, workspaceID: UUID, didFinishWithLot: ((UUID) -> Void)? = nil) {
+    init(model: PantryModel, workspaceID: UUID, sourceShelf: PantryShelfCount? = nil, didFinishWithLot: ((UUID) -> Void)? = nil) {
+        launchShelf = sourceShelf
         lookupAccess = nil
         closeLookup = nil
         self.didFinishWithLot = didFinishWithLot
         self.model = model
-        _batch = State(initialValue: PantryProductBatch(workspaceID: workspaceID))
+        _batch = State(initialValue: PantryProductBatch(workspaceID: workspaceID, sourceShelf: sourceShelf))
     }
     init(model: PantryModel, lookupBatch: PantryProductBatch, access: PantryDigestAccess, close: @escaping () -> Void) {
         self.model = model
+        launchShelf = nil
         lookupAccess = access
         closeLookup = close
         didFinishWithLot = nil
@@ -97,6 +102,13 @@ struct PantryProductBatchView: View {
               let access, access.scope.origin == batch.workspaceID,
               initialAccess == nil || access.scope == initialAccess?.scope else { return false }
         return access.retainsPresentation()
+    }
+
+    private var activeShelf: PantryShelfCount? {
+        guard atHome, let shelf = batch.sourceShelf, shelf == launchShelf,
+              let access, access.authorized(), access.scope.origin == batch.workspaceID,
+              let document = try? PantryDigestStore.shared.document(access.scope), document.shelf == shelf else { return nil }
+        return shelf
     }
 
     private var canCapture: Bool {
@@ -212,29 +224,16 @@ struct PantryProductBatchView: View {
                 }
             } else if saved {
                 Text(pantryText("Product batch saved.")).accessibilityIdentifier("productBatch.saved")
-                ForEach(batch.candidates.filter(\.included)) { row in
-                    if let id = savedRows[row.id], let lot = model.snapshot?.lots.first(where: { $0.id == id }),
-                       let access, access.canPresent(), access.scope.origin == batch.workspaceID {
-                        Section {
-                            PantryBatchHeading(lot: lot)
-                            barcodeLookupNote(lot.packageCode)
-                            NavigationLink(pantryText("Add a date or reminder")) {
-                                PackageDateChoices(model: model, lot: lot, access: access, code: row.barcode, reviewedDateWording: row.reviewedDateWording)
-                            }.accessibilityLabel(pantryText("Add a date or reminder") + " · " + lot.packageBatchLabel)
-                            .accessibilityIdentifier("pack.date." + String(row.ordinal))
-                        }
-                    }
-                }
-                if batch.candidates.isEmpty, let access, access.canPresent() {
+                if !restoredRows.isEmpty {
                     ForEach(restoredRows) { row in
-                        if let lot = model.snapshot?.lots.first(where: { $0.id == row.lotID }) {
-                            Section {
-                                PantryBatchHeading(lot: lot)
-                                barcodeLookupNote(lot.packageCode)
-                                NavigationLink(pantryText("Add a date or reminder")) {
-                                    PackageDateChoices(model: model, lot: lot, access: access, reviewedDateWording: row.reviewedDateWording)
-                                }.accessibilityLabel(pantryText("Add a date or reminder") + " · " + lot.packageBatchLabel)
-                            }
+                        savedRow(id: row.lotID, code: nil, dateWording: row.reviewedDateWording,
+                                 ordinal: nil)
+                    }
+                } else {
+                    ForEach(batch.candidates.filter(\.included)) { row in
+                        if let id = savedRows[row.id] {
+                            savedRow(id: id, code: row.barcode, dateWording: row.reviewedDateWording,
+                                     ordinal: row.ordinal)
                         }
                     }
                 }
@@ -300,6 +299,10 @@ struct PantryProductBatchView: View {
                 }
                 .transition(reduceMotion ? .identity : .opacity)
             } else {
+                if let shelf = activeShelf {
+                    Text(pantryFormat("Counting in %@", pantryLocationName(shelf.location)))
+                        .font(.headline).accessibilityIdentifier("productBatch.shelf")
+                }
                 Section {
                     if typeSize.isAccessibilitySize {
                         packageSource.pickerStyle(.inline)
@@ -405,6 +408,47 @@ struct PantryProductBatchView: View {
             }
             if authorized, let result { Text(result).accessibilityIdentifier("productBatch.status") }
         }
+    }
+
+    @ViewBuilder private func savedRow(id: UUID, code: CapturedBarcode?, dateWording: String?, ordinal: Int?) -> some View {
+        if let access, access.authorized(), access.scope == initialAccess?.scope,
+           access.scope.origin == batch.workspaceID {
+            if let lot = model.snapshot?.lots.first(where: { $0.id == id }) {
+                let encoded = (code ?? lot.packageCode)?.gs1?.dates.map { "GS1 (" + $0.ai + ") " + $0.literal }.joined(separator: " · ")
+                let value = [lot.name, pantryPlacePath(lot.location, lot.namedPlace), lot.packageBatchLabel,
+                             dateWording, encoded].compactMap { $0 }.joined(separator: " · ")
+                Section {
+                    PantryBatchHeading(lot: lot)
+                    if !createdLotIDs.contains(id) {
+                        Text(pantryText("Evidence linked to an existing batch."))
+                    }
+                    if let encoded, !encoded.isEmpty { LabeledContent(pantryText("Encoded package date"), value: encoded) }
+                    if let dateWording { LabeledContent(pantryText("Printed wording to review"), value: dateWording) }
+                    PantrySavedLotLink(model: model, lotID: id, scope: access.scope, label: value,
+                                       identifier: "productBatch.openLot." + (ordinal.map(String.init) ?? id.uuidString))
+                    barcodeLookupNote(lot.packageCode)
+                    NavigationLink(pantryText("Add a date or reminder")) {
+                        PackageDateChoices(model: model, lot: lot, access: access, code: code, reviewedDateWording: dateWording)
+                    }.accessibilityLabel(pantryText("Add a date or reminder") + " · " + value)
+                    .accessibilityIdentifier("pack.date." + (ordinal.map(String.init) ?? id.uuidString))
+                }
+            } else { Text(pantryText("This saved batch is no longer available.")) }
+        }
+    }
+
+    private func recordCreatedLots(_ committed: InventoryBatch?, shelf: PantryShelfCount?, access: PantryDigestAccess?) {
+        let writes: [InventoryWrite] = (committed?.writes ?? []).filter { $0.record.key.kind == .lot && $0.expectedRevision == 0 }
+        createdLotIDs = Set(writes.map { $0.record.key.id })
+        guard let shelf, shelf == launchShelf, let access, authorized, access.authorized(),
+              access.scope == initialAccess?.scope, access.scope.origin == committed?.workspaceID,
+              let snapshot = model.snapshot, let doc = try? PantryDigestStore.shared.document(access.scope),
+              var next = doc.shelf else { return }
+        let lots = writes.compactMap { write in
+            snapshot.lots.first { $0.id == write.record.key.id && $0.revision == write.record.revision }
+        }
+        guard lots.count == writes.count, next.markScanned(lots, from: shelf) else { return }
+        do { try PantryDigestStore.shared.updateShelf(doc.shelf, next: next, access: access) }
+        catch { result = pantryText("The food was saved. Review the shelf count again.") }
     }
 
     private var packageSource: some View {
@@ -712,6 +756,7 @@ struct PantryProductBatchView: View {
     }
 
     private func showIntake(start: Int, barcode: CapturedBarcode?) {
+        batch.locateNewRows(from: start, on: activeShelf)
         recognizeNewRows(start: start)
         let added = batch.candidates.count - start
         let outcome: InputFeedback.Result
@@ -748,6 +793,7 @@ struct PantryProductBatchView: View {
     private func separate(_ row: PantryProductBatch.Candidate, scanned: CapturedBarcode? = nil, splitExistingCount: Bool = true) {
         do {
             try batch.separate(row.id, scanned: scanned, splitExistingCount: splitExistingCount)
+            batch.locateNewRows(from: batch.candidates.count - 1, on: activeShelf)
             editingCount = true; selection.row = batch.candidates.last
             inputFeedback = nil
         } catch { showIntakeError() }
@@ -846,7 +892,7 @@ struct PantryProductBatchView: View {
             try memory.updateDraft(nil, replacing: record.version, access: access)
             // Discard means an empty intake, including a seed supplied by package lookup.
             // An older editor cannot resurrect the deleted draft because writes compare its version.
-            batch = PantryProductBatch(workspaceID: access.scope.origin)
+            batch = PantryProductBatch(workspaceID: access.scope.origin, sourceShelf: launchShelf)
             review = nil; confirmed = false; reviewingLookup = false; selection.row = nil
             merchant = ""; retailer = ""; atHome = true; date = Calendar.current.startOfDay(for: Date())
             purchaseTimeZone = .current; name = ""; code = ""; photoConsent = false; inputFeedback = nil
@@ -898,6 +944,7 @@ struct PantryProductBatchView: View {
                 savedLotID = entry.rows.first?.lotID
                 savedRows = Dictionary(uniqueKeysWithValues: entry.rows.map { ($0.id, $0.lotID) })
                 recovery = nil; saved = true; result = nil
+                recordCreatedLots(entry.batch, shelf: entry.sourceShelf, access: access)
                 UIAccessibility.post(notification: .announcement, argument: pantryText("Product batch saved."))
             } catch {
                 guard authorized, access.authorized() else { return }
@@ -940,10 +987,14 @@ struct PantryProductBatchView: View {
                     let physicalIDs = Set(model.snapshot?.lots.map(\.id) ?? [])
                     for row in batch.candidates where row.included {
                         let id = atHome ? row.id : proposal.facts.first(where: { $0.ordinal == row.ordinal })?.lotID
-                        if let id, physicalIDs.contains(id) { savedRows[row.id] = id; if savedLotID == nil { savedLotID = id } }
+                        if let id {
+                            savedRows[row.id] = id
+                            if savedLotID == nil, physicalIDs.contains(id) { savedLotID = id }
+                        }
                     }
                     UIAccessibility.post(notification: .announcement, argument: pantryText("Product batch saved."))
                     saved = true; review = nil; result = nil
+                    recordCreatedLots(proposal.batch, shelf: atHome ? batch.sourceShelf : nil, access: access)
                 }
             } catch {
                 await model.load()
@@ -1117,7 +1168,7 @@ private struct PantryProductCandidateEditor: View {
                         if row.linkedDelivery == nil {
                             Picker(pantryText("Storage location"), selection: $row.location) {
                                 ForEach(InventoryLocation.allCases, id: \.self) { Text(pantryLocationName($0)).tag($0) }
-                            }
+                            }.accessibilityIdentifier("productBatch.location")
                         }
                     }
                     if row.barcode != nil && row.existingReceipt == nil && row.remembered == nil && row.appliedCatalog == nil {

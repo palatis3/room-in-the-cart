@@ -687,6 +687,59 @@ import XCTest
         XCTAssertTrue(app.textFields["productBatch.code"].exists)
     }
 
+    func testShelfScanKeepsSecondLocationAndOpensExactSavedBatch() {
+        launch(reset: true)
+        tap(app.pantryTab)
+        tap(app.buttons["pantry.setup.apply"])
+        tap(app.pantryToolButton("pantry.shelfCount"))
+        tap(app.buttons["pantry.shelf.location"])
+        tap(app.buttons["Fridge"])
+        tap(app.buttons["Start shelf count"])
+        tap(app.buttons["Add a found item"])
+        tap(app.buttons["Scan products"])
+        XCTAssertEqual(element("productBatch.shelf").label, "Counting in Fridge")
+        let code = app.textFields["productBatch.code"]
+        addTypedProduct("(01)04006381333931(10)A12(17)261202", using: code)
+        tap(app.buttons["productBatch.row.0"])
+        fill("Oat milk", into: "productBatch.productName", requireDone: true,
+             control: app.textFields["productBatch.productName"])
+        enableSwitch("productBatch.oneUnknown")
+        closeReviewedProduct()
+        addTypedProduct("(01)04006381333931(10)A19(17)261206", using: code)
+        tap(app.buttons["productBatch.separateRepeated"])
+        let keyboardDone = app.buttons["productBatch.editorDone"]
+        if keyboardDone.waitForExistence(timeout: 2), keyboardDone.isHittable { keyboardDone.tap() }
+        enableSwitch("productBatch.oneUnknown")
+        tap(app.buttons["productBatch.location"])
+        tap(app.buttons["Freezer"])
+        closeReviewedProduct()
+        enableSwitch("productBatch.received")
+        tap(app.buttons["productBatch.review"])
+        tap(app.buttons["productBatch.commit"])
+        XCTAssertTrue(app.staticTexts["productBatch.saved"].waitForExistence(timeout: 12))
+        let freezer = app.buttons["productBatch.openLot.1"]
+        reveal(freezer)
+        XCTAssertTrue(freezer.label.contains("A19") && freezer.label.contains("Freezer") && freezer.label.contains("261206"), freezer.label)
+        capture("Kitchen 4 - saved physical lots")
+        tap(freezer)
+        let amount = element("pantry.lotSummary")
+        reveal(amount)
+        XCTAssertTrue(amount.label.contains("Oat milk"), amount.label)
+        let observation = element("pantry.observationDate")
+        reveal(observation)
+        let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Added to Freezer"), object: observation)
+        XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 8), .completed, observation.debugDescription)
+        XCTAssertEqual(app.buttons["pantry.recount"].label, "Record how much is left")
+        tap(app.navigationBars.buttons.firstMatch)
+        let fridge = app.buttons["productBatch.openLot.0"]
+        reveal(fridge)
+        XCTAssertTrue(fridge.label.contains("A12") && fridge.label.contains("Fridge") && fridge.label.contains("261202"), fridge.label)
+        tap(app.buttons["productBatch.done"])
+        XCTAssertTrue(app.buttons["Finish shelf count"].waitForExistence(timeout: 10), app.debugDescription)
+        tap(app.buttons["Reviewed batches"])
+        XCTAssertTrue(app.staticTexts["Oat milk"].exists)
+    }
+
     func testSameBarcodeWithDifferentLotGoesToSeparatePackageReview() {
         launch(reset: true)
         tap(app.pantryTab)
@@ -2196,7 +2249,7 @@ import XCTest
         let resume = app.buttons["pantry.receipt.resume"]
         reveal(resume)
         XCTAssertTrue(resume.label.contains("Select printed lines"), resume.label)
-        XCTAssertTrue(resume.label.contains("1 selected"), resume.label)
+        XCTAssertTrue(resume.label.contains("1 of 2 lines selected"), resume.label)
         XCTAssertTrue(resume.label.contains("Harbor Market"), resume.label)
         capture("Private saved receipt stage and selected progress")
         receiptTap(resume)
@@ -2210,7 +2263,7 @@ import XCTest
         receiptTap(close)
         tapReceiptAlertAction("receipt.exit.discard", named: "Discard unsaved changes", in: leave)
         reveal(resume)
-        XCTAssertTrue(resume.label.contains("1 selected"), "Discarding edits must retain the previously saved revision")
+        XCTAssertTrue(resume.label.contains("1 of 2 lines selected"), "Discarding edits must retain the previously saved revision")
         XCTAssertFalse(app.buttons["receipt.commit"].exists)
     }
 
@@ -2235,6 +2288,10 @@ import XCTest
         let skip = app.buttons["receipt.unclear.skip"]
         reveal(primary, requiredHit: CGVector(dx: 0.5, dy: 0.5))
         XCTAssertEqual(primary.label, "Aplicar el texto y continuar")
+        let decision = primary.value as? String ?? ""
+        XCTAssertTrue(decision.contains("OATS"), decision)
+        XCTAssertTrue(decision.contains(progress.label), decision)
+        XCTAssertFalse(app.buttons["receipt.original.locate"].exists)
         XCTAssertGreaterThanOrEqual(primary.frame.height, 44)
         capture("ES-MX AX5 apply wording and advance")
         tapReceiptFormCenter(primary)
@@ -2322,11 +2379,15 @@ import XCTest
         let resume = app.buttons["receipt.history.start.resume"]
         XCTAssertTrue(resume.waitForExistence(timeout: 8))
         XCTAssertTrue(resume.label.contains("Park Market"))
-        XCTAssertTrue(resume.label.contains("2 receipt lines"), resume.label)
+        XCTAssertTrue(resume.label.contains("1 of 2 lines selected"), resume.label)
         capture("Protected two-line receipt draft in Receipt history")
         receiptTap(resume)
         XCTAssertTrue(store.waitForExistence(timeout: 8))
         XCTAssertEqual(store.value as? String, "Park Market")
+        let restored = app.staticTexts["receipt.draft.savedProgress"]
+        reveal(restored, initiallyUpward: false)
+        XCTAssertEqual(restored.label, "1 of 2 lines selected")
+        XCTAssertTrue(app.staticTexts["receipt.draft.originalUnavailable"].exists)
         let oats = app.switches["receipt.document.line.1.1"]
         let fee = app.switches["receipt.document.line.1.2"]
         reveal(oats)
@@ -2468,6 +2529,14 @@ import XCTest
 
         receiptTap(app.buttons["receipt.document.inspect.1.1"], initiallyUpward: false)
         XCTAssertTrue(app.staticTexts["Selected printed line"].waitForExistence(timeout: 5))
+        let locator = app.buttons["receipt.original.locate"]
+        receiptTap(locator)
+        let located = element("receipt.original.canvas")
+        XCTAssertTrue(located.waitForExistence(timeout: 5))
+        XCTAssertTrue(located.label.contains("Page 1, line 1"), located.label)
+        XCTAssertTrue(located.label.uppercased().contains("OATS"), located.label)
+        tap(app.buttons["receipt.reading.done"])
+        XCTAssertTrue(locator.waitForExistence(timeout: 5))
         tap(app.buttons["receipt.original.open"])
         let canvas = element("receipt.original.canvas")
         let fit = app.buttons["receipt.original.fit"]
