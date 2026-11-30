@@ -571,6 +571,90 @@ import XCTest
         XCTAssertFalse(app.buttons["inStoreCheck-" + id].exists)
     }
 
+    func testStoreSearchRecoveryKeepsBothIntentsDistinctAndRestoresTheQueryOnCancel() {
+        continueAfterFailure = false
+        openLongCurrentStop()
+        app.buttons["inStoreSearch"].tap()
+        let field = app.textFields["inStoreSearchQuery"]
+        enter("Tea\n", in: field)
+        // Tea exists in a different private list in this fixture.
+        XCTAssertFalse(app.staticTexts["Already on this list"].exists)
+        let needed = app.buttons["inStoreSearch.needed"]
+        let picked = app.buttons["inStoreSearch.picked"]
+        show(needed)
+        needed.tap()
+        let name = app.textFields["tripFindName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        XCTAssertEqual(name.value as? String, "Tea")
+        let save = app.buttons["tripFindSave"]
+        XCTAssertEqual(save.label, "Add to list")
+        captureSearchEvidence("Store search — unchecked grocery, selected list and stop")
+        app.buttons["inStoreSearch.cancelEntry"].tap()
+        XCTAssertTrue(needed.waitForExistence(timeout: 8))
+        XCTAssertEqual(field.value as? String, "Tea")
+        show(picked)
+        picked.tap()
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        XCTAssertEqual(name.value as? String, "Tea")
+        XCTAssertEqual(save.label, "Add to picked items")
+        show(save)
+        save.tap()
+        let tea = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "inStoreUncheck-", "Tea")).firstMatch
+        XCTAssertTrue(tea.waitForExistence(timeout: 8))
+        XCTAssertFalse(needed.exists)
+        XCTAssertFalse(picked.exists)
+        app.buttons["inStoreClearSearch"].tap()
+        app.buttons["inStoreSearch"].tap()
+        enter("Nectarines\n", in: field)
+        show(needed)
+        needed.tap()
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        XCTAssertEqual(name.value as? String, "Nectarines")
+        show(save)
+        save.tap()
+        let unchecked = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", "inStoreCheck-", "Check Nectarines")).firstMatch
+        XCTAssertTrue(unchecked.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "inStoreUncheck-", "Nectarines")).firstMatch.exists)
+    }
+
+    func testStoreSearchRecoveryShowsOtherStopBeforeSeparateGroceryAtSpanishLargestText() {
+        continueAfterFailure = false
+        openLongCurrentStop(largeSpanish: true)
+        app.buttons["inStoreSearch"].tap()
+        let field = app.textFields["inStoreSearchQuery"]
+        enter("Café para otra tienda\n", in: field)
+        let match = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "inStoreSearchExisting-")).firstMatch
+        show(match)
+        XCTAssertTrue(match.label.contains("Café para otra tienda"))
+        XCTAssertTrue(match.label.contains("West store"))
+        XCTAssertFalse(app.buttons["inStoreSearch.picked"].exists)
+        captureSearchEvidence("Store search — es-MX AX5 match at another stop")
+        let separate = app.buttons["Agregar otro producto"]
+        show(separate)
+        separate.tap()
+        let needed = app.buttons["inStoreSearch.needed"]
+        show(needed)
+        needed.tap()
+        let name = app.textFields["tripFindName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        XCTAssertEqual(name.value as? String, "Café para otra tienda")
+        let save = app.buttons["tripFindSave"]
+        show(save)
+        XCTAssertFalse(save.isEnabled)
+        app.buttons["inStoreSearch.cancelEntry"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        XCTAssertEqual(field.value as? String, "Café para otra tienda")
+        app.buttons["inStoreClearSearch"].tap()
+        XCTAssertTrue(app.collectionViews["inStoreAisle"].waitForExistence(timeout: 8))
+    }
+
+    private func captureSearchEvidence(_ title: String) {
+        let image = XCTAttachment(screenshot: app.screenshot())
+        image.name = title
+        image.lifetime = .keepAlways
+        add(image)
+    }
+
     func testEmptyCurrentStopHidesMountedAisleActionsDuringSearch() {
         continueAfterFailure = false
         openLongCurrentStop(fixture: "--empty-current-stop-fixture")

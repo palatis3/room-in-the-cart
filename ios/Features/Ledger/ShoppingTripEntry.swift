@@ -238,51 +238,152 @@ private struct TripStorePreferences: View {
     }
 }
 
+enum StoreSearchAddIntent: String, CaseIterable {
+    case needed, picked
+
+    var title: String {
+        tripText(self == .needed ? "Still need this" : "Already in my basket")
+    }
+
+    var saveTitle: String {
+        tripText(self == .needed ? "Add to list" : "Add to picked items")
+    }
+
+    func add(name: String, quantity: Quantity?, to shop: inout ShoppingLedger,
+             reviewedRevision: UUID, stop: ShoppingStop) throws -> UUID {
+        guard shop.revisionID == reviewedRevision, shop.currentStop == stop else { throw LedgerError.stalePreview }
+        var updated = shop
+        let id: UUID
+        switch self {
+        case .needed: id = try updated.addManualLine(name: name, quantity: quantity)
+        case .picked: id = try updated.addInStoreFind(name: name, quantity: quantity, expectedRevision: reviewedRevision)
+        }
+        if !stop.name.isEmpty {
+            try updated.setPreferredStores([stop.name], lineID: id, expectedRevision: updated.revisionID)
+        }
+        shop = updated
+        return id
+    }
+}
+
+struct StoreSearchScope: View {
+    let shop: ShoppingLedger
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(tripFormat("Shopping list · %@", shop.title))
+            Text(tripFormat("Store · %@", shop.currentStop.name.isEmpty ? tripText("No store named") : shop.currentStop.name))
+        }
+        .font(.subheadline).foregroundStyle(Theme.secondary)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("inStoreSearch.scope")
+    }
+}
+
 struct TripFindEntry: View {
     @ObservedObject var model: LedgerModel
     let shop: ShoppingLedger
+    let searchIntent: StoreSearchAddIntent?
     let onSaved: (UUID) -> Void
-    @State private var name = ""
+    @State private var name: String
     @State private var amount = ""
     @State private var reviewedRevision: UUID
+    @State private var reviewedStop: ShoppingStop
+    @State private var reviewedWorkspace: UUID?
+    @State private var submittedID: UUID?
+    @State private var separateConfirmed = false
     @State private var unit: UnitOfMeasure = .count
     @Environment(\.shoppingListAuthorization) private var authorize
     @Environment(\.dismiss) private var dismiss
     @FocusState private var editing: Bool
 
-    init(model: LedgerModel, shop: ShoppingLedger, onSaved: @escaping (UUID) -> Void) {
+    init(model: LedgerModel, shop: ShoppingLedger, searchIntent: StoreSearchAddIntent? = nil,
+         prefill: String = "", onSaved: @escaping (UUID) -> Void) {
         self.model = model
         self.shop = shop
+        self.searchIntent = searchIntent
         self.onSaved = onSaved
+        _name = State(initialValue: prefill)
         _reviewedRevision = State(initialValue: shop.revisionID)
+        _reviewedStop = State(initialValue: shop.currentStop)
+        _reviewedWorkspace = State(initialValue: model.sourceWorkspaceID)
+    }
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var currentScope: Bool {
+        reviewedWorkspace != nil && model.sourceWorkspaceID == reviewedWorkspace &&
+            model.shop?.id == shop.id && model.shop?.currentStop == reviewedStop
+    }
+    private var validAmount: Bool {
+        amount.isEmpty || (try? ListQuantityParser.numericAmount(amount)).map { $0 > .zero } == true
     }
 
     var body: some View {
+        let matches = searchIntent != nil && !trimmedName.isEmpty
+            ? shop.searchResults(trimmedName, department: { model.workspace.listLayout.department(for: $0, in: shop) }) : []
+        let isCurrent = currentScope && shop.revisionID == reviewedRevision
         WorkingForm {
-            workingTextField(tripText("Grocery name"), text: $name).focused($editing).accessibilityIdentifier("tripFindName")
-            workingTextField(tripText("Amount picked (optional)"), text: $amount)
+            WorkingField(tripText("Grocery name")) {
+                TextField(tripText("Grocery name"), text: $name, prompt: Text(verbatim: ""))
+                    .textFieldStyle(WorkingInputStyle()).focused($editing).accessibilityIdentifier("tripFindName")
+            }
+            workingTextField(tripText(searchIntent == .needed ? "Amount needed (optional)" : "Amount picked (optional)"), text: $amount)
                 .keyboardType(.numbersAndPunctuation).focused($editing)
             Picker(tripText("Unit"), selection: $unit) {
                 ForEach(UnitOfMeasure.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }
-            Button(tripText("Add to picked items")) {
-                let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                let q = (try? ListQuantityParser.numericAmount(amount)).map { Quantity(amount: $0, unit: unit, originalLiteral: amount) }
-                Task {
-                    if await model.editShop(key: "trip-find-\(shop.id)", shopID: shop.id,
-                        authorize: { authorize() && model.shop?.id == shop.id }, { current in
-                            _ = try current.addInStoreFind(name: label, quantity: q, expectedRevision: reviewedRevision)
-                        }) { finish() }
+            if !matches.isEmpty {
+                Section(tripText("Already on this list")) {
+                    ForEach(matches, id: \.line.id) { match in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: match.line.name).font(.headline)
+                            if match.line.isChecked { Text(shelfText("In your basket")) }
+                            if let stores = match.line.preferredStores, !stores.isEmpty {
+                                Text(verbatim: stores.formatted(.list(type: .or)))
+                            }
+                            if !match.line.notes.isEmpty { Text(verbatim: match.line.notes).font(.subheadline) }
+                        }.accessibilityElement(children: .combine)
+                    }
+                    Toggle(tripText("Add as a separate grocery"), isOn: $separateConfirmed)
+                        .accessibilityIdentifier("inStoreSearch.confirmSeparate")
                 }
-            }.buttonStyle(PrimaryAction()).disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                (!amount.isEmpty && ((try? ListQuantityParser.numericAmount(amount)) ?? .zero) == .zero) || model.saving || model.hasPendingSave)
+            }
+            if searchIntent != nil { StoreSearchScope(shop: shop) }
+            if !isCurrent {
+                Text(tripText("The list changed. Reopen this item to check the amount."))
+                    .foregroundStyle(Theme.warning)
+            }
+            Button(searchIntent?.saveTitle ?? tripText("Add to picked items")) { save() }
+                .buttonStyle(PrimaryAction())
+                .accessibilityIdentifier("tripFindSave")
+                .disabled(trimmedName.isEmpty || !validAmount || !isCurrent || (!matches.isEmpty && !separateConfirmed) ||
+                          model.saving || model.hasPendingSave)
             if model.hasPendingSave || model.error != nil { LedgerSaveStatus(model: model, onRetried: finish) }
-        }.navigationTitle(tripText("Add a find"))
+        }
+        .navigationTitle(searchIntent?.title ?? tripText("Add a find"))
+        .onChange(of: name) { _, _ in separateConfirmed = false }
         .keyboardDoneAction(visible: editing, title: ledgerText("Done"), identifier: "tripFindKeyboardDone") { editing = false }
     }
 
+    private func save() {
+        guard authorize(), currentScope, !model.saving, !model.hasPendingSave else { return }
+        let label = trimmedName
+        let quantity = (try? ListQuantityParser.numericAmount(amount)).map { Quantity(amount: $0, unit: unit, originalLiteral: amount) }
+        Task {
+            if await model.editShop(key: "trip-find-\(shop.id)", shopID: shop.id, authorize: { authorize() && currentScope }, { current in
+                if let searchIntent {
+                    submittedID = try searchIntent.add(name: label, quantity: quantity, to: &current,
+                                                       reviewedRevision: reviewedRevision, stop: reviewedStop)
+                } else {
+                    submittedID = try current.addInStoreFind(name: label, quantity: quantity, expectedRevision: reviewedRevision)
+                }
+            }) { finish() }
+        }
+    }
+
     private func finish() {
-        if let added = model.shop?.lines.last { onSaved(added.id) }
+        guard currentScope, let submittedID, model.shop?.lines.contains(where: { $0.id == submittedID }) == true else { return }
+        onSaved(submittedID)
         dismiss()
     }
 }

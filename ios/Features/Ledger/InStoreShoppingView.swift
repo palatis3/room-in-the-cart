@@ -176,6 +176,7 @@ struct InStoreShoppingView: View {
     private typealias Focus = InStoreFocus
     private enum Destination: Hashable, Identifiable {
         case details(UUID), savedDetails(UUID, UUID), options, find, nextStore, checklist
+        case searchEntry(StoreSearchAddIntent, String)
         var id: Self { self }
     }
     @State private var destination: Destination?
@@ -198,6 +199,9 @@ struct InStoreShoppingView: View {
     @State private var aisleHeight: CGFloat = 0
     @State private var viewportAnchor: Focus?
     @FocusState private var editingSearch: Bool
+    @State private var separateGrocery = false
+    @State private var recoveryReturn: StoreSearchAddIntent?
+    @AccessibilityFocusState private var recoveryFocus: StoreSearchAddIntent?
     @SceneStorage("inStoreScrollRow") private var previousSavedRow = ""
     @SceneStorage private var savedRow: String
     @State private var trackingAisle = false
@@ -295,7 +299,10 @@ struct InStoreShoppingView: View {
                         if let completedDetailRow {
                             returnToRow(completedDetailRow)
                             self.completedDetailRow = nil
+                        } else if let recoveryReturn, searching {
+                            recoveryFocus = recoveryReturn
                         }
+                        recoveryReturn = nil
                     }) { value in
                         NavigationStack {
                             destinationContent(value, in: shop)
@@ -340,8 +347,8 @@ struct InStoreShoppingView: View {
                         }
                     }
                 }
-                if matches != nil && visible.isEmpty && outstanding.isEmpty && picked.isEmpty {
-                    Text(shelfText("No matching groceries at this stop."))
+                if let matches, visible.isEmpty && outstanding.isEmpty && picked.isEmpty {
+                    emptySearch(in: shop, matches: matches, covered: dinner.covered)
                 } else if matches == nil && visible.isEmpty {
                     Text(groups.allSatisfy { $0.lines.isEmpty } ? shoppingText("No items left to pick.") : tripText("Nothing else to pick at this stop."))
 
@@ -503,6 +510,55 @@ struct InStoreShoppingView: View {
         return matches
     }
 
+    @ViewBuilder private func emptySearch(in shop: ShoppingLedger, matches: [UUID: CurrentStopSearchHit],
+                                           covered: Set<UUID>) -> some View {
+        let existing = shop.lines.filter { !$0.isTrashed && matches[$0.id] != nil }
+        Section {
+            Text(shelfText("No matching groceries at this stop."))
+            StoreSearchScope(shop: shop)
+        }
+        if !existing.isEmpty {
+            Section(tripText("Already on this list")) {
+                ForEach(existing) { line in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: line.name).font(.headline)
+                        if line.isChecked { Text(shelfText("In your basket")) }
+                        else if covered.contains(line.id) { Text(tripText("Covered at home")) }
+                        else if line.isHandled { Text(tripText("Handled on this list")) }
+                        if let stores = line.preferredStores, !stores.isEmpty {
+                            Text(verbatim: stores.formatted(.list(type: .or)))
+                        }
+                        searchDetails(line, in: shop, hit: matches[line.id], showAisle: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("inStoreSearchExisting-" + line.id.uuidString)
+                }
+            }
+            DisclosureGroup(tripText("Add a separate grocery"), isExpanded: $separateGrocery) {
+                recoveryActions
+            }
+        } else {
+            recoveryActions
+        }
+    }
+
+    @ViewBuilder private var recoveryActions: some View {
+        ForEach(StoreSearchAddIntent.allCases, id: \.self) { intent in
+            Button {
+                guard authorize(), model.shop?.id == shopID else { return }
+                editingSearch = false
+                recoveryReturn = intent
+                destination = .searchEntry(intent, query)
+            } label: {
+                Label(intent.title, systemImage: intent == .needed ? "checklist" : "basket")
+                    .frame(minHeight: 44, alignment: .leading)
+            }
+            .accessibilityFocused($recoveryFocus, equals: intent)
+            .accessibilityIdentifier("inStoreSearch." + intent.rawValue)
+            .disabled(model.saving || model.hasPendingSave)
+        }
+    }
+
     @ViewBuilder private var searchField: some View {
         if searching {
             HStack {
@@ -512,6 +568,7 @@ struct InStoreShoppingView: View {
                     .accessibilityIdentifier("inStoreSearchQuery")
                     .onAppear { editingSearch = true }
                     .onChange(of: query) { previous, current in
+                        separateGrocery = false
                         if !previous.isEmpty && current.isEmpty && searching { endSearch() }
                     }
                 if !query.isEmpty {
@@ -582,6 +639,17 @@ struct InStoreShoppingView: View {
             } else {
                 Text(savedPlaceText("This saved place is no longer available."))
                     .toolbar { closeSheet }
+            }
+        case let .searchEntry(intent, wording):
+            TripFindEntry(model: model, shop: shop, searchIntent: intent, prefill: wording) { id in
+                if let line = model.shop?.lines.first(where: { $0.id == id }) { query = line.name }
+                completedDetailRow = id
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(ledgerText("Cancel")) { destination = nil }
+                        .accessibilityIdentifier("inStoreSearch.cancelEntry")
+                }
             }
         case .find:
             TripFindEntry(model: model, shop: shop, onSaved: { completedDetailRow = $0 }).toolbar { closeSheet }
