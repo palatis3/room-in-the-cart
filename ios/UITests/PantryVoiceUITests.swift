@@ -151,7 +151,12 @@ import XCTest
         name.typeText("Frijoles negros\n")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
         let amount = app.textFields["pantry.amount"]
-        tap(amount)
+        reveal(amount)
+        // The accessible row includes the wrapped Spanish label above the outlined input.
+        let input = amount.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+        XCTAssertTrue(app.frame.contains(input.screenPoint))
+        input.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
         amount.typeText("3\n")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
         tap(app.buttons["pantry.review"])
