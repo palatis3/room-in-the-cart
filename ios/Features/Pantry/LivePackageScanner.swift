@@ -2,14 +2,34 @@ import SwiftUI
 import Vision
 import VisionKit
 
+struct LivePackageResult {
+    struct Action {
+        let label: String
+        let run: () -> Void
+    }
+    let title: String
+    var details: [String] = []
+    var review: Action?
+}
+
+enum LivePackageDestination {
+    case lookup((CapturedBarcode) -> Void)
+    case batch((CapturedBarcode) -> LivePackageResult)
+}
+
 struct LivePackageButton: View {
     let workspaceID: UUID?
     let authorized: () -> Bool
     var acceptsTypedLabel = false
     var scanNext = false
     let typeBarcode: () -> Void
-    let receive: (CapturedBarcode) -> Void
-    private enum CameraResult { case barcode(CapturedBarcode), typeBarcode, unavailable }
+    let destination: LivePackageDestination
+    private enum CameraResult { case barcode(CapturedBarcode), review(LivePackageResult.Action), typeBarcode, unavailable }
+    @State private var result: LivePackageResult?
+    @State private var cameraRound = UUID()
+    @State private var collected = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @AccessibilityFocusState private var resultFocused: Bool
     @State private var pending: CameraResult?
     @Environment(\.scenePhase) private var scene
     @Environment(\.pantryDigestPermissionPrompt) private var permissionPrompt
@@ -17,10 +37,20 @@ struct LivePackageButton: View {
     @State private var status: String?
     @State private var requesting = false
 
+    #if DEBUG && targetEnvironment(simulator)
+    private var testCamera: Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        return arguments.contains("--ui-testing") && arguments.contains("--test-package-camera")
+    }
+    #endif
+
     var body: some View {
         Button {
             Task {
                 guard scene == .active, authorized(), !requesting else { return }
+                #if DEBUG && targetEnvironment(simulator)
+                if testCamera { startSession(); return }
+                #endif
                 guard DataScannerViewController.isSupported else { unavailable(); return }
                 requesting = true
                 defer { requesting = false }
@@ -28,9 +58,7 @@ struct LivePackageButton: View {
                     try await CameraCapturePermission.request(presenting: permissionPrompt?.presenter(for: workspaceID))
                     guard scene == .active, authorized() else { return }
                     guard DataScannerViewController.isAvailable else { unavailable(); return }
-                    status = nil
-                    pending = nil
-                    scanning = true
+                    startSession()
                 } catch {
                     if scene == .active && authorized() { unavailable() }
                 }
@@ -44,25 +72,23 @@ struct LivePackageButton: View {
         .fullScreenCover(isPresented: $scanning, onDismiss: completeScan) {
             NavigationStack {
                 if authorized(), scene == .active {
-                    PackageCamera { code in
-                        guard scanning, scene == .active, authorized() else { return }
-                        pending = code.map(CameraResult.barcode) ?? .unavailable
-                        scanning = false
+                    Group {
+                        if typeSize.isAccessibilitySize, let result {
+                            ScrollView { resultPanel(result) }
+                        } else {
+                            camera.safeAreaInset(edge: .bottom) {
+                                if let result { resultPanel(result).background(.regularMaterial) }
+                                else { typeInCamera }
+                            }
+                        }
                     }
                     .navigationTitle(pantryText("Scan a live barcode"))
                     .navigationBarTitleDisplayMode(.inline)
-                    .safeAreaInset(edge: .bottom) {
-                        Button {
-                            pending = .typeBarcode
-                            scanning = false
-                        } label: {
-                            Label(pantryText("Type barcode"), systemImage: "keyboard")
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(pantryText(collected ? "Done" : "Cancel")) { scanning = false }
                         }
-                        .buttonStyle(.bordered).padding().background(.regularMaterial)
-                        .accessibilityIdentifier("productBatch.cameraTypeBarcode")
                     }
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(pantryText("Cancel")) { scanning = false } } }
                 }
             }
         }
@@ -74,11 +100,99 @@ struct LivePackageButton: View {
                 .frame(minHeight: 44).accessibilityIdentifier("productBatch.typeAfterCamera")
         }
     }
+    private func startSession() {
+        status = nil
+        pending = nil
+        result = nil
+        collected = false
+        cameraRound = UUID()
+        scanning = true
+    }
+
+    @ViewBuilder private var camera: some View {
+        let round = cameraRound
+        #if DEBUG && targetEnvironment(simulator)
+        if testCamera {
+            ZStack {
+                Color.black
+                if result == nil {
+                    Button("Read fixture barcode") {
+                        decoded(CapturedBarcode(symbology: "EAN-13", value: "4006381333931"), round: round)
+                    }
+                    .buttonStyle(.borderedProminent).accessibilityIdentifier("productBatch.fixtureRead")
+                }
+            }
+        } else { PackageCamera { decoded($0, round: round) }.id(round) }
+        #else
+        PackageCamera { decoded($0, round: round) }.id(round)
+        #endif
+    }
+
+    private func decoded(_ code: CapturedBarcode?, round: UUID) {
+        guard scanning, scene == .active, authorized(), round == cameraRound, result == nil else { return }
+        guard let code else { pending = .unavailable; scanning = false; return }
+        switch destination {
+        case .lookup:
+            pending = .barcode(code)
+            scanning = false
+        case .batch(let stage):
+            result = stage(code)
+            collected = true
+            resultFocused = true
+        }
+    }
+
+    private var typeInCamera: some View {
+        Button {
+            pending = .typeBarcode
+            scanning = false
+        } label: {
+            Label(pantryText("Type barcode"), systemImage: "keyboard")
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.bordered).padding().background(.regularMaterial)
+        .accessibilityIdentifier("productBatch.cameraTypeBarcode")
+    }
+
+    private func resultPanel(_ result: LivePackageResult) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(result.title).font(.headline)
+                ForEach(result.details.indices, id: \.self) { index in
+                    Text(verbatim: result.details[index]).font(.subheadline)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityFocused($resultFocused)
+            .accessibilityIdentifier("productBatch.cameraResult")
+            if let review = result.review {
+                Button {
+                    pending = .review(review)
+                    scanning = false
+                } label: { Text(review.label).frame(maxWidth: .infinity, minHeight: 44) }
+                    .buttonStyle(.bordered).accessibilityIdentifier("productBatch.cameraReview")
+            }
+            Button {
+                self.result = nil
+                resultFocused = false
+                cameraRound = UUID()
+            } label: {
+                Label(pantryText("Scan next barcode"), systemImage: "barcode.viewfinder")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent).accessibilityIdentifier("productBatch.cameraNext")
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding()
+    }
+
     private func completeScan() {
-        defer { pending = nil }
+        defer { pending = nil; result = nil }
         guard scene == .active, authorized() else { return }
         switch pending {
-        case .barcode(let code): receive(code)
+        case .barcode(let code):
+            if case .lookup(let resolve) = destination { resolve(code) }
+        case .review(let action): action.run()
         case .typeBarcode: typeBarcode()
         case .unavailable: unavailable()
         case nil: break

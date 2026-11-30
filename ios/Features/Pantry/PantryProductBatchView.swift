@@ -301,7 +301,7 @@ struct PantryProductBatchView: View {
                     LivePackageButton(workspaceID: batch.workspaceID,
                         authorized: { authorized && !working && review == nil && !saved },
                         acceptsTypedLabel: true, scanNext: !batch.candidates.isEmpty,
-                        typeBarcode: { focus = "code" }, receive: scanned)
+                        typeBarcode: { focus = "code" }, destination: .batch(stageLiveScan))
                 }
                 Section(pantryText("Enter package details")) {
                     TextField(pantryText("Barcode, if available"), text: $code).focused($focus, equals: "code")
@@ -535,50 +535,84 @@ struct PantryProductBatchView: View {
             correctBarcode: correctBarcode, authorized: current)
     }
 
+    private func stageLiveScan(_ code: CapturedBarcode) -> LivePackageResult {
+        scanned(code)
+        if let inputFeedback, let summary = feedbackSummary(inputFeedback) { return summary }
+        return LivePackageResult(title: pantryText("Unlock the authorized private workspace to view pantry food."))
+    }
+
+    private func feedbackSummary(_ feedback: InputFeedback) -> LivePackageResult? {
+        switch feedback.result {
+        case .added(let id):
+            guard let row = batch.candidates.first(where: { $0.id == id }) else { return nil }
+            var details = row.barcode.map { [$0.displayValue] } ?? []
+            if let pack = row.remembered, row.confirmedPackID != nil {
+                details.append(pantryText("From your saved packages") + " · " + pantryQuantity(pack.size))
+            } else if row.name.isEmpty, row.barcode?.catalogGTIN != nil {
+                details.append(pantryText("Check the package for its name and size."))
+            }
+            let title = row.name.isEmpty ? pantryText("Package to review") : row.name
+            return LivePackageResult(title: title, details: details,
+                review: .init(label: pantryText("Review package details"), run: { editFeedbackRow(id, count: false) }))
+        case .repeated(let id, let code):
+            guard let row = batch.candidates.first(where: { $0.id == id }) else { return nil }
+            let title = row.name.isEmpty ? code.displayValue : row.name
+            return LivePackageResult(title: title,
+                details: [pantryText("Already in this batch. Change its package count to add another.")],
+                review: .init(label: pantryText(row.included ? "Edit package count" : "Review skipped product"),
+                              run: { editFeedbackRow(id, count: true) }))
+        case .message(let message):
+            return LivePackageResult(title: message)
+        }
+    }
+
+    private func editFeedbackRow(_ id: UUID, count: Bool) {
+        guard authorized, !working, !saved, review == nil, let row = batch.candidates.first(where: { $0.id == id }) else { return }
+        focus = nil
+        editingCount = count && row.included
+        editingProduct = row
+    }
+
     @ViewBuilder private func feedbackCard(_ feedback: InputFeedback) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            switch feedback.result {
-            case .added(let id):
-                if let row = batch.candidates.first(where: { $0.id == id }) {
-                    let name = row.name.isEmpty ? pantryText("Package to review") : row.name
+        if let summary = feedbackSummary(feedback) {
+            VStack(alignment: .leading, spacing: 6) {
+                switch feedback.result {
+                case .added:
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(name).font(.headline)
-                        if let code = row.barcode { Text(verbatim: code.displayValue).font(.subheadline) }
-                        if let pack = row.remembered, row.confirmedPackID != nil {
-                            Text(pantryText("From your saved packages") + " · " + pantryQuantity(pack.size))
-                                .font(.subheadline)
-                        } else if row.name.isEmpty, row.barcode?.catalogGTIN != nil {
-                            Text(pantryText("Check the package for its name and size.")).font(.subheadline)
+                        Text(summary.title).font(.headline)
+                        ForEach(summary.details.indices, id: \.self) { index in
+                            Text(verbatim: summary.details[index]).font(.subheadline)
                         }
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityFocused($feedbackFocused)
                     .accessibilityIdentifier("productBatch.latestProduct")
-                    feedbackAction("Review package details", id: "productBatch.latestReview") {
-                        focus = nil; editingCount = false; editingProduct = row
+                    if let action = summary.review {
+                        feedbackAction(action.label, id: "productBatch.latestReview", action: action.run)
                     }
-                }
-            case .repeated(let id, let code):
-                if let row = batch.candidates.first(where: { $0.id == id }) {
-                    Text(row.name.isEmpty ? code.displayValue : row.name).font(.headline)
-                    Text(pantryText("Already in this batch. Change its package count to add another."))
-                        .accessibilityFocused($feedbackFocused).accessibilityIdentifier("productBatch.inputStatus")
-                    feedbackAction(row.included ? "Edit package count" : "Review skipped product", id: "productBatch.editRepeated") {
-                        focus = nil; editingCount = row.included; editingProduct = row
+                case .repeated(let id, let code):
+                    Text(summary.title).font(.headline)
+                    if let note = summary.details.first {
+                        Text(note).accessibilityFocused($feedbackFocused).accessibilityIdentifier("productBatch.inputStatus")
                     }
-                    feedbackAction("Separate batches", id: "productBatch.separateRepeated") { separate(row, scanned: code) }
+                    if let action = summary.review {
+                        feedbackAction(action.label, id: "productBatch.editRepeated", action: action.run)
+                    }
+                    if let row = batch.candidates.first(where: { $0.id == id }) {
+                        feedbackAction(pantryText("Separate batches"), id: "productBatch.separateRepeated") { separate(row, scanned: code) }
+                    }
+                case .message:
+                    Text(summary.title).accessibilityFocused($feedbackFocused).accessibilityIdentifier("productBatch.inputStatus")
                 }
-            case .message(let message):
-                Text(message).accessibilityFocused($feedbackFocused).accessibilityIdentifier("productBatch.inputStatus")
             }
+            .buttonStyle(.borderless)
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .buttonStyle(.borderless)
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func feedbackAction(_ title: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(pantryText(title)).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+            Text(title).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
         }.accessibilityIdentifier(id)
     }
 

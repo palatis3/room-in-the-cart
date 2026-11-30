@@ -52,7 +52,8 @@ private struct PackLookupInput: View {
             }
             LivePackageButton(workspaceID: workspaceID, authorized: authorized,
                               scanNext: lastScan != nil || unmatched != nil || selected != nil,
-                              typeBarcode: { lastScan = nil; clearResult(); field = .barcode }) { code in lastScan = code; resolve(code) }
+                              typeBarcode: { lastScan = nil; clearResult(); field = .barcode },
+                              destination: .lookup { code in lastScan = code; resolve(code) })
             if let status, selected == nil, !hasRecordedBatch { Text(status) }
             if !hasRecordedBatch, reviewUnmatched != nil, let unmatched, let access, authorized(), access.authorized(),
                unmatched.associationKey(retailer: retailer) != nil {

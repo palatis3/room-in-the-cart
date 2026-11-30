@@ -635,6 +635,41 @@ import XCTest
         XCTAssertTrue(commit.isHittable, file: file, line: line)
     }
 
+    func testLivePackageResultCanScanAgainAndReviewTheDuplicateWithoutChangingStock() {
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "--test-package-camera",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        tap(app.pantryTab)
+        tap(app.buttons["pantry.setup.apply"])
+        tap(app.pantryToolButton("pantry.productBatch"))
+        let scan = app.buttons["productBatch.live"]
+        tap(scan)
+        let read = app.buttons["productBatch.fixtureRead"]
+        tap(read)
+        let result = element("productBatch.cameraResult")
+        XCTAssertTrue(result.waitForExistence(timeout: 8))
+        XCTAssertTrue(result.label.contains("4006381333931"), result.label)
+        let review = app.buttons["productBatch.cameraReview"]
+        XCTAssertEqual(review.label, "Review package details")
+        capture("Package camera - local result")
+        tap(app.buttons["productBatch.cameraNext"])
+        tap(read)
+        XCTAssertTrue(result.waitForExistence(timeout: 8))
+        XCTAssertTrue(result.label.contains("Already in this batch"), result.label)
+        XCTAssertEqual(review.label, "Edit package count")
+        capture("Package camera - repeated barcode")
+        tap(review)
+        let done = app.buttons["productBatch.finishEditing"]
+        XCTAssertTrue(done.waitForExistence(timeout: 8))
+        tap(done)
+        XCTAssertFalse(app.buttons["productBatch.row.1"].exists)
+        XCTAssertFalse(app.buttons["productBatch.commit"].exists)
+        tap(scan)
+        tap(app.buttons["productBatch.cameraTypeBarcode"])
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["productBatch.code"].exists)
+    }
+
     func testMexicanSpanishPantryReviewCancelKeepsUnknownContentsUnrecorded() {
         launch(reset: true, spanish: true, region: "MX", contentSize: .accessibilityExtraExtraExtraLarge)
         tap(app.tabBars.buttons["Despensa"])
