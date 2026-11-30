@@ -1,6 +1,74 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Already in your pantry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already in your pantry"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya estaba en tu despensa"
+          }
+        }
+      }
+    },
+    "Could not confirm the save. Retry the reviewed change.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not confirm the save. Retry the reviewed change."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo confirmar que se guardó el cambio. Vuelve a intentar guardar lo que revisaste."
+          }
+        }
+      }
+    },
+    "The food is saved. Retry to finish recording the result.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The food is saved. Retry to finish recording the result."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El alimento ya se guardó. Vuelve a intentar para terminar de registrar el resultado."
+          }
+        }
+      }
+    },
+    "New pantry batches": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New pantry batches"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lotes nuevos en la despensa"
+          }
+        }
+      }
+    },
     "Counting in %@": {
       "extractionState": "manual",
       "localizations": {

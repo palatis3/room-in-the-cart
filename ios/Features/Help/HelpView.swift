@@ -250,7 +250,7 @@ private struct HelpArticleView: View {
                 }
                 Section(helpText("When you return")) {
                     paragraph(helpText("In History, open Receipts and drafts. Open the saved draft and check your lines before confirming what goes into Pantry."))
-                    paragraph(helpText("Only the text and choices you saved are available. To see the original screenshot again, choose it from Photos."))
+                    paragraph(helpText("The draft keeps your saved text and choices. If you left without saving a draft, start a receipt and choose the screenshot from Photos again."))
                 }
             case .list:
                 paragraph(helpText("In Shop, choose Add a grocery. Enter the item and any amount you know. You can also review pasted text and check possible duplicates before adding them."))

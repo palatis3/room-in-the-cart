@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// A transient crop from the upright page. Vision bounds are converted once to top-left image pixels.
 struct ReceiptLineSourceRegion {
@@ -28,6 +29,36 @@ struct ReceiptLineSourceRegion {
         highlight = CGRect(x: (line.minX - context.minX) / context.width,
                            y: (line.minY - context.minY) / context.height,
                            width: line.width / context.width, height: line.height / context.height)
+    }
+}
+
+/// The ordinary viewer keeps all available source pixels and EXIF orientation.
+struct ReceiptInspectionPages {
+    enum Destination: Hashable { case original, locator }
+
+    struct Page {
+        let image: UIImage
+        let region: ReceiptLineSourceRegion?
+    }
+
+    let original: Page
+    let locator: Page?
+
+    init(original: UIImage, reference: Data?, bounds: CGRect?) {
+        self.original = Page(image: original, region: nil)
+        if let bounds, let upright = ReceiptLineSourceRegion.uprightPage(original: original, reference: reference),
+           let pixels = upright.cgImage, let region = ReceiptLineSourceRegion(page: pixels, bounds: bounds) {
+            locator = Page(image: upright, region: region)
+        } else {
+            locator = nil
+        }
+    }
+
+    subscript(destination: Destination) -> Page? {
+        switch destination {
+        case .original: original
+        case .locator: locator
+        }
     }
 }
 

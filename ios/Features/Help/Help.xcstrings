@@ -3350,19 +3350,19 @@
         }
       }
     },
-    "Only the text and choices you saved are available. To see the original screenshot again, choose it from Photos.": {
+    "The draft keeps your saved text and choices. If you left without saving a draft, start a receipt and choose the screenshot from Photos again.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only the text and choices you saved are available. To see the original screenshot again, choose it from Photos."
+            "value": "The draft keeps your saved text and choices. If you left without saving a draft, start a receipt and choose the screenshot from Photos again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo se conservan el texto y las opciones que guardaste. Para volver a ver la captura original, selecciónala en Fotos."
+            "value": "El borrador conserva el texto y las opciones que guardaste. Si saliste sin guardar un borrador, inicia un recibo y vuelve a elegir la captura en Fotos."
           }
         }
       }

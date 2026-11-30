@@ -926,6 +926,64 @@ extension PantryModelTests {
         try await db.close()
     }
 
+    func testShelfScanReconcilesDurableExactRowsAfterPhysicalCommitAndWriteFailure() async throws {
+        let (directory, db) = try await database()
+        let cleanup = SQLiteFixtureDirectory(directory, test: self)
+        cleanup.track(db)
+        let model = model(db)
+        await model.load()
+        let scope = PantryDigestScope(origin: db.workspaceID, identity: .init(actorID: UUID(), subject: nil,
+                                                                             householdID: nil, memberID: nil, role: nil))
+        let access = PantryDigestAccess(scope: scope, authorized: { true })
+        let folder = directory.appendingPathComponent("checks")
+        var failWrite = false
+        let originalStore = PantryDigestStore(folder: folder, scheduler: DigestSchedulerSpy(), invalidateHome: { _, _, _ in
+            if failWrite { throw CocoaError(.fileWriteUnknown) }
+        })
+        let shelf = PantryShelfCount(id: UUID(), name: "Top shelf", location: .fridge, batches: [])
+        try originalStore.updateShelf(nil, next: shelf, access: access)
+        var intake = PantryProductBatch(workspaceID: db.workspaceID, sourceShelf: shelf)
+        for location in [InventoryLocation.fridge, .freezer] {
+            XCTAssertTrue(try intake.addManual(name: "Oat milk", code: nil))
+            let index = intake.candidates.count - 1
+            intake.candidates[index].location = location
+            intake.candidates[index].onePackageUnknown = true
+        }
+        let review = try await model.reviewHomePacks(intake)
+        let exact = try XCTUnwrap(try ReviewedPackSave(review: review, intake: intake, scope: scope, atHome: true))
+        try originalStore.packMemory.stage(exact, scope: scope, authorized: access.authorized)
+        try await model.saveReceipt(review)
+        let lots = try XCTUnwrap(model.snapshot?.lots)
+        XCTAssertEqual(Set(lots.map(\.id)), exact.newLotIDs)
+        failWrite = true
+        XCTAssertThrowsError(try exact.reconcileShelf(in: originalStore, lots: lots, access: access))
+        XCTAssertEqual(try originalStore.document(scope).shelf, shelf)
+        let reopened = PantryDigestStore(folder: folder, scheduler: DigestSchedulerSpy())
+        let pending = try XCTUnwrap(reopened.packMemory.pending(scope))
+        XCTAssertEqual(pending, exact)
+        let applied = try await model.packSaveAlreadyApplied(pending)
+        XCTAssertTrue(applied)
+        let denied = PantryDigestAccess(scope: scope, authorized: { false })
+        XCTAssertThrowsError(try pending.reconcileShelf(in: reopened, lots: lots, access: denied))
+        let other = PantryDigestScope(origin: db.workspaceID, identity: .init(actorID: UUID(), subject: nil,
+                                                                             householdID: nil, memberID: nil, role: nil))
+        XCTAssertThrowsError(try pending.reconcileShelf(in: reopened, lots: lots, access: .init(scope: other, authorized: { true })))
+        XCTAssertEqual(try pending.reconcileShelf(in: reopened, lots: [], access: access), .changed)
+        guard case .update(let next) = try pending.reconcileShelf(in: reopened, lots: lots, access: access) else {
+            return XCTFail("Expected the original fridge count to record only the fridge lot.")
+        }
+        XCTAssertEqual(next.batches.map(\.id), [intake.candidates[0].id])
+        let replay = PantryDigestStore(folder: folder, scheduler: DigestSchedulerSpy())
+        XCTAssertEqual(try pending.reconcileShelf(in: replay, lots: lots, access: access), .alreadyMarked)
+        XCTAssertEqual(try replay.document(scope).shelf, next)
+        try replay.updateShelf(next, next: nil, access: access)
+        XCTAssertEqual(try pending.reconcileShelf(in: replay, lots: lots, access: access), .changed)
+        try replay.packMemory.clear(pending, scope: scope, authorized: access.authorized)
+        XCTAssertNil(try replay.packMemory.pending(scope))
+        await model.load()
+        XCTAssertEqual(Set(model.snapshot?.lots.map(\.id) ?? []), exact.newLotIDs)
+    }
+
     func testShelfAndMinimumReopenUnderOriginalOwnerAndEraseWithOrigin() async throws {
         let (directory, db) = try await database()
         defer { try? FileManager.default.removeItem(at: directory) }

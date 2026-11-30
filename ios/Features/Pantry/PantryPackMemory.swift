@@ -179,6 +179,29 @@ struct ReviewedPackSave: Codable, Equatable {
         }
         try validate(scope)
     }
+    var newLotIDs: Set<UUID> {
+        Set(batch.writes.filter { $0.record.key.kind == .lot && $0.expectedRevision == 0 }.map { $0.record.key.id })
+    }
+
+    /// The caller keeps this exact journal until both the physical operation and
+    /// shelf reconciliation finish. I/O failure leaves the same IDs available on retry.
+    @MainActor func reconcileShelf(in store: PantryDigestStore, lots: [InventoryLot], access: PantryDigestAccess) throws -> PantryShelfCount.ScanProgress {
+        guard access.authorized() else { throw PantryDigestFailure.changed }
+        try validate(access.scope)
+        guard let sourceShelf else { return .noneNeeded }
+        let writes = batch.writes.filter { $0.record.key.kind == .lot && $0.expectedRevision == 0 }
+        let results = Set(rows.map(\.lotID))
+        let created = writes.compactMap { write in
+            lots.first { $0.id == write.record.key.id && $0.revision == write.record.revision &&
+                $0.source.originID == access.scope.origin && results.contains($0.id) }
+        }
+        guard created.count == writes.count else { return .changed }
+        let current = try store.document(access.scope).shelf
+        let progress = sourceShelf.scanProgress(for: created, current: current)
+        if case .update(let next) = progress { try store.updateShelf(current, next: next, access: access) }
+        return progress
+    }
+
     func validate(_ scope: PantryDigestScope) throws {
         guard batch.workspaceID == scope.origin, owner == scope.owner, batch.mode == .mutate, batch.expectedRevision >= 0,
               batch.erasures.isEmpty, batch.comparisons.isEmpty, batch.aliasEdit == nil, batch.price == nil,

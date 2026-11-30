@@ -48,10 +48,10 @@ final class PantryRepositoryTests: XCTestCase {
         let create = InventoryCommand(id: UUID(), originID: store.workspaceID, lotID: id, eventID: UUID(),
                                       expectedRevision: nil, occurredAt: now, change: .create(seed, observationID: firstObservation))
         var current = try await repo.apply(create, reviewedInventoryRevision: 1, at: now).current
-        var shelf = PantryShelfCount(id: UUID(), name: "", location: .fridge, batches: [])
-        let originalShelf = shelf
-        XCTAssertTrue(shelf.markScanned(current.lots, from: originalShelf))
-        XCTAssertFalse(shelf.markScanned(current.lots, from: originalShelf))
+        let shelf = PantryShelfCount(id: UUID(), name: "", location: .fridge, batches: [])
+        guard case .update(let marked) = shelf.scanProgress(for: current.lots, current: shelf) else { return XCTFail("Missing shelf update") }
+        XCTAssertEqual(shelf.scanProgress(for: current.lots, current: marked), .alreadyMarked)
+        XCTAssertEqual(shelf.scanProgress(for: current.lots, current: nil), .changed)
         current = try await repo.apply(change(create, revision: 1, .move(.freezer)), reviewedInventoryRevision: current.state.revision, at: now).current
         let moved = try XCTUnwrap(current.lots.first)
         let initial = try await repo.initialPlacement(of: moved, basis: current.state)

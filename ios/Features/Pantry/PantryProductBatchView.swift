@@ -224,6 +224,8 @@ struct PantryProductBatchView: View {
                 }
             } else if saved {
                 Text(pantryText("Product batch saved.")).accessibilityIdentifier("productBatch.saved")
+                LabeledContent(pantryText("New pantry batches"), value: createdLotIDs.count.formatted())
+                    .accessibilityIdentifier("productBatch.newLotCount")
                 if !restoredRows.isEmpty {
                     ForEach(restoredRows) { row in
                         savedRow(id: row.lotID, code: nil, dateWording: row.reviewedDateWording,
@@ -237,6 +239,7 @@ struct PantryProductBatchView: View {
                         }
                     }
                 }
+                if restoredRows.isEmpty { savedReceiptLinks }
                 Button(pantryText("Done")) {
                     finish(with: savedLotID)
                 }.accessibilityIdentifier("productBatch.done")
@@ -387,6 +390,7 @@ struct PantryProductBatchView: View {
                     }
                     if batch.candidates.allSatisfy({ !$0.included }), let linked = batch.candidates.first(where: { $0.receiptLinkSaved }),
                        let existing = linked.existingReceipt {
+                        savedReceiptLinks
                         Button(pantryText("Done")) { finish(with: existing.lotID) }.buttonStyle(PrimaryAction())
                     } else {
                     Section(pantryText("Record these packages")) {
@@ -407,6 +411,15 @@ struct PantryProductBatchView: View {
                 Button(pantryText("Retry")) { persistDraft() }
             }
             if authorized, let result { Text(result).accessibilityIdentifier("productBatch.status") }
+        }
+    }
+
+    @ViewBuilder private var savedReceiptLinks: some View {
+        ForEach(batch.candidates.filter { !$0.included && $0.receiptLinkSaved }) { row in
+            if let existing = row.existingReceipt {
+                savedRow(id: existing.lotID, code: row.barcode, dateWording: row.reviewedDateWording,
+                         ordinal: row.ordinal)
+            }
         }
     }
 
@@ -436,19 +449,19 @@ struct PantryProductBatchView: View {
         }
     }
 
-    private func recordCreatedLots(_ committed: InventoryBatch?, shelf: PantryShelfCount?, access: PantryDigestAccess?) {
-        let writes: [InventoryWrite] = (committed?.writes ?? []).filter { $0.record.key.kind == .lot && $0.expectedRevision == 0 }
-        createdLotIDs = Set(writes.map { $0.record.key.id })
-        guard let shelf, shelf == launchShelf, let access, authorized, access.authorized(),
-              access.scope == initialAccess?.scope, access.scope.origin == committed?.workspaceID,
-              let snapshot = model.snapshot, let doc = try? PantryDigestStore.shared.document(access.scope),
-              var next = doc.shelf else { return }
-        let lots = writes.compactMap { write in
-            snapshot.lots.first { $0.id == write.record.key.id && $0.revision == write.record.revision }
+    /// Physical stock may already have committed. Reconcile shelf progress
+    /// before clearing its protected record, including on a generic scanner retry.
+    private func finishJournal(_ entry: ReviewedPackSave, access: PantryDigestAccess) throws -> String? {
+        guard authorized, access.authorized(), access.scope == initialAccess?.scope,
+              let snapshot = model.snapshot, snapshot.state.workspaceID == entry.batch.workspaceID else {
+            throw PantryReceiptError.stale
         }
-        guard lots.count == writes.count, next.markScanned(lots, from: shelf) else { return }
-        do { try PantryDigestStore.shared.updateShelf(doc.shelf, next: next, access: access) }
-        catch { result = pantryText("The food was saved. Review the shelf count again.") }
+        let progress = try entry.reconcileShelf(in: PantryDigestStore.shared, lots: snapshot.lots, access: access)
+        try memory.clearDraft(for: entry, access: access)
+        try memory.clear(entry, scope: access.scope, authorized: access.authorized)
+        draftVersion = nil
+        createdLotIDs = entry.newLotIDs
+        return progress == .changed ? pantryText("The food was saved. Review the shelf count again.") : nil
     }
 
     private var packageSource: some View {
@@ -921,6 +934,7 @@ struct PantryProductBatchView: View {
         working = true
         Task {
             defer { working = false }
+            var physicallySaved = false
             do {
                 guard try memory.pending(access.scope) == entry else { throw PantryReceiptError.stale }
                 let applied = try await model.packSaveAlreadyApplied(entry)
@@ -937,18 +951,16 @@ struct PantryProductBatchView: View {
                 if !applied { try await model.saveReceipt(entry.review) }
                 else { await model.load() }
                 guard authorized, access.authorized() else { throw PantryReceiptError.stale }
-                try memory.clearDraft(for: entry, access: access)
-                try memory.clear(entry, scope: access.scope, authorized: access.authorized)
-                draftVersion = nil
+                physicallySaved = true
+                result = try finishJournal(entry, access: access)
                 restoredRows = entry.rows
                 savedLotID = entry.rows.first?.lotID
                 savedRows = Dictionary(uniqueKeysWithValues: entry.rows.map { ($0.id, $0.lotID) })
-                recovery = nil; saved = true; result = nil
-                recordCreatedLots(entry.batch, shelf: entry.sourceShelf, access: access)
-                UIAccessibility.post(notification: .announcement, argument: pantryText("Product batch saved."))
+                recovery = nil; saved = true
+                UIAccessibility.post(notification: .announcement, argument: result ?? pantryText("Product batch saved."))
             } catch {
                 guard authorized, access.authorized() else { return }
-                result = pantryText("The batch could not be saved. Review the current pantry and try again.")
+                result = pantryText(physicallySaved ? "The food is saved. Retry to finish recording the result." : "Could not confirm the save. Retry the reviewed change.")
                 UIAccessibility.post(notification: .announcement, argument: result)
             }
         }
@@ -960,6 +972,7 @@ struct PantryProductBatchView: View {
         Task {
             defer { working = false }
             guard authorized, confirmed, review?.id == proposal.id else { return }
+            var physicallySaved = false
             do {
                 try verifyMatches()
                 if let access, access.authorized(), try memory.scanDraft(access.scope)?.version != draftVersion {
@@ -973,12 +986,14 @@ struct PantryProductBatchView: View {
                 }
                 if atHome { try await model.saveReceipt(proposal) }
                 else { try await model.saveProducts(batch, review: proposal) }
+                physicallySaved = true
                 if authorized {
+                    result = nil
                     if let recovery, let access {
-                        try memory.clearDraft(for: recovery, access: access)
-                        try memory.clear(recovery, scope: access.scope, authorized: access.authorized)
-                        draftVersion = nil
+                        result = try finishJournal(recovery, access: access)
                         self.recovery = nil
+                    } else {
+                        createdLotIDs = Set((proposal.batch?.writes ?? []).filter { $0.record.key.kind == .lot && $0.expectedRevision == 0 }.map { $0.record.key.id })
                     }
                     if let draftVersion, let access {
                         try memory.updateDraft(nil, replacing: draftVersion, access: access)
@@ -992,16 +1007,20 @@ struct PantryProductBatchView: View {
                             if savedLotID == nil, physicalIDs.contains(id) { savedLotID = id }
                         }
                     }
-                    UIAccessibility.post(notification: .announcement, argument: pantryText("Product batch saved."))
-                    saved = true; review = nil; result = nil
-                    recordCreatedLots(proposal.batch, shelf: atHome ? batch.sourceShelf : nil, access: access)
+                    UIAccessibility.post(notification: .announcement, argument: result ?? pantryText("Product batch saved."))
+                    saved = true; review = nil
                 }
             } catch {
                 await model.load()
                 if authorized {
-                    if let access, access.authorized() { recovery = try? memory.pending(access.scope) }
+                    if let access, access.authorized() {
+                        do { recovery = try memory.pending(access.scope) }
+                        catch { recoveryReadFailed = true }
+                    }
                     if recovery != nil { review = nil }
-                    result = pantryText("The batch could not be saved. Review the current pantry and try again.")
+                    if physicallySaved { result = pantryText("The food is saved. Retry to finish recording the result.") }
+                    else if recovery != nil || recoveryReadFailed { result = pantryText("Could not confirm the save. Retry the reviewed change.") }
+                    else { result = pantryText("The batch could not be saved. Review the current pantry and try again.") }
                     UIAccessibility.post(notification: .announcement, argument: result)
                 }
             }

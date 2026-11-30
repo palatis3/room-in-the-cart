@@ -643,8 +643,10 @@ import XCTest
         let hide = app.buttons["inStoreSearch.dismissKeyboard"]
         XCTAssertTrue(hide.waitForExistence(timeout: 5))
         XCTAssertTrue(hide.isHittable)
+        captureSearchEvidence("No match — Spanish AX5 with keyboard")
         hide.tap()
         XCTAssertEqual(query.value as? String, "Mamey")
+        captureSearchEvidence("No match — Spanish AX5 showing both outcomes")
         let needed = app.buttons["inStoreSearch.needed"]
         let picked = app.buttons["inStoreSearch.picked"]
         for outcome in [needed, picked] {
@@ -945,6 +947,7 @@ import XCTest
         let name = app.textFields["ledgerShopName"]
         XCTAssertTrue(name.waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["ledger.fixedCurrency"].label.contains("MXN"))
+        captureSearchEvidence("New peso list from a dollar trip")
         app.buttons["Cancel"].tap()
         XCTAssertTrue(amount.waitForExistence(timeout: 8))
         XCTAssertEqual(amount.value as? String, "28")

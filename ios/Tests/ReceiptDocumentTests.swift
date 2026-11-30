@@ -987,6 +987,36 @@ import XCTest
         XCTAssertNil(ReceiptLineSourceRegion(page: aligned, bounds: bounds.offsetBy(dx: -0.4, dy: 0)))
     }
 
+    func testOriginalFitZoomKeepsFullResolutionWhileLocatorUsesUprightOCRReference() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let input = UIGraphicsImageRenderer(size: CGSize(width: 640, height: 480), format: format).image { context in
+            context.fill(CGRect(x: 40, y: 60, width: 150, height: 16))
+        }
+        let original = UIImage(cgImage: try XCTUnwrap(input.cgImage), scale: 1, orientation: .right)
+        let reference = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 160), format: format).image { _ in
+            original.draw(in: CGRect(x: 0, y: 0, width: 120, height: 160))
+        }
+        let bounds = CGRect(x: 0.25, y: 0.5, width: 0.5, height: 0.125)
+        let pages = ReceiptInspectionPages(original: original, reference: try XCTUnwrap(reference.pngData()), bounds: bounds)
+        let fit = try XCTUnwrap(pages[.original])
+        XCTAssertTrue(fit.image === original)
+        XCTAssertEqual(fit.image.cgImage?.width, 640)
+        XCTAssertEqual(fit.image.cgImage?.height, 480)
+        XCTAssertEqual(fit.image.imageOrientation, .right)
+        XCTAssertNil(fit.region, "The OCR outline must never use raw camera pixels.")
+
+        let located = try XCTUnwrap(pages[.locator])
+        XCTAssertEqual(located.image.cgImage?.width, 120)
+        XCTAssertEqual(located.image.cgImage?.height, 160)
+        XCTAssertEqual(located.image.imageOrientation, .up)
+        XCTAssertEqual(located.region?.pageHighlight, CGRect(x: 0.25, y: 0.375, width: 0.5, height: 0.125))
+
+        let missingReference = ReceiptInspectionPages(original: original, reference: Data(), bounds: bounds)
+        XCTAssertNil(missingReference[.locator])
+        XCTAssertTrue(missingReference[.original]?.image === original)
+    }
+
     func testLocatorOpensTheExactCroppedRotatedPDFPageThatOCRRead() async throws {
         let bounds = CGRect(x: 0, y: 0, width: 300, height: 420)
         let pdf = UIGraphicsPDFRenderer(bounds: bounds).pdfData { renderer in
