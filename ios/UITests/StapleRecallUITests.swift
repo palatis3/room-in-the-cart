@@ -472,6 +472,34 @@ import XCTest
         XCTAssertFalse(resume.exists)
     }
 
+    func testSpanishChecklistKeepsNeighborInPlaceAndCorrectsExactPickAtLargestType() {
+        continueAfterFailure = false
+        openLongCurrentStop(largeSpanish: true)
+        app.buttons["inStoreSectionIndex"].tap()
+        app.buttons["Marcar en el orden de la lista"].tap()
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "inStoreChecklist-"))
+        let first = rows.matching(NSPredicate(format: "label ENDSWITH %@", "Pasillo 01")).firstMatch
+        let next = rows.matching(NSPredicate(format: "label ENDSWITH %@", "Pasillo 02")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 8))
+        XCTAssertTrue(first.isHittable && next.isHittable)
+        let initialY = next.frame.midY
+        let initialLabel = first.label
+        first.tap()
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: first)
+        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 8), .completed)
+        XCTAssertFalse(next.isSelected)
+        XCTAssertEqual(next.frame.midY, initialY, accuracy: 2)
+        let state = XCTAttachment(screenshot: app.screenshot())
+        state.name = "Spanish fixed-order checklist with AX5 text"
+        state.lifetime = .keepAlways
+        add(state)
+        first.tap()
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == false"), object: first)
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 8), .completed)
+        XCTAssertEqual(first.label, initialLabel)
+        XCTAssertEqual(next.frame.midY, initialY, accuracy: 2)
+    }
+
     func testCrowdedAisleIndexOpensExactGroceryComparisonAndPickedCorrection() {
         continueAfterFailure = false
         openLongCurrentStop()

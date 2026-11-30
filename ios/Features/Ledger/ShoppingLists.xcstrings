@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Checklist in list order": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checklist in list order"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar en el orden de la lista"
+          }
+        }
+      }
+    },
+    "Checked groceries stay in place. Tap again to correct a pick.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked groceries stay in place. Tap again to correct a pick."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada producto marcado conserva su lugar. Para corregirlo, tócalo de nuevo."
+          }
+        }
+      }
+    },
     "%@ (%lld)": {
       "localizations": {
         "en": {

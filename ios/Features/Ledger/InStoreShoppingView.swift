@@ -175,7 +175,7 @@ struct InStoreShoppingView: View {
     @State private var editingPrice: ShoppingLine?
     private typealias Focus = InStoreFocus
     private enum Destination: Hashable, Identifiable {
-        case details(UUID), savedDetails(UUID, UUID), options, find, nextStore
+        case details(UUID), savedDetails(UUID, UUID), options, find, nextStore, checklist
         var id: Self { self }
     }
     @State private var destination: Destination?
@@ -468,6 +468,10 @@ struct InStoreShoppingView: View {
             if let first = picked.first {
                 Button(shoppingFormat("%@ (%lld)", shoppingText("Picked items"), Int64(picked.count))) { jump(.picked(first.id)) }
             }
+            Divider()
+            Button { destination = .checklist } label: {
+                Label(shoppingText("Checklist in list order"), systemImage: "checklist")
+            }
         } label: {
             Label(shoppingText("Jump to section"), systemImage: "list.bullet.indent")
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -583,8 +587,14 @@ struct InStoreShoppingView: View {
             TripFindEntry(model: model, shop: shop, onSaved: { completedDetailRow = $0 }).toolbar { closeSheet }
         case .nextStore:
             TripNextStoreEntry(model: model, shopID: shopID).toolbar { closeSheet }
+        case .checklist:
+            checklist.toolbar { closeSheet }
         case .options:
             List {
+                NavigationLink { checklist } label: {
+                    Label(shoppingText("Checklist in list order"), systemImage: "checklist")
+                }
+                .accessibilityIdentifier("inStoreOpenChecklist")
                 NavigationLink { NewComparisonDestination() } label: {
                     Label(tr("Compare pack prices"), systemImage: "arrow.left.arrow.right")
                 }.accessibilityIdentifier("inStoreComparePacks")
@@ -598,6 +608,16 @@ struct InStoreShoppingView: View {
                 PantryShelfPhotoLink()
                 InStoreDisplayToggle(owner: displayOwner)
             }.workingSurface().navigationTitle(ledgerText("List options")).toolbar { closeSheet }
+        }
+    }
+
+    private var checklist: some View {
+        StoreOrderChecklist(model: model, shopID: shopID) { line, shop in
+            if line.isChecked && line.tripUndo?.action == .pick {
+                undo(line, in: shop)
+            } else {
+                changePick(line, in: shop, checked: !line.isChecked, next: line.id)
+            }
         }
     }
 
@@ -1096,6 +1116,62 @@ struct InStoreShoppingView: View {
     }
 }
 
+
+private struct StoreOrderChecklist: View {
+    @ObservedObject var model: LedgerModel
+    let shopID: UUID
+    let toggle: (ShoppingLine, ShoppingLedger) -> Void
+    private var dinnerPantry = ShoppingDinnerPantry()
+
+    var body: some View {
+        JournalList {
+            if let shop = model.shop, shop.id == shopID {
+                let covered = dinnerPantry.status(in: shop, ledger: model).covered
+                let lines = shop.lines.filter {
+                    shop.belongsInCurrentBasket($0) && !covered.contains($0.id)
+                }.sorted { $0.originalOrder < $1.originalOrder }
+                if model.error != nil || model.hasPendingSave { LedgerSaveStatus(model: model) }
+                if lines.isEmpty {
+                    Text(shoppingText("No items left to pick."))
+                } else {
+                    Section {
+                        ForEach(lines) { line in
+                            Button { toggle(line, shop) } label: {
+                                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                    Image(systemName: line.isChecked ? "checkmark.square.fill" : "square")
+                                        .font(.title3).foregroundStyle(line.isChecked ? Theme.action : Theme.controlEdge)
+                                        .accessibilityHidden(true)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        GroceryNameAndAmount(name: line.name, amount: shop.shoppingRowQuantity(for: line))
+                                        if !line.notes.isEmpty {
+                                            Text(verbatim: line.notes).font(.subheadline).foregroundStyle(Theme.secondary)
+                                        }
+                                    }
+                                }
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel(line.isChecked ? shoppingFormat("Uncheck %@", line.name) : ledgerFormat("Check %@", line.name))
+                            .accessibilityValue([shop.shoppingRowQuantity(for: line), line.notes.isEmpty ? nil : line.notes]
+                                .compactMap { $0 }.joined(separator: ", "))
+                            .accessibilityAddTraits(line.isChecked ? .isSelected : [])
+                            .accessibilityIdentifier("inStoreChecklist-" + line.id.uuidString)
+                            .disabled(model.saving || model.hasPendingSave)
+                        }
+                    } header: {
+                        Text(shoppingText("Checked groceries stay in place. Tap again to correct a pick."))
+                            .textCase(nil)
+                    }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle(shoppingText("Checklist in list order"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
 
 private struct TripVisibleRows: PreferenceKey {
     static let defaultValue: [InStoreFocus: CGRect] = [:]
