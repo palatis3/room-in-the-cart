@@ -308,6 +308,7 @@ import XCTest
         fill(lotName, into: "pantry.foodName")
         fill("6", into: "pantry.amount")
         tap(app.buttons["pantry.review"])
+        checkAmount("pantry.reviewLocation", "Cupboard")
         tap(app.buttons["pantry.confirm"])
         let lot = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "pantry.lot.", lotName)).firstMatch
         XCTAssertTrue(lot.waitForExistence(timeout: 10), app.debugDescription)
@@ -315,8 +316,20 @@ import XCTest
         tap(lot)
         tap(app.buttons["pantry.reserve"])
         tap(app.buttons["Tomorrow’s lunch"])
-        fill("2", into: "pantry.reservationAmount")
+        let reservationAmount = app.textFields["pantry.reservationAmount"]
+        tap(reservationAmount)
+        reservationAmount.typeText("2")
+        let reservationDone = "pantry.reservationAmountDone"
+        // Typing can briefly lower and re-present the software keyboard on iOS 27.
+        guard app.waitForDoneAboveKeyboard(identifier: reservationDone) else {
+            return XCTFail("The reservation Done action must settle above the visible keyboard.")
+        }
+        app.buttons[reservationDone].tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: reservationDone))
+        XCTAssertEqual(reservationAmount.value as? String, "2")
+        XCTAssertFalse(app.navigationBars["Review food"].exists)
         tap(app.buttons["Review reservation"])
+        checkAmount("pantry.reviewLocation", "Cupboard")
         let confirmReservation = app.buttons["pantry.confirm"]
         tap(confirmReservation)
         XCTAssertTrue(confirmReservation.waitForNonExistence(timeout: 8), app.debugDescription)
