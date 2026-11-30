@@ -30,7 +30,7 @@ struct PackageCountActions: View {
         } label: {
             Text(pantryText("Count one more package")).frame(maxWidth: .infinity, minHeight: 44)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(PrimaryAction())
         .disabled(!controls.canIncrement)
         .accessibilityValue(controls.count)
         .accessibilityIdentifier(inCamera ? "productBatch.cameraCountOneMore" : "productBatch.countOneMore")
@@ -39,7 +39,7 @@ struct PackageCountActions: View {
         } label: {
             Text(pantryText("Undo last package")).frame(maxWidth: .infinity, minHeight: 44)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(PrimaryAction())
         .disabled(!controls.canUndo)
         .accessibilityIdentifier(inCamera ? "productBatch.cameraUndoOneMore" : "productBatch.undoOneMore")
     }
@@ -248,7 +248,7 @@ private struct LivePackageCapture: View {
                 } label: { Text(review.label).frame(maxWidth: .infinity, minHeight: 44) }
                     .buttonStyle(.bordered).accessibilityIdentifier("productBatch.cameraReview")
             }
-            Button {
+            let scanNext = Button {
                 self.result = nil
                 resultFocused = false
                 cameraRound = UUID()
@@ -256,7 +256,9 @@ private struct LivePackageCapture: View {
                 Label(pantryText("Scan next barcode"), systemImage: "barcode.viewfinder")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.borderedProminent).accessibilityIdentifier("productBatch.cameraNext")
+            .accessibilityIdentifier("productBatch.cameraNext")
+            if result.counting == nil { scanNext.buttonStyle(PrimaryAction()) }
+            else { scanNext.buttonStyle(.bordered) }
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding()
