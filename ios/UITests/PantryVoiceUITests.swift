@@ -163,6 +163,16 @@ import XCTest
         reveal(card)
         XCTAssertTrue(card.label.contains("Revisar hoy"), card.label)
         XCTAssertTrue(card.label.contains("2 lotes"), card.label)
+        let add = app.buttons["pantry.add"]
+        let receipt = app.buttons["pantry.receipt"]
+        reveal(add)
+        XCTAssertEqual(add.label, "Añadir alimento")
+        XCTAssertTrue(receipt.exists)
+        capture("Pantry - acciones de alimento y recibo AX5")
+        reveal(card)
+        for _ in 0..<3 where card.frame.minY > app.frame.minY + 180 {
+            app.scrollForm(in: app.frame.insetBy(dx: 16, dy: 115), upward: true, besideFields: true)
+        }
         capture("Pantry - dos lotes para revisar hoy AX5")
         tap(card)
         let suffix = second.replacingOccurrences(of: "pantry.lot.", with: "")

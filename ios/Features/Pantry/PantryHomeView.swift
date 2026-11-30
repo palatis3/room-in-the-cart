@@ -346,7 +346,16 @@ struct PantryHomeView: View {
     }
 
     private var addFood: some View {
-        Button { sheet = .add } label: { Label(pantryText("Add food"), systemImage: "plus") }
+        Button { sheet = .add } label: {
+            if typeSize.isAccessibilitySize {
+                Text(pantryText("Add food"))
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+            } else {
+                Label(pantryText("Add food"), systemImage: "plus")
+            }
+        }
             .buttonStyle(PrimaryAction()).disabled(!model.canEdit)
             .accessibilityIdentifier("pantry.add")
     }
@@ -375,7 +384,12 @@ struct PantryHomeView: View {
                             .font(.system(.title2, design: .serif, weight: .semibold))
                         ForEach(Array(checks.prefix(typeSize.isAccessibilitySize ? 1 : 2)), id: \.lot.id) { check in
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(verbatim: check.lot.name + " · " + check.location)
+                                if typeSize.isAccessibilitySize {
+                                    Text(verbatim: check.lot.name).lineLimit(1)
+                                    Text(verbatim: check.location)
+                                } else {
+                                    Text(verbatim: check.lot.name + " · " + check.location)
+                                }
                                 Text(verbatim: check.sourceTitle).foregroundStyle(Theme.secondary)
                             }.font(.subheadline)
                         }
