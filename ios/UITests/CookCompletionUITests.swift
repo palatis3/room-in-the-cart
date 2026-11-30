@@ -27,8 +27,22 @@ import XCTest
         tap(app.buttons["ledgerCreateShop"])
         tap(app.buttons["dinnerManual"])
         let dinnerName = app.textFields["ledgerDinnerTitle"]
-        // The native accessibility frame can include both the caption and the editable line.
-        tap(dinnerName, at: CGVector(dx: 0.18, dy: 0.25))
+        // Use screen coordinates after the sheet settles. Older XCTest versions resolve
+        // a form text field's activation point independently from its visible caption.
+        XCTAssertTrue(dinnerName.waitForExistence(timeout: 4) && dinnerName.isHittable)
+        let initialFrame = dinnerName.frame
+        captureScreen("Manual dinner before tapping the name caption")
+        XCTAssertEqual(dinnerName.frame, initialFrame, "The editor must settle before tapping its caption")
+        let caption = app.staticTexts["Dinner name"]
+        let captionFrame = caption.exists ? caption.frame : .zero
+        let fieldFrame = dinnerName.frame
+        let captionPoint = captionFrame.isEmpty
+            ? CGPoint(x: fieldFrame.minX + 38, y: fieldFrame.minY + fieldFrame.height * 0.25)
+            : CGPoint(x: captionFrame.midX, y: captionFrame.midY)
+        XCTAssertTrue(fieldFrame.contains(captionPoint))
+        print("Dinner name field \(fieldFrame), caption \(captionFrame), tap \(captionPoint)")
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: captionPoint.x, dy: captionPoint.y)).tap()
         let focusedDone = app.descendants(matching: .any)["dinnerFocusedKeyboardDoneBar"].buttons["Done"]
         XCTAssertTrue(focusedDone.waitForExistence(timeout: 4))
         focusedDone.tap()
