@@ -59,6 +59,7 @@ input, textarea, select { background: var(--surface); padding: .75rem; width: 10
 input[autocomplete="one-time-code"] {
   display: block;
   max-inline-size: 12ch;
+  margin-block-end: .65rem;
   font-size: 1.5rem;
   font-variant-numeric: tabular-nums;
   letter-spacing: .12em;

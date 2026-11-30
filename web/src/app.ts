@@ -638,7 +638,7 @@ export class WebApp {
       this.renderUnavailableLoginActions(main);
       return;
     }
-    main.append(this.el('p',this.t('Use your email code. Signing in does not join a household.')));
+    if (!this.codeRequested) main.append(this.el('p', this.t('Use your email code. Signing in does not join a household.')));
     if(this.invitation)main.append(this.el('p',this.t('Your invitation stays on this page while you sign in.')));
     const form=this.el('form');
     if(!this.codeRequested){
