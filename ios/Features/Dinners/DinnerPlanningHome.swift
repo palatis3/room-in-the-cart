@@ -806,9 +806,18 @@ private struct DinnerTonightPlan: View {
                     Text(currentDinnerText("Current dinners could not be verified. Reopen the same pickup and review its saved changes."))
                 }
             }
-            NavigationLink { DinnerTemplateEditor(model: model, purpose: .manual) } label: {
-                Label(dinnerText("Add a manual dinner"), systemImage: "plus")
-            }.buttonStyle(PrimaryAction()).disabled(!model.editable).accessibilityIdentifier("dinnerManual")
+            Group {
+                if #available(iOS 18, *) {
+                    NavigationLink { DinnerTemplateEditor(model: model, purpose: .manual) } label: {
+                        Label(dinnerText("Add a manual dinner"), systemImage: "plus")
+                    }.accessibilityIdentifier("dinnerManual")
+                } else {
+                    // Pushing the editor from the live Tonight row stalls layout on iOS 17.
+                    DinnerDecisionButton(model: model, title: dinnerText("Add a manual dinner"), identifier: "dinnerManual") {
+                        DinnerTemplateEditor(model: model, purpose: .manual)
+                    }
+                }
+            }.buttonStyle(PrimaryAction()).disabled(!model.editable)
         }.padding(.vertical, 6)
     }
 }
