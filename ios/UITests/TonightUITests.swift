@@ -180,8 +180,7 @@ import XCTest
             XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
         }
         tap(app.tabBars.buttons["Pantry"])
-        tap(app.buttons["pantry.setup.apply"])
-        tap(app.buttons["pantry.add"])
+        tap(app.buttons["pantry.setup.firstFood"])
         for (id, value) in [("pantry.foodName", "Bread"), ("pantry.amount", "1")] {
             let field = app.textFields[id]
             tap(field)
