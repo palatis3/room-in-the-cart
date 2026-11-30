@@ -472,6 +472,44 @@ import XCTest
         XCTAssertFalse(resume.exists)
     }
 
+    func testCrowdedAisleIndexOpensExactGroceryComparisonAndPickedCorrection() {
+        continueAfterFailure = false
+        openLongCurrentStop()
+        let index = app.buttons["inStoreSectionIndex"]
+        XCTAssertTrue(index.waitForExistence(timeout: 8))
+        index.tap()
+        app.buttons["Last to pick: Café"].tap()
+        let ground = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND value CONTAINS %@",
+                                                     "inStoreCheck-", "En grano")).firstMatch
+        let hittable = NSPredicate(format: "hittable == true")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hittable, object: ground)], timeout: 8), .completed)
+        let lineID = String(ground.identifier.dropFirst("inStoreCheck-".count))
+        app.buttons["tripDetails-" + lineID].tap()
+        let compare = app.buttons["inStoreCompareThisGrocery"]
+        show(compare)
+        compare.tap()
+        let inputTypes = [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]
+        let item = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ AND elementType IN %@", "itemName", inputTypes)).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 8))
+        XCTAssertEqual(item.value as? String, "Café")
+        let currency = app.groceryCurrencyPicker("comparison.currency")
+        show(currency)
+        XCTAssertTrue([currency.label, currency.value as? String ?? ""].joined().contains("MXN"))
+        app.navigationBars["Compare pack prices"].buttons.firstMatch.tap()
+        app.navigationBars["Item details"].buttons["Done"].tap()
+        ground.tap()
+        let undo = app.buttons["inStoreUndo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 8))
+        index.tap()
+        app.buttons["Picked items (1)"].tap()
+        let picked = app.buttons["inStoreUncheck-" + lineID]
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hittable, object: picked)], timeout: 8), .completed)
+        undo.tap()
+        XCTAssertTrue(ground.waitForExistence(timeout: 8))
+        XCTAssertFalse(picked.exists)
+    }
+
     func testCurrentStopSearchRestoresAisleAndChecksOnlySelectedCoffee() {
         continueAfterFailure = false
         openLongCurrentStop()

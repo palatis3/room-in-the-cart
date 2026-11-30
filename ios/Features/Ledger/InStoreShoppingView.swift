@@ -314,7 +314,10 @@ struct InStoreShoppingView: View {
             return line.eligibleForStop(named: shop.currentStop.name) && (matches == nil || matches?[line.id] != nil)
         }
         let matched = groups.flatMap(\.lines).filter(included)
-        let visible = matched.filter { available($0, shop: shop) }
+        let aisleRows = groups.map { group in
+            (aisle: group.aisle, lines: group.lines.filter { included($0) && available($0, shop: shop) })
+        }.filter { !$0.lines.isEmpty }
+        let visible = aisleRows.flatMap(\.lines)
         let outstanding = matched.filter { shop.outcomeAtCurrentStop($0) != nil }
         let basket = shop.inStorePickedLines
         let picked = basket.filter(included)
@@ -329,14 +332,11 @@ struct InStoreShoppingView: View {
                     savedPlaceEntry(in: shop)
                     TripDepartureSection(model: model, shop: shop)
                 }
-                ForEach(groups) { group in
-                    let rows = group.lines.filter { available($0, shop: shop) && (matches == nil || matches?[$0.id] != nil) }
-                    if !rows.isEmpty {
-                        Section(group.aisle.isEmpty ? shoppingText("To pick") : group.aisle) {
-                            ForEach(rows) { line in
-                                outstandingRow(line, shop: shop, visible: visible, exclusions: exclusions[line.id],
-                                               packages: packages[line.id] ?? [], hit: matches?[line.id])
-                            }
+                ForEach(aisleRows, id: \.aisle) { group in
+                    Section(group.aisle.isEmpty ? shoppingText("To pick") : group.aisle) {
+                        ForEach(group.lines) { line in
+                            outstandingRow(line, shop: shop, visible: visible, exclusions: exclusions[line.id],
+                                           packages: packages[line.id] ?? [], hit: matches?[line.id])
                         }
                     }
                 }
@@ -376,7 +376,17 @@ struct InStoreShoppingView: View {
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
                 if !filtering { aisleHeight = height }
             }
-            .safeAreaInset(edge: .top, spacing: 0) { if filtering { searchField } }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if filtering {
+                    searchField
+                } else if shop.lines.lazy.filter({ !$0.isTrashed && !$0.isHandled }).prefix(6).count == 6 {
+                    // Base visibility on the list, so checking a grocery cannot shift the aisle.
+                    aisleIndex(groups: aisleRows, outstanding: outstanding, picked: picked) { target in
+                        reader.scrollTo(target, anchor: .center)
+                        if UIAccessibility.isVoiceOverRunning { focus = target }
+                    }
+                }
+            }
             .coordinateSpace(name: "shoppingAisles")
             .onAppear {
                 if !filtering, let position = returnPosition {
@@ -438,6 +448,36 @@ struct InStoreShoppingView: View {
                 }
             }
         }
+    }
+
+    private func aisleIndex(groups: [(aisle: String, lines: [ShoppingLine])], outstanding: [ShoppingLine],
+                           picked: [ShoppingLine], jump: @escaping (Focus) -> Void) -> some View {
+        Menu {
+            ForEach(groups, id: \.aisle) { group in
+                if let first = group.lines.first {
+                    let title = group.aisle.isEmpty ? shoppingText("To pick") : group.aisle
+                    Button(shoppingFormat("%@ (%lld)", title, Int64(group.lines.count))) { jump(.line(first.id)) }
+                }
+            }
+            if let last = groups.last?.lines.last, groups.last?.lines.count ?? 0 > 1 {
+                Button(shoppingFormat("Last to pick: %@", last.name)) { jump(.line(last.id)) }
+            }
+            if let first = outstanding.first {
+                Button(shoppingFormat("%@ (%lld)", tripText("Still needed"), Int64(outstanding.count))) { jump(.line(first.id)) }
+            }
+            if let first = picked.first {
+                Button(shoppingFormat("%@ (%lld)", shoppingText("Picked items"), Int64(picked.count))) { jump(.picked(first.id)) }
+            }
+        } label: {
+            Label(shoppingText("Jump to section"), systemImage: "list.bullet.indent")
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .disabled(groups.isEmpty && outstanding.isEmpty && picked.isEmpty)
+        .accessibilityIdentifier("inStoreSectionIndex")
+        .padding(.horizontal)
+        .background(Theme.surface)
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     private func currentPhoto(for id: UUID) -> PackageRowPhoto? {
@@ -568,6 +608,12 @@ struct InStoreShoppingView: View {
                 let hit = searching ? searchMatches(in: shop)?[line.id] : nil
                 nameSource(hit)
                 searchDetails(line, in: shop, hit: hit, showAisle: searching, fullText: true)
+                NavigationLink {
+                    NewComparisonDestination(item: line.name, currency: shop.basis.currency)
+                } label: {
+                    Label(tr("Compare pack prices"), systemImage: "arrow.left.arrow.right")
+                }
+                .accessibilityIdentifier("inStoreCompareThisGrocery")
             }
         }
         .toolbar { closeSheet }

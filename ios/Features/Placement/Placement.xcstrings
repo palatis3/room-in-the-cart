@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Shop reference and revisions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shop reference and revisions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Referencia y versiones de la compra"
+          }
+        }
+      }
+    },
     "A current status and the original action receipt are different evidence. A handled report is not sent again.": {
       "localizations": {
         "en": {

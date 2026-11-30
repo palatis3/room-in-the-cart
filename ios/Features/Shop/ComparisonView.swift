@@ -5,13 +5,20 @@ import LocalStore
 
 /// Wait for the iOS 17 push to finish before mounting the comparison's native controls.
 struct NewComparisonDestination: View {
+    private let draft: ComparisonDraft
     @State private var appeared = false
+
+    init(item: String = "", currency: Currency = .groceryDefault()) {
+        var draft = ComparisonDraft(currency: currency)
+        draft.item = item
+        self.draft = draft
+    }
 
     var body: some View {
         if #available(iOS 18, *) {
-            ComparisonView()
+            ComparisonView(draft: draft)
         } else if appeared {
-            ComparisonView()
+            ComparisonView(draft: draft)
         } else {
             ProgressView(tr("Compare pack prices"))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
