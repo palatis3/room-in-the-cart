@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "No items in this list’s history yet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No items in this list’s history yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay productos en el historial de esta lista."
+          }
+        }
+      }
+    },
     "To buy": {
       "extractionState": "manual",
       "localizations": {

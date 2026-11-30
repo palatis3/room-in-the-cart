@@ -99,13 +99,15 @@ struct LedgerHomeView: View {
                                     .listRowSeparator(.hidden, edges: .bottom)
                                     .accessibilityHidden(true)
                                 searchField.listRowSeparator(.hidden, edges: .top)
-                                importButton
                             }
                         }
                         if model.error != nil || model.hasPendingSave {
                             Section { LedgerSaveStatus(model: model).accessibilityFocused($focus, equals: .error) }
                         }
-                        Section { LedgerQuickGroceryEntry(model: model) }
+                        Section {
+                            LedgerQuickGroceryEntry(model: model)
+                            importButton
+                        }
                         Section {
                             TripDepartureLink(model: model, shop: shop)
                             Button { sheet = .inStore(shop.id) } label: {
@@ -288,7 +290,6 @@ struct LedgerHomeView: View {
                 listOptions(shop)
             }
             searchField
-            importButton
         }.padding(.horizontal).padding(.bottom, 10).background(Theme.canvas)
     }
 
@@ -368,13 +369,10 @@ struct LedgerHomeView: View {
 
     private var importButton: some View {
         Button { sheet = .entry } label: {
-            if dynamicTypeSize.isAccessibilitySize {
-                Text(ledgerText("Type or paste a list"))
-            } else {
-                Label(ledgerText("Type or paste a list"), systemImage: "plus")
-            }
-        }.buttonStyle(PrimaryAction()).disabled(model.saving || model.hasPendingSave)
-            .accessibilityIdentifier("ledgerImport")
+            JournalActionLabel(ledgerText("Type or paste a list"), systemImage: "text.badge.plus")
+        }
+        .disabled(model.saving || model.hasPendingSave)
+        .accessibilityIdentifier("ledgerImport")
     }
 
     private func factsSummary(_ shop: ShoppingLedger) -> some View {
@@ -924,26 +922,30 @@ struct LedgerHistoryView: View {
     @AccessibilityFocusState private var focus: Focus?
     private var shop: ShoppingLedger? { model.workspace.shops.first { $0.id == shopID } }
     var body: some View {
-        List {
+        JournalList {
             LedgerSaveStatus(model: model).accessibilityFocused($focus, equals: .result)
             if let shop {
-                historySection("Recently checked", lines: shop.recentlyChecked.filter { !$0.isHandled }, kind: 0)
-                historySection("Handled", lines: shop.handled, kind: 1)
-                historySection("Trash", lines: shop.trash, kind: 2)
+                let checked = shop.recentlyChecked.filter { !$0.isHandled }
+                if checked.isEmpty && shop.handled.isEmpty && shop.trash.isEmpty {
+                    Text(ledgerText("No items in this list’s history yet.")).foregroundStyle(Theme.secondary)
+                } else {
+                    if !checked.isEmpty { historySection("Recently checked", lines: checked, kind: 0) }
+                    if !shop.handled.isEmpty { historySection("Handled", lines: shop.handled, kind: 1) }
+                    if !shop.trash.isEmpty { historySection("Trash", lines: shop.trash, kind: 2) }
+                }
             }
-        }.scrollDismissesKeyboard(.interactively).workingSurface().navigationTitle(ledgerText("List history"))
+        }.navigationTitle(ledgerText("List history"))
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(ledgerText("Done")) { dismiss() } } }
     }
     private func historySection(_ title: String, lines: [ShoppingLine], kind: Int) -> some View {
         Section(ledgerText(title)) {
-            if lines.isEmpty { Text(ledgerText("Nothing here yet.")).foregroundStyle(Theme.secondary) }
             ForEach(lines, id: \.id) { line in
                 let canRestore = kind != 2 || !(shop?.contributions(forLineID: line.id).isEmpty ?? true)
                 NavigationLink {
                     LedgerIngredientView(model: model, shopID: shopID, lineID: line.id)
                 } label: {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(line.name)
+                        Text(verbatim: line.name).marketJournalTitle(.headline)
                         if let who = line.handledBy { Text(ledgerFormat("Handled by %@", who)) }
                         if line.dinnerAtHomeAt != nil { Text(dinnerText("Already at home for this dinner")) }
                         if let date = line.trashedAt ?? line.handledAt ?? line.dinnerAtHomeAt ?? line.checkedAt {

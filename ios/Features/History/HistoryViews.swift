@@ -8,6 +8,7 @@ struct HistoryEntryView: View {
     var chooseShop: (() -> Void)? = nil
     @EnvironmentObject private var membership: MembershipCoordinator
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var section = "prices"
     @State private var editingObservation = false
     @State private var observationReference = ""
@@ -21,19 +22,21 @@ struct HistoryEntryView: View {
 
     var body: some View {
         WorkingForm {
-            Section {
-                Text(HistoryCopy.text("Entered prices and period plans")).marketJournalTitle(.title2)
-                Text(HistoryCopy.text("These are household-entered records, not retailer prices, bank balances or verified savings."))
-                    .font(.footnote)
-            }
             if model.authorized {
+                Section {
+                    Label(HistoryCopy.text("Recorded by your household"), systemImage: "person.2")
+                        .marketJournalTitle(.headline)
+                    Text(HistoryCopy.text("Prices and budgets come from amounts entered by household members."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
                 if let chooseShop, !editingObservation, model.periodDraft == nil, model.reviewed == nil, model.pending == nil {
                     Button(HistoryCopy.text("Choose shared shop"), action: chooseShop).disabled(model.busy)
                 }
-                Picker(HistoryCopy.text("Records view"), selection: $section) {
-                    Text(HistoryCopy.text("Price records")).tag("prices")
-                    Text(HistoryCopy.text("Period budgets")).tag("periods")
-                }.pickerStyle(.segmented)
+                if typeSize.isAccessibilitySize {
+                    recordsPicker.pickerStyle(.menu)
+                } else {
+                    recordsPicker.pickerStyle(.segmented)
+                }
                 if model.hasUnresolvedWrite && model.pending == nil {
                     Section(HistoryCopy.text("A reviewed write still needs reconciliation")) {
                         Text(HistoryCopy.text("Refresh current access to reopen the original retry. Its private fields stay hidden until access is confirmed."))
@@ -89,6 +92,13 @@ struct HistoryEntryView: View {
         }
         .onChange(of: model.ownedShops) { _, shops in
             if !shops.contains(where: { $0.shopId == selectedShop }) { selectedShop = "" }
+        }
+    }
+
+    private var recordsPicker: some View {
+        Picker(HistoryCopy.text("Records view"), selection: $section) {
+            Text(HistoryCopy.text("Price records")).tag("prices")
+            Text(HistoryCopy.text("Period budgets")).tag("periods")
         }
     }
 

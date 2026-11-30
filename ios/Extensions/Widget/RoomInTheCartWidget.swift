@@ -40,6 +40,7 @@ private struct CaptureWidgetView: View {
         case .systemSmall:
             ViewThatFits(in: .vertical) {
                 VStack(alignment: .leading, spacing: 8) {
+                    entryTitle(title)
                     if renderingMode == .fullColor {
                         Image(decorative: "MarketGroceries")
                             .resizable().scaledToFit()
@@ -48,8 +49,6 @@ private struct CaptureWidgetView: View {
                         Image(systemName: "cart.badge.plus")
                             .font(.title2).widgetAccentable().accessibilityHidden(true)
                     }
-                    Divider()
-                    entryTitle(title)
                 }
                 entryTitle(title)
             }
@@ -133,27 +132,23 @@ private struct AdultSummaryWidgetView: View {
             !redaction.contains(.privacy) && value.isFresh(at: Date(), zone: .current) ? value : nil
         }
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title)
-                    .font(.system(.title3, design: .serif, weight: .semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 8)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: kind == .useSoon ? "calendar" : "fork.knife")
-                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(renderingMode == .fullColor ? Color("accent") : Color.primary)
                     .widgetAccentable()
                     .accessibilityHidden(true)
+                Text(title).accessibilityAddTraits(.isHeader)
             }
-            Divider()
+            .font(.subheadline.weight(.semibold))
             if let summary {
                 VStack(alignment: .leading, spacing: 2) {
                     if let meal = summary.reviewedTitle {
                         Text(verbatim: meal)
-                            .font(.system(.headline, design: .serif, weight: .semibold))
+                            .font(.system(.title3, design: .serif, weight: .semibold))
                             .lineLimit(2)
                     }
                     Text(summaryText(summary))
-                        .font(.body)
+                        .font(summary.reviewedTitle == nil ? .system(.title3, design: .serif, weight: .semibold) : .body)
                     Spacer(minLength: 0)
                     let time = summary.writtenAt.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale))
                     Text(String(format: SurfaceCopy.text("Updated at %@"), locale: locale, time))

@@ -1147,7 +1147,7 @@ final class RoomInTheCartUITests: XCTestCase {
         compare()
         saveAndAssertDurableStatus()
         tap(tabButton("History", symbol: "clock.arrow.circlepath"))
-        tap(app.buttons["Recovery, exports and saved records"])
+        tap(app.buttons["records.recovery"])
         XCTAssertTrue(app.navigationBars["Data and recovery"].waitForExistence(timeout: 5))
 
         tap(app.buttons["Delete this source"])
@@ -1200,6 +1200,27 @@ final class RoomInTheCartUITests: XCTestCase {
         assertKnownTotals()
     }
 
+    func testHistoryShowsPrivateSourcesAndFreeRecoveryInEnglishAndMexicanSpanish() {
+        for spanish in [false, true] {
+            launch(language: spanish ? "es" : "en", region: spanish ? "MX" : "US",
+                   contentSize: spanish ? .accessibilityExtraExtraExtraLarge : .large)
+            let history = spanish ? "Historial" : "History"
+            tap(tabButton(history, symbol: "clock.arrow.circlepath"))
+            let receipts = app.buttons["records.privateReceipts"]
+            XCTAssertTrue(receipts.waitForExistence(timeout: 8))
+            reveal(receipts)
+            screenshot(spanish ? "Kitchen 2 — History — es-MX AX5" : "Kitchen 2 — History — en-US")
+            tap(app.buttons["records.recovery"])
+            let title = spanish ? "Datos y recuperación" : "Data and recovery"
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 8))
+            XCTAssertFalse(app.buttons["records.prepareOwnerText"].exists)
+            screenshot(spanish ? "Kitchen 2 — Recovery — es-MX AX5" : "Kitchen 2 — Recovery — en-US")
+            tap(app.navigationBars[title].buttons.firstMatch)
+            XCTAssertTrue(app.navigationBars[history].waitForExistence(timeout: 8))
+            app.terminate()
+        }
+    }
+
     func testConfirmedComparisonDeletionSurvivesRestart() throws {
         launch()
         openEmptyComparison()
@@ -1211,7 +1232,7 @@ final class RoomInTheCartUITests: XCTestCase {
         assertContains("No packs needed for this item.")
         saveAndAssertDurableStatus()
         tap(tabButton("History", symbol: "clock.arrow.circlepath"))
-        tap(app.buttons["Recovery, exports and saved records"])
+        tap(app.buttons["records.recovery"])
         tap(app.buttons["Delete this source"])
         tap(app.buttons["Delete from this iPhone"])
         let status = app.staticTexts["records.status"]
@@ -1223,7 +1244,7 @@ final class RoomInTheCartUITests: XCTestCase {
         app.terminate()
         launch(reset: false)
         tap(tabButton("History", symbol: "clock.arrow.circlepath"))
-        assertContains("Your comparisons live here")
+        assertContains("No saved comparisons yet.")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "savedComparison").count, 0)
     }
 

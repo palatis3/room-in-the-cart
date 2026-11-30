@@ -841,15 +841,20 @@ private struct ShopSyncStatus: View {
 
 import LocalStore
 struct SavedRow: View {
-    @EnvironmentObject private var model: AppModel
     let record: SavedComparison
     var body: some View {
         RestorableSavedComparisonLink(record: record) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(record.title.isEmpty ? tr("One item") : record.title).font(.headline).foregroundStyle(Theme.ink)
-                Text(tr("Saved on this iPhone")).font(.subheadline).foregroundStyle(Theme.secondary)
-                Text(record.savedAt.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(Theme.secondary)
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(record.title.isEmpty ? tr("One item") : record.title)
+                    .marketJournalTitle(.headline).foregroundStyle(Theme.ink)
+                Text(record.savedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                Label(tr("Saved on this iPhone"), systemImage: "lock")
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 4)
         }.accessibilityIdentifier("savedComparison")
     }
 }
@@ -910,10 +915,6 @@ struct RecordsView: View {
                 Label(recordsText("On this iPhone"), systemImage: "lock")
                     .marketJournalTitle(.title2).textCase(nil)
             }
-            Section(recordsText("Files and recovery")) {
-                RecordsRecoveryLink()
-            }
-            HouseholdDiscoveryLink(household: household, accessibilityID: "records.planTogether")
             if model.records.count != 1 || !model.hasLoadedRecords || model.error != nil {
                 comparisonHistory
             }
@@ -955,6 +956,10 @@ struct RecordsView: View {
                     ManagedViewsContextLink()
                 }
             }
+            Section(recordsText("Files and recovery")) {
+                RecordsRecoveryLink()
+            }
+            HouseholdDiscoveryLink(household: household, accessibilityID: "records.planTogether")
             if let error = model.error {
                 Section {
                     Text(error).foregroundStyle(Theme.error)
@@ -975,8 +980,10 @@ struct RecordsView: View {
                 Text(title).font(.headline)
                 Text(source).font(.subheadline).foregroundStyle(Theme.secondary)
             }.fixedSize(horizontal: false, vertical: true)
-        } icon: { Image(systemName: symbol).accessibilityHidden(true) }
-        .padding(.vertical, 3)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(Theme.action).accessibilityHidden(true)
+        }
+        .padding(.vertical, 4)
     }
 
     private var comparisonHistory: some View {
@@ -984,11 +991,8 @@ struct RecordsView: View {
             if !model.hasLoadedRecords, model.error == nil {
                 ProgressView(recordsText("Loading saved comparisons…"))
             } else if model.hasLoadedRecords, model.error == nil, model.records.isEmpty && model.unavailableRecords.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(tr("Your comparisons live here"), systemImage: "scalemass").font(.headline)
-                    Text(tr("Save a pack comparison to return to the same amounts and prices, even offline."))
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                }.padding(.vertical, 4)
+                Text(recordsText("No saved comparisons yet."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 NavigationLink {
                     NewComparisonDestination()
                 } label: { Label(tr("Compare pack prices"), systemImage: "plus") }

@@ -33,10 +33,10 @@ struct RecordsToolsView: View {
         WorkingForm {
             if !recipeLibraryOnly {
                 Section {
-                    Text(recordsText("Keep your records")).marketJournalTitle(.title2)
+                    Label(recordsText("On this iPhone"), systemImage: "lock")
+                        .font(.headline).foregroundStyle(Theme.ink)
                     Text(recordsText("Export, recover and delete your own data. These tools stay free, including after membership ends."))
-                    Text(recordsText("Recovery saves a separate copy. A file never restores membership, consent, permissions or a retailer order."))
-                        .font(.footnote).foregroundStyle(Theme.secondary)
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
             }
             if model.busy { ProgressView(recordsText("Working on this iPhone…")) }
@@ -87,7 +87,7 @@ struct RecordsToolsView: View {
                 }
             } else {
                 currentSources
-                exportSection
+                if model.selectedCount > 0 { exportSection }
                 importSection
                 if let pantry { RecordsPantrySection(model: pantry) }
                 if let pantryErasure { RecordsPantryErasureSection(model: pantryErasure, didDismiss: didDismissPantryErasure) }
@@ -290,6 +290,8 @@ struct RecordsToolsView: View {
 
     private var exportSection: some View {
         Section(recordsText("Export selected records")) {
+            LabeledContent(recordsText("Selected records"), value: model.selectedCount.formatted())
+                .font(.headline).accessibilityIdentifier("records.exportSelectionCount")
             Text(recordsText("Cook and helper copies include selected food labels, amounts, purposes and actions. They leave out native financial and private record data."))
                 .font(.footnote)
             Button(recordsText("Prepare readable cook copy")) { Task { await model.prepareExport(.helperText) } }.disabled(model.selectedCount != 1).accessibilityIdentifier("records.prepareHelperText")
@@ -339,7 +341,8 @@ struct RecordsToolsView: View {
             .disclosureGroupStyle(LabeledFormDisclosureStyle(label: recordsText("Preview readable copy"), identifier: "records.readablePreview"))
             .id(model.preparedName)
         }
-        Button(recordsText("Save file…")) { savePreparedFile() }.accessibilityIdentifier("records.saveFile")
+        Button(recordsText("Save file…")) { savePreparedFile() }
+            .buttonStyle(PrimaryAction()).accessibilityIdentifier("records.saveFile")
         if let readableText {
             ShareLink(item: readableText) { Label(recordsText("Share prepared text…"), systemImage: "square.and.arrow.up") }
         } else if document.kind != .text {
@@ -404,6 +407,8 @@ struct RecordsToolsView: View {
     }
     private var importSection: some View {
         Section(recordsText("Bring records or recipes")) {
+            Text(recordsText("Recovery saves a separate copy. A file never restores membership, consent, permissions or a retailer order."))
+                .font(.footnote).foregroundStyle(Theme.secondary)
             TextField(recordsText("Key for an encrypted recovery file"), text: $model.recoveryKey)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
             Button(recordsText("Choose recovery or helper file…")) { chooseImportFile(recipes: false) }.accessibilityIdentifier("records.chooseFile")
