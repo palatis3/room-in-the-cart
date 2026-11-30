@@ -658,8 +658,15 @@ import XCTest
         let heading = app.staticTexts["tripFindHeading"]
         XCTAssertTrue(heading.isHittable)
         XCTAssertEqual(heading.label, "Todavía lo necesito")
-        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", heading.label)).count, 1)
         captureSearchEvidence("Store search — es-MX AX5 complete review title")
+        let hierarchy = XCTAttachment(string: app.debugDescription)
+        hierarchy.name = "Store search — presented review accessibility hierarchy"
+        hierarchy.lifetime = .keepAlways
+        add(hierarchy)
+        let reviewForm = app.collectionViews.containing(.textField, identifier: "tripFindName")
+        XCTAssertEqual(reviewForm.staticTexts.matching(NSPredicate(format: "label == %@", heading.label)).count, 1)
+        XCTAssertFalse(app.navigationBars.staticTexts[heading.label].isHittable)
+        XCTAssertFalse(needed.isHittable)
         let amount = app.textFields["tripFindAmount"]
         show(amount)
         XCTAssertEqual(amount.label, "Cantidad necesaria (opcional)")
