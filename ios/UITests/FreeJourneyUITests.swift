@@ -285,8 +285,7 @@ import XCTest
         tap(app.tabBars.buttons["Dinners"])
         tap(app.buttons["dinnerStartPickup"])
         fill("Weeknight pickup", into: "ledgerShopName")
-        tap(app.buttons["ledgerCreateShop"])
-        tap(app.buttons["dinnerLibrary"])
+        createShopAndOpenDinnerLibrary()
         tap(app.buttons["ledgerNewTemplate"])
         fill(firstTitle, into: "ledgerDinnerTitle")
         fill("1", into: "ledgerDinnerServings", replacing: true)
@@ -1181,7 +1180,8 @@ import XCTest
         XCTAssertTrue(dinners.label.contains("Find dinners with Green lentils"), dinners.label)
         XCTAssertTrue(dinners.label.contains("Your check date"), dinners.label)
         let enable = app.buttons["pantry.digest.enable"]
-        let details = app.buttons["Schedule details"]
+        // iOS 17 exposes the native disclosure separately from its Button elements.
+        let details = element("Schedule details")
         XCTAssertTrue(enable.isHittable)
         let zone = element("pantry.digest.savedZone")
         XCTAssertFalse(zone.exists)
@@ -5000,8 +5000,7 @@ import XCTest
         tap(app.tabBars.buttons["Dinners"])
         tap(app.buttons["dinnerStartPickup"])
         fill("Midweek pickup", into: "ledgerShopName")
-        tap(app.buttons["ledgerCreateShop"])
-        tap(app.buttons["dinnerLibrary"])
+        createShopAndOpenDinnerLibrary()
         tap(app.buttons["ledgerNewTemplate"])
         fillDinner("Rice bowls", ingredient: "Rice")
         tapVisibleFormRow(app.buttons["ledgerReviewDinner"], marker: "SWAP_LIBRARY_REVIEW")
@@ -5354,6 +5353,14 @@ import XCTest
         XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
         XCTAssertEqual(field.value as? String, value)
         tap(app.buttons["productBatch.add"])
+    }
+
+    private func createShopAndOpenDinnerLibrary() {
+        let create = app.buttons["ledgerCreateShop"]
+        tap(create)
+        XCTAssertTrue(create.waitForNonExistence(timeout: 10), "Saving the list must dismiss its sheet.")
+        tapVisibleFormRow(app.buttons["dinnerLibrary"], marker: "AFTER_CREATE_DINNER_LIBRARY")
+        XCTAssertTrue(app.navigationBars["Dinner library"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     private func tapVisibleFormRow(_ row: XCUIElement, marker: String = "S25_ROW_TAP", expectedEnabled: Bool = true,
