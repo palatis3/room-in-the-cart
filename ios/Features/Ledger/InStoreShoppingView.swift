@@ -534,9 +534,11 @@ struct InStoreShoppingView: View {
                     .accessibilityIdentifier("inStoreSearchExisting-" + line.id.uuidString)
                 }
             }
-            DisclosureGroup(tripText("Add a separate grocery"), isExpanded: $separateGrocery) {
+            let addSeparate = tripText("Add a separate grocery")
+            DisclosureGroup(addSeparate, isExpanded: $separateGrocery) {
                 recoveryActions
             }
+            .disclosureGroupStyle(LabeledFormDisclosureStyle(label: addSeparate, identifier: "inStoreSearch.addSeparate"))
         } else {
             recoveryActions
         }

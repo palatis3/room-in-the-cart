@@ -646,8 +646,10 @@ import XCTest
         XCTAssertTrue(match.label.contains("West store"))
         XCTAssertFalse(app.buttons["inStoreSearch.picked"].exists)
         captureSearchEvidence("Store search — es-MX AX5 match at another stop")
-        let separate = app.buttons["Agregar otro producto"]
+        let separate = app.buttons["inStoreSearch.addSeparate"]
         show(separate)
+        XCTAssertEqual(separate.label, "Agregar otro producto")
+        XCTAssertGreaterThanOrEqual(separate.frame.height, 44)
         separate.tap()
         let needed = app.buttons["inStoreSearch.needed"]
         show(needed)
