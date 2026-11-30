@@ -218,6 +218,9 @@ import XCTest
         XCTAssertTrue(savedOccurrence.waitForExistence(timeout: 10))
         tap(savedOccurrence.buttons["dinner.checkShopping"])
         let review = app.buttons["Review shopping allocations"]
+        let allocation = app.collectionViews.containing(.button, identifier: "Review shopping allocations").firstMatch
+        XCTAssertTrue(allocation.staticTexts["Cheese toast"].waitForExistence(timeout: 8),
+                      "The purchase review should identify the dinner whose groceries are being reviewed.")
         tap(review)
         let screen = app.navigationBars["Check what to buy"]
         for name in ["Milk", "Oats"] {
@@ -678,6 +681,9 @@ import XCTest
             }
             tap(app.pantryToolButton("pantry.tonight"))
             let search = app.textFields["dinner.recipeSearch"]
+            XCTAssertTrue(search.waitForExistence(timeout: 8))
+            XCTAssertTrue(app.navigationBars.buttons["tonight.addRecipe"].isHittable,
+                          "Imported sources make this a populated library before the shopper searches.")
             tap(search)
             search.typeText("cilantrox")
             let noMatch = app.staticTexts["tonight.recipeNoMatch"]

@@ -58,7 +58,9 @@ import XCTest
         tap(app.buttons["cooking.openDinner"])
         XCTAssertTrue(app.staticTexts["This recipe has no written instructions."].waitForExistence(timeout: 12), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Rice"].exists)
-        tap(app.buttons["cooking.finish"])
+        let finish = app.buttons["cooking.finish"]
+        XCTAssertTrue(finish.isHittable, "A dinner without written steps should offer the finish review beside its instructions.")
+        tap(finish)
         XCTAssertTrue(app.textFields["cook.servings"].waitForExistence(timeout: 12), app.debugDescription)
         tap(app.buttons["Cancel"])
         tap(app.buttons["cooking.finish"])
