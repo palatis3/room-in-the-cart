@@ -21,14 +21,14 @@ import XCTest
         tap(app.tabBars.buttons["Dinners"])
         tap(app.buttons["dinnerStartPickup"])
         // iOS 17 exposes multiline SwiftUI fields as native text views.
-        let editable = app.descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@",
+        let textInputs = app.descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@",
             [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]))
-        fill(editable["ledgerShopName"], "Cooking review")
+        fill(textInputs["ledgerShopName"], "Cooking review")
         tap(app.buttons["ledgerCreateShop"])
         tap(app.buttons["dinnerManual"])
         fill(app.textFields["ledgerDinnerTitle"], "Actual rice dinner")
         fill(app.textFields["ledgerDinnerServings"], "2")
-        let ingredient = editable.matching(NSPredicate(format: "identifier BEGINSWITH 'ingredient.' AND identifier ENDSWITH '.name'")).firstMatch
+        let ingredient = textInputs.matching(NSPredicate(format: "identifier BEGINSWITH 'ingredient.' AND identifier ENDSWITH '.name'")).firstMatch
         fill(ingredient, "Rice")
         tapVisibleFormControl(app.buttons["ledgerReviewDinner"], in: "Manual dinner", captureName: "Manual dinner Review above tab bar")
         XCTAssertTrue(app.navigationBars["Dinner preview"].waitForExistence(timeout: 4), app.debugDescription)
