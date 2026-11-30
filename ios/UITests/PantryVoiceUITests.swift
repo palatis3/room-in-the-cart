@@ -174,6 +174,8 @@ import XCTest
             app.navigationBars.buttons.firstMatch.tap()
             XCTAssertTrue(app.navigationBars["Mi despensa"].waitForExistence(timeout: 8))
         }
+        reveal(app.buttons["pantry.digest"])
+        capture("Pantry - lotes y cantidades por ubicación")
         app.terminate()
         openPantry(reset: false, spanish: true, accessibilityText: true, locale: "es_MX", readyButton: "pantry.add")
         let card = app.buttons["pantry.digest"]
@@ -184,9 +186,9 @@ import XCTest
         XCTAssertTrue(heading.label.contains("2 lotes"), heading.label)
         for (id, location, amount) in [(first, "Alacena", "2 unidades"), (second, "Refrigerador", "7 unidades")] {
             let preview = element(id.replacingOccurrences(of: "pantry.lot.", with: "pantry.digest.preview."))
-            reveal(preview, needsTap: false)
+            reveal(preview)
             XCTAssertTrue(preview.label.contains(location) && preview.label.contains(amount), preview.label)
-            XCTAssertTrue(preview.label.contains("Fecha que elegiste para revisar"), preview.label)
+            XCTAssertTrue(preview.label.contains("Tu fecha de revisión"), preview.label)
         }
         capture("Pantry - cantidades de ambos lotes en la portada AX5")
         let add = app.buttons["pantry.add"]

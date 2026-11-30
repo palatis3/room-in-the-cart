@@ -173,6 +173,12 @@ struct InStoreShoppingView: View {
 
     @State private var displayOwner = UUID()
     @State private var editingPrice: ShoppingLine?
+    private struct NewList {
+        let name: String
+        let currency: Currency
+        let workspace: UUID
+    }
+    @State private var newList: NewList?
     private typealias Focus = InStoreFocus
     private enum Destination: Hashable, Identifiable {
         case details(UUID), savedDetails(UUID, UUID), options, find, nextStore, checklist
@@ -292,9 +298,13 @@ struct InStoreShoppingView: View {
                         reachableUndo(last, in: shop)
                     }
                 }
-                    .sheet(item: $editingPrice) { line in
+                    .sheet(item: $editingPrice, onDismiss: createReviewedList) { line in
                         NavigationStack {
-                            InStorePriceEditor(model: model, shop: shop, line: line, openSelectedList: openSelectedList)
+                            InStorePriceEditor(model: model, shop: shop, line: line) { name, currency in
+                                guard authorize(), model.shop?.id == shopID, let workspace = model.sourceWorkspaceID else { return }
+                                newList = NewList(name: name, currency: currency, workspace: workspace)
+                                editingPrice = nil
+                            }
                         }
                     }
                     .sheet(item: $destination, onDismiss: {
@@ -311,6 +321,22 @@ struct InStoreShoppingView: View {
                         }
                     }
             }
+        }
+    }
+
+    // Selecting a new trip removes the original in-store screen. Finish dismissing its price
+    // sheet first so UIKit can return touch and accessibility focus to the destination list.
+    private func createReviewedList() {
+        guard let request = newList else { return }
+        newList = nil
+        Task {
+            _ = await model.startShop(title: request.name, currency: request.currency, authorize: {
+                authorize() && model.sourceWorkspaceID == request.workspace && model.shop?.id == shopID
+            }, onSelected: { id in
+                if authorize(), model.sourceWorkspaceID == request.workspace, model.shop?.id == id {
+                    openSelectedList(id)
+                }
+            })
         }
     }
 

@@ -926,6 +926,44 @@ extension PantryModelTests {
         try await db.close()
     }
 
+    func testOpenShelfSaveSurvivesItsOwnSnapshotRefreshAndRejectsAChangedOwner() async throws {
+        let (directory, store) = try await database()
+        let cleanup = SQLiteFixtureDirectory(directory, test: self)
+        cleanup.track(store)
+        let owner = CapturePrivateIdentity(actorID: UUID(), subject: nil, householdID: nil, memberID: nil, role: nil)
+        let scope = PantryDigestScope(origin: store.workspaceID, identity: owner)
+        var current = true, sameOwner = true
+        let opened = PantryDigestAccess(scope: scope, snapshotIsCurrent: { current }, authorized: { sameOwner })
+        weak var savingModel: PantryModel?
+        let model = PantryModel(repository: PantryRepository(store: store, authorize: { sameOwner }), clock: { self.now },
+            willMutateOrRecover: {
+                current = false
+                guard let savingModel else { return XCTFail("The shelf editor lost its model.") }
+                let retained = PantryShelfView.editorAccess(opened: opened, current: nil, scene: .active,
+                    workspace: savingModel.snapshot?.state.workspaceID, saving: savingModel.busy)
+                if retained == nil { savingModel.accessLost() }
+                XCTAssertEqual(retained?.scope, scope)
+                XCTAssertEqual(retained?.authorized(), false)
+            }, didSave: { current = true })
+        savingModel = model
+        await model.load()
+        let token = model.generation
+        var batch = PantryProductBatch(workspaceID: scope.origin)
+        XCTAssertTrue(try batch.addManual(name: "Milk", code: nil))
+        batch.candidates[0].onePackageUnknown = true
+        let review = try await model.reviewHomePacks(batch)
+        try await model.saveReceipt(review)
+        XCTAssertEqual(model.generation, token)
+        XCTAssertEqual(model.snapshot?.lots.map(\.id), [batch.candidates[0].id])
+        XCTAssertTrue(opened.authorized())
+        current = false
+        XCTAssertNil(PantryShelfView.editorAccess(opened: opened, current: nil, scene: .active, workspace: scope.origin, saving: false))
+        XCTAssertNil(PantryShelfView.editorAccess(opened: opened, current: nil, scene: .background, workspace: scope.origin, saving: true))
+        XCTAssertNil(PantryShelfView.editorAccess(opened: opened, current: nil, scene: .active, workspace: UUID(), saving: true))
+        sameOwner = false
+        XCTAssertNil(PantryShelfView.editorAccess(opened: opened, current: nil, scene: .active, workspace: scope.origin, saving: true))
+    }
+
     func testShelfScanReconcilesDurableExactRowsAfterPhysicalCommitAndWriteFailure() async throws {
         let (directory, db) = try await database()
         let cleanup = SQLiteFixtureDirectory(directory, test: self)

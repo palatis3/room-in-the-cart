@@ -3,7 +3,9 @@ import SwiftUI
 
 struct PantryShelfView: View {
     @ObservedObject var model: PantryModel
-    let scope: PantryDigestScope
+    let openingAccess: PantryDigestAccess
+    private var scope: PantryDigestScope { openingAccess.scope }
+    @Environment(\.scenePhase) private var scene
     @Environment(\.pantryDigestAccess) private var currentAccess
     @ObservedObject private var store = PantryDigestStore.shared
     @State private var location = InventoryLocation.cupboard
@@ -21,7 +23,17 @@ struct PantryShelfView: View {
         return currentAccess
     }
 
+    // Keep the editor mounted while its own write refreshes the pantry snapshot.
+    // The returned access still denies stock reads and actions during that refresh.
+    @MainActor static func editorAccess(opened: PantryDigestAccess, current: PantryDigestAccess?, scene: ScenePhase,
+                                        workspace: UUID?, saving: Bool) -> PantryDigestAccess? {
+        guard opened.scope.origin == workspace else { return nil }
+        return opened.forPackReview(current: current, scene: scene, saving: saving)
+    }
+
     var body: some View {
+        let presentation = Self.editorAccess(opened: openingAccess, current: currentAccess, scene: scene,
+                                            workspace: model.snapshot?.state.workspaceID, saving: model.busy)
         JournalList {
             if let access, let doc = try? store.document(scope), let snapshot = model.snapshot {
                 if let session = doc.shelf {
@@ -83,7 +95,7 @@ struct PantryShelfView: View {
         .navigationTitle(pantryText("Count one shelf"))
         .privacySensitive()
         .onChange(of: location) { _, _ in selected.removeAll() }
-        .modifier(PantryEntryPresentation(model: model, accessAllowed: currentAccess?.scope == scope, sheet: $sheet, handlesReview: sheet != nil, didSave: {
+        .modifier(PantryEntryPresentation(model: model, accessAllowed: presentation != nil, sheet: $sheet, handlesReview: sheet != nil, didSave: {
             defer { editingSession = nil; editingLot = nil; adding = false }
             guard let access, let original = editingSession, let saved = model.savedLotID,
                   let doc = try? store.document(scope), var session = doc.shelf,
@@ -91,6 +103,7 @@ struct PantryShelfView: View {
                   session.markSaved(lot, from: original, adding: adding) else { return }
             do { try store.updateShelf(doc.shelf, next: session, access: access) } catch { self.error = true }
         }))
+        .environment(\.pantryDigestAccess, presentation)
     }
 
     private func shelfLot(_ lot: InventoryLot, session: PantryShelfCount, snapshot: PantryRepository.Snapshot, access: PantryDigestAccess) -> some View {

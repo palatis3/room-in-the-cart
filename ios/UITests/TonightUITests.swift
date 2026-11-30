@@ -769,8 +769,11 @@ import XCTest
                 tap(name)
                 name.typeText(product)
                 XCTAssertEqual(name.value as? String, product)
+                name.typeText("\n")
+                XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
                 let stockAmount = product == products[0] ? "2" : "1/2"
-                tapPantryRowBelowName(amount)
+                tap(amount, at: CGVector(dx: 0.5, dy: 0.72))
+                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
                 amount.typeText(stockAmount)
                 XCTAssertEqual(amount.value as? String, stockAmount)
                 amount.typeText("\n")

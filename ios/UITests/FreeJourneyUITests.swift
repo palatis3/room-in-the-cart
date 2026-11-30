@@ -2282,7 +2282,8 @@ import XCTest
         tapReceiptFormCenter(start)
         let progress = app.staticTexts["receipt.unclear.progress"]
         reveal(progress)
-        XCTAssertEqual(progress.label, "Renglón dudoso 1 de 4")
+        let firstPosition = progress.label
+        XCTAssertEqual(firstPosition, "Renglón dudoso 1 de 4")
         capture("ES-MX AX5 source position in unclear receipt queue")
         let primary = app.buttons["receipt.unclear.apply"]
         let skip = app.buttons["receipt.unclear.skip"]
@@ -2290,7 +2291,7 @@ import XCTest
         XCTAssertEqual(primary.label, "Aplicar el texto y continuar")
         let decision = primary.value as? String ?? ""
         XCTAssertTrue(decision.contains("OATS"), decision)
-        XCTAssertTrue(decision.contains(progress.label), decision)
+        XCTAssertTrue(decision.contains(firstPosition), decision)
         XCTAssertFalse(app.buttons["receipt.original.locate"].exists)
         XCTAssertGreaterThanOrEqual(primary.frame.height, 44)
         capture("ES-MX AX5 apply wording and advance")

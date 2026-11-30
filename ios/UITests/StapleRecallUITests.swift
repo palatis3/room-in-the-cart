@@ -910,7 +910,7 @@ import XCTest
         let alternate = app.staticTexts["ledger.fixedCurrency"]
         XCTAssertTrue(alternate.waitForExistence(timeout: 8))
         XCTAssertTrue(alternate.label.contains("USD"))
-        app.buttons["Cancel"].tap()
+        app.navigationBars["Create shopping list"].buttons["Cancel"].tap()
         amount.tap()
         let save = app.buttons["inStoreSaveLineTotal"]
         XCTAssertFalse(save.exists)
@@ -944,11 +944,11 @@ import XCTest
 
         let otherCurrency = app.buttons["inStorePrice.otherCurrency"]
         otherCurrency.tap()
-        let name = app.textFields["ledgerShopName"]
+        let name = app.descendants(matching: .any)["ledgerShopName"]
         XCTAssertTrue(name.waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["ledger.fixedCurrency"].label.contains("MXN"))
         captureSearchEvidence("New peso list from a dollar trip")
-        app.buttons["Cancel"].tap()
+        app.navigationBars["Create shopping list"].buttons["Cancel"].tap()
         XCTAssertTrue(amount.waitForExistence(timeout: 8))
         XCTAssertEqual(amount.value as? String, "28")
         otherCurrency.tap()
@@ -959,7 +959,10 @@ import XCTest
         let picker = app.buttons.matching(identifier: "ledgerShopPicker")
             .matching(NSPredicate(format: "label == %@", "Mercado")).firstMatch
         XCTAssertTrue(picker.waitForExistence(timeout: 10))
-        app.buttons["ledgerListOptions"].tap()
+        let options = app.buttons["ledgerListOptions"]
+        let returned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: options)
+        XCTAssertEqual(XCTWaiter.wait(for: [returned], timeout: 8), .completed, options.debugDescription)
+        options.tap()
         app.buttons["Choose groceries from a previous trip"].tap()
         let source = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                                                        "previousGroceries.trip-", "This trip")).firstMatch
@@ -985,7 +988,7 @@ import XCTest
         XCTAssertTrue(amount.waitForExistence(timeout: 8))
         XCTAssertTrue(amount.label.contains("MXN"))
         XCTAssertEqual(amount.value as? String, "28")
-        app.buttons["Cancel"].tap()
+        app.navigationBars["Picked item price"].buttons["Cancel"].tap()
 
         app.buttons["inStoreListPicker"].tap()
         app.buttons["This trip"].tap()

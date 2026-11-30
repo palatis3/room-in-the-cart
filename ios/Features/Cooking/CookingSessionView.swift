@@ -40,6 +40,12 @@ import SwiftUI
     private var linked: [Int] { step?.ingredientIndices ?? [] }
 
     var body: some View {
+        ScrollViewReader { scroll in
+            cookingForm(scroll: scroll)
+        }
+    }
+
+    private func cookingForm(scroll: ScrollViewProxy) -> some View {
         Group {
             if model.ready && model.context.authorize() {
                 WorkingForm {
@@ -66,6 +72,7 @@ import SwiftUI
                                 timersShortcut
                             }
                         }.padding(.vertical, 6)
+                            .id("cooking.currentInstructionRow")
                         if let step {
                             CookingStepIngredientDisclosure(index: index, ingredients: ingredients,
                                                            links: step.ingredientIndices, amounts: model.session?.stepAmounts)
@@ -77,12 +84,12 @@ import SwiftUI
                             }.buttonStyle(PrimaryAction()).accessibilityIdentifier("cooking.finish")
                         }
                         if index + 1 < steps.count {
-                            Button { select(index + 1) } label: {
+                            Button { select(index + 1, scroll: scroll) } label: {
                                 Label(recordsText("Next step"), systemImage: "arrow.forward")
                             }.buttonStyle(PrimaryAction())
                         }
                         if index > 0 {
-                            Button { select(index - 1) } label: {
+                            Button { select(index - 1, scroll: scroll) } label: {
                                 Label(recordsText("Previous step"), systemImage: "arrow.backward")
                                     .frame(minHeight: 44)
                             }
@@ -353,10 +360,16 @@ import SwiftUI
                 .accessibilityIdentifier("cooking.start")
         }
     }
-    private func select(_ next: Int) {
+    private func select(_ next: Int, scroll: ScrollViewProxy) {
         readback = nil; focusedInput = nil
         model.choose(next); suggestedMinutes()
-        instructionFocused = true
+        // A long expanded ingredient row can disappear when the step changes. Restore the instruction
+        // after the form has applied that layout change, including at accessibility text sizes.
+        DispatchQueue.main.async {
+            guard index == next else { return }
+            scroll.scrollTo("cooking.currentInstructionRow", anchor: .bottom)
+            instructionFocused = true
+        }
     }
     private func suggestedMinutes() { minutes = String(step?.suggestedTimerMinutes ?? 5) }
     private func isVisibleExcerpt(_ text: String) -> Bool {

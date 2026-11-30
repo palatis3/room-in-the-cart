@@ -37,7 +37,7 @@ struct InStorePriceEditor: View {
     @ObservedObject var model: LedgerModel
     let shop: ShoppingLedger
     let line: ShoppingLine
-    let openSelectedList: (UUID) -> Void
+    let createList: (String, Currency) -> Void
     private let originalShelf: PickedShelfPrice?
     @Environment(\.shoppingListAuthorization) private var authorize
     @Environment(\.dismiss) private var dismiss
@@ -51,13 +51,14 @@ struct InStorePriceEditor: View {
     @State private var membership: Bool
     @State private var weighted: Bool
     @State private var confirmed: Bool
+    @State private var showingNewList = false
     @State private var revision: UUID
 
-    init(model: LedgerModel, shop: ShoppingLedger, line: ShoppingLine, openSelectedList: @escaping (UUID) -> Void) {
+    init(model: LedgerModel, shop: ShoppingLedger, line: ShoppingLine, createList: @escaping (String, Currency) -> Void) {
         self.model = model
         self.shop = shop
         self.line = line
-        self.openSelectedList = openSelectedList
+        self.createList = createList
         _revision = State(initialValue: shop.revisionID)
         let price = shop.priceForCurrentPick(lineID: line.id)
         let shelf = price?.shelf
@@ -94,20 +95,27 @@ struct InStorePriceEditor: View {
     }
 
     var body: some View {
+        if showingNewList {
+            LedgerNewShopView(model: model, namingShoppingList: true,
+                              currencyList: .init(currency: alternateCurrency,
+                                                  cancel: { showingNewList = false }, submit: createList),
+                              authorize: { authorize() && model.shop?.id == shop.id })
+        } else {
+            priceForm
+        }
+    }
+
+    private var priceForm: some View {
         WorkingForm {
             Section {
-                let other: Currency = shop.basis.currency == .usd ? .mxn : .usd
-                NavigationLink {
-                    LedgerNewShopView(model: model, namingShoppingList: true, fixedCurrency: other,
-                                      authorize: { authorize() && model.shop?.id == shop.id },
-                                      onShopSelected: { id in
-                                          if authorize() { openSelectedList(id) }
-                                      })
+                Button {
+                    field = nil
+                    showingNewList = true
                 } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(shelfFormat("List currency · %@", shop.basis.currency.rawValue))
                             .font(.subheadline).foregroundStyle(Theme.secondary)
-                        Text(shelfFormat("Start a list in %@", other.rawValue))
+                        Text(shelfFormat("Start a list in %@", alternateCurrency.rawValue))
                     }.frame(minHeight: 44, alignment: .leading)
                 }
                 .accessibilityIdentifier("inStorePrice.otherCurrency")
@@ -220,6 +228,8 @@ struct InStorePriceEditor: View {
             }) { dismiss() }
         }
     }
+
+    private var alternateCurrency: Currency { shop.basis.currency == .usd ? .mxn : .usd }
 
     private var amountLabel: String {
         switch mode {

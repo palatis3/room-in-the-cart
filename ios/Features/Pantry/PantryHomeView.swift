@@ -85,6 +85,7 @@ struct PantryHomeView: View {
 
     @State private var showingTools = false
     @State private var choosingLocation = false
+    @State private var countingShelf: PantryDigestAccess?
     @State private var selectedDigest: DigestSelection?
     private struct DigestSelection {
         let model: PantryModel
@@ -171,6 +172,11 @@ struct PantryHomeView: View {
                     initialSheet.wrappedValue = nil
                     sheet = requested
                 }
+            }
+            .navigationDestination(isPresented: Binding(get: { countingShelf != nil }, set: { shown in
+                if !shown { countingShelf = nil }
+            })) {
+                if let countingShelf { PantryShelfView(model: model, openingAccess: countingShelf) }
             }
             .navigationDestination(isPresented: Binding(get: { selectedDigest != nil }, set: { presented in
                 if !presented {
@@ -282,10 +288,16 @@ struct PantryHomeView: View {
                 PantryShelfPhotoLink(expectedOrigin: snapshot.state.workspaceID)
             }
             if let digestAccess, digestAccess.scope.origin == snapshot.state.workspaceID, digestAccess.authorized() {
-                NavigationLink {
-                    PantryShelfView(model: model, scope: digestAccess.scope)
-                } label: { Label(pantryText("Count one shelf"), systemImage: "checklist") }
-                .accessibilityIdentifier("pantry.shelfCount")
+                Button {
+                    countingShelf = digestAccess
+                } label: {
+                    HStack {
+                        Label(pantryText("Count one shelf"), systemImage: "checklist")
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary).accessibilityHidden(true)
+                    }
+                }.accessibilityIdentifier("pantry.shelfCount")
             }
             if let digestAccess, digestAccess.scope.origin == snapshot.state.workspaceID, digestAccess.authorized() {
                 NavigationLink(pantryText("Standing stock checks")) {
