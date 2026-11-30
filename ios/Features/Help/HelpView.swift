@@ -135,7 +135,7 @@ enum OfflineHelpEntry: Hashable {
 
     static let shopping: [Self] = [.article(.list), .article(.pantry), .storage, .article(.dinners), .article(.comparison), .article(.handoff)]
     static let household: [Self] = [.article(.household), .permissions, .article(.membership)]
-    static let device: [Self] = [.article(.shortcuts), .article(.records), .privacy]
+    static let device: [Self] = [.article(.appearanceAndLanguage), .article(.shortcuts), .article(.records), .privacy]
     static let more: [Self] = [.support, .about]
 
     var title: String {
@@ -161,9 +161,10 @@ enum OfflineHelpEntry: Hashable {
         case .article(.household): "household family sharing requests invite join list copy compartir familia hogar solicitudes invitar invitación unirse lista copia"
         case .permissions: "child children guardian family permission account menor menores niña niño hijos familia tutor tutora permiso permisos cuenta"
         case .article(.membership): "membership subscription free annual purchase restore membresía suscripción gratis anual compra restaurar"
-        case .article(.shortcuts): "capture photo camera reminder voice barcode widget notifications shortcuts captura foto cámara recordatorio voz código barras notificaciones atajos"
+        case .article(.appearanceAndLanguage): "change settings appearance display language light dark system English Spanish cambiar ajustes configuración apariencia pantalla idioma claro oscuro sistema inglés español"
+        case .article(.shortcuts): "capture photo camera reminders voice barcode widgets notifications permission shortcuts captura fotos cámara recordatorios voz código barras notificaciones permisos atajos"
         case .article(.records): "export recover backups delete restore files data history exportar recuperar respaldos copias seguridad datos borrar eliminar archivos historial registros"
-        case .privacy: "privacy private data policy account delete erase privacidad datos política cuenta borrar eliminar"
+        case .privacy: "privacy private data policy Apple account age regional check delete erase privacidad datos política cuenta Apple edad región verificación regional borrar eliminar"
         case .support: "support contact email problems errors ayuda soporte contacto correo problemas errores"
         case .about: "about app version acerca aplicación versión"
         }
@@ -191,7 +192,7 @@ enum OfflineHelpEntry: Hashable {
 }
 
 enum HelpTopic: String, CaseIterable, Identifiable {
-    case list, pantry, dinners, records, comparison, handoff, household, shortcuts, membership
+    case list, pantry, dinners, records, comparison, handoff, household, shortcuts, membership, appearanceAndLanguage
     var id: String { rawValue }
     var navigationTitle: String {
         switch self {
@@ -210,6 +211,7 @@ enum HelpTopic: String, CaseIterable, Identifiable {
         case .handoff: return helpText("Hand off a pickup and record what arrived")
         case .household: return helpText("Requests, shared shops and cook views")
         case .records: return helpText("Export, recover and delete records")
+        case .appearanceAndLanguage: return helpText("Change appearance or language")
         case .shortcuts: return helpText("Capture, reminders and device shortcuts")
         case .membership: return helpText("Free tools and Household membership")
         }
@@ -277,6 +279,9 @@ private struct HelpArticleView: View {
                     paragraph(helpText("For a readable copy, preview the records and any private details before you choose who gets it."))
                     paragraph(helpText("Before deleting, check which records are selected. Copies you already shared stay with their recipients. Account deletion is a separate choice in household settings."))
                 }
+            case .appearanceAndLanguage:
+                paragraph(helpText("Open Settings from a shopping tab. Under On this iPhone, choose Appearance to use the iPhone setting, Light or Dark."))
+                paragraph(helpText("To switch between English and Spanish, choose App language. Your iPhone opens its settings for Room in the Cart. Saved prices keep their original currency."))
             case .shortcuts:
                 paragraph(helpText("Typed entry is always available. Camera, photo, barcode and speech capture create an editable preview. Review names, units, matches and amounts before saving; recognition is not a confirmed fact."))
                 paragraph(helpText("Device shortcuts in Settings contains optional share, widget and reminder tools. Review incoming shared text before adding it. Widgets use a narrow view and hide private notes and money."))

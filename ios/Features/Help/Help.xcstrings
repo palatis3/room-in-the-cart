@@ -1,6 +1,57 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Change appearance or language": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change appearance or language"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar la apariencia o el idioma"
+          }
+        }
+      }
+    },
+    "Open Settings from a shopping tab. Under On this iPhone, choose Appearance to use the iPhone setting, Light or Dark.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings from a shopping tab. Under On this iPhone, choose Appearance to use the iPhone setting, Light or Dark."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Configuración desde una pestaña de compras. En la sección En este iPhone, elige Apariencia. Puedes usar la apariencia del iPhone o elegir Claro u Oscuro."
+          }
+        }
+      }
+    },
+    "To switch between English and Spanish, choose App language. Your iPhone opens its settings for Room in the Cart. Saved prices keep their original currency.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To switch between English and Spanish, choose App language. Your iPhone opens its settings for Room in the Cart. Saved prices keep their original currency."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para cambiar entre inglés y español, elige Idioma de la app. Se abrirá la configuración de Room in the Cart en tu iPhone. Los precios guardados conservan su moneda original."
+          }
+        }
+      }
+    },
     "Search offline help": {
       "extractionState": "manual",
       "localizations": {
