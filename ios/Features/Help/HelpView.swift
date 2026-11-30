@@ -54,7 +54,7 @@ struct HelpCenterView: View {
                         .accessibilityFocused($searchFieldFocused)
                         .accessibilityIdentifier("help.search")
                     if !query.isEmpty {
-                        Button { clearSearch() } label: {
+                        Button { clearSearch(dismissKeyboard: false) } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .frame(minWidth: 44, minHeight: 44)
                         }
@@ -89,7 +89,7 @@ struct HelpCenterView: View {
                     Section {
                         Text(helpText("No matching help topics")).font(.headline).accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier("help.search.empty")
-                        Button(helpText("Show all topics")) { clearSearch() }
+                        Button(helpText("Show all topics")) { clearSearch(dismissKeyboard: true) }
                             .accessibilityIdentifier("help.search.showAll")
                     }
                 } else {
@@ -104,9 +104,9 @@ struct HelpCenterView: View {
         .onDisappear { editingSearch = false }
     }
 
-    private func clearSearch() {
+    private func clearSearch(dismissKeyboard: Bool) {
         query = ""
-        editingSearch = false
+        if dismissKeyboard { editingSearch = false }
         searchFieldFocused = true
     }
 
@@ -153,14 +153,14 @@ enum OfflineHelpEntry: Hashable {
     private var keywords: String {
         switch self {
         case .article(.list): "shopping groceries list budget price paste duplicate lista compras súper despensa presupuesto precios pegar duplicados"
-        case .article(.pantry): "pantry inventory receipts tickets scan storage price stock groceries fridge despensa inventario recibos tickets escanear guardar precios existencias refrigerador"
+        case .article(.pantry): "pantry inventory purchases receipts tickets scan storage price stock groceries fridge despensa inventario compras recibos tickets escanear guardar precios existencias refrigerador"
         case .storage: "foodkeeper food storage fridge freezer quality check date alimento conservación refrigerar congelar refrigerador congelador fecha revisar"
         case .article(.dinners): "meals dinners lunch recipe ingredients servings week cena comida almuerzo receta ingredientes porciones semana"
         case .article(.comparison): "compare package prices cost units currency comparar paquetes precio costo unidades moneda pesos dólares"
         case .article(.handoff): "pickup handoff order substitutions refund recoger pedido entrega sustituciones reembolso"
         case .article(.household): "household family sharing requests invite join list copy compartir familia hogar solicitudes invitar invitación unirse lista copia"
         case .permissions: "child children guardian family permission account menor menores niña niño hijos familia tutor tutora permiso permisos cuenta"
-        case .article(.membership): "membership subscription free annual purchase restore membresía suscripción gratis anual compra restaurar"
+        case .article(.membership): "membership subscription free annual purchase restore cancel membership membresía suscripción gratis anual compra restaurar cancelar"
         case .article(.appearanceAndLanguage): "change settings appearance display language light dark system English Spanish cambiar ajustes configuración apariencia pantalla idioma claro oscuro sistema inglés español"
         case .article(.shortcuts): "capture photo camera reminders voice barcode widgets notifications permission shortcuts captura fotos cámara recordatorios voz código barras notificaciones permisos atajos"
         case .article(.records): "export recover backups delete restore files data history exportar recuperar respaldos copias seguridad datos borrar eliminar archivos historial registros"

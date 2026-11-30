@@ -4,6 +4,7 @@ import XCTest
 final class HelpConfigurationTests: XCTestCase {
     func testOfflineHelpSearchMatchesBilingualTasksAndLeavesPrivateDataOut() {
         XCTAssertEqual(OfflineHelpEntry.matches("  TíCkEt  "), [.article(.pantry)])
+        XCTAssertEqual(OfflineHelpEntry.matches("ticket de compra"), [.article(.pantry)])
         XCTAssertEqual(OfflineHelpEntry.matches("¿Cómo puedo recuperar mi respaldo?"), [.article(.records)])
         XCTAssertEqual(OfflineHelpEntry.matches("permisos de menores"), [.permissions])
         XCTAssertEqual(OfflineHelpEntry.matches("GUARDIAN permission"), [.permissions])
