@@ -897,8 +897,25 @@ struct CheckedGroceriesHistoryLink: View {
         Group {
             if let current = target {
                 Button { opened = current } label: {
-                    Label(quickGroceryText("Recently checked groceries"), systemImage: "checklist")
-                }.accessibilityIdentifier("records.checkedGroceries")
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(quickGroceryText("Recently checked groceries")).font(.headline)
+                            if let latest = model.shop?.lines.lazy.filter({ $0.isChecked && !$0.isHandled && !$0.isTrashed })
+                                .max(by: { ($0.checkedAt ?? .distantPast) < ($1.checkedAt ?? .distantPast) }),
+                               let checkedAt = latest.checkedAt {
+                                Text(verbatim: latest.name).foregroundStyle(Theme.ink)
+                                Text(checkedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
+                                    .font(.footnote).foregroundStyle(Theme.secondary)
+                            }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "checklist").foregroundStyle(Theme.action).accessibilityHidden(true)
+                    }
+                    .padding(.vertical, 4)
+                }
+                .privacySensitive()
+                .accessibilityIdentifier("records.checkedGroceries")
             }
         }
         .sheet(item: $opened) { original in

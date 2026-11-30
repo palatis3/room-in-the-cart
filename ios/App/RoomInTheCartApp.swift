@@ -842,13 +842,20 @@ private struct ShopSyncStatus: View {
 import LocalStore
 struct SavedRow: View {
     let record: SavedComparison
+    var dateInHeader = false
     var body: some View {
         RestorableSavedComparisonLink(record: record) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(record.title.isEmpty ? tr("One item") : record.title)
                     .marketJournalTitle(.headline).foregroundStyle(Theme.ink)
-                Text(record.savedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
-                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                if dateInHeader {
+                    Text(record.savedAt, format: .dateTime.hour().minute())
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                        .accessibilityLabel(record.savedAt.formatted(date: .abbreviated, time: .shortened))
+                } else {
+                    Text(record.savedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
                 Label(tr("Saved on this iPhone"), systemImage: "lock")
                     .font(.footnote).foregroundStyle(Theme.secondary)
             }
@@ -873,9 +880,16 @@ struct RecordsView: View {
     var body: some View {
         JournalList {
             if model.hasLoadedRecords, model.error == nil, let recent = model.records.first {
-                Section(recordsText("Latest saved comparison")) {
-                    SavedRow(record: recent)
-                        .privacySensitive()
+                Section {
+                    SavedRow(record: recent, dateInHeader: true).privacySensitive()
+                } header: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(recordsText("Latest saved comparison")).font(.subheadline)
+                        Text(recent.savedAt, format: .dateTime.year().month(.wide).day())
+                            .marketJournalTitle(.title2).foregroundStyle(Theme.ink)
+                    }
+                    .textCase(nil)
+                    .privacySensitive()
                 }
             }
             Section {
