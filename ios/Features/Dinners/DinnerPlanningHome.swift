@@ -764,7 +764,9 @@ private struct DinnerChosenMealsSheet: View {
             // Planning temporarily pauses during an authorized write. Keep the
             // saved receipt's navigation alive while covering the private content.
             .opacity(allowed ? 1 : 0).allowsHitTesting(allowed).accessibilityHidden(!allowed)
-            if !allowed {
+            if access == .coveredWhileSaving {
+                ProgressView(ledgerText("Saving…"))
+            } else if access == .close {
                 VStack(spacing: 16) {
                     Text(dinnerText("Planning access changed or expired. Reconnect and review again."))
                     Button(ledgerText("Close"), action: close)
