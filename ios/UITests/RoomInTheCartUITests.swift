@@ -1276,10 +1276,15 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         XCTAssertTrue(row.exists)
         XCTAssertEqual(search.value as? String, "cafe")
-        tap(app.buttons["Cancelar"])
-        XCTAssertTrue(app.navigationBars["Comparaciones guardadas"].waitForExistence(timeout: 5))
+        let finder = app.navigationBars["Comparaciones guardadas"]
+        // The native search action is named “Cancelar” on iOS 17 and “Cerrar” on iOS 27.
+        let dismissSearch = finder.buttons.matching(NSPredicate(format: "label IN %@", ["Cancelar", "Cerrar"])).firstMatch
+        XCTAssertTrue(dismissSearch.waitForExistence(timeout: 5))
+        dismissSearch.tap()
+        XCTAssertTrue(finder.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(search.value as? String, "cafe")
         XCTAssertTrue(row.exists)
-        tap(app.navigationBars["Comparaciones guardadas"].buttons.firstMatch)
+        tap(finder.buttons.firstMatch)
         XCTAssertTrue(app.navigationBars["Historial"].waitForExistence(timeout: 5))
     }
 
