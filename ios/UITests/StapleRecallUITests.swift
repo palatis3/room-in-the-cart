@@ -582,6 +582,7 @@ import XCTest
         let needed = app.buttons["inStoreSearch.needed"]
         let picked = app.buttons["inStoreSearch.picked"]
         show(needed)
+        captureSearchEvidence("Store search — blank result actions with current store")
         needed.tap()
         let name = app.textFields["tripFindName"]
         XCTAssertTrue(name.waitForExistence(timeout: 8))
@@ -597,10 +598,26 @@ import XCTest
         XCTAssertTrue(name.waitForExistence(timeout: 8))
         XCTAssertEqual(name.value as? String, "Tea")
         XCTAssertEqual(save.label, "Add to picked items")
+        let amount = app.textFields["tripFindAmount"]
+        XCTAssertEqual(amount.label, "Amount picked (optional)")
+        enter("250", in: amount)
+        let keyboardDone = app.buttons["tripFindKeyboardDone"]
+        XCTAssertTrue(keyboardDone.waitForExistence(timeout: 5))
+        keyboardDone.tap()
+        let unit = app.buttons["tripFindUnit"]
+        show(unit)
+        unit.tap()
+        app.buttons["grams"].tap()
+        XCTAssertEqual(amount.value as? String, "250")
+        captureSearchEvidence("Store search — picked review with edited amount and unit")
         show(save)
         save.tap()
         let tea = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "inStoreUncheck-", "Tea")).firstMatch
         XCTAssertTrue(tea.waitForExistence(timeout: 8))
+        let teaID = String(tea.identifier.dropFirst("inStoreUncheck-".count))
+        let priceRow = app.buttons["inStorePrice-" + teaID]
+        XCTAssertTrue(priceRow.label.contains("250") && priceRow.label.contains("gram"))
+        captureSearchEvidence("Store search — confirmed basket with entered weight")
         XCTAssertFalse(needed.exists)
         XCTAssertFalse(picked.exists)
         app.buttons["inStoreClearSearch"].tap()
@@ -638,6 +655,10 @@ import XCTest
         let name = app.textFields["tripFindName"]
         XCTAssertTrue(name.waitForExistence(timeout: 8))
         XCTAssertEqual(name.value as? String, "Café para otra tienda")
+        let amount = app.textFields["tripFindAmount"]
+        show(amount)
+        XCTAssertEqual(amount.label, "Cantidad necesaria (opcional)")
+        captureSearchEvidence("Store search — es-MX AX5 persistent amount field")
         let save = app.buttons["tripFindSave"]
         show(save)
         XCTAssertFalse(save.isEnabled)

@@ -4,6 +4,25 @@ import XCTest
 @testable import RoomInTheCart
 
 @MainActor final class ShoppingTripHandoffTests: XCTestCase {
+    func testStoreSearchAmountsSurviveReopeningWithoutChangingThePickIntent() throws {
+        var shop = ShoppingLedger(title: "Week", basis: .init(branch: "North", mode: .inStore))
+        let stop = shop.currentStop
+        let grams = Quantity(amount: try Rational(250), unit: .gram, originalLiteral: "250")
+        let cups = Quantity(amount: try Rational(3, 2), unit: .cup, originalLiteral: "1 1/2")
+        let tea = try StoreSearchAddIntent.picked.add(name: "Tea", quantity: grams, to: &shop,
+                                                      reviewedRevision: shop.revisionID, stop: stop)
+        let flour = try StoreSearchAddIntent.needed.add(name: "Flour", quantity: cups, to: &shop,
+                                                        reviewedRevision: shop.revisionID, stop: stop)
+
+        let reopened = try JSONDecoder().decode(ShoppingLedger.self, from: JSONEncoder().encode(shop))
+        XCTAssertEqual(try reopened.quantity(forLineID: tea)?.amount, grams.amount)
+        XCTAssertEqual(try reopened.pickedQuantity(forLineID: tea)?.unit, .gram)
+        XCTAssertEqual(try reopened.pickedQuantity(forLineID: tea)?.amount, grams.amount)
+        XCTAssertEqual(try reopened.quantity(forLineID: flour)?.amount, cups.amount)
+        XCTAssertEqual(try reopened.quantity(forLineID: flour)?.unit, .cup)
+        XCTAssertFalse(try XCTUnwrap(reopened.lines.first { $0.id == flour }).isChecked)
+    }
+
     func testStoreSearchRecoveryKeepsIntentAndStopAndPreservesFindUndo() throws {
         var shop = ShoppingLedger(title: "Week", basis: .init(branch: "North", mode: .inStore))
         let original = try shop.addManualLine(name: "Corn tortillas", quantity: nil)

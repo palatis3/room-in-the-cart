@@ -322,16 +322,22 @@ struct TripFindEntry: View {
         let matches = searchIntent != nil && !trimmedName.isEmpty
             ? shop.searchResults(trimmedName, department: { model.workspace.listLayout.department(for: $0, in: shop) }) : []
         let isCurrent = currentScope && shop.revisionID == reviewedRevision
+        let amountTitle = tripText(searchIntent == .needed ? "Amount needed (optional)" : "Amount picked (optional)")
         WorkingForm {
             WorkingField(tripText("Grocery name")) {
                 TextField(tripText("Grocery name"), text: $name, prompt: Text(verbatim: ""))
                     .textFieldStyle(WorkingInputStyle()).focused($editing).accessibilityIdentifier("tripFindName")
             }
-            workingTextField(tripText(searchIntent == .needed ? "Amount needed (optional)" : "Amount picked (optional)"), text: $amount)
-                .keyboardType(.numbersAndPunctuation).focused($editing)
+            WorkingField(amountTitle) {
+                TextField(amountTitle, text: $amount, prompt: Text(verbatim: ""))
+                    .textFieldStyle(WorkingInputStyle())
+                    .keyboardType(.numbersAndPunctuation)
+                    .focused($editing)
+                    .accessibilityIdentifier("tripFindAmount")
+            }
             Picker(tripText("Unit"), selection: $unit) {
                 ForEach(UnitOfMeasure.allCases, id: \.self) { Text($0.displayName).tag($0) }
-            }
+            }.accessibilityIdentifier("tripFindUnit")
             if !matches.isEmpty {
                 Section(tripText("Already on this list")) {
                     ForEach(matches, id: \.line.id) { match in
