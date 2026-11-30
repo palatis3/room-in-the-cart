@@ -808,7 +808,10 @@ import XCTest
             "Link evidence to the delivered batch", "Received 8 units", "Usable 6 units")).firstMatch
         reveal(linkReview)
         tap(app.buttons["productBatch.cancelReview"])
-        XCTAssertTrue(app.buttons["productBatch.row.0"].exists)
+        let oatsDraft = app.buttons["productBatch.row.0"]
+        reveal(oatsDraft)
+        XCTAssertTrue(oatsDraft.label.contains("Rolled oats"), oatsDraft.label)
+        XCTAssertTrue(oatsDraft.label.contains("2 units"), oatsDraft.label)
         tap(app.buttons["productBatch.review"])
         tap(app.buttons["productBatch.commit"])
         XCTAssertTrue(app.staticTexts["productBatch.saved"].waitForExistence(timeout: 8))
