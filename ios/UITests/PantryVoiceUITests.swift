@@ -1034,11 +1034,19 @@ import XCTest
         XCTAssertEqual(amountField.value as? String, amount)
         amountField.typeText("\n")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        let review = app.navigationBars.buttons["pantry.review"]
         if let location {
-            tap(app.buttons["pantry.foodLocation"])
+            let storage = app.buttons["pantry.foodLocation"]
+            tap(storage)
             tap(app.buttons[location])
+            // The menu dismisses over its parent sheet. Swiping for a temporarily
+            // covered toolbar button can dismiss that sheet on iOS 17.
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                storage.value as? String == location && review.exists && review.isEnabled && review.isHittable
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed)
         }
-        tap(app.buttons["pantry.review"])
+        review.tap()
         let confirm = app.buttons["pantry.confirm"]
         tap(confirm)
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 8), app.debugDescription)
