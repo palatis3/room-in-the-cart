@@ -292,6 +292,7 @@ struct TripFindEntry: View {
     @State private var reviewedWorkspace: UUID?
     @State private var submittedID: UUID?
     @State private var separateConfirmed = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var unit: UnitOfMeasure = .count
     @Environment(\.shoppingListAuthorization) private var authorize
     @Environment(\.dismiss) private var dismiss
@@ -323,7 +324,14 @@ struct TripFindEntry: View {
             ? shop.searchResults(trimmedName, department: { model.workspace.listLayout.department(for: $0, in: shop) }) : []
         let isCurrent = currentScope && shop.revisionID == reviewedRevision
         let amountTitle = tripText(searchIntent == .needed ? "Amount needed (optional)" : "Amount picked (optional)")
+        let title = searchIntent?.title ?? tripText("Add a find")
         WorkingForm {
+            if dynamicTypeSize.isAccessibilitySize {
+                Text(title)
+                    .marketJournalTitle(.title2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("tripFindHeading")
+            }
             WorkingField(tripText("Grocery name")) {
                 TextField(tripText("Grocery name"), text: $name, prompt: Text(verbatim: ""))
                     .textFieldStyle(WorkingInputStyle()).focused($editing).accessibilityIdentifier("tripFindName")
@@ -366,7 +374,8 @@ struct TripFindEntry: View {
                           model.saving || model.hasPendingSave)
             if model.hasPendingSave || model.error != nil { LedgerSaveStatus(model: model, onRetried: finish) }
         }
-        .navigationTitle(searchIntent?.title ?? tripText("Add a find"))
+        .navigationTitle(dynamicTypeSize.isAccessibilitySize ? "" : title)
+        .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .automatic)
         .onChange(of: name) { _, _ in separateConfirmed = false }
         .keyboardDoneAction(visible: editing, title: ledgerText("Done"), identifier: "tripFindKeyboardDone") { editing = false }
     }

@@ -655,6 +655,11 @@ import XCTest
         let name = app.textFields["tripFindName"]
         XCTAssertTrue(name.waitForExistence(timeout: 8))
         XCTAssertEqual(name.value as? String, "Café para otra tienda")
+        let heading = app.staticTexts["tripFindHeading"]
+        XCTAssertTrue(heading.isHittable)
+        XCTAssertEqual(heading.label, "Todavía lo necesito")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", heading.label)).count, 1)
+        captureSearchEvidence("Store search — es-MX AX5 complete review title")
         let amount = app.textFields["tripFindAmount"]
         show(amount)
         XCTAssertEqual(amount.label, "Cantidad necesaria (opcional)")
