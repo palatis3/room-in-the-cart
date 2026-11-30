@@ -229,12 +229,18 @@ import SwiftUI
     @ViewBuilder private var timersShortcut: some View {
         if let count = model.session?.timers.count, count > 0 {
             Button { showingTimers = true } label: {
-                HStack {
-                    Label(cookCompletionText("Timers"), systemImage: "timer")
-                    Text(count.formatted()).monospacedDigit()
+                if typeSize.isAccessibilitySize {
+                    Text(String(format: cookCompletionText("Timers (%lld)"), Int64(count)))
+                        .font(.subheadline).fontWidth(.condensed).monospacedDigit()
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                } else {
+                    HStack {
+                        Label(cookCompletionText("Timers"), systemImage: "timer")
+                        Text(count.formatted()).monospacedDigit()
+                    }
+                    .frame(minHeight: 44)
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: 44)
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(cookCompletionText("Timers"))

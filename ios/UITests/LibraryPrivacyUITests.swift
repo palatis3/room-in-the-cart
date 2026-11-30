@@ -1,4 +1,5 @@
 #if DEBUG && CONTRIBUTOR_CAPTURE_UI_FIXTURE
+import Vision
 import XCTest
 
 /// Dedicated fixture build only. The fixture supplies fictional starting records
@@ -197,7 +198,7 @@ import XCTest
         capture("Notes-only recipe with selected instruction ready and playback stopped")
     }
 
-    func testTimerOverviewReturnsToStepFourAfterReadingStepTwoAtLargestText() {
+    func testTimerOverviewReturnsToStepFourAfterReadingStepTwoAtLargestText() throws {
         let fixture = ["--recipe-full-screen", "--recipe-timer-steps"]
         launch("--recipe-library-fixture", arguments: fixture)
         tap(button("records.recovered.Bean tacos"))
@@ -228,6 +229,12 @@ import XCTest
         XCTAssertEqual(shortcut.value as? String, "2")
         let originalY = shortcut.frame.midY
         capture("Paso cuatro con acceso a los temporizadores")
+        let words = VNRecognizeTextRequest()
+        words.recognitionLanguages = ["es-ES"]
+        words.usesLanguageCorrection = false
+        try VNImageRequestHandler(cgImage: try XCTUnwrap(shortcut.screenshot().image.cgImage)).perform([words])
+        let lines = (words.results ?? []).compactMap { $0.topCandidates(1).first?.string.lowercased() }
+        XCTAssertTrue(lines.contains { $0.contains("temporizadores") }, "Visible shortcut text: \(lines)")
         shortcut.tap()
         let paused = element("cooking.overview.status.0")
         XCTAssertTrue(paused.waitForExistence(timeout: 5))
