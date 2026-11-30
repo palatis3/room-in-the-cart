@@ -1,6 +1,125 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Your iPhone couldn’t start the unlock check. Unlock your iPhone, then try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your iPhone couldn’t start the unlock check. Unlock your iPhone, then try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo iniciar la verificación. Desbloquea tu iPhone y vuelve a intentarlo."
+          }
+        }
+      }
+    },
+    "Use iPhone appearance": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use iPhone appearance"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar la apariencia del iPhone"
+          }
+        }
+      }
+    },
+    "App language: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App language: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idioma de la app: %@"
+          }
+        }
+      }
+    },
+    "Open Settings on your iPhone and look for Room in the Cart to change its language.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings on your iPhone and look for Room in the Cart to change its language."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para cambiar el idioma, abre Configuración en tu iPhone y busca Room in the Cart."
+          }
+        }
+      }
+    },
+    "Changing the app language keeps saved prices in their original currency.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing the app language keeps saved prices in their original currency."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al cambiar el idioma de la app, los precios guardados conservan su moneda original."
+          }
+        }
+      }
+    },
+    "Feedback": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feedback"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comentarios"
+          }
+        }
+      }
+    },
+    "Pickup feedback stays on this iPhone. This choice applies to this workspace and this version of the notice.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickup feedback stays on this iPhone. This choice applies to this workspace and this version of the notice."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus comentarios sobre las compras se guardan solo en este iPhone. Esta elección se aplica a este espacio y a esta versión del aviso."
+          }
+        }
+      }
+    },
     "For example, if you need 500 g of oats, enter 500 and choose grams. Then enter the weight and price of each box.": {
       "extractionState": "manual",
       "localizations": {

@@ -11,32 +11,48 @@ struct DeviceSurfacesEntry: View {
         Group {
             if composition.privateAuthorized {
                 WorkingForm {
-                    Section {
-                        Text(SurfaceCopy.text("Selected text waits for your review. Nothing has been added to a shop."))
-                        if composition.shops.isEmpty, !composition.entries.isEmpty {
-                            Button(ledgerText("Start pickup")) { startingPickup = true }
-                                .disabled(!ledger.ready || ledger.saving || ledger.hasPendingSave || ledger.hasPendingLedgerDeletion)
+                    Section(SurfaceCopy.text("Shared text")) {
+                        if !composition.inboxAvailable {
+                            Text(SurfaceCopy.text("Selected text is unavailable on this installation."))
+                                .foregroundStyle(Theme.secondary)
+                        } else if composition.entries.isEmpty {
+                            Text(SurfaceCopy.text("Share text from another app to review it here."))
+                                .foregroundStyle(Theme.secondary)
                         } else {
-                            Picker(SurfaceCopy.text("Shopping list"), selection: $selectedShop) {
-                                Text(SurfaceCopy.text("Choose a shopping list")).tag(Optional<UUID>.none)
-                                ForEach(composition.shops, id: \.id) { Text($0.title).tag(Optional($0.id)) }
+                            Text(SurfaceCopy.text("Selected text waits for your review. Nothing has been added to a shop."))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                            if composition.shops.isEmpty {
+                                Button(ledgerText("Start pickup")) { startingPickup = true }
+                                    .disabled(!ledger.ready || ledger.saving || ledger.hasPendingSave || ledger.hasPendingLedgerDeletion)
+                            } else {
+                                Picker(SurfaceCopy.text("Shopping list"), selection: $selectedShop) {
+                                    Text(SurfaceCopy.text("Choose a shopping list")).tag(Optional<UUID>.none)
+                                    ForEach(composition.shops, id: \.id) { Text($0.title).tag(Optional($0.id)) }
+                                }
                             }
                         }
                     }
-                    if !composition.inboxAvailable { Text(SurfaceCopy.text("Selected text is unavailable on this installation.")) }
                     ForEach(composition.entries) { entry in
                         Section {
                             SharedTextExcerpt(entry: entry)
                             LabeledContent(SurfaceCopy.text("Expires"), value: entry.receipt.expiresAt.formatted(date: .abbreviated, time: .shortened))
-                            Button(SurfaceCopy.text("Review selected text")) { if let selectedShop { Task { await composition.review(entry, shopID: selectedShop) } } }.disabled(selectedShop == nil)
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                            Button(SurfaceCopy.text("Review selected text")) {
+                                if let selectedShop { Task { await composition.review(entry, shopID: selectedShop) } }
+                            }
+                            .buttonStyle(PrimaryAction()).disabled(selectedShop == nil)
                             Button(SurfaceCopy.text("Discard selected text"), role: .destructive) { Task { await composition.discard(entry) } }
                         }
                     }
                     Section {
-                        NavigationLink(SurfaceCopy.text("Local reminders")) { SurfaceReminderList(composition: composition) }
+                        NavigationLink {
+                            SurfaceReminderList(composition: composition)
+                        } label: {
+                            Label(SurfaceCopy.text("Local reminders"), systemImage: "bell")
+                        }
+                        Button(SurfaceCopy.text("Refresh shared text")) { Task { await composition.sourceDidChange() } }
                     }
                     if let message = composition.message { Text(message) }
-                    Button(SurfaceCopy.text("Refresh shared text")) { Task { await composition.sourceDidChange() } }
                 }.disabled(composition.busy)
                 .confirmationDialog(SurfaceCopy.text("Start a new review for this pickup?"), isPresented: Binding(
                     get: { composition.destinationChange != nil },
@@ -183,8 +199,12 @@ private struct SurfaceReminderList: View {
         WorkingForm {
             let targets = composition.reminderTargets
             if targets.isEmpty {
-                Text(SurfaceCopy.text("Items deferred to your next shop and store offers awaiting a decision appear here."))
-                    .foregroundStyle(Theme.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(SurfaceCopy.text("No items to remind you about"), systemImage: "bell")
+                        .marketJournalTitle(.headline)
+                    Text(SurfaceCopy.text("Items deferred to your next shop and store offers awaiting a decision appear here."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }.padding(.vertical, 4)
             } else {
                 Text(SurfaceCopy.text("Choose a reminder for this item. The notification contains no grocery or budget details."))
                     .foregroundStyle(Theme.secondary)

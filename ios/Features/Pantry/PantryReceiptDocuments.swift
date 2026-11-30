@@ -306,8 +306,9 @@ struct PantryReceiptDocuments: View {
                     }
                 }
                 Button(pantryText("Choose a receipt from Files")) { picking = true }
+                    .buttonStyle(PrimaryAction())
                 PhotosPicker(selection: $photo, matching: .images, preferredItemEncoding: .current) {
-                    Text(pantryText("Choose a receipt from Photos"))
+                    JournalActionLabel(pantryText("Choose a receipt from Photos"), systemImage: "photo")
                 }
                 if inboxUnavailable {
                     Text(pantryText("Shared files are unavailable. You can still choose a receipt from Files or Photos."))
@@ -626,11 +627,11 @@ struct ReceiptPrintedLineInspector: View {
     @State private var pageImage: UIImage?
     @State private var showSource = false
     @State private var edited: String?
-    @State private var printedCrop: CGImage?
+    @State private var sourceRegion: ReceiptLineSourceRegion?
     @State private var cropPage: CGImage?
 
     private var selected: ReceiptDocumentPage.Line { lines[index] }
-    private var canReviewWording: Bool { printedCrop != nil && reviewed != nil && apply != nil }
+    private var canReviewWording: Bool { reviewed != nil && apply != nil }
     private var pendingWording: String? {
         guard !showSource, let edited, edited != reviewed else { return nil }
         return edited
@@ -696,10 +697,9 @@ struct ReceiptPrintedLineInspector: View {
             guard !Task.isCancelled else { return }
             pageImage = bytes.flatMap { UIImage(data: $0) }
             let upright = uprightPreview.flatMap { UIImage(data: $0)?.cgImage } ?? pageImage?.cgImage
-            if let source = upright, let bounds = selected.bounds,
-               let pixels = ReceiptWordReading.pixels(for: bounds, width: source.width, height: source.height) {
+            if let source = upright, let bounds = selected.bounds {
                 cropPage = source
-                printedCrop = source.cropping(to: pixels)
+                sourceRegion = ReceiptLineSourceRegion(page: source, bounds: bounds)
             }
         }
     }
@@ -713,8 +713,8 @@ struct ReceiptPrintedLineInspector: View {
                         .foregroundStyle(Theme.warning)
                 }
             }
-            if let printedCrop, let original = cropPage, reviewed != nil, apply != nil {
-                ReceiptReadingEditor(line: selected, image: printedCrop, pageImage: original, draft: wording)
+            if canReviewWording {
+                ReceiptReadingEditor(line: selected, region: sourceRegion, pageImage: cropPage, draft: wording)
             }
             Section(pantryText("Original lines")) {
                 VStack(alignment: .leading, spacing: 4) {

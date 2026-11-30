@@ -185,23 +185,42 @@ struct RegionalAgeStatus: View {
     @ObservedObject var check: RegionalAgeCheck
     let retry: () -> Void
 
+    @AppStorage("appearance") private var appearance = "system"
+    @AccessibilityFocusState private var statusFocused: Bool
+
     var body: some View {
-        switch check.state {
-        case .declined, .unavailable:
-            VStack(spacing: 16) {
-                Text("Apple Account age check").font(.headline)
-                if check.state == .declined {
-                    Text("An age range is required for this Apple Account. You can try sharing it again.")
-                } else {
-                    Text("The age check couldn’t finish. Check your connection and Apple Account, then try again.")
+        Group {
+            switch check.state {
+            case .declined, .unavailable:
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("Apple Account age check")
+                            .marketJournalTitle(.title)
+                            .accessibilityFocused($statusFocused)
+                        if check.state == .declined {
+                            Text("An age range is required for this Apple Account. You can try sharing it again.")
+                        } else {
+                            Text("The age check couldn’t finish. Check your connection and Apple Account, then try again.")
+                        }
+                        Button("Try again", action: retry)
+                            .buttonStyle(PrimaryAction())
+                            .accessibilityIdentifier("regionalAge.retry")
+                    }
+                    .frame(maxWidth: 520, alignment: .leading)
+                    .padding(20)
+                    .frame(maxWidth: .infinity)
                 }
-                Button("Try again", action: retry).buttonStyle(.borderedProminent)
+                .onAppear { statusFocused = true }
+            case .ready, .waiting, .checking:
+                ProgressView("Checking age requirements…")
+                    .tint(Theme.action)
+                    .padding(20)
             }
-            .multilineTextAlignment(.center)
-            .padding()
-        case .ready, .waiting, .checking:
-            ProgressView("Checking age requirements…")
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .foregroundStyle(Theme.ink)
+        .background(Theme.canvas.ignoresSafeArea())
+        .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
     }
 }
 

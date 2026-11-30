@@ -136,6 +136,9 @@ struct VoicePantryRow {
     @State private var working = false
     @State private var message: String?
     @AccessibilityFocusState private var entryFeedbackFocused: Bool
+    private enum ReviewFocus: Hashable { case summary(Int), choice(Int) }
+    @AccessibilityFocusState private var reviewFocus: ReviewFocus?
+    @State private var returningToChoices = false
 
     private var currentIdentity: CapturePrivateIdentity? {
         let retainingPrompt = identity != nil && scene != .background && pantryVoicePrompt?.holdsPresentation() == true
@@ -172,6 +175,18 @@ struct VoicePantryRow {
     var body: some View {
         ScrollViewReader { scroll in
             voiceForm
+                .task(id: stage) {
+                    if stage == .review {
+                        await Task.yield()
+                        guard !Task.isCancelled, authorized, review != nil else { return }
+                        reviewFocus = .summary(0)
+                    } else if stage == .choices && returningToChoices {
+                        returningToChoices = false
+                        await Task.yield()
+                        guard !Task.isCancelled, authorized, !rows.isEmpty else { return }
+                        reviewFocus = .choice(0)
+                    }
+                }
                 .task(id: token) {
                     guard stage == .entry, startingLot == nil, message != nil else { return }
                     await Task.yield()
@@ -561,6 +576,7 @@ struct VoicePantryRow {
         return Section {
             if let startingLot {
                 batchHeading(startingLot)
+                    .accessibilityFocused($reviewFocus, equals: .choice(index))
             } else if unmatched && !row.showsAllLots {
                 Text(pantryFormat("No pantry batch matches %@.", row.food))
                 Button(pantryText("Show all pantry batches")) { change(index) { $0.showsAllLots = true } }
@@ -588,6 +604,7 @@ struct VoicePantryRow {
                 }
                 .accessibilityLabel(selected.map(lotLabel) ?? pantryText("Choose a batch"))
                 .accessibilityIdentifier("pantry.voiceLot.\(index)")
+                .accessibilityFocused($reviewFocus, equals: .choice(index))
             }
             if startingLot == nil && rows.count > 1 {
                 Label { Text(row.original) } icon: { Image(systemName: "text.quote") }
@@ -848,12 +865,20 @@ struct VoicePantryRow {
                 }.padding(.vertical, 4)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("pantry.voiceSummary.\(index)")
+                .accessibilityFocused($reviewFocus, equals: .summary(index))
             }
             ForEach(rows.indices.filter { rows[$0].mode == .skip }, id: \.self) { index in
                 Text(pantryFormat("Left unchanged: %@", rows[index].original))
             }
-            Button(pantryText("Edit choices")) { self.review = nil; message = nil }
-                .accessibilityIdentifier("pantry.voiceEdit")
+            Button {
+                returningToChoices = true
+                self.review = nil
+                message = nil
+            } label: {
+                JournalActionLabel(pantryText("Edit choices"), systemImage: "pencil")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("pantry.voiceEdit")
             Button(pantryText("Confirm pantry changes")) { Task { await save(review) } }
                 .buttonStyle(PrimaryAction())
                 .accessibilityIdentifier("pantry.voiceConfirm")

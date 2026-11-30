@@ -37,6 +37,39 @@ extension View {
     }
 }
 
+/// The caption focuses its separately editable field. VoiceOver exposes one native input.
+private struct DinnerNamedInput<Field: View>: View {
+    let title: String
+    let activate: () -> Void
+    @ViewBuilder let field: () -> Field
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: activate) {
+                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless).accessibilityHidden(true)
+            field().textFieldStyle(WorkingInputStyle()).accessibilityLabel(title)
+                .padding(.horizontal, 20).padding(.bottom, 8)
+                .contentShape(Rectangle())
+                .simultaneousGesture(TapGesture().onEnded(activate))
+        }
+        .listRowInsets(EdgeInsets())
+    }
+}
+
+/// Hosting focus with the Form keeps its fields and Done control in the same
+/// SwiftUI focus scope, including inside the periodic access check on iOS 17.
+private struct DinnerEditorFocus<Content: View>: View {
+    @FocusState private var field: String?
+    @ViewBuilder let content: (FocusState<String?>.Binding) -> Content
+    var body: some View { content($field) }
+}
+
 enum DinnerEditorPurpose { case manual, reusable, idea }
 struct DinnerTemplateEditor: View {
     @ObservedObject var model: DinnerFeatureModel
@@ -65,7 +98,6 @@ struct DinnerTemplateEditor: View {
     @AccessibilityFocusState private var savedResultFocused: Bool
     @Environment(\.scenePhase) private var scene
     @Environment(\.dynamicTypeSize) private var typeSize
-    @FocusState private var inputFocus: String?
     @Environment(\.dismiss) private var dismiss
     init(model: DinnerFeatureModel, purpose: DinnerEditorPurpose, initial: MealTemplate? = nil, idea: DinnerIdeaDraft? = nil, servingsUnknown: Bool = false, planForDay: Bool = false) {
         self.model = model; self.purpose = purpose
@@ -89,18 +121,23 @@ struct DinnerTemplateEditor: View {
         }
     }
     private var editor: some View {
+        DinnerEditorFocus { focus in focusedEditor(focus) }
+            .dinnerAccess(model)
+            .dinnerApplyPresentation(model, presented: $showPreview)
+    }
+    private func focusedEditor(_ inputFocus: FocusState<String?>.Binding) -> some View {
         VStack(spacing: 0) {
-            if inputFocus != nil {
+            if inputFocus.wrappedValue != nil {
                 DinnerFocusedDoneBar(identifier: purpose == .idea ? "dinnerFocusedKeyboardDone" : dinnerText("Done")) {
-                    inputFocus = nil
+                    inputFocus.wrappedValue = nil
                 }
             }
-            editorForm
+            editorForm(inputFocus)
         }
         .navigationTitle(purpose == .manual ? dinnerText("Manual dinner") : purpose == .idea ? dinnerText("Dinner idea") : dinnerText("Reusable dinner"))
         .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
         .toolbar {
-            if purpose == .idea, reviewed != nil, reviewedIdea != nil, !completed, inputFocus == nil {
+            if purpose == .idea, reviewed != nil, reviewedIdea != nil, !completed, inputFocus.wrappedValue == nil {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(dinnerText("Edit"), action: continueEditing)
                         .disabled(accepting).accessibilityIdentifier("dinnerReviewEdit")
@@ -116,10 +153,8 @@ struct DinnerTemplateEditor: View {
         .onChange(of: scene) { _, phase in
             if phase != .active { activeAttempt = nil; firstSaveCue = nil }
         }
-        .dinnerAccess(model)
-        .dinnerApplyPresentation(model, presented: $showPreview)
     }
-    private var editorForm: some View {
+    private func editorForm(_ inputFocus: FocusState<String?>.Binding) -> some View {
         WorkingForm {
             if completed {
                 let showsFirstSaveMark = firstSaveCue != nil && model.milestoneAccess() && !typeSize.isAccessibilitySize
@@ -203,7 +238,7 @@ struct DinnerTemplateEditor: View {
                         .foregroundStyle(Theme.action).disabled(accepting)
                 }
             } else {
-                DinnerTemplateFields(draft: $draft, focus: $inputFocus, atHome: $atHome,
+                DinnerTemplateFields(draft: $draft, focus: inputFocus, atHome: $atHome,
                                      offersAtHome: purpose == .manual && model.localIdeaWorkspaceID != nil)
                 if purpose == .manual {
                     Section(dinnerText("Night")) {
@@ -225,7 +260,7 @@ struct DinnerTemplateEditor: View {
                             Text(dinnerText("Suggested by Room in the Cart"))
                         }
                         workingTextField(dinnerText("Assumptions, one per line"), text: $assumptions, axis: .vertical)
-                            .focused($inputFocus, equals: "assumptions")
+                            .focused(inputFocus, equals: "assumptions")
                             .accessibilityLabel(dinnerText("Assumptions, one per line"))
                         Toggle(dinnerText("Usable yield reviewed"), isOn: $yieldConfirmed)
                         Toggle(dinnerText("Availability reviewed"), isOn: $availabilityConfirmed)
@@ -239,7 +274,7 @@ struct DinnerTemplateEditor: View {
                     NavigationLink(HistoryCopy.text("Family decision history")) { FamilyDecisionsEntry(initialDish: draft.title) }
                         .foregroundStyle(Theme.action)
                 }
-                Section { Button(dinnerText("Review"), action: review).buttonStyle(PrimaryAction()).disabled(!model.editable).accessibilityIdentifier("ledgerReviewDinner") }
+                Section { Button(dinnerText("Review")) { review(inputFocus) }.buttonStyle(PrimaryAction()).disabled(!model.editable).accessibilityIdentifier("ledgerReviewDinner") }
             }
             if !completed { DinnerFeedback(model: model) }
         }
@@ -268,10 +303,10 @@ struct DinnerTemplateEditor: View {
         reviewedIdea = nil
     }
 
-    private func review() {
+    private func review(_ inputFocus: FocusState<String?>.Binding) {
         do {
             let template = try draft.template(validate: purpose != .idea)
-            inputFocus = nil
+            inputFocus.wrappedValue = nil
             if purpose == .manual {
                 guard let shop = model.shop else { return }
                 let day = try DinnerEntry.date(date, zone: shop.basis.timeZoneIdentifier, scheduled: scheduled)
@@ -305,21 +340,19 @@ struct DinnerTemplateFields: View {
 
     var body: some View {
         Section(dinnerText("Dinner")) {
-            WorkingField(dinnerText("Dinner name")) {
+            DinnerNamedInput(title: dinnerText("Dinner name"), activate: { focus.wrappedValue = "title" }) {
                 TextField(dinnerText("Dinner name"), text: $draft.title, prompt: Text(verbatim: "—"))
                     .focused(focus, equals: "title")
                     .submitLabel(.next)
                     .onSubmit { focus.wrappedValue = "servings" }
                     .accessibilityIdentifier("ledgerDinnerTitle")
             }
-            .dinnerInputRow(focus, field: "title")
-            WorkingField(dinnerText("Total servings")) {
+            DinnerNamedInput(title: dinnerText("Total servings"), activate: { focus.wrappedValue = "servings" }) {
                 TextField(dinnerText("Total servings"), text: $draft.servings, prompt: Text(verbatim: "—"))
                     .focused(focus, equals: "servings")
                     .accessibilityIdentifier("ledgerDinnerServings")
                     .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
             }
-            .dinnerInputRow(focus, field: "servings")
             DisclosureGroup(isExpanded: $showRecipeDetails) {
                 draftField(dinnerText("Notes"), value: $draft.notes, key: "notes")
                 draftField(dinnerText("Source URL, optional"), value: $draft.source, key: "source", axis: .horizontal)
@@ -432,7 +465,12 @@ struct DinnerLibraryView: View {
     @State private var query = ""
     @State private var pinnedOnly = false
     @State private var sources: [TonightMealModel.Source] = []
-    @State private var sourceOwner: String?
+    private struct SourceScope: Equatable {
+        let identity: CapturePrivateIdentity
+        let ledgerID: UUID
+    }
+    @State private var finishedSourceRead: SourceScope?
+    @State private var sourceReadFailed = false
     @State private var reviewingSource: TonightMealModel.Source?
     @State private var planning: AcceptedDinner?
     @State private var date = Date()
@@ -454,13 +492,26 @@ struct DinnerLibraryView: View {
                             authorize: { identity == original })
         }
     }
+    private var sourceScope: SourceScope? {
+        guard let identity, let ledgerID = liveLedger?.sourceWorkspaceID else { return nil }
+        return SourceScope(identity: identity, ledgerID: ledgerID)
+    }
     private func loadSources() async {
         reviewingSource = nil
-        guard let original = identity, let origin = liveLedger?.sourceWorkspaceID else { sources = []; sourceOwner = nil; return }
-        let authorized = { identity == original && liveLedger?.sourceWorkspaceID == origin && !Task.isCancelled }
-        let current = try? await TonightRecipeLibrary.read(authorize: authorized)
-        guard authorized() else { return }
-        sources = current ?? []; sourceOwner = original.mealFeedbackOwner
+        finishedSourceRead = nil
+        sourceReadFailed = false
+        sources = []
+        guard let original = sourceScope else { return }
+        let authorized = { sourceScope == original && !Task.isCancelled }
+        do {
+            let current = try await TonightRecipeLibrary.read(authorize: authorized)
+            guard authorized() else { return }
+            sources = current
+        } catch {
+            guard authorized() else { return }
+            sourceReadFailed = true
+        }
+        finishedSourceRead = original
     }
 
     private var filtering: Bool { pinnedOnly || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -471,7 +522,7 @@ struct DinnerLibraryView: View {
         model.workspace.mealTemplates.filter { $0.matchesRecipeSearch(query) && visible(.reviewed($0.id)) }
     }
     private var imported: [TonightMealModel.Source] {
-        guard let sourceOwner, sourceOwner == identity?.mealFeedbackOwner else { return [] }
+        guard let sourceScope, finishedSourceRead == sourceScope else { return [] }
         return sources.filter {
             visible(.imported($0.id)) && PrivateRecipeSearch.matches(query, title: $0.recipe.title, ingredients: $0.recipe.ingredients)
         }
@@ -494,23 +545,28 @@ struct DinnerLibraryView: View {
                     PrivateRecipeSearchField(query: $query)
                     if identity != nil { Toggle(tonightText("Show Cook soon only"), isOn: $pinnedOnly) }
                 }
-                if !earlier.isEmpty, identity != nil {
+                if !earlier.isEmpty {
                     Section(dinnerText("Saved recipes")) {
                         ForEach(earlier) { template in
-                            VStack(alignment: .leading, spacing: 8) {
+                            NavigationLink { DinnerTemplateEditor(model: model, purpose: .reusable, initial: template) } label: {
                                 Text(verbatim: template.title).font(.system(.title2, design: .serif, weight: .semibold))
+                            }
+                            if identity != nil {
                                 DinnerServingNote(template: template)
                                 if let evidence = template.sourceEvidence { RecipeSourceDisclosure(evidence: evidence) }
                                 SavedDinnerHandoffLink(recipe: template)
                                     .disabled(!model.paid && template.id != model.workspace.mealTemplates.first?.id)
+                                pin(.reviewed(template.id))
                             }
-                            pin(.reviewed(template.id))
+                            NavigationLink(tonightText("Plan for a day")) {
+                                DinnerTemplateEditor(model: model, purpose: .manual, initial: template, planForDay: true)
+                            }
                         }
                     }
                 }
                 if !filtering { libraryTools }
                 if filtering, accepted.isEmpty, earlier.isEmpty, imported.isEmpty,
-                   identity == nil || sourceOwner == identity?.mealFeedbackOwner {
+                   !sourceReadFailed, sourceScope == nil || finishedSourceRead == sourceScope {
                     Text(tonightText("No matching recipes")).accessibilityIdentifier("dinner.recipeNoMatch")
                 }
                 if !accepted.isEmpty || (!filtering && earlier.isEmpty) {
@@ -571,16 +627,11 @@ struct DinnerLibraryView: View {
                         }
                     }
                 }
-                if !earlier.isEmpty {
-                    Section(dinnerText("More recipe options")) {
-                        Text(dinnerText("Review a saved recipe to create another dinner version."))
-                        ForEach(earlier) { template in
-                            NavigationLink(template.title) { DinnerTemplateEditor(model: model, purpose: .reusable, initial: template) }
-                            pin(.reviewed(template.id))
-                            NavigationLink(tonightText("Plan for a day")) {
-                                DinnerTemplateEditor(model: model, purpose: .manual, initial: template, planForDay: true)
-                            }
-                        }
+                if let sourceScope, sourceScope == finishedSourceRead, sourceReadFailed {
+                    Section(tonightText("Saved sources to review")) {
+                        Text(dinnerText("Your saved recipe sources couldn’t be opened."))
+                        Button(recordsText("Try again")) { Task { await loadSources() } }
+                            .accessibilityIdentifier("dinner.retryRecipeSources")
                     }
                 }
                 if !imported.isEmpty {
@@ -600,14 +651,15 @@ struct DinnerLibraryView: View {
                 DinnerFeedback(model: model)
             }.listRowBackground(Theme.surface)
         }.workingSurface().navigationTitle(dinnerText("Dinner library")).dinnerAccess(model).disabled(!model.editable)
-            .task(id: identity?.mealFeedbackOwner) {
+            .task(id: sourceScope) {
                 query = ""; pinnedOnly = false; planning = nil
                 await loadSources()
             }
             .sheet(item: $reviewingSource) { source in
-                if let liveLedger, let original = identity, original.mealFeedbackOwner == sourceOwner {
+                if let liveLedger, let original = sourceScope, original == finishedSourceRead {
                     NavigationStack {
-                        TonightRecipeReview(ledger: liveLedger, source: source, currentIdentity: { identity == original ? original : nil })
+                        TonightRecipeReview(ledger: liveLedger, source: source,
+                                            currentIdentity: { sourceScope == original ? original.identity : nil })
                     }
                 }
             }

@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Household membership for up to two adult planners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Household membership for up to two adult planners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Membresía del hogar para que hasta dos adultos puedan planear"
+          }
+        }
+      }
+    },
+    "To restore a purchase, open the household with the adult account that bought the subscription.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To restore a purchase, open the household with the adult account that bought the subscription."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para restaurar una compra, abre el hogar con la cuenta de la persona adulta que compró la suscripción."
+          }
+        }
+      }
+    },
     "Renewal email settings saved.": {
       "extractionState": "manual",
       "localizations": {

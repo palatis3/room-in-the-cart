@@ -1,6 +1,261 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Line price unconfirmed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line price unconfirmed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precio del renglón sin confirmar"
+          }
+        }
+      }
+    },
+    "1 receipt line": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 receipt line"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 renglón del recibo"
+          }
+        }
+      }
+    },
+    "Food going into Pantry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Food going into Pantry"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alimentos que se agregarán a la despensa"
+          }
+        }
+      }
+    },
+    "Nothing will be added to Pantry.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing will be added to Pantry."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se agregará nada a la despensa."
+          }
+        }
+      }
+    },
+    "Receipt lines leaving stock unchanged (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receipt lines leaving stock unchanged (%@)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renglones del recibo que no cambian las existencias (%@)"
+          }
+        }
+      }
+    },
+    "Save a draft before leaving the app or locking this iPhone. Resume the saved text from Pantry or Receipt history.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a draft before leaving the app or locking this iPhone. Resume the saved text from Pantry or Receipt history."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda un borrador antes de salir de la app o bloquear este iPhone. Retoma el texto guardado desde Despensa o Historial de recibos."
+          }
+        }
+      }
+    },
+    "Another receipt draft is saved on this iPhone. Open Add a receipt to resume or discard it before saving this one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another receipt draft is saved on this iPhone. Open Add a receipt to resume or discard it before saving this one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya hay un borrador de recibo guardado en este iPhone. Abre Añadir un recibo para retomarlo o descartarlo antes de guardar este."
+          }
+        }
+      }
+    },
+    "Check the package for its name and size.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the package for its name and size."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa el nombre y el tamaño en el empaque."
+          }
+        }
+      }
+    },
+    "Scan next barcode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan next barcode"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanear el siguiente código"
+          }
+        }
+      }
+    },
+    "Type barcode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type barcode"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribir el código de barras"
+          }
+        }
+      }
+    },
+    "Latest product": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latest product"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Último producto"
+          }
+        }
+      }
+    },
+    "Package to review": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Package to review"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paquete por revisar"
+          }
+        }
+      }
+    },
+    "Review package details": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review package details"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar los datos del paquete"
+          }
+        }
+      }
+    },
+    "%lld products added to review.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld products added to review."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se agregaron %lld productos para revisar."
+          }
+        }
+      }
+    },
+    "Already in this batch.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already in this batch."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya está en este lote."
+          }
+        }
+      }
+    },
     "Find the package name and size": {
       "extractionState": "manual",
       "localizations": {
@@ -18141,6 +18396,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "Última revisión"
+          }
+        }
+      }
+    },
+    "Find dinners with %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find dinners with %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar cenas con %@"
+          }
+        }
+      }
+    },
+    "Edit entry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit entry"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar datos"
+          }
+        }
+      }
+    },
+    "Schedule details": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schedule details"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detalles del horario"
+          }
+        }
+      }
+    },
+    "Saving a new time uses %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving a new time uses %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al guardar una hora nueva, se usa %@."
+          }
+        }
+      }
+    },
+    "Check dates keep their calendar day when you travel. If the clock skips your chosen time, the notification arrives at the next valid time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check dates keep their calendar day when you travel. If the clock skips your chosen time, the notification arrives at the next valid time."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las fechas de revisión conservan su día cuando viajas. Si el cambio de horario salta la hora elegida, la notificación llega a la siguiente hora válida."
           }
         }
       }

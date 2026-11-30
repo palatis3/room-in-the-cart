@@ -36,7 +36,11 @@ import LocalAuthentication
         let attempt = generation
         var reason: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &reason) else {
-            error = tr("Set an iPhone passcode to protect and reopen your private workspace.")
+            if let reason, reason.domain == LAError.errorDomain, reason.code == LAError.passcodeNotSet.rawValue {
+                error = tr("Set an iPhone passcode to protect and reopen your private workspace.")
+            } else {
+                error = tr("Your iPhone couldn’t start the unlock check. Unlock your iPhone, then try again.")
+            }
             return
         }
         do {
@@ -44,7 +48,7 @@ import LocalAuthentication
                 localizedReason: tr("Open your private shopping workspace"))
             guard generation == attempt else { return }
             unlocked = allowed
-            if unlocked { error = nil }
+            error = allowed ? nil : tr("Your private workspace is still locked. You can try again.")
         } catch { guard generation == attempt else { return }; self.error = tr("Your private workspace is still locked. You can try again.") }
     }
 }
@@ -70,9 +74,9 @@ struct WorkspaceUnlockView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     Label {
-                        Text(tr("Private workspace")).font(.largeTitle.bold())
+                        Text(tr("Private workspace")).marketJournalTitle(.largeTitle)
                     } icon: {
-                        Image(systemName: "lock.fill").font(.title2).foregroundStyle(Theme.action)
+                        Image(systemName: "lock.fill").font(.title2).foregroundStyle(Theme.action).accessibilityHidden(true)
                     }
                     .accessibilityAddTraits(.isHeader)
                     if let childExitNotice {

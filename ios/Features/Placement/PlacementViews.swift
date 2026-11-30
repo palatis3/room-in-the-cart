@@ -78,9 +78,9 @@ struct PlacementEntryView: View {
             ForEach(model.saved, id: \.id) { record in
                 Button { model.selectSaved(id: record.id) } label: {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(PlacementCopy.text("Captured shop snapshot")).font(.headline)
+                        Text(verbatim: record.capture.snapshot.lines.first?.originalItem ?? PlacementCopy.text("Captured shop snapshot"))
+                            .font(.headline)
                         Text(PlacementCopy.date(record.capture.capturedAt)).foregroundStyle(Theme.secondary)
-                        Text(record.capture.snapshot.shopId).font(.caption)
                         if let receipt = record.receipt { Text(PlacementCopy.outcome(receipt.disposition)) }
                         else if record.report != nil { Text(PlacementCopy.text("Report awaiting confirmation")) }
                         else { Text(PlacementCopy.text("Saved locally · not reported placed")) }
@@ -155,12 +155,14 @@ struct PlacementEntryView: View {
             Text(PlacementCopy.text("This separate online check requires current shopper access. A saved report never grants that access."))
                 .font(.footnote)
             if let current = model.currentShop {
-                LabeledContent(PlacementCopy.text("Shop reference"), value: current.shopId).font(.caption)
-                LabeledContent(PlacementCopy.text("Current shop revision"), value: current.shopRevision.formatted())
-                LabeledContent(PlacementCopy.text("Current shopper assignment version"), value: current.authorityEpoch.formatted())
-                Text(PlacementCopy.phase(current.phase))
-                if let frozen = current.frozenRevision {
-                    LabeledContent(PlacementCopy.text("Current frozen revision"), value: frozen.formatted())
+                Text(PlacementCopy.phase(current.phase)).font(.headline)
+                DisclosureGroup(PlacementCopy.text("Shop reference and revisions")) {
+                    LabeledContent(PlacementCopy.text("Shop reference"), value: current.shopId).textSelection(.enabled)
+                    LabeledContent(PlacementCopy.text("Current shop revision"), value: current.shopRevision.formatted())
+                    LabeledContent(PlacementCopy.text("Current shopper assignment version"), value: current.authorityEpoch.formatted())
+                    if let frozen = current.frozenRevision {
+                        LabeledContent(PlacementCopy.text("Current frozen revision"), value: frozen.formatted())
+                    }
                 }
                 PlacementShopFacts(quote: current.quote, lines: current.lines)
                 PlacementMealFacts(meals: current.meals ?? [])

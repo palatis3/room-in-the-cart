@@ -203,6 +203,7 @@ private struct TripStorePreferences: View {
     @Environment(\.shoppingListAuthorization) private var authorize
     @Environment(\.dismiss) private var dismiss
     @State private var stores: String
+    @FocusState private var editing: Bool
     @State private var reviewedRevision: UUID
 
     init(model: LedgerModel, shop: ShoppingLedger, line: ShoppingLine) {
@@ -214,7 +215,13 @@ private struct TripStorePreferences: View {
     var body: some View {
         WorkingForm {
             Text(verbatim: line.name).font(.headline)
-            TextField(tripText("Store names, one per line"), text: $stores, axis: .vertical).lineLimit(2...10)
+            WorkingField(tripText("Store names, one per line")) {
+                TextField(tripText("Store names, one per line"), text: $stores, prompt: Text(verbatim: ""), axis: .vertical)
+                    .textFieldStyle(WorkingInputStyle())
+                    .lineLimit(2...10)
+                    .focused($editing)
+                    .accessibilityIdentifier("tripPreferredStoreNames")
+            }
             Text(tripText("Leave blank for any store. Add several stores if either one works.")).font(.footnote)
             Button(tripText("Save stores")) {
                 let values = stores.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -227,6 +234,7 @@ private struct TripStorePreferences: View {
             }.buttonStyle(PrimaryAction()).disabled(model.saving || model.hasPendingSave)
             if model.hasPendingSave || model.error != nil { LedgerSaveStatus(model: model, onRetried: { dismiss() }) }
         }.navigationTitle(tripText("Preferred stores"))
+        .keyboardDoneAction(visible: editing, title: ledgerText("Done"), identifier: "tripPreferredStoresKeyboardDone") { editing = false }
     }
 }
 

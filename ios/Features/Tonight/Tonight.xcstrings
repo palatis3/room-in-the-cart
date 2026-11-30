@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Ingredients covered at home · %1$lld of %2$lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingredients covered at home · %1$lld of %2$lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingredientes que ya tienes en cantidad suficiente · %1$lld de %2$lld"
+          }
+        }
+      }
+    },
     "Review the recipe, then save it on this iPhone. Closing the editor or restarting the app clears unsaved entries.": {
       "extractionState": "manual",
       "localizations": {

@@ -39,6 +39,13 @@ struct PantryNoticeLabel: View {
 
 enum PantrySheet: Identifiable {
     case add, found(InventoryLocation), recount(UUID), purchase(PantryRecentPurchase), review, receipt, products, prices, aliases
+    var isFoodEditor: Bool {
+        switch self {
+        case .add, .found, .recount, .purchase: true
+        default: false
+        }
+    }
+
     var id: String {
         switch self { case .found(let location): return "found-" + location.rawValue; case .add: return "add"; case .recount(let id): return "recount-\(id)"; case .purchase(let row): return "purchase-\(row.id)"; case .review: return "review"; case .receipt: return "receipt"; case .products: return "products"; case .prices: return "prices"; case .aliases: return "aliases" }
     }
@@ -82,10 +89,11 @@ struct PantryHomeView: View {
     private struct DigestSelection {
         let model: PantryModel
         let access: PantryDigestAccess
+        var selectedLotID: UUID?
     }
     @AccessibilityFocusState private var focusedLot: UUID?
 
-    var body: some View {
+    private var shelf: some View {
         ScrollViewReader { reader in
             pantryList.modifier(PantryEntryPresentation(model: model, accessAllowed: accessAllowed, sheet: $sheet,
                 holdsLoadedReview: holdsLoadedReview, handlesReview: sheet != nil, revealSavedLot: { id in
@@ -115,52 +123,58 @@ struct PantryHomeView: View {
                 .background(Theme.canvas)
             }
         }
-        .onChange(of: model.snapshot?.state.workspaceID) { _, _ in showingTools = false; selectedLocation = nil }
-        .task(id: digestBasis) {
-            digest = nil
-            clock = Date()
-            if let basis = digestBasis, let document = try? digestStore.document(basis.scope) {
-                digest = (basis, document)
-            }
-        }
-        .onReceive(NotificationCenter.default.pantryClockChanges(for: .NSCalendarDayChanged)) { _ in clock = Date() }
-        .onReceive(NotificationCenter.default.pantryClockChanges(for: UIApplication.significantTimeChangeNotification)) { _ in clock = Date() }
-        .onDisappear { model.dismissConsumptionReceipt() }
-        .onChange(of: sheet?.id) { _, destination in
-            if destination != nil { model.dismissConsumptionReceipt() }
-        }
-        .navigationTitle(pantryText("My Pantry"))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if accessAllowed && model.phase == .ready {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showingTools.toggle()
-                    } label: {
-                        Label(pantryText("Pantry tools"), systemImage: "slider.horizontal.3")
-                            .labelStyle(.titleOnly)
-                    }
-                    .accessibilityValue(tr(showingTools ? "Expanded" : "Collapsed"))
-                    .accessibilityIdentifier("pantry.moreTools")
+    }
+
+    var body: some View {
+        shelf
+            .onChange(of: model.snapshot?.state.workspaceID) { _, _ in showingTools = false; selectedLocation = nil }
+            .task(id: digestBasis) {
+                digest = nil
+                clock = Date()
+                if let basis = digestBasis, let document = try? digestStore.document(basis.scope) {
+                    digest = (basis, document)
                 }
             }
-        }
-        .toolbarBackground(Theme.canvas, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .onChange(of: model.canEdit, initial: true) { _, ready in
-            if ready, accessAllowed, let openTools, openTools.wrappedValue {
-                openTools.wrappedValue = false
-                showingTools = true
+            .onReceive(NotificationCenter.default.pantryClockChanges(for: .NSCalendarDayChanged)) { _ in clock = Date() }
+            .onReceive(NotificationCenter.default.pantryClockChanges(for: UIApplication.significantTimeChangeNotification)) { _ in clock = Date() }
+            .onDisappear { model.dismissConsumptionReceipt() }
+            .onChange(of: sheet?.id) { _, destination in
+                if destination != nil { model.dismissConsumptionReceipt() }
             }
-            if ready, accessAllowed, let initialSheet, let requested = initialSheet.wrappedValue {
-                initialSheet.wrappedValue = nil
-                sheet = requested
+            .navigationTitle(pantryText("My Pantry"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if accessAllowed && model.phase == .ready {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            showingTools.toggle()
+                        } label: {
+                            Label(pantryText("Pantry tools"), systemImage: "slider.horizontal.3")
+                                .labelStyle(.titleOnly)
+                        }
+                        .accessibilityValue(tr(showingTools ? "Expanded" : "Collapsed"))
+                        .accessibilityIdentifier("pantry.moreTools")
+                    }
+                }
             }
-        }
-        .navigationDestination(isPresented: Binding(get: { selectedDigest != nil }, set: { if !$0 { selectedDigest = nil } })) {
-            if let selectedDigest { PantryDigestList(model: selectedDigest.model, access: selectedDigest.access) }
-        }
-        .privacySensitive()
+            .toolbarBackground(Theme.canvas, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .onChange(of: model.canEdit, initial: true) { _, ready in
+                if ready, accessAllowed, let openTools, openTools.wrappedValue {
+                    openTools.wrappedValue = false
+                    showingTools = true
+                }
+                if ready, accessAllowed, let initialSheet, let requested = initialSheet.wrappedValue {
+                    initialSheet.wrappedValue = nil
+                    sheet = requested
+                }
+            }
+            .navigationDestination(isPresented: Binding(get: { selectedDigest != nil }, set: { if !$0 { selectedDigest = nil } })) {
+                if let selectedDigest {
+                    PantryDigestList(model: selectedDigest.model, access: selectedDigest.access, selectedLotID: selectedDigest.selectedLotID)
+                }
+            }
+            .privacySensitive()
     }
 
     @ViewBuilder private var locationFilter: some View {
@@ -344,7 +358,7 @@ struct PantryHomeView: View {
     private func checkCard(_ item: PantryDigestDocument.HomeCheck, access: PantryDigestAccess) -> some View {
         Button {
             guard access.authorized() else { return }
-            selectedDigest = DigestSelection(model: model, access: access)
+            selectedDigest = DigestSelection(model: model, access: access, selectedLotID: item.lot.id)
         } label: {
             HStack(spacing: 12) {
                 Capsule().fill(Theme.action).frame(width: 4).accessibilityHidden(true)
@@ -534,6 +548,7 @@ struct PantryAddFoodEntryView: View {
     let refreshContext: () async -> Void
     @State private var sheet: PantrySheet?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Group {
@@ -561,7 +576,8 @@ struct PantryAddFoodEntryView: View {
                 }
             }
         }
-        .navigationTitle(pantryText("Add food"))
+        .navigationTitle(typeSize.isAccessibilitySize && accessAllowed && model.phase == .ready && model.pending == nil && !model.requiresFreshReview
+                         ? "" : pantryText("Add food"))
         .privacySensitive()
         .navigationBarBackButtonHidden(model.busy || model.pending != nil)
         .interactiveDismissDisabled(model.busy || model.pending != nil)
@@ -593,7 +609,7 @@ struct PantryEntryPresentation: ViewModifier {
             if !allowed { sheet = nil; model.accessLost() }
         }
         .onChange(of: model.review?.command.id) { _, id in
-            if id != nil && accessAllowed && handlesReview { sheet = .review }
+            if id != nil && accessAllowed && handlesReview && sheet?.isFoodEditor != true { sheet = .review }
         }
         .onChange(of: model.savedLotID) { _, id in
             if let id, handlesReview {
@@ -607,7 +623,7 @@ struct PantryEntryPresentation: ViewModifier {
         }
         .sheet(isPresented: Binding(get: { accessAllowed && model.phase != .accessDenied && sheet != nil }, set: { shown in
             if !shown {
-                if case .review = sheet, model.pending == nil { model.cancelReview() }
+                if model.pending == nil && (sheet?.id == "review" || sheet?.isFoodEditor == true) { model.cancelReview() }
                 sheet = nil
             }
         }), onDismiss: {
@@ -615,24 +631,39 @@ struct PantryEntryPresentation: ViewModifier {
             lotToReveal = nil
         }) {
             NavigationStack {
-                if let value = sheet {
-                    switch value {
-                    case .found(let location): PantryFoodEditor(model: model, lotID: nil, accessAllowed: accessAllowed, initialLocation: location)
-                    case .add: PantryFoodEditor(model: model, lotID: nil, accessAllowed: accessAllowed, finishScan: finishProductScan)
-                    case .recount(let id): PantryFoodEditor(model: model, lotID: id, accessAllowed: accessAllowed)
-                    case .purchase(let row): PantryFoodEditor(model: model, lotID: row.id, accessAllowed: accessAllowed, purchase: row)
-                    case .products:
-                        if let state = model.snapshot?.state {
-                            PantryProductBatchView(model: model, workspaceID: state.workspaceID, didFinishWithLot: finishProductScan)
-                        }
-                    case .receipt: PantryReceiptEntry(model: model, didFinishWithLot: { lotToReveal = $0 })
-                    case .aliases: PantryReceiptAliasList(model: model)
-                    case .prices: PantryReceiptHistory(model: model)
-                    case .review: PantryReviewView(model: model, accessAllowed: accessAllowed,
-                                                   availabilityNeedsReview: availabilityNeedsReview)
+                Group {
+                    if let value = sheet {
+                        sheetContent(value)
                     }
                 }
+                // Keep the actual editor mounted while reviewing its proposed stock change.
+                .navigationDestination(isPresented: Binding(get: {
+                    accessAllowed && sheet?.isFoodEditor == true && (model.review != nil || model.pending != nil)
+                }, set: { shown in
+                    if !shown && sheet?.isFoodEditor == true { model.cancelReview() }
+                })) {
+                    PantryReviewView(model: model, accessAllowed: accessAllowed, availabilityNeedsReview: availabilityNeedsReview,
+                                     returnsToFoodEditor: true)
+                }
             }
+        }
+    }
+
+    @ViewBuilder private func sheetContent(_ value: PantrySheet) -> some View {
+        switch value {
+        case .found(let location): PantryFoodEditor(model: model, lotID: nil, accessAllowed: accessAllowed, initialLocation: location)
+        case .add: PantryFoodEditor(model: model, lotID: nil, accessAllowed: accessAllowed, finishScan: finishProductScan)
+        case .recount(let id): PantryFoodEditor(model: model, lotID: id, accessAllowed: accessAllowed)
+        case .purchase(let row): PantryFoodEditor(model: model, lotID: row.id, accessAllowed: accessAllowed, purchase: row)
+        case .products:
+            if let state = model.snapshot?.state {
+                PantryProductBatchView(model: model, workspaceID: state.workspaceID, didFinishWithLot: finishProductScan)
+            }
+        case .receipt: PantryReceiptEntry(model: model, didFinishWithLot: { lotToReveal = $0 })
+        case .aliases: PantryReceiptAliasList(model: model)
+        case .prices: PantryReceiptHistory(model: model)
+        case .review: PantryReviewView(model: model, accessAllowed: accessAllowed,
+                                       availabilityNeedsReview: availabilityNeedsReview)
         }
     }
 
@@ -932,6 +963,7 @@ private struct PantryFoodEditor: View {
     @Environment(\.dismiss) private var dismiss
     private struct ProductScan: Identifiable { let id: UUID }
     @State private var productScan: ProductScan?
+    @State private var initialized = false
     @State private var existingFoodID: UUID?
     @State private var name = ""
     @State private var amount = ""
@@ -969,9 +1001,18 @@ private struct PantryFoodEditor: View {
         }
     }
 
+    private var editorTitle: String {
+        pantryText(purchase != nil ? "Review recent purchase" : lotID == nil ? "Add food" : "Recount food")
+    }
+
     var body: some View {
         WorkingForm {
             if accessAllowed && model.phase == .ready {
+                if typeSize.isAccessibilitySize {
+                    Text(verbatim: editorTitle).marketJournalTitle(.title2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("pantry.foodEditorHeading")
+                }
                 if lotID == nil {
                     if reviewedFood == nil, let origin = model.snapshot?.state.workspaceID {
                         if #available(iOS 18, *) {
@@ -1013,6 +1054,12 @@ private struct PantryFoodEditor: View {
                         }
                     }
                 }
+                if let lot, purchase == nil {
+                    Section {
+                        PantryBatchHeading(lot: lot)
+                        LabeledContent(pantryText("Previously recorded"), value: pantryCount(lot.count, estimate: lot.countWording))
+                    }
+                }
                 if let purchase {
                     Section {
                         Text(purchase.reviewedFood.name).font(.headline)
@@ -1043,7 +1090,7 @@ private struct PantryFoodEditor: View {
                 if let notice = model.notice { Text(pantryNotice(notice)) }
             } else { Text(pantryText("Unlock the authorized private workspace to view pantry food.")) }
         }
-        .navigationTitle(pantryText(purchase != nil ? "Review recent purchase" : lotID == nil ? "Add food" : "Recount food"))
+        .navigationTitle(typeSize.isAccessibilitySize ? "" : editorTitle)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(pantryText("Cancel")) { dismiss() }.disabled(model.busy)
@@ -1060,7 +1107,17 @@ private struct PantryFoodEditor: View {
                     .accessibilityIdentifier("pantry.review")
             }
         }
-        .onAppear { if let lot { amount = lot.count.quantity?.amount.description ?? ""; unit = lot.unit; location = lot.location } else if let initialLocation { location = initialLocation } }
+        .onAppear {
+            guard !initialized else { return }
+            initialized = true
+            if let lot {
+                amount = lot.count.quantity?.amount.description ?? ""
+                unit = lot.unit
+                location = lot.location
+            } else if let initialLocation {
+                location = initialLocation
+            }
+        }
         .sheet(item: $productScan) { scan in
             NavigationStack { PantryProductBatchView(model: model, workspaceID: scan.id, didFinishWithLot: finishScanFromEmptyEditor) }
         }
@@ -1073,6 +1130,7 @@ private struct PantryReviewView: View {
     @ObservedObject var model: PantryModel
     let accessAllowed: Bool
     var availabilityNeedsReview = false
+    var returnsToFoodEditor = false
     @Environment(\.dismiss) private var dismiss
     @State private var acknowledged = false
     @State private var confirming = false
@@ -1165,10 +1223,15 @@ private struct PantryReviewView: View {
 
         }
         .navigationTitle(pantryText("Review food")).navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(returnsToFoodEditor)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button(pantryText("Cancel")) { model.cancelReview(); dismiss() }
-                    .disabled(model.busy || model.pending != nil)
+                Button(pantryText(returnsToFoodEditor ? "Edit entry" : "Cancel")) {
+                    model.cancelReview()
+                    if !returnsToFoodEditor { dismiss() }
+                }
+                .disabled(model.busy || model.pending != nil)
+                .accessibilityIdentifier("pantry.cancelReview")
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(pantryText("Confirm")) {

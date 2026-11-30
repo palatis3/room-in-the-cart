@@ -867,6 +867,29 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(app.fullListCheck(labeled: "Check " + name).exists)
     }
 
+    func testSpanishSettingsExposeAppearanceAndAppLanguageAtLargestType() {
+        launch(language: "es", region: "MX", largeDark: true)
+        tap(app.buttons["settings"])
+        let form = app.collectionViews.firstMatch
+        XCTAssertTrue(app.navigationBars["Configuración"].waitForExistence(timeout: 8))
+        let appearance = form.buttons["settings.appearance"]
+        reveal(appearance)
+        XCTAssertEqual(appearance.label, "Apariencia")
+        XCTAssertEqual(appearance.value as? String, "Oscuro")
+        tap(appearance)
+        let dark = app.buttons["Oscuro"]
+        XCTAssertTrue(dark.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Claro"].exists)
+        XCTAssertTrue(app.buttons["Usar la apariencia del iPhone"].exists)
+        screenshot("Settings appearance options — Mexican Spanish, Dark, largest type")
+        dark.tap()
+        let language = form.buttons["settings.language"]
+        reveal(language)
+        XCTAssertTrue(language.label.contains("Idioma de la app: Español"))
+        XCTAssertTrue(language.label.contains("Abrir la configuración del iPhone"))
+        screenshot("Settings — Mexican Spanish, Dark, largest type")
+    }
+
     func testHouseholdHelpShowsPrivateSharingBeforeDetailedPermissions() {
         launch(language: "es")
         tap(app.buttons["settings"])
@@ -1029,10 +1052,11 @@ final class RoomInTheCartUITests: XCTestCase {
     }
 
     func testFamilyPermissionGuideExplainsChildScopeAndGuardianStartOffline() {
-        launch(language: "es", largeDark: true)
+        launch(language: "es", region: "MX", largeDark: true)
         let list = openSpanishFamilyGroceries()
         let originalRows = spanishFamilyUncheckedRows()
         XCTAssertEqual(originalRows.count, 2)
+        screenshot("Shopping list before family help — Mexican Spanish, Dark, largest type")
         let back = list.buttons["Compras"]
         tap(back.exists ? back : list.buttons["BackButton"])
         tap(app.buttons["settings"])
@@ -1048,6 +1072,7 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertLessThan(presentationTime, 15, "The guide and its role explanation must appear promptly after the tap.")
         XCTAssertTrue(scope.label.contains("sus propias solicitudes"))
         XCTAssertTrue(scope.label.contains("presupuesto del hogar es privado"))
+        screenshot("Offline family guide — Mexican Spanish, Dark, largest type")
         let start = app.staticTexts["guardian.familyGuide.start"]
         reveal(start)
         XCTAssertTrue(start.label.contains("Solicitudes del hogar"))
@@ -1064,6 +1089,7 @@ final class RoomInTheCartUITests: XCTestCase {
         tap(app.buttons["openPickupList"])
         XCTAssertTrue(list.waitForExistence(timeout: 8))
         XCTAssertEqual(spanishFamilyUncheckedRows(), originalRows)
+        screenshot("Shopping list after family help — Mexican Spanish, Dark, largest type")
     }
 
     private let spanishFamilyGroceries = ["pan", "peras"]
@@ -1125,7 +1151,7 @@ final class RoomInTheCartUITests: XCTestCase {
         compare()
         saveAndAssertDurableStatus()
         tap(tabButton("History", symbol: "clock.arrow.circlepath"))
-        tap(app.buttons["Recovery, exports and saved records"])
+        tap(app.buttons["records.recovery"])
         XCTAssertTrue(app.navigationBars["Data and recovery"].waitForExistence(timeout: 5))
 
         tap(app.buttons["Delete this source"])
@@ -1178,6 +1204,27 @@ final class RoomInTheCartUITests: XCTestCase {
         assertKnownTotals()
     }
 
+    func testHistoryShowsPrivateSourcesAndFreeRecoveryInEnglishAndMexicanSpanish() {
+        for spanish in [false, true] {
+            launch(language: spanish ? "es" : "en", region: spanish ? "MX" : "US",
+                   contentSize: spanish ? .accessibilityExtraExtraExtraLarge : .large)
+            let history = spanish ? "Historial" : "History"
+            tap(tabButton(history, symbol: "clock.arrow.circlepath"))
+            let receipts = app.buttons["records.privateReceipts"]
+            XCTAssertTrue(receipts.waitForExistence(timeout: 8))
+            reveal(receipts)
+            screenshot(spanish ? "Kitchen 2 — History — es-MX AX5" : "Kitchen 2 — History — en-US")
+            tap(app.buttons["records.recovery"])
+            let title = spanish ? "Datos y recuperación" : "Data and recovery"
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 8))
+            XCTAssertFalse(app.buttons["records.prepareOwnerText"].exists)
+            screenshot(spanish ? "Kitchen 2 — Recovery — es-MX AX5" : "Kitchen 2 — Recovery — en-US")
+            tap(app.navigationBars[title].buttons.firstMatch)
+            XCTAssertTrue(app.navigationBars[history].waitForExistence(timeout: 8))
+            app.terminate()
+        }
+    }
+
     func testConfirmedComparisonDeletionSurvivesRestart() throws {
         launch()
         openEmptyComparison()
@@ -1189,7 +1236,7 @@ final class RoomInTheCartUITests: XCTestCase {
         assertContains("No packs needed for this item.")
         saveAndAssertDurableStatus()
         tap(tabButton("History", symbol: "clock.arrow.circlepath"))
-        tap(app.buttons["Recovery, exports and saved records"])
+        tap(app.buttons["records.recovery"])
         tap(app.buttons["Delete this source"])
         tap(app.buttons["Delete from this iPhone"])
         let status = app.staticTexts["records.status"]
@@ -1201,7 +1248,7 @@ final class RoomInTheCartUITests: XCTestCase {
         app.terminate()
         launch(reset: false)
         tap(tabButton("History", symbol: "clock.arrow.circlepath"))
-        assertContains("Your comparisons live here")
+        assertContains("No saved comparisons yet.")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "savedComparison").count, 0)
     }
 

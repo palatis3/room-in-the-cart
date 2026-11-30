@@ -472,6 +472,82 @@ import XCTest
         XCTAssertFalse(resume.exists)
     }
 
+    func testSpanishChecklistKeepsNeighborInPlaceAndCorrectsExactPickAtLargestType() {
+        continueAfterFailure = false
+        openLongCurrentStop(largeSpanish: true)
+        app.buttons["inStoreSectionIndex"].tap()
+        app.buttons["Marcar en el orden de la lista"].tap()
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "inStoreChecklist-"))
+        let first = rows.matching(NSPredicate(format: "label ENDSWITH %@", "Pasillo 01")).firstMatch
+        let next = rows.matching(NSPredicate(format: "label ENDSWITH %@", "Pasillo 02")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 8))
+        XCTAssertTrue(first.isHittable && next.isHittable)
+        let initialY = next.frame.midY
+        let initialLabel = first.label
+        first.tap()
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: first)
+        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 8), .completed)
+        XCTAssertFalse(next.isSelected)
+        XCTAssertEqual(next.frame.midY, initialY, accuracy: 2)
+        let state = XCTAttachment(screenshot: app.screenshot())
+        state.name = "Spanish fixed-order checklist with AX5 text"
+        state.lifetime = .keepAlways
+        add(state)
+        first.tap()
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == false"), object: first)
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 8), .completed)
+        XCTAssertEqual(first.label, initialLabel)
+        XCTAssertEqual(next.frame.midY, initialY, accuracy: 2)
+    }
+
+    func testCrowdedAisleIndexOpensExactGroceryComparisonAndPickedCorrection() {
+        continueAfterFailure = false
+        openLongCurrentStop()
+        let index = app.buttons["inStoreSectionIndex"]
+        XCTAssertTrue(index.waitForExistence(timeout: 8))
+        index.tap()
+        let end = app.buttons["Last to pick: Café"]
+        XCTAssertTrue(end.waitForExistence(timeout: 5))
+        let menu = XCTAttachment(screenshot: app.screenshot())
+        menu.name = "Crowded store list with section shortcuts"
+        menu.lifetime = .keepAlways
+        add(menu)
+        end.tap()
+        let wholeBean = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND value CONTAINS %@",
+                                                     "inStoreCheck-", "En grano")).firstMatch
+        let hittable = NSPredicate(format: "hittable == true")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hittable, object: wholeBean)], timeout: 8), .completed)
+        let lineID = String(wholeBean.identifier.dropFirst("inStoreCheck-".count))
+        app.buttons["tripDetails-" + lineID].tap()
+        let compare = app.buttons["inStoreCompareThisGrocery"]
+        show(compare)
+        compare.tap()
+        let inputTypes = [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]
+        let item = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ AND elementType IN %@", "itemName", inputTypes)).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 8))
+        XCTAssertEqual(item.value as? String, "Café")
+        let currency = app.groceryCurrencyPicker("comparison.currency")
+        show(currency)
+        XCTAssertTrue([currency.label, currency.value as? String ?? ""].joined().contains("MXN"))
+        let comparison = XCTAttachment(screenshot: app.screenshot())
+        comparison.name = "Shelf comparison opened for the selected MXN grocery"
+        comparison.lifetime = .keepAlways
+        add(comparison)
+        app.navigationBars["Compare pack prices"].buttons.firstMatch.tap()
+        app.navigationBars["Item details"].buttons["Done"].tap()
+        wholeBean.tap()
+        let undo = app.buttons["inStoreUndo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 8))
+        index.tap()
+        app.buttons["Picked items (1)"].tap()
+        let picked = app.buttons["inStoreUncheck-" + lineID]
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hittable, object: picked)], timeout: 8), .completed)
+        undo.tap()
+        XCTAssertTrue(wholeBean.waitForExistence(timeout: 8))
+        XCTAssertFalse(picked.exists)
+    }
+
     func testCurrentStopSearchRestoresAisleAndChecksOnlySelectedCoffee() {
         continueAfterFailure = false
         openLongCurrentStop()

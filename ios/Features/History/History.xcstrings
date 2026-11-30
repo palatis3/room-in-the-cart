@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Recorded by your household": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorded by your household"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registros de tu hogar"
+          }
+        }
+      }
+    },
+    "Prices and budgets come from amounts entered by household members.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prices and budgets come from amounts entered by household members."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los precios y presupuestos se basan en los importes que registran los integrantes del hogar."
+          }
+        }
+      }
+    },
     "I checked both dated prices and offer terms for these pack counts.": {
       "localizations": {
         "en": {

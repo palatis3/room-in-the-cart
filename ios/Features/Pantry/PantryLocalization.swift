@@ -8,6 +8,9 @@ func pantryText(_ key: String) -> String { String(localized: String.Localization
 func pantryFormat(_ key: String, _ arguments: CVarArg...) -> String {
     String(format: pantryText(key), locale: .current, arguments: arguments)
 }
+func pantryReceiptLineCount(_ count: Int) -> String {
+    count == 1 ? pantryText("1 receipt line") : pantryFormat("%@ receipt lines", count.formatted())
+}
 func pantryLocationName(_ location: InventoryLocation) -> String {
     switch location { case .cupboard: return pantryText("Cupboard"); case .fridge: return pantryText("Fridge"); case .freezer: return pantryText("Freezer") }
 }

@@ -175,7 +175,7 @@ struct InStoreShoppingView: View {
     @State private var editingPrice: ShoppingLine?
     private typealias Focus = InStoreFocus
     private enum Destination: Hashable, Identifiable {
-        case details(UUID), savedDetails(UUID, UUID), options, find, nextStore
+        case details(UUID), savedDetails(UUID, UUID), options, find, nextStore, checklist
         var id: Self { self }
     }
     @State private var destination: Destination?
@@ -314,7 +314,10 @@ struct InStoreShoppingView: View {
             return line.eligibleForStop(named: shop.currentStop.name) && (matches == nil || matches?[line.id] != nil)
         }
         let matched = groups.flatMap(\.lines).filter(included)
-        let visible = matched.filter { available($0, shop: shop) }
+        let aisleRows = groups.map { group in
+            (aisle: group.aisle, lines: group.lines.filter { included($0) && available($0, shop: shop) })
+        }.filter { !$0.lines.isEmpty }
+        let visible = aisleRows.flatMap(\.lines)
         let outstanding = matched.filter { shop.outcomeAtCurrentStop($0) != nil }
         let basket = shop.inStorePickedLines
         let picked = basket.filter(included)
@@ -329,14 +332,11 @@ struct InStoreShoppingView: View {
                     savedPlaceEntry(in: shop)
                     TripDepartureSection(model: model, shop: shop)
                 }
-                ForEach(groups) { group in
-                    let rows = group.lines.filter { available($0, shop: shop) && (matches == nil || matches?[$0.id] != nil) }
-                    if !rows.isEmpty {
-                        Section(group.aisle.isEmpty ? shoppingText("To pick") : group.aisle) {
-                            ForEach(rows) { line in
-                                outstandingRow(line, shop: shop, visible: visible, exclusions: exclusions[line.id],
-                                               packages: packages[line.id] ?? [], hit: matches?[line.id])
-                            }
+                ForEach(aisleRows, id: \.aisle) { group in
+                    Section(group.aisle.isEmpty ? shoppingText("To pick") : group.aisle) {
+                        ForEach(group.lines) { line in
+                            outstandingRow(line, shop: shop, visible: visible, exclusions: exclusions[line.id],
+                                           packages: packages[line.id] ?? [], hit: matches?[line.id])
                         }
                     }
                 }
@@ -376,7 +376,17 @@ struct InStoreShoppingView: View {
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
                 if !filtering { aisleHeight = height }
             }
-            .safeAreaInset(edge: .top, spacing: 0) { if filtering { searchField } }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if filtering {
+                    searchField
+                } else if shop.lines.lazy.filter({ !$0.isTrashed && !$0.isHandled }).prefix(6).count == 6 {
+                    // Base visibility on the list, so checking a grocery cannot shift the aisle.
+                    aisleIndex(groups: aisleRows, outstanding: outstanding, picked: picked) { target in
+                        reader.scrollTo(target, anchor: .center)
+                        if UIAccessibility.isVoiceOverRunning { focus = target }
+                    }
+                }
+            }
             .coordinateSpace(name: "shoppingAisles")
             .onAppear {
                 if !filtering, let position = returnPosition {
@@ -438,6 +448,40 @@ struct InStoreShoppingView: View {
                 }
             }
         }
+    }
+
+    private func aisleIndex(groups: [(aisle: String, lines: [ShoppingLine])], outstanding: [ShoppingLine],
+                           picked: [ShoppingLine], jump: @escaping (Focus) -> Void) -> some View {
+        Menu {
+            ForEach(groups, id: \.aisle) { group in
+                if let first = group.lines.first {
+                    let title = group.aisle.isEmpty ? shoppingText("To pick") : group.aisle
+                    Button(shoppingFormat("%@ (%lld)", title, Int64(group.lines.count))) { jump(.line(first.id)) }
+                }
+            }
+            if let last = groups.last?.lines.last, groups.last?.lines.count ?? 0 > 1 {
+                Button(shoppingFormat("Last to pick: %@", last.name)) { jump(.line(last.id)) }
+            }
+            if let first = outstanding.first {
+                Button(shoppingFormat("%@ (%lld)", tripText("Still needed"), Int64(outstanding.count))) { jump(.line(first.id)) }
+            }
+            if let first = picked.first {
+                Button(shoppingFormat("%@ (%lld)", shoppingText("Picked items"), Int64(picked.count))) { jump(.picked(first.id)) }
+            }
+            Divider()
+            Button { destination = .checklist } label: {
+                Label(shoppingText("Checklist in list order"), systemImage: "checklist")
+            }
+        } label: {
+            Label(shoppingText("Jump to section"), systemImage: "list.bullet.indent")
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .disabled(groups.isEmpty && outstanding.isEmpty && picked.isEmpty)
+        .accessibilityIdentifier("inStoreSectionIndex")
+        .padding(.horizontal)
+        .background(Theme.surface)
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     private func currentPhoto(for id: UUID) -> PackageRowPhoto? {
@@ -543,8 +587,14 @@ struct InStoreShoppingView: View {
             TripFindEntry(model: model, shop: shop, onSaved: { completedDetailRow = $0 }).toolbar { closeSheet }
         case .nextStore:
             TripNextStoreEntry(model: model, shopID: shopID).toolbar { closeSheet }
+        case .checklist:
+            checklist.toolbar { closeSheet }
         case .options:
             List {
+                NavigationLink { checklist } label: {
+                    Label(shoppingText("Checklist in list order"), systemImage: "checklist")
+                }
+                .accessibilityIdentifier("inStoreOpenChecklist")
                 NavigationLink { NewComparisonDestination() } label: {
                     Label(tr("Compare pack prices"), systemImage: "arrow.left.arrow.right")
                 }.accessibilityIdentifier("inStoreComparePacks")
@@ -561,6 +611,16 @@ struct InStoreShoppingView: View {
         }
     }
 
+    private var checklist: some View {
+        StoreOrderChecklist(model: model, shopID: shopID) { line, shop in
+            if line.isChecked && line.tripUndo?.action == .pick {
+                undo(line, in: shop, updateAisleFocus: false)
+            } else {
+                changePick(line, in: shop, checked: !line.isChecked, next: line.id, updateAisleFocus: false)
+            }
+        }
+    }
+
     private func itemDetails(_ id: UUID) -> some View {
         TripItemDetail(model: model, shopID: shopID, lineID: id, onSaved: { completedDetailRow = $0 },
                        placeActions: placeActions(for: id)) { shop, line in
@@ -568,6 +628,12 @@ struct InStoreShoppingView: View {
                 let hit = searching ? searchMatches(in: shop)?[line.id] : nil
                 nameSource(hit)
                 searchDetails(line, in: shop, hit: hit, showAisle: searching, fullText: true)
+                NavigationLink {
+                    NewComparisonDestination(item: line.name, currency: shop.basis.currency)
+                } label: {
+                    Label(tr("Compare pack prices"), systemImage: "arrow.left.arrow.right")
+                }
+                .accessibilityIdentifier("inStoreCompareThisGrocery")
             }
         }
         .toolbar { closeSheet }
@@ -1020,7 +1086,7 @@ struct InStoreShoppingView: View {
             .frame(minHeight: 44).accessibilityIdentifier("inStoreUndo")
     }
 
-    private func undo(_ line: ShoppingLine, in shop: ShoppingLedger) {
+    private func undo(_ line: ShoppingLine, in shop: ShoppingLedger, updateAisleFocus: Bool = true) {
         Task {
             guard !model.hasPendingSave,
                   await model.editShop(key: "undo-trip-\(line.id)", shopID: shop.id, authorize: authorize, { current in
@@ -1028,11 +1094,11 @@ struct InStoreShoppingView: View {
                     try current.undoInStore(lineID: line.id, expectedRevision: shop.revisionID)
                   }) else { return }
             cue = nil
-            returnToRow(line.id)
+            if updateAisleFocus { returnToRow(line.id) }
         }
     }
 
-    private func changePick(_ line: ShoppingLine, in shop: ShoppingLedger, checked: Bool, next: UUID?) {
+    private func changePick(_ line: ShoppingLine, in shop: ShoppingLedger, checked: Bool, next: UUID?, updateAisleFocus: Bool = true) {
         let originQuery = searching ? query : nil
         Task {
             guard !model.hasPendingSave, await model.change(key: "pick-\(line.id)", reviewedPantryBasis: nil, authorize: authorize, { workspace in
@@ -1044,12 +1110,70 @@ struct InStoreShoppingView: View {
                 if checked { workspace.listLayout.recordAislePick(for: line.id, in: workspace.shops[index]) }
             }) else { return }
             cue = checked && !reduceMotion && scene == .active ? GroceryCheckCue(lineID: line.id) : nil
-            guard originQuery == (searching ? query : nil) else { return }
+            guard updateAisleFocus, originQuery == (searching ? query : nil) else { return }
             pendingFocus = next.map(Focus.line) ?? (searching && checked ? .picked(line.id) : .subtotal)
         }
     }
 }
 
+
+private struct StoreOrderChecklist: View {
+    @ObservedObject var model: LedgerModel
+    let shopID: UUID
+    let toggle: (ShoppingLine, ShoppingLedger) -> Void
+    private var dinnerPantry = ShoppingDinnerPantry()
+
+    init(model: LedgerModel, shopID: UUID, toggle: @escaping (ShoppingLine, ShoppingLedger) -> Void) {
+        self.model = model
+        self.shopID = shopID
+        self.toggle = toggle
+    }
+
+    var body: some View {
+        JournalList {
+            if let shop = model.shop, shop.id == shopID {
+                let covered = dinnerPantry.status(in: shop, ledger: model).covered
+                let lines = shop.lines.filter {
+                    !$0.isTrashed && !$0.isHandled && !covered.contains($0.id) &&
+                        ($0.isChecked || (shop.outcomeAtCurrentStop($0) == nil && $0.eligibleForStop(named: shop.currentStop.name)))
+                }.sorted { $0.originalOrder < $1.originalOrder }
+                if model.error != nil || model.hasPendingSave { LedgerSaveStatus(model: model) }
+                if lines.isEmpty {
+                    Text(shoppingText("No items left to pick."))
+                } else {
+                    ForEach(lines) { line in
+                        Button { toggle(line, shop) } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                Image(systemName: line.isChecked ? "checkmark.square.fill" : "square")
+                                    .font(.title3).foregroundStyle(line.isChecked ? Theme.action : Theme.controlEdge)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    GroceryNameAndAmount(name: line.name, amount: shop.shoppingRowQuantity(for: line))
+                                    if !line.notes.isEmpty {
+                                        Text(verbatim: line.notes).font(.subheadline).foregroundStyle(Theme.secondary)
+                                    }
+                                }
+                            }
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(line.isChecked ? shoppingFormat("Uncheck %@", line.name) : ledgerFormat("Check %@", line.name))
+                        .accessibilityValue([shop.shoppingRowQuantity(for: line), line.notes.isEmpty ? nil : line.notes]
+                            .compactMap { $0 }.joined(separator: ", "))
+                        .accessibilityAddTraits(line.isChecked ? .isSelected : [])
+                        .accessibilityIdentifier("inStoreChecklist-" + line.id.uuidString)
+                        .disabled(model.saving || model.hasPendingSave)
+                    }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle(shoppingText("Checklist in list order"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
 
 private struct TripVisibleRows: PreferenceKey {
     static let defaultValue: [InStoreFocus: CGRect] = [:]

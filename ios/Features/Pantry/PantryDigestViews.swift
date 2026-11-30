@@ -186,10 +186,12 @@ extension PantryDigestAccess {
 }
 
 struct PantryDigestList: View {
+    @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scene
     @Environment(\.pantryDigestPermissionPrompt) private var notificationPrompt
     @ObservedObject var model: PantryModel
     let access: PantryDigestAccess
+    var selectedLotID: UUID?
     @ObservedObject private var store = PantryDigestStore.shared
     @State private var message: String?
     @State private var busy = false
@@ -206,22 +208,51 @@ struct PantryDigestList: View {
         WorkingForm {
             if originalAccessReady, let snapshot = model.snapshot, snapshot.state.workspaceID == access.scope.origin,
                let doc = currentDocument(snapshot.lots) {
+                if let selectedLotID,
+                   let rule = doc.rules.first(where: { $0.lotID == selectedLotID }),
+                   let lot = snapshot.lots.first(where: { $0.id == selectedLotID }) {
+                    Section {
+                        NavigationLink {
+                            if originalAccessReady, model.snapshot?.state.workspaceID == access.scope.origin,
+                               let currentLots = model.snapshot?.lots,
+                               currentDocument(currentLots)?.rules.contains(where: { $0.lotID == selectedLotID }) == true {
+                                TonightEntry(batch: .init(originID: access.scope.origin, lotID: selectedLotID))
+                            } else {
+                                Text(pantryText("This food is unavailable. Return to My Pantry and refresh."))
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(pantryFormat("Find dinners with %@", lot.name)).marketJournalTitle(.headline)
+                                Text(verbatim: [pantryCount(lot.count, estimate: lot.countWording), pantryLocationName(lot.location)]
+                                    .joined(separator: " · ")).font(.subheadline)
+                                Text(verbatim: PantryDigestDocument.HomeCheck(lot: lot, rule: rule).caption)
+                                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityElement(children: .combine)
+                        }
+                        .accessibilityIdentifier("pantry.digest.selectedBatchMeals")
+                    }
+                }
                 Section(pantryText("Foods to check")) {
                     if doc.rules.isEmpty { Text(pantryText("Choose a batch in My Pantry and set a check date.")) }
                     ForEach(doc.rules.sorted { $0.day.iso8601 < $1.day.iso8601 }, id: \.lotID) { rule in
                         if let lot = snapshot.lots.first(where: { $0.id == rule.lotID }) {
                             NavigationLink { PantryDigestDayEditor(model: model, access: access, lot: lot, offersMealIdeas: true) } label: {
-                                LabeledContent(lot.name, value: rule.day.iso8601)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(verbatim: lot.name).font(.body.weight(.medium))
+                                    Text(verbatim: [pantryLocationName(lot.location), PantryDigestDocument.HomeCheck(lot: lot, rule: rule).caption]
+                                        .joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.secondary)
+                                }
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityElement(children: .combine)
                             }
+                            .accessibilityIdentifier("pantry.digest.day.\(lot.id)")
                         }
                     }
                 }
                 Section(pantryText("Daily notification")) {
-                    if doc.rules.isEmpty && !doc.enabled {
-                        DisclosureGroup(pantryText("Notification settings")) { notificationSettings(doc) }
-                    } else {
-                        notificationSettings(doc)
-                    }
+                    notificationSettings(doc)
                 }.disabled(busy)
                 AdultHomeSummaryPreference(kind: .useSoon, access: access)
                 Section {
@@ -242,16 +273,12 @@ struct PantryDigestList: View {
         }
     }
     @ViewBuilder private func notificationSettings(_ doc: PantryDigestDocument) -> some View {
-        DatePicker(pantryText("Digest time"), selection: $time, displayedComponents: .hourAndMinute)
-            .accessibilityIdentifier("pantry.digest.time")
-        Text(pantryText("One private notification groups foods checked on the same day. Your food names stay in My Pantry."))
-        LabeledContent(pantryText("Saved digest time zone"), value: doc.digestZone)
-        Text(pantryFormat("Saving the time uses %@. Check dates keep their calendar day when you travel. If the clock skips the chosen time, the digest arrives at the next valid time.", TimeZone.current.identifier))
-        Button(pantryText(doc.enabled ? "Save digest time" : "Turn on daily notifications")) {
-            update(enabled: true)
-        }.accessibilityIdentifier("pantry.digest.enable")
         if doc.enabled {
             Button(pantryText("Turn off daily notifications")) { update(enabled: false) }
+                .accessibilityIdentifier("pantry.digest.disable")
+        } else {
+            Button(pantryText("Turn on daily notifications")) { update(enabled: true) }
+                .accessibilityIdentifier("pantry.digest.enable")
         }
         if let message {
             Text(message).accessibilityIdentifier("pantry.digest.status")
@@ -259,6 +286,30 @@ struct PantryDigestList: View {
         } else if store.notificationsUnavailable {
             Text(pantryText("Notifications are unavailable. Your check dates are still here."))
         }
+        DatePicker(pantryText("Digest time"), selection: $time, displayedComponents: .hourAndMinute)
+            .accessibilityIdentifier("pantry.digest.time")
+        if doc.enabled {
+            Button(pantryText("Save digest time")) { update(enabled: true) }
+                .accessibilityIdentifier("pantry.digest.enable")
+        }
+        DisclosureGroup {
+            Text(pantryText("One private notification groups foods checked on the same day. Your food names stay in My Pantry."))
+            LabeledContent(pantryText("Saved digest time zone"), value: zoneName(doc.digestZone))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(pantryText("Saved digest time zone"))
+                .accessibilityValue(zoneName(doc.digestZone))
+                .accessibilityIdentifier("pantry.digest.savedZone")
+            if doc.digestZone != TimeZone.current.identifier {
+                Text(pantryFormat("Saving a new time uses %@.", zoneName(TimeZone.current.identifier)))
+            }
+            Text(pantryText("Check dates keep their calendar day when you travel. If the clock skips your chosen time, the notification arrives at the next valid time."))
+        } label: {
+            Text(pantryText("Schedule details"))
+        }
+    }
+
+    private func zoneName(_ identifier: String) -> String {
+        TimeZone(identifier: identifier)?.localizedName(for: .generic, locale: locale) ?? identifier
     }
 
     private func currentDocument(_ lots: [InventoryLot]) -> PantryDigestDocument? {

@@ -23,7 +23,7 @@ struct RecordsRecoveryLink: View {
                 }), dinnerModel: dinnerModel)
         } label: {
             if dinnerModel == nil {
-                Label(tr("Recovery, exports and saved records"), systemImage: "archivebox")
+                Label(recordsText("Export or recover records"), systemImage: "archivebox")
             } else {
                 Text(recordsText("Import and use recipes"))
             }

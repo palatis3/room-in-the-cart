@@ -23,6 +23,24 @@ test('email login remains distinct from invitation acceptance and retains no cre
   assert.equal(dom.window.localStorage.length,0);assert.equal(dom.window.sessionStorage.length,0);assert.equal(dom.window.location.search,'');assert.equal(root.querySelector('#login-code'),null);
 });
 
+for (const [language, heading, back] of [
+  ['en', 'Enter your sign-in code', 'Use a different email'],
+  ['es', 'Ingresa tu código de acceso', 'Usar otro correo'],
+]) {
+  test(`sign-in keeps keyboard focus on the next editable field in ${language}`, async () => {
+    const {dom, root, calls} = await fixture({}, language);
+    input(dom, 'login-email', 'shopper@example.invalid');
+    submit(dom);
+    await waitForIdle(root);
+    assert.equal(root.querySelector('h1').textContent, heading);
+    assert.equal(dom.window.document.activeElement.id, 'login-code');
+    [...root.querySelectorAll('button')].find(button => button.textContent === back).click();
+    assert.equal(dom.window.document.activeElement.id, 'login-email');
+    assert.equal(root.querySelector('[role=status]').textContent, '');
+    assert.equal(calls.length, 1);
+  });
+}
+
 for(const replace of [false,true]){
   test(`linked invitation submits the reviewed code (replace=${replace})`,async()=>{
     const tokens=[];

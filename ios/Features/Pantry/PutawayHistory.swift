@@ -9,8 +9,8 @@ func putawayText(_ key: String) -> String {
 func putawayActionTitle(_ count: Int) -> String {
     switch count {
     case 0: return putawayText("Save receipt decisions")
-    case 1: return putawayText("Put away 1 item")
-    default: return String(format: putawayText("Put away %lld items"), locale: .current, Int64(count))
+    case 1: return putawayText("Put away food from 1 line")
+    default: return String(format: putawayText("Put away food from %lld lines"), locale: .current, Int64(count))
     }
 }
 

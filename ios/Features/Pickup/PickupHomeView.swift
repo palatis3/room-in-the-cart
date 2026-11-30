@@ -28,7 +28,10 @@ struct PickupHomeView: View {
                         Label(pTr(basket.phase == .reportedPlaced ? "Placement reported · original order locked" : basket.phase == .frozen ? "Frozen · placement unconfirmed" : "Draft · no order placed"),
                               systemImage: basket.phase == .reportedPlaced ? "lock" : basket.phase == .frozen ? "clock" : "pencil")
                             .font(.headline)
-
+                    }
+                }
+                if let basket = value.basket {
+                    Section(pTr("Order review")) {
                         if value.isAtHomeOnlyPlan {
                             NavigationLink(ledgerText("Use-at-home plan")) { LedgerAtHomePlanView(model: model) }
                         } else if basket.phase != .reportedPlaced {
@@ -38,11 +41,15 @@ struct PickupHomeView: View {
                             NavigationLink(pTr("View placed order")) { PickupHandoffView(model: model, shopID: value.id) }
                         }
                     }
-                    if value.pickup != nil {
+                }
+                if value.pickup != nil {
+                    Section(pTr("Offers and arrival")) {
                         NavigationLink(pTr("Review a store offer")) { PickupOfferView(model: model) }
                         NavigationLink(pTr("Record what came home")) { PickupArrivalView(model: model) }
                         NavigationLink(pTr("Close the pickup")) { PickupSettlementView(model: model) }
                     }
+                }
+                Section(pTr("Meals")) {
                     NavigationLink(pTr("Repair a meal")) { PickupRepairView(model: model) }
                     NavigationLink(pTr("Tell the cook")) { PickupCookView(model: model) }
                     if value.basket == nil, !value.urgent.isEmpty {
@@ -58,6 +65,8 @@ struct PickupHomeView: View {
                             }.disabled(model.hasPendingSave)
                         }
                     }
+                }
+                Section {
                     Button(pTr("Start the next shop")) { nextShopRequested = true }.accessibilityFocused($nextShopFocused)
                 }
             } else {

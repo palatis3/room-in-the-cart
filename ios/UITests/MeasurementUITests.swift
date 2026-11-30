@@ -208,23 +208,30 @@ import XCTest
         app.launchEnvironment["RITC_MEASUREMENT_FIXTURE_RESET"] = reset ? "1" : "0"
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 25))
-        reveal(app.switches["Offer optional feedback after a pickup"])
     }
     private func setLocalConsent(_ enabled: Bool, change: Bool = true) {
         setSwitch(app.switches["Offer optional feedback after a pickup"], enabled: enabled, change: change)
     }
     private func setSwitch(_ control: XCUIElement, enabled: Bool, change: Bool = true) {
-        reveal(control)
-        for _ in 0..<16 {
-            let area = scrollableArea(), point = CGPoint(x: control.frame.minX + control.frame.width * 0.92, y: control.frame.midY)
-            if control.isHittable && area.insetBy(dx: 0, dy: 8).contains(point) { break }
-            scrollContent(upward: point.y > area.maxY)
+        // A Form can recycle its rows while scrolling. Read geometry only for
+        // a present switch and stop each drag before looking up the row again.
+        for attempt in 0..<24 {
+            let area = scrollableArea()
+            var upward = attempt < 16
+            if control.exists, let frame = try? control.snapshot().frame, !frame.isEmpty {
+                if frame.midY >= area.minY, frame.midY <= area.maxY, control.isHittable {
+                    if change, control.value as? String != (enabled ? "1" : "0") {
+                        control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+                    }
+                    let confirmed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", enabled ? "1" : "0"), object: control)
+                    XCTAssertEqual(XCTWaiter.wait(for: [confirmed], timeout: 4), .completed, control.debugDescription)
+                    return
+                }
+                upward = frame.midY > area.midY
+            }
+            app.scrollForm(in: area, upward: upward, besideFields: true)
         }
-        if change, control.value as? String != (enabled ? "1" : "0") {
-            control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-        }
-        let confirmed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", enabled ? "1" : "0"), object: control)
-        XCTAssertEqual(XCTWaiter.wait(for: [confirmed], timeout: 4), .completed, control.debugDescription)
+        XCTFail("Could not reach the labeled switch in the visible form")
     }
     private func choose(_ label: String, value: String) {
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch)

@@ -101,6 +101,14 @@ struct DinnerShoppingCheckView: View {
                     ledger.workspace.dinnerPantryLines(shop: shop, workspaceID: admitted.ledger, originID: $0,
                         actorID: admitted.identity.actorID.uuidString, occurrenceID: occurrenceID)
                 } ?? []
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(verbatim: check.recipe.title).marketJournalTitle(.title2)
+                            .accessibilityAddTraits(.isHeader)
+                        Label(shop.title, systemImage: "cart")
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }.padding(.vertical, 4)
+                }
                 if !linked.isEmpty, pickup.journeys.first(where: { $0.id == shop.id })?.cookedMeals?.contains(where: { $0.isActive && $0.draft.meal.id == occurrenceID }) != true,
                    admitted.identity.subject == nil, admitted.identity.householdID == nil,
                    refreshed == admitted {
@@ -176,7 +184,6 @@ private struct DinnerShoppingEstimate: View {
             try? check.review(matches: matches, input: input, workspace: workspace, journeys: journeys)
         }
         Section {
-            Text(verbatim: check.recipe.title).font(.headline)
             Text(dinnerText("Preview for this dinner only. Your matches last until you leave. The shopping list and pantry stay as they are."))
         }.task(id: basis) {
             if let basis, input?.basis == basis { return }

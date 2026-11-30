@@ -516,6 +516,41 @@ import CoreDomain
         let saved = await model.saveNote(note, editor: editor)
         XCTAssertTrue(saved); XCTAssertEqual(model.shop, before); XCTAssertEqual(try model.week(start: day).days[0].notes.count, 1)
     }
+    func testChosenMealsCoverAnAuthorizedSaveAndCloseAfterOriginChanges() throws {
+        let (store, _) = fixture()
+        var household = "first household"
+        var roleRevision = 1
+        var authorized = true
+        let model = DinnerFeatureModel(store: store, access: { id in
+            guard authorized else { return nil }
+            return DinnerAccessContext(scope: .household(id: household), actorID: "adult", shopID: id,
+                assignedShopperID: "adult", canPlan: true, canReadBudget: true, hasPaidTools: false,
+                roleRevision: roleRevision, verifiedAt: self.now, validUntil: self.now.addingTimeInterval(3600))
+        }, phase: { _ in .draft }, clock: { self.now })
+        let origin = try XCTUnwrap(model.chosenMealsOrigin)
+        authorized = false
+        XCTAssertEqual(model.chosenMealsAccess(for: origin, saving: true), .coveredWhileSaving)
+        XCTAssertEqual(model.chosenMealsAccess(for: origin, saving: false), .close)
+        authorized = true
+        XCTAssertEqual(model.chosenMealsAccess(for: origin, saving: false), .visible)
+        roleRevision += 1
+        XCTAssertEqual(model.chosenMealsAccess(for: origin, saving: true), .close)
+        roleRevision = 1
+        household = "another household"
+        XCTAssertEqual(model.chosenMealsAccess(for: origin, saving: false), .close)
+        household = "first household"
+        let other = ShoppingLedger()
+        store.workspace.shops.append(other)
+        store.workspace.selectedShopID = other.id
+        authorized = false
+        XCTAssertEqual(model.chosenMealsAccess(for: origin, saving: true), .close)
+
+        let (privateStore, privateModel) = fixture()
+        let local = try XCTUnwrap(privateModel.chosenMealsOrigin)
+        privateStore.sourceWorkspaceID = UUID()
+        XCTAssertEqual(privateModel.chosenMealsAccess(for: local, saving: true), .close)
+    }
+
     func testDayNoteEditorLosesWriteAccessWhenAnotherPickupIsSelected() async throws {
         let (store, model) = fixture()
         let editor = try XCTUnwrap(model.editorIdentity)

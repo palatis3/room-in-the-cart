@@ -65,6 +65,8 @@ struct GuardianEnrollmentView<Withdrawal: View>: View {
                     Text(GuardianCopy.text("Permission covers this child's own requests. It does not provide basket or budget access."))
                     Toggle(GuardianCopy.text("I reviewed this current notice"), isOn: $model.noticeReviewed)
                         .accessibilityIdentifier("guardian.reviewedNotice")
+                } else if model.busy, model.availability == nil {
+                    ProgressView(ht("Checking service…"))
                 } else {
                     VStack(alignment: .leading, spacing: 6) {
                         Label(GuardianCopy.text("Child setup is unavailable"), systemImage: "lock.shield")
@@ -225,11 +227,16 @@ struct GuardianEnrollmentView<Withdrawal: View>: View {
 struct GuardianDeviceHeading: View {
     let device: String
     let instruction: String
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(device)
-                .marketJournalTitle(.title2)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "iphone").foregroundStyle(Theme.action).accessibilityHidden(true)
+                }
+                Text(device).marketJournalTitle(.title2).accessibilityAddTraits(.isHeader)
+            }
             Text(instruction)
         }
         .fixedSize(horizontal: false, vertical: true)

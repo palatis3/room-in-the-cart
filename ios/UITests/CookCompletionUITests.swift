@@ -20,12 +20,36 @@ import XCTest
         tap(app.pantryTab); tap(app.buttons["pantry.setup.apply"])
         tap(app.tabBars.buttons["Dinners"])
         tap(app.buttons["dinnerStartPickup"])
-        fill(app.textFields["ledgerShopName"], "Cooking review")
+        // iOS 17 exposes multiline SwiftUI fields as native text views.
+        let textInputs = app.descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@",
+            [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]))
+        fill(textInputs["ledgerShopName"], "Cooking review")
         tap(app.buttons["ledgerCreateShop"])
         tap(app.buttons["dinnerManual"])
-        fill(app.textFields["ledgerDinnerTitle"], "Actual rice dinner")
-        fill(app.textFields["ledgerDinnerServings"], "2")
-        let ingredient = app.textFields.matching(NSPredicate(format: "identifier BEGINSWITH 'ingredient.' AND identifier ENDSWITH '.name'")).firstMatch
+        let dinnerName = app.textFields["ledgerDinnerTitle"]
+        // Use screen coordinates after the sheet settles. Older XCTest versions resolve
+        // a form text field's activation point independently from its visible caption.
+        XCTAssertTrue(dinnerName.waitForExistence(timeout: 4) && dinnerName.isHittable)
+        let initialFrame = dinnerName.frame
+        captureScreen("Manual dinner before tapping the name caption")
+        XCTAssertEqual(dinnerName.frame, initialFrame, "The editor must settle before tapping its caption")
+        let nameRow = app.cells.containing(.textField, identifier: "ledgerDinnerTitle").firstMatch.frame
+        let caption = app.staticTexts["Dinner name"]
+        let captionFrame = caption.exists ? caption.frame : .zero
+        let captionPoint = captionFrame.isEmpty
+            ? CGPoint(x: nameRow.minX + 42, y: nameRow.minY + 17)
+            : CGPoint(x: captionFrame.midX, y: captionFrame.midY)
+        XCTAssertTrue(nameRow.contains(captionPoint))
+        print("Dinner name row \(nameRow), field \(initialFrame), caption \(captionFrame), tap \(captionPoint)")
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: captionPoint.x, dy: captionPoint.y)).tap()
+        let focusedDone = app.descendants(matching: .any)["dinnerFocusedKeyboardDoneBar"].buttons["Done"]
+        XCTAssertTrue(focusedDone.waitForExistence(timeout: 4))
+        focusedDone.tap()
+        fill(dinnerName, "Actual rice dinner", at: CGVector(dx: 0.75, dy: 0.72))
+        XCTAssertEqual(dinnerName.value as? String, "Actual rice dinner")
+        fill(app.textFields["ledgerDinnerServings"], "2", at: CGVector(dx: 0.75, dy: 0.72))
+        let ingredient = textInputs.matching(NSPredicate(format: "identifier BEGINSWITH 'ingredient.' AND identifier ENDSWITH '.name'")).firstMatch
         fill(ingredient, "Rice")
         tapVisibleFormControl(app.buttons["ledgerReviewDinner"], in: "Manual dinner", captureName: "Manual dinner Review above tab bar")
         XCTAssertTrue(app.navigationBars["Dinner preview"].waitForExistence(timeout: 4), app.debugDescription)
@@ -33,32 +57,25 @@ import XCTest
         tap(app.buttons["dinnerApply"])
         let applied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.buttons["dinnerApply"])
         XCTAssertEqual(XCTWaiter.wait(for: [applied], timeout: 15), .completed, app.debugDescription)
-        // Applied manual editor remains in its navigation path. Return to the
-        // actual Dinners tab root before opening the saved occurrence.
-        tap(app.tabBars.buttons["Shop"]); tap(app.tabBars.buttons["Dinners"])
+        // The iOS 17 sheet returns straight to Dinners after applying. The
+        // navigation-link editor on later versions remains in the tab stack.
         let dinnersBar = app.navigationBars["Dinners"]
-        for _ in 0..<4 where !dinnersBar.exists {
-            let back = app.navigationBars.firstMatch.buttons.firstMatch
-            if back.exists { back.tap() }
+        if #available(iOS 18, *) {
+            tap(app.tabBars.buttons["Shop"]); tap(app.tabBars.buttons["Dinners"])
+            for _ in 0..<4 where !dinnersBar.exists {
+                let back = app.navigationBars.firstMatch.buttons.firstMatch
+                if back.exists { back.tap() }
+            }
         }
         XCTAssertTrue(dinnersBar.waitForExistence(timeout: 4), app.debugDescription)
-        let chosenDinners = app.buttons["All chosen dinners, including earlier dates"]
-        let list = app.collectionViews.firstMatch
-        // Returning from the editor can leave this row above the compact viewport.
-        for attempt in 0..<8 {
-            let exists = chosenDinners.exists
-            if exists && chosenDinners.isHittable { break }
-            let searchAbove = exists ? chosenDinners.frame.midY < list.frame.midY : attempt < 4
-            if searchAbove { list.swipeDown(velocity: .slow) }
-            else { list.swipeUp(velocity: .slow) }
-        }
-        XCTAssertTrue(chosenDinners.exists && chosenDinners.isHittable, app.debugDescription)
-        chosenDinners.tap()
+        tapVisibleFormControl(app.buttons["All chosen dinners, including earlier dates"], in: "Dinners")
         tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dinnerOccurrence-' AND label CONTAINS 'Actual rice dinner'")).firstMatch)
         tap(app.buttons["cooking.openDinner"])
         XCTAssertTrue(app.staticTexts["This recipe has no written instructions."].waitForExistence(timeout: 12), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Rice"].exists)
-        tap(app.buttons["cooking.finish"])
+        let finish = app.buttons["cooking.finish"]
+        XCTAssertTrue(finish.isHittable, "A dinner without written steps should offer the finish review beside its instructions.")
+        tap(finish)
         XCTAssertTrue(app.textFields["cook.servings"].waitForExistence(timeout: 12), app.debugDescription)
         tap(app.buttons["Cancel"])
         tap(app.buttons["cooking.finish"])
@@ -82,7 +99,13 @@ import XCTest
         tap(app.buttons["cook.review"])
         XCTAssertTrue(app.navigationBars["Confirm cooking"].waitForExistence(timeout: 10), app.debugDescription)
         tap(app.buttons["cook.confirm"])
-        XCTAssertTrue(app.staticTexts["cook.saved"].waitForExistence(timeout: 12), app.debugDescription)
+        let saved = app.staticTexts["cook.saved"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 12), app.debugDescription)
+        let receiptBar = app.navigationBars["Record cooking"]
+        XCTAssertTrue(receiptBar.waitForExistence(timeout: 4))
+        XCTAssertGreaterThanOrEqual(saved.frame.minY, receiptBar.frame.maxY,
+                                    "The first saved status must appear below the navigation title.")
+        captureScreen("First saved cooking receipt")
         XCTAssertTrue(app.staticTexts["cook.inventoryStatus"].label.contains("Inventory needs review"), app.debugDescription)
         tap(app.buttons["cook.mealFeedback"])
         let reaction = app.switches["mealFeedback.makeAgain"]
@@ -126,18 +149,22 @@ import XCTest
 
     private func tapVisibleFormControl(_ control: XCUIElement, in screen: String, captureName: String? = nil) {
         // A compact Form can expose a control while its activation point is still behind a bar.
-        let form = app.collectionViews.firstMatch
         let bar = app.navigationBars[screen]
+        XCTAssertTrue(bar.waitForExistence(timeout: 4))
         let tabs = app.tabBars.firstMatch
         for _ in 0..<8 {
             let top = bar.frame.maxY
-            let bottom = tabs.frame.minY
+            let bottom = tabs.exists && tabs.isHittable ? tabs.frame.minY : app.frame.maxY - 12
             let frame = control.exists ? control.frame : .zero
             print("\(screen) control frame: \(frame), visible form: \(top)...\(bottom)")
-            if !frame.isEmpty, frame.minY >= top, frame.maxY <= bottom, control.isHittable {
+            if !frame.isEmpty, frame.minY >= top, frame.maxY <= bottom {
+                // Older XCTest can report an empty visible frame for the native
+                // collection, even with this enabled row wholly on screen.
+                if #available(iOS 18, *) { XCTAssertTrue(control.isHittable, app.debugDescription) }
                 XCTAssertTrue(control.isEnabled, app.debugDescription)
                 if let captureName { captureScreen(captureName) }
-                control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                app.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
                 return
             }
             // A full swipe can send the same row from below the tabs to above the title.
@@ -145,23 +172,26 @@ import XCTest
             let middle = (top + bottom) / 2
             let step = (bottom - top) / 3
             let distance = !frame.isEmpty && frame.midY < middle ? step : -step
-            let start = form.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: form.frame.width / 2, dy: middle - form.frame.minY))
+            let start = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: app.frame.midX, dy: middle))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)),
                         withVelocity: .slow, thenHoldForDuration: 0.3)
         }
         XCTFail("Could not reveal the control between the navigation and tab bars on \(screen). " + app.debugDescription)
     }
-    private func tap(_ element: XCUIElement) {
+    private func tap(_ element: XCUIElement, at offset: CGVector? = nil) {
         _ = element.waitForExistence(timeout: 4)
         for _ in 0..<16 {
             if element.exists && element.isHittable { break }
             app.swipeUp()
         }
-        XCTAssertTrue(element.isHittable, app.debugDescription); element.tap()
+        XCTAssertTrue(element.isHittable, app.debugDescription)
+        if let offset { element.coordinate(withNormalizedOffset: offset).tap() }
+        else { element.tap() }
     }
-    private func fill(_ element: XCUIElement, _ value: String) {
-        tap(element); element.typeText(value)
+    private func fill(_ element: XCUIElement, _ value: String, at offset: CGVector? = nil) {
+        tap(element, at: offset)
+        element.typeText(value)
         if app.keyboards.buttons["Done"].exists { app.keyboards.buttons["Done"].tap() }
         else if app.buttons["Done"].exists && app.buttons["Done"].isHittable { app.buttons["Done"].tap() }
         else { app.swipeUp() }

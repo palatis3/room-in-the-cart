@@ -212,14 +212,22 @@ struct ReceiptStartButton: View {
                     guard saved.scope == scope else { return }
                     opening = saved
                 } label: {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Label(pantryText("Resume receipt draft"), systemImage: "doc.text")
-                        Text(verbatim: [saved.name, pantryFormat("%@ receipt lines", saved.count.formatted())]
-                            .filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label(pantryText("Resume receipt draft"), systemImage: "lock.doc")
+                                .font(.headline).foregroundStyle(Theme.action)
+                            Text(verbatim: [saved.name, pantryReceiptLineCount(saved.count)]
+                                .filter { !$0.isEmpty }.joined(separator: " · "))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
+                        Spacer(minLength: 6)
+                        Image(systemName: "chevron.forward").accessibilityHidden(true)
                     }
+                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                    .padding(12).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.controlEdge).allowsHitTesting(false) }
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .accessibilityIdentifier(identifier + ".resume")
             }
             Button(action: open) {
@@ -234,7 +242,8 @@ struct ReceiptStartButton: View {
                   requested == visibleScope, result.payload.workspaceID == requested.workspace else { return }
             switch result.payload {
             case .lines(let draft):
-                saved = Summary(scope: requested, id: result.revision, name: draft.merchant, count: draft.selection.count)
+                let lineCount = draft.document.pages.reduce(0) { $0 + $1.lines.count }
+                saved = Summary(scope: requested, id: result.revision, name: draft.merchant, count: lineCount)
             case .putaway(let draft):
                 saved = Summary(scope: requested, id: result.revision, name: draft.merchant, count: draft.lines.count)
             }
@@ -283,8 +292,8 @@ struct PrivateReceiptDraftSave: View {
                     : "There are changes since the last saved draft. Update it to keep them."
                 Text(pantryText(session.matchesLastSave(payload()) ? "Draft saved on this iPhone." : changedMessage))
                     .accessibilityIdentifier("receipt.draft.saved")
-            } else if atConfirmation && session.ready && session.saved == nil {
-                Text(pantryText("Leaving the app clears this review unless you save a draft."))
+            } else if session.saved == nil {
+                Text(pantryText("Save a draft before leaving the app or locking this iPhone. Resume the saved text from Pantry or Receipt history."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
                     .accessibilityIdentifier("receipt.unsavedReviewNotice")
             } else {
@@ -297,7 +306,7 @@ struct PrivateReceiptDraftSave: View {
                 }.disclosureGroupStyle(LabeledFormDisclosureStyle(label: pantryText("What the draft keeps"),
                     identifier: "receipt.draft.contents"))
             } else {
-                Text(pantryText("Another receipt draft is saved. Resume or discard it from Review a receipt before saving a different one."))
+                Text(pantryText("Another receipt draft is saved on this iPhone. Open Add a receipt to resume or discard it before saving this one."))
                     .font(.footnote).foregroundStyle(Theme.secondary)
             }
             if let problem = session.problem {

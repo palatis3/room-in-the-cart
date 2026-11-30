@@ -11,7 +11,13 @@ struct PantryProductBatchView: View {
     @State private var atHome = true
     @State private var retailer = ""
     @State private var typedKind = "manual"
-    @State private var repeatedScan: CapturedBarcode?
+    private struct InputFeedback: Identifiable {
+        enum Result { case added(UUID), repeated(UUID, CapturedBarcode), message(String) }
+        let id = UUID()
+        let result: Result
+    }
+    @State private var inputFeedback: InputFeedback?
+    @AccessibilityFocusState private var feedbackFocused: Bool
     @State private var savedRows: [UUID: UUID] = [:]
     @State private var merchant = ""
     @State private var purchaseTimeZone = TimeZone.current
@@ -19,8 +25,11 @@ struct PantryProductBatchView: View {
     @State private var confirmed = false
     @State private var photoConsent = false
     @State private var editingCount = false
-    @State private var repeatedProductID: UUID?
-    @State private var editingProduct: PantryProductBatch.Candidate?
+    @MainActor private final class ProductSelection: ObservableObject {
+        @Published var row: PantryProductBatch.Candidate?
+    }
+    @StateObject private var selection = ProductSelection()
+    @StateObject private var liveCamera = LivePackageSession()
     @State private var reviewingLookup = false
     @State private var review: PantryReceiptReview?
     @State private var preparationID: UUID?
@@ -30,7 +39,6 @@ struct PantryProductBatchView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var result: String?
-    @State private var inputMessage: String?
     private let didFinishWithLot: ((UUID) -> Void)?
     private let lookupAccess: PantryDigestAccess?
     private let closeLookup: (() -> Void)?
@@ -90,6 +98,11 @@ struct PantryProductBatchView: View {
         return access.retainsPresentation()
     }
 
+    private var canCapture: Bool {
+        authorized && !working && review == nil && !saved && !reviewingLookup &&
+            !draftChangedElsewhere && !recoveryReadFailed && recovery == nil && offeredDraft == nil
+    }
+
     private var scanDraft: PantryScanDraft {
         PantryScanDraft(batch: batch, atHome: atHome, merchant: merchant, retailer: retailer, purchaseDate: date, purchaseZone: purchaseTimeZone)
     }
@@ -114,7 +127,13 @@ struct PantryProductBatchView: View {
 
     private var batchForm: some View {
         VStack(spacing: 0) {
-            batchFields
+            ScrollViewReader { reader in
+                batchFields.onChange(of: inputFeedback?.id) { _, id in
+                    guard let id, authorized else { return }
+                    reader.scrollTo(id, anchor: .top)
+                    if !liveCamera.presented { feedbackFocused = true }
+                }
+            }
             if showsReviewFooter { reviewFooter }
         }
         .disabled(working || !authorized)
@@ -128,11 +147,13 @@ struct PantryProductBatchView: View {
             }
         }
         .interactiveDismissDisabled(working)
-        .sheet(item: $editingProduct) { selection in
+        .modifier(LivePackagePresentation(session: liveCamera, authorized: { canCapture },
+            typeBarcode: { focus = "code" }, destination: .batch(stageLiveScan)))
+        .sheet(item: $selection.row) { selected in
             NavigationStack {
-                if authorized, let row = batch.candidates.first(where: { $0.id == selection.id }) {
-                    candidateEditor(row, focusCount: editingCount, finishEditing: { editingProduct = nil }, current: {
-                        authorized && editingProduct?.id == selection.id && batch.candidates.contains { $0.id == selection.id }
+                if authorized, let row = batch.candidates.first(where: { $0.id == selected.id }) {
+                    candidateEditor(row, focusCount: editingCount, finishEditing: { selection.row = nil }, current: {
+                        authorized && selection.row?.id == selected.id && batch.candidates.contains { $0.id == selected.id }
                     })
                 }
             }
@@ -143,7 +164,7 @@ struct PantryProductBatchView: View {
         .onChange(of: canPresent) { _, allowed in
             if !allowed {
                 invalidateReview()
-                editingProduct = nil
+                selection.row = nil
                 let scope = catalogScope.id
                 Task { await PantryProductCatalog.shared.close(scope: scope) }
             }
@@ -286,9 +307,14 @@ struct PantryProductBatchView: View {
                 } footer: {
                     Text(pantryText("Choose Counted at home for food you already have."))
                 }
-                Section(pantryText("Add a product")) {
-                    LivePackageButton(workspaceID: batch.workspaceID,
-                                      authorized: { authorized && !working && review == nil && !saved }, acceptsTypedLabel: true, receive: scanned)
+                Section(pantryText(inputFeedback == nil ? "Add a product" : "Latest product")) {
+                    if let inputFeedback { feedbackCard(inputFeedback).id(inputFeedback.id) }
+                    LivePackageButton(session: liveCamera, workspaceID: batch.workspaceID,
+                        authorized: { canCapture },
+                        acceptsTypedLabel: true, scanNext: !batch.candidates.isEmpty,
+                        typeBarcode: { focus = "code" })
+                }
+                Section(pantryText("Enter package details")) {
                     TextField(pantryText("Barcode, if available"), text: $code).focused($focus, equals: "code")
                         .autocorrectionDisabled().textInputAutocapitalization(.never).accessibilityIdentifier("productBatch.code")
                     if code.count == 8 && code.allSatisfy(\.isNumber) {
@@ -309,18 +335,13 @@ struct PantryProductBatchView: View {
                     }
                     Button(pantryText("Add typed product")) {
                         do {
-                            repeatedProductID = nil
+                            let start = batch.candidates.count
                             let kind = code.count == 8 ? typedKind : "manual"
-                            let added = try batch.addManual(name: name, code: code, symbology: kind)
-                            if added { recognizeNewRows(start: batch.candidates.count - 1) }
-                            inputMessage = added ? nil : pantryText("Already in this batch. Change its package count to add another.")
-                            if !added {
-                                let typed = CapturedBarcode(symbology: kind, value: code.trimmingCharacters(in: .whitespacesAndNewlines))
-                                repeatedScan = typed
-                                repeatedProductID = batch.candidate(matching: typed)?.id
-                            }
-                            code = ""; name = ""; focus = nil; confirmed = false
-                        } catch { inputMessage = pantryText("Check the product wording and the 12-product batch limit.") }
+                            let raw = code.trimmingCharacters(in: .whitespacesAndNewlines)
+                            _ = try batch.addManual(name: name, code: raw, symbology: kind)
+                            showIntake(start: start, barcode: raw.isEmpty ? nil : CapturedBarcode(symbology: kind, value: raw))
+                            code = ""; name = ""; focus = nil
+                        } catch { showIntakeError() }
                     }.disabled(name.isEmpty && code.isEmpty).accessibilityIdentifier("productBatch.add")
                     if let access, access.scope.origin == batch.workspaceID, access.authorized(),
                        let recent = try? memory.recent(access.scope), !recent.isEmpty {
@@ -334,29 +355,12 @@ struct PantryProductBatchView: View {
                             }
                         }
                     }
-                    if let inputMessage {
-                        Text(inputMessage).accessibilityIdentifier("productBatch.inputStatus")
-                        if let repeatedProductID, let row = batch.candidates.first(where: { $0.id == repeatedProductID }) {
-                            Button(pantryText(row.included ? "Edit package count" : "Review skipped product")) {
-                                editingCount = row.included
-                                editingProduct = row
-                            }.accessibilityIdentifier("productBatch.editRepeated")
-                            Button(pantryText("Separate batches")) { separate(row, scanned: repeatedScan) }
-                        }
-                    }
                     PantryProductPhotoInput(workspaceID: batch.workspaceID, consent: $photoConsent,
                         authorized: { authorized && review == nil && !saved }, add: { source in
-                        repeatedProductID = nil
                         let start = batch.candidates.count
-                        let added = try batch.addPhoto(source)
-                        recognizeNewRows(start: start)
-                        if added == 0, let code = source.barcodes.first {
-                            repeatedProductID = batch.candidate(matching: code)?.id
-                            repeatedScan = code
-                        }
-                        confirmed = false
-                        inputMessage = added == 0 ? pantryText("Already in this batch. Change its package count to add another.") : nil
-                    }, revoke: { batch.revokePhotos(); confirmed = false })
+                        _ = try batch.addPhoto(source)
+                        showIntake(start: start, barcode: source.barcodes.count == 1 ? source.barcodes.first : nil)
+                    }, revoke: { batch.revokePhotos(); inputFeedback = nil; confirmed = false })
                 }
                 if !batch.candidates.isEmpty {
                     Section(pantryText("Products to review")) {
@@ -527,7 +531,7 @@ struct PantryProductBatchView: View {
             Button {
                 focus = nil
                 editingCount = false
-                editingProduct = row
+                selection.row = row
             } label: {
                 label.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain)
@@ -542,20 +546,115 @@ struct PantryProductBatchView: View {
             correctBarcode: correctBarcode, authorized: current)
     }
 
+    private func stageLiveScan(_ code: CapturedBarcode) -> LivePackageResult {
+        scanned(code)
+        if let inputFeedback, let summary = feedbackSummary(inputFeedback) { return summary }
+        return LivePackageResult(title: pantryText("Unlock the authorized private workspace to view pantry food."))
+    }
+
+    private func feedbackSummary(_ feedback: InputFeedback) -> LivePackageResult? {
+        switch feedback.result {
+        case .added(let id):
+            guard let row = batch.candidates.first(where: { $0.id == id }) else { return nil }
+            var details = row.barcode.map { [$0.displayValue] } ?? []
+            if let pack = row.remembered, row.confirmedPackID != nil {
+                details.append(pantryText("From your saved packages") + " · " + pantryQuantity(pack.size))
+            } else if row.name.isEmpty, row.barcode?.catalogGTIN != nil {
+                details.append(pantryText("Check the package for its name and size."))
+            }
+            let title = row.name.isEmpty ? pantryText("Package to review") : row.name
+            return LivePackageResult(title: title, details: details,
+                review: .init(label: pantryText("Review package details"), run: { editFeedbackRow(id, count: false) }))
+        case .repeated(let id, let code):
+            guard let row = batch.candidates.first(where: { $0.id == id }) else { return nil }
+            let title = row.name.isEmpty ? code.displayValue : row.name
+            return LivePackageResult(title: title,
+                details: [pantryText("Already in this batch. Change its package count to add another.")],
+                review: .init(label: pantryText(row.included ? "Edit package count" : "Review skipped product"),
+                              run: { editFeedbackRow(id, count: true) }))
+        case .message(let message):
+            return LivePackageResult(title: message)
+        }
+    }
+
+    private func editFeedbackRow(_ id: UUID, count: Bool) {
+        guard canCapture, let row = batch.candidates.first(where: { $0.id == id }) else { return }
+        focus = nil
+        editingCount = count && row.included
+        selection.row = row
+    }
+
+    @ViewBuilder private func feedbackCard(_ feedback: InputFeedback) -> some View {
+        if let summary = feedbackSummary(feedback) {
+            VStack(alignment: .leading, spacing: 6) {
+                switch feedback.result {
+                case .added:
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(summary.title).font(.headline)
+                        ForEach(summary.details.indices, id: \.self) { index in
+                            Text(verbatim: summary.details[index]).font(.subheadline)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityFocused($feedbackFocused)
+                    .accessibilityIdentifier("productBatch.latestProduct")
+                    if let action = summary.review {
+                        feedbackAction(action.label, id: "productBatch.latestReview", action: action.run)
+                    }
+                case .repeated(let id, let code):
+                    Text(summary.title).font(.headline)
+                    if let note = summary.details.first {
+                        Text(note).accessibilityFocused($feedbackFocused).accessibilityIdentifier("productBatch.inputStatus")
+                    }
+                    if let action = summary.review {
+                        feedbackAction(action.label, id: "productBatch.editRepeated", action: action.run)
+                    }
+                    if let row = batch.candidates.first(where: { $0.id == id }) {
+                        feedbackAction(pantryText("Separate batches"), id: "productBatch.separateRepeated") { separate(row, scanned: code) }
+                    }
+                case .message:
+                    Text(summary.title).accessibilityFocused($feedbackFocused).accessibilityIdentifier("productBatch.inputStatus")
+                }
+            }
+            .buttonStyle(.borderless)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func feedbackAction(_ title: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+        }.accessibilityIdentifier(id)
+    }
+
     private func scanned(_ code: CapturedBarcode) {
-        guard authorized else { return }
+        guard canCapture else { return }
         do {
             let start = batch.candidates.count
-            if try batch.addScan(code) {
-                recognizeNewRows(start: start)
-                inputMessage = nil; repeatedProductID = nil
-            } else {
-                repeatedProductID = batch.candidate(matching: code)?.id
-                repeatedScan = code
-                inputMessage = pantryText("Already in this batch. Change its package count to add another.")
-            }
-            confirmed = false
-        } catch { inputMessage = pantryText("Check the product wording and the 12-product batch limit.") }
+            _ = try batch.addScan(code)
+            showIntake(start: start, barcode: code)
+        } catch { showIntakeError() }
+    }
+
+    private func showIntake(start: Int, barcode: CapturedBarcode?) {
+        recognizeNewRows(start: start)
+        let added = batch.candidates.count - start
+        let outcome: InputFeedback.Result
+        if added == 1 {
+            outcome = .added(batch.candidates[start].id)
+        } else if added > 1 {
+            outcome = .message(pantryFormat("%lld products added to review.", Int64(added)))
+        } else if let barcode, let row = batch.candidate(matching: barcode) {
+            outcome = .repeated(row.id, barcode)
+        } else {
+            outcome = .message(pantryText("Already in this batch."))
+        }
+        inputFeedback = InputFeedback(result: outcome)
+        confirmed = false
+    }
+
+    private func showIntakeError() {
+        inputFeedback = InputFeedback(result: .message(pantryText("Check the product wording and the 12-product batch limit.")))
     }
     private func recognizeNewRows(start: Int) {
         guard let access, access.authorized(), batch.workspaceID == access.scope.origin else { return }
@@ -574,16 +673,15 @@ struct PantryProductBatchView: View {
     private func separate(_ row: PantryProductBatch.Candidate, scanned: CapturedBarcode? = nil) {
         do {
             try batch.separate(row.id, scanned: scanned)
-            editingCount = true; editingProduct = batch.candidates.last
-            repeatedProductID = nil; inputMessage = nil
-        } catch { inputMessage = pantryText("Check the product wording and the 12-product batch limit.") }
+            editingCount = true; selection.row = batch.candidates.last
+            inputFeedback = nil
+        } catch { showIntakeError() }
     }
 
     private func correctBarcode(_ value: String, for id: UUID) throws {
         guard authorized, !working, !saved, review == nil else { throw ProductBatchError.invalid }
         try batch.correctManualBarcode(value, for: id)
-        inputMessage = nil
-        repeatedProductID = nil
+        inputFeedback = nil
     }
 
     private func prepare() {
@@ -640,7 +738,7 @@ struct PantryProductBatchView: View {
             if case PantryDigestFailure.changed = error {
                 draftChangedElsewhere = true
                 draftWriteFailed = false
-                editingProduct = nil
+                selection.row = nil
                 review = nil
             }
         }
@@ -650,6 +748,7 @@ struct PantryProductBatchView: View {
         guard authorized, let access, access.authorized(), initialAccess?.scope == access.scope,
               (try? memory.scanDraft(access.scope))?.version == record.version else { draftChangedElsewhere = true; return }
         let value = record.value
+        inputFeedback = nil
         reviewingLookup = false; draftWriteFailed = false
         review = nil; confirmed = false
         batch = value.batch; atHome = value.atHome; merchant = value.merchant
@@ -664,9 +763,9 @@ struct PantryProductBatchView: View {
             // Discard means an empty intake, including a seed supplied by package lookup.
             // An older editor cannot resurrect the deleted draft because writes compare its version.
             batch = PantryProductBatch(workspaceID: access.scope.origin)
-            review = nil; confirmed = false; reviewingLookup = false; editingProduct = nil
+            review = nil; confirmed = false; reviewingLookup = false; selection.row = nil
             merchant = ""; retailer = ""; atHome = true; date = Calendar.current.startOfDay(for: Date())
-            purchaseTimeZone = .current; name = ""; code = ""; photoConsent = false
+            purchaseTimeZone = .current; name = ""; code = ""; photoConsent = false; inputFeedback = nil
             offeredDraft = nil; draftVersion = nil; draftWriteFailed = false
         } catch {
             draftChangedElsewhere = true
@@ -1016,15 +1115,11 @@ private struct PantryProductCandidateEditor: View {
                     .accessibilityIdentifier("productBatch.useCatalog")
             }
         } else {
+            Button(pantryText("Enter package details")) { field = "name" }
+                .frame(minHeight: 44).accessibilityIdentifier("productBatch.enterPackageDetails")
             lookupConsent(code)
         }
-        if let message {
-            Text(message).accessibilityIdentifier("productBatch.lookupStatus")
-            if row.catalog == nil {
-                Button(pantryText("Enter package details")) { field = "name" }
-                    .accessibilityIdentifier("productBatch.enterPackageDetails")
-            }
-        }
+        if let message { Text(message).accessibilityIdentifier("productBatch.lookupStatus") }
         DisclosureGroup(pantryText("About Open Food Facts")) {
             if let proposal = row.catalog {
                 lookupConsent(code)

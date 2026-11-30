@@ -230,13 +230,15 @@ struct PantryReceiptReview: Identifiable {
     var putaway: ReviewedPutawayReceipt? = nil
     var sourceDraftID: UUID? = nil
 
-    var newStockLineCount: Int {
+    var newStockFacts: [ReceiptAcquisition] {
         facts.filter { fact in
             guard !existing.contains(fact.lineID) else { return false }
             if case .added = fact.stock { return true }
             return false
-        }.count
+        }
     }
+
+    var newStockLineCount: Int { newStockFacts.count }
 }
 
 struct ReceiptPutawayRequest: Encodable {

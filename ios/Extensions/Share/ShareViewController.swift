@@ -237,6 +237,12 @@ private struct ShareComposerView: View {
     @ObservedObject var model: ShareComposerModel
     @State private var showingOriginal = false
     @FocusState private var editing: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var heightClass
+
+    private var pinsSave: Bool {
+        !typeSize.isAccessibilitySize && heightClass != .compact && !editing && !model.loading && model.error == nil
+    }
 
     private var title: String {
         if model.fileForReceiptReview != nil { return SurfaceCopy.text("Receipt file") }
@@ -257,11 +263,19 @@ private struct ShareComposerView: View {
                         Divider()
                         introduction
                         if !model.original.isEmpty { textReview }
-                        actions
+                        if !pinsSave { primaryAction }
+                        alternateActions
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if pinsSave {
+                    primaryAction.padding(.horizontal, 20).padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .background(Color("surface"))
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .foregroundStyle(Color("ink"))
@@ -339,7 +353,7 @@ private struct ShareComposerView: View {
         .privacySensitive()
     }
 
-    @ViewBuilder private var actions: some View {
+    @ViewBuilder private var primaryAction: some View {
         if let bytes = model.fileForReceiptReview {
             saveButton("Save receipt file for review") { model.saveReceipt(bytes, kind: model.receiptKind) }
         } else if model.link != nil {
@@ -347,6 +361,11 @@ private struct ShareComposerView: View {
         } else if !model.original.isEmpty {
             saveButton("Save for review") { model.save() }
                 .disabled(!model.edited.unicodeScalars.contains { !CharacterSet.whitespacesAndNewlines.contains($0) })
+        }
+    }
+
+    @ViewBuilder private var alternateActions: some View {
+        if !model.original.isEmpty && model.fileForReceiptReview == nil && model.link == nil {
             secondaryButton("Save original text as a receipt") {
                 model.saveReceipt(model.receiptData ?? Data(model.original.utf8), kind: .text)
             }

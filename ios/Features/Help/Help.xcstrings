@@ -1,6 +1,91 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Shopping and cooking": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shopping and cooking"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compras y cocina"
+          }
+        }
+      }
+    },
+    "Household and membership": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Household and membership"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hogar y membresía"
+          }
+        }
+      }
+    },
+    "Your iPhone and records": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your iPhone and records"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu iPhone y tus registros"
+          }
+        }
+      }
+    },
+    "You can use these tools without an account.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can use these tools without an account."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes usar estas herramientas sin una cuenta."
+          }
+        }
+      }
+    },
+    "More help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More help"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más ayuda"
+          }
+        }
+      }
+    },
     "For annual subscriptions in Mexico, the purchasing adult can enable renewal emails in Household membership. Our email provider, Resend, processes that adult’s verified sign-in address and the renewal message to deliver the notice. Other household members cannot see the address or manage these emails. Manage or cancel the subscription with Apple.": {
       "extractionState": "manual",
       "localizations": {
@@ -1908,19 +1993,19 @@
         }
       }
     },
-    "Open History, then Recovery, exports and saved records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent.": {
+    "Open History, then Export or recover records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open History, then Recovery, exports and saved records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent."
+            "value": "Open History, then Export or recover records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre Historial y luego Recuperación, exportaciones y registros guardados para revisar una exportación, recuperar un archivo o revisar una eliminación local. Quitar trabajo local no elimina las copias que ya guardaste o enviaste."
+            "value": "Abre Historial y luego Exportar o recuperar registros para revisar una exportación, recuperar un archivo o revisar una eliminación local. Quitar trabajo local no elimina las copias que ya guardaste o enviaste."
           }
         }
       }
@@ -2720,18 +2805,18 @@
         }
       }
     },
-    "In History, open Recovery, exports and saved records. Choose your records and save the encrypted file. Keep the key separately.": {
+    "In History, open Export or recover records. Choose your records and save the encrypted file. Keep the key separately.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In History, open Recovery, exports and saved records. Choose your records and save the encrypted file. Keep the key separately."
+            "value": "In History, open Export or recover records. Choose your records and save the encrypted file. Keep the key separately."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En Historial, abre Recuperación, exportaciones y registros guardados. Elige los registros y guarda el archivo cifrado. Guarda la clave por separado."
+            "value": "En Historial, abre Exportar o recuperar registros. Elige los registros y guarda el archivo cifrado. Guarda la clave por separado."
           }
         }
       }

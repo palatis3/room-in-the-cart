@@ -67,14 +67,18 @@ import SwiftUI
         ScrollViewReader { scroll in
             WorkingForm {
                 if authorized {
-                    Section(captureText("Spelling language")) {
-                        Picker(captureText("Spelling language"), selection: Binding(get: { displayedSelection }, set: { selection = $0 })) {
-                            Text(captureText("English spellings")).tag(Selection.language("en-US"))
-                            Text(captureText("Spanish spellings")).tag(Selection.language("es-US"))
-                            ForEach(Array(previousRegions.enumerated()), id: \.element) { index, region in
-                                Text(regionLabel(region, index: index)).tag(Selection.previous(region))
+                    Section {
+                        let languageTitle = captureText("Spelling language")
+                        journalStackedMenu(languageTitle, value: selectedLanguageName, id: "corrections.language") {
+                            Picker(languageTitle, selection: Binding(get: { displayedSelection }, set: { selection = $0 })) {
+                                Text(captureText("English spellings")).tag(Selection.language("en-US"))
+                                Text(captureText("Spanish spellings")).tag(Selection.language("es-US"))
+                                ForEach(Array(previousRegions.enumerated()), id: \.element) { index, region in
+                                    Text(regionLabel(region, index: index)).tag(Selection.previous(region))
+                                }
                             }
-                        }.accessibilityIdentifier("corrections.language")
+                            .pickerStyle(.inline)
+                        }
                         if !previousRegions.isEmpty {
                             Text(captureText("Earlier regions have their own saved spellings. Select a region to review or delete them. New captures use the app language."))
                         }
@@ -82,7 +86,14 @@ import SwiftUI
                     }
                     if let outcome {
                         Section(captureText("Spelling result")) {
-                            Text(outcome == .disabled && context?.scope.isPreviousRegion == true ? captureText("Saved spellings for this earlier region were deleted.") : outcome.text)
+                            Label {
+                                Text(outcome == .disabled && context?.scope.isPreviousRegion == true
+                                     ? captureText("Saved spellings for this earlier region were deleted.") : outcome.text)
+                            } icon: {
+                                Image(systemName: outcome == .unconfirmed ? "questionmark.circle" : "checkmark.circle")
+                                    .foregroundStyle(outcome == .unconfirmed ? Theme.warning : Theme.action)
+                                    .accessibilityHidden(true)
+                            }
                                 .id("corrections.result")
                                 .accessibilityIdentifier("corrections.result")
                                 .accessibilityFocused($outcomeFocused)
@@ -94,10 +105,13 @@ import SwiftUI
                             Toggle(captureText("Remember product spellings on this device"), isOn: Binding(get: { corrections.snapshot.enabled }, set: { value in
                                 if value { perform(.enable) }
                                 else { requestDisable() }
-                            })).disabled(working).accessibilityIdentifier("corrections.enabled")
+                            }))
+                            .toggleStyle(LabeledRowToggleStyle())
+                            .disabled(working)
+                            .accessibilityIdentifier("corrections.enabled")
                         }
-                        Text(captureText("Only spellings you explicitly remember are saved for this profile and language. Turning this off deletes them. Previous records never change."))
-                        Text(captureText("Manage saved spellings here. New spellings are remembered only when you explicitly choose that action during a capture review."))
+                        Text(captureText("Choose which spellings to remember when reviewing an item. Turning this off deletes the saved spellings for this language. Your earlier records keep their original wording."))
+                            .foregroundStyle(Theme.secondary)
                     }
                     if !corrections.failed {
                         Section(captureText("Saved spellings")) {
@@ -116,7 +130,7 @@ import SwiftUI
                     }
                     if corrections.failed {
                         Section {
-                            Text(captureText("Spelling settings could not be updated. Reload them before trying again."))
+                            Label(captureText("Spelling settings could not be updated. Reload them before trying again."), systemImage: "exclamationmark.circle")
                                 .foregroundStyle(Theme.error)
                             Button(captureText("Reload spelling memory")) { reload() }.disabled(working)
                             Button(captureText("Turn off and delete these spellings"), role: .destructive) {
@@ -156,6 +170,15 @@ import SwiftUI
                         ? "This deletes only the saved spellings for this earlier region."
                         : "This deletes remembered spellings for this private workspace and selected language. Other languages and previously saved records stay as they are."))
                 }
+        }
+    }
+
+    private var selectedLanguageName: String {
+        switch displayedSelection {
+        case .language(let language):
+            return language.hasPrefix("es") ? captureText("Spanish spellings") : captureText("English spellings")
+        case .previous(let region):
+            return regionLabel(region, index: previousRegions.firstIndex(of: region) ?? 0)
         }
     }
 

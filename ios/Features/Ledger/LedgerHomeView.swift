@@ -37,6 +37,13 @@ struct LedgerHomeView: View {
     var body: some View {
         ledgerContent
             .background(Theme.canvas)
+            .toolbar {
+                if model.ready, model.shop != nil, !model.search.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        importButton(compact: true)
+                    }
+                }
+            }
             .task { await model.open() }
             .navigationDestination(item: $stapleRecallShopID) { shopID in
                 StapleRecallView(ledger: model, targetID: shopID)
@@ -99,13 +106,15 @@ struct LedgerHomeView: View {
                                     .listRowSeparator(.hidden, edges: .bottom)
                                     .accessibilityHidden(true)
                                 searchField.listRowSeparator(.hidden, edges: .top)
-                                importButton
                             }
                         }
                         if model.error != nil || model.hasPendingSave {
                             Section { LedgerSaveStatus(model: model).accessibilityFocused($focus, equals: .error) }
                         }
-                        Section { LedgerQuickGroceryEntry(model: model) }
+                        Section {
+                            LedgerQuickGroceryEntry(model: model)
+                            if model.search.isEmpty { importButton(compact: false) }
+                        }
                         Section {
                             TripDepartureLink(model: model, shop: shop)
                             Button { sheet = .inStore(shop.id) } label: {
@@ -288,7 +297,6 @@ struct LedgerHomeView: View {
                 listOptions(shop)
             }
             searchField
-            importButton
         }.padding(.horizontal).padding(.bottom, 10).background(Theme.canvas)
     }
 
@@ -366,15 +374,19 @@ struct LedgerHomeView: View {
         }
     }
 
-    private var importButton: some View {
-        Button { sheet = .entry } label: {
-            if dynamicTypeSize.isAccessibilitySize {
-                Text(ledgerText("Type or paste a list"))
+    private func importButton(compact: Bool) -> some View {
+        let title = ledgerText("Type or paste a list")
+        return Button { sheet = .entry } label: {
+            if compact {
+                Label(title, systemImage: "text.badge.plus")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
             } else {
-                Label(ledgerText("Type or paste a list"), systemImage: "plus")
+                JournalActionLabel(title, systemImage: "text.badge.plus")
             }
-        }.buttonStyle(PrimaryAction()).disabled(model.saving || model.hasPendingSave)
-            .accessibilityIdentifier("ledgerImport")
+        }
+        .disabled(model.saving || model.hasPendingSave)
+        .accessibilityIdentifier("ledgerImport")
     }
 
     private func factsSummary(_ shop: ShoppingLedger) -> some View {
@@ -899,8 +911,25 @@ struct CheckedGroceriesHistoryLink: View {
         Group {
             if let current = target {
                 Button { opened = current } label: {
-                    Label(quickGroceryText("Recently checked groceries"), systemImage: "checklist")
-                }.accessibilityIdentifier("records.checkedGroceries")
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(quickGroceryText("Recently checked groceries")).font(.headline)
+                            if let latest = model.shop?.lines.lazy.filter({ $0.isChecked && !$0.isHandled && !$0.isTrashed })
+                                .max(by: { ($0.checkedAt ?? .distantPast) < ($1.checkedAt ?? .distantPast) }),
+                               let checkedAt = latest.checkedAt {
+                                Text(verbatim: latest.name).foregroundStyle(Theme.ink)
+                                Text(checkedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
+                                    .font(.footnote).foregroundStyle(Theme.secondary)
+                            }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "checklist").foregroundStyle(Theme.action).accessibilityHidden(true)
+                    }
+                    .padding(.vertical, 4)
+                }
+                .privacySensitive()
+                .accessibilityIdentifier("records.checkedGroceries")
             }
         }
         .sheet(item: $opened) { original in
@@ -924,26 +953,30 @@ struct LedgerHistoryView: View {
     @AccessibilityFocusState private var focus: Focus?
     private var shop: ShoppingLedger? { model.workspace.shops.first { $0.id == shopID } }
     var body: some View {
-        List {
+        JournalList {
             LedgerSaveStatus(model: model).accessibilityFocused($focus, equals: .result)
             if let shop {
-                historySection("Recently checked", lines: shop.recentlyChecked.filter { !$0.isHandled }, kind: 0)
-                historySection("Handled", lines: shop.handled, kind: 1)
-                historySection("Trash", lines: shop.trash, kind: 2)
+                let checked = shop.recentlyChecked.filter { !$0.isHandled }
+                if checked.isEmpty && shop.handled.isEmpty && shop.trash.isEmpty {
+                    Text(ledgerText("No items in this list’s history yet.")).foregroundStyle(Theme.secondary)
+                } else {
+                    if !checked.isEmpty { historySection("Recently checked", lines: checked, kind: 0) }
+                    if !shop.handled.isEmpty { historySection("Handled", lines: shop.handled, kind: 1) }
+                    if !shop.trash.isEmpty { historySection("Trash", lines: shop.trash, kind: 2) }
+                }
             }
-        }.scrollDismissesKeyboard(.interactively).workingSurface().navigationTitle(ledgerText("List history"))
+        }.navigationTitle(ledgerText("List history"))
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(ledgerText("Done")) { dismiss() } } }
     }
     private func historySection(_ title: String, lines: [ShoppingLine], kind: Int) -> some View {
         Section(ledgerText(title)) {
-            if lines.isEmpty { Text(ledgerText("Nothing here yet.")).foregroundStyle(Theme.secondary) }
             ForEach(lines, id: \.id) { line in
                 let canRestore = kind != 2 || !(shop?.contributions(forLineID: line.id).isEmpty ?? true)
                 NavigationLink {
                     LedgerIngredientView(model: model, shopID: shopID, lineID: line.id)
                 } label: {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(line.name)
+                        Text(verbatim: line.name).marketJournalTitle(.headline)
                         if let who = line.handledBy { Text(ledgerFormat("Handled by %@", who)) }
                         if line.dinnerAtHomeAt != nil { Text(dinnerText("Already at home for this dinner")) }
                         if let date = line.trashedAt ?? line.handledAt ?? line.dinnerAtHomeAt ?? line.checkedAt {

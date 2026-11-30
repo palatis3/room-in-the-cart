@@ -841,20 +841,33 @@ private struct ShopSyncStatus: View {
 
 import LocalStore
 struct SavedRow: View {
-    @EnvironmentObject private var model: AppModel
     let record: SavedComparison
+    var dateInHeader = false
     var body: some View {
         RestorableSavedComparisonLink(record: record) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(record.title.isEmpty ? tr("One item") : record.title).font(.headline).foregroundStyle(Theme.ink)
-                Text(tr("Saved on this iPhone")).font(.subheadline).foregroundStyle(Theme.secondary)
-                Text(record.savedAt.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(Theme.secondary)
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(record.title.isEmpty ? tr("One item") : record.title)
+                    .marketJournalTitle(.headline).foregroundStyle(Theme.ink)
+                if dateInHeader {
+                    Text(record.savedAt, format: .dateTime.hour().minute())
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                        .accessibilityLabel(record.savedAt.formatted(date: .abbreviated, time: .shortened))
+                } else {
+                    Text(record.savedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+                Label(tr("Saved on this iPhone"), systemImage: "lock")
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 4)
         }.accessibilityIdentifier("savedComparison")
     }
 }
 
 struct RecordsView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var household: HouseholdModel
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var pickup: PickupModel
@@ -868,9 +881,16 @@ struct RecordsView: View {
     var body: some View {
         JournalList {
             if model.hasLoadedRecords, model.error == nil, let recent = model.records.first {
-                Section(recordsText("Latest saved comparison")) {
-                    SavedRow(record: recent)
-                        .privacySensitive()
+                Section {
+                    SavedRow(record: recent, dateInHeader: true).privacySensitive()
+                } header: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(recordsText("Latest saved comparison")).font(.subheadline)
+                        Text(recent.savedAt, format: .dateTime.year().month(.wide).day())
+                            .marketJournalTitle(.title2).foregroundStyle(Theme.ink)
+                    }
+                    .textCase(nil)
+                    .privacySensitive()
                 }
             }
             Section {
@@ -910,10 +930,6 @@ struct RecordsView: View {
                 Label(recordsText("On this iPhone"), systemImage: "lock")
                     .marketJournalTitle(.title2).textCase(nil)
             }
-            Section(recordsText("Files and recovery")) {
-                RecordsRecoveryLink()
-            }
-            HouseholdDiscoveryLink(household: household, accessibilityID: "records.planTogether")
             if model.records.count != 1 || !model.hasLoadedRecords || model.error != nil {
                 comparisonHistory
             }
@@ -955,6 +971,10 @@ struct RecordsView: View {
                     ManagedViewsContextLink()
                 }
             }
+            Section(recordsText("Files and recovery")) {
+                RecordsRecoveryLink()
+            }
+            HouseholdDiscoveryLink(household: household, accessibilityID: "records.planTogether")
             if let error = model.error {
                 Section {
                     Text(error).foregroundStyle(Theme.error)
@@ -970,13 +990,20 @@ struct RecordsView: View {
     }
 
     private func historyLabel(_ title: String, source: String, symbol: String) -> some View {
-        Label {
+        HStack(alignment: .top, spacing: 12) {
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: symbol)
+                    .foregroundStyle(Theme.action)
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline)
                 Text(source).font(.subheadline).foregroundStyle(Theme.secondary)
-            }.fixedSize(horizontal: false, vertical: true)
-        } icon: { Image(systemName: symbol).accessibilityHidden(true) }
-        .padding(.vertical, 3)
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 4)
     }
 
     private var comparisonHistory: some View {
@@ -984,11 +1011,8 @@ struct RecordsView: View {
             if !model.hasLoadedRecords, model.error == nil {
                 ProgressView(recordsText("Loading saved comparisons…"))
             } else if model.hasLoadedRecords, model.error == nil, model.records.isEmpty && model.unavailableRecords.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(tr("Your comparisons live here"), systemImage: "scalemass").font(.headline)
-                    Text(tr("Save a pack comparison to return to the same amounts and prices, even offline."))
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                }.padding(.vertical, 4)
+                Text(recordsText("No saved comparisons yet."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 NavigationLink {
                     NewComparisonDestination()
                 } label: { Label(tr("Compare pack prices"), systemImage: "plus") }
@@ -1033,6 +1057,9 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("appearance") private var appearance = "system"
+    @Environment(\.openURL) private var openURL
+    @State private var settingsUnavailable = false
+    @AccessibilityFocusState private var settingsErrorFocused: Bool
     @State private var showingFamilyGuide = false
     @State private var dismissSettingsAfterGuide = false
     @State private var showingMembership = false
@@ -1065,22 +1092,45 @@ struct SettingsView: View {
                     .marketJournalTitle(.title2).textCase(nil)
             }
             Section {
-                Picker(tr("Appearance"), selection: $appearance) {
-                    Text(tr("System")).tag("system")
-                    Text(tr("Light")).tag("light")
-                    Text(tr("Dark")).tag("dark")
+                let currentAppearance = appearance == "light" ? tr("Light") : appearance == "dark" ? tr("Dark") : tr("Use iPhone appearance")
+                journalStackedMenu(tr("Appearance"), value: currentAppearance, id: "settings.appearance") {
+                    Picker(tr("Appearance"), selection: $appearance) {
+                        Text(tr("Use iPhone appearance")).tag("system")
+                        Text(tr("Light")).tag("light")
+                        Text(tr("Dark")).tag("dark")
+                    }
+                    .pickerStyle(.inline)
                 }
-            }
-            Section(tr("Language")) {
-                Text(tr("Your iPhone’s app language controls English and Spanish. Saved prices keep their original currency."))
-                Button(tr("Open iPhone settings")) {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                }.frame(minHeight: 44)
-            }
-            if surfaces.privateAuthorized {
-                Section(SurfaceCopy.text("Device shortcuts")) {
+
+                Button {
+                    guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                    openURL(url) { opened in settingsUnavailable = !opened }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        let language = Bundle.main.preferredLocalizations.first?.hasPrefix("es") == true ? "Español" : "English"
+                        Text(String(format: tr("App language: %@"), language))
+                            .font(.body.weight(.medium)).foregroundStyle(Theme.ink)
+                        Label(tr("Open iPhone settings"), systemImage: "arrow.up.forward.app")
+                            .font(.subheadline)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("settings.language")
+                if settingsUnavailable {
+                    Label(tr("Open Settings on your iPhone and look for Room in the Cart to change its language."),
+                          systemImage: "info.circle")
+                        .accessibilityFocused($settingsErrorFocused)
+                        .onAppear { settingsErrorFocused = true }
+                }
+                if surfaces.privateAuthorized {
                     NavigationLink(SurfaceCopy.text("Device shortcuts")) { DeviceSurfacesEntry(composition: surfaces) }
                 }
+            } header: {
+                Text(tr("On this iPhone"))
+            } footer: {
+                Text(tr("Changing the app language keeps saved prices in their original currency."))
             }
             HelpSettingsSection()
             Section(tr("Your data")) {
@@ -1088,12 +1138,19 @@ struct SettingsView: View {
                     RecordsRecoveryLink(accessibilityID: "settings.recovery")
                     CorrectionSettingsLink()
                 }
-                Toggle(pTr("Offer optional feedback after a pickup"), isOn: Binding(get: { feedbackConsent.enabled(for: pickup.sourceWorkspaceID) }, set: { feedbackConsent.setEnabled($0, for: pickup.sourceWorkspaceID) }))
-                Text(pTr("Local feedback stays on this iPhone. Your choice applies only to this local workspace and notice version. Nothing is sent."))
+                Text(tr("Private comparisons and planning stay on this iPhone. Joining a household does not upload existing work."))
+            }
+            Section(tr("Feedback")) {
+                Toggle(pTr("Offer optional feedback after a pickup"), isOn: Binding(
+                    get: { feedbackConsent.enabled(for: pickup.sourceWorkspaceID) },
+                    set: { feedbackConsent.setEnabled($0, for: pickup.sourceWorkspaceID) }
+                ))
+                .toggleStyle(LabeledRowToggleStyle())
+                Text(tr("Pickup feedback stays on this iPhone. This choice applies to this workspace and this version of the notice."))
+                    .foregroundStyle(Theme.secondary)
                 if household.identity != nil, household.projection?.grantId == nil, !household.locked {
                     NavigationLink(pTr("Optional household measurement")) { MeasurementSettingsView(household: household) }
                 }
-                Text(tr("Private comparisons and planning stay on this iPhone. Joining a household does not upload existing work."))
             }
             #if DEBUG
             Section(tr("Development")) { NavigationLink(tr("Component gallery")) { ComponentGallery() } }

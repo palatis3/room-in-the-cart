@@ -26,6 +26,7 @@ struct FoodKeeperLookupView: View {
     private struct Query: Equatable, Sendable {
         let text: String
         let language: FoodKeeperLanguage
+        let attempt: Int
     }
     private struct SearchResult: Sendable {
         let query: Query
@@ -35,7 +36,8 @@ struct FoodKeeperLookupView: View {
         let matchChoices: [FoodKeeperMatchChoice]
     }
     @State private var result: SearchResult?
-    @State private var failed = false
+    @State private var failedQuery: Query?
+    @State private var loadAttempt = 0
     @State private var search = ""
     @State private var savedProductID: Int?
 
@@ -60,7 +62,7 @@ struct FoodKeeperLookupView: View {
     }
 
     private var searchResults: some View {
-        let query = Query(text: search, language: language)
+        let query = Query(text: search, language: language, attempt: loadAttempt)
         return JournalList {
             if let result, result.query == query {
                 if let context, let lot = context.matchLot {
@@ -89,8 +91,13 @@ struct FoodKeeperLookupView: View {
                         }
                     }.accessibilityIdentifier("foodKeeper.product." + String(item.id))
                 }
-            } else if failed { Text(helpText("The offline storage reference could not be opened.")) }
-            else { ProgressView(helpText("Opening storage reference…")) }
+            } else if failedQuery == query {
+                Label(helpText("The offline storage reference could not be opened."), systemImage: "exclamationmark.circle")
+                Button(tr("Try again")) { loadAttempt += 1 }
+                    .accessibilityIdentifier("foodKeeper.retry")
+            } else {
+                ProgressView(helpText("Opening storage reference…"))
+            }
         }
         .searchable(text: $search, prompt: Text(helpText("Search foods or categories")))
         .navigationTitle(helpText("Food storage guide"))
@@ -117,9 +124,9 @@ struct FoodKeeperLookupView: View {
                 }.value
                 try Task.checkCancellation()
                 result = found
-                failed = false
+                failedQuery = nil
             } catch {
-                if !Task.isCancelled { failed = true }
+                if !Task.isCancelled { failedQuery = query }
             }
         }
     }
