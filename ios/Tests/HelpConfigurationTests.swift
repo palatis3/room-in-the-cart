@@ -2,6 +2,22 @@ import XCTest
 @testable import RoomInTheCart
 
 final class HelpConfigurationTests: XCTestCase {
+    func testOfflineHelpSearchMatchesBilingualTasksAndLeavesPrivateDataOut() {
+        XCTAssertEqual(OfflineHelpEntry.matches("  TíCkEt  "), [.article(.pantry)])
+        XCTAssertEqual(OfflineHelpEntry.matches("¿Cómo puedo recuperar mi respaldo?"), [.article(.records)])
+        XCTAssertEqual(OfflineHelpEntry.matches("permisos de menores"), [.permissions])
+        XCTAssertEqual(OfflineHelpEntry.matches("GUARDIAN permission"), [.permissions])
+        XCTAssertTrue(OfflineHelpEntry.matches("datos").contains(.privacy))
+        XCTAssertTrue(OfflineHelpEntry.matches("receipts").contains(.article(.pantry)))
+        XCTAssertTrue(OfflineHelpEntry.matches("xyz-unlisted").isEmpty)
+        XCTAssertTrue(OfflineHelpEntry.matches("   ").isEmpty)
+        XCTAssertTrue(OfflineHelpEntry.matches("¿?").isEmpty)
+        let entries = OfflineHelpEntry.shopping + OfflineHelpEntry.household + OfflineHelpEntry.device + OfflineHelpEntry.more
+        XCTAssertEqual(Set(entries).count, entries.count)
+        XCTAssertEqual(Set(HelpTopic.allCases.map(OfflineHelpEntry.article)),
+                       Set(entries.filter { if case .article = $0 { return true }; return false }))
+    }
+
     func testHelpPagesRequireLiteralHTTPSWithoutCredentialsOrTestHosts() {
         XCTAssertNotNil(HelpConfiguration.pageURL("https://support.grocery-app.com/es/help?language=es#account"))
         for value in ["", "http://support.grocery-app.com", "https://user:secret@support.grocery-app.com", "https://localhost/help", "https://example.com/help", "https://support.invalid", "https://support.test", "$(RITC_SUPPORT_URL)", " https://support.grocery-app.com"] {

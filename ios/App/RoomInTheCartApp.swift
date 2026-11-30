@@ -1066,32 +1066,6 @@ struct SettingsView: View {
     var body: some View {
         WorkingForm {
             Section {
-                NavigationLink {
-                    HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true, showsMembershipDiscovery: true)
-                } label: {
-                    Label(tr("Household requests"), systemImage: "list.bullet")
-                }
-                Button { showingFamilyGuide = true } label: {
-                    Label(GuardianCopy.text("Child permissions"), systemImage: "hand.raised")
-                        .fixedSize(horizontal: false, vertical: true)
-                }.accessibilityIdentifier("guardian.familyGuide")
-                if household.canOpenMembership {
-                    if #available(iOS 18, *) {
-                        NavigationLink(value: HouseholdSettingsDestination.membership) {
-                            Label(tr("Household membership"), systemImage: "person.2")
-                        }
-                    } else {
-                        Button { showingMembership = true } label: {
-                            Label(tr("Household membership"), systemImage: "person.2")
-                        }
-                    }
-                }
-                HouseholdPantryLink(household: household)
-            } header: {
-                Text(tr("Household"))
-                    .marketJournalTitle(.title2).textCase(nil)
-            }
-            Section {
                 let currentAppearance = appearance == "light" ? tr("Light") : appearance == "dark" ? tr("Dark") : tr("Use iPhone appearance")
                 journalStackedMenu(tr("Appearance"), value: currentAppearance, id: "settings.appearance") {
                     Picker(tr("Appearance"), selection: $appearance) {
@@ -1128,11 +1102,37 @@ struct SettingsView: View {
                     NavigationLink(SurfaceCopy.text("Device shortcuts")) { DeviceSurfacesEntry(composition: surfaces) }
                 }
             } header: {
-                Text(tr("On this iPhone"))
+                Text(tr("On this iPhone")).marketJournalTitle(.title2).textCase(nil)
             } footer: {
                 Text(tr("Changing the app language keeps saved prices in their original currency."))
             }
             HelpSettingsSection()
+            Section {
+                NavigationLink {
+                    HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true, showsMembershipDiscovery: true)
+                } label: {
+                    Label(tr("Household requests"), systemImage: "list.bullet")
+                }
+                Button { showingFamilyGuide = true } label: {
+                    Label(GuardianCopy.text("Child permissions"), systemImage: "hand.raised")
+                        .fixedSize(horizontal: false, vertical: true)
+                }.accessibilityIdentifier("guardian.familyGuide")
+                if household.canOpenMembership {
+                    if #available(iOS 18, *) {
+                        NavigationLink(value: HouseholdSettingsDestination.membership) {
+                            Label(tr("Household membership"), systemImage: "person.2")
+                        }
+                    } else {
+                        Button { showingMembership = true } label: {
+                            Label(tr("Household membership"), systemImage: "person.2")
+                        }
+                    }
+                }
+                HouseholdPantryLink(household: household)
+            } header: {
+                Text(tr("Household"))
+                    .marketJournalTitle(.title2).textCase(nil)
+            }
             Section(tr("Your data")) {
                 if surfaces.privateAuthorized {
                     RecordsRecoveryLink(accessibilityID: "settings.recovery")

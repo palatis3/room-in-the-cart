@@ -890,6 +890,47 @@ final class RoomInTheCartUITests: XCTestCase {
         screenshot("Settings — Mexican Spanish, Dark, largest type")
     }
 
+    func testOfflineHelpSearchKeepsMexicanSpanishQueryAndRestoresTopics() {
+        launch(language: "es", region: "MX", largeDark: true)
+        tap(app.buttons["settings"])
+        let settings = app.navigationBars["Configuración"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 8))
+        let appearance = app.buttons["settings.appearance"]
+        XCTAssertTrue(appearance.isHittable)
+        screenshot("Kitchen 3 Settings — device preferences first — es-MX AX5")
+        tap(app.buttons["settings.help"])
+        let help = app.navigationBars["Ayuda"]
+        XCTAssertTrue(help.waitForExistence(timeout: 8))
+        let search = app.textFields["help.search"]
+        tap(search)
+        search.typeText("ticket\n")
+        let pantry = app.buttons["help.topic.pantry"]
+        reveal(pantry)
+        screenshot("Kitchen 3 offline Help — ticket result — es-MX AX5")
+        tap(pantry)
+        let article = app.navigationBars["Llevar el control de alimentos en Despensa"]
+        XCTAssertTrue(article.waitForExistence(timeout: 8))
+        tap(article.buttons.firstMatch)
+        XCTAssertTrue(help.waitForExistence(timeout: 8))
+        XCTAssertEqual(search.value as? String, "ticket")
+        XCTAssertTrue(pantry.exists)
+        tap(app.buttons["help.search.clear"])
+        tap(search)
+        search.typeText("zzqq\n")
+        let noMatch = app.staticTexts["help.search.empty"]
+        XCTAssertTrue(noMatch.waitForExistence(timeout: 8))
+        let showAll = app.buttons["help.search.showAll"]
+        reveal(showAll)
+        screenshot("Kitchen 3 offline Help — empty and recovery — es-MX AX5")
+        tap(showAll)
+        XCTAssertFalse(noMatch.exists)
+        XCTAssertTrue(app.buttons["help.topic.list"].waitForExistence(timeout: 8))
+        tap(help.buttons.firstMatch)
+        XCTAssertTrue(settings.waitForExistence(timeout: 8))
+        tap(app.buttons["settings.done"])
+        XCTAssertTrue(app.navigationBars["Compras"].waitForExistence(timeout: 8))
+    }
+
     func testHouseholdHelpShowsPrivateSharingBeforeDetailedPermissions() {
         launch(language: "es")
         tap(app.buttons["settings"])
