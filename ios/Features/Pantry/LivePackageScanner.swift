@@ -116,9 +116,9 @@ struct LivePackageButton: View {
             ZStack {
                 Color.black
                 if result == nil {
-                    Button("Read fixture barcode") {
+                    Button {
                         decoded(CapturedBarcode(symbology: "EAN-13", value: "4006381333931"), round: round)
-                    }
+                    } label: { Text(verbatim: "Read fixture barcode") }
                     .buttonStyle(.borderedProminent).accessibilityIdentifier("productBatch.fixtureRead")
                 }
             }
