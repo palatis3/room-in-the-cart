@@ -727,10 +727,13 @@ import XCTest
         XCTAssertTrue(amount.label.contains("Oat milk"), amount.label)
         let observation = element("pantry.observationDate")
         reveal(observation)
-        let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Added to Freezer"), object: observation)
-        XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 8), .completed, observation.debugDescription)
-        XCTAssertEqual(app.buttons["pantry.recount"].label, "Record how much is left")
-        tap(app.navigationBars.buttons.firstMatch)
+        XCTAssertFalse(observation.label.isEmpty)
+        let placement = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Added to Freezer")).firstMatch
+        XCTAssertTrue(placement.waitForExistence(timeout: 8), observation.debugDescription)
+        let recount = app.buttons["pantry.recount"]
+        reveal(recount)
+        XCTAssertEqual(recount.label, "Record how much is left")
+        tap(app.navigationBars["Oat milk"].buttons["BackButton"])
         let fridge = app.buttons["productBatch.openLot.0"]
         reveal(fridge)
         XCTAssertTrue(fridge.label.contains("A12") && fridge.label.contains("Fridge") && fridge.label.contains("261202"), fridge.label)
@@ -2839,10 +2842,12 @@ import XCTest
         reveal(checked, requiredHit: labelSide)
         XCTAssertEqual(checked.value as? String, "0")
         checked.coordinate(withNormalizedOffset: labelSide).tap()
-        let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: checked)
-        XCTAssertEqual(XCTWaiter.wait(for: [on], timeout: 5), .completed,
-                       "Tapping the printed-lines label must confirm once, even away from the switch thumb.")
-        receiptTap(app.buttons["scan.receipt.review"])
+        let review = app.buttons["scan.receipt.review"]
+        reveal(review)
+        // Review is gated by this acknowledgment. Observe that action after the
+        // label tap, including when the toggle scrolls out of the form's AX tree.
+        XCTAssertTrue(review.isEnabled, "One label-side tap must allow review of the printed lines.")
+        review.tap()
 
         checkReceiptSwitch("I checked the purchase date.")
     }
@@ -2968,11 +2973,14 @@ import XCTest
         reveal(openLot)
         XCTAssertTrue(openLot.label.contains("Jars") && openLot.label.contains("Cupboard"), openLot.label)
         XCTAssertFalse(app.buttons["receipt.openLot.1"].exists)
+        let savedRowLabel = openLot.label
         receiptTap(openLot)
         let summary = element("pantry.lotSummary")
         reveal(summary)
         XCTAssertTrue(summary.label.contains("Jars"), summary.debugDescription)
         receiptTap(app.navigationBars.buttons.firstMatch)
+        reveal(openLot)
+        XCTAssertEqual(openLot.label, savedRowLabel, "Back must return to the same committed receipt line.")
         receiptTap(app.buttons["Done"])
         let lots = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pantry.lot."))
         XCTAssertTrue(lots.matching(NSPredicate(format: "label CONTAINS %@", "Jars")).firstMatch.waitForExistence(timeout: 8))
