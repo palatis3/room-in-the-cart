@@ -154,7 +154,7 @@ private struct HelpArticleView: View {
                 .accessibilityIdentifier("help.householdPermissions")
             case .records:
                 Section(helpText("On your old iPhone")) {
-                    paragraph(helpText("In History, open Recovery, exports and saved records. Choose your records and save the encrypted file. Keep the key separately."))
+                    paragraph(helpText("In History, open Export or recover records. Choose your records and save the encrypted file. Keep the key separately."))
                 }
                 Section(helpText("On your new iPhone")) {
                     paragraph(helpText("Open recovery in History. Choose the file, enter the key and review the dates before importing. Your records open as separate copies."))
@@ -274,7 +274,7 @@ struct HelpPrivacyView: View {
                 Text(helpText("For optional online language help, review what will go to OpenAI through Room in the Cart. Depending on the task, this can include your wording, possible matches, or selected meal titles and reasons. For a FoodKeeper match, you share the label wording and the names and IDs of the guide entries shown. You choose whether to use a suggestion."))
             }
             Section(helpText("Export and deletion")) {
-                Text(helpText("Open History, then Recovery, exports and saved records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent."))
+                Text(helpText("Open History, then Export or recover records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent."))
                 Text(helpText("Household account deletion has its own scope and status. Review it in household controls. Signing out or leaving a household is separate from deleting an account, and deleting an account does not cancel an Apple subscription. Manage that subscription through Apple."))
                 Text(helpText("Deleting your account erases the household receipt lines you submitted. To prevent the same lines from being imported again, the service keeps receipt identification codes and the positions of the erased lines. These records omit the printed wording."))
                 NavigationLink(helpText("Open household and account controls")) { HouseholdSettingsView(model: household) }

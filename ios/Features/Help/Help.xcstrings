@@ -1993,19 +1993,19 @@
         }
       }
     },
-    "Open History, then Recovery, exports and saved records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent.": {
+    "Open History, then Export or recover records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open History, then Recovery, exports and saved records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent."
+            "value": "Open History, then Export or recover records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre Historial y luego Recuperación, exportaciones y registros guardados para revisar una exportación, recuperar un archivo o revisar una eliminación local. Quitar trabajo local no elimina las copias que ya guardaste o enviaste."
+            "value": "Abre Historial y luego Exportar o recuperar registros para revisar una exportación, recuperar un archivo o revisar una eliminación local. Quitar trabajo local no elimina las copias que ya guardaste o enviaste."
           }
         }
       }
@@ -2805,18 +2805,18 @@
         }
       }
     },
-    "In History, open Recovery, exports and saved records. Choose your records and save the encrypted file. Keep the key separately.": {
+    "In History, open Export or recover records. Choose your records and save the encrypted file. Keep the key separately.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In History, open Recovery, exports and saved records. Choose your records and save the encrypted file. Keep the key separately."
+            "value": "In History, open Export or recover records. Choose your records and save the encrypted file. Keep the key separately."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En Historial, abre Recuperación, exportaciones y registros guardados. Elige los registros y guarda el archivo cifrado. Guarda la clave por separado."
+            "value": "En Historial, abre Exportar o recuperar registros. Elige los registros y guarda el archivo cifrado. Guarda la clave por separado."
           }
         }
       }
