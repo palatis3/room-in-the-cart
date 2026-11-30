@@ -1099,7 +1099,12 @@ extension View {
 }
 
 struct SettingsView: View {
-    var entry: SettingsEntry = .device
+    private let entry: SettingsEntry
+
+    init(entry: SettingsEntry = .device) {
+        self.entry = entry
+    }
+
     @ObservedObject private var feedbackConsent = LocalPickupFeedbackConsent.shared
     @EnvironmentObject private var pickup: PickupModel
     @EnvironmentObject private var surfaces: DeviceSurfacesComposition
