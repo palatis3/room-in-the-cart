@@ -2105,6 +2105,14 @@ import XCTest
         XCTAssertEqual(progress.label, "Renglón dudoso 1 de 4")
         reveal(field)
         XCTAssertEqual(field.value as? String, "Rolled oats")
+        func appendWording(_ suffix: String) {
+            let end = CGVector(dx: 0.9, dy: 0.67)
+            reveal(field, requiredHit: end)
+            field.coordinate(withNormalizedOffset: end).tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            app.typeText(suffix + "\n")
+        }
+        appendWording(" discarded")
         tapReceiptFormCenter(app.buttons["receipt.unclear.skip"])
         XCTAssertEqual(progress.label, "Renglón dudoso 2 de 4")
         reveal(field)
@@ -2113,8 +2121,8 @@ import XCTest
         XCTAssertEqual(progress.label, "Renglón dudoso 3 de 4")
         reveal(field)
         XCTAssertEqual(field.value as? String, "OATS")
-        field.tap()
-        field.typeText(" integral")
+        appendWording(" integral")
+        XCTAssertEqual(field.value as? String, "OATS integral")
         tapReceiptFormCenter(app.buttons["receipt.unclear.apply"])
         XCTAssertEqual(progress.label, "Renglón dudoso 4 de 4")
         reveal(field)
@@ -2124,7 +2132,10 @@ import XCTest
         let selected = app.switches["receipt.document.line.1.1"]
         reveal(selected)
         XCTAssertEqual(selected.value as? String, "1")
-        reveal(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Rolled oats")).firstMatch)
+        tapReceiptFormCenter(app.buttons["receipt.document.inspect.1.1"])
+        reveal(field)
+        XCTAssertEqual(field.value as? String, "Rolled oats")
+        tap(app.buttons["receipt.reading.apply"])
         let secondOats = app.switches["receipt.document.line.2.1"]
         reveal(secondOats)
         XCTAssertEqual(secondOats.value as? String, "0")
@@ -2187,7 +2198,11 @@ import XCTest
         try checkDraftAtFinalConfirmation(spanish: true, saveAtLineSelection: true)
     }
 
-    private func checkDraftAtFinalConfirmation(spanish: Bool, saveAtLineSelection: Bool) throws {
+    func testSpanishSaveAndCloseAtPutawayReopensBeforeStockConfirmation() throws {
+        try checkDraftAtFinalConfirmation(spanish: true, saveAtLineSelection: true, saveWhenClosing: true)
+    }
+
+    private func checkDraftAtFinalConfirmation(spanish: Bool, saveAtLineSelection: Bool, saveWhenClosing: Bool = false) throws {
         try openReceiptScreenshotFromPhotos(spanish: spanish)
         enterMissingReceiptStore("Mercado Familiar")
         receiptTap(app.buttons["receipt.document.keyboardDone"])
@@ -2224,9 +2239,20 @@ import XCTest
         XCTAssertTrue(commit.isHittable && save.isHittable, "Both choices must be reachable before any stock is saved.")
         XCTAssertGreaterThanOrEqual(save.frame.minY, status.frame.maxY - 1)
         XCTAssertLessThanOrEqual(save.frame.maxY, commit.frame.minY + 1, "The pinned confirmation must leave the draft choice unobstructed.")
-        tapReceiptFormCenter(save)
-        waitForReceiptDraftSave(spanish: spanish)
-        XCUIDevice.shared.press(.home)
+        if saveWhenClosing {
+            receiptTap(app.navigationBars.buttons[spanish ? "Cerrar" : "Close"])
+            let saveAtExit = app.alerts.buttons[spanish ? "Guardar el borrador y cerrar" : "Save draft and close"]
+            XCTAssertTrue(saveAtExit.waitForExistence(timeout: 5))
+            saveAtExit.tap()
+            let resume = app.buttons["pantry.receipt.resume"]
+            reveal(resume)
+            XCTAssertTrue(resume.label.contains(spanish ? "Revisar qué guardar en la despensa" : "Review putaway decisions"), resume.label)
+            XCTAssertFalse(commit.exists)
+        } else {
+            tapReceiptFormCenter(save)
+            waitForReceiptDraftSave(spanish: spanish)
+            XCUIDevice.shared.press(.home)
+        }
         app.terminate()
         launch(reset: false, spanish: spanish)
         reopenPrivateReceiptEntry()
