@@ -30,19 +30,6 @@ struct ShopperInboxContent: View {
                         Section { HouseholdScopeHeading(scope: scope) }
                     }
                     ShopperDeliverySection(model: model)
-                    if model.trackingAllowed, model.pending == nil {
-                        NavigationLink(ru("Accepted request changes")) { SharedRequestUndoInboxView(owner: model) }
-                            .accessibilityIdentifier("household.requests.acceptedChanges")
-                    }
-                    if model.canReviewDeferred, model.pending == nil {
-                        NavigationLink(ht("Saved from earlier pickups")) { DeferredRequestsView(model: model) }
-                            .accessibilityIdentifier("household.deferred.open")
-                    }
-                    Section {
-                        Button(ht("Refresh requests")) { Task { await model.load() } }.disabled(model.busy)
-                        Text(ht("Each request keeps its own outcome. Linking a line does not add another pack."))
-                            .foregroundStyle(Theme.secondary)
-                    }
                     Section(ht("Requests for this shop")) {
                         ForEach(model.duplicateRequestGroups) { group in
                             if group.hasPossibleDuplicates { RequestDuplicateGroupHeading(group: group) }
@@ -75,11 +62,25 @@ struct ShopperInboxContent: View {
                                     .id(request.id)
                             }
                         }
-                        if model.requests.isEmpty, !model.busy {
-                            Text(ht("No requests are available in this shop."))
+                        if model.shop != nil, model.requests.isEmpty, !model.busy {
+                            Label(ht("No requests are available in this shop."), systemImage: "tray")
+                                .font(.headline)
                             RequestReadTimeLabel(asOf: model.requestReadTimes.emptyPage)
                         }
                         if model.nextCursor != nil { Button(ht("Load more requests")) { Task { await model.load(more: true) } }.disabled(model.busy) }
+                    }
+                    if model.trackingAllowed, model.pending == nil {
+                        NavigationLink(ru("Accepted request changes")) { SharedRequestUndoInboxView(owner: model) }
+                            .accessibilityIdentifier("household.requests.acceptedChanges")
+                    }
+                    if model.canReviewDeferred, model.pending == nil {
+                        NavigationLink(ht("Saved from earlier pickups")) { DeferredRequestsView(model: model) }
+                            .accessibilityIdentifier("household.deferred.open")
+                    }
+                    Section {
+                        Button(ht("Refresh requests")) { Task { await model.load() } }.disabled(model.busy)
+                        Text(ht("Each request keeps its own outcome. Linking a line does not add another pack."))
+                            .foregroundStyle(Theme.secondary)
                     }
                     if let notice = model.notice { Section { Text(notice).accessibilityIdentifier("household.inbox.notice") } }
                     if model.busy { ProgressView(ht("Checking service…")) }

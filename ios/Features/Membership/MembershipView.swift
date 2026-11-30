@@ -45,6 +45,23 @@ struct MembershipHeading: View {
     }
 }
 
+struct MembershipPlanPanel<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) { content }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(typeSize.isAccessibilitySize ? 12 : 16)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.divider)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+    }
+}
+
 struct MembershipFreeTools: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -227,13 +244,12 @@ struct MembershipView: View {
                             .accessibilityAddTraits(.isHeader)
                         operationUpdates
                         annualOffer
-                        returnButton
                     } else {
                         currentAccess
                         operationUpdates
                         if model.presentsAnnualOffer { Divider(); annualOffer }
-                        returnButton
                     }
+                    if !typeSize.isAccessibilitySize { returnButton }
                     Divider()
                     if isPurchaserContext {
                         Button(mtr("Restore Purchases")) { Task { await model.restore() } }
@@ -259,6 +275,16 @@ struct MembershipView: View {
                     MembershipLegalLinks(configuration: model.configuration)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if typeSize.isAccessibilitySize {
+                returnButton
+                    .frame(maxWidth: 560)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .background(.bar)
             }
         }
         .buttonStyle(MembershipTextButton())
@@ -308,8 +334,9 @@ struct MembershipView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(String(format: mtr("%@ every %@"), offer.displayPrice, offer.localizedPeriod))
             .accessibilityIdentifier("membership.annualPrice")
-            Text(mtr("Save dinner rotations and compare what two plans put on your shopping list. Household includes up to two named adult planners."))
-            VStack(alignment: .leading, spacing: 9) {
+            MembershipPlanPanel {
+                Text(mtr("Save dinner rotations and compare what two plans put on your shopping list. Household includes up to two named adult planners."))
+                Divider()
                 Text(String(format: mtr("%@ due when you confirm with Apple."), offer.displayPrice)).font(.headline)
                 Text(String(format: mtr("Renews at %@ each year. Apple may charge you in the 24 hours before renewal. Manage or cancel in Apple subscriptions. Apple shows the final charge."), offer.displayPrice))
                     .foregroundStyle(Theme.secondary)
@@ -318,14 +345,6 @@ struct MembershipView: View {
                         .font(.subheadline).foregroundStyle(Theme.secondary).privacySensitive()
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
-            .overlay {
-                RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider)
-                    .accessibilityHidden(true)
-            }
-            MembershipSampleLink(offer: offer)
             if model.renewalContactUse == .checkout { renewalNoticeSection }
             Button(mtr("Subscribe to Household")) {
                 guard model.presentsAnnualOffer else { return }
@@ -333,6 +352,7 @@ struct MembershipView: View {
             }
             .buttonStyle(PrimaryAction()).disabled(!model.canPurchase)
             .accessibilityIdentifier("membership.subscribe")
+            MembershipSampleLink(offer: offer)
         } else if model.isLoadingOffer {
             ProgressView(mtr("Loading the subscription offer…"))
         } else if model.configuration.isReady {

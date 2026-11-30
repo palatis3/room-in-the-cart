@@ -115,6 +115,8 @@ struct HouseholdSettingsView: View {
                 if let projection = model.projection, projection.enrolled {
                     Section {
                         HouseholdScopeHeading(scope: projection)
+                    }
+                    Section {
                         SharedPickingLink(household: model)
                         HouseholdCheckLink(household: model)
                         CookingStepHandoffLink(household: model)
@@ -146,8 +148,10 @@ struct HouseholdSettingsView: View {
                         Section(model.contributorDraftTitle) {
                             if model.editing != nil || model.followingUp != nil { Button(ht("Cancel edit")) { model.cancelEdit() } }
                             if model.followingUp != nil { Text(ht("This follow-up leaves the accepted request unchanged.")) }
-                            TextField(ht("Item"), text: $model.item).focused($lastCallItemFocused)
+                            TextField(ht("Item"), text: $model.item)
+                                .accessibilityLabel(ht("Item")).focused($lastCallItemFocused)
                             TextField(ht("Quantity, optional"), text: $model.quantity)
+                                .accessibilityLabel(ht("Quantity, optional"))
                             if model.requestRequiresNextShop {
                                 Text(ht("Request for next shop"))
                             } else if model.editing == nil {

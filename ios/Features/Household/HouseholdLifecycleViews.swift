@@ -21,12 +21,14 @@ struct HouseholdSetupSections: View {
             } else if showsNewSetup {
                 Section(ht("Adult household setup")) {
                     TextField(ht("Your household alias"), text: $model.alias)
+                        .accessibilityLabel(ht("Your household alias"))
                     Toggle(ht("I confirm I am an adult"), isOn: $model.adultAttestation)
                     Text(ht("This is your declaration. It does not verify age or establish guardian consent.")).font(.caption)
                     Toggle(ht("Keep my lists and plans private when creating or joining a household"), isOn: $model.keepLocalPrivate)
                 }
                 Section(ht("Create a household")) {
                     TextField(ht("Household name"), text: $model.householdLabel)
+                        .accessibilityLabel(ht("Household name"))
                     Button(ht("Create household")) { Task { await model.createHousehold() } }.disabled(!canContinue)
                 }
                 Section(ht("Use an invitation")) {
@@ -64,8 +66,9 @@ struct HouseholdSetupSections: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: offer.householdLabel).font(.headline).privacySensitive()
                     .accessibilityIdentifier("household.invite.household")
-                Text(ht("Role offered by this invitation")).font(.subheadline).foregroundStyle(.secondary)
-                Text(roleLabel(offer.role)).privacySensitive().accessibilityIdentifier("household.invite.role")
+                Divider().padding(.vertical, 4)
+                Text(ht("Role offered by this invitation")).font(.caption).foregroundStyle(Theme.secondary)
+                Text(roleLabel(offer.role)).font(.headline).privacySensitive().accessibilityIdentifier("household.invite.role")
                 Text(roleAccess(offer.role)).accessibilityIdentifier("household.invite.access")
                 if offer.role == .adultContributor {
                     Text(ht("The purchaser manages billing and can assign two named adult planning seats. Joining does not use a seat."))
@@ -222,6 +225,25 @@ struct HouseholdPeopleView: View {
         WorkingForm {
             if model.canAdminister {
                 if let scope = model.scope { Section { HouseholdScopeHeading(scope: scope) } }
+                Section(ht("People")) {
+                    ForEach(model.members) { member in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(member.alias).font(.headline)
+                            if member.state == "active" {
+                                if let role = roleDescription(for: member) {
+                                    Text(role).foregroundStyle(Theme.secondary)
+                                }
+                                Label(ht("Active access"), systemImage: "checkmark.circle")
+                            } else {
+                                Label(ht("Access revoked"), systemImage: "person.crop.circle.badge.minus")
+                            }
+                            if member.memberId != model.scope?.memberId, member.state == "active" {
+                                Button(ht("Remove household access"), role: .destructive) { selectedMember = member }
+                            }
+                        }
+                    }
+                    Button(ht("Refresh people")) { Task { await model.loadMembers() } }
+                }
                 Section(ht("Invite an adult contributor")) {
                     Text(ht("Invite an adult to request groceries. You’ll assign a shopper separately. Paid planning seats are managed separately."))
                     expiryPicker(model)
@@ -234,21 +256,6 @@ struct HouseholdPeopleView: View {
                         NavigationLink(DeviceManagementCopy.text("Household devices")) {
                             if let devices = model.makeDevicesModel() { HouseholdDevicesView(model: devices) }
                         }.accessibilityIdentifier("household.devices.entry")
-                    }
-                }
-                Section(ht("People")) {
-                    Button(ht("Refresh people")) { Task { await model.loadMembers() } }
-                    ForEach(model.members) { member in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(member.alias).font(.headline)
-                            if member.role == "organizer", member.state == "active" {
-                                Text(mtr("Household organizer"))
-                            }
-                            Text(member.state == "active" ? ht("Active access") : ht("Access revoked"))
-                            if member.memberId != model.scope?.memberId, member.state == "active" {
-                                Button(ht("Remove household access"), role: .destructive) { selectedMember = member }
-                            }
-                        }
                     }
                 }
                 Section(ht("Managed invitations")) {
@@ -272,6 +279,16 @@ struct HouseholdPeopleView: View {
         .confirmationDialog(ht("Remove this person's household access?"), isPresented: Binding(get: { selectedMember != nil }, set: { if !$0 { selectedMember = nil } }), titleVisibility: .visible) {
             if let member = selectedMember { Button(ht("Remove household access"), role: .destructive) { Task { await model.revoke(.member, targetID: member.id); selectedMember = nil } } }
         } message: { if let member = selectedMember { Text(member.alias) } }
+    }
+}
+
+private func roleDescription(for member: HouseholdMember) -> String? {
+    switch (member.role, member.kind) {
+    case ("organizer", "adult"): mtr("Household organizer")
+    case ("contributor", "adult"): ht("Adult contributor")
+    case ("contributor", "child"): ht("Child contributor")
+    case ("helper", _): ht("Household helper")
+    default: nil
     }
 }
 

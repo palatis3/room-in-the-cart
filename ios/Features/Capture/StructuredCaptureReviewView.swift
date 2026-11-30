@@ -301,6 +301,7 @@ struct StructuredCaptureField: Hashable {
             if !line.skip {
                 labeledField(captureText("Item name")) {
                     TextField(captureText("Item name"), text: field(\.name))
+                        .accessibilityLabel(captureText("Item name"))
                         .focused(fieldFocus, equals: focus(.name))
                         .submitLabel(.done)
                         .onSubmit { fieldFocus.wrappedValue = nil }

@@ -188,13 +188,14 @@ private struct SharedSafetyEditor: View {
                         Text(ht("Block sender")).tag(SharedContentAction.Action.block)
                     }.accessibilityIdentifier("safety.action")
                     if action == .report {
+                        Text(ht("Your report goes to the safety team with the reason and a reference to this message."))
+                            .foregroundStyle(Theme.secondary)
                         Picker(ht("Reason for reporting"), selection: $reason) {
                             Text(ht("Choose a reason")).tag(SharedContentAction.Reason?.none)
                             ForEach(SharedContentAction.Reason.allCases, id: \.self) { choice in
                                 Text(sharedSafetyReason(choice)).tag(Optional(choice))
                             }
                         }.accessibilityIdentifier("safety.reason")
-                        Text(ht("Your report goes to the safety team with the reason and a reference to this message."))
                         Toggle(ht("Include an excerpt"), isOn: $include)
                         if include {
                             if fields.count > 1 {
@@ -220,7 +221,9 @@ private struct SharedSafetyEditor: View {
                                 submission = .block(source: source.source)
                             }
                             Task { await submit(submission) }
-                        }.disabled(action == .report && reason == nil).accessibilityIdentifier("safety.confirm")
+                        }
+                        .buttonStyle(PrimaryAction())
+                        .disabled(action == .report && reason == nil).accessibilityIdentifier("safety.confirm")
                     }
                 case .sending: ProgressView(ht("Sending…"))
                 case .retry:
@@ -234,9 +237,10 @@ private struct SharedSafetyEditor: View {
                         Button(ht("Retry the same action")) { Task { await submit(pending) } }
                     }
                 case .reported:
-                    Text(ht("Your private report was received."))
+                    Label(ht("Your private report was received."), systemImage: "checkmark.circle").font(.headline)
                     Button(ht("Block sender")) { review.chooseAnotherAction(); action = .block; include = false }
-                case .blocked: Text(ht("Sender blocked."))
+                case .blocked:
+                    Label(ht("Sender blocked."), systemImage: "person.crop.circle.badge.minus").font(.headline)
                 case .stale: Text(ht("This message changed or is no longer available. Refresh before reviewing it again."))
                 case .unavailable: Text(ht("This action is unavailable for the current household access."))
                 case .unattributed:

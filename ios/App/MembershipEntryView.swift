@@ -29,7 +29,7 @@ struct HouseholdDiscoveryLink: View {
                 Label {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(mtr("Plan dinners together")).font(.headline)
-                        Text(tr("Household membership")).font(.subheadline).foregroundStyle(Theme.secondary)
+                        Text(mtr("Household membership for up to two adult planners")).font(.subheadline).foregroundStyle(Theme.secondary)
                     }.fixedSize(horizontal: false, vertical: true)
                 } icon: { Image(systemName: "person.2") }
             }
@@ -150,22 +150,25 @@ struct MembershipEntryView: View {
     private var householdEntry: some View {
         VStack(alignment: .leading, spacing: 14) {
             MembershipHeading(title: mtr("Plan dinners together"), symbol: "person.2")
+            MembershipPlanPanel {
+                if let catalogOffer {
+                    Text(String(format: mtr("Household · %@ per year for up to two named adult planners"), catalogOffer.displayPrice))
+                        .font(.headline).accessibilityIdentifier("membership.catalogPrice")
+                } else {
+                    Text(mtr("Household Annual includes up to two named adult planners."))
+                        .font(.headline).accessibilityIdentifier("membership.annualSeats")
+                }
+                Text(mtr("Save dinner rotations and compare what each plan adds to your shopping list."))
+                if checkingCatalog {
+                    ProgressView(mtr("Checking the App Store price…"))
+                } else if catalogOffer == nil {
+                    Text(household.membershipEntryRoute.priceGuidance)
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                        .accessibilityIdentifier("membership.priceGuidance")
+                }
+            }
             if !typeSize.isAccessibilitySize {
                 freeButton.buttonStyle(MembershipReturnButtonStyle())
-            }
-            if let catalogOffer {
-                Text(String(format: mtr("Household · %@ per year for up to two named adult planners"), catalogOffer.displayPrice))
-                    .font(.headline).accessibilityIdentifier("membership.catalogPrice")
-            } else {
-                Text(mtr("Household Annual includes up to two named adult planners."))
-                    .font(.headline).accessibilityIdentifier("membership.annualSeats")
-            }
-            Text(mtr("Save dinner rotations and compare what each plan adds to your shopping list."))
-            if checkingCatalog {
-                ProgressView(mtr("Checking the App Store price…"))
-            } else if catalogOffer == nil {
-                Text(household.membershipEntryRoute.priceGuidance)
-                    .accessibilityIdentifier("membership.priceGuidance")
             }
             MembershipSampleLink(offer: catalogOffer)
             switch household.membershipEntryRoute {
@@ -175,6 +178,10 @@ struct MembershipEntryView: View {
                 householdSetup(mtr("Saved adult account options")).buttonStyle(MembershipReturnButtonStyle())
             case .unavailable:
                 EmptyView()
+            }
+            if household.membershipEntryRoute != .unavailable {
+                Text(mtr("To restore a purchase, open the household with the adult account that bought the subscription."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
             }
         }
     }
