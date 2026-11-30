@@ -67,14 +67,14 @@ import XCTest
         }
         XCTAssertTrue(dinnersBar.waitForExistence(timeout: 4), app.debugDescription)
         let chosenDinners = app.buttons["All chosen dinners, including earlier dates"]
-        let list = app.collectionViews.firstMatch
-        // Returning from the editor can leave this row above the compact viewport.
+        // Scroll the visible Dinners tab. iOS 17 also reports a retained offscreen
+        // collection after closing the sheet and returning from the Shop tab.
         for attempt in 0..<8 {
             let exists = chosenDinners.exists
             if exists && chosenDinners.isHittable { break }
-            let searchAbove = exists ? chosenDinners.frame.midY < list.frame.midY : attempt < 4
-            if searchAbove { list.swipeDown(velocity: .slow) }
-            else { list.swipeUp(velocity: .slow) }
+            let searchAbove = exists ? chosenDinners.frame.midY < app.frame.midY : attempt < 4
+            if searchAbove { app.swipeDown(velocity: .slow) }
+            else { app.swipeUp(velocity: .slow) }
         }
         XCTAssertTrue(chosenDinners.exists && chosenDinners.isHittable, app.debugDescription)
         chosenDinners.tap()
