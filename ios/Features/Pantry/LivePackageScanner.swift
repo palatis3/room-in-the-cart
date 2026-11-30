@@ -22,6 +22,7 @@ struct LivePackageResult {
 
 struct PackageCountActions: View {
     let controls: LivePackageResult.CountControls
+    let inCamera: Bool
     let updated: (LivePackageResult) -> Void
     var body: some View {
         Button {
@@ -32,7 +33,7 @@ struct PackageCountActions: View {
         .buttonStyle(.borderedProminent)
         .disabled(!controls.canIncrement)
         .accessibilityValue(controls.count)
-        .accessibilityIdentifier("productBatch.countOneMore")
+        .accessibilityIdentifier(inCamera ? "productBatch.cameraCountOneMore" : "productBatch.countOneMore")
         Button {
             if let next = controls.update(true) { updated(next) }
         } label: {
@@ -40,7 +41,7 @@ struct PackageCountActions: View {
         }
         .buttonStyle(.bordered)
         .disabled(!controls.canUndo)
-        .accessibilityIdentifier("productBatch.undoOneMore")
+        .accessibilityIdentifier(inCamera ? "productBatch.cameraUndoOneMore" : "productBatch.undoOneMore")
     }
 }
 
@@ -233,7 +234,7 @@ private struct LivePackageCapture: View {
             .accessibilityFocused($resultFocused)
             .accessibilityIdentifier("productBatch.cameraResult")
             if let counting = result.counting {
-                PackageCountActions(controls: counting) { self.result = $0 }
+                PackageCountActions(controls: counting, inCamera: true) { self.result = $0 }
             }
             if let separate = result.separate {
                 Button {

@@ -727,8 +727,8 @@ import XCTest
         tap(app.buttons["productBatch.fixtureRead"])
 
         let status = element("productBatch.cameraResult")
-        let increment = app.buttons["productBatch.countOneMore"]
-        let undo = app.buttons["productBatch.undoOneMore"]
+        let increment = app.buttons["productBatch.cameraCountOneMore"]
+        let undo = app.buttons["productBatch.cameraUndoOneMore"]
         let one = spanish ? "1 paquete en este borrador" : "1 package in this draft"
         let two = spanish ? "2 paquetes en este borrador" : "2 packages in this draft"
         XCTAssertTrue(status.waitForExistence(timeout: 8))
@@ -764,9 +764,10 @@ import XCTest
         let resumed = element("productBatch.inputStatus")
         reveal(resumed)
         XCTAssertTrue(resumed.label.contains(two), resumed.label)
-        XCTAssertTrue(undo.isEnabled)
+        let resumedUndo = app.buttons["productBatch.undoOneMore"]
+        XCTAssertTrue(resumedUndo.isEnabled)
         if spanish {
-            tap(undo)
+            tap(resumedUndo)
             XCTAssertTrue(resumed.label.contains(one), resumed.label)
         } else {
             enableSwitch("productBatch.received")

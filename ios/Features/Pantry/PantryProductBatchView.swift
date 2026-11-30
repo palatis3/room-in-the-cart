@@ -148,6 +148,7 @@ struct PantryProductBatchView: View {
             }
         }
         .interactiveDismissDisabled(working)
+        .accessibilityHidden(liveCamera.presented)
         .modifier(LivePackagePresentation(session: liveCamera, authorized: { canCapture },
             typeBarcode: { focus = "code" }, destination: .batch(stageLiveScan)))
         .sheet(item: $selection.row) { selected in
@@ -679,7 +680,7 @@ struct PantryProductBatchView: View {
                     Text(summary.title).font(.headline)
                     Text(verbatim: summary.details.joined(separator: "\n"))
                         .accessibilityFocused($feedbackFocused).accessibilityIdentifier("productBatch.inputStatus")
-                    if let counting = summary.counting { PackageCountActions(controls: counting) { _ in } }
+                    if let counting = summary.counting { PackageCountActions(controls: counting, inCamera: false) { _ in } }
                     if let action = summary.review {
                         feedbackAction(action.label, id: "productBatch.editRepeated", action: action.run)
                     }
