@@ -355,12 +355,21 @@ struct PantryProductBatch: Codable, Equatable {
         if let scanned { try scanned.validate(); guard original.barcode.map(codeKey) == codeKey(scanned) else { throw ProductBatchError.invalid } }
         // A new physical batch may have another stamp or lot even when its trade item is identical.
         let identityOnly = original.barcode?.gs1.map { CapturedBarcode(symbology: "manual", value: $0.gtin) } ?? original.barcode
-        var copy = Candidate(ordinal: nextOrdinal, barcode: scanned ?? identityOnly, photoID: original.photoID,
-                             original: "", name: original.name, perPack: original.perPack, unit: original.unit)
-        copy.retailer = original.retailer
-        copy.remembered = original.remembered
-        copy.appliedCatalog = original.appliedCatalog
-        copy.location = original.location
+        var copy = Candidate(ordinal: nextOrdinal, barcode: scanned ?? identityOnly, photoID: scanned == nil ? original.photoID : nil,
+                             original: "", name: "", perPack: "", unit: .count)
+        // An explicit split names the source row. A fresh scan with several possible rows does not.
+        let ambiguousScan = scanned.map { code in
+            candidates.filter { $0.barcode.map(codeKey) == codeKey(code) }.count > 1
+        } ?? false
+        if !ambiguousScan {
+            copy.name = original.name
+            copy.perPack = original.perPack
+            copy.unit = original.unit
+            copy.retailer = original.retailer
+            copy.remembered = original.remembered
+            copy.appliedCatalog = original.appliedCatalog
+            copy.location = original.location
+        }
         // The second physical package needs its own count, dates and stock decision.
         if splitExistingCount, let i = candidates.firstIndex(where: { $0.id == id }), let count = Int(candidates[i].packages), count > 1 {
             let hasPartial = !original.usable.isEmpty && (try? original.usableQuantity())?.amount != original.total

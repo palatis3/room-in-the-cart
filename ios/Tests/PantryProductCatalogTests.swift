@@ -716,5 +716,10 @@ extension PantryProductCatalogTests {
         XCTAssertNil(base.candidates[0].barcode?.gs1?.lot)
         XCTAssertEqual(base.candidates[1].barcode?.gs1?.lot, "LOTB")
         XCTAssertNil(base.repeatCount(rowID: id, scanned: code, requiresStockChoice: false))
+        base.candidates[1].name = "Avena tostada"
+        try base.separate(id, scanned: code, splitExistingCount: false)
+        XCTAssertEqual(base.candidates[2].name, "")
+        XCTAssertEqual(base.candidates[2].perPack, "")
+        XCTAssertEqual(base.candidates.map(\.packages), ["2", "", ""])
     }
 }
