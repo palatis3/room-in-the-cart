@@ -6,6 +6,8 @@ struct StapleRecallUIFixture: View {
     @StateObject private var ledger = LedgerModel()
     @StateObject private var pickup = PickupModel()
     @StateObject private var access = WorkspaceAccess()
+    @StateObject private var app = AppModel()
+    @StateObject private var child = GuardianChildCoordinator()
     @StateObject private var membership = S17FixtureState.recoveryMembership()
     @State private var household: HouseholdModel?
     @State private var failed = false
@@ -17,6 +19,8 @@ struct StapleRecallUIFixture: View {
                 NavigationStack { LedgerHomeView(model: ledger) }
                     .environmentObject(household).environmentObject(membership)
                     .environmentObject(pickup).environmentObject(access)
+                    .environmentObject(app).environmentObject(child)
+                    .environment(\.guardianChildCoordinator, child)
             } else { ProgressView() }
         }.task {
             guard household == nil else { return }
