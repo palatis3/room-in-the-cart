@@ -9,6 +9,10 @@ const labels = {
   language: { en: 'Language', es: 'Idioma' },
   navigation: { en: 'Information pages', es: 'Páginas de información' },
   contents: { en: 'On this page', es: 'En esta página' },
+  findHelp: { en: 'Find a help topic', es: 'Buscar un tema de ayuda' },
+  noHelpMatch: { en: 'No matching topics. Try another word.', es: 'No hay temas que coincidan. Prueba con otra palabra.' },
+  showAllHelp: { en: 'Show all topics', es: 'Mostrar todos los temas' },
+  helpMatches: { en: 'Matching topics', es: 'Temas encontrados' },
   staleSection: { en: 'This section has moved. Choose a topic below.', es: 'Esta sección cambió de lugar. Elige un tema a continuación.' },
   invited: { en: 'Open the invited app', es: 'Abrir la app por invitación' },
   householdRequests: { en: 'Open household requests', es: 'Abrir solicitudes del hogar' },
@@ -179,7 +183,47 @@ export function mountPublicPage(root: HTMLElement, configuration: PublicSiteConf
       const row = element('li'); const link = element('a', section.title[language]); link.href = '#' + sectionIds[index];
       row.append(link); contentsList.append(row);
     });
-    contents.append(contentsTitle, contentsList);
+    contents.append(contentsTitle);
+    if (key === 'help') {
+      const searchLabel = element('label', labels.findHelp[language]);
+      searchLabel.htmlFor = 'help-topic-search';
+      const search = element('input');
+      search.type = 'search';
+      search.id = searchLabel.htmlFor;
+      search.autocomplete = 'off';
+      contentsList.id = 'help-topic-matches';
+      search.setAttribute('aria-controls', contentsList.id);
+      const status = element('p');
+      status.className = 'public-search-status';
+      status.setAttribute('role', 'status');
+      const clear = element('button', labels.showAllHelp[language]);
+      clear.type = 'button';
+      clear.className = 'public-clear-search';
+      clear.hidden = true;
+      const fold = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase(language);
+      const topics = page.sections.map(section =>
+        fold([section.title[language], ...section.paragraphs.map(paragraph => paragraph[language])].join(' '))
+      );
+      const rows = Array.from(contentsList.children) as HTMLLIElement[];
+      const filterTopics = () => {
+        const terms = fold(search.value.trim()).split(/\s+/u).filter(Boolean);
+        let count = 0;
+        rows.forEach((row, index) => {
+          row.hidden = !terms.every(term => topics[index]!.includes(term));
+          if (!row.hidden) count++;
+        });
+        clear.hidden = terms.length === 0;
+        status.textContent = clear.hidden ? '' : count ? labels.helpMatches[language] + ' · ' + count : labels.noHelpMatch[language];
+      };
+      search.addEventListener('input', filterTopics);
+      clear.addEventListener('click', () => {
+        search.value = '';
+        filterTopics();
+        search.focus();
+      });
+      contents.append(searchLabel, search, status, clear);
+    }
+    contents.append(contentsList);
     const reading = element('div'); reading.className = 'public-reading';
     const sections = element('div'); sections.className = 'public-sections';
     reading.append(contents, sections);

@@ -60,7 +60,17 @@ for (const route of ['help', 'about', 'privacy', 'terms', 'support']) test('publ
   assert.equal(mountPublicPage(root), true);
   assert.equal(dom.window.location.href, 'https://review.grocery-app.com/' + route + '?lang=en');
   assert.doesNotMatch(root.textContent, /query-secret|fragment-secret/);
-  assert.equal(root.querySelectorAll('script,iframe,form,input,textarea').length, 0);
+  assert.equal(root.querySelectorAll('script,iframe,form,textarea').length, 0);
+  const fields = Array.from(root.querySelectorAll('input'));
+  if (route === 'help') {
+    assert.equal(fields.length, 1);
+    assert.equal(fields[0].type, 'search');
+    fields[0].value = 'sample help search';
+    fields[0].dispatchEvent(new dom.window.Event('input'));
+    assert.equal(dom.window.location.search, '?lang=en');
+  } else {
+    assert.equal(fields.length, 0);
+  }
   assert.equal(root.querySelectorAll('a[href*="token"]').length, 0);
 });
 
@@ -243,4 +253,36 @@ test('an obsolete article offers the current topics without retaining its fragme
   assert.equal(dom.window.location.hash, '');
   assert.match(root.querySelector('.public-introduction').textContent, /Choose a topic/);
   assert.ok(root.querySelector('.public-contents a[href="#child-permission"]'));
+});
+
+test('Help finds translated topics without putting a private phrase in the URL, and recovers from no matches', () => {
+  for (const [language, query, expected] of [
+    ['en', 'guardian permission', 'Children and guardian permission'],
+    ['es', 'tutor  que paso', 'Menores y permiso del tutor']
+  ]) {
+    const { dom, root } = setup('/help?lang=' + language);
+    const document = dom.window.document;
+    const input = root.querySelector('input[type=search]');
+    const list = document.getElementById(input.getAttribute('aria-controls'));
+    const visible = () => Array.from(list.querySelectorAll('li')).filter(row => !row.hidden);
+    const all = visible().length;
+    const url = dom.window.location.href;
+    const filter = text => {
+      input.value = text;
+      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    };
+    filter(query);
+    assert.ok(visible().some(row => row.textContent === expected));
+    assert.ok(visible().length < all);
+    const section = visible()[0].querySelector('a').hash.slice(1);
+    assert.ok(document.getElementById(section));
+    filter('private-search-phrase-no-match');
+    assert.equal(visible().length, 0);
+    assert.match(root.querySelector('[role=status]').textContent, /No matching topics|No hay temas/);
+    assert.equal(dom.window.location.href, url);
+    root.querySelector('.public-clear-search').click();
+    assert.equal(visible().length, all);
+    assert.equal(input.value, '');
+    assert.equal(document.activeElement, input);
+  }
 });
