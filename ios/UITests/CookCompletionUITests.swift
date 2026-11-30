@@ -99,7 +99,13 @@ import XCTest
         tap(app.buttons["cook.review"])
         XCTAssertTrue(app.navigationBars["Confirm cooking"].waitForExistence(timeout: 10), app.debugDescription)
         tap(app.buttons["cook.confirm"])
-        XCTAssertTrue(app.staticTexts["cook.saved"].waitForExistence(timeout: 12), app.debugDescription)
+        let saved = app.staticTexts["cook.saved"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 12), app.debugDescription)
+        let receiptBar = app.navigationBars["Record cooking"]
+        XCTAssertTrue(receiptBar.waitForExistence(timeout: 4))
+        XCTAssertGreaterThanOrEqual(saved.frame.minY, receiptBar.frame.maxY,
+                                    "The first saved status must appear below the navigation title.")
+        captureScreen("First saved cooking receipt")
         XCTAssertTrue(app.staticTexts["cook.inventoryStatus"].label.contains("Inventory needs review"), app.debugDescription)
         tap(app.buttons["cook.mealFeedback"])
         let reaction = app.switches["mealFeedback.makeAgain"]

@@ -44,6 +44,14 @@ struct CookCompletionEntry: View {
                      generation: pickup.privatePantryGeneration, preferences: ledger.workspace.dinnerPlanning.privateMealPreferences?.revision)
     }
     var body: some View {
+        if #available(iOS 18, *) {
+            entry
+        } else {
+            // A retained large title covers the first saved status after confirmation on iOS 17.
+            entry.navigationBarTitleDisplayMode(.inline)
+        }
+    }
+    private var entry: some View {
         Group {
             if scope == nil {
                 Text(cookCompletionText("Unlock the same private workspace and reopen this dinner to record cooking."))
