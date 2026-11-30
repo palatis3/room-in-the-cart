@@ -37,6 +37,13 @@ struct LedgerHomeView: View {
     var body: some View {
         ledgerContent
             .background(Theme.canvas)
+            .toolbar {
+                if model.ready, model.shop != nil, !model.search.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        importButton(compact: true)
+                    }
+                }
+            }
             .task { await model.open() }
             .navigationDestination(item: $stapleRecallShopID) { shopID in
                 StapleRecallView(ledger: model, targetID: shopID)
@@ -106,7 +113,7 @@ struct LedgerHomeView: View {
                         }
                         Section {
                             LedgerQuickGroceryEntry(model: model)
-                            importButton
+                            if model.search.isEmpty { importButton(compact: false) }
                         }
                         Section {
                             TripDepartureLink(model: model, shop: shop)
@@ -367,9 +374,16 @@ struct LedgerHomeView: View {
         }
     }
 
-    private var importButton: some View {
-        Button { sheet = .entry } label: {
-            JournalActionLabel(ledgerText("Type or paste a list"), systemImage: "text.badge.plus")
+    private func importButton(compact: Bool) -> some View {
+        let title = ledgerText("Type or paste a list")
+        return Button { sheet = .entry } label: {
+            if compact {
+                Label(title, systemImage: "text.badge.plus")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
+            } else {
+                JournalActionLabel(title, systemImage: "text.badge.plus")
+            }
         }
         .disabled(model.saving || model.hasPendingSave)
         .accessibilityIdentifier("ledgerImport")
