@@ -225,10 +225,15 @@ import XCTest
             let editor = app.textFields[field]
             tap(editor)
             editor.typeText(input)
+            XCTAssertEqual(editor.value as? String, input)
+            dismissRecipeKeyboard("cooking.amountsDone")
         }
-        let unit = element("cooking.amountUnit")
-        tap(unit, upward: true)
-        tap(app.buttons["tbsp"])
+        let unit = button("cooking.amountUnit")
+        reveal(unit, upward: true)
+        unit.staticTexts["Choose a unit"].tap()
+        let tablespoons = app.buttons["tbsp"]
+        XCTAssertTrue(tablespoons.waitForExistence(timeout: 5))
+        tablespoons.tap()
         tap(button("cooking.saveReviewedAmounts"))
         back(to: "Cooking mode")
         tap(disclosure, upward: true)

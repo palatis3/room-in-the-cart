@@ -556,6 +556,8 @@ private struct CookAllocationEditor: View {
     @State private var total: String
     @State private var unit: CookingStepAmounts.Unit?
     @State private var shares: [Int: String]
+    private enum Field: Hashable { case sourceServings, targetServings, total, share(Int) }
+    @FocusState private var focusedField: Field?
 
     init(model: CookingSessionModel, ingredient: Int, ingredients: [String], steps: [RecipeStep],
          yieldText: String, prior: CookingStepAmounts?) {
@@ -581,9 +583,12 @@ private struct CookAllocationEditor: View {
                     if !yieldText.isEmpty { Text(verbatim: yieldText) }
                     if prior == nil {
                         TextField(recordsText("Source servings"), text: $sourceServings)
+                            .focused($focusedField, equals: .sourceServings)
                         TextField(recordsText("Cooking servings"), text: $targetServings)
+                            .focused($focusedField, equals: .targetServings)
                     }
                     TextField(recordsText("Total in the original recipe"), text: $total)
+                        .focused($focusedField, equals: .total)
                     Picker(recordsText("Recipe unit"), selection: $unit) {
                         Text(recordsText("Choose a unit")).tag(CookingStepAmounts.Unit?.none)
                         ForEach(CookingStepAmounts.Unit.allCases, id: \.self) { u in
@@ -598,6 +603,7 @@ private struct CookAllocationEditor: View {
                             Text(verbatim: steps[i].instruction)
                             TextField(String(format: recordsText("Amount for step %lld"), Int64(i + 1)),
                                 text: Binding(get: { shares[i] ?? "" }, set: { shares[i] = $0 }))
+                                .focused($focusedField, equals: .share(i))
                         }
                     }
                 } footer: {
@@ -616,6 +622,9 @@ private struct CookAllocationEditor: View {
                 if let message = model.message { Text(message) }
             }
         }.navigationTitle(recordsText("Step amounts"))
+            .keyboardDoneAction(visible: focusedField != nil, title: ledgerText("Done"), identifier: "cooking.amountsDone") {
+                focusedField = nil
+            }
     }
 
     private var reviewed: CookingStepAmounts? {

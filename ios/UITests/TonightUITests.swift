@@ -890,6 +890,8 @@ import XCTest
             tap(app.pantryTab)
             tap(app.buttons["pantry.setup.apply"])
             tap(app.pantryToolButton("pantry.tonight"))
+            let about = spanish ? "Acerca de las coincidencias con la despensa" : "About pantry matches"
+            tap(app.buttons[about])
             let text = spanish ? "La ayuda en línea requiere una cuenta de adulto autorizada. Puedes seguir revisando coincidencias locales sin iniciar sesión." : "Online help requires an authorized adult account. Keep reviewing local matches without signing in."
             let fallback = app.staticTexts[text]
             revealInList(fallback)

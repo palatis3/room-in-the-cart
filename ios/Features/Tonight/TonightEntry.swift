@@ -103,20 +103,96 @@ struct TonightEntry: View {
     }
 
     var body: some View {
+        pantryUpdates
+            .sheet(item: $foodToReview) { food in
+                if let original = model.input, let originalScope = scope {
+                    NavigationStack {
+                        TonightFoodReview(food: food, authorize: { scope == originalScope }) { evidence in
+                            try model.reviewFood(food, evidence: evidence, original: original)
+                        }
+                    }
+                }
+            }
+            .sheet(item: $recipeToReview, onDismiss: { Task { await refresh() } }) { recipe in
+                NavigationStack { TonightRecipeReview(ledger: ledger, source: nil, template: recipe, currentIdentity: currentIdentity) }
+            }
+            .sheet(item: $recipeEntry, onDismiss: { Task { await refresh() } }) { entry in
+                NavigationStack {
+                    TonightRecipeReview(ledger: ledger, source: nil, pasteEntry: entry == .paste, currentIdentity: { recipeAuthor })
+                }
+            }
+            .sheet(item: $sourceToReview, onDismiss: { Task { await refresh() } }) { source in
+                NavigationStack { TonightRecipeReview(ledger: ledger, source: source, currentIdentity: currentIdentity) }
+            }
+    }
+
+    private var pantryUpdates: some View {
+        libraryUpdates
+            .onChange(of: ledger.workspace.dinnerPlanning.privateMealPreferences?.revision) { _, _ in
+                model.invalidate(); preview = nil; choosing = nil
+                Task { await refresh() }
+            }
+            .onChange(of: productMemoryStore.generation) { _, generation in
+                preview = nil
+                guard generation != localProductGeneration else { return }
+                model.invalidate()
+                Task { await refresh() }
+            }
+            .onChange(of: packMemory.generation) { _, _ in
+                preview = nil
+                Task { await refresh() }
+            }
+            .onChange(of: ledger.workspace.cookSoonPins) { _, _ in
+                preview = nil
+                Task { await refresh() }
+            }
+            .onChange(of: ledger.workspace.privateMealFeedback) { _, _ in
+                preview = nil
+                Task { await refresh() }
+            }
+    }
+
+    private var libraryUpdates: some View {
+        workspaceLifecycle
+            .onChange(of: recipeAuthor) { _, _ in recipeEntry = nil }
+            .onChange(of: ledger.sourceWorkspaceID) { _, _ in recipeEntry = nil }
+            .onChange(of: canLoadRecipes) { _, ready in
+                if ready { Task { await refresh() } }
+            }
+            .onChange(of: ledger.revision) { _, _ in
+                guard canLoadRecipes, let previous = model.input?.workspace,
+                      previous.mealTemplates != ledger.workspace.mealTemplates ||
+                        previous.dinnerPlanning.acceptedDinners != ledger.workspace.dinnerPlanning.acceptedDinners else { return }
+                Task { await refresh() }
+            }
+            .onChange(of: model.reviews) { _, _ in refreshHome() }
+            .onChange(of: home.generation) { _, _ in refreshHome() }
+    }
+
+    private var workspaceLifecycle: some View {
+        workspaceContent
+            .navigationTitle(tonightText("Tonight"))
+            .privacySensitive()
+            .onChange(of: query) { _, _ in closeRecipe() }
+            .onChange(of: pinnedOnly) { _, _ in closeRecipe() }
+            .onChange(of: showsEmptyLibrary) { _, empty in
+                if empty { query = ""; pinnedOnly = false }
+            }
+            .onDisappear { closeRecipe() }
+            .task(id: scope) {
+                closeRecipe()
+                localProductGeneration = nil
+                linkedReceipt = nil
+                model.invalidate(); preview = nil; choosing = nil; sourceToReview = nil; foodToReview = nil; recipeToReview = nil
+                query = ""; pinnedOnly = false; message = nil; newTitle = ""; destination = nil; suggestedSecond = nil; requestedSection = nil
+                if scope != nil && pickup.pantryIsActive { await refresh() }
+            }
+    }
+
+    private var workspaceContent: some View {
         Group {
             if model.batch == nil, recipeAuthor != nil, !pickup.pantryIsActive {
-                List {
-                    Section(tonightText("Recipe library")) {
-                        firstRecipeActions
-                    }.listRowBackground(Theme.surface)
-                    if scope != nil {
-                        plannedMeals
-                        Section {
-                            Text(tonightText("Set up My Pantry to review recipes against food available at home."))
-                            NavigationLink(tonightText("Open My Pantry")) { PantrySetupView(pickup: pickup, ledger: ledger) }
-                        }.listRowBackground(Theme.surface)
-                    }
-                }.workingSurface()
+                pantrySetupContent
             } else if currentAdult != nil, ledger.opening || (!pickup.ready && pickup.error == nil && !pickup.pantryRouteAvailable && !pickup.pantryRestartAvailable) {
                 ProgressView(tonightText("Refreshing recipes and pantry…"))
             } else if scope == nil {
@@ -124,108 +200,57 @@ struct TonightEntry: View {
             } else if let batch = model.batch, let scope, batch.originID != scope.inventory {
                 Text(tonightText("This batch is no longer in the open pantry."))
             } else {
-                ScrollViewReader { scroll in
-                    content.task(id: requestedSection) {
-                        guard let section = requestedSection else { return }
-                        // The section is inserted above the recipe that opened it.
-                        await Task.yield()
-                        guard !Task.isCancelled, requestedSection == section else { return }
-                        requestedSection = nil
-                        if section == .saved {
-                            guard choosing == nil, message != nil else { return }
-                        } else {
-                            guard choosing != nil, (preview != nil) == (section == .review) else { return }
-                        }
-                        scroll.scrollTo(section, anchor: .top)
-                        focusedSection = section
-                    }
-                    .task(id: requestedIngredient) {
-                        guard let anchor = requestedIngredient else { return }
-                        await Task.yield()
-                        guard !Task.isCancelled, openRecipe?.id == anchor.recipe, choosing == nil else { return }
-                        scroll.scrollTo(anchor, anchor: .center)
-                        requestedIngredient = nil
-                    }
-                }
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        if choosing == nil, hasRecipeCollection { addRecipeButton }
-                    }
-                }
+                scrollableRecipeContent
             }
-        }
-        .navigationTitle(tonightText("Tonight"))
-        .privacySensitive()
-        .onChange(of: query) { _, _ in closeRecipe() }
-        .onChange(of: pinnedOnly) { _, _ in closeRecipe() }
-        .onChange(of: showsEmptyLibrary) { _, empty in
-            if empty { query = ""; pinnedOnly = false }
-        }
-        .onDisappear { closeRecipe() }
-        .task(id: scope) {
-            closeRecipe()
-            localProductGeneration = nil
-            linkedReceipt = nil
-            model.invalidate(); preview = nil; choosing = nil; sourceToReview = nil; foodToReview = nil; recipeToReview = nil
-            query = ""; pinnedOnly = false; message = nil; newTitle = ""; destination = nil; suggestedSecond = nil; requestedSection = nil
-            if scope != nil && pickup.pantryIsActive { await refresh() }
-        }
-        .onChange(of: recipeAuthor) { _, _ in recipeEntry = nil }
-        .onChange(of: ledger.sourceWorkspaceID) { _, _ in recipeEntry = nil }
-        .onChange(of: canLoadRecipes) { _, ready in
-            if ready { Task { await refresh() } }
-        }
-        .onChange(of: ledger.revision) { _, _ in
-            guard canLoadRecipes, let previous = model.input?.workspace,
-                  previous.mealTemplates != ledger.workspace.mealTemplates ||
-                    previous.dinnerPlanning.acceptedDinners != ledger.workspace.dinnerPlanning.acceptedDinners else { return }
-            Task { await refresh() }
-        }
-        .onChange(of: model.reviews) { _, _ in refreshHome() }
-        .onChange(of: home.generation) { _, _ in refreshHome() }
-        .onChange(of: ledger.workspace.dinnerPlanning.privateMealPreferences?.revision) { _, _ in
-            model.invalidate(); preview = nil; choosing = nil
-            Task { await refresh() }
-        }
-        .onChange(of: productMemoryStore.generation) { _, generation in
-            preview = nil
-            guard generation != localProductGeneration else { return }
-            model.invalidate()
-            Task { await refresh() }
-        }
-        .onChange(of: packMemory.generation) { _, _ in
-            preview = nil
-            Task { await refresh() }
-        }
-        .onChange(of: ledger.workspace.cookSoonPins) { _, _ in
-            preview = nil
-            Task { await refresh() }
-        }
-        .onChange(of: ledger.workspace.privateMealFeedback) { _, _ in
-            preview = nil
-            Task { await refresh() }
-        }
-        .sheet(item: $foodToReview) { food in
-            if let original = model.input, let originalScope = scope {
-                NavigationStack {
-                    TonightFoodReview(food: food, authorize: { scope == originalScope }) { evidence in
-                        try model.reviewFood(food, evidence: evidence, original: original)
-                    }
-                }
-            }
-        }
-        .sheet(item: $recipeToReview, onDismiss: { Task { await refresh() } }) { recipe in
-            NavigationStack { TonightRecipeReview(ledger: ledger, source: nil, template: recipe, currentIdentity: currentIdentity) }
-        }
-        .sheet(item: $recipeEntry, onDismiss: { Task { await refresh() } }) { entry in
-            NavigationStack {
-                TonightRecipeReview(ledger: ledger, source: nil, pasteEntry: entry == .paste, currentIdentity: { recipeAuthor })
-            }
-        }
-        .sheet(item: $sourceToReview, onDismiss: { Task { await refresh() } }) { source in
-            NavigationStack { TonightRecipeReview(ledger: ledger, source: source, currentIdentity: currentIdentity) }
         }
     }
+
+    private var pantrySetupContent: some View {
+        List {
+            Section(tonightText("Recipe library")) {
+                firstRecipeActions
+            }.listRowBackground(Theme.surface)
+            if scope != nil {
+                plannedMeals
+                Section {
+                    Text(tonightText("Set up My Pantry to review recipes against food available at home."))
+                    NavigationLink(tonightText("Open My Pantry")) { PantrySetupView(pickup: pickup, ledger: ledger) }
+                }.listRowBackground(Theme.surface)
+            }
+        }.workingSurface()
+    }
+
+    private var scrollableRecipeContent: some View {
+        ScrollViewReader { scroll in
+            content.task(id: requestedSection) {
+                guard let section = requestedSection else { return }
+                // The section is inserted above the recipe that opened it.
+                await Task.yield()
+                guard !Task.isCancelled, requestedSection == section else { return }
+                requestedSection = nil
+                if section == .saved {
+                    guard choosing == nil, message != nil else { return }
+                } else {
+                    guard choosing != nil, (preview != nil) == (section == .review) else { return }
+                }
+                scroll.scrollTo(section, anchor: .top)
+                focusedSection = section
+            }
+            .task(id: requestedIngredient) {
+                guard let anchor = requestedIngredient else { return }
+                await Task.yield()
+                guard !Task.isCancelled, openRecipe?.id == anchor.recipe, choosing == nil else { return }
+                scroll.scrollTo(anchor, anchor: .center)
+                requestedIngredient = nil
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if choosing == nil, hasRecipeCollection { addRecipeButton }
+            }
+        }
+    }
+
     @ViewBuilder private var plannedMeals: some View {
         if model.batch == nil, ledger.ready, pickup.ready, !ledger.hasPendingSave, !pickup.hasPendingSave,
            let origin = ledger.sourceWorkspaceID {

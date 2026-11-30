@@ -1110,9 +1110,13 @@ import XCTest
         launch(reset: true, spanish: true, contentSize: .extraLarge)
         tap(app.tabBars.buttons["Despensa"])
         tap(app.buttons["pantry.setup.receipt"])
-        XCTAssertTrue(app.staticTexts["Captura tu recibo"].waitForExistence(timeout: 8))
+        let screenshot = app.buttons["receipt.chooseScreenshot"]
+        XCTAssertTrue(screenshot.waitForExistence(timeout: 8))
+        XCTAssertEqual(screenshot.label, "Elegir foto o captura de pantalla")
+        XCTAssertTrue(screenshot.isHittable)
         XCTAssertFalse(app.buttons["receipt.draft.resume"].exists)
         let openFile = app.buttons["receipt.document"]
+        reveal(openFile)
         XCTAssertEqual(openFile.label, "Abrir archivo")
         receiptTap(openFile)
         XCTAssertTrue(app.navigationBars["Abrir archivo"].waitForExistence(timeout: 8))
@@ -1386,7 +1390,7 @@ import XCTest
         capture("Private manual food check retained after notifications denied")
         tap(app.buttons["pantry.digest.tonight"])
         XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.buttons["tonight.preferences"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["tonight.addRecipe"].waitForExistence(timeout: 8))
         tap(app.navigationBars["Tonight"].buttons.firstMatch)
         XCTAssertTrue(app.navigationBars["Use soon"].waitForExistence(timeout: 8))
         XCTAssertTrue(item.waitForExistence(timeout: 8))
@@ -1444,10 +1448,13 @@ import XCTest
     func testOptedInTonightHomeWidgetShowsReviewedMealAndReopensItsPrivateWorkspace() {
         launchAndAddWidgetLentils()
         tap(app.pantryToolButton("pantry.tonight"))
+        tap(app.buttons["About pantry matches"])
         tap(app.buttons["tonight.preferences"])
         enableSwitch("Limit recipes to available appliances")
         tap(app.buttons["preferences.review"])
         tap(app.buttons["preferences.save"])
+        XCTAssertTrue(app.buttons["tonight.preferences"].waitForExistence(timeout: 8))
+        tap(app.navigationBars.buttons["BackButton"].firstMatch)
         tap(app.buttons["tonight.addRecipe"])
         let title = "Lentil supper"
         fill(title, into: "tonight.recipe.title")
@@ -2541,7 +2548,8 @@ import XCTest
         XCTAssertTrue(located.label.uppercased().contains("OATS"), located.label)
         tap(app.buttons["receipt.reading.done"])
         XCTAssertTrue(locator.waitForExistence(timeout: 5))
-        tap(app.buttons["receipt.original.open"])
+        let originalPage = app.buttons["receipt.original.open"]
+        tap(originalPage)
         let canvas = element("receipt.original.canvas")
         let fit = app.buttons["receipt.original.fit"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
@@ -2555,9 +2563,13 @@ import XCTest
         tap(fit)
         let fitted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "100%"), object: canvas)
         XCTAssertEqual(XCTWaiter.wait(for: [fitted], timeout: 5), .completed)
-        tap(app.buttons["Done"])
-        XCTAssertTrue(app.staticTexts["Selected printed line"].waitForExistence(timeout: 5))
-        tap(app.buttons["Done"])
+        tap(app.buttons["receipt.reading.done"])
+        // Returning restores the opener near the bottom of the inspector. On
+        // iOS 17 the form's offscreen first section can be absent from its AX tree.
+        XCTAssertTrue(originalPage.waitForExistence(timeout: 5))
+        XCTAssertTrue(originalPage.isHittable)
+        XCTAssertFalse(canvas.exists)
+        tap(app.buttons["receipt.reading.apply"])
         reveal(oats, initiallyUpward: false)
         XCTAssertEqual(oats.value as? String, "0")
         reveal(fee)

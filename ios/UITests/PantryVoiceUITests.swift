@@ -1089,13 +1089,12 @@ import XCTest
 extension XCUIApplication {
     /// Pantry management stays reachable from the toolbar at any scroll position.
     func pantryToolButton(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
-        let disclosure = buttons["pantry.moreTools"]
-        XCTAssertTrue(disclosure.waitForExistence(timeout: 8), file: file, line: line)
         let target = buttons[identifier]
-        // The native toolbar can omit its accessibility value. Package lookup is
-        // always in the expanded tools section, including in a newly opened pantry.
+        // Setup loads asynchronously. Expanded tools can appear while the localized toolbar action is in overflow.
+        let ready = buttons.matching(NSPredicate(format: "identifier IN %@", [identifier, "pantry.findPack", "pantry.moreTools"])).firstMatch
+        XCTAssertTrue(ready.waitForExistence(timeout: 8), file: file, line: line)
         if !target.exists && !buttons["pantry.findPack"].exists {
-            disclosure.tap()
+            buttons["pantry.moreTools"].tap()
         }
         return target
     }
