@@ -716,6 +716,14 @@ extension PantryModelTests {
         XCTAssertEqual(Set(checks.map(\.lot.location)), [.fridge, .cupboard])
         XCTAssertEqual(Set(checks.map(\.sourceTitle)), [pantryText("Your check date")])
         XCTAssertEqual(checks[0].checkTitle(now: beforeMidnight, zone: newYork), pantryFormat("Check on %@", checks[0].dateLabel))
+        let utc = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let midnightUTC = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-03-14T00:00:00Z"))
+        for now in [midnightUTC.addingTimeInterval(-1), midnightUTC] {
+            XCTAssertEqual(Set(doc.earliestHomeChecks(lots: [first, second, later], now: now, zone: utc).map(\.lot.id)),
+                           [first.id, second.id])
+        }
+        XCTAssertEqual(checks[0].checkTitle(now: midnightUTC, zone: utc), pantryText("Check today"))
+        XCTAssertEqual(checks[0].checkTitle(now: midnightUTC, zone: newYork), pantryFormat("Check on %@", checks[0].dateLabel))
         let afternoon = beforeMidnight.addingTimeInterval(36_000)
         XCTAssertEqual(checks[0].checkTitle(now: afternoon, zone: newYork), pantryText("Check today"))
         XCTAssertEqual(checks[0].checkTitle(now: afternoon.addingTimeInterval(86_400), zone: newYork),

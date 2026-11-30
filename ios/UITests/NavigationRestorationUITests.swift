@@ -659,6 +659,63 @@ extension XCUIApplication {
         }
     }
 
+    func chooseCalendarDay(_ date: Date, from displayedDate: Date, in picker: XCUIElement,
+                                    formatter: DateFormatter, tap: (XCUIElement) -> Void) {
+        let calendar = formatter.calendar!
+        let visibleMonth = calendar.dateInterval(of: .month, for: displayedDate)!.start
+        let targetMonth = calendar.dateInterval(of: .month, for: date)!.start
+        let offset = calendar.dateComponents([.month], from: visibleMonth, to: targetMonth).month!
+        let monthIndex = calendar.component(.month, from: date) - 1
+        let monthName = calendar.monthSymbols[monthIndex]
+        var englishCalendar = calendar
+        englishCalendar.locale = Locale(identifier: "en_US")
+        let englishMonth = englishCalendar.monthSymbols[monthIndex]
+        let dayNumber = calendar.component(.day, from: date)
+        let dayMatch = NSPredicate(
+            format: "(label CONTAINS[cd] %@ OR label CONTAINS[cd] %@) AND label MATCHES %@",
+            monthName, englishMonth, ".*\\b\(dayNumber)\\b.*"
+        )
+        let day = datePickers.collectionViews.buttons.matching(dayMatch).firstMatch
+        let previous = offset < 0
+        let monthButton = buttons.matching(NSPredicate(
+            format: "label IN[c] %@ OR identifier CONTAINS[c] %@",
+            previous ? ["Previous Month", "Mes anterior"] : ["Next Month", "Mes siguiente", "Siguiente mes"],
+            previous ? "PreviousMonth" : "NextMonth"
+        )).firstMatch
+        tap(picker.buttons.firstMatch)
+        for _ in 0..<abs(offset) {
+            if day.exists && day.isHittable && day.isEnabled { break }
+            XCTAssertTrue(monthButton.waitForExistence(timeout: 5) && monthButton.isHittable)
+            monthButton.tap()
+        }
+        let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true AND enabled == true"), object: day)
+        XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 8), .completed, formatter.string(from: date))
+        day.tap()
+        // Resolve the calendar and its day in one snapshot. A live day query
+        // can spend minutes resolving ancestors that disappeared on dismissal.
+        func calendarShowsDay() -> Bool? {
+            guard let screen = try? self.snapshot(), !screen.children.isEmpty else { return nil }
+            func containsDay(_ node: any XCUIElementSnapshot, inPicker: Bool, inGrid: Bool) -> Bool {
+                if inGrid && node.elementType == .button && dayMatch.evaluate(with: node) { return true }
+                let picker = inPicker || node.elementType == .datePicker
+                let grid = inGrid || (inPicker && node.elementType == .collectionView)
+                return node.children.contains { containsDay($0, inPicker: picker, inGrid: grid) }
+            }
+            return containsDay(screen, inPicker: false, inGrid: false)
+        }
+        guard let showingDay = calendarShowsDay() else {
+            XCTFail("Could not inspect the calendar after selecting " + formatter.string(from: date))
+            return
+        }
+        if showingDay {
+            coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.07)).tap()
+            let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                calendarShowsDay() == false
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed, formatter.string(from: date))
+        }
+    }
+
     func waitForDoneAboveKeyboard(identifier: String) -> Bool {
         var lastButton: CGRect?
         let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in

@@ -149,19 +149,37 @@ import XCTest
         let first = addLot(name, amount: "2")
         let second = addLot(name, amount: "7", location: "Refrigerador", excluding: first)
         XCTAssertNotEqual(first, second)
-        for id in [first, second] {
-            tap(app.buttons[id])
+        let day = Date()
+        let formatter = DateFormatter()
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "es_MX")
+        calendar.timeZone = .current
+        formatter.locale = calendar.locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateStyle = .long
+        for (id, amount) in [(first, "2 unidades"), (second, "7 unidades")] {
+            tapPantryEntry(app.buttons[id], above: app.buttons["pantry.add"], captureVisibleRow: id == second)
+            let summary = element("pantry.lotSummary")
+            XCTAssertTrue(summary.waitForExistence(timeout: 8))
+            XCTAssertTrue(summary.label.contains(amount), summary.label)
             tap(app.buttons["pantry.digest.checkDate"])
+            app.chooseCalendarDay(day, from: Date(), in: app.datePickers.firstMatch, formatter: formatter, tap: tap)
             tap(app.buttons["pantry.digest.saveDate"])
-            XCTAssertTrue(element("pantry.digest.dateStatus").waitForExistence(timeout: 8))
+            let status = element("pantry.digest.dateStatus")
+            XCTAssertTrue(status.waitForExistence(timeout: 8))
+            XCTAssertEqual(status.label, "Se guardó la fecha de revisión.")
             app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(summary.waitForExistence(timeout: 8))
             app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["Mi despensa"].waitForExistence(timeout: 8))
         }
         app.terminate()
         openPantry(reset: false, spanish: true, accessibilityText: true, locale: "es_MX", readyButton: "pantry.add")
         let card = app.buttons["pantry.digest"]
         reveal(card)
-        XCTAssertTrue(card.label.contains("Revisar hoy"), card.label)
+        let heading = formatter.calendar.isDateInToday(day) ? "Revisar hoy" : "Revisión del"
+        XCTAssertTrue(card.label.contains(heading), card.label)
         XCTAssertTrue(card.label.contains("2 lotes"), card.label)
         let add = app.buttons["pantry.add"]
         let receipt = app.buttons["pantry.receipt"]
@@ -175,6 +193,9 @@ import XCTest
         }
         capture("Pantry - dos lotes para revisar hoy AX5")
         tap(card)
+        let shelf = app.buttons["pantry.digest.batch." + first.replacingOccurrences(of: "pantry.lot.", with: "")]
+        reveal(shelf, needsTap: false)
+        XCTAssertTrue(shelf.label.contains("2 unidades") && shelf.label.contains("Alacena"), shelf.label)
         let suffix = second.replacingOccurrences(of: "pantry.lot.", with: "")
         let cold = app.buttons["pantry.digest.batch." + suffix]
         reveal(cold)
@@ -857,15 +878,17 @@ import XCTest
         choices.element.tap()
     }
 
-    private func tapPantryEntry(_ entry: XCUIElement) {
+    private func tapPantryEntry(_ entry: XCUIElement, above footer: XCUIElement? = nil, captureVisibleRow: Bool = false) {
         let list = app.collectionViews.firstMatch
         let top = max(list.frame.minY, app.navigationBars.firstMatch.frame.maxY) + 4
         let tabs = app.tabBars.firstMatch
-        let bottom = min(list.frame.maxY, tabs.exists ? tabs.frame.minY : app.frame.maxY) - 4
+        let bottom = min(list.frame.maxY, tabs.exists ? tabs.frame.minY : app.frame.maxY,
+                         footer.map { $0.frame.minY - 4 } ?? app.frame.maxY) - 4
         let area = CGRect(x: list.frame.minX + 8, y: top, width: list.frame.width - 16, height: bottom - top)
         func visibleRow() -> CGRect? {
             guard entry.exists, entry.isHittable else { return nil }
             let visible = entry.frame.intersection(area)
+            if footer != nil && visible.height < entry.frame.height { return nil }
             return visible.height >= 44 && visible.width >= 44 ? visible : nil
         }
         for attempt in 0..<10 {
@@ -883,6 +906,7 @@ import XCTest
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 8), .completed, app.debugDescription)
         guard let visible = visibleRow() else { return XCTFail("Pantry entry is outside the visible list") }
+        if captureVisibleRow { capture("Pantry - lote refrigerado visible sobre las acciones") }
         entry.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: visible.midX - entry.frame.minX,
                                                                          dy: visible.midY - entry.frame.minY)).tap()
     }
