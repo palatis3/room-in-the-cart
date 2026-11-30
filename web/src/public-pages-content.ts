@@ -212,7 +212,7 @@ export const publicPages = {
         "paragraphs": [
           {
             "en": "On your iPhone, open Pantry to see the food you have and where you keep it. Add food by hand or review lines from a receipt. Check each amount before saving your pantry changes.",
-            "es": "En tu iPhone, abre Despensa para ver qué alimentos tienes y dónde los guardas. Agrega alimentos a mano o revisa los renglones de un recibo. Comprueba cada cantidad antes de guardar los cambios en la despensa."
+            "es": "En tu iPhone, abre Despensa para ver qué alimentos tienes y dónde los guardas. Agrega alimentos a mano o revisa los renglones de tu recibo o ticket de compra. Comprueba cada cantidad antes de guardar los cambios en la despensa."
           },
           {
             "en": "You can choose a date to check food quality or look up the food in the offline storage guide. A reminder asks you to open My Pantry to review the food.",

@@ -277,6 +277,10 @@ test('Help finds translated topics without putting a private phrase in the URL, 
     const section = visible()[0].querySelector('a').hash.slice(1);
     assert.equal(document.getElementById(section).hidden, false);
     assert.equal(root.querySelectorAll('.public-article:not([hidden])').length, visible().length);
+    if (language === 'es') {
+      filter('ticket de compra');
+      assert.ok(visible().some(row => row.textContent === 'Llevar la cuenta de los alimentos en la despensa'));
+    }
     filter('private-search-phrase-no-match');
     assert.equal(visible().length, 0);
     assert.equal(root.querySelectorAll('.public-article:not([hidden])').length, 0);
