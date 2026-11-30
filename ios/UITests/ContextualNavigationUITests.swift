@@ -288,6 +288,56 @@ import UIKit
         XCTAssertTrue(app.navigationBars["Shop in store"].waitForExistence(timeout: 8))
     }
 
+    func testImportedStoreListChecksInPlaceAndOpensComparisonForExactGrocery() {
+        launch(reset: true)
+        tap(app.buttons["shop.addFirstList"])
+        let editor = app.textViews["ledgerImportText"]
+        tap(editor)
+        let groceries = ["Apples", "Bread", "Carrots", "Eggs", "Milk", "Oats", "Pears", "Limes"]
+        editor.typeText(groceries.joined(separator: "\n"))
+        XCTAssertEqual(editor.value as? String, groceries.joined(separator: "\n"))
+        let done = "ledgerImport.keyboardDone"
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: done))
+        app.buttons[done].tap()
+        tap(app.buttons["ledgerReviewImport"])
+        tap(app.buttons["ledgerCommitImport"])
+        tap(app.buttons["ledgerInStore"])
+
+        let index = app.buttons["inStoreSectionIndex"]
+        tap(index)
+        capture("Store section index after importing eight groceries")
+        tap(app.buttons["Checklist in list order"])
+        let first = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label ENDSWITH %@",
+                                                     "inStoreChecklist-", "Apples")).firstMatch
+        let next = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label ENDSWITH %@",
+                                                    "inStoreChecklist-", "Bread")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 8) && next.isHittable)
+        let originalY = next.frame.midY
+        tap(first)
+        XCTAssertTrue(first.wait(for: \.isSelected, toEqual: true, timeout: 8))
+        XCTAssertEqual(next.frame.midY, originalY, accuracy: 2)
+        capture("Checked grocery keeps its place in the shopping list")
+        tap(first)
+        XCTAssertTrue(first.wait(for: \.isSelected, toEqual: false, timeout: 8))
+        XCTAssertEqual(next.frame.midY, originalY, accuracy: 2)
+        tap(app.navigationBars["Checklist in list order"].buttons["Done"])
+
+        tap(index)
+        tap(app.buttons["Last to pick: Limes"])
+        let limes = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+                                                     "inStoreCheck-", "Check Limes")).firstMatch
+        XCTAssertTrue(limes.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        let id = String(limes.identifier.dropFirst("inStoreCheck-".count))
+        tap(app.buttons["tripDetails-" + id])
+        tap(app.buttons["inStoreCompareThisGrocery"])
+        let inputTypes = [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]
+        let item = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ AND elementType IN %@", "itemName", inputTypes)).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 8))
+        XCTAssertEqual(item.value as? String, "Limes")
+        capture("Pack comparison starts with the selected grocery")
+    }
+
     func testOversizedNativePasteKeepsTheOriginalAndAcceptsASmallerList() {
         let original = Array(repeating: "2 wraps", count: 1_001).joined(separator: "\n")
         UIPasteboard.general.string = original
