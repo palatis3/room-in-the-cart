@@ -981,10 +981,15 @@ final class RoomInTheCartUITests: XCTestCase {
             article.swipeUp(velocity: .slow)
         }
         XCTAssertTrue(permissions.exists && permissions.isHittable)
+        XCTAssertEqual(permissions.label, "Solicitudes y permisos")
+        XCTAssertEqual(permissions.value as? String, "Contraído")
+        XCTAssertGreaterThanOrEqual(permissions.frame.height, 44)
+        XCTAssertGreaterThan(permissions.frame.width, article.frame.width / 2)
         let rule = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@",
                                                         "los presupuestos del hogar siguen siendo privados")).firstMatch
         XCTAssertFalse(rule.exists)
-        permissions.tap()
+        permissions.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertEqual(permissions.value as? String, "Expandido")
         reveal(rule)
         screenshot("Spanish Help expanded household permissions")
         let safety = article.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",

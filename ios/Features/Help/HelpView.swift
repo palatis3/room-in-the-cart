@@ -267,7 +267,8 @@ private struct HelpArticleView: View {
                     paragraph(helpText("Only the assigned shopper can commit a shared basket change. Another authorized adult can propose a change for review. A membership seat does not grant shopper authority or budget access."))
                     paragraph(helpText("A current cook view is limited to one shop, selected fields and its expiry. Manage or revoke it through household controls. A dated static message remains a separate copy. Child enrollment requires the configured guardian consent process."))
                 }
-                .accessibilityIdentifier("help.householdPermissions")
+                .disclosureGroupStyle(LabeledFormDisclosureStyle(label: helpText("Requests and permissions"),
+                                                                 identifier: "help.householdPermissions"))
             case .records:
                 Section(helpText("On your old iPhone")) {
                     paragraph(helpText("In History, open Export or recover records. Choose your records and save the encrypted file. Keep the key separately."))
