@@ -83,7 +83,7 @@ struct PantryReceiptEntry: View {
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { receiptViewport = $0 }
             .environment(\.privateReceiptDraft, initialSource == nil && model.permitsPrivateReceiptDraft
-                         ? PrivateReceiptDraftContext(model: model, session: draftSession) : nil)
+                         ? PrivateReceiptDraftContext(model: model, session: draftSession, closeReceipt: { dismiss() }) : nil)
         }
     }
 
@@ -347,14 +347,9 @@ struct PantryReceiptEntry: View {
                 if initialSource == nil, model.permitsPrivateReceiptDraft {
                     if let saved = draftSession.saved {
                         Section(pantryText("Saved draft on this iPhone")) {
-                            switch saved.payload {
-                            case .lines(let value):
-                                LabeledContent(pantryText("Printed lines selected"), value: value.selection.count.formatted())
-                                if !value.merchant.isEmpty { Text(verbatim: value.merchant) }
-                            case .putaway(let value):
-                                LabeledContent(pantryText("Receipt lines to review"), value: value.lines.count.formatted())
-                                if !value.merchant.isEmpty { Text(verbatim: value.merchant) }
-                            }
+                            Text(saved.payload.resumeStage).font(.headline)
+                            Text(saved.payload.resumeProgress)
+                            if !saved.payload.merchantName.isEmpty { Text(verbatim: saved.payload.merchantName) }
                             Text(pantryText("Resume to review it. Nothing has been added to the pantry by saving a draft."))
                                 .font(.subheadline)
                             Button {
@@ -458,11 +453,14 @@ struct PantryReceiptEntry: View {
                 }.disabled(working)
             }
         }
-        .alert(draft.flatMap { draftSession.activeRevision(for: $0.draftID) } == nil
-               ? putawayText("Discard this receipt draft?") : pantryText("Close review and keep the last saved draft?"), isPresented: $discardDraft) {
-            Button(draft.flatMap { draftSession.activeRevision(for: $0.draftID) } == nil
-                   ? pantryText("Discard draft") : pantryText("Close review"), role: .destructive) { dismiss() }
-            Button(pantryText("Cancel"), role: .cancel) {}
+        .alert(pantryText("Leave receipt review?"), isPresented: $discardDraft) {
+            if let draft, allowsPrivatePutawayDraft,
+               draftSession.saved == nil || draftSession.activeRevision(for: draft.draftID) != nil {
+                PrivateReceiptExitActions(session: draftSession, model: model, id: draft.draftID, payload: .putaway(draft)) { dismiss() }
+            } else {
+                Button(pantryText("Discard unsaved changes"), role: .destructive) { dismiss() }
+                Button(pantryText("Keep editing"), role: .cancel) {}
+            }
         }
         .interactiveDismissDisabled(working || draft != nil)
         .task {
@@ -542,8 +540,12 @@ struct PantryReceiptEntry: View {
         }
     }
 
+    private var allowsPrivatePutawayDraft: Bool {
+        initialSource == nil && sharedSource == nil && !importedPrivateDelivery && model.permitsPrivateReceiptDraft
+    }
+
     @ViewBuilder private func privatePutawaySave(_ value: ReceiptImportDraft, atConfirmation: Bool = false) -> some View {
-        if initialSource == nil, sharedSource == nil, !importedPrivateDelivery, model.permitsPrivateReceiptDraft {
+        if allowsPrivatePutawayDraft {
             PrivateReceiptDraftSave(session: draftSession, model: model, id: value.draftID,
                                     isLineSelection: false, atConfirmation: atConfirmation) { .putaway(value) }
         } else if value.documentLayoutID != nil {

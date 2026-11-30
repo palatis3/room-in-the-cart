@@ -20,6 +20,7 @@ struct HouseholdNavigationIdentity: Codable, Hashable {
 }
 enum RestorableDestination: Codable, Hashable {
     case shoppingList(actorID: UUID, workspaceID: UUID, shopID: UUID?)
+    case savedComparisons(actorID: UUID, workspaceID: UUID)
     case comparison(actorID: UUID, workspaceID: UUID, recordID: UUID)
     case household(ContextualHouseholdDestination, HouseholdNavigationIdentity)
 }
@@ -206,6 +207,10 @@ final class NavigationSnapshotStore {
             guard ledger.sourceWorkspaceID == workspace, ledger.shop?.id == shop,
                   shop == nil || ledger.workspace.shops.contains(where: { $0.id == shop }) else { return .invalid }
             return .allowed
+        case .savedComparisons(let actor, let workspace):
+            guard actor == access.localActorID else { return .invalid }
+            guard let app, app.ready, app.hasLoadedRecords, app.error == nil else { return .waiting }
+            return app.store?.workspaceID == workspace ? .allowed : .invalid
         case .comparison(let actor, let workspace, let id):
             guard actor == access.localActorID else { return .invalid }
             guard let app, app.ready, app.hasLoadedRecords, app.error == nil else { return .waiting }

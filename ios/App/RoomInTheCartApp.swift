@@ -501,7 +501,7 @@ struct ShopView: View {
     @State private var inStoreShop: InStoreSelection?
     @State private var shopWithListLink: UUID?
     private static let moreToolsID = "shop.moreTools"
-    @State private var showingSettings = false
+    @State private var settingsEntry: SettingsEntry?
     @State private var showingMoreTools = false
     @State private var showingStandingList = false
     @State private var showingFirstList = false
@@ -530,7 +530,7 @@ struct ShopView: View {
                 .background(Theme.canvas.ignoresSafeArea(edges: .bottom))
                 .accessibilityHidden(true)
         }.workingSurface().navigationTitle(tr("Shop")).navigationBarTitleDisplayMode(.inline)
-            .settingsButton(presentation: $showingSettings)
+            .settingsButton(presentation: $settingsEntry)
             .task { await model.refresh() }
             .sheet(item: $inStoreShop) { shop in
                 PrivateShoppingSheet(model: ledger) {
@@ -749,7 +749,7 @@ struct ShopView: View {
 
     private var secondaryShopTools: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { showingSettings = true } label: {
+            Button { settingsEntry = .household } label: {
                 ShopToolLabel(quickGroceryText("Household settings"), "person.2", chevron: true)
             }
             .accessibilityIdentifier("shop.familySharing")
@@ -843,6 +843,7 @@ import LocalStore
 struct SavedRow: View {
     let record: SavedComparison
     var dateInHeader = false
+    var showsDeviceLabel = true
     var body: some View {
         RestorableSavedComparisonLink(record: record) {
             VStack(alignment: .leading, spacing: 5) {
@@ -856,8 +857,10 @@ struct SavedRow: View {
                     Text(record.savedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
-                Label(tr("Saved on this iPhone"), systemImage: "lock")
-                    .font(.footnote).foregroundStyle(Theme.secondary)
+                if showsDeviceLabel {
+                    Label(tr("Saved on this iPhone"), systemImage: "lock")
+                        .font(.footnote).foregroundStyle(Theme.secondary)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -866,8 +869,49 @@ struct SavedRow: View {
     }
 }
 
+/// Only names in the current local comparison listing are searchable here.
+struct SavedComparisonsFinder: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var query = ""
+
+    var body: some View {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = model.records.filter { record in
+            let name = record.title.isEmpty ? tr("One item") : record.title
+            return term.isEmpty || name.localizedStandardContains(term)
+        }
+        JournalList {
+            Section {
+                if matches.isEmpty {
+                    Text(recordsText(term.isEmpty ? "No saved comparisons yet." : "No saved comparisons match this name."))
+                        .foregroundStyle(Theme.secondary)
+                        .accessibilityIdentifier("records.comparisonSearchEmpty")
+                }
+                ForEach(matches) { record in
+                    SavedRow(record: record, showsDeviceLabel: false)
+                }
+            } header: {
+                Text(recordsText("Comparisons on this iPhone"))
+                    .font(.subheadline.weight(.semibold))
+                    .textCase(nil)
+            }
+            if !model.unavailableRecords.isEmpty {
+                Text(recordsText("Some comparisons could not be read. You can review them in History."))
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+            }
+        }
+        .privacySensitive()
+        .navigationTitle(recordsText("Saved comparisons"))
+        .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: Text(tr("Item name")))
+    }
+}
+
 struct RecordsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    @EnvironmentObject private var access: WorkspaceAccess
     @EnvironmentObject private var household: HouseholdModel
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var pickup: PickupModel
@@ -883,6 +927,12 @@ struct RecordsView: View {
             if model.hasLoadedRecords, model.error == nil, let recent = model.records.first {
                 Section {
                     SavedRow(record: recent, dateInHeader: true).privacySensitive()
+                    if let workspace = model.store?.workspaceID {
+                        NavigationLink(value: RestorableDestination.savedComparisons(
+                            actorID: access.localActorID, workspaceID: workspace)) {
+                            Label(recordsText("Find a saved comparison"), systemImage: "magnifyingglass")
+                        }.accessibilityIdentifier("records.findComparison")
+                    }
                 } header: {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(recordsText("Latest saved comparison")).font(.subheadline)
@@ -898,8 +948,8 @@ struct RecordsView: View {
                     NavigationLink {
                         PantrySetupView(pickup: pickup, ledger: ledger, destination: .receipts)
                     } label: {
-                        historyLabel(pantryText("Receipt history"),
-                                     source: recordsText("Receipts you reviewed on this iPhone"),
+                        historyLabel(recordsText("Receipts and drafts"),
+                                     source: recordsText("Continue a receipt or find one you reviewed"),
                                      symbol: pantryReceiptSymbol)
                     }.accessibilityIdentifier("records.privateReceipts")
                     NavigationLink {
@@ -930,7 +980,7 @@ struct RecordsView: View {
                 Label(recordsText("On this iPhone"), systemImage: "lock")
                     .marketJournalTitle(.title2).textCase(nil)
             }
-            if model.records.count != 1 || !model.hasLoadedRecords || model.error != nil {
+            if model.error == nil && (!model.hasLoadedRecords || (model.records.isEmpty && model.unavailableRecords.isEmpty)) {
                 comparisonHistory
             }
             if !model.unavailableRecords.isEmpty {
@@ -1008,9 +1058,9 @@ struct RecordsView: View {
 
     private var comparisonHistory: some View {
         Section(recordsText("Saved comparisons")) {
-            if !model.hasLoadedRecords, model.error == nil {
+            if !model.hasLoadedRecords {
                 ProgressView(recordsText("Loading saved comparisons…"))
-            } else if model.hasLoadedRecords, model.error == nil, model.records.isEmpty && model.unavailableRecords.isEmpty {
+            } else {
                 Text(recordsText("No saved comparisons yet."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
                 NavigationLink {
@@ -1018,38 +1068,46 @@ struct RecordsView: View {
                 } label: { Label(tr("Compare pack prices"), systemImage: "plus") }
                 .accessibilityIdentifier("records.startComparison")
             }
-            ForEach(model.records.dropFirst(model.hasLoadedRecords && model.error == nil ? 1 : 0), id: \.id) {
-                SavedRow(record: $0).privacySensitive()
-            }
         }
     }
 }
 
+enum SettingsEntry: Hashable, Identifiable {
+    case device, household
+    var id: Self { self }
+}
+
 private struct SettingsButton: ViewModifier {
-    let presentation: Binding<Bool>?
-    @State private var showingSettings = false
+    let presentation: Binding<SettingsEntry?>?
+    @State private var settingsEntry: SettingsEntry?
     @State private var settingsPath = NavigationPath()
 
     func body(content: Content) -> some View {
-        let presented = presentation ?? $showingSettings
+        let presented = presentation ?? $settingsEntry
         content.toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { presented.wrappedValue = true } label: { Image(systemName: "gearshape").frame(minWidth: 44, minHeight: 44) }
+                Button { presented.wrappedValue = .device } label: { Image(systemName: "gearshape").frame(minWidth: 44, minHeight: 44) }
                     .accessibilityLabel(tr("Settings")).accessibilityIdentifier("settings")
             }
-        }.sheet(isPresented: presented, onDismiss: { settingsPath = NavigationPath() }) {
-            NavigationStack(path: $settingsPath) { SettingsView() }
-                .environment(\.returnFromMembershipSettings, { presented.wrappedValue = false })
+        }.sheet(item: presented, onDismiss: { settingsPath = NavigationPath() }) { entry in
+            NavigationStack(path: $settingsPath) { SettingsView(entry: entry) }
+                .environment(\.returnFromMembershipSettings, { presented.wrappedValue = nil })
         }
     }
 }
 extension View {
-    func settingsButton(presentation: Binding<Bool>? = nil) -> some View {
+    func settingsButton(presentation: Binding<SettingsEntry?>? = nil) -> some View {
         modifier(SettingsButton(presentation: presentation))
     }
 }
 
 struct SettingsView: View {
+    private let entry: SettingsEntry
+
+    init(entry: SettingsEntry = .device) {
+        self.entry = entry
+    }
+
     @ObservedObject private var feedbackConsent = LocalPickupFeedbackConsent.shared
     @EnvironmentObject private var pickup: PickupModel
     @EnvironmentObject private var surfaces: DeviceSurfacesComposition
@@ -1065,32 +1123,7 @@ struct SettingsView: View {
     @State private var showingMembership = false
     var body: some View {
         WorkingForm {
-            Section {
-                NavigationLink {
-                    HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true, showsMembershipDiscovery: true)
-                } label: {
-                    Label(tr("Household requests"), systemImage: "list.bullet")
-                }
-                Button { showingFamilyGuide = true } label: {
-                    Label(GuardianCopy.text("Child permissions"), systemImage: "hand.raised")
-                        .fixedSize(horizontal: false, vertical: true)
-                }.accessibilityIdentifier("guardian.familyGuide")
-                if household.canOpenMembership {
-                    if #available(iOS 18, *) {
-                        NavigationLink(value: HouseholdSettingsDestination.membership) {
-                            Label(tr("Household membership"), systemImage: "person.2")
-                        }
-                    } else {
-                        Button { showingMembership = true } label: {
-                            Label(tr("Household membership"), systemImage: "person.2")
-                        }
-                    }
-                }
-                HouseholdPantryLink(household: household)
-            } header: {
-                Text(tr("Household"))
-                    .marketJournalTitle(.title2).textCase(nil)
-            }
+            if entry == .household { householdSection }
             Section {
                 let currentAppearance = appearance == "light" ? tr("Light") : appearance == "dark" ? tr("Dark") : tr("Use iPhone appearance")
                 journalStackedMenu(tr("Appearance"), value: currentAppearance, id: "settings.appearance") {
@@ -1128,11 +1161,12 @@ struct SettingsView: View {
                     NavigationLink(SurfaceCopy.text("Device shortcuts")) { DeviceSurfacesEntry(composition: surfaces) }
                 }
             } header: {
-                Text(tr("On this iPhone"))
+                Text(tr("On this iPhone")).marketJournalTitle(.title2).textCase(nil)
             } footer: {
                 Text(tr("Changing the app language keeps saved prices in their original currency."))
             }
             HelpSettingsSection()
+            if entry == .device { householdSection }
             Section(tr("Your data")) {
                 if surfaces.privateAuthorized {
                     RecordsRecoveryLink(accessibilityID: "settings.recovery")
@@ -1193,6 +1227,35 @@ struct SettingsView: View {
                     }
                 }
             }
+    }
+
+    private var householdSection: some View {
+        Section {
+            NavigationLink {
+                HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true, showsMembershipDiscovery: true)
+            } label: {
+                Label(tr("Household requests"), systemImage: "list.bullet")
+            }
+            Button { showingFamilyGuide = true } label: {
+                Label(GuardianCopy.text("Child permissions"), systemImage: "hand.raised")
+                    .fixedSize(horizontal: false, vertical: true)
+            }.accessibilityIdentifier("guardian.familyGuide")
+            if household.canOpenMembership {
+                if #available(iOS 18, *) {
+                    NavigationLink(value: HouseholdSettingsDestination.membership) {
+                        Label(tr("Household membership"), systemImage: "person.2")
+                    }
+                } else {
+                    Button { showingMembership = true } label: {
+                        Label(tr("Household membership"), systemImage: "person.2")
+                    }
+                }
+            }
+            HouseholdPantryLink(household: household)
+        } header: {
+            Text(tr("Household"))
+                .marketJournalTitle(.title2).textCase(nil)
+        }
     }
 
     @ViewBuilder private func householdDestination(_ route: HouseholdSettingsDestination) -> some View {

@@ -538,6 +538,11 @@ struct TonightEntry: View {
         } label: {
             VStack(alignment: .leading, spacing: 5) {
                 Text(review.recipe.title).font(.system(.title3, design: .serif, weight: .semibold))
+                if let lot = model.selectedLot, let use = review.projectedUse(from: lot) {
+                    Text(String(format: tonightText("Would use %1$@ of %2$@ available"), locale: Locale.current,
+                                amountText(use.used.amount), ledgerQuantity(lot.usable)))
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
+                }
                 if review.eligibility.eligible, !review.measuredIngredientsCovered,
                    !review.numericIngredients.isEmpty {
                     let covered = review.numericIngredients.filter(\.covered).count

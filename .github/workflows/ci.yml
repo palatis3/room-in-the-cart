@@ -864,8 +864,9 @@ jobs:
         if: ${{ !cancelled() && (steps.early_boot.outcome == 'success' || steps.late_boot.outcome == 'success') }}
         run: bash scripts/prepare_ios_simulator.sh wait
       - name: Run selected tests and verify complete execution
-        # The full UI-01 group has reached 40 minutes during its final cold relaunch.
-        timeout-minutes: ${{ matrix.shard == 'ui-01' && inputs.ios_scope != 'dinner' && 45 || 40 }}
+        # Full-suite groups rotate with the duration-based planner. In run 46373501787,
+        # ui-08 spent 39 minutes on 18 of 22 cases; the remaining four were estimated at 4m24s.
+        timeout-minutes: ${{ inputs.ios_scope != 'dinner' && matrix.expected_count > 1 && 50 || 40 }}
         run: bash scripts/run_ios_test_shard.sh
       - name: Verify the imported runtime after tests
         if: always() && steps.imported-runtime.outcome == 'success'

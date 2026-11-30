@@ -691,6 +691,50 @@ extension PantryModelTests {
         try await db.close()
     }
 
+    func testEarliestCheckGroupsExactBatchesByCivilDayAcrossTimeZones() async throws {
+        let (dir, db) = try await database()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let pantry = model(db)
+        await pantry.load()
+        let first = try await add(pantry, name: "Lentejas")
+        await pantry.prepareNewFood(name: first.name, existingFoodID: first.foodID, location: .fridge, amount: "2", unit: .count)
+        await pantry.confirmReview(acknowledgingReservations: true)
+        let second = try XCTUnwrap(pantry.snapshot?.lots.first { $0.id != first.id })
+        let later = try await add(pantry, name: "Arroz")
+        let owner = CapturePrivateIdentity(actorID: UUID(), subject: nil, householdID: nil, memberID: nil, role: nil)
+        var doc = PantryDigestDocument(.init(origin: db.workspaceID, identity: owner))
+        let newYork = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let today = try MealDay(year: 2027, month: 3, day: 14, timeZoneIdentifier: newYork.identifier)
+        let mexico = try MealDay(year: 2027, month: 3, day: 14, timeZoneIdentifier: "America/Mexico_City")
+        let tomorrow = try MealDay(year: 2027, month: 3, day: 15, timeZoneIdentifier: newYork.identifier)
+        try doc.set(lot: first, day: today)
+        try doc.set(lot: second, day: mexico)
+        try doc.set(lot: later, day: tomorrow)
+        let beforeMidnight = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-03-14T04:30:00Z"))
+        let checks = doc.earliestHomeChecks(lots: [later, second, first], now: beforeMidnight, zone: newYork)
+        XCTAssertEqual(Set(checks.map(\.lot.id)), [first.id, second.id])
+        XCTAssertEqual(Set(checks.map(\.lot.location)), [.fridge, .cupboard])
+        XCTAssertEqual(Set(checks.map(\.sourceTitle)), [pantryText("Your check date")])
+        XCTAssertEqual(checks[0].checkTitle(now: beforeMidnight, zone: newYork), pantryFormat("Check on %@", checks[0].dateLabel))
+        let utc = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let midnightUTC = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-03-14T00:00:00Z"))
+        for now in [midnightUTC.addingTimeInterval(-1), midnightUTC] {
+            XCTAssertEqual(Set(doc.earliestHomeChecks(lots: [first, second, later], now: now, zone: utc).map(\.lot.id)),
+                           [first.id, second.id])
+        }
+        XCTAssertEqual(checks[0].checkTitle(now: midnightUTC, zone: utc), pantryText("Check today"))
+        XCTAssertEqual(checks[0].checkTitle(now: midnightUTC, zone: newYork), pantryFormat("Check on %@", checks[0].dateLabel))
+        let afternoon = beforeMidnight.addingTimeInterval(36_000)
+        XCTAssertEqual(checks[0].checkTitle(now: afternoon, zone: newYork), pantryText("Check today"))
+        XCTAssertEqual(checks[0].checkTitle(now: afternoon.addingTimeInterval(86_400), zone: newYork),
+                       pantryFormat("Check from %@", checks[0].dateLabel))
+        XCTAssertEqual(doc.earliestHomeChecks(lots: [first, later], now: afternoon, zone: newYork).map(\.lot.id), [first.id])
+        var otherScope = PantryDigestDocument(.init(origin: UUID(), identity: owner))
+        otherScope.rules = doc.rules
+        XCTAssertTrue(otherScope.earliestHomeChecks(lots: [first, second, later], now: afternoon, zone: newYork).isEmpty)
+        try await db.close()
+    }
+
     func testDigestPermissionScopeAndDateChangesReplaceAlertsWhileKeepingInAppChoices() async throws {
         let (dir, db) = try await database()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -710,16 +754,16 @@ extension PantryModelTests {
         XCTAssertEqual(try document.homeSummaryCount(lots: [lot], now: checkDay, zone: zone), 1)
         XCTAssertEqual(try document.homeSummaryCount(lots: [lot], now: checkDay.addingTimeInterval(-1), zone: zone), 0)
         XCTAssertEqual(try document.homeSummaryCount(lots: [], now: checkDay, zone: zone), 0)
-        let preview = try XCTUnwrap(document.firstHomeCheck(lots: [lot], now: checkDay, zone: zone))
+        let preview = try XCTUnwrap(document.earliestHomeChecks(lots: [lot], now: checkDay, zone: zone).first)
         XCTAssertEqual(preview.lot, lot)
         XCTAssertNil(preview.rule.source, "A personal check must stay distinct from estimated storage guidance")
         let firstShown = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-12-09T05:00:00Z"))
-        XCTAssertEqual(document.firstHomeCheck(lots: [lot], now: firstShown, zone: zone)?.rule.day, first)
-        XCTAssertNil(document.firstHomeCheck(lots: [lot], now: firstShown.addingTimeInterval(-1), zone: zone))
-        XCTAssertNil(document.firstHomeCheck(lots: [], now: checkDay, zone: zone))
+        XCTAssertEqual(document.earliestHomeChecks(lots: [lot], now: firstShown, zone: zone).first?.rule.day, first)
+        XCTAssertNil(document.earliestHomeChecks(lots: [lot], now: firstShown.addingTimeInterval(-1), zone: zone).first)
+        XCTAssertNil(document.earliestHomeChecks(lots: [], now: checkDay, zone: zone).first)
         var unverifiedGuide = document
         unverifiedGuide.rules[0].source = .foodKeeper
-        XCTAssertNil(unverifiedGuide.firstHomeCheck(lots: [lot], now: checkDay, zone: zone))
+        XCTAssertNil(unverifiedGuide.earliestHomeChecks(lots: [lot], now: checkDay, zone: zone).first)
         XCTAssertFalse(document.enabled, "Reviewed dates can be summarized independently of notification permission")
         var allowed = true
         scheduler.onRequest = { allowed = false }

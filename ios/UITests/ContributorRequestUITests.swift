@@ -735,6 +735,44 @@ import XCTest
         XCTAssertEqual(element("fixture.requestRows").label, "Fixture saved requests: 1")
     }
 
+    func testAdultPickupExplainsFreeRequestsAndOpensOnlyAuthorizedSharedMeals() {
+        app.launchArguments = ["--ui-testing", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        waitForHousehold(timeout: 20)
+        let access = app.staticTexts["household.pickupAccess"]
+        reveal(access)
+        XCTAssertTrue(access.label.contains("request groceries for free"))
+        XCTAssertTrue(access.label.contains("shopper reviews requests"))
+        XCTAssertFalse(app.buttons["household.pickupMealPlan"].exists)
+        XCTAssertFalse(app.buttons["membership.subscribe"].exists)
+        capture("Contributor pickup — free request")
+        fill("Milk", into: "Item")
+        tap(app.buttons["household.request.review"])
+        assertText("Milk")
+        tap(app.buttons["Cancel"])
+        XCTAssertEqual(element("fixture.requestPosts").label, "Fixture request POSTs: 0")
+        app.terminate()
+
+        app.launchArguments = ["--ui-testing", "--contributor-pickup-meal-planner",
+                               "-AppleLanguages", "(es-MX)", "-AppleLocale", "es_US"]
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Hogar"].waitForExistence(timeout: 15))
+        reveal(access)
+        XCTAssertTrue(access.label.contains("proponer comidas"))
+        XCTAssertTrue(access.label.contains("revisa las solicitudes"))
+        let meals = app.buttons["household.pickupMealPlan"]
+        reveal(meals)
+        capture("Contributor pickup — shared meals in Spanish")
+        tap(meals)
+        let plan = app.navigationBars["Plan de comidas compartido"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["dinner.sharedIdeas"].exists)
+        plan.buttons.firstMatch.tap()
+        reveal(access)
+        XCTAssertEqual(element("fixture.requestPosts").label, "Fixture request POSTs: 0")
+        XCTAssertFalse(app.buttons["membership.subscribe"].exists)
+    }
+
     func testTypedAndStructuredReviewCancelThenSendOnlyOwnRequest() throws {
         app.launchArguments = ["--ui-testing", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()

@@ -69,6 +69,28 @@ import HouseholdClient
         second.select(.dinners)
         XCTAssertEqual(NavigationRestorationModel(store: f.routes).selection, .dinners)
     }
+    func testSavedComparisonFinderRestoresOnlyForItsActorAndWorkspace() async throws {
+        let f = try await fixture()
+        let record = try await saveComparison(f)
+        let actor = f.access.localActorID
+        let workspace = try XCTUnwrap(f.app.store?.workspaceID)
+        let finder = RestorableDestination.savedComparisons(actorID: actor, workspaceID: workspace)
+        let compared = try comparisonRoute(f, record)
+        let router = self.router(f)
+        router.setPath([finder, compared], for: .records)
+        router.select(.records)
+        let reopened = self.router(f)
+        XCTAssertEqual(reopened.recordsPath, [finder, compared])
+        reopened.setPath([finder], for: .records)
+        XCTAssertEqual(f.routes.load().records, [finder])
+        for invalid in [RestorableDestination.savedComparisons(actorID: UUID(), workspaceID: workspace),
+                        RestorableDestination.savedComparisons(actorID: actor, workspaceID: UUID())] {
+            reopened.setPath([invalid, compared], for: .records)
+            XCTAssertTrue(reopened.recordsPath.isEmpty)
+            XCTAssertTrue(f.routes.load().records.isEmpty)
+        }
+    }
+
     func testDeletedRecordAndRetiredLedgerCannotBeRestoredOrFollowNewWorkspace() async throws {
         let f = try await fixture()
         let record = try await saveComparison(f)

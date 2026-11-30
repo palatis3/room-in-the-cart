@@ -193,7 +193,63 @@ struct PantryProductBatch: Codable, Equatable {
     private(set) var id = UUID()
     let workspaceID: UUID
     private(set) var nextOrdinal = 0
-    var candidates: [Candidate] = []
+    struct CountIncrement: Codable, Equatable {
+        let interaction: UUID
+        let rowID: UUID
+        let before: String
+        let after: String
+    }
+
+    private(set) var lastIncrement: CountIncrement?
+    var candidates: [Candidate] = [] {
+        didSet {
+            guard let change = lastIncrement else { return }
+            if oldValue.first(where: { $0.id == change.rowID }) != candidates.first(where: { $0.id == change.rowID }) {
+                lastIncrement = nil
+            }
+        }
+    }
+
+    /// A scan identifies a trade item. Only a separate shopper action can count another physical package.
+    func repeatCount(rowID: UUID, scanned: CapturedBarcode, requiresStockChoice: Bool) -> Int? {
+        guard let row = candidates.first(where: { $0.id == rowID }), let original = row.barcode,
+              let key = original.associationKey(retailer: row.retailer), scanned.associationKey(retailer: row.retailer) == key,
+              candidates.filter({ $0.barcode.map(codeKey) == codeKey(scanned) }).count == 1,
+              original.gs1?.lot == scanned.gs1?.lot, (original.gs1?.dates ?? []) == (scanned.gs1?.dates ?? []),
+              (row.dateWordingDraft ?? "").isEmpty,
+              !row.original.components(separatedBy: .newlines).contains(where: {
+                  PrintedDateMeaning.suggested(for: $0) != .other && $0.contains(where: \.isNumber)
+              }),
+              row.included, row.existingReceipt == nil, !row.receiptLinkSaved, row.linkedDelivery == nil,
+              !requiresStockChoice || row.stockAction == .separate,
+              !row.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !row.onePackageUnknown, !row.requiresExplicitUsable, row.usable.isEmpty,
+              let count = Int(row.packages.trimmingCharacters(in: .whitespaces)), row.total != nil else { return nil }
+        return count
+    }
+
+    mutating func countOneMore(rowID: UUID, scanned: CapturedBarcode, interaction: UUID,
+                               expectedCount: Int, requiresStockChoice: Bool) throws {
+        guard lastIncrement?.interaction != interaction, (1..<10_000).contains(expectedCount),
+              repeatCount(rowID: rowID, scanned: scanned, requiresStockChoice: requiresStockChoice) == expectedCount,
+              let index = candidates.firstIndex(where: { $0.id == rowID }) else { throw ProductBatchError.invalid }
+        let before = candidates[index].packages
+        let after = String(expectedCount + 1)
+        var updated = candidates[index]
+        updated.packages = after
+        guard updated.total != nil else { throw ProductBatchError.invalid }
+        candidates[index] = updated
+        lastIncrement = CountIncrement(interaction: interaction, rowID: rowID, before: before, after: after)
+    }
+
+    mutating func undoIncrement(_ change: CountIncrement) throws {
+        guard lastIncrement == change, let index = candidates.firstIndex(where: { $0.id == change.rowID }),
+              candidates[index].packages == change.after else { throw ProductBatchError.invalid }
+        candidates[index].packages = change.before
+        lastIncrement = nil
+    }
+
+    mutating func forgetIncrement() { lastIncrement = nil }
 
     init(workspaceID: UUID) { self.workspaceID = workspaceID }
 
@@ -294,19 +350,28 @@ struct PantryProductBatch: Codable, Equatable {
         return try add(code: code, photo: nil, original: "")
     }
 
-    mutating func separate(_ id: UUID, scanned: CapturedBarcode? = nil) throws {
+    mutating func separate(_ id: UUID, scanned: CapturedBarcode? = nil, splitExistingCount: Bool = true) throws {
         guard let original = candidates.first(where: { $0.id == id }), nextOrdinal < 200, candidates.count < 12 else { throw ProductBatchError.full }
         if let scanned { try scanned.validate(); guard original.barcode.map(codeKey) == codeKey(scanned) else { throw ProductBatchError.invalid } }
         // A new physical batch may have another stamp or lot even when its trade item is identical.
         let identityOnly = original.barcode?.gs1.map { CapturedBarcode(symbology: "manual", value: $0.gtin) } ?? original.barcode
-        var copy = Candidate(ordinal: nextOrdinal, barcode: scanned ?? identityOnly, photoID: original.photoID,
-                             original: "", name: original.name, perPack: original.perPack, unit: original.unit)
-        copy.retailer = original.retailer
-        copy.remembered = original.remembered
-        copy.appliedCatalog = original.appliedCatalog
-        copy.location = original.location
+        var copy = Candidate(ordinal: nextOrdinal, barcode: scanned ?? identityOnly, photoID: scanned == nil ? original.photoID : nil,
+                             original: "", name: "", perPack: "", unit: .count)
+        // An explicit split names the source row. A fresh scan with several possible rows does not.
+        let ambiguousScan = scanned.map { code in
+            candidates.filter { $0.barcode.map(codeKey) == codeKey(code) }.count > 1
+        } ?? false
+        if !ambiguousScan {
+            copy.name = original.name
+            copy.perPack = original.perPack
+            copy.unit = original.unit
+            copy.retailer = original.retailer
+            copy.remembered = original.remembered
+            copy.appliedCatalog = original.appliedCatalog
+            copy.location = original.location
+        }
         // The second physical package needs its own count, dates and stock decision.
-        if let i = candidates.firstIndex(where: { $0.id == id }), let count = Int(candidates[i].packages), count > 1 {
+        if splitExistingCount, let i = candidates.firstIndex(where: { $0.id == id }), let count = Int(candidates[i].packages), count > 1 {
             let hasPartial = !original.usable.isEmpty && (try? original.usableQuantity())?.amount != original.total
             copy.requiresExplicitUsable = hasPartial || original.requiresExplicitUsable
             candidates[i].requiresExplicitUsable = copy.requiresExplicitUsable

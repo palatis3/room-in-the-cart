@@ -632,3 +632,94 @@ extension PantryProductCatalogTests {
         XCTAssertNil(try reopened.scanDraft(scope, now: now.addingTimeInterval(7 * 86_400)))
     }
 }
+
+extension PantryProductCatalogTests {
+    @MainActor func testExplicitRepeatCountAndUndoSurviveProtectedDraftReopen() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let owner = CapturePrivateIdentity(actorID: UUID(), subject: nil, householdID: nil, memberID: nil, role: nil)
+        let scope = PantryDigestScope(origin: UUID(), identity: owner)
+        let access = PantryDigestAccess(scope: scope) { true }
+        let store = PantryPackMemory(folder: folder)
+        let code = CapturedBarcode(symbology: "EAN-13", value: "4006381333931")
+        var batch = PantryProductBatch(workspaceID: scope.origin)
+        XCTAssertTrue(try batch.addManual(name: "Rolled oats", code: code.value))
+        let row = batch.candidates[0].id
+        batch.candidates[0].perPack = "300"
+        batch.candidates[0].unit = .gram
+        batch.candidates[0].packages = "1"
+        let now = Date()
+        func draft(_ batch: PantryProductBatch) -> PantryScanDraft {
+            .init(batch: batch, atHome: true, merchant: "", retailer: "", purchaseDate: now, purchaseZone: .gmt)
+        }
+        let initial = try XCTUnwrap(store.updateDraft(draft(batch), replacing: nil, access: access))
+        XCTAssertFalse(try batch.addScan(code))
+        XCTAssertEqual(batch, initial.value.batch, "A camera reread alone leaves every field unchanged.")
+        let interaction = UUID()
+        try batch.countOneMore(rowID: row, scanned: code, interaction: interaction, expectedCount: 1, requiresStockChoice: false)
+        XCTAssertThrowsError(try batch.countOneMore(rowID: row, scanned: code, interaction: interaction, expectedCount: 2, requiresStockChoice: false))
+        XCTAssertThrowsError(try batch.countOneMore(rowID: row, scanned: code, interaction: UUID(), expectedCount: 1, requiresStockChoice: false))
+        XCTAssertEqual(batch.candidates[0].total, try Rational(600))
+        XCTAssertEqual(batch.candidates[0].perPack, "300")
+        let token = try XCTUnwrap(batch.lastIncrement)
+        let revision = try XCTUnwrap(store.updateDraft(draft(batch), replacing: initial.version, access: access))
+        let reopened = PantryPackMemory(folder: folder)
+        var restored = try XCTUnwrap(reopened.scanDraft(scope)?.value.batch)
+        XCTAssertEqual(restored.lastIncrement, token)
+        XCTAssertNil(try reopened.pending(scope))
+        XCTAssertTrue(try restored.addManual(name: "Corn", code: nil))
+        try restored.undoIncrement(token)
+        XCTAssertEqual(restored.candidates[0], initial.value.batch.candidates[0])
+        XCTAssertEqual(restored.candidates[1].name, "Corn")
+        XCTAssertThrowsError(try restored.undoIncrement(token))
+        XCTAssertThrowsError(try reopened.updateDraft(draft(restored), replacing: initial.version, access: access))
+        XCTAssertThrowsError(try reopened.updateDraft(draft(restored), replacing: revision.version, access: .init(scope: scope) { false }))
+        XCTAssertEqual(try reopened.scanDraft(scope)?.value.batch, batch)
+        try reopened.updateDraft(draft(restored), replacing: revision.version, access: access)
+        XCTAssertEqual(try store.scanDraft(scope)?.value.batch, restored)
+
+        var edited = batch
+        edited.candidates[0].perPack = "250"
+        XCTAssertNil(edited.lastIncrement)
+        XCTAssertThrowsError(try edited.undoIncrement(token))
+        // Pre-upgrade drafts have no lastIncrement field.
+        let oldJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(initial.value.batch)) as? [String: Any]
+        XCTAssertNil(oldJSON?["lastIncrement"])
+        XCTAssertEqual(try JSONDecoder().decode(PantryProductBatch.self, from: JSONEncoder().encode(initial.value.batch)), initial.value.batch)
+    }
+
+    func testRepeatCountRequiresEligibleUnambiguousPhysicalPackage() throws {
+        let code = CapturedBarcode(symbology: "EAN-13", value: "4006381333931")
+        var base = PantryProductBatch(workspaceID: UUID())
+        XCTAssertTrue(try base.addManual(name: "Avena", code: code.value))
+        base.candidates[0].perPack = "300"
+        base.candidates[0].packages = "2"
+        let id = base.candidates[0].id
+        let edits: [(inout PantryProductBatch.Candidate) -> Void] = [
+            { $0.name = " " }, { $0.packages = "" }, { $0.perPack = "" }, { $0.onePackageUnknown = true },
+            { $0.requiresExplicitUsable = true }, { $0.usable = "1" }, { $0.included = false },
+            { $0.receiptLinkSaved = true }, { $0.dateWordingDraft = "Best by 03/04" }
+        ]
+        for edit in edits {
+            var batch = base
+            edit(&batch.candidates[0])
+            XCTAssertNil(batch.repeatCount(rowID: id, scanned: code, requiresStockChoice: false))
+        }
+        XCTAssertNil(base.repeatCount(rowID: id, scanned: code, requiresStockChoice: true))
+        base.candidates[0].stockAction = .separate
+        XCTAssertEqual(base.repeatCount(rowID: id, scanned: code, requiresStockChoice: true), 2)
+        let otherStamp = CapturedBarcode(symbology: "DataMatrix", value: "(01)04006381333931(10)LOTB(17)270501")
+        XCTAssertEqual(try XCTUnwrap(otherStamp.gs1).gtin, code.canonicalGTIN)
+        XCTAssertNil(base.repeatCount(rowID: id, scanned: otherStamp, requiresStockChoice: false))
+        try base.separate(id, scanned: otherStamp, splitExistingCount: false)
+        XCTAssertEqual(base.candidates.map(\.packages), ["2", ""])
+        XCTAssertNil(base.candidates[0].barcode?.gs1?.lot)
+        XCTAssertEqual(base.candidates[1].barcode?.gs1?.lot, "LOTB")
+        XCTAssertNil(base.repeatCount(rowID: id, scanned: code, requiresStockChoice: false))
+        base.candidates[1].name = "Avena tostada"
+        try base.separate(id, scanned: code, splitExistingCount: false)
+        XCTAssertEqual(base.candidates[2].name, "")
+        XCTAssertEqual(base.candidates[2].perPack, "")
+        XCTAssertEqual(base.candidates.map(\.packages), ["2", "", ""])
+    }
+}

@@ -20,7 +20,7 @@ struct HelpSettingsSection: View {
     var body: some View {
         Section(helpText("Help and privacy")) {
             NavigationLink { HelpCenterView() } label: {
-                Label(helpText("Read help articles"), systemImage: "questionmark.circle")
+                Label(helpText("Search offline help"), systemImage: "magnifyingglass")
             }.accessibilityIdentifier("settings.help")
             NavigationLink { HelpPrivacyView() } label: {
                 Label(helpText("Privacy and data"), systemImage: "lock")
@@ -34,50 +34,165 @@ struct HelpSettingsSection: View {
 
 struct HelpCenterView: View {
     private let configuration = HelpConfiguration.fromBundle()
+    @State private var query = ""
+    @FocusState private var editingSearch: Bool
+    @AccessibilityFocusState private var searchFieldFocused: Bool
+
     var body: some View {
         WorkingForm {
             Section {
-                topicLink(.list)
-                topicLink(.pantry)
-                NavigationLink(helpText("Food storage guide")) { FoodKeeperLookupView() }
-                    .accessibilityIdentifier("help.foodKeeper")
-                topicLink(.dinners)
-                topicLink(.comparison)
-                topicLink(.handoff)
-            } header: {
-                Text(helpText("Shopping and cooking")).marketJournalTitle(.title2).textCase(nil)
-            } footer: {
-                Text(helpText("You can use these tools without an account."))
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                    TextField(helpText("Search help"), text: $query)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($editingSearch)
+                        .submitLabel(.search)
+                        .onSubmit { editingSearch = false }
+                        .accessibilityLabel(helpText("Search help"))
+                        .accessibilityFocused($searchFieldFocused)
+                        .accessibilityIdentifier("help.search")
+                    if !query.isEmpty {
+                        Button { clearSearch(dismissKeyboard: false) } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(helpText("Clear search"))
+                        .accessibilityIdentifier("help.search.clear")
+                    }
+                }
+                .frame(minHeight: 44)
             }
-            Section(helpText("Household and membership")) {
-                topicLink(.household)
-                FamilyPermissionGuideLink()
-                topicLink(.membership)
+            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Section {
+                    ForEach(OfflineHelpEntry.shopping, id: \.self) { entryLink($0) }
+                } header: {
+                    Text(helpText("Shopping and cooking")).marketJournalTitle(.title2).textCase(nil)
+                } footer: {
+                    Text(helpText("You can use these tools without an account."))
+                }
+                Section(helpText("Household and membership")) {
+                    ForEach(OfflineHelpEntry.household, id: \.self) { entryLink($0) }
+                }
+                Section(helpText("Your iPhone and records")) {
+                    ForEach(OfflineHelpEntry.device, id: \.self) { entryLink($0) }
+                }
+                Section(helpText("More help")) {
+                    ForEach(OfflineHelpEntry.more, id: \.self) { entryLink($0) }
+                    if let url = configuration.helpURL { Link(helpText("Online help"), destination: url) }
+                }
+            } else {
+                let matches = OfflineHelpEntry.matches(query)
+                if matches.isEmpty {
+                    Section {
+                        Text(helpText("No matching help topics")).font(.headline).accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("help.search.empty")
+                        Button(helpText("Show all topics")) { clearSearch(dismissKeyboard: true) }
+                            .accessibilityIdentifier("help.search.showAll")
+                    }
+                } else {
+                    Section(helpText("Matching topics")) {
+                        ForEach(matches, id: \.self) { entryLink($0) }
+                    }
+                }
             }
-            Section(helpText("Your iPhone and records")) {
-                topicLink(.shortcuts)
-                topicLink(.records)
-                NavigationLink(helpText("Privacy and data")) { HelpPrivacyView() }
-            }
-            Section(helpText("More help")) {
-                NavigationLink(helpText("Contact support")) { HelpSupportView() }
-                NavigationLink(helpText("About Room in the Cart")) { AboutRoomInTheCartView() }
-                    .accessibilityIdentifier("help.about")
-                if let url = configuration.helpURL { Link(helpText("Online help"), destination: url) }
-            }
-        }.navigationTitle(helpText("Help"))
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle(helpText("Help"))
+        .onDisappear { editingSearch = false }
     }
 
-    private func topicLink(_ topic: HelpTopic) -> some View {
-        NavigationLink { HelpArticleView(topic: topic) } label: {
-            Text(topic.title).fixedSize(horizontal: false, vertical: true)
+    private func clearSearch(dismissKeyboard: Bool) {
+        query = ""
+        if dismissKeyboard { editingSearch = false }
+        searchFieldFocused = true
+    }
+
+    @ViewBuilder private func entryLink(_ entry: OfflineHelpEntry) -> some View {
+        switch entry {
+        case .article(let topic):
+            NavigationLink { HelpArticleView(topic: topic) } label: {
+                Text(entry.title).fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityIdentifier("help.topic." + topic.rawValue)
+        case .storage:
+            NavigationLink(entry.title) { FoodKeeperLookupView() }.accessibilityIdentifier("help.foodKeeper")
+        case .permissions: FamilyPermissionGuideLink()
+        case .privacy:
+            NavigationLink(entry.title) { HelpPrivacyView() }.accessibilityIdentifier("help.privacy")
+        case .support:
+            NavigationLink(entry.title) { HelpSupportView() }.accessibilityIdentifier("help.support")
+        case .about:
+            NavigationLink(entry.title) { AboutRoomInTheCartView() }.accessibilityIdentifier("help.about")
         }
-        .accessibilityIdentifier("help.topic." + topic.rawValue)
+    }
+}
+
+enum OfflineHelpEntry: Hashable {
+    case article(HelpTopic), storage, permissions, privacy, support, about
+
+    static let shopping: [Self] = [.article(.list), .article(.pantry), .storage, .article(.dinners), .article(.comparison), .article(.handoff)]
+    static let household: [Self] = [.article(.household), .permissions, .article(.membership)]
+    static let device: [Self] = [.article(.appearanceAndLanguage), .article(.shortcuts), .article(.records), .privacy]
+    static let more: [Self] = [.support, .about]
+
+    var title: String {
+        switch self {
+        case .article(let topic): topic.title
+        case .storage: helpText("Food storage guide")
+        case .permissions: GuardianCopy.text("Children and guardian permission")
+        case .privacy: helpText("Privacy and data")
+        case .support: helpText("Contact support")
+        case .about: helpText("About Room in the Cart")
+        }
+    }
+
+    // Index only these bundled guides. The query never reads groceries or contact details.
+    private var keywords: String {
+        switch self {
+        case .article(.list): "shopping groceries list budget price paste duplicate lista compras súper despensa presupuesto precios pegar duplicados"
+        case .article(.pantry): "pantry inventory purchases receipts tickets scan storage price stock groceries fridge despensa inventario compras recibos tickets escanear guardar precios existencias refrigerador"
+        case .storage: "foodkeeper food storage fridge freezer quality check date alimento conservación refrigerar congelar refrigerador congelador fecha revisar"
+        case .article(.dinners): "meals dinners lunch recipe ingredients servings week cena comida almuerzo receta ingredientes porciones semana"
+        case .article(.comparison): "compare package prices cost units currency comparar paquetes precio costo unidades moneda pesos dólares"
+        case .article(.handoff): "pickup handoff order substitutions refund recoger pedido entrega sustituciones reembolso"
+        case .article(.household): "household family sharing requests invite join list copy compartir familia hogar solicitudes invitar invitación unirse lista copia"
+        case .permissions: "child children guardian family permission account menor menores niña niño hijos familia tutor tutora permiso permisos cuenta"
+        case .article(.membership): "membership subscription free annual purchase restore cancel membership membresía suscripción gratis anual compra restaurar cancelar"
+        case .article(.appearanceAndLanguage): "change settings appearance display language light dark system English Spanish cambiar ajustes configuración apariencia pantalla idioma claro oscuro sistema inglés español"
+        case .article(.shortcuts): "capture photo camera reminders voice barcode widgets notifications permission shortcuts captura fotos cámara recordatorios voz código barras notificaciones permisos atajos"
+        case .article(.records): "export recover backups delete restore files data history exportar recuperar respaldos copias seguridad datos borrar eliminar archivos historial registros"
+        case .privacy: "privacy private data policy Apple account age regional check delete erase privacidad datos política cuenta Apple edad región verificación regional borrar eliminar"
+        case .support: "support contact email problems errors ayuda soporte contacto correo problemas errores"
+        case .about: "about app version acerca aplicación versión"
+        }
+    }
+
+    static func matches(_ query: String) -> [Self] {
+        let words = tokens(query).filter { !stopWords.contains($0) }
+        guard !words.isEmpty else { return [] }
+        return (shopping + household + device + more).filter { entry in
+            let terms = tokens(entry.title + " " + entry.keywords)
+            return words.allSatisfy { word in terms.contains { $0.hasPrefix(word) } }
+        }
+    }
+
+    private static let stopWords: Set<String> = [
+        "a", "an", "and", "are", "can", "do", "for", "how", "i", "in", "is", "my", "of", "the", "to",
+        "al", "como", "de", "del", "el", "en", "la", "las", "los", "mi", "mis", "para", "por", "puedo", "que", "un", "una", "y"
+    ]
+
+    private static func tokens(_ text: String) -> [String] {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
     }
 }
 
 enum HelpTopic: String, CaseIterable, Identifiable {
-    case list, pantry, dinners, records, comparison, handoff, household, shortcuts, membership
+    case list, pantry, dinners, records, comparison, handoff, household, shortcuts, membership, appearanceAndLanguage
     var id: String { rawValue }
     var navigationTitle: String {
         switch self {
@@ -96,6 +211,7 @@ enum HelpTopic: String, CaseIterable, Identifiable {
         case .handoff: return helpText("Hand off a pickup and record what arrived")
         case .household: return helpText("Requests, shared shops and cook views")
         case .records: return helpText("Export, recover and delete records")
+        case .appearanceAndLanguage: return helpText("Change appearance or language")
         case .shortcuts: return helpText("Capture, reminders and device shortcuts")
         case .membership: return helpText("Free tools and Household membership")
         }
@@ -151,7 +267,8 @@ private struct HelpArticleView: View {
                     paragraph(helpText("Only the assigned shopper can commit a shared basket change. Another authorized adult can propose a change for review. A membership seat does not grant shopper authority or budget access."))
                     paragraph(helpText("A current cook view is limited to one shop, selected fields and its expiry. Manage or revoke it through household controls. A dated static message remains a separate copy. Child enrollment requires the configured guardian consent process."))
                 }
-                .accessibilityIdentifier("help.householdPermissions")
+                .disclosureGroupStyle(LabeledFormDisclosureStyle(label: helpText("Requests and permissions"),
+                                                                 identifier: "help.householdPermissions"))
             case .records:
                 Section(helpText("On your old iPhone")) {
                     paragraph(helpText("In History, open Export or recover records. Choose your records and save the encrypted file. Keep the key separately."))
@@ -163,6 +280,9 @@ private struct HelpArticleView: View {
                     paragraph(helpText("For a readable copy, preview the records and any private details before you choose who gets it."))
                     paragraph(helpText("Before deleting, check which records are selected. Copies you already shared stay with their recipients. Account deletion is a separate choice in household settings."))
                 }
+            case .appearanceAndLanguage:
+                paragraph(helpText("Open Settings from a shopping tab. Under On this iPhone, choose Appearance to use the iPhone setting, Light or Dark."))
+                paragraph(helpText("To switch between English and Spanish, choose App language. Your iPhone opens its settings for Room in the Cart. Saved prices keep their original currency."))
             case .shortcuts:
                 paragraph(helpText("Typed entry is always available. Camera, photo, barcode and speech capture create an editable preview. Review names, units, matches and amounts before saving; recognition is not a confirmed fact."))
                 paragraph(helpText("Device shortcuts in Settings contains optional share, widget and reminder tools. Review incoming shared text before adding it. Widgets use a narrow view and hide private notes and money."))

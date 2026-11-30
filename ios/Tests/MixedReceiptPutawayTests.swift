@@ -135,12 +135,39 @@ import XCTest
         XCTAssertEqual(opened.merchant, "Second store")
         XCTAssertEqual(session.activeReceiptID, draft.draftID)
 
-        try await repo.discardReceiptDraft(revision: second.revision)
+        let newer = try await repo.saveReceiptDraft(.putaway(changed), replacing: second.revision)
+        let mayClose = await session.write(.putaway(draft), id: draft.draftID, model: model)
+        XCTAssertFalse(mayClose, "A stale protected write must leave the receipt editor open")
+        XCTAssertNotNil(session.problem)
+        let retained = try await repo.savedReceiptDraft()
+        XCTAssertEqual(retained?.revision, newer.revision)
+        guard case .putaway(let protected)? = retained?.payload else { return XCTFail("Missing protected receipt") }
+        XCTAssertEqual(protected.merchant, changed.merchant)
+
+        try await repo.discardReceiptDraft(revision: newer.revision)
         let removed = await session.resume(revision: second.revision, model: model)
         XCTAssertNil(removed)
         XCTAssertNil(session.saved)
         XCTAssertNil(session.activeReceiptID)
         XCTAssertNotNil(session.problem)
+    }
+
+    func testUnclearQueueUsesOnlyFlaggedVisibleSourcePositions() throws {
+        typealias Position = ExtractedReceiptDocument.Selection
+        let document = ExtractedReceiptDocument(digest: Data(repeating: 4, count: 32), pages: [
+            .init(id: 1, method: .pdfOCR, lines: [.init(id: 1, text: "Beans", uncertain: true),
+                .init(id: 2, text: "APPIES"), .init(id: 3, text: "fee", uncertain: true)]),
+            .init(id: 2, method: .pdfOCR, lines: [.init(id: 1, text: "Beans", uncertain: true),
+                .init(id: 2, text: "3.00", uncertain: true)])
+        ])
+        let visible = [Position(page: 1, line: 1), Position(page: 2, line: 1), Position(page: 2, line: 2)]
+        let queue = try XCTUnwrap(ReceiptUnclearLineQueue(document: document, omitting: [Position(page: 1, line: 3)]))
+        XCTAssertEqual(queue.positions, visible)
+        XCTAssertEqual(queue.current, visible[0])
+        XCTAssertEqual(queue.next?.current, visible[1])
+        XCTAssertEqual(queue.next?.next?.current, visible[2])
+        XCTAssertNil(queue.next?.next?.next)
+        XCTAssertNil(ReceiptUnclearLineQueue(document: document, omitting: Set(visible + [Position(page: 1, line: 3)])))
     }
 
     func testPutawayShowsReviewedRateLinesWithoutInferringStockOrMoney() throws {

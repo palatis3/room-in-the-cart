@@ -438,20 +438,26 @@ private struct DeletionSessionVault: RefreshTokenVault {
 
     func refresh() async {
         guard let service, projection != nil, !busy, !locked else { return }
+        let hadPlainAdultDraft = draftDelivery == .localDraft && contributorPickupTask != nil
         busy = true; defer { busy = false }; let start = generation
         do {
             let fresh = try await service.bootstrap()
             guard start == generation, let prior = projection else { return }
             try validateGuardianChildProjection(fresh)
-            let actorChanged = prior.household.id != fresh.household.id || prior.memberId != fresh.memberId ||
-                prior.role != fresh.role || prior.grantId != fresh.grantId || Set(prior.capabilities) != Set(fresh.capabilities)
+            let memberChanged = prior.household.id != fresh.household.id || prior.memberId != fresh.memberId ||
+                prior.role != fresh.role || prior.grantId != fresh.grantId || prior.enrolled != fresh.enrolled
+            let changedCapabilities = Set(prior.capabilities).symmetricDifference(fresh.capabilities)
+            let actorChanged = memberChanged || !changedCapabilities.isEmpty
             let destinationChanged = prior.shopId != fresh.shopId
             if actorChanged || destinationChanged {
                 safetyReviews.clear()
                 contributorReplayWindow = nil
                 onScopeChange?()
-                if guardianChildOnly && !actorChanged && editing == nil && followingUp == nil {
-                    // Keep the same child's unsent wording, but require a new destination review.
+                let sameAdultRequest = !guardianChildOnly && !memberChanged && !destinationChanged &&
+                    changedCapabilities == ["meal_proposals"] && hadPlainAdultDraft && editing == nil && followingUp == nil &&
+                    fresh.selectionRequired != true && fresh.nextShopOnly != true
+                if sameAdultRequest || (guardianChildOnly && !actorChanged && editing == nil && followingUp == nil) {
+                    // Only the unsent words survive. Invalidate every approval issued for the old scope.
                     contributorEnrollmentRevision = UUID()
                     forNextShop = false
                 } else {
@@ -567,6 +573,22 @@ private struct DeletionSessionVault: RefreshTokenVault {
         guard !busy, !locked, pending == nil else { return nil }
         return currentContributorRequestScope()
     }
+    enum ContributorPickupTask: Equatable {
+        case requestOnly
+        case canProposeMeals(SharedMealChangeScope)
+    }
+
+    var contributorPickupTask: ContributorPickupTask? {
+        guard !guardianChildOnly, let request = contributorRequestScope,
+              request.role == "contributor", request.grantID == nil,
+              request.editing == nil, request.followingUp == nil, !request.nextShop,
+              projection?.selectionRequired != true,
+              request.selectedShopID == request.targetShopID,
+              let pickup = UUID(uuidString: request.targetShopID) else { return nil }
+        if let meals = sharedMealChangeScope, meals.shopID == pickup { return .canProposeMeals(meals) }
+        return .requestOnly
+    }
+
     func contributorCorrectionScope(for reviewed: ContributorRequestScope, localeIdentifier: String) -> CaptureCorrectionScope? {
         guard !guardianChildOnly, reviewed.grantID == nil, contributorRequestScope == reviewed else { return nil }
         return .connected(subject: reviewed.subject, householdID: reviewed.householdID, memberID: reviewed.memberID,

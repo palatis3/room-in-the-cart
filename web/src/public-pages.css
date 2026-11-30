@@ -47,6 +47,12 @@
 .public-reading { margin-top: clamp(2rem, 5vw, 3rem); }
 .public-contents { padding-block: 1rem; border-block: 1px solid var(--divider); }
 .public-contents h2 { font-size: 1.0625rem; margin: 0 0 .5rem; }
+.public-contents label { display: block; margin-top: .75rem; }
+.public-contents input[type=search] { width: 100%; margin-block: .3rem .5rem; }
+.public-search-status { margin-block: .25rem; color: var(--secondary); }
+.public-search-status:empty { display: none; }
+.public-clear-search { margin-block: .25rem; min-height: 44px; }
+.public-clear-search[hidden], .public-contents li[hidden] { display: none; }
 .public-contents ul { list-style: none; padding: 0; margin: 0; }
 .public-contents a { padding-block: .375rem; line-height: 1.4; }
 .public-sections { min-width: 0; }

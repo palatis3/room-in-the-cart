@@ -890,6 +890,47 @@ final class RoomInTheCartUITests: XCTestCase {
         screenshot("Settings — Mexican Spanish, Dark, largest type")
     }
 
+    func testOfflineHelpSearchKeepsMexicanSpanishQueryAndRestoresTopics() {
+        launch(language: "es", region: "MX", largeDark: true)
+        tap(app.buttons["settings"])
+        let settings = app.navigationBars["Configuración"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 8))
+        let appearance = app.buttons["settings.appearance"]
+        XCTAssertTrue(appearance.isHittable)
+        screenshot("Kitchen 3 Settings — device preferences first — es-MX AX5")
+        tap(app.buttons["settings.help"])
+        let help = app.navigationBars["Ayuda"]
+        XCTAssertTrue(help.waitForExistence(timeout: 8))
+        let search = app.textFields["help.search"]
+        tap(search)
+        search.typeText("ticket\n")
+        let pantry = app.buttons["help.topic.pantry"]
+        reveal(pantry)
+        screenshot("Kitchen 3 offline Help — ticket result — es-MX AX5")
+        tap(pantry)
+        let article = app.navigationBars["Llevar el control de alimentos en Despensa"]
+        XCTAssertTrue(article.waitForExistence(timeout: 8))
+        tap(article.buttons.firstMatch)
+        XCTAssertTrue(help.waitForExistence(timeout: 8))
+        XCTAssertEqual(search.value as? String, "ticket")
+        XCTAssertTrue(pantry.exists)
+        tap(app.buttons["help.search.clear"])
+        tap(search)
+        search.typeText("zzqq\n")
+        let noMatch = app.staticTexts["help.search.empty"]
+        XCTAssertTrue(noMatch.waitForExistence(timeout: 8))
+        let showAll = app.buttons["help.search.showAll"]
+        reveal(showAll)
+        screenshot("Kitchen 3 offline Help — empty and recovery — es-MX AX5")
+        tap(showAll)
+        XCTAssertFalse(noMatch.exists)
+        XCTAssertTrue(app.buttons["help.topic.list"].waitForExistence(timeout: 8))
+        tap(help.buttons.firstMatch)
+        XCTAssertTrue(settings.waitForExistence(timeout: 8))
+        tap(app.buttons["settings.done"])
+        XCTAssertTrue(app.navigationBars["Compras"].waitForExistence(timeout: 8))
+    }
+
     func testHouseholdHelpShowsPrivateSharingBeforeDetailedPermissions() {
         launch(language: "es")
         tap(app.buttons["settings"])
@@ -940,10 +981,15 @@ final class RoomInTheCartUITests: XCTestCase {
             article.swipeUp(velocity: .slow)
         }
         XCTAssertTrue(permissions.exists && permissions.isHittable)
+        XCTAssertEqual(permissions.label, "Solicitudes y permisos")
+        XCTAssertEqual(permissions.value as? String, "Contraído")
+        XCTAssertGreaterThanOrEqual(permissions.frame.height, 44)
+        XCTAssertGreaterThan(permissions.frame.width, article.frame.width / 2)
         let rule = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@",
                                                         "los presupuestos del hogar siguen siendo privados")).firstMatch
         XCTAssertFalse(rule.exists)
-        permissions.tap()
+        permissions.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertEqual(permissions.value as? String, "Expandido")
         reveal(rule)
         screenshot("Spanish Help expanded household permissions")
         let safety = article.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
@@ -1202,6 +1248,49 @@ final class RoomInTheCartUITests: XCTestCase {
         launch(reset: false)
         reopenSavedRecord(recordsLabel: "History", item: title)
         assertKnownTotals()
+    }
+
+    func testFindSavedComparisonByItemNameAndReturnToHistoryInSpanishAtLargestText() {
+        launch()
+        openEmptyComparison()
+        enterComparison(item: "Café de prueba", firstQuantity: "8")
+        compare()
+        saveAndAssertDurableStatus()
+        app.terminate()
+
+        launch(language: "es", region: "MX", reset: false, contentSize: .accessibilityExtraExtraExtraLarge)
+        tap(tabButton("Historial", symbol: "clock.arrow.circlepath"))
+        tap(app.buttons["records.findComparison"])
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
+        tap(search)
+        search.typeText("frijol")
+        XCTAssertTrue(app.staticTexts["records.comparisonSearchEmpty"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["savedComparison"].exists)
+        let clear = search.buttons.firstMatch
+        XCTAssertTrue(clear.isHittable)
+        clear.tap()
+        search.typeText("cafe\n")
+        let row = app.buttons["savedComparison"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("Café de prueba"))
+        screenshot("Kitchen 3 - Saved comparison found in Mexican Spanish at AX5")
+        tap(row)
+        XCTAssertTrue(element("comparisonResultsScroll").waitForExistence(timeout: 8))
+        tap(app.navigationBars.buttons.firstMatch)
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.exists)
+        XCTAssertEqual(search.value as? String, "cafe")
+        let finder = app.navigationBars["Comparaciones guardadas"]
+        // The native search action is named “Cancelar” on iOS 17 and “Cerrar” on iOS 27.
+        let dismissSearch = finder.buttons.matching(NSPredicate(format: "label IN %@", ["Cancelar", "Cerrar"])).firstMatch
+        XCTAssertTrue(dismissSearch.waitForExistence(timeout: 5))
+        dismissSearch.tap()
+        XCTAssertTrue(finder.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(search.value as? String, "cafe")
+        XCTAssertTrue(row.exists)
+        tap(finder.buttons.firstMatch)
+        XCTAssertTrue(app.navigationBars["Historial"].waitForExistence(timeout: 5))
     }
 
     func testHistoryShowsPrivateSourcesAndFreeRecoveryInEnglishAndMexicanSpanish() {
@@ -2097,8 +2186,9 @@ final class RoomInTheCartUITests: XCTestCase {
     private func openEmptyComparison() {
         tap(element("newComparison"))
         let name = comparisonInput("itemName")
+        // The comparison form may still be replacing the Shop scroll view.
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
         reveal(name)
-        XCTAssertTrue(name.exists)
         let value = name.value as? String ?? ""
         XCTAssertTrue(value.isEmpty || value == "Item name" || value == "Nombre del artículo", "Fresh form must not contain seeded food: \(value)")
     }

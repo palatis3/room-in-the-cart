@@ -11,8 +11,8 @@ export const publicPages = {
       "es": "Ayuda"
     },
     "lead": {
-      "en": "On your iPhone, open Shop and use Add a grocery to start your private list. In a browser, open your household invitation to send a request or read shared cooking instructions.",
-      "es": "En tu iPhone, abre Compras y usa Agregar un producto para empezar tu lista privada. En un navegador, abre la invitación de tu hogar para enviar una solicitud o leer las instrucciones de cocina compartidas."
+      "en": "Find help with your groceries, receipts, saved records and household invitations.",
+      "es": "Encuentra ayuda con tu lista de compras, recibos, registros guardados e invitaciones del hogar."
     },
     "notice": null,
     "sections": [
@@ -212,7 +212,7 @@ export const publicPages = {
         "paragraphs": [
           {
             "en": "On your iPhone, open Pantry to see the food you have and where you keep it. Add food by hand or review lines from a receipt. Check each amount before saving your pantry changes.",
-            "es": "En tu iPhone, abre Despensa para ver qué alimentos tienes y dónde los guardas. Agrega alimentos a mano o revisa los renglones de un recibo. Comprueba cada cantidad antes de guardar los cambios en la despensa."
+            "es": "En tu iPhone, abre Despensa para ver qué alimentos tienes y dónde los guardas. Agrega alimentos a mano o revisa los renglones de tu recibo o ticket de compra. Comprueba cada cantidad antes de guardar los cambios en la despensa."
           },
           {
             "en": "You can choose a date to check food quality or look up the food in the offline storage guide. A reminder asks you to open My Pantry to review the food.",
@@ -234,6 +234,32 @@ export const publicPages = {
           {
             "en": "On the guardian’s iPhone, open Settings, then Household requests. Select your household and open Guardian controls when enabled for your household. When enrollment is offered, the child must live in Mexico or one of the 50 U.S. states or the District of Columbia. U.S. territories are outside the enrollment area. The guardian verifies their age, gives permission and confirms the child’s device. If setup is unavailable, you can keep using your private shopping list.",
             "es": "En el iPhone del tutor, abre Configuración y después Solicitudes del hogar. Elige tu hogar y abre Controles del tutor si están habilitados para tu hogar. Cuando se ofrece el registro, el menor debe vivir en México, uno de los 50 estados de EE. UU. o el Distrito de Columbia. El registro no está disponible en los territorios de EE. UU. El tutor verifica su edad, da permiso y confirma el dispositivo del menor. Si la configuración no está disponible, puedes seguir usando tu lista de compras privada."
+          }
+        ]
+      },
+      {
+        "id": "history",
+        "title": {
+          "en": "Find a comparison or receipt in History",
+          "es": "Buscar una comparación o un recibo en Historial"
+        },
+        "paragraphs": [
+          {
+            "en": "On your iPhone, open History. If you have saved a comparison, choose Find a saved comparison and enter the item name. For a receipt you reviewed or a draft you chose to save, open Receipts and drafts.",
+            "es": "En tu iPhone, abre Historial. Si guardaste una comparación, elige Buscar una comparación guardada y escribe el nombre del artículo. Para encontrar un recibo que revisaste o un borrador que decidiste guardar, abre Recibos y borradores."
+          }
+        ]
+      },
+      {
+        "id": "device-settings",
+        "title": {
+          "en": "Change the app’s appearance or language",
+          "es": "Cambiar la apariencia o el idioma de la app"
+        },
+        "paragraphs": [
+          {
+            "en": "Open Settings in the app. Under On this iPhone, choose Appearance for light mode, dark mode or your iPhone’s setting. To change between English and Spanish, use the language option to open the app’s settings on your iPhone.",
+            "es": "Abre Configuración en la app. En la sección «En este iPhone», elige Apariencia para usar el modo claro, el modo oscuro o la configuración de tu iPhone. Para cambiar entre español e inglés, usa la opción de idioma para abrir la configuración de la app en tu iPhone."
           }
         ]
       }

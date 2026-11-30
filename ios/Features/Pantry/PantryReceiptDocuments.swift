@@ -69,6 +69,8 @@ struct PantryReceiptDocuments: View {
     @State private var purchaseDateEvidence: ExtractedReceiptDocument.PurchaseDateEvidence?
     @State private var reviewedWording: [ExtractedReceiptDocument.Selection: String] = [:]
     @State private var inspectedLine: ExtractedReceiptDocument.Selection?
+    @State private var unclearQueue: ReceiptUnclearLineQueue?
+    @State private var confirmExit = false
     @State private var savedFileReceipt: ReviewedReceiptHeader?
     @State private var savedFileGeneration: UUID?
     @State private var openedSavedReceipt: ReviewedReceiptHeader?
@@ -127,9 +129,7 @@ struct PantryReceiptDocuments: View {
                 Section(pantryText("Receipt source")) {
                     if let context = draftContext, reviewsPrivateReceipt, openedShare == nil,
                        context.model.permitsPrivateReceiptDraft {
-                        let snapshot = ReceiptLineDraft(workspaceID: target.workspaceID, document: document, merchant: merchant,
-                            stage: stage, selection: selection, linkedAmountItems: linkedAmountItems,
-                            reviewedWording: reviewedWording, omittedLines: omittedLines)
+                        let snapshot = sourceDraft(document)
                         PrivateReceiptDraftSave(session: context.session, model: context.model, id: snapshot.receiptID,
                                                 isLineSelection: true) { .lines(snapshot) }
                     } else {
@@ -204,6 +204,17 @@ struct PantryReceiptDocuments: View {
                     } else { documentKindPicker }
                     Text(reviewsEvidenceOnly ? putawayText("Choose the printed lines to keep as evidence. Next you’ll decide what happened to each item.")
                          : pantryText("Select food lines and the printed purchase date to review. You will confirm received and usable quantities separately."))
+                }
+                let unclear = ReceiptUnclearLineQueue(document: document, omitting: omittedLines)
+                if reviewsPrivateReceipt, let unclear {
+                    Button {
+                        merchantFocused = false
+                        unclearQueue = unclear
+                        inspectedLine = unclear.current
+                    } label: {
+                        JournalActionLabel(pantryFormat("Review unclear lines (%@)", unclear.positions.count.formatted()),
+                                           systemImage: "text.magnifyingglass")
+                    }.accessibilityIdentifier("receipt.unclear.start")
                 }
                 ForEach(document.pages) { page in
                     Section(pantryFormat("Page %@", page.id.formatted())) {
@@ -322,39 +333,33 @@ struct PantryReceiptDocuments: View {
         .navigationBarTitleDisplayMode(showsContentTitle ? .inline : .automatic)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button(pantryText("Close")) { cancel(); dismiss() }
+                Button(pantryText("Close")) {
+                    if let document, let context = exitContext,
+                       !context.session.matchesLastSave(.lines(sourceDraft(document))) {
+                        merchantFocused = false
+                        confirmExit = true
+                    } else {
+                        cancel()
+                        dismiss()
+                    }
+                }
                     .accessibilityIdentifier("receipt.document.close")
             }
         }
         .keyboardDoneAction(visible: merchantFocused, title: pantryText("Done"), identifier: "receipt.document.keyboardDone") { merchantFocused = false }
-        .sheet(item: $inspectedLine) { position in
-            if authorize(), scenePhase != .background,
-               let document, let page = document.pages.first(where: { $0.id == position.page }),
-               let index = page.lines.firstIndex(where: { $0.id == position.line }) {
-                NavigationStack {
-                    ReceiptPrintedLineInspector(lines: page.lines, pageNumber: page.id, index: index, originalPage: {
-                        guard authorize(), inspectedLine == position else { return nil }
-                        if sectionPreviews.indices.contains(page.id - 1) { return sectionPreviews[page.id - 1] }
-                        guard let fileBytes else { return nil }
-                        let image = await ReceiptDocumentReader.originalPage(fileBytes, pageNumber: page.id)
-                        return authorize() && inspectedLine == position ? image : nil
-                    }, reviewed: reviewedWording[position] ?? page.lines[index].text, apply: { wording in
-                        guard authorize(), scenePhase != .background, inspectedLine == position,
-                              self.document?.digest == document.digest else { return }
-                        let original = page.lines[index].text
-                        // A corrected row cannot continue to serve as the original printed amount for another item.
-                        let pairs = document.amountAssociations
-                        let split = document.splitAmountAssociations(excluding: pairs)
-                        let sizes = document.sizeAssociations
-                        linkedAmountItems = linkedAmountItems.filter {
-                            $0 != position && pairs[$0] != position && split[$0] != position && sizes[$0] != position
-                        }
-                        reviewedWording[position] = wording == original ? nil : wording
-                        confirmed = false
-                        inspectedLine = nil
-                    })
+        .interactiveDismissDisabled(document != nil && exitContext != nil)
+        .alert(pantryText("Leave receipt review?"), isPresented: $confirmExit) {
+            if let context = exitContext, let document {
+                let snapshot = sourceDraft(document)
+                PrivateReceiptExitActions(session: context.session, model: context.model, id: snapshot.receiptID, payload: .lines(snapshot)) {
+                    cancel()
+                    context.closeReceipt()
                 }
             }
+        }
+        .sheet(isPresented: Binding(get: { inspectedLine != nil }, set: { if !$0 { inspectedLine = nil } }),
+               onDismiss: { unclearQueue = nil }) {
+            if let position = inspectedLine { inspector(at: position) }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.pdf, .jpeg, .png, .heic, .heif, .plainText]) { result in
             switch result {
@@ -445,6 +450,57 @@ struct PantryReceiptDocuments: View {
         return wording
     }
 
+    private func sourceDraft(_ document: ExtractedReceiptDocument) -> ReceiptLineDraft {
+        ReceiptLineDraft(workspaceID: target.workspaceID, document: document, merchant: merchant, stage: stage,
+                         selection: selection, linkedAmountItems: linkedAmountItems, reviewedWording: reviewedWording,
+                         omittedLines: omittedLines)
+    }
+
+    private var exitContext: PrivateReceiptDraftContext? {
+        guard let context = draftContext, let document, reviewsPrivateReceipt, openedShare == nil,
+              context.model.permitsPrivateReceiptDraft, authorize() else { return nil }
+        let id = sourceDraft(document).receiptID
+        return context.session.saved == nil || context.session.activeRevision(for: id) != nil ? context : nil
+    }
+
+    @ViewBuilder private func inspector(at position: ExtractedReceiptDocument.Selection) -> some View {
+        if authorize(), scenePhase != .background, let document,
+           let page = document.pages.first(where: { $0.id == position.page }),
+           let index = page.lines.firstIndex(where: { $0.id == position.line }) {
+            NavigationStack {
+                ReceiptPrintedLineInspector(lines: page.lines, pageNumber: page.id, index: index, originalPage: {
+                    guard authorize(), inspectedLine == position else { return nil }
+                    if sectionPreviews.indices.contains(page.id - 1) { return sectionPreviews[page.id - 1] }
+                    guard let fileBytes else { return nil }
+                    let image = await ReceiptDocumentReader.originalPage(fileBytes, pageNumber: page.id)
+                    return authorize() && inspectedLine == position ? image : nil
+                }, reviewed: reviewedWording[position] ?? page.lines[index].text, apply: { wording in
+                    guard authorize(), scenePhase != .background, inspectedLine == position,
+                          self.document?.digest == document.digest else { return }
+                    let original = page.lines[index].text
+                    if wording != (reviewedWording[position] ?? original) {
+                        let pairs = document.amountAssociations
+                        let split = document.splitAmountAssociations(excluding: pairs)
+                        let sizes = document.sizeAssociations
+                        linkedAmountItems = linkedAmountItems.filter {
+                            $0 != position && pairs[$0] != position && split[$0] != position && sizes[$0] != position
+                        }
+                        reviewedWording[position] = wording == original ? nil : wording
+                        confirmed = false
+                    }
+                    finishInspection(position)
+                }, queue: unclearQueue, skip: { finishInspection(position) })
+                .id(position)
+            }
+        }
+    }
+
+    private func finishInspection(_ position: ExtractedReceiptDocument.Selection) {
+        guard authorize(), scenePhase != .background, inspectedLine == position else { return }
+        unclearQueue = unclearQueue?.next
+        inspectedLine = unclearQueue?.current
+    }
+
     private func documentLine(_ line: ReceiptDocumentPage.Line, at position: ExtractedReceiptDocument.Selection,
                               attached: Bool, canInclude: Bool, canSelectAmountSeparately: Bool,
                               suggestedAmount: ReceiptDocumentPage.Line?, packageSize: String?, canLink: Bool,
@@ -453,6 +509,7 @@ struct PantryReceiptDocuments: View {
             HStack(alignment: .center, spacing: 12) {
                 Button {
                     merchantFocused = false
+                    unclearQueue = nil
                     inspectedLine = position
                 } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -592,7 +649,7 @@ struct PantryReceiptDocuments: View {
         generation = UUID()
         job?.cancel(); job = nil
         storeFocusRequest = nil
-        inspectedLine = nil; fileBytes = nil; reviewedWording = [:]
+        inspectedLine = nil; unclearQueue = nil; confirmExit = false; fileBytes = nil; reviewedWording = [:]
         savedFileReceipt = nil; savedFileGeneration = nil; openedSavedReceipt = nil
         openedShare = nil; selection = []; linkedAmountItems = []; document = nil; photo = nil; merchant = ""; confirmed = false; error = nil; stage = .receipt
     }
@@ -623,12 +680,15 @@ struct ReceiptPrintedLineInspector: View {
     var uprightPreview: Data? = nil
     var reviewed: String? = nil
     var apply: ((String) -> Void)? = nil
+    var queue: ReceiptUnclearLineQueue? = nil
+    var skip: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var pageImage: UIImage?
     @State private var showSource = false
     @State private var edited: String?
     @State private var sourceRegion: ReceiptLineSourceRegion?
     @State private var cropPage: CGImage?
+    @State private var sourceLoaded = false
 
     private var selected: ReceiptDocumentPage.Line { lines[index] }
     private var canReviewWording: Bool { reviewed != nil && apply != nil }
@@ -668,33 +728,36 @@ struct ReceiptPrintedLineInspector: View {
         .navigationTitle(showSource ? pantryText("Original page") : pantryText("Printed line"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if canReviewWording && !showSource {
+            if canReviewWording && !showSource && queue == nil {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(pantryText("Cancel")) { dismiss() }
                         .disabled(pendingWording == nil)
                 }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button(pantryText("Done")) {
+                Button(pantryText(queue != nil && !showSource ? "All receipt lines" : "Done")) {
                     if showSource {
                         showSource = false
+                    } else if queue != nil {
+                        dismiss()
                     } else if let pendingWording, let apply {
                         apply(pendingWording)
                     } else {
                         dismiss()
                     }
                 }
-                .accessibilityIdentifier(canReviewWording && !showSource ? "receipt.reading.apply" : "receipt.reading.done")
-                .accessibilityHint(pendingWording == nil ? "" : captureText("Use reviewed wording"))
-                .accessibilityInputLabels(pendingWording == nil ? [Text(pantryText("Done"))]
-                    : [Text(pantryText("Done")), Text(captureText("Use reviewed wording"))])
-                .disabled(invalidWording)
+                .accessibilityIdentifier(queue != nil && !showSource ? "receipt.unclear.all" : (canReviewWording && !showSource ? "receipt.reading.apply" : "receipt.reading.done"))
+                .accessibilityHint(queue != nil || pendingWording == nil ? "" : captureText("Use reviewed wording"))
+                .accessibilityInputLabels(queue != nil && !showSource ? [Text(pantryText("All receipt lines"))]
+                    : (pendingWording == nil ? [Text(pantryText("Done"))] : [Text(pantryText("Done")), Text(captureText("Use reviewed wording"))]))
+                .disabled(queue == nil && invalidWording)
             }
         }
         .privacySensitive()
         .task {
             let bytes = await originalPage()
             guard !Task.isCancelled else { return }
+            sourceLoaded = true
             pageImage = bytes.flatMap { UIImage(data: $0) }
             let upright = uprightPreview.flatMap { UIImage(data: $0)?.cgImage } ?? pageImage?.cgImage
             if let source = upright, let bounds = selected.bounds {
@@ -707,6 +770,10 @@ struct ReceiptPrintedLineInspector: View {
     private var lineDetails: some View {
         WorkingForm {
             Section {
+                if let queue {
+                    Text(pantryFormat("Unclear line %@ of %@", (queue.index + 1).formatted(), queue.positions.count.formatted()))
+                        .font(.headline).accessibilityAddTraits(.isHeader).accessibilityIdentifier("receipt.unclear.progress")
+                }
                 ReceiptPaperLine(wording: selected.text, provenance: coordinates, title: pantryText("Selected printed line"))
                 if selected.uncertain {
                     Label(pantryText("Unclear printed line. Check the original wording before using it."), systemImage: "exclamationmark.circle")
@@ -715,6 +782,20 @@ struct ReceiptPrintedLineInspector: View {
             }
             if canReviewWording {
                 ReceiptReadingEditor(line: selected, region: sourceRegion, pageImage: cropPage, draft: wording)
+            }
+            if let queue, let apply, let skip {
+                Section {
+                    if sourceLoaded && pageImage == nil {
+                        Text(pantryText("The original image is unavailable. You can review the saved text."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                    Button(pantryText(queue.isLast ? "Apply wording and finish" : "Apply wording and next")) { apply(wording.wrappedValue) }
+                        .buttonStyle(PrimaryAction()).disabled(invalidWording)
+                        .accessibilityIdentifier("receipt.unclear.apply")
+                    Button(action: skip) {
+                        JournalActionLabel(pantryText("Skip without changes"), systemImage: "arrow.forward")
+                    }.accessibilityIdentifier("receipt.unclear.skip")
+                }
             }
             Section(pantryText("Original lines")) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -873,5 +954,27 @@ private struct SavedFileReceiptLink: View {
                 }
             }
         }
+    }
+}
+
+/// Original positions distinguish repeated wording and survive navigation without editing the receipt.
+struct ReceiptUnclearLineQueue {
+    let positions: [ExtractedReceiptDocument.Selection]
+    private(set) var index = 0
+
+    init?(document: ExtractedReceiptDocument, omitting omitted: Set<ExtractedReceiptDocument.Selection>) {
+        positions = document.pages.flatMap { page in
+            page.lines.filter(\.uncertain).map { ExtractedReceiptDocument.Selection(page: page.id, line: $0.id) }
+        }.filter { !omitted.contains($0) }
+        if positions.isEmpty { return nil }
+    }
+
+    var current: ExtractedReceiptDocument.Selection { positions[index] }
+    var isLast: Bool { index + 1 == positions.count }
+    var next: Self? {
+        guard !isLast else { return nil }
+        var next = self
+        next.index += 1
+        return next
     }
 }

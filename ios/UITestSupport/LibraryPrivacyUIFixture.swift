@@ -170,10 +170,19 @@ enum RecipeLibraryUIFixtureSamples {
             attributes: [.protectionKey: FileProtectionType.complete])
         let registry = try RecoveryRegistry(url: recordsDirectory.appendingPathComponent("recovery-v1.json"))
         self.registry = registry
-        let recipe = ProcessInfo.processInfo.arguments.contains("--recipe-notes-only")
-            ? ImportedRecipe(title: "Notes-only soup", yieldText: "4 bowls", ingredients: ["Beans"],
-                             notes: "Simmer for 10 minutes.\nPrivate family note.")
-            : RecipeLibraryUIFixtureSamples.existing
+        let recipe: ImportedRecipe
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--recipe-notes-only") {
+            recipe = ImportedRecipe(title: "Notes-only soup", yieldText: "4 bowls", ingredients: ["Beans"],
+                                    notes: "Simmer for 10 minutes.\nPrivate family note.")
+        } else if arguments.contains("--recipe-timer-steps") {
+            let steps = [RecipeStep("Rinse the beans."), RecipeStep("Simmer the beans until tender."),
+                         RecipeStep("Chop the onions."), RecipeStep("Toast the tortillas.", suggestedTimerMinutes: 1)]
+            recipe = ImportedRecipe(title: "Bean tacos", ingredients: ["Beans", "Onions", "Tortillas"],
+                                    steps: steps.map(\.instruction), reviewedSteps: steps)
+        } else {
+            recipe = RecipeLibraryUIFixtureSamples.existing
+        }
         let record = try recipe.archiveRecord(origin: "recipe-library-v1", savedAt: Date(timeIntervalSince1970: 0))
         let envelope = try ArchiveCodec.make(records: [record], kind: .personalRecovery, origin: "recipe-library-v1", revision: record.revision)
         let seeded = try await registry.apply(registry.review(envelope))

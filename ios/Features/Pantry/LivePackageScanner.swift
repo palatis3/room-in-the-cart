@@ -7,9 +7,42 @@ struct LivePackageResult {
         let label: String
         let run: () -> Void
     }
+    struct CountControls {
+        let count: String
+        let canIncrement: Bool
+        let canUndo: Bool
+        let update: (_ undo: Bool) -> LivePackageResult?
+    }
     let title: String
     var details: [String] = []
     var review: Action?
+    var counting: CountControls?
+    var separate: Action?
+}
+
+struct PackageCountActions: View {
+    let controls: LivePackageResult.CountControls
+    let inCamera: Bool
+    let updated: (LivePackageResult) -> Void
+    var body: some View {
+        Button {
+            if let next = controls.update(false) { updated(next) }
+        } label: {
+            Text(pantryText("Count one more package")).frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(PrimaryAction())
+        .disabled(!controls.canIncrement)
+        .accessibilityValue(controls.count)
+        .accessibilityIdentifier(inCamera ? "productBatch.cameraCountOneMore" : "productBatch.countOneMore")
+        Button {
+            if let next = controls.update(true) { updated(next) }
+        } label: {
+            Text(pantryText("Undo last package")).frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(PrimaryAction())
+        .disabled(!controls.canUndo)
+        .accessibilityIdentifier(inCamera ? "productBatch.cameraUndoOneMore" : "productBatch.undoOneMore")
+    }
 }
 
 enum LivePackageDestination {
@@ -116,6 +149,7 @@ private struct LivePackageCapture: View {
     let destination: LivePackageDestination
     @Environment(\.scenePhase) private var scene
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var verticalSize
     @AccessibilityFocusState private var resultFocused: Bool
     @State private var result: LivePackageResult?
     @State private var cameraRound = UUID()
@@ -125,7 +159,7 @@ private struct LivePackageCapture: View {
         NavigationStack {
             if authorized(), scene == .active {
                 Group {
-                    if typeSize.isAccessibilitySize, let result {
+                    if let result, typeSize.isAccessibilitySize || verticalSize == .compact {
                         ScrollView { resultPanel(result) }
                     } else {
                         camera.safeAreaInset(edge: .bottom) {
@@ -199,13 +233,22 @@ private struct LivePackageCapture: View {
             .accessibilityElement(children: .combine)
             .accessibilityFocused($resultFocused)
             .accessibilityIdentifier("productBatch.cameraResult")
+            if let counting = result.counting {
+                PackageCountActions(controls: counting, inCamera: true) { self.result = $0 }
+            }
+            if let separate = result.separate {
+                Button {
+                    session.finish(.review(separate))
+                } label: { Text(separate.label).frame(maxWidth: .infinity, minHeight: 44) }
+                    .buttonStyle(.bordered).accessibilityIdentifier("productBatch.cameraSeparate")
+            }
             if let review = result.review {
                 Button {
                     session.finish(.review(review))
                 } label: { Text(review.label).frame(maxWidth: .infinity, minHeight: 44) }
                     .buttonStyle(.bordered).accessibilityIdentifier("productBatch.cameraReview")
             }
-            Button {
+            let scanNext = Button {
                 self.result = nil
                 resultFocused = false
                 cameraRound = UUID()
@@ -213,7 +256,9 @@ private struct LivePackageCapture: View {
                 Label(pantryText("Scan next barcode"), systemImage: "barcode.viewfinder")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.borderedProminent).accessibilityIdentifier("productBatch.cameraNext")
+            .accessibilityIdentifier("productBatch.cameraNext")
+            if result.counting == nil { scanNext.buttonStyle(PrimaryAction()) }
+            else { scanNext.buttonStyle(.bordered) }
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding()

@@ -146,6 +146,19 @@ struct HouseholdSettingsView: View {
                             }
                         }
                         Section(model.contributorDraftTitle) {
+                            if let task = model.contributorPickupTask {
+                                switch task {
+                                case .requestOnly:
+                                    Text(ht("You can request groceries for free. The shopper reviews requests. You can’t change this pickup’s shared meal plan."))
+                                        .accessibilityIdentifier("household.pickupAccess")
+                                case .canProposeMeals(let scope):
+                                    Text(ht("You can request groceries for free and propose meals for this pickup. The shopper reviews requests."))
+                                        .accessibilityIdentifier("household.pickupAccess")
+                                    NavigationLink(ht("Open this pickup’s shared meal plan")) {
+                                        ContributorPickupMealPlan(household: model, scope: scope)
+                                    }.accessibilityIdentifier("household.pickupMealPlan")
+                                }
+                            }
                             if model.editing != nil || model.followingUp != nil { Button(ht("Cancel edit")) { model.cancelEdit() } }
                             if model.followingUp != nil { Text(ht("This follow-up leaves the accepted request unchanged.")) }
                             TextField(ht("Item"), text: $model.item)
@@ -376,6 +389,19 @@ struct HouseholdSettingsView: View {
         }
     }
 
+}
+
+private struct ContributorPickupMealPlan: View {
+    @ObservedObject var household: HouseholdModel
+    let scope: SharedMealChangeScope
+
+    var body: some View {
+        if household.contributorPickupTask == .canProposeMeals(scope) {
+            DinnerSharedPlanningEntry(household: household)
+        } else {
+            Text(ht("Refresh the household and check meal planning access."))
+        }
+    }
 }
 
 struct ContributorCorrectionButton: View {

@@ -571,6 +571,126 @@ import XCTest
         XCTAssertFalse(app.buttons["inStoreCheck-" + id].exists)
     }
 
+    func testStoreSearchRecoveryKeepsBothIntentsDistinctAndRestoresTheQueryOnCancel() {
+        continueAfterFailure = false
+        openLongCurrentStop()
+        app.buttons["inStoreSearch"].tap()
+        let field = app.textFields["inStoreSearchQuery"]
+        enter("Tea\n", in: field)
+        // Tea exists in a different private list in this fixture.
+        XCTAssertFalse(app.staticTexts["Already on this list"].exists)
+        let needed = app.buttons["inStoreSearch.needed"]
+        let picked = app.buttons["inStoreSearch.picked"]
+        show(needed)
+        captureSearchEvidence("Store search — blank result actions with current store")
+        needed.tap()
+        let name = app.textFields["tripFindName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        XCTAssertEqual(name.value as? String, "Tea")
+        let save = app.buttons["tripFindSave"]
+        XCTAssertEqual(save.label, "Add to list")
+        captureSearchEvidence("Store search — unchecked grocery, selected list and stop")
+        app.buttons["inStoreSearch.cancelEntry"].tap()
+        XCTAssertTrue(needed.waitForExistence(timeout: 8))
+        XCTAssertEqual(field.value as? String, "Tea")
+        show(picked)
+        picked.tap()
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        XCTAssertEqual(name.value as? String, "Tea")
+        XCTAssertEqual(save.label, "Add to picked items")
+        let amount = app.textFields["tripFindAmount"]
+        XCTAssertEqual(amount.label, "Amount picked (optional)")
+        enter("250", in: amount)
+        let keyboardDone = app.buttons["tripFindKeyboardDone"]
+        XCTAssertTrue(keyboardDone.waitForExistence(timeout: 5))
+        keyboardDone.tap()
+        let unit = app.buttons["tripFindUnit"]
+        show(unit)
+        unit.tap()
+        app.buttons["grams"].tap()
+        XCTAssertEqual(amount.value as? String, "250")
+        captureSearchEvidence("Store search — picked review with edited amount and unit")
+        show(save)
+        save.tap()
+        let tea = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "inStoreUncheck-", "Tea")).firstMatch
+        XCTAssertTrue(tea.waitForExistence(timeout: 8))
+        let teaID = String(tea.identifier.dropFirst("inStoreUncheck-".count))
+        let priceRow = app.buttons["inStorePrice-" + teaID]
+        XCTAssertTrue(priceRow.label.contains("250") && priceRow.label.contains("gram"))
+        captureSearchEvidence("Store search — confirmed basket with entered weight")
+        XCTAssertFalse(needed.exists)
+        XCTAssertFalse(picked.exists)
+        app.buttons["inStoreClearSearch"].tap()
+        app.buttons["inStoreSearch"].tap()
+        enter("Nectarines\n", in: field)
+        show(needed)
+        needed.tap()
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        XCTAssertEqual(name.value as? String, "Nectarines")
+        show(save)
+        save.tap()
+        let unchecked = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", "inStoreCheck-", "Check Nectarines")).firstMatch
+        XCTAssertTrue(unchecked.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "inStoreUncheck-", "Nectarines")).firstMatch.exists)
+    }
+
+    func testStoreSearchRecoveryShowsOtherStopBeforeSeparateGroceryAtSpanishLargestText() {
+        continueAfterFailure = false
+        openLongCurrentStop(largeSpanish: true)
+        app.buttons["inStoreSearch"].tap()
+        let field = app.textFields["inStoreSearchQuery"]
+        enter("Café para otra tienda\n", in: field)
+        let match = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "inStoreSearchExisting-")).firstMatch
+        show(match)
+        XCTAssertTrue(match.label.contains("Café para otra tienda"))
+        XCTAssertTrue(match.label.contains("West store"))
+        XCTAssertFalse(app.buttons["inStoreSearch.picked"].exists)
+        captureSearchEvidence("Store search — es-MX AX5 match at another stop")
+        let separate = app.buttons["inStoreSearch.addSeparate"]
+        show(separate)
+        XCTAssertEqual(separate.label, "Agregar otro producto")
+        XCTAssertGreaterThanOrEqual(separate.frame.height, 44)
+        separate.tap()
+        let needed = app.buttons["inStoreSearch.needed"]
+        show(needed)
+        needed.tap()
+        let name = app.textFields["tripFindName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        XCTAssertEqual(name.value as? String, "Café para otra tienda")
+        let heading = app.staticTexts["tripFindHeading"]
+        XCTAssertTrue(heading.isHittable)
+        XCTAssertEqual(heading.label, "Todavía lo necesito")
+        captureSearchEvidence("Store search — es-MX AX5 complete review title")
+        let hierarchy = XCTAttachment(string: app.debugDescription)
+        hierarchy.name = "Store search — presented review accessibility hierarchy"
+        hierarchy.lifetime = .keepAlways
+        add(hierarchy)
+        let reviewForm = app.collectionViews.containing(.textField, identifier: "tripFindName")
+        XCTAssertEqual(reviewForm.staticTexts.matching(NSPredicate(format: "label == %@", heading.label)).count, 1)
+        let navigationHeading = app.navigationBars.staticTexts[heading.label]
+        XCTAssertFalse(navigationHeading.exists && navigationHeading.isHittable)
+        XCTAssertFalse(needed.exists && needed.isHittable)
+        let amount = app.textFields["tripFindAmount"]
+        show(amount)
+        XCTAssertEqual(amount.label, "Cantidad necesaria (opcional)")
+        captureSearchEvidence("Store search — es-MX AX5 persistent amount field")
+        let save = app.buttons["tripFindSave"]
+        show(save)
+        XCTAssertFalse(save.isEnabled)
+        app.buttons["inStoreSearch.cancelEntry"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        XCTAssertEqual(field.value as? String, "Café para otra tienda")
+        app.buttons["inStoreClearSearch"].tap()
+        XCTAssertTrue(app.collectionViews["inStoreAisle"].waitForExistence(timeout: 8))
+    }
+
+    private func captureSearchEvidence(_ title: String) {
+        let image = XCTAttachment(screenshot: app.screenshot())
+        image.name = title
+        image.lifetime = .keepAlways
+        add(image)
+    }
+
     func testEmptyCurrentStopHidesMountedAisleActionsDuringSearch() {
         continueAfterFailure = false
         openLongCurrentStop(fixture: "--empty-current-stop-fixture")

@@ -143,6 +143,74 @@ import XCTest
         assertLot(unrecorded, contains: "3 unidades")
     }
 
+    func testSpanishLargestTextChoosesTheRefrigeratedBatchFromTiedCheckDates() {
+        openPantry(reset: true, spanish: true, locale: "es_MX")
+        let name = "Lentejas verdes de la abuela"
+        let first = addLot(name, amount: "2")
+        let second = addLot(name, amount: "7", location: "Refrigerador", excluding: first)
+        XCTAssertNotEqual(first, second)
+        let day = Date()
+        let formatter = DateFormatter()
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "es_MX")
+        calendar.timeZone = .current
+        formatter.locale = calendar.locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateStyle = .long
+        for (id, amount) in [(first, "2 unidades"), (second, "7 unidades")] {
+            tapPantryEntry(app.buttons[id], above: app.buttons["pantry.add"], captureVisibleRow: id == second)
+            let summary = element("pantry.lotSummary")
+            XCTAssertTrue(summary.waitForExistence(timeout: 8))
+            XCTAssertTrue(summary.label.contains(amount), summary.label)
+            tap(app.buttons["pantry.digest.checkDate"])
+            app.chooseCalendarDay(day, from: Date(), in: app.datePickers.firstMatch, formatter: formatter, tap: tap)
+            tap(app.buttons["pantry.digest.saveDate"])
+            let status = element("pantry.digest.dateStatus")
+            XCTAssertTrue(status.waitForExistence(timeout: 8))
+            XCTAssertEqual(status.label, "Se guardó la fecha de revisión.")
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(summary.waitForExistence(timeout: 8))
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["Mi despensa"].waitForExistence(timeout: 8))
+        }
+        app.terminate()
+        openPantry(reset: false, spanish: true, accessibilityText: true, locale: "es_MX", readyButton: "pantry.add")
+        let card = app.buttons["pantry.digest"]
+        reveal(card)
+        let heading = formatter.calendar.isDateInToday(day) ? "Revisar hoy" : "Revisión del"
+        XCTAssertTrue(card.label.contains(heading), card.label)
+        XCTAssertTrue(card.label.contains("2 lotes"), card.label)
+        let add = app.buttons["pantry.add"]
+        let receipt = app.buttons["pantry.receipt"]
+        reveal(add)
+        XCTAssertEqual(add.label, "Añadir alimento")
+        XCTAssertTrue(receipt.exists)
+        capture("Pantry - acciones de alimento y recibo AX5")
+        reveal(card)
+        for _ in 0..<3 where card.frame.minY > app.frame.minY + 180 {
+            app.scrollForm(in: app.frame.insetBy(dx: 16, dy: 115), upward: true, besideFields: true)
+        }
+        capture("Pantry - dos lotes para revisar hoy AX5")
+        tap(card)
+        let shelf = app.buttons["pantry.digest.batch." + first.replacingOccurrences(of: "pantry.lot.", with: "")]
+        reveal(shelf, needsTap: false)
+        XCTAssertTrue(shelf.label.contains("2 unidades") && shelf.label.contains("Alacena"), shelf.label)
+        let suffix = second.replacingOccurrences(of: "pantry.lot.", with: "")
+        let cold = app.buttons["pantry.digest.batch." + suffix]
+        reveal(cold)
+        XCTAssertTrue(cold.label.contains("Refrigerador") && cold.label.contains(name), cold.label)
+        XCTAssertTrue(cold.label.contains("Fecha que elegiste para revisar"), cold.label)
+        capture("Pantry - elegir el lote del refrigerador AX5")
+        tap(cold)
+        let balance = element("tonight.batch.available")
+        reveal(balance, needsTap: false)
+        XCTAssertTrue((balance.label + " " + (balance.value as? String ?? "")).contains("7"), balance.debugDescription)
+        app.navigationBars.buttons.firstMatch.tap()
+        reveal(cold, needsTap: false)
+        XCTAssertTrue(cold.exists)
+    }
+
     func testSpanishLargeTextCanEditManualPreviewAndLeaveStockEmpty() {
         openPantry(reset: true, spanish: true, accessibilityText: true, locale: "es_MX")
         tap(app.buttons["pantry.setup.firstFood"])
@@ -810,15 +878,17 @@ import XCTest
         choices.element.tap()
     }
 
-    private func tapPantryEntry(_ entry: XCUIElement) {
+    private func tapPantryEntry(_ entry: XCUIElement, above footer: XCUIElement? = nil, captureVisibleRow: Bool = false) {
         let list = app.collectionViews.firstMatch
         let top = max(list.frame.minY, app.navigationBars.firstMatch.frame.maxY) + 4
         let tabs = app.tabBars.firstMatch
-        let bottom = min(list.frame.maxY, tabs.exists ? tabs.frame.minY : app.frame.maxY) - 4
+        let bottom = min(list.frame.maxY, tabs.exists ? tabs.frame.minY : app.frame.maxY,
+                         footer.map { $0.frame.minY - 4 } ?? app.frame.maxY) - 4
         let area = CGRect(x: list.frame.minX + 8, y: top, width: list.frame.width - 16, height: bottom - top)
         func visibleRow() -> CGRect? {
             guard entry.exists, entry.isHittable else { return nil }
             let visible = entry.frame.intersection(area)
+            if footer != nil && visible.height < entry.frame.height { return nil }
             return visible.height >= 44 && visible.width >= 44 ? visible : nil
         }
         for attempt in 0..<10 {
@@ -836,6 +906,7 @@ import XCTest
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 8), .completed, app.debugDescription)
         guard let visible = visibleRow() else { return XCTFail("Pantry entry is outside the visible list") }
+        if captureVisibleRow { capture("Pantry - lote refrigerado visible sobre las acciones") }
         entry.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: visible.midX - entry.frame.minX,
                                                                          dy: visible.midY - entry.frame.minY)).tap()
     }
@@ -873,7 +944,7 @@ import XCTest
     }
 
     private func openPantry(reset: Bool, spanish: Bool = false, expectEmptyShop: Bool = false, accessibilityText: Bool = false,
-                            locale: String? = nil, startWithTools: Bool = false) {
+                            locale: String? = nil, startWithTools: Bool = false, readyButton: String = "pantry.moreTools") {
         app.launchArguments = [
             "--ui-testing", "-AppleLanguages", spanish ? "(es)" : "(en)",
             "-AppleLocale", locale ?? (spanish ? "es_US" : "en_US")
@@ -893,7 +964,7 @@ import XCTest
             if !startWithTools { return }
             tap(app.buttons["pantry.setup.apply"])
         }
-        XCTAssertTrue(app.buttons["pantry.moreTools"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons[readyButton].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     private func assertTranscript(_ expected: String) {
@@ -948,7 +1019,7 @@ import XCTest
                                         "pantry.lot.", name)).firstMatch
     }
 
-    @discardableResult private func addLot(_ name: String, amount: String) -> String {
+    @discardableResult private func addLot(_ name: String, amount: String, location: String? = nil, excluding: String? = nil) -> String {
         let firstFood = app.buttons["pantry.setup.firstFood"]
         tap(firstFood.exists ? firstFood : app.buttons["pantry.add"])
         let nameField = app.textFields["pantry.foodName"], amountField = app.textFields["pantry.amount"]
@@ -963,11 +1034,30 @@ import XCTest
         XCTAssertEqual(amountField.value as? String, amount)
         amountField.typeText("\n")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
-        tap(app.buttons["pantry.review"])
+        let review = app.navigationBars.buttons["pantry.review"]
+        if let location {
+            let storage = app.buttons["pantry.foodLocation"]
+            tap(storage)
+            tap(app.buttons[location])
+            // The menu dismisses over its parent sheet. Swiping for a temporarily
+            // covered toolbar button can dismiss that sheet on iOS 17.
+            let ready = XCTNSPredicateExpectation(predicate:
+                NSPredicate(format: "exists == true AND enabled == true AND hittable == true"), object: review)
+            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed)
+        }
+        review.tap()
+        if let location {
+            let selected = element("pantry.reviewLocation")
+            XCTAssertTrue(selected.waitForExistence(timeout: 8))
+            XCTAssertTrue((selected.label + " " + (selected.value as? String ?? "")).contains(location), selected.debugDescription)
+        }
         let confirm = app.buttons["pantry.confirm"]
         tap(confirm)
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 8), app.debugDescription)
-        let row = lot(name)
+        let row = excluding.map { earlier in
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND identifier != %@ AND label CONTAINS %@",
+                                             "pantry.lot.", earlier, name)).firstMatch
+        } ?? lot(name)
         reveal(row, needsTap: false)
         return row.identifier
     }

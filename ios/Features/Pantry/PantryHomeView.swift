@@ -90,6 +90,7 @@ struct PantryHomeView: View {
         let model: PantryModel
         let access: PantryDigestAccess
         var selectedLotID: UUID?
+        var selectedCheckDay: String?
     }
     @AccessibilityFocusState private var focusedLot: UUID?
 
@@ -171,7 +172,8 @@ struct PantryHomeView: View {
             }
             .navigationDestination(isPresented: Binding(get: { selectedDigest != nil }, set: { if !$0 { selectedDigest = nil } })) {
                 if let selectedDigest {
-                    PantryDigestList(model: selectedDigest.model, access: selectedDigest.access, selectedLotID: selectedDigest.selectedLotID)
+                    PantryDigestList(model: selectedDigest.model, access: selectedDigest.access, selectedLotID: selectedDigest.selectedLotID,
+                                    selectedCheckDay: selectedDigest.selectedCheckDay)
                 }
             }
             .privacySensitive()
@@ -344,7 +346,16 @@ struct PantryHomeView: View {
     }
 
     private var addFood: some View {
-        Button { sheet = .add } label: { Label(pantryText("Add food"), systemImage: "plus") }
+        Button { sheet = .add } label: {
+            if typeSize.isAccessibilitySize {
+                Text(pantryText("Add food"))
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+            } else {
+                Label(pantryText("Add food"), systemImage: "plus")
+            }
+        }
             .buttonStyle(PrimaryAction()).disabled(!model.canEdit)
             .accessibilityIdentifier("pantry.add")
     }
@@ -355,19 +366,40 @@ struct PantryHomeView: View {
         }
     }
 
-    private func checkCard(_ item: PantryDigestDocument.HomeCheck, access: PantryDigestAccess) -> some View {
+    private func checkCard(_ item: PantryDigestDocument.HomeCheck, checks: [PantryDigestDocument.HomeCheck], access: PantryDigestAccess) -> some View {
         Button {
             guard access.authorized() else { return }
-            selectedDigest = DigestSelection(model: model, access: access, selectedLotID: item.lot.id)
+            if checks.count > 1 {
+                selectedDigest = DigestSelection(model: model, access: access, selectedCheckDay: item.rule.day.iso8601)
+            } else {
+                selectedDigest = DigestSelection(model: model, access: access, selectedLotID: item.lot.id)
+            }
         } label: {
             HStack(spacing: 12) {
                 Capsule().fill(Theme.action).frame(width: 4).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(pantryText("Use soon")).marketJournalTitle(.headline)
-                    Text(verbatim: item.lot.name).font(.system(.title2, design: .serif, weight: .semibold)).foregroundStyle(Theme.ink)
-                    Text(verbatim: [pantryCount(item.lot.count, estimate: item.lot.countWording), pantryLocationName(item.lot.location)].joined(separator: " · "))
-                        .font(.subheadline).foregroundStyle(Theme.ink)
-                    Text(item.caption).font(.subheadline).foregroundStyle(Theme.secondary)
+                    if checks.count > 1 {
+                        Text(item.checkTitle(now: clock, zone: .current)).marketJournalTitle(.headline)
+                        Text(pantryFormat("%lld batches", Int64(checks.count)))
+                            .font(.system(.title2, design: .serif, weight: .semibold))
+                        ForEach(Array(checks.prefix(typeSize.isAccessibilitySize ? 1 : 2)), id: \.lot.id) { check in
+                            VStack(alignment: .leading, spacing: 1) {
+                                if typeSize.isAccessibilitySize {
+                                    Text(verbatim: check.lot.name).lineLimit(1)
+                                    Text(verbatim: check.location)
+                                } else {
+                                    Text(verbatim: check.lot.name + " · " + check.location)
+                                }
+                                Text(verbatim: check.sourceTitle).foregroundStyle(Theme.secondary)
+                            }.font(.subheadline)
+                        }
+                    } else {
+                        Text(pantryText("Use soon")).marketJournalTitle(.headline)
+                        Text(verbatim: item.lot.name).font(.system(.title2, design: .serif, weight: .semibold)).foregroundStyle(Theme.ink)
+                        Text(verbatim: [pantryCount(item.lot.count, estimate: item.lot.countWording), pantryLocationName(item.lot.location)].joined(separator: " · "))
+                            .font(.subheadline).foregroundStyle(Theme.ink)
+                        Text(item.caption).font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 12)
@@ -416,9 +448,11 @@ struct PantryHomeView: View {
                             .listRowBackground(Theme.canvas)
                             if !showsActionBar { receiptEntry }
                         }
-                        if let digestAccess, let basis = digestBasis, let digest, digest.basis == basis,
-                           let item = digest.document.firstHomeCheck(lots: snapshot.lots, now: clock, zone: .current) {
-                            Section { checkCard(item, access: digestAccess) }
+                        if let digestAccess, let basis = digestBasis, let digest, digest.basis == basis {
+                            let checks = digest.document.earliestHomeChecks(lots: snapshot.lots, now: clock, zone: .current)
+                            if let first = checks.first {
+                                Section { checkCard(first, checks: checks, access: digestAccess) }
+                            }
                         }
                         if !snapshot.lots.isEmpty || showingTools {
                             Section { locationFilter }
@@ -482,27 +516,47 @@ extension PantryDigestDocument {
         let lot: InventoryLot
         let rule: PantryDigestRule
 
-        var caption: String {
-            let date = rule.day.date.map {
+        var location: String { pantryPlacePath(lot.location, lot.namedPlace) }
+        var sourceTitle: String {
+            pantryText(rule.source == .foodKeeper ? "Storage guide estimate" : "Your check date")
+        }
+        var dateLabel: String {
+            rule.day.date.map {
                 $0.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: TimeZone(identifier: rule.day.timeZoneIdentifier) ?? .current))
             } ?? rule.day.iso8601
-            return pantryFormat(rule.source == .foodKeeper ? "Storage guide estimate · %@" : "Your check date · %@", date)
+        }
+        var caption: String {
+            pantryFormat(rule.source == .foodKeeper ? "Storage guide estimate · %@" : "Your check date · %@", dateLabel)
+        }
+        func checkTitle(now: Date, zone: TimeZone) -> String {
+            if let today = try? MealDay(date: now, timeZoneIdentifier: zone.identifier) {
+                if rule.day.iso8601 == today.iso8601 { return pantryText("Check today") }
+                if rule.day.iso8601 < today.iso8601 { return pantryFormat("Check from %@", dateLabel) }
+            }
+            return pantryFormat("Check on %@", dateLabel)
         }
     }
 
     /// Show a recorded check by the end of the next two local calendar days.
     /// Its source and date are displayed separately from any printed package date.
-    func firstHomeCheck(lots: [InventoryLot], now: Date, zone: TimeZone) -> HomeCheck? {
+    func earliestHomeChecks(lots: [InventoryLot], now: Date, zone: TimeZone) -> [HomeCheck] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         guard let horizon = calendar.date(byAdding: .day, value: 2, to: now),
-              let lastDay = try? MealDay(date: horizon, timeZoneIdentifier: zone.identifier) else { return nil }
+              let lastDay = try? MealDay(date: horizon, timeZoneIdentifier: zone.identifier) else { return [] }
         var current = self
-        current.reconcile(lots)
-        let eligible = current.rules.filter { $0.day.iso8601 <= lastDay.iso8601 }
-        guard let first = eligible.min(by: { ($0.day.iso8601, $0.lotID.uuidString) < ($1.day.iso8601, $1.lotID.uuidString) }),
-              let lot = lots.first(where: { $0.id == first.lotID }) else { return nil }
-        return HomeCheck(lot: lot, rule: first)
+        let scopedLots = lots.filter { $0.source.originID == origin }
+        current.reconcile(scopedLots)
+        guard let day = current.rules.map({ $0.day.iso8601 }).min(), day <= lastDay.iso8601 else { return [] }
+        return current.checks(on: day, lots: scopedLots)
+    }
+
+    /// The shopper's recorded calendar day stays the same when the device changes zones.
+    func checks(on day: String, lots: [InventoryLot]) -> [HomeCheck] {
+        let heads = Dictionary(uniqueKeysWithValues: lots.filter { $0.source.originID == origin }.map { ($0.id, $0) })
+        return rules.filter { $0.day.iso8601 == day }.compactMap { rule in
+            heads[rule.lotID].map { HomeCheck(lot: $0, rule: rule) }
+        }.sorted { ($0.lot.name, $0.location, $0.lot.id.uuidString) < ($1.lot.name, $1.location, $1.lot.id.uuidString) }
     }
 }
 
