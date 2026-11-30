@@ -478,12 +478,18 @@ import XCTest
         let index = app.buttons["inStoreSectionIndex"]
         XCTAssertTrue(index.waitForExistence(timeout: 8))
         index.tap()
-        app.buttons["Last to pick: Café"].tap()
-        let ground = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND value CONTAINS %@",
+        let end = app.buttons["Last to pick: Café"]
+        XCTAssertTrue(end.waitForExistence(timeout: 5))
+        let menu = XCTAttachment(screenshot: app.screenshot())
+        menu.name = "Crowded store list with section shortcuts"
+        menu.lifetime = .keepAlways
+        add(menu)
+        end.tap()
+        let wholeBean = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND value CONTAINS %@",
                                                      "inStoreCheck-", "En grano")).firstMatch
         let hittable = NSPredicate(format: "hittable == true")
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hittable, object: ground)], timeout: 8), .completed)
-        let lineID = String(ground.identifier.dropFirst("inStoreCheck-".count))
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hittable, object: wholeBean)], timeout: 8), .completed)
+        let lineID = String(wholeBean.identifier.dropFirst("inStoreCheck-".count))
         app.buttons["tripDetails-" + lineID].tap()
         let compare = app.buttons["inStoreCompareThisGrocery"]
         show(compare)
@@ -496,9 +502,13 @@ import XCTest
         let currency = app.groceryCurrencyPicker("comparison.currency")
         show(currency)
         XCTAssertTrue([currency.label, currency.value as? String ?? ""].joined().contains("MXN"))
+        let comparison = XCTAttachment(screenshot: app.screenshot())
+        comparison.name = "Shelf comparison opened for the selected MXN grocery"
+        comparison.lifetime = .keepAlways
+        add(comparison)
         app.navigationBars["Compare pack prices"].buttons.firstMatch.tap()
         app.navigationBars["Item details"].buttons["Done"].tap()
-        ground.tap()
+        wholeBean.tap()
         let undo = app.buttons["inStoreUndo"]
         XCTAssertTrue(undo.waitForExistence(timeout: 8))
         index.tap()
@@ -506,7 +516,7 @@ import XCTest
         let picked = app.buttons["inStoreUncheck-" + lineID]
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hittable, object: picked)], timeout: 8), .completed)
         undo.tap()
-        XCTAssertTrue(ground.waitForExistence(timeout: 8))
+        XCTAssertTrue(wholeBean.waitForExistence(timeout: 8))
         XCTAssertFalse(picked.exists)
     }
 
