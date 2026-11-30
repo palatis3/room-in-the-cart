@@ -20,6 +20,7 @@ private struct PackLookupInput: View {
     @State private var consent = false
     @State private var status: String?
     @State private var lastScan: CapturedBarcode?
+    @StateObject private var liveCamera = LivePackageSession()
     private enum Field { case product, barcode, retailer }
     @FocusState private var field: Field?
 
@@ -50,10 +51,9 @@ private struct PackLookupInput: View {
             if (lastScan ?? typed) != nil {
                 Button(pantryText("Find barcode"), action: submitBarcode).accessibilityIdentifier("pack.find.resolve")
             }
-            LivePackageButton(workspaceID: workspaceID, authorized: authorized,
+            LivePackageButton(session: liveCamera, workspaceID: workspaceID, authorized: authorized,
                               scanNext: lastScan != nil || unmatched != nil || selected != nil,
-                              typeBarcode: { lastScan = nil; clearResult(); field = .barcode },
-                              destination: .lookup { code in lastScan = code; resolve(code) })
+                              typeBarcode: typeBarcode)
             if let status, selected == nil, !hasRecordedBatch { Text(status) }
             if !hasRecordedBatch, reviewUnmatched != nil, let unmatched, let access, authorized(), access.authorized(),
                unmatched.associationKey(retailer: retailer) != nil {
@@ -80,6 +80,8 @@ private struct PackLookupInput: View {
                 lastScan = code; resolve(code)
             }, revoke: { lastScan = nil; clearResult() })
         }
+        .modifier(LivePackagePresentation(session: liveCamera, authorized: authorized, typeBarcode: typeBarcode,
+            destination: .lookup { code in lastScan = code; resolve(code) }))
         .onChange(of: memory.generation) { _, _ in
             if let unmatched { resolve(unmatched) }
         }
@@ -95,6 +97,7 @@ private struct PackLookupInput: View {
             }
         }
     }
+    private func typeBarcode() { lastScan = nil; clearResult(); field = .barcode }
     private var typed: CapturedBarcode? {
         let raw = code.trimmingCharacters(in: .whitespacesAndNewlines)
         return raw.isEmpty ? nil : .init(symbology: raw.count == 8 ? kind : "manual", value: raw)

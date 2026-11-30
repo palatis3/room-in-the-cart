@@ -25,7 +25,11 @@ struct PantryProductBatchView: View {
     @State private var confirmed = false
     @State private var photoConsent = false
     @State private var editingCount = false
-    @State private var editingProduct: PantryProductBatch.Candidate?
+    @MainActor private final class ProductSelection: ObservableObject {
+        @Published var row: PantryProductBatch.Candidate?
+    }
+    @StateObject private var selection = ProductSelection()
+    @StateObject private var liveCamera = LivePackageSession()
     @State private var reviewingLookup = false
     @State private var review: PantryReceiptReview?
     @State private var preparationID: UUID?
@@ -122,7 +126,7 @@ struct PantryProductBatchView: View {
                 batchFields.onChange(of: inputFeedback?.id) { _, id in
                     guard let id, authorized else { return }
                     reader.scrollTo(id, anchor: .top)
-                    feedbackFocused = true
+                    if !liveCamera.presented { feedbackFocused = true }
                 }
             }
             if showsReviewFooter { reviewFooter }
@@ -138,11 +142,13 @@ struct PantryProductBatchView: View {
             }
         }
         .interactiveDismissDisabled(working)
-        .sheet(item: $editingProduct) { selection in
+        .modifier(LivePackagePresentation(session: liveCamera, authorized: { authorized && !working && review == nil && !saved },
+            typeBarcode: { focus = "code" }, destination: .batch(stageLiveScan)))
+        .sheet(item: $selection.row) { selected in
             NavigationStack {
-                if authorized, let row = batch.candidates.first(where: { $0.id == selection.id }) {
-                    candidateEditor(row, focusCount: editingCount, finishEditing: { editingProduct = nil }, current: {
-                        authorized && editingProduct?.id == selection.id && batch.candidates.contains { $0.id == selection.id }
+                if authorized, let row = batch.candidates.first(where: { $0.id == selected.id }) {
+                    candidateEditor(row, focusCount: editingCount, finishEditing: { selection.row = nil }, current: {
+                        authorized && selection.row?.id == selected.id && batch.candidates.contains { $0.id == selected.id }
                     })
                 }
             }
@@ -153,7 +159,7 @@ struct PantryProductBatchView: View {
         .onChange(of: canPresent) { _, allowed in
             if !allowed {
                 invalidateReview()
-                editingProduct = nil
+                selection.row = nil
                 let scope = catalogScope.id
                 Task { await PantryProductCatalog.shared.close(scope: scope) }
             }
@@ -298,10 +304,10 @@ struct PantryProductBatchView: View {
                 }
                 Section(pantryText(inputFeedback == nil ? "Add a product" : "Latest product")) {
                     if let inputFeedback { feedbackCard(inputFeedback).id(inputFeedback.id) }
-                    LivePackageButton(workspaceID: batch.workspaceID,
+                    LivePackageButton(session: liveCamera, workspaceID: batch.workspaceID,
                         authorized: { authorized && !working && review == nil && !saved },
                         acceptsTypedLabel: true, scanNext: !batch.candidates.isEmpty,
-                        typeBarcode: { focus = "code" }, destination: .batch(stageLiveScan))
+                        typeBarcode: { focus = "code" })
                 }
                 Section(pantryText("Enter package details")) {
                     TextField(pantryText("Barcode, if available"), text: $code).focused($focus, equals: "code")
@@ -520,7 +526,7 @@ struct PantryProductBatchView: View {
             Button {
                 focus = nil
                 editingCount = false
-                editingProduct = row
+                selection.row = row
             } label: {
                 label.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain)
@@ -570,7 +576,7 @@ struct PantryProductBatchView: View {
         guard authorized, !working, !saved, review == nil, let row = batch.candidates.first(where: { $0.id == id }) else { return }
         focus = nil
         editingCount = count && row.included
-        editingProduct = row
+        selection.row = row
     }
 
     @ViewBuilder private func feedbackCard(_ feedback: InputFeedback) -> some View {
@@ -662,7 +668,7 @@ struct PantryProductBatchView: View {
     private func separate(_ row: PantryProductBatch.Candidate, scanned: CapturedBarcode? = nil) {
         do {
             try batch.separate(row.id, scanned: scanned)
-            editingCount = true; editingProduct = batch.candidates.last
+            editingCount = true; selection.row = batch.candidates.last
             inputFeedback = nil
         } catch { showIntakeError() }
     }
@@ -727,7 +733,7 @@ struct PantryProductBatchView: View {
             if case PantryDigestFailure.changed = error {
                 draftChangedElsewhere = true
                 draftWriteFailed = false
-                editingProduct = nil
+                selection.row = nil
                 review = nil
             }
         }
@@ -752,7 +758,7 @@ struct PantryProductBatchView: View {
             // Discard means an empty intake, including a seed supplied by package lookup.
             // An older editor cannot resurrect the deleted draft because writes compare its version.
             batch = PantryProductBatch(workspaceID: access.scope.origin)
-            review = nil; confirmed = false; reviewingLookup = false; editingProduct = nil
+            review = nil; confirmed = false; reviewingLookup = false; selection.row = nil
             merchant = ""; retailer = ""; atHome = true; date = Calendar.current.startOfDay(for: Date())
             purchaseTimeZone = .current; name = ""; code = ""; photoConsent = false; inputFeedback = nil
             offeredDraft = nil; draftVersion = nil; draftWriteFailed = false
