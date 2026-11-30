@@ -1245,6 +1245,40 @@ final class RoomInTheCartUITests: XCTestCase {
         assertKnownTotals()
     }
 
+    func testFindSavedComparisonByItemNameAndReturnToHistoryInSpanishAtLargestText() {
+        launch()
+        openEmptyComparison()
+        enterComparison(item: "Café de prueba", firstQuantity: "8")
+        compare()
+        saveAndAssertDurableStatus()
+        app.terminate()
+
+        launch(language: "es", region: "MX", reset: false, contentSize: .accessibilityExtraExtraExtraLarge)
+        tap(tabButton("Historial", symbol: "clock.arrow.circlepath"))
+        tap(app.buttons["records.findComparison"])
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
+        tap(search)
+        search.typeText("frijol")
+        XCTAssertTrue(app.staticTexts["records.comparisonSearchEmpty"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["savedComparison"].exists)
+        let clear = search.buttons.firstMatch
+        XCTAssertTrue(clear.isHittable)
+        clear.tap()
+        search.typeText("cafe\n")
+        let row = app.buttons["savedComparison"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("Café de prueba"))
+        screenshot("Kitchen 3 - Saved comparison found in Mexican Spanish at AX5")
+        tap(row)
+        XCTAssertTrue(element("comparisonResultsScroll").waitForExistence(timeout: 8))
+        tap(app.navigationBars.buttons.firstMatch)
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.exists)
+        tap(app.navigationBars.buttons.firstMatch)
+        XCTAssertTrue(app.navigationBars["Historial"].waitForExistence(timeout: 5))
+    }
+
     func testHistoryShowsPrivateSourcesAndFreeRecoveryInEnglishAndMexicanSpanish() {
         for spanish in [false, true] {
             launch(language: spanish ? "es" : "en", region: spanish ? "MX" : "US",

@@ -866,8 +866,49 @@ struct SavedRow: View {
     }
 }
 
+/// Only names in the current local comparison listing are searchable here.
+struct SavedComparisonsFinder: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var query = ""
+
+    var body: some View {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = model.records.filter { record in
+            let name = record.title.isEmpty ? tr("One item") : record.title
+            return term.isEmpty || name.localizedStandardContains(term)
+        }
+        JournalList {
+            Section {
+                if matches.isEmpty {
+                    Text(recordsText(term.isEmpty ? "No saved comparisons yet." : "No saved comparisons match this name."))
+                        .foregroundStyle(Theme.secondary)
+                        .accessibilityIdentifier("records.comparisonSearchEmpty")
+                }
+                ForEach(matches) { record in
+                    SavedRow(record: record)
+                }
+            } header: {
+                Label(recordsText("On this iPhone"), systemImage: "lock")
+                    .marketJournalTitle(.headline)
+                    .textCase(nil)
+            }
+            if !model.unavailableRecords.isEmpty {
+                Text(recordsText("Some comparisons could not be read. You can review them in History."))
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+            }
+        }
+        .privacySensitive()
+        .navigationTitle(recordsText("Saved comparisons"))
+        .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: Text(recordsText("Search by item name")))
+    }
+}
+
 struct RecordsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    @EnvironmentObject private var access: WorkspaceAccess
     @EnvironmentObject private var household: HouseholdModel
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var pickup: PickupModel
@@ -883,6 +924,12 @@ struct RecordsView: View {
             if model.hasLoadedRecords, model.error == nil, let recent = model.records.first {
                 Section {
                     SavedRow(record: recent, dateInHeader: true).privacySensitive()
+                    if let workspace = model.store?.workspaceID {
+                        NavigationLink(value: RestorableDestination.savedComparisons(
+                            actorID: access.localActorID, workspaceID: workspace)) {
+                            Label(recordsText("Find a saved comparison"), systemImage: "magnifyingglass")
+                        }.accessibilityIdentifier("records.findComparison")
+                    }
                 } header: {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(recordsText("Latest saved comparison")).font(.subheadline)
@@ -898,8 +945,8 @@ struct RecordsView: View {
                     NavigationLink {
                         PantrySetupView(pickup: pickup, ledger: ledger, destination: .receipts)
                     } label: {
-                        historyLabel(pantryText("Receipt history"),
-                                     source: recordsText("Receipts you reviewed on this iPhone"),
+                        historyLabel(recordsText("Receipts and drafts"),
+                                     source: recordsText("Continue a receipt or find one you reviewed"),
                                      symbol: pantryReceiptSymbol)
                     }.accessibilityIdentifier("records.privateReceipts")
                     NavigationLink {
@@ -930,7 +977,7 @@ struct RecordsView: View {
                 Label(recordsText("On this iPhone"), systemImage: "lock")
                     .marketJournalTitle(.title2).textCase(nil)
             }
-            if model.records.count != 1 || !model.hasLoadedRecords || model.error != nil {
+            if model.error == nil && (!model.hasLoadedRecords || (model.records.isEmpty && model.unavailableRecords.isEmpty)) {
                 comparisonHistory
             }
             if !model.unavailableRecords.isEmpty {
@@ -1008,18 +1055,15 @@ struct RecordsView: View {
 
     private var comparisonHistory: some View {
         Section(recordsText("Saved comparisons")) {
-            if !model.hasLoadedRecords, model.error == nil {
+            if !model.hasLoadedRecords {
                 ProgressView(recordsText("Loading saved comparisons…"))
-            } else if model.hasLoadedRecords, model.error == nil, model.records.isEmpty && model.unavailableRecords.isEmpty {
+            } else {
                 Text(recordsText("No saved comparisons yet."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
                 NavigationLink {
                     NewComparisonDestination()
                 } label: { Label(tr("Compare pack prices"), systemImage: "plus") }
                 .accessibilityIdentifier("records.startComparison")
-            }
-            ForEach(model.records.dropFirst(model.hasLoadedRecords && model.error == nil ? 1 : 0), id: \.id) {
-                SavedRow(record: $0).privacySensitive()
             }
         }
     }
