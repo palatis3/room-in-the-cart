@@ -112,6 +112,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         enum Destination {
             case tonight
             case chosen(DinnerFeatureModel.ChosenMealsOrigin)
+            case library(DinnerFeatureModel.ChosenMealsOrigin)
         }
         let id = UUID()
         let destination: Destination
@@ -181,10 +182,17 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                                 showWeekGrid: $showWeekGrid, saveStatus: saveStatus)
                         } label: { Label(dinnerText("This week"), systemImage: "calendar") }
                             .accessibilityIdentifier("dinnerWeekEntry")
-                        NavigationLink {
-                            DinnerLibraryView(model: model)
-                        } label: { Label(dinnerText("Dinner library"), systemImage: "books.vertical") }
-                            .accessibilityIdentifier("dinnerLibrary")
+                        if #available(iOS 18, *) {
+                            NavigationLink {
+                                DinnerLibraryView(model: model)
+                            } label: { Label(dinnerText("Dinner library"), systemImage: "books.vertical") }
+                                .accessibilityIdentifier("dinnerLibrary")
+                        } else {
+                            Button {
+                                if let origin = model.chosenMealsOrigin { plannerSheet = PlannerSheet(destination: .library(origin)) }
+                            } label: { Label(dinnerText("Dinner library"), systemImage: "books.vertical") }
+                                .accessibilityIdentifier("dinnerLibrary")
+                        }
                         if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.planTogether") }
                     }
                     if model.preview != nil {
@@ -261,7 +269,13 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                     }
                 }
             case .chosen(let origin):
-                DinnerChosenMealsSheet(model: model, origin: origin) { plannerSheet = nil }
+                DinnerScopedPlannerSheet(model: model, origin: origin, close: { plannerSheet = nil }) {
+                    DinnerAllMealsView(model: model)
+                }
+            case .library(let origin):
+                DinnerScopedPlannerSheet(model: model, origin: origin, close: { plannerSheet = nil }) {
+                    DinnerLibraryView(model: model)
+                }
             }
         }
         .sheet(item: $editingRecipe) { editor in
@@ -745,18 +759,19 @@ func dinnerNoteKind(_ kind: DinnerWeekNote.Kind) -> String {
     }
 }
 
-private struct DinnerChosenMealsSheet: View {
+private struct DinnerScopedPlannerSheet<Content: View>: View {
     @ObservedObject var model: DinnerFeatureModel
     @EnvironmentObject private var pickup: PickupModel
     let origin: DinnerFeatureModel.ChosenMealsOrigin
     let close: () -> Void
+    @ViewBuilder let content: () -> Content
 
     var body: some View {
         let access = model.chosenMealsAccess(for: origin, saving: pickup.saving || model.store.saving)
         let allowed = access == .visible
         ZStack {
             NavigationStack {
-                DinnerAllMealsView(model: model)
+                content()
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Close"), action: close) }
                     }
