@@ -787,7 +787,10 @@ import XCTest
 
         let label = app.textViews["productBatch.label"]
         addTypedProduct("Wraps", using: label)
-        tap(app.buttons["productBatch.row.1"])
+        let latestWraps = element("productBatch.latestProduct")
+        reveal(latestWraps)
+        XCTAssertTrue(latestWraps.label.contains("Wraps"), latestWraps.label)
+        tap(app.buttons["productBatch.latestReview"])
         fill("8", into: "productBatch.packSize", requireDone: true, control: app.textFields["productBatch.packSize"])
         fill("1", into: "productBatch.packCount", requireDone: true, control: app.textFields["productBatch.packCount"])
         fill("6", into: "productBatch.usable", requireDone: true, control: app.textFields["productBatch.usable"])
