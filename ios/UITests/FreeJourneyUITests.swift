@@ -1100,6 +1100,16 @@ import XCTest
         app.textFields["pantry.amount"].typeText("2")
         if app.keyboards.buttons["Done"].exists { app.keyboards.buttons["Done"].tap() }
         tap(app.buttons["pantry.review"])
+        let edit = app.buttons["pantry.cancelReview"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 8))
+        XCTAssertEqual(edit.label, "Edit entry")
+        tap(edit)
+        let name = app.textFields["pantry.foodName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        XCTAssertEqual(name.value as? String, "Green lentils")
+        XCTAssertEqual(app.textFields["pantry.amount"].value as? String, "2")
+        XCTAssertFalse(app.buttons["pantry.confirm"].exists)
+        tap(app.buttons["pantry.review"])
         tap(app.buttons["pantry.confirm"])
         let lot = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "pantry.lot.", "Green lentils")).firstMatch
         reveal(lot)
@@ -1122,8 +1132,20 @@ import XCTest
         XCTAssertTrue(add.isHittable)
         XCTAssertGreaterThan(add.frame.minY, lot.frame.maxY, "Keep the primary action clear of the visible food.")
         capture("Kitchen journal - pantry with personal check date")
+        let lotID = lot.identifier.replacingOccurrences(of: "pantry.lot.", with: "")
         tap(check)
-        let item = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Green lentils")).firstMatch
+        let item = app.buttons["pantry.digest.day." + lotID]
+        let dinners = app.buttons["pantry.digest.selectedBatchMeals"]
+        XCTAssertTrue(dinners.waitForExistence(timeout: 10))
+        XCTAssertTrue(dinners.label.contains("Find dinners with Green lentils"), dinners.label)
+        XCTAssertTrue(dinners.label.contains("Your check date"), dinners.label)
+        capture("Kitchen 2 - use soon with this batch")
+        tap(dinners)
+        let contextualAmount = element("tonight.batch.available")
+        XCTAssertTrue(contextualAmount.waitForExistence(timeout: 10))
+        XCTAssertTrue((contextualAmount.label + " " + (contextualAmount.value as? String ?? "")).contains("Green lentils"))
+        tap(app.navigationBars["Tonight"].buttons.firstMatch)
+        XCTAssertTrue(dinners.waitForExistence(timeout: 8))
         XCTAssertTrue(item.waitForExistence(timeout: 10))
         tap(app.buttons["pantry.digest.enable"])
         XCTAssertTrue(app.staticTexts["Notifications are unavailable. Your check dates are still here."].waitForExistence(timeout: 10))

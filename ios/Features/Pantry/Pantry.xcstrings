@@ -18280,6 +18280,40 @@
           }
         }
       }
+    },
+    "Find dinners with %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find dinners with %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar cenas con %@"
+          }
+        }
+      }
+    },
+    "Edit entry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit entry"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar datos"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

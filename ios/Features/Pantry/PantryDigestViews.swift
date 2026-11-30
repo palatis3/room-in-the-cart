@@ -190,6 +190,7 @@ struct PantryDigestList: View {
     @Environment(\.pantryDigestPermissionPrompt) private var notificationPrompt
     @ObservedObject var model: PantryModel
     let access: PantryDigestAccess
+    var selectedLotID: UUID?
     @ObservedObject private var store = PantryDigestStore.shared
     @State private var message: String?
     @State private var busy = false
@@ -206,13 +207,46 @@ struct PantryDigestList: View {
         WorkingForm {
             if originalAccessReady, let snapshot = model.snapshot, snapshot.state.workspaceID == access.scope.origin,
                let doc = currentDocument(snapshot.lots) {
+                if let selectedLotID,
+                   let rule = doc.rules.first(where: { $0.lotID == selectedLotID }),
+                   let lot = snapshot.lots.first(where: { $0.id == selectedLotID }) {
+                    Section {
+                        NavigationLink {
+                            if originalAccessReady, model.snapshot?.state.workspaceID == access.scope.origin,
+                               let currentLots = model.snapshot?.lots,
+                               currentDocument(currentLots)?.rules.contains(where: { $0.lotID == selectedLotID }) == true {
+                                TonightEntry(batch: .init(originID: access.scope.origin, lotID: selectedLotID))
+                            } else {
+                                Text(pantryText("This food is unavailable. Return to My Pantry and refresh."))
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(pantryFormat("Find dinners with %@", lot.name)).marketJournalTitle(.headline)
+                                Text(verbatim: [pantryCount(lot.count, estimate: lot.countWording), pantryLocationName(lot.location)]
+                                    .joined(separator: " · ")).font(.subheadline)
+                                Text(verbatim: PantryDigestDocument.HomeCheck(lot: lot, rule: rule).caption)
+                                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityElement(children: .combine)
+                        }
+                        .accessibilityIdentifier("pantry.digest.selectedBatchMeals")
+                    }
+                }
                 Section(pantryText("Foods to check")) {
                     if doc.rules.isEmpty { Text(pantryText("Choose a batch in My Pantry and set a check date.")) }
                     ForEach(doc.rules.sorted { $0.day.iso8601 < $1.day.iso8601 }, id: \.lotID) { rule in
                         if let lot = snapshot.lots.first(where: { $0.id == rule.lotID }) {
                             NavigationLink { PantryDigestDayEditor(model: model, access: access, lot: lot, offersMealIdeas: true) } label: {
-                                LabeledContent(lot.name, value: rule.day.iso8601)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(verbatim: lot.name).font(.body.weight(.medium))
+                                    Text(verbatim: [pantryLocationName(lot.location), PantryDigestDocument.HomeCheck(lot: lot, rule: rule).caption]
+                                        .joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.secondary)
+                                }
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityElement(children: .combine)
                             }
+                            .accessibilityIdentifier("pantry.digest.day.\(lot.id)")
                         }
                     }
                 }
