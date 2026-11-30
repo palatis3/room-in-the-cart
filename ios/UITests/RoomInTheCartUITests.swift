@@ -881,6 +881,7 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(dark.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Claro"].exists)
         XCTAssertTrue(app.buttons["Usar la apariencia del iPhone"].exists)
+        screenshot("Settings appearance options — Mexican Spanish, Dark, largest type")
         dark.tap()
         let language = form.buttons["settings.language"]
         reveal(language)
@@ -1051,10 +1052,11 @@ final class RoomInTheCartUITests: XCTestCase {
     }
 
     func testFamilyPermissionGuideExplainsChildScopeAndGuardianStartOffline() {
-        launch(language: "es", largeDark: true)
+        launch(language: "es", region: "MX", largeDark: true)
         let list = openSpanishFamilyGroceries()
         let originalRows = spanishFamilyUncheckedRows()
         XCTAssertEqual(originalRows.count, 2)
+        screenshot("Shopping list before family help — Mexican Spanish, Dark, largest type")
         let back = list.buttons["Compras"]
         tap(back.exists ? back : list.buttons["BackButton"])
         tap(app.buttons["settings"])
@@ -1070,6 +1072,7 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertLessThan(presentationTime, 15, "The guide and its role explanation must appear promptly after the tap.")
         XCTAssertTrue(scope.label.contains("sus propias solicitudes"))
         XCTAssertTrue(scope.label.contains("presupuesto del hogar es privado"))
+        screenshot("Offline family guide — Mexican Spanish, Dark, largest type")
         let start = app.staticTexts["guardian.familyGuide.start"]
         reveal(start)
         XCTAssertTrue(start.label.contains("Solicitudes del hogar"))
@@ -1086,6 +1089,7 @@ final class RoomInTheCartUITests: XCTestCase {
         tap(app.buttons["openPickupList"])
         XCTAssertTrue(list.waitForExistence(timeout: 8))
         XCTAssertEqual(spanishFamilyUncheckedRows(), originalRows)
+        screenshot("Shopping list after family help — Mexican Spanish, Dark, largest type")
     }
 
     private let spanishFamilyGroceries = ["pan", "peras"]
