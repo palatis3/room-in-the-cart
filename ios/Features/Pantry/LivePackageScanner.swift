@@ -6,7 +6,11 @@ struct LivePackageButton: View {
     let workspaceID: UUID?
     let authorized: () -> Bool
     var acceptsTypedLabel = false
+    var scanNext = false
+    let typeBarcode: () -> Void
     let receive: (CapturedBarcode) -> Void
+    private enum CameraResult { case barcode(CapturedBarcode), typeBarcode, unavailable }
+    @State private var pending: CameraResult?
     @Environment(\.scenePhase) private var scene
     @Environment(\.pantryDigestPermissionPrompt) private var permissionPrompt
     @State private var scanning = false
@@ -24,30 +28,61 @@ struct LivePackageButton: View {
                     try await CameraCapturePermission.request(presenting: permissionPrompt?.presenter(for: workspaceID))
                     guard scene == .active, authorized() else { return }
                     guard DataScannerViewController.isAvailable else { unavailable(); return }
-                    status = nil; scanning = true
+                    status = nil
+                    pending = nil
+                    scanning = true
                 } catch {
                     if scene == .active && authorized() { unavailable() }
                 }
             }
-        } label: { Label(pantryText("Scan a live barcode"), systemImage: "barcode.viewfinder").frame(minHeight: 44) }
+        } label: {
+            Label(pantryText(scanNext ? "Scan next barcode" : "Scan a live barcode"), systemImage: "barcode.viewfinder")
+                .font(.headline).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        }
         .disabled(requesting)
         .accessibilityIdentifier("productBatch.live")
-        .fullScreenCover(isPresented: $scanning) {
+        .fullScreenCover(isPresented: $scanning, onDismiss: completeScan) {
             NavigationStack {
                 if authorized(), scene == .active {
                     PackageCamera { code in
                         guard scanning, scene == .active, authorized() else { return }
+                        pending = code.map(CameraResult.barcode) ?? .unavailable
                         scanning = false
-                        if let code { receive(code) } else { unavailable() }
                     }
                     .navigationTitle(pantryText("Scan a live barcode"))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .safeAreaInset(edge: .bottom) {
+                        Button {
+                            pending = .typeBarcode
+                            scanning = false
+                        } label: {
+                            Label(pantryText("Type barcode"), systemImage: "keyboard")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered).padding().background(.regularMaterial)
+                        .accessibilityIdentifier("productBatch.cameraTypeBarcode")
+                    }
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(pantryText("Cancel")) { scanning = false } } }
                 }
             }
         }
-        .onChange(of: scene) { _, phase in if phase == .background { scanning = false } }
-        .onChange(of: authorized()) { _, allowed in if !allowed { scanning = false } }
-        if let status { Text(status).foregroundStyle(Theme.secondary) }
+        .onChange(of: scene) { _, phase in if phase == .background { pending = nil; scanning = false } }
+        .onChange(of: authorized()) { _, allowed in if !allowed { pending = nil; scanning = false } }
+        if let status {
+            Text(status).foregroundStyle(Theme.secondary)
+            Button(pantryText("Type barcode"), action: typeBarcode)
+                .frame(minHeight: 44).accessibilityIdentifier("productBatch.typeAfterCamera")
+        }
+    }
+    private func completeScan() {
+        defer { pending = nil }
+        guard scene == .active, authorized() else { return }
+        switch pending {
+        case .barcode(let code): receive(code)
+        case .typeBarcode: typeBarcode()
+        case .unavailable: unavailable()
+        case nil: break
+        }
     }
     private func unavailable() {
         scanning = false

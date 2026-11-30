@@ -642,7 +642,13 @@ import XCTest
         tap(app.pantryToolButton("pantry.productBatch"))
         capture("Scanner intake - es-MX AX5 - package source")
         addTypedProduct("Avena", using: app.textViews["productBatch.label"])
-        tap(app.buttons["productBatch.row.0"])
+        let latest = app.buttons["productBatch.latestReview"]
+        reveal(latest)
+        XCTAssertEqual(latest.label, "Revisar los datos del paquete")
+        XCTAssertGreaterThanOrEqual(latest.frame.height, 44)
+        XCTAssertEqual(app.buttons["productBatch.live"].label, "Escanear el siguiente código")
+        capture("Scanner intake - es-MX AX5 - latest product")
+        tap(latest)
         enableSwitch("productBatch.oneUnknown")
         tap(app.buttons["productBatch.finishEditing"])
         enableSwitch("productBatch.received")
@@ -720,12 +726,23 @@ import XCTest
         tap(app.buttons["Received purchase"])
         let code = app.textFields["productBatch.code"]
         addTypedProduct("LOCAL-OATS", using: code)
+        let firstResult = element("productBatch.latestProduct")
+        reveal(firstResult)
+        XCTAssertTrue(firstResult.label.contains("LOCAL-OATS"), firstResult.label)
+        XCTAssertEqual(app.buttons["productBatch.live"].label, "Scan next barcode")
+        XCTAssertFalse(app.buttons["productBatch.commit"].exists)
         addTypedProduct("LOCAL-OATS", using: code)
         let duplicate = app.staticTexts["productBatch.inputStatus"]
         XCTAssertTrue(duplicate.waitForExistence(timeout: 5))
         XCTAssertTrue(duplicate.label.contains("Already in this batch"))
         XCTAssertFalse(app.buttons["productBatch.row.1"].exists)
-        tap(app.buttons["productBatch.row.0"])
+        let editCount = app.buttons["productBatch.editRepeated"]
+        reveal(editCount)
+        XCTAssertEqual(editCount.label, "Edit package count")
+        capture("Scanner intake - repeated barcode")
+        tap(editCount)
+        let editorDone = app.buttons["productBatch.editorDone"]
+        if editorDone.waitForExistence(timeout: 3), editorDone.isHittable { editorDone.tap() }
         fill("Rolled oats", into: "productBatch.productName", requireDone: true, control: app.textFields["productBatch.productName"])
         fill("1", into: "productBatch.packSize", requireDone: true, control: app.textFields["productBatch.packSize"])
         fill("2", into: "productBatch.packCount", requireDone: true, control: app.textFields["productBatch.packCount"])

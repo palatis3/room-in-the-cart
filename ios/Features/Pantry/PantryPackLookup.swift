@@ -50,14 +50,9 @@ private struct PackLookupInput: View {
             if (lastScan ?? typed) != nil {
                 Button(pantryText("Find barcode"), action: submitBarcode).accessibilityIdentifier("pack.find.resolve")
             }
-            LivePackageButton(workspaceID: workspaceID, authorized: authorized) { code in lastScan = code; resolve(code) }
-            PantryProductPhotoInput(workspaceID: workspaceID, consent: $consent, authorized: authorized, add: { source in
-                guard source.barcodes.count == 1, let code = source.barcodes.first else {
-                    lastScan = nil; clearResult()
-                    status = pantryText("Choose a photo of one barcode or type the code."); return
-                }
-                lastScan = code; resolve(code)
-            }, revoke: { lastScan = nil; clearResult() })
+            LivePackageButton(workspaceID: workspaceID, authorized: authorized,
+                              scanNext: lastScan != nil || unmatched != nil || selected != nil,
+                              typeBarcode: { lastScan = nil; clearResult(); field = .barcode }) { code in lastScan = code; resolve(code) }
             if let status, selected == nil, !hasRecordedBatch { Text(status) }
             if !hasRecordedBatch, reviewUnmatched != nil, let unmatched, let access, authorized(), access.authorized(),
                unmatched.associationKey(retailer: retailer) != nil {
@@ -76,6 +71,13 @@ private struct PackLookupInput: View {
                     if request != nil, authorized(), access.authorized() { reviewFocused = true }
                 }
             }
+            PantryProductPhotoInput(workspaceID: workspaceID, consent: $consent, authorized: authorized, add: { source in
+                guard source.barcodes.count == 1, let code = source.barcodes.first else {
+                    lastScan = nil; clearResult()
+                    status = pantryText("Choose a photo of one barcode or type the code."); return
+                }
+                lastScan = code; resolve(code)
+            }, revoke: { lastScan = nil; clearResult() })
         }
         .onChange(of: memory.generation) { _, _ in
             if let unmatched { resolve(unmatched) }
