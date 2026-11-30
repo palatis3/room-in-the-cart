@@ -26,8 +26,15 @@ import XCTest
         fill(textInputs["ledgerShopName"], "Cooking review")
         tap(app.buttons["ledgerCreateShop"])
         tap(app.buttons["dinnerManual"])
-        fill(app.textFields["ledgerDinnerTitle"], "Actual rice dinner")
-        fill(app.textFields["ledgerDinnerServings"], "2")
+        let dinnerName = app.textFields["ledgerDinnerTitle"]
+        // The native accessibility frame can include both the caption and the editable line.
+        tap(dinnerName, at: CGVector(dx: 0.18, dy: 0.25))
+        let focusedDone = app.descendants(matching: .any)["dinnerFocusedKeyboardDoneBar"].buttons["Done"]
+        XCTAssertTrue(focusedDone.waitForExistence(timeout: 4))
+        focusedDone.tap()
+        fill(dinnerName, "Actual rice dinner", at: CGVector(dx: 0.75, dy: 0.72))
+        XCTAssertEqual(dinnerName.value as? String, "Actual rice dinner")
+        fill(app.textFields["ledgerDinnerServings"], "2", at: CGVector(dx: 0.75, dy: 0.72))
         let ingredient = textInputs.matching(NSPredicate(format: "identifier BEGINSWITH 'ingredient.' AND identifier ENDSWITH '.name'")).firstMatch
         fill(ingredient, "Rice")
         tapVisibleFormControl(app.buttons["ledgerReviewDinner"], in: "Manual dinner", captureName: "Manual dinner Review above tab bar")
@@ -136,7 +143,7 @@ import XCTest
         let tabs = app.tabBars.firstMatch
         for _ in 0..<8 {
             let top = bar.frame.maxY
-            let bottom = tabs.frame.minY
+            let bottom = tabs.exists && tabs.isHittable ? tabs.frame.minY : app.frame.maxY - 12
             let frame = control.exists ? control.frame : .zero
             print("\(screen) control frame: \(frame), visible form: \(top)...\(bottom)")
             if !frame.isEmpty, frame.minY >= top, frame.maxY <= bottom, control.isHittable {
@@ -157,16 +164,19 @@ import XCTest
         }
         XCTFail("Could not reveal the control between the navigation and tab bars on \(screen). " + app.debugDescription)
     }
-    private func tap(_ element: XCUIElement) {
+    private func tap(_ element: XCUIElement, at offset: CGVector? = nil) {
         _ = element.waitForExistence(timeout: 4)
         for _ in 0..<16 {
             if element.exists && element.isHittable { break }
             app.swipeUp()
         }
-        XCTAssertTrue(element.isHittable, app.debugDescription); element.tap()
+        XCTAssertTrue(element.isHittable, app.debugDescription)
+        if let offset { element.coordinate(withNormalizedOffset: offset).tap() }
+        else { element.tap() }
     }
-    private func fill(_ element: XCUIElement, _ value: String) {
-        tap(element); element.typeText(value)
+    private func fill(_ element: XCUIElement, _ value: String, at offset: CGVector? = nil) {
+        tap(element, at: offset)
+        element.typeText(value)
         if app.keyboards.buttons["Done"].exists { app.keyboards.buttons["Done"].tap() }
         else if app.buttons["Done"].exists && app.buttons["Done"].isHittable { app.buttons["Done"].tap() }
         else { app.swipeUp() }

@@ -35,6 +35,16 @@ extension View {
         contentShape(Rectangle())
             .simultaneousGesture(TapGesture().onEnded { focus.wrappedValue = field })
     }
+
+    /// Own the inset area too, so the native Form row and its field have the same activation bounds.
+    fileprivate func dinnerNamedInputRow(_ focus: FocusState<String?>.Binding, field: String) -> some View {
+        frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+            .onTapGesture { focus.wrappedValue = field }
+            .listRowInsets(EdgeInsets())
+    }
 }
 
 enum DinnerEditorPurpose { case manual, reusable, idea }
@@ -312,14 +322,14 @@ struct DinnerTemplateFields: View {
                     .onSubmit { focus.wrappedValue = "servings" }
                     .accessibilityIdentifier("ledgerDinnerTitle")
             }
-            .dinnerInputRow(focus, field: "title")
+            .dinnerNamedInputRow(focus, field: "title")
             WorkingField(dinnerText("Total servings")) {
                 TextField(dinnerText("Total servings"), text: $draft.servings, prompt: Text(verbatim: "—"))
                     .focused(focus, equals: "servings")
                     .accessibilityIdentifier("ledgerDinnerServings")
                     .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
             }
-            .dinnerInputRow(focus, field: "servings")
+            .dinnerNamedInputRow(focus, field: "servings")
             DisclosureGroup(isExpanded: $showRecipeDetails) {
                 draftField(dinnerText("Notes"), value: $draft.notes, key: "notes")
                 draftField(dinnerText("Source URL, optional"), value: $draft.source, key: "source", axis: .horizontal)
