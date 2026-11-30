@@ -62,6 +62,14 @@ private struct DinnerNamedInput<Field: View>: View {
     }
 }
 
+/// Hosting focus with the Form keeps its fields and Done control in the same
+/// SwiftUI focus scope, including inside the periodic access check on iOS 17.
+private struct DinnerEditorFocus<Content: View>: View {
+    @FocusState private var field: String?
+    @ViewBuilder let content: (FocusState<String?>.Binding) -> Content
+    var body: some View { content($field) }
+}
+
 enum DinnerEditorPurpose { case manual, reusable, idea }
 struct DinnerTemplateEditor: View {
     @ObservedObject var model: DinnerFeatureModel
@@ -90,7 +98,6 @@ struct DinnerTemplateEditor: View {
     @AccessibilityFocusState private var savedResultFocused: Bool
     @Environment(\.scenePhase) private var scene
     @Environment(\.dynamicTypeSize) private var typeSize
-    @FocusState private var inputFocus: String?
     @Environment(\.dismiss) private var dismiss
     init(model: DinnerFeatureModel, purpose: DinnerEditorPurpose, initial: MealTemplate? = nil, idea: DinnerIdeaDraft? = nil, servingsUnknown: Bool = false, planForDay: Bool = false) {
         self.model = model; self.purpose = purpose
@@ -114,18 +121,23 @@ struct DinnerTemplateEditor: View {
         }
     }
     private var editor: some View {
+        DinnerEditorFocus { focus in focusedEditor(focus) }
+            .dinnerAccess(model)
+            .dinnerApplyPresentation(model, presented: $showPreview)
+    }
+    private func focusedEditor(_ inputFocus: FocusState<String?>.Binding) -> some View {
         VStack(spacing: 0) {
-            if inputFocus != nil {
+            if inputFocus.wrappedValue != nil {
                 DinnerFocusedDoneBar(identifier: purpose == .idea ? "dinnerFocusedKeyboardDone" : dinnerText("Done")) {
-                    inputFocus = nil
+                    inputFocus.wrappedValue = nil
                 }
             }
-            editorForm
+            editorForm(inputFocus)
         }
         .navigationTitle(purpose == .manual ? dinnerText("Manual dinner") : purpose == .idea ? dinnerText("Dinner idea") : dinnerText("Reusable dinner"))
         .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
         .toolbar {
-            if purpose == .idea, reviewed != nil, reviewedIdea != nil, !completed, inputFocus == nil {
+            if purpose == .idea, reviewed != nil, reviewedIdea != nil, !completed, inputFocus.wrappedValue == nil {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(dinnerText("Edit"), action: continueEditing)
                         .disabled(accepting).accessibilityIdentifier("dinnerReviewEdit")
@@ -141,10 +153,8 @@ struct DinnerTemplateEditor: View {
         .onChange(of: scene) { _, phase in
             if phase != .active { activeAttempt = nil; firstSaveCue = nil }
         }
-        .dinnerAccess(model)
-        .dinnerApplyPresentation(model, presented: $showPreview)
     }
-    private var editorForm: some View {
+    private func editorForm(_ inputFocus: FocusState<String?>.Binding) -> some View {
         WorkingForm {
             if completed {
                 let showsFirstSaveMark = firstSaveCue != nil && model.milestoneAccess() && !typeSize.isAccessibilitySize
@@ -228,7 +238,7 @@ struct DinnerTemplateEditor: View {
                         .foregroundStyle(Theme.action).disabled(accepting)
                 }
             } else {
-                DinnerTemplateFields(draft: $draft, focus: $inputFocus, atHome: $atHome,
+                DinnerTemplateFields(draft: $draft, focus: inputFocus, atHome: $atHome,
                                      offersAtHome: purpose == .manual && model.localIdeaWorkspaceID != nil)
                 if purpose == .manual {
                     Section(dinnerText("Night")) {
@@ -250,7 +260,7 @@ struct DinnerTemplateEditor: View {
                             Text(dinnerText("Suggested by Room in the Cart"))
                         }
                         workingTextField(dinnerText("Assumptions, one per line"), text: $assumptions, axis: .vertical)
-                            .focused($inputFocus, equals: "assumptions")
+                            .focused(inputFocus, equals: "assumptions")
                             .accessibilityLabel(dinnerText("Assumptions, one per line"))
                         Toggle(dinnerText("Usable yield reviewed"), isOn: $yieldConfirmed)
                         Toggle(dinnerText("Availability reviewed"), isOn: $availabilityConfirmed)
@@ -264,7 +274,7 @@ struct DinnerTemplateEditor: View {
                     NavigationLink(HistoryCopy.text("Family decision history")) { FamilyDecisionsEntry(initialDish: draft.title) }
                         .foregroundStyle(Theme.action)
                 }
-                Section { Button(dinnerText("Review"), action: review).buttonStyle(PrimaryAction()).disabled(!model.editable).accessibilityIdentifier("ledgerReviewDinner") }
+                Section { Button(dinnerText("Review")) { review(inputFocus) }.buttonStyle(PrimaryAction()).disabled(!model.editable).accessibilityIdentifier("ledgerReviewDinner") }
             }
             if !completed { DinnerFeedback(model: model) }
         }
@@ -293,10 +303,10 @@ struct DinnerTemplateEditor: View {
         reviewedIdea = nil
     }
 
-    private func review() {
+    private func review(_ inputFocus: FocusState<String?>.Binding) {
         do {
             let template = try draft.template(validate: purpose != .idea)
-            inputFocus = nil
+            inputFocus.wrappedValue = nil
             if purpose == .manual {
                 guard let shop = model.shop else { return }
                 let day = try DinnerEntry.date(date, zone: shop.basis.timeZoneIdentifier, scheduled: scheduled)
