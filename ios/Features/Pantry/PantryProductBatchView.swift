@@ -98,6 +98,11 @@ struct PantryProductBatchView: View {
         return access.retainsPresentation()
     }
 
+    private var canCapture: Bool {
+        authorized && !working && review == nil && !saved && !reviewingLookup &&
+            !draftChangedElsewhere && !recoveryReadFailed && recovery == nil && offeredDraft == nil
+    }
+
     private var scanDraft: PantryScanDraft {
         PantryScanDraft(batch: batch, atHome: atHome, merchant: merchant, retailer: retailer, purchaseDate: date, purchaseZone: purchaseTimeZone)
     }
@@ -142,7 +147,7 @@ struct PantryProductBatchView: View {
             }
         }
         .interactiveDismissDisabled(working)
-        .modifier(LivePackagePresentation(session: liveCamera, authorized: { authorized && !working && review == nil && !saved },
+        .modifier(LivePackagePresentation(session: liveCamera, authorized: { canCapture },
             typeBarcode: { focus = "code" }, destination: .batch(stageLiveScan)))
         .sheet(item: $selection.row) { selected in
             NavigationStack {
@@ -305,7 +310,7 @@ struct PantryProductBatchView: View {
                 Section(pantryText(inputFeedback == nil ? "Add a product" : "Latest product")) {
                     if let inputFeedback { feedbackCard(inputFeedback).id(inputFeedback.id) }
                     LivePackageButton(session: liveCamera, workspaceID: batch.workspaceID,
-                        authorized: { authorized && !working && review == nil && !saved },
+                        authorized: { canCapture },
                         acceptsTypedLabel: true, scanNext: !batch.candidates.isEmpty,
                         typeBarcode: { focus = "code" })
                 }
@@ -573,7 +578,7 @@ struct PantryProductBatchView: View {
     }
 
     private func editFeedbackRow(_ id: UUID, count: Bool) {
-        guard authorized, !working, !saved, review == nil, let row = batch.candidates.first(where: { $0.id == id }) else { return }
+        guard canCapture, let row = batch.candidates.first(where: { $0.id == id }) else { return }
         focus = nil
         editingCount = count && row.included
         selection.row = row
@@ -623,7 +628,7 @@ struct PantryProductBatchView: View {
     }
 
     private func scanned(_ code: CapturedBarcode) {
-        guard authorized else { return }
+        guard canCapture else { return }
         do {
             let start = batch.candidates.count
             _ = try batch.addScan(code)
