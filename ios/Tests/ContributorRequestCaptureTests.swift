@@ -147,6 +147,38 @@ import DeviceSurfaces
         XCTAssertEqual(Set(envelope.body.keys), ["originalItem", "ownQuantity", "clientRequestId", "authoredAt", "route"])
         XCTAssertEqual(fixture.privateReads, 0)
     }
+    func testContributorPickupActionsFollowVerifiedMealGrantAndExpireWithThePickup() async throws {
+        let queue = location()
+        defer { try? FileManager.default.removeItem(at: queue.deletingLastPathComponent()) }
+        let fixture = ContributorCaptureFixture()
+        let household = try await model(fixture, queue: queue)
+        XCTAssertEqual(household.contributorPickupTask, .requestOnly)
+        XCTAssertFalse(household.canReviewHouseholdRequests)
+
+        fixture.allowsMealProposals = true
+        await household.refresh()
+        let first = try XCTUnwrap(household.sharedMealChangeScope)
+        XCTAssertEqual(household.contributorPickupTask, .canProposeMeals(first))
+        XCTAssertFalse(household.canReviewHouseholdRequests)
+
+        fixture.shop = UUID().uuidString.lowercased()
+        await household.refresh()
+        let second = try XCTUnwrap(household.sharedMealChangeScope)
+        XCTAssertNotEqual(first.shopID, second.shopID)
+        XCTAssertNotEqual(household.contributorPickupTask, .canProposeMeals(first))
+        XCTAssertEqual(household.contributorPickupTask, .canProposeMeals(second))
+
+        fixture.allowsMealProposals = false
+        await household.refresh()
+        XCTAssertEqual(household.contributorPickupTask, .requestOnly)
+        fixture.nextShopOnly = true
+        await household.refresh()
+        XCTAssertNil(household.contributorPickupTask)
+        household.lock()
+        XCTAssertNil(household.contributorPickupTask)
+        XCTAssertTrue(fixture.commands.isEmpty)
+    }
+
     func testPickupFreezePreservesTextAndRequiresReviewOfTheNextShop() async throws {
         let queue = location(); defer { try? FileManager.default.removeItem(at: queue.deletingLastPathComponent()) }
         let fixture = ContributorCaptureFixture(), model = try await model(fixture, queue: queue)
@@ -1074,6 +1106,7 @@ private final class ContributorCaptureFixture: @unchecked Sendable {
     var commands: [Data] = [], rows: [[String: Any]] = [], receipts: [String: [String: Any]] = [:]
     var receiptGrants: [String: UUID] = [:]
     var nextShopOnly = false
+    var allowsMealProposals = false
     var loseReply = false, privateReads = 0
     var replayStarted: XCTestExpectation?, replayGate: DispatchSemaphore?
     func respond(_ request: URLRequest) throws -> (Int, Data) {
@@ -1101,6 +1134,7 @@ private final class ContributorCaptureFixture: @unchecked Sendable {
                 return try response(["error": ["code": "access_ended"]], 403)
             }
             var value: [String: Any] = ["nextShopOnly":nextShopOnly,"household":["id":household,"label":"Home"],"memberId":member,"role":"contributor","shopId":shop,"enrolled":true,"queueConsent":false,"capabilities":["own_requests"]]
+            if allowsMealProposals { value["capabilities"] = ["own_requests", "meal_proposals"] }
             if moderationEnabled {
                 XCTAssertEqual(request.value(forHTTPHeaderField: "X-Shared-Content-Safety"), "1")
                 value["capabilities"] = ["own_requests", "shared_content_safety"]

@@ -567,6 +567,22 @@ private struct DeletionSessionVault: RefreshTokenVault {
         guard !busy, !locked, pending == nil else { return nil }
         return currentContributorRequestScope()
     }
+    enum ContributorPickupTask: Equatable {
+        case requestOnly
+        case canProposeMeals(SharedMealChangeScope)
+    }
+
+    var contributorPickupTask: ContributorPickupTask? {
+        guard !guardianChildOnly, let request = contributorRequestScope,
+              request.role == "contributor", request.grantID == nil,
+              request.editing == nil, request.followingUp == nil, !request.nextShop,
+              projection?.selectionRequired != true,
+              request.selectedShopID == request.targetShopID,
+              let pickup = UUID(uuidString: request.targetShopID) else { return nil }
+        if let meals = sharedMealChangeScope, meals.shopID == pickup { return .canProposeMeals(meals) }
+        return .requestOnly
+    }
+
     func contributorCorrectionScope(for reviewed: ContributorRequestScope, localeIdentifier: String) -> CaptureCorrectionScope? {
         guard !guardianChildOnly, reviewed.grantID == nil, contributorRequestScope == reviewed else { return nil }
         return .connected(subject: reviewed.subject, householdID: reviewed.householdID, memberID: reviewed.memberID,

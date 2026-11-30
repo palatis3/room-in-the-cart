@@ -1,6 +1,57 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "You can request groceries for free. The shopper reviews requests. You can’t change this pickup’s shared meal plan.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can request groceries for free. The shopper reviews requests. You can’t change this pickup’s shared meal plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes pedir alimentos gratis. Quien hace la compra revisa las solicitudes. No puedes cambiar el plan de comidas compartido de esta recogida."
+          }
+        }
+      }
+    },
+    "You can request groceries for free and propose meals for this pickup. The shopper reviews requests.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can request groceries for free and propose meals for this pickup. The shopper reviews requests."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes pedir alimentos gratis y proponer comidas para esta recogida. Quien hace la compra revisa las solicitudes."
+          }
+        }
+      }
+    },
+    "Open this pickup’s shared meal plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open this pickup’s shared meal plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir el plan de comidas compartido de esta recogida"
+          }
+        }
+      }
+    },
     "Child contributor": {
       "extractionState": "manual",
       "localizations": {

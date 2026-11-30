@@ -606,7 +606,12 @@ private final class ContributorRequestUIFixtureServer: @unchecked Sendable {
             }
             throw URLError(.unsupportedURL)
         }
-        if path.hasSuffix("/bootstrap") { return try response(["household":["id":household,"label":"Fixture home"],"memberId":member,"role":"contributor","shopId":shop,"enrolled":true,"queueConsent":false,"capabilities":["own_requests"]]) }
+        if path.hasSuffix("/bootstrap") {
+            let mealPlanner = ProcessInfo.processInfo.arguments.contains("--contributor-pickup-meal-planner")
+            return try response(["household": ["id": household, "label": "Fixture home"], "memberId": member,
+                "role": "contributor", "shopId": shop, "enrolled": true, "queueConsent": false,
+                "capabilities": mealPlanner ? ["own_requests", "meal_proposals"] : ["own_requests"]])
+        }
         if path.hasSuffix("/requests/mine"), ProcessInfo.processInfo.arguments.contains("--own-purchases-fixture") {
             let rice: [String: Any] = ["requestId": "aaaaaaaa-1111-4111-8111-111111111111", "shopId": shop, "revision": 3,
                 "originalItem": "Arroz", "ownQuantity": "Una bolsa", "status": "added", "route": "current",
