@@ -7,6 +7,7 @@ import SwiftUI
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
     let title: String
     let steps: [RecipeStep]
     let ingredients: [String]
@@ -19,12 +20,14 @@ import SwiftUI
     @State private var displayOwner = UUID()
     @State private var alerts = false
     @State private var confirmEnd = false
+    @State private var showingTimers = false
     @State private var readback: CookReadbackInstruction?
     @State private var noteExcerpt: String?
     private enum Input { case minutes, noteExcerpt }
     @FocusState private var focusedInput: Input?
     @FocusState private var editingStepNote: Bool
     @AccessibilityFocusState private var instructionFocused: Bool
+    @AccessibilityFocusState private var timersFocused: Bool
 
     init(title: String, steps: [RecipeStep], ingredients: [String], legacyNotes: String, yieldText: String = "",
          context: CookingSessionContext, finishTitle: String? = nil, @ViewBuilder finish: @escaping () -> Finish) {
@@ -47,22 +50,20 @@ import SwiftUI
                             if !yieldText.isEmpty { Text(verbatim: yieldText).foregroundStyle(Theme.secondary) }
                             Divider().accessibilityHidden(true)
                             if let step {
-                                Text(String(format: recordsText("Step %lld of %lld"), Int64(index + 1), Int64(steps.count)))
-                                    .font(.headline).monospacedDigit()
-                                    .foregroundStyle(Theme.onSelection)
-                                    .padding(.horizontal, 9).padding(.vertical, 5)
-                                    .background(Theme.selection, in: RoundedRectangle(cornerRadius: 7))
-                                    .accessibilityAddTraits(.isHeader)
+                                stepHeader
                                 ProgressView(value: Double(index + 1), total: Double(steps.count))
                                     .tint(Theme.action).accessibilityHidden(true)
                                 Text(verbatim: step.instruction).font(.title2).textSelection(.enabled)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .accessibilityFocused($instructionFocused)
+                                    .accessibilityIdentifier("cooking.instruction")
                             } else if !legacyNotes.isEmpty {
                                 Text(recordsText("Original recipe notes")).font(.headline)
                                 Text(verbatim: legacyNotes).font(.title3).textSelection(.enabled)
+                                timersShortcut
                             } else {
                                 Text(recordsText("This recipe has no written instructions."))
+                                timersShortcut
                             }
                         }.padding(.vertical, 6)
                         if index + 1 >= steps.count, let finishTitle {
@@ -188,6 +189,19 @@ import SwiftUI
             if phase == .active { model.load(); Task { await model.reconcileAlerts() } }
             else { model.retire() }
         }
+        .sheet(isPresented: $showingTimers, onDismiss: {
+            if model.ready && model.context.authorize() { timersFocused = true }
+        }) {
+            NavigationStack {
+                if model.ready && model.context.authorize() {
+                    timerOverview
+                }
+            }
+            .privacySensitive()
+        }
+        .onChange(of: model.ready) { _, ready in
+            if !ready { showingTimers = false }
+        }
         .onDisappear { readback = nil; noteExcerpt = nil }
         .confirmationDialog(recordsText("End this cooking session?"), isPresented: $confirmEnd, titleVisibility: .visible) {
             Button(recordsText("End session"), role: .destructive) { if model.end() { dismiss() } }
@@ -196,6 +210,93 @@ import SwiftUI
         } message: {
             Text(recordsText("Ending this session removes its timers."))
         }
+    }
+
+    private var stepHeader: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading))
+                                                 : AnyLayout(HStackLayout())
+        return layout {
+            Text(String(format: recordsText("Step %lld of %lld"), Int64(index + 1), Int64(steps.count)))
+                .font(.headline).monospacedDigit()
+                .foregroundStyle(Theme.onSelection)
+                .padding(.horizontal, 9).padding(.vertical, 5)
+                .background(Theme.selection, in: RoundedRectangle(cornerRadius: 7))
+                .accessibilityAddTraits(.isHeader)
+            timersShortcut
+        }
+    }
+
+    @ViewBuilder private var timersShortcut: some View {
+        if let count = model.session?.timers.count, count > 0 {
+            Button { showingTimers = true } label: {
+                HStack {
+                    Label(cookCompletionText("Timers"), systemImage: "timer")
+                    Text(count.formatted()).monospacedDigit()
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 44)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(cookCompletionText("Timers"))
+            .accessibilityValue(count.formatted())
+            .accessibilityFocused($timersFocused)
+            .accessibilityIdentifier("cooking.timersShortcut")
+        }
+    }
+
+    private var timerOverview: some View {
+        WorkingForm {
+            ForEach(Array((model.session?.timers ?? []).enumerated()), id: \.element.id) { position, timer in
+                Section {
+                    TimelineView(.periodic(from: .now, by: 1)) { time in
+                        let seconds = timer.remaining(at: time.date)
+                        if seconds == 0 {
+                            Text(recordsText("Timer finished"))
+                                .accessibilityIdentifier("cooking.overview.finished.\(position)")
+                        } else {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(timer.pausedSeconds == nil ? cookCompletionText("Running") : recordsText("Paused"))
+                                    .accessibilityIdentifier("cooking.overview.status.\(position)")
+                                remainingTime(seconds)
+                            }
+                        }
+                    }
+                    if steps.indices.contains(timer.step) {
+                        let stepTitle = String(format: recordsText("Step %lld"), Int64(timer.step + 1))
+                        NavigationLink {
+                            ScrollView {
+                                Text(verbatim: steps[timer.step].instruction)
+                                    .font(.title2).textSelection(.enabled)
+                                    .accessibilityIdentifier("cooking.overview.instruction")
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding()
+                            }
+                            .navigationTitle(stepTitle)
+                            .navigationBarTitleDisplayMode(.inline)
+                        } label: {
+                            Text(String(format: cookCompletionText("Read step %lld"), Int64(timer.step + 1)))
+                        }
+                        .accessibilityIdentifier("cooking.overview.read.\(position)")
+                    }
+                } header: {
+                    Text(String(format: recordsText("Timer %lld"), Int64(position + 1)))
+                }
+            }
+        }
+        .navigationTitle(cookCompletionText("Timers"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(recordsText("Done")) { showingTimers = false }
+                    .accessibilityIdentifier("cooking.overview.done")
+            }
+        }
+    }
+
+    private func remainingTime(_ seconds: Int) -> some View {
+        let duration = Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
+        return Text(verbatim: duration).font(.title2.weight(.medium)).monospacedDigit()
+            .accessibilityAddTraits(.updatesFrequently)
     }
 
     private var timers: some View {
@@ -214,8 +315,7 @@ import SwiftUI
                         if seconds == 0 { Text(recordsText("Timer finished")).font(.headline) }
                         else {
                             VStack(alignment: .leading, spacing: 6) {
-                                let duration = Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
-                                Text(verbatim: duration).font(.title2.weight(.medium)).monospacedDigit()
+                                remainingTime(seconds)
                                 if timer.pausedSeconds != nil {
                                     Text(recordsText("Paused")).accessibilityIdentifier("cooking.paused.\(position)")
                                     Button(recordsText("Resume timer")) { Task { await model.resume(timer) } }

@@ -197,6 +197,65 @@ import XCTest
         capture("Notes-only recipe with selected instruction ready and playback stopped")
     }
 
+    func testTimerOverviewReturnsToStepFourAfterReadingStepTwoAtLargestText() {
+        let fixture = ["--recipe-full-screen", "--recipe-timer-steps"]
+        launch("--recipe-library-fixture", arguments: fixture)
+        tap(button("records.recovered.Bean tacos"))
+        tap(button("records.openSavedRecipe"))
+        tap(button("cooking.openRecipe"))
+        let shortcut = button("cooking.timersShortcut")
+        XCTAssertTrue(element("cooking.instruction").waitForExistence(timeout: 8))
+        XCTAssertFalse(shortcut.exists)
+        let next = app.buttons["Next step"]
+        tap(next)
+        tap(button("cooking.start"))
+        tap(button("cooking.pause.0"), upward: true)
+        tap(next, upward: true)
+        tap(next)
+        XCTAssertEqual(element("cooking.instruction").label, "Toast the tortillas.")
+        app.terminate()
+
+        app.launchArguments = ["--ui-testing", "--recipe-library-fixture", "-AppleLanguages", "(es)",
+                               "-AppleLocale", "es_MX", "-UIPreferredContentSizeCategoryName",
+                               "UICTContentSizeCategoryAccessibilityXXXL"] + fixture
+        app.launch()
+        tap(button("records.recovered.Bean tacos"))
+        tap(button("records.openSavedRecipe"))
+        tap(button("cooking.openRecipe"))
+        tap(button("cooking.start"))
+        reveal(shortcut, upward: true)
+        XCTAssertEqual(shortcut.label, "Temporizadores")
+        XCTAssertEqual(shortcut.value as? String, "2")
+        let originalY = shortcut.frame.midY
+        capture("Paso cuatro con acceso a los temporizadores")
+        shortcut.tap()
+        let paused = element("cooking.overview.status.0")
+        XCTAssertTrue(paused.waitForExistence(timeout: 5))
+        XCTAssertEqual(paused.label, "En pausa")
+        let second = element("cooking.overview.status.1")
+        reveal(second, requiresHitTarget: false)
+        XCTAssertEqual(second.label, "En marcha")
+        tap(button("cooking.overview.read.0"), upward: true)
+        XCTAssertTrue(app.navigationBars["Paso 2"].waitForExistence(timeout: 5))
+        XCTAssertEqual(element("cooking.overview.instruction").label, "Simmer the beans until tender.")
+        capture("Leer el paso dos sin mover el paso actual")
+        back(to: "Temporizadores")
+        XCTAssertEqual(paused.label, "En pausa")
+        tap(button("cooking.overview.done"))
+        XCTAssertTrue(shortcut.waitForExistence(timeout: 5))
+        XCTAssertEqual(shortcut.frame.midY, originalY, accuracy: 2)
+        XCTAssertEqual(element("cooking.instruction").label, "Toast the tortillas.")
+        shortcut.tap()
+        let finished = element("cooking.overview.finished.1")
+        reveal(button("cooking.overview.read.1"))
+        XCTAssertTrue(finished.waitForExistence(timeout: 65))
+        XCTAssertEqual(finished.label, "Temporizador terminado")
+        capture("El temporizador del paso cuatro terminó")
+        tap(button("cooking.overview.done"))
+        XCTAssertEqual(shortcut.value as? String, "2")
+        XCTAssertEqual(element("cooking.instruction").label, "Toast the tortillas.")
+    }
+
     func testCookingTimersRestoreInSpanishAtLargestTextAndEndOnRequest() throws {
         launch("--recipe-library-fixture")
         tap(button("records.recovered.Existing family soup"))
