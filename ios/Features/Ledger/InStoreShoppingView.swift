@@ -614,9 +614,9 @@ struct InStoreShoppingView: View {
     private var checklist: some View {
         StoreOrderChecklist(model: model, shopID: shopID) { line, shop in
             if line.isChecked && line.tripUndo?.action == .pick {
-                undo(line, in: shop)
+                undo(line, in: shop, updateAisleFocus: false)
             } else {
-                changePick(line, in: shop, checked: !line.isChecked, next: line.id)
+                changePick(line, in: shop, checked: !line.isChecked, next: line.id, updateAisleFocus: false)
             }
         }
     }
@@ -1086,7 +1086,7 @@ struct InStoreShoppingView: View {
             .frame(minHeight: 44).accessibilityIdentifier("inStoreUndo")
     }
 
-    private func undo(_ line: ShoppingLine, in shop: ShoppingLedger) {
+    private func undo(_ line: ShoppingLine, in shop: ShoppingLedger, updateAisleFocus: Bool = true) {
         Task {
             guard !model.hasPendingSave,
                   await model.editShop(key: "undo-trip-\(line.id)", shopID: shop.id, authorize: authorize, { current in
@@ -1094,11 +1094,11 @@ struct InStoreShoppingView: View {
                     try current.undoInStore(lineID: line.id, expectedRevision: shop.revisionID)
                   }) else { return }
             cue = nil
-            returnToRow(line.id)
+            if updateAisleFocus { returnToRow(line.id) }
         }
     }
 
-    private func changePick(_ line: ShoppingLine, in shop: ShoppingLedger, checked: Bool, next: UUID?) {
+    private func changePick(_ line: ShoppingLine, in shop: ShoppingLedger, checked: Bool, next: UUID?, updateAisleFocus: Bool = true) {
         let originQuery = searching ? query : nil
         Task {
             guard !model.hasPendingSave, await model.change(key: "pick-\(line.id)", reviewedPantryBasis: nil, authorize: authorize, { workspace in
@@ -1110,7 +1110,7 @@ struct InStoreShoppingView: View {
                 if checked { workspace.listLayout.recordAislePick(for: line.id, in: workspace.shops[index]) }
             }) else { return }
             cue = checked && !reduceMotion && scene == .active ? GroceryCheckCue(lineID: line.id) : nil
-            guard originQuery == (searching ? query : nil) else { return }
+            guard updateAisleFocus, originQuery == (searching ? query : nil) else { return }
             pendingFocus = next.map(Focus.line) ?? (searching && checked ? .picked(line.id) : .subtotal)
         }
     }
@@ -1128,7 +1128,8 @@ private struct StoreOrderChecklist: View {
             if let shop = model.shop, shop.id == shopID {
                 let covered = dinnerPantry.status(in: shop, ledger: model).covered
                 let lines = shop.lines.filter {
-                    shop.belongsInCurrentBasket($0) && !covered.contains($0.id)
+                    !$0.isTrashed && !$0.isHandled && !covered.contains($0.id) &&
+                        ($0.isChecked || (shop.outcomeAtCurrentStop($0) == nil && $0.eligibleForStop(named: shop.currentStop.name)))
                 }.sorted { $0.originalOrder < $1.originalOrder }
                 if model.error != nil || model.hasPendingSave { LedgerSaveStatus(model: model) }
                 if lines.isEmpty {
