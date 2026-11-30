@@ -180,7 +180,23 @@ import XCTest
             XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
         }
         tap(app.tabBars.buttons["Pantry"])
-        tap(app.buttons["pantry.setup.firstFood"])
+        let firstFood = app.buttons["pantry.setup.firstFood"]
+        if #unavailable(iOS 18) {
+            // After leaving the Shop text input, XCTest can withhold a hit point for this visible button.
+            // Exercise the actual screen coordinate and require the food editor to open.
+            XCTAssertTrue(firstFood.waitForExistence(timeout: 8))
+            XCTAssertTrue(firstFood.isEnabled)
+            let viewport = CGRect(x: app.frame.minX, y: app.navigationBars.firstMatch.frame.maxY,
+                                  width: app.frame.width,
+                                  height: app.tabBars.firstMatch.frame.minY - app.navigationBars.firstMatch.frame.maxY)
+            XCTAssertTrue(viewport.contains(firstFood.frame))
+            XCTAssertFalse(app.keyboards.firstMatch.exists)
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: firstFood.frame.midX, dy: firstFood.frame.midY)).tap()
+        } else {
+            tap(firstFood)
+        }
+        XCTAssertTrue(app.textFields["pantry.foodName"].waitForExistence(timeout: 8))
         for (id, value) in [("pantry.foodName", "Bread"), ("pantry.amount", "1")] {
             let field = app.textFields[id]
             tap(field)
