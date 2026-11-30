@@ -2200,10 +2200,49 @@ import XCTest
         XCTAssertFalse(app.buttons["receipt.commit"].exists)
     }
 
-    func testSpanishUnclearQueueSkipsPriorEditAndKeepsWholeReceiptAvailable() {
+    private func launchSpanishUnclearReceipt(contentSize: UIContentSizeCategory? = nil) {
         app.launchArguments = ["--ui-testing", "--receipt-file-source-fixture", "--unclear-lines-fixture",
                                "-AppleLanguages", "(es)", "-AppleLocale", "es_MX"]
+        if let contentSize {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", contentSize.rawValue]
+        }
         app.launch()
+    }
+
+    func testSpanishLargestTypeUnclearReceiptQueueShowsActionsAndReturnsToAllLines() {
+        launchSpanishUnclearReceipt(contentSize: .accessibilityExtraExtraExtraLarge)
+        let start = app.buttons["receipt.unclear.start"]
+        tapReceiptFormCenter(start)
+        let progress = app.staticTexts["receipt.unclear.progress"]
+        reveal(progress)
+        XCTAssertEqual(progress.label, "Renglón dudoso 1 de 4")
+        capture("ES-MX AX5 source position in unclear receipt queue")
+        let primary = app.buttons["receipt.unclear.apply"]
+        let skip = app.buttons["receipt.unclear.skip"]
+        reveal(primary, requiredHit: CGVector(dx: 0.5, dy: 0.5))
+        XCTAssertEqual(primary.label, "Aplicar el texto y continuar")
+        XCTAssertGreaterThanOrEqual(primary.frame.height, 44)
+        capture("ES-MX AX5 apply wording and advance")
+        tapReceiptFormCenter(primary)
+        reveal(progress)
+        XCTAssertEqual(progress.label, "Renglón dudoso 2 de 4")
+        reveal(skip, requiredHit: CGVector(dx: 0.5, dy: 0.5))
+        XCTAssertEqual(skip.label, "Omitir sin cambios")
+        XCTAssertGreaterThanOrEqual(skip.frame.height, 44)
+        capture("ES-MX AX5 skip without changing a receipt line")
+        tapReceiptFormCenter(skip)
+        reveal(progress)
+        XCTAssertEqual(progress.label, "Renglón dudoso 3 de 4")
+        tap(app.buttons["receipt.unclear.all"])
+        reveal(start, initiallyUpward: false)
+        let oats = app.switches["receipt.document.line.1.1"]
+        reveal(oats)
+        XCTAssertEqual(oats.value as? String, "1")
+        XCTAssertFalse(app.buttons["receipt.commit"].exists)
+    }
+
+    func testSpanishUnclearQueueSkipsPriorEditAndKeepsWholeReceiptAvailable() {
+        launchSpanishUnclearReceipt()
         let start = app.buttons["receipt.unclear.start"]
         tapReceiptFormCenter(start)
         let field = app.textFields["receipt.reading.edit"]
