@@ -57,27 +57,18 @@ import XCTest
         tap(app.buttons["dinnerApply"])
         let applied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.buttons["dinnerApply"])
         XCTAssertEqual(XCTWaiter.wait(for: [applied], timeout: 15), .completed, app.debugDescription)
-        // Applied manual editor remains in its navigation path. Return to the
-        // actual Dinners tab root before opening the saved occurrence.
-        tap(app.tabBars.buttons["Shop"]); tap(app.tabBars.buttons["Dinners"])
+        // The iOS 17 sheet returns straight to Dinners after applying. The
+        // navigation-link editor on later versions remains in the tab stack.
         let dinnersBar = app.navigationBars["Dinners"]
-        for _ in 0..<4 where !dinnersBar.exists {
-            let back = app.navigationBars.firstMatch.buttons.firstMatch
-            if back.exists { back.tap() }
+        if #available(iOS 18, *) {
+            tap(app.tabBars.buttons["Shop"]); tap(app.tabBars.buttons["Dinners"])
+            for _ in 0..<4 where !dinnersBar.exists {
+                let back = app.navigationBars.firstMatch.buttons.firstMatch
+                if back.exists { back.tap() }
+            }
         }
         XCTAssertTrue(dinnersBar.waitForExistence(timeout: 4), app.debugDescription)
-        let chosenDinners = app.buttons["All chosen dinners, including earlier dates"]
-        // Scroll the visible Dinners tab. iOS 17 also reports a retained offscreen
-        // collection after closing the sheet and returning from the Shop tab.
-        for attempt in 0..<8 {
-            let exists = chosenDinners.exists
-            if exists && chosenDinners.isHittable { break }
-            let searchAbove = exists ? chosenDinners.frame.midY < app.frame.midY : attempt < 4
-            if searchAbove { app.swipeDown(velocity: .slow) }
-            else { app.swipeUp(velocity: .slow) }
-        }
-        XCTAssertTrue(chosenDinners.exists && chosenDinners.isHittable, app.debugDescription)
-        chosenDinners.tap()
+        tapVisibleFormControl(app.buttons["All chosen dinners, including earlier dates"], in: "Dinners")
         tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dinnerOccurrence-' AND label CONTAINS 'Actual rice dinner'")).firstMatch)
         tap(app.buttons["cooking.openDinner"])
         XCTAssertTrue(app.staticTexts["This recipe has no written instructions."].waitForExistence(timeout: 12), app.debugDescription)
@@ -152,18 +143,22 @@ import XCTest
 
     private func tapVisibleFormControl(_ control: XCUIElement, in screen: String, captureName: String? = nil) {
         // A compact Form can expose a control while its activation point is still behind a bar.
-        let form = app.collectionViews.firstMatch
         let bar = app.navigationBars[screen]
+        XCTAssertTrue(bar.waitForExistence(timeout: 4))
         let tabs = app.tabBars.firstMatch
         for _ in 0..<8 {
             let top = bar.frame.maxY
             let bottom = tabs.exists && tabs.isHittable ? tabs.frame.minY : app.frame.maxY - 12
             let frame = control.exists ? control.frame : .zero
             print("\(screen) control frame: \(frame), visible form: \(top)...\(bottom)")
-            if !frame.isEmpty, frame.minY >= top, frame.maxY <= bottom, control.isHittable {
+            if !frame.isEmpty, frame.minY >= top, frame.maxY <= bottom {
+                // Older XCTest can report an empty visible frame for the native
+                // collection, even with this enabled row wholly on screen.
+                if #available(iOS 18, *) { XCTAssertTrue(control.isHittable, app.debugDescription) }
                 XCTAssertTrue(control.isEnabled, app.debugDescription)
                 if let captureName { captureScreen(captureName) }
-                control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                app.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
                 return
             }
             // A full swipe can send the same row from below the tabs to above the title.
@@ -171,8 +166,8 @@ import XCTest
             let middle = (top + bottom) / 2
             let step = (bottom - top) / 3
             let distance = !frame.isEmpty && frame.midY < middle ? step : -step
-            let start = form.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: form.frame.width / 2, dy: middle - form.frame.minY))
+            let start = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: app.frame.midX, dy: middle))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)),
                         withVelocity: .slow, thenHoldForDuration: 0.3)
         }
