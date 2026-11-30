@@ -17,22 +17,6 @@
         }
       }
     },
-    "Checked groceries stay in place. Tap again to correct a pick.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Checked groceries stay in place. Tap again to correct a pick."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cada producto marcado conserva su lugar. Para corregirlo, tócalo de nuevo."
-          }
-        }
-      }
-    },
     "%@ (%lld)": {
       "localizations": {
         "en": {

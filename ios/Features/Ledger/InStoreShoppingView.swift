@@ -1135,35 +1135,30 @@ private struct StoreOrderChecklist: View {
                 if lines.isEmpty {
                     Text(shoppingText("No items left to pick."))
                 } else {
-                    Section {
-                        ForEach(lines) { line in
-                            Button { toggle(line, shop) } label: {
-                                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                    Image(systemName: line.isChecked ? "checkmark.square.fill" : "square")
-                                        .font(.title3).foregroundStyle(line.isChecked ? Theme.action : Theme.controlEdge)
-                                        .accessibilityHidden(true)
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        GroceryNameAndAmount(name: line.name, amount: shop.shoppingRowQuantity(for: line))
-                                        if !line.notes.isEmpty {
-                                            Text(verbatim: line.notes).font(.subheadline).foregroundStyle(Theme.secondary)
-                                        }
+                    ForEach(lines) { line in
+                        Button { toggle(line, shop) } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                Image(systemName: line.isChecked ? "checkmark.square.fill" : "square")
+                                    .font(.title3).foregroundStyle(line.isChecked ? Theme.action : Theme.controlEdge)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    GroceryNameAndAmount(name: line.name, amount: shop.shoppingRowQuantity(for: line))
+                                    if !line.notes.isEmpty {
+                                        Text(verbatim: line.notes).font(.subheadline).foregroundStyle(Theme.secondary)
                                     }
                                 }
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                .contentShape(Rectangle())
                             }
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel(line.isChecked ? shoppingFormat("Uncheck %@", line.name) : ledgerFormat("Check %@", line.name))
-                            .accessibilityValue([shop.shoppingRowQuantity(for: line), line.notes.isEmpty ? nil : line.notes]
-                                .compactMap { $0 }.joined(separator: ", "))
-                            .accessibilityAddTraits(line.isChecked ? .isSelected : [])
-                            .accessibilityIdentifier("inStoreChecklist-" + line.id.uuidString)
-                            .disabled(model.saving || model.hasPendingSave)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
-                    } header: {
-                        Text(shoppingText("Checked groceries stay in place. Tap again to correct a pick."))
-                            .textCase(nil)
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(line.isChecked ? shoppingFormat("Uncheck %@", line.name) : ledgerFormat("Check %@", line.name))
+                        .accessibilityValue([shop.shoppingRowQuantity(for: line), line.notes.isEmpty ? nil : line.notes]
+                            .compactMap { $0 }.joined(separator: ", "))
+                        .accessibilityAddTraits(line.isChecked ? .isSelected : [])
+                        .accessibilityIdentifier("inStoreChecklist-" + line.id.uuidString)
+                        .disabled(model.saving || model.hasPendingSave)
                     }
                 }
             }
