@@ -6379,9 +6379,17 @@ extension FreeJourneyUITests {
         }
         let picker = try systemPhotoPicker()
         if dismissPrivacyBanner {
-            // At AX5 the iOS 17 Photos introduction can fill the entire grid.
-            let banner = app.otherElements.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@",
-                                                                  "Private Access to Photos", "Acceso privado")).firstMatch
+            // At AX5 the native Photos introduction can hide every thumbnail.
+            // iOS 27 exposes its title and close button as siblings in the
+            // onboarding group. iOS 17 labels the enclosing banner itself.
+            let banner: XCUIElement
+            if picker.elementType == .scrollView {
+                banner = picker.otherElements.matching(identifier: "PXGSingleViewContainerView_AX")
+                    .containing(.image, identifier: "PickerOnboardingHeaderViewIcon").firstMatch
+            } else {
+                banner = app.otherElements.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@",
+                                                                 "Private Access to Photos", "Acceso privado")).firstMatch
+            }
             let close = banner.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "Cerrar"])).firstMatch
             if close.waitForExistence(timeout: 3), close.isHittable { close.tap() }
         }
