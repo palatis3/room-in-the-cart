@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 import RecordArchive
 
 struct RecordsToolsView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.pickupLedger) private var liveLedger
     @EnvironmentObject private var pickup: PickupModel
     @EnvironmentObject private var ledger: LedgerModel
@@ -175,6 +176,7 @@ struct RecordsToolsView: View {
         }
         }
         .navigationTitle(recordsText(recipeLibraryOnly ? "Import and use recipes" : "Data and recovery"))
+        .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
         .accessibilityIdentifier("records.tools")
         .task { await model.refresh() }
         .disabled(model.busy)

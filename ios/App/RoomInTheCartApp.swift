@@ -867,6 +867,7 @@ struct SavedRow: View {
 }
 
 struct RecordsView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var household: HouseholdModel
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var pickup: PickupModel
@@ -989,13 +990,18 @@ struct RecordsView: View {
     }
 
     private func historyLabel(_ title: String, source: String, symbol: String) -> some View {
-        Label {
+        HStack(alignment: .top, spacing: 12) {
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: symbol)
+                    .foregroundStyle(Theme.action)
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline)
                 Text(source).font(.subheadline).foregroundStyle(Theme.secondary)
-            }.fixedSize(horizontal: false, vertical: true)
-        } icon: {
-            Image(systemName: symbol).foregroundStyle(Theme.action).accessibilityHidden(true)
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 4)
     }
