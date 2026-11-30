@@ -1,6 +1,91 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Food going into Pantry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Food going into Pantry"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alimentos que se agregarán a la despensa"
+          }
+        }
+      }
+    },
+    "Nothing will be added to Pantry.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing will be added to Pantry."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se agregará nada a la despensa."
+          }
+        }
+      }
+    },
+    "Receipt lines leaving stock unchanged (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receipt lines leaving stock unchanged (%@)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renglones del recibo que no cambian las existencias (%@)"
+          }
+        }
+      }
+    },
+    "Save a draft before leaving the app or locking this iPhone. Resume the saved text from Pantry or Receipt history.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a draft before leaving the app or locking this iPhone. Resume the saved text from Pantry or Receipt history."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda un borrador antes de salir de la app o bloquear este iPhone. Retoma el texto guardado desde Despensa o Historial de recibos."
+          }
+        }
+      }
+    },
+    "Another receipt draft is saved on this iPhone. Open Add a receipt to resume or discard it before saving this one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another receipt draft is saved on this iPhone. Open Add a receipt to resume or discard it before saving this one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya hay un borrador de recibo guardado en este iPhone. Abre Añadir un recibo para retomarlo o descartarlo antes de guardar este."
+          }
+        }
+      }
+    },
     "Check the package for its name and size.": {
       "extractionState": "manual",
       "localizations": {

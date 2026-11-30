@@ -830,12 +830,17 @@ private struct ReceiptSectionCapture: View {
             }
             Text(captureText("Only the photo you take or choose is read on this iPhone. Choosing an iCloud photo may download it through Apple."))
                 .font(.footnote).foregroundStyle(Theme.secondary)
-            if let error { Text(error).accessibilityIdentifier("receipt.sections.error") }
-            if cameraNeedsAlternative {
-                Button(captureText("Choose photo or screenshot")) { picker = true }
-                    .accessibilityIdentifier("receipt.cameraRecovery.photo")
-                Button(captureText("Type receipt lines")) { typing = true }
-                    .accessibilityIdentifier("receipt.cameraRecovery.type")
+            if let error {
+                Text(error)
+                    .foregroundStyle(Theme.warning).accessibilityIdentifier("receipt.sections.error")
+                if cameraNeedsAlternative {
+                    Button(captureText("Choose photo or screenshot")) { picker = true }
+                        .buttonStyle(PrimaryAction()).accessibilityIdentifier("receipt.cameraRecovery.photo")
+                }
+                Button { typing = true } label: {
+                    JournalActionLabel(captureText("Type receipt lines"), systemImage: "text.cursor")
+                }
+                .accessibilityIdentifier("receipt.cameraRecovery.type")
             }
             if job != nil { ProgressView(captureText("Preparing source for review…")) }
         }

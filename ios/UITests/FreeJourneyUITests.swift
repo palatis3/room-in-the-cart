@@ -1652,6 +1652,10 @@ import XCTest
         let inspectOats = app.buttons["receipt.document.inspect.1.1"]
         tap(inspectOats)
         XCTAssertTrue(app.staticTexts["Selected printed line"].waitForExistence(timeout: 5))
+        let textOnly = app.textFields["receipt.reading.edit"]
+        reveal(textOnly)
+        XCTAssertEqual(textOnly.value as? String, "OATS")
+        XCTAssertFalse(element("receipt.reading.sourceRegion").exists, "A text PDF has no OCR box to highlight")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "SERVICE FEE")).firstMatch.exists)
         tap(app.buttons["Done"])
         XCTAssertEqual(oats.value as? String, "0")
@@ -1904,6 +1908,10 @@ import XCTest
         let original = inspect.label
         XCTAssertTrue(original.uppercased().contains("OATS"), original)
         tapReceiptFormCenter(inspect)
+        let region = element("receipt.reading.sourceRegion")
+        reveal(region)
+        XCTAssertTrue((region.value as? String)?.uppercased().contains("OATS") == true, region.debugDescription)
+        capture("Receipt correction with original image region")
         let contrast = app.switches["Increase print contrast"]
         reveal(contrast)
         contrast.tap()
@@ -1949,7 +1957,7 @@ import XCTest
         try openReceiptScreenshotFromPhotos(spanish: true)
         let notice = app.staticTexts["receipt.unsavedReviewNotice"]
         XCTAssertTrue(notice.waitForExistence(timeout: 25))
-        XCTAssertEqual(notice.label, "Al salir de la app se borra esta revisión sin guardar. Para empezar de nuevo, vuelve a abrir o escanear el recibo.")
+        XCTAssertEqual(notice.label, "Guarda un borrador antes de salir de la app o bloquear este iPhone. Retoma el texto guardado desde Despensa o Historial de recibos.")
         let store = app.textFields["receipt.document.store"]
         receiptTap(store)
         app.typeText("Mercado Familiar")
@@ -2054,7 +2062,7 @@ import XCTest
         let status = app.staticTexts[saveAtLineSelection ? "receipt.draft.saved" : "receipt.unsavedReviewNotice"]
         XCTAssertEqual(status.label, saveAtLineSelection
             ? "Al salir, solo se conserva el último borrador guardado. Actualízalo para conservar estos cambios."
-            : "Leaving the app clears this review unless you save a draft.")
+            : "Save a draft before leaving the app or locking this iPhone. Resume the saved text from Pantry or Receipt history.")
         XCTAssertEqual(save.label, saveAtLineSelection ? "Actualizar el borrador guardado" : "Save draft on this iPhone")
         XCTAssertTrue(commit.isHittable && save.isHittable, "Both choices must be reachable before any stock is saved.")
         XCTAssertGreaterThanOrEqual(save.frame.minY, status.frame.maxY - 1)
@@ -2107,7 +2115,7 @@ import XCTest
         try openReceiptScreenshotFromPhotos()
         let notice = app.staticTexts["receipt.unsavedReviewNotice"]
         XCTAssertTrue(notice.waitForExistence(timeout: 25))
-        XCTAssertEqual(notice.label, "Leaving the app clears this unsaved review. Reopen or rescan the receipt to start again.")
+        XCTAssertEqual(notice.label, "Save a draft before leaving the app or locking this iPhone. Resume the saved text from Pantry or Receipt history.")
         let oats = app.switches["receipt.document.line.1.1"]
         // The first printed line follows the source fields and OCR notice
         // in a lazy form. Scroll from that notice before inspecting the switch.
@@ -2520,6 +2528,18 @@ import XCTest
         let confirm = app.buttons["receipt.commit"]
         reveal(confirm)
         XCTAssertEqual(confirm.label, "Put away 1 item")
+        let kept = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "receipt.preview.stock.")).firstMatch
+        reveal(kept, initiallyUpward: false)
+        XCTAssertTrue(kept.label.contains("Jars"), kept.label)
+        let other = app.buttons["receipt.preview.otherLines"]
+        reveal(other)
+        XCTAssertEqual(other.value as? String, "Collapsed")
+        XCTAssertTrue(other.label.contains("1"))
+        capture("Kept food on a mixed receipt")
+        tapReceiptFormCenter(other)
+        let lunch = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Sandwich", "Ate this")).firstMatch
+        reveal(lunch)
+        XCTAssertTrue(lunch.label.contains("No stock added"), lunch.label)
         receiptTap(confirm)
         XCTAssertTrue(app.staticTexts["receipt.status"].waitForExistence(timeout: 8))
         receiptTap(app.buttons["Done"])

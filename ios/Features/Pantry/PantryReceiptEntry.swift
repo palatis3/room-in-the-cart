@@ -164,17 +164,7 @@ struct PantryReceiptEntry: View {
             } else if let review {
                 Section(pantryText("Confirm receipt lines")) {
                     if let putaway = review.putaway {
-                        ReviewedReceiptHeading(header: putaway.header)
-                        LabeledContent(putawayText("Lines adding pantry stock"), value: review.newStockLineCount.formatted())
-                        LabeledContent(putawayText("Lines keeping stock unchanged"), value: (putaway.decisions.count - review.newStockLineCount).formatted())
-                        let facts = Dictionary(uniqueKeysWithValues: review.facts.map { ($0.lineID, $0) })
-                        ForEach(putaway.decisions.sorted { $0.ordinal < $1.ordinal }) { decision in
-                            if let fact = facts[decision.id] {
-                                confirmationLine(fact, review: review)
-                            } else {
-                                PutawayDecisionLabel(row: decision, currencyCode: putaway.header.currencyCode)
-                            }
-                        }
+                        putawayPreview(putaway, review: review)
                     } else if let first = review.facts.first {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(first.merchant).font(.headline)
@@ -403,10 +393,10 @@ struct PantryReceiptEntry: View {
                 }
                 Section {
                     Button { scan = true } label: {
-                        Label(captureText("Type or paste receipt lines"), systemImage: "text.cursor")
+                        JournalActionLabel(captureText("Type or paste receipt lines"), systemImage: "text.cursor")
                     }.accessibilityIdentifier("receipt.scan")
                     Button { fileSource = true } label: {
-                        Label(pantryText("Read a receipt file"), systemImage: "doc")
+                        JournalActionLabel(pantryText("Read a receipt file"), systemImage: "doc")
                     }.accessibilityIdentifier("receipt.document")
                     if model.supportsReceiptAliases {
                         Button(pantryText("My delivery receipts")) { deliveryPurchases = true }
@@ -603,6 +593,49 @@ struct PantryReceiptEntry: View {
                 UIAccessibility.post(notification: .announcement, argument: issue.text)
             }
         }, field: $field)
+    }
+
+    @ViewBuilder private func putawayPreview(_ putaway: ReviewedPutawayReceipt, review: PantryReceiptReview) -> some View {
+        let additions = review.newStockFacts
+        let additionIDs = Set(additions.map(\.lineID))
+        let facts = Dictionary(uniqueKeysWithValues: review.facts.map { ($0.lineID, $0) })
+        let other = putaway.decisions.filter { !additionIDs.contains($0.id) }.sorted { $0.ordinal < $1.ordinal }
+
+        ReviewedReceiptHeading(header: putaway.header)
+        if additions.isEmpty {
+            Text(pantryText("Nothing will be added to Pantry."))
+                .accessibilityIdentifier("receipt.preview.noStock")
+        } else {
+            LabeledContent(pantryText("Food going into Pantry"), value: additions.count.formatted())
+                .font(.headline).accessibilityAddTraits(.isHeader)
+            ForEach(additions) { fact in
+                confirmationLine(fact, review: review)
+                    .accessibilityIdentifier("receipt.preview.stock.\(fact.lineID)")
+            }
+        }
+        if !other.isEmpty {
+            let label = pantryFormat("Receipt lines leaving stock unchanged (%@)", other.count.formatted())
+            if additions.isEmpty {
+                Text(label).font(.headline).accessibilityAddTraits(.isHeader)
+                evidencePreview(other, facts: facts, review: review, currency: putaway.header.currencyCode)
+            } else {
+                DisclosureGroup(label) {
+                    evidencePreview(other, facts: facts, review: review, currency: putaway.header.currencyCode)
+                }
+                .disclosureGroupStyle(LabeledFormDisclosureStyle(label: label, identifier: "receipt.preview.otherLines"))
+            }
+        }
+    }
+
+    private func evidencePreview(_ decisions: [ReviewedReceiptDecision], facts: [UUID: ReceiptAcquisition],
+                                 review: PantryReceiptReview, currency: String) -> some View {
+        ForEach(decisions) { decision in
+            if let fact = facts[decision.id] {
+                confirmationLine(fact, review: review)
+            } else {
+                PutawayDecisionLabel(row: decision, currencyCode: currency)
+            }
+        }
     }
 
     private func confirmationLine(_ row: ReceiptAcquisition, review: PantryReceiptReview) -> some View {
