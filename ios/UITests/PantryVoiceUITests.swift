@@ -1041,12 +1041,16 @@ import XCTest
             tap(app.buttons[location])
             // The menu dismisses over its parent sheet. Swiping for a temporarily
             // covered toolbar button can dismiss that sheet on iOS 17.
-            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                storage.value as? String == location && review.exists && review.isEnabled && review.isHittable
-            }, object: nil)
+            let ready = XCTNSPredicateExpectation(predicate:
+                NSPredicate(format: "exists == true AND enabled == true AND hittable == true"), object: review)
             XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed)
         }
         review.tap()
+        if let location {
+            let selected = element("pantry.reviewLocation")
+            XCTAssertTrue(selected.waitForExistence(timeout: 8))
+            XCTAssertTrue((selected.label + " " + (selected.value as? String ?? "")).contains(location), selected.debugDescription)
+        }
         let confirm = app.buttons["pantry.confirm"]
         tap(confirm)
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 8), app.debugDescription)
