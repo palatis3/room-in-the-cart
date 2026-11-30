@@ -35,15 +35,31 @@ extension View {
         contentShape(Rectangle())
             .simultaneousGesture(TapGesture().onEnded { focus.wrappedValue = field })
     }
+}
 
-    /// Own the inset area too, so the native Form row and its field have the same activation bounds.
-    fileprivate func dinnerNamedInputRow(_ focus: FocusState<String?>.Binding, field: String) -> some View {
-        frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-            .onTapGesture { focus.wrappedValue = field }
-            .listRowInsets(EdgeInsets())
+/// Keep the visible caption and all row padding tappable. The text field stays
+/// in front and retains its native caret, selection and accessibility actions.
+private struct DinnerNamedInput<Field: View>: View {
+    let title: String
+    let activate: () -> Void
+    @ViewBuilder let field: () -> Field
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .allowsHitTesting(false).accessibilityHidden(true)
+            field().textFieldStyle(WorkingInputStyle()).accessibilityLabel(title)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20).padding(.vertical, 8)
+        .background {
+            Button(action: activate) {
+                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless).accessibilityHidden(true)
+        }
+        .listRowInsets(EdgeInsets())
     }
 }
 
@@ -315,21 +331,19 @@ struct DinnerTemplateFields: View {
 
     var body: some View {
         Section(dinnerText("Dinner")) {
-            WorkingField(dinnerText("Dinner name")) {
+            DinnerNamedInput(title: dinnerText("Dinner name"), activate: { focus.wrappedValue = "title" }) {
                 TextField(dinnerText("Dinner name"), text: $draft.title, prompt: Text(verbatim: "—"))
                     .focused(focus, equals: "title")
                     .submitLabel(.next)
                     .onSubmit { focus.wrappedValue = "servings" }
                     .accessibilityIdentifier("ledgerDinnerTitle")
             }
-            .dinnerNamedInputRow(focus, field: "title")
-            WorkingField(dinnerText("Total servings")) {
+            DinnerNamedInput(title: dinnerText("Total servings"), activate: { focus.wrappedValue = "servings" }) {
                 TextField(dinnerText("Total servings"), text: $draft.servings, prompt: Text(verbatim: "—"))
                     .focused(focus, equals: "servings")
                     .accessibilityIdentifier("ledgerDinnerServings")
                     .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
             }
-            .dinnerNamedInputRow(focus, field: "servings")
             DisclosureGroup(isExpanded: $showRecipeDetails) {
                 draftField(dinnerText("Notes"), value: $draft.notes, key: "notes")
                 draftField(dinnerText("Source URL, optional"), value: $draft.source, key: "source", axis: .horizontal)
