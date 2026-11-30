@@ -158,7 +158,7 @@ import XCTest
             app.navigationBars.buttons.firstMatch.tap()
         }
         app.terminate()
-        openPantry(reset: false, spanish: true, accessibilityText: true, locale: "es_MX")
+        openPantry(reset: false, spanish: true, accessibilityText: true, locale: "es_MX", readyButton: "pantry.add")
         let card = app.buttons["pantry.digest"]
         reveal(card)
         XCTAssertTrue(card.label.contains("Revisar hoy"), card.label)
@@ -910,7 +910,7 @@ import XCTest
     }
 
     private func openPantry(reset: Bool, spanish: Bool = false, expectEmptyShop: Bool = false, accessibilityText: Bool = false,
-                            locale: String? = nil, startWithTools: Bool = false) {
+                            locale: String? = nil, startWithTools: Bool = false, readyButton: String = "pantry.moreTools") {
         app.launchArguments = [
             "--ui-testing", "-AppleLanguages", spanish ? "(es)" : "(en)",
             "-AppleLocale", locale ?? (spanish ? "es_US" : "en_US")
@@ -930,7 +930,7 @@ import XCTest
             if !startWithTools { return }
             tap(app.buttons["pantry.setup.apply"])
         }
-        XCTAssertTrue(app.buttons["pantry.moreTools"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons[readyButton].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     private func assertTranscript(_ expected: String) {
