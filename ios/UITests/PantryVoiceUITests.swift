@@ -143,6 +143,34 @@ import XCTest
         assertLot(unrecorded, contains: "3 unidades")
     }
 
+    func testSpanishLargeTextCanEditManualPreviewAndLeaveStockEmpty() {
+        openPantry(reset: true, spanish: true, accessibilityText: true, locale: "es_MX")
+        tap(app.buttons["pantry.setup.firstFood"])
+        let name = app.textFields["pantry.foodName"]
+        tap(name)
+        name.typeText("Frijoles negros\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
+        let amount = app.textFields["pantry.amount"]
+        tap(amount)
+        amount.typeText("3\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
+        tap(app.buttons["pantry.review"])
+        let edit = app.buttons["pantry.cancelReview"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 8))
+        XCTAssertEqual(edit.label, "Editar datos")
+        capture("Kitchen 2 - vista previa de frijoles AX5")
+        tap(edit)
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        XCTAssertEqual(name.value as? String, "Frijoles negros")
+        XCTAssertEqual(amount.value as? String, "3")
+        XCTAssertFalse(app.buttons["pantry.confirm"].exists)
+        tap(app.navigationBars["Añadir alimento"].buttons["Cancelar"])
+        app.terminate()
+        openPantry(reset: false, spanish: true, accessibilityText: true, locale: "es_MX")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pantry.lot.")).count, 0)
+        XCTAssertTrue(app.buttons["pantry.add"].waitForExistence(timeout: 8))
+    }
+
     func testSpanishInterruptedExactUseReturnsToCurrentShelfWithoutSaving() {
         openPantry(reset: true, spanish: true)
         let batch = addLot("Avena S7", amount: "2")
