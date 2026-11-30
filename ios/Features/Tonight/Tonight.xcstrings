@@ -3775,6 +3775,23 @@
           }
         }
       }
+    },
+    "Would use %1$@ of %2$@ available": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Would use %1$@ of %2$@ available"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usaría %1$@ de %2$@ sin reservar"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

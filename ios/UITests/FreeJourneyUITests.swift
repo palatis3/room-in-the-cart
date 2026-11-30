@@ -337,6 +337,7 @@ import XCTest
         saveFreeRecipe(secondTitle)
         XCTAssertTrue(row(firstTitle).waitForExistence(timeout: 10), app.debugDescription)
         let global = match(secondTitle)
+        XCTAssertFalse(row(secondTitle).label.contains("Would use"), "The general Dinners tab has no selected batch.")
         optInToHomeSummary("adultHomeSummary.tonight")
         tap(app.navigationBars["Tonight"].buttons.firstMatch)
         tap(app.buttons[lotID])
@@ -345,6 +346,10 @@ import XCTest
         XCTAssertFalse(home.exists, app.debugDescription)
         let first = match(firstTitle)
         let second = match(secondTitle, pickerID: global.picker)
+        let firstResult = row(firstTitle)
+        reveal(firstResult)
+        XCTAssertTrue(firstResult.label.contains("Would use 2 of 4 items available"), firstResult.label)
+
         let follow = app.buttons["tonight.batch.followUp." + first.recipe]
         if !follow.exists { tap(row(firstTitle)) }
         checkAmount("tonight.batch.used." + first.recipe, "2 items")

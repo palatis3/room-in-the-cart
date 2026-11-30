@@ -35,6 +35,20 @@ public enum PantryMealMatcher {
         /// Original unreserved lots after this recipe's reviewed allocations. Available
         /// only for a focused batch with a remainder and reliable ingredient amounts.
         public fileprivate(set) var stockAfterMeal: [ConfirmedStockLot]?
+        /// Only the exact selected batch can supply this preview. Its unreserved
+        /// balance must still agree with the allocation the recipe was reviewed against.
+        public func projectedUse(from lot: ConfirmedStockLot?) -> BatchUse? {
+            guard let lot, let use = batchUse, use.lotID == lot.id, eligibility.eligible,
+                  use.used.unit == lot.usable.unit, use.remaining.unit == lot.usable.unit,
+                  use.used.amount > .zero, use.remaining.amount >= .zero,
+                  (try? use.used.amount.adding(use.remaining.amount)) == lot.usable.amount else { return nil }
+            let related = ingredients.filter { $0.foodID == lot.foodID }
+            guard !related.isEmpty, related.allSatisfy({
+                $0.ingredient.quantity != nil && !$0.hasUnresolvedStock && $0.coverage?.issues.isEmpty == true
+            }) else { return nil }
+            return use
+        }
+
         public var canProjectRemainder: Bool {
             guard let use = batchUse, use.remaining.amount > .zero else { return false }
             return numericIngredients.allSatisfy { $0.ingredient.quantity != nil && !$0.hasUnresolvedStock && ($0.coverage?.issues.isEmpty ?? true) }

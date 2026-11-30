@@ -143,6 +143,43 @@ import XCTest
         assertLot(unrecorded, contains: "3 unidades")
     }
 
+    func testSpanishLargestTextChoosesTheRefrigeratedBatchFromTiedCheckDates() {
+        openPantry(reset: true, spanish: true, locale: "es_MX")
+        let name = "Lentejas verdes de la abuela"
+        let first = addLot(name, amount: "2")
+        let second = addLot(name, amount: "7", location: "Refrigerador", excluding: first)
+        XCTAssertNotEqual(first, second)
+        for id in [first, second] {
+            tap(app.buttons[id])
+            tap(app.buttons["pantry.digest.checkDate"])
+            tap(app.buttons["pantry.digest.saveDate"])
+            XCTAssertTrue(element("pantry.digest.dateStatus").waitForExistence(timeout: 8))
+            app.navigationBars.buttons.firstMatch.tap()
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+        app.terminate()
+        openPantry(reset: false, spanish: true, accessibilityText: true, locale: "es_MX")
+        let card = app.buttons["pantry.digest"]
+        reveal(card)
+        XCTAssertTrue(card.label.contains("Revisar hoy"), card.label)
+        XCTAssertTrue(card.label.contains("2 lotes"), card.label)
+        capture("Pantry - dos lotes para revisar hoy AX5")
+        tap(card)
+        let suffix = second.replacingOccurrences(of: "pantry.lot.", with: "")
+        let cold = app.buttons["pantry.digest.batch." + suffix]
+        reveal(cold)
+        XCTAssertTrue(cold.label.contains("Refrigerador") && cold.label.contains(name), cold.label)
+        XCTAssertTrue(cold.label.contains("Fecha que elegiste para revisar"), cold.label)
+        capture("Pantry - elegir el lote del refrigerador AX5")
+        tap(cold)
+        let balance = element("tonight.batch.available")
+        reveal(balance, needsTap: false)
+        XCTAssertTrue((balance.label + " " + (balance.value as? String ?? "")).contains("7"), balance.debugDescription)
+        app.navigationBars.buttons.firstMatch.tap()
+        reveal(cold, needsTap: false)
+        XCTAssertTrue(cold.exists)
+    }
+
     func testSpanishLargeTextCanEditManualPreviewAndLeaveStockEmpty() {
         openPantry(reset: true, spanish: true, accessibilityText: true, locale: "es_MX")
         tap(app.buttons["pantry.setup.firstFood"])
@@ -948,7 +985,7 @@ import XCTest
                                         "pantry.lot.", name)).firstMatch
     }
 
-    @discardableResult private func addLot(_ name: String, amount: String) -> String {
+    @discardableResult private func addLot(_ name: String, amount: String, location: String? = nil, excluding: String? = nil) -> String {
         let firstFood = app.buttons["pantry.setup.firstFood"]
         tap(firstFood.exists ? firstFood : app.buttons["pantry.add"])
         let nameField = app.textFields["pantry.foodName"], amountField = app.textFields["pantry.amount"]
@@ -963,11 +1000,18 @@ import XCTest
         XCTAssertEqual(amountField.value as? String, amount)
         amountField.typeText("\n")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        if let location {
+            tap(app.buttons["pantry.foodLocation"])
+            tap(app.buttons[location])
+        }
         tap(app.buttons["pantry.review"])
         let confirm = app.buttons["pantry.confirm"]
         tap(confirm)
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 8), app.debugDescription)
-        let row = lot(name)
+        let row = excluding.map { earlier in
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND identifier != %@ AND label CONTAINS %@",
+                                             "pantry.lot.", earlier, name)).firstMatch
+        } ?? lot(name)
         reveal(row, needsTap: false)
         return row.identifier
     }

@@ -53,6 +53,21 @@ final class PantryMealMatcherTests: XCTestCase {
         XCTAssertTrue(plan.useFirstLotIDs.isEmpty)
         XCTAssertEqual(plan.batchUse?.used.amount, try Rational(1, 2))
         XCTAssertEqual(plan.batchUse?.remaining.unit, .kilogram)
+        XCTAssertEqual(plan.projectedUse(from: selected), plan.batchUse)
+        XCTAssertNil(plan.projectedUse(from: older), "Matching the same food or same units cannot substitute another batch")
+        XCTAssertNil(normal.projectedUse(from: selected))
+        let afterNewHold = ConfirmedStockLot(id: selected.id, foodID: cabbage, name: selected.name,
+            usable: Quantity(amount: try Rational(1, 2), unit: .kilogram, originalLiteral: "½ kg"), confirmedAt: selected.confirmedAt)
+        XCTAssertNil(plan.projectedUse(from: afterNewHold), "The recipe must be reviewed again if more was reserved")
+        let unreviewed = try PantryMealMatcher.review(recipe: first, reviewedFoods: bindings, globallyFreeLots: stock,
+            unresolvedFoods: [cabbage], profile: nil, firstLotID: selected.id)
+        XCTAssertNil(unreviewed.projectedUse(from: selected))
+        let byVolume = MealIngredient(name: "Cabbage", quantity: Quantity(amount: .one, unit: .cup, originalLiteral: "1 cup"))
+        let noConversion = try PantryMealMatcher.review(recipe: MealTemplate(title: "Cabbage by the cup", ingredients: [byVolume]),
+            reviewedFoods: [byVolume.id: cabbage], globallyFreeLots: stock, unresolvedFoods: [], profile: nil, firstLotID: selected.id)
+        XCTAssertNil(noConversion.projectedUse(from: selected), "Weight alone cannot establish volume")
+
+
         XCTAssertEqual(remaining.first { $0.id == wraps.id }?.usable.amount, .one)
         XCTAssertEqual(remaining.first { $0.id == older.id }, older)
         let follow = try PantryMealMatcher.review(recipe: second, reviewedFoods: bindings.merging([dressing.id: sauce]) { _, new in new },
