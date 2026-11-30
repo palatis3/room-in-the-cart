@@ -358,19 +358,19 @@
         }
       }
     },
-    "Check the purchase date to continue.": {
+    "Check purchase date": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check the purchase date to continue."
+            "value": "Check purchase date"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revisa la fecha de compra para continuar."
+            "value": "Revisar la fecha de compra"
           }
         }
       }

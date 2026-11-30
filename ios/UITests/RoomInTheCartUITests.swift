@@ -17,6 +17,42 @@ final class RoomInTheCartUITests: XCTestCase {
         app.terminate()
     }
 
+    func testQuickGrocerySpellingCanBeRestoredAndAddedAsTyped() {
+        launch()
+        let field = element("quickGrocery.name")
+        let suggestion = app.buttons["quickGrocery.suggestSpelling"]
+        tap(field)
+        field.typeText("wggs")
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+        XCTAssertEqual(suggestion.label, "Did you mean “eggs”?")
+        XCTAssertEqual(field.value as? String, "wggs")
+        tap(suggestion)
+        XCTAssertEqual(field.value as? String, "eggs")
+        tap(app.buttons["quickGrocery.restoreSpelling"])
+        XCTAssertEqual(field.value as? String, "wggs")
+        tap(app.buttons["quickGrocery.add"])
+        let added = element("quickGrocery.added")
+        XCTAssertTrue(added.waitForExistence(timeout: 8))
+        XCTAssertTrue(added.label.contains("wggs"))
+    }
+
+    func testSpanishQuickGrocerySpellingRequiresChoosingTheSuggestion() {
+        launch(language: "es", region: "MX")
+        let field = element("quickGrocery.name")
+        let suggestion = app.buttons["quickGrocery.suggestSpelling"]
+        tap(field)
+        field.typeText("huveos")
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+        XCTAssertEqual(suggestion.label, "¿Quisiste decir «huevos»?")
+        XCTAssertEqual(field.value as? String, "huveos")
+        tap(suggestion)
+        XCTAssertEqual(app.buttons["quickGrocery.restoreSpelling"].label, "Restaurar «huveos»")
+        tap(app.buttons["quickGrocery.add"])
+        let added = element("quickGrocery.added")
+        XCTAssertTrue(added.waitForExistence(timeout: 8))
+        XCTAssertTrue(added.label.contains("huevos"))
+    }
+
     func testBatchShortcutPreservesUnsentGroceryAcrossFirstSaveAndPopulatedReturn() {
         launch()
         let field = element("quickGrocery.name")
@@ -68,14 +104,17 @@ final class RoomInTheCartUITests: XCTestCase {
 
         tap(tabButton("Pantry", symbol: "cabinet"))
         tap(app.buttons["pantry.setup.apply"])
-        XCTAssertTrue(app.buttons["pantry.add"].waitForExistence(timeout: 8))
+        tap(app.pantryToolButton("pantry.tonight"))
+        let chooser = app.navigationBars["Tonight"]
+        XCTAssertTrue(chooser.waitForExistence(timeout: 8))
+        tap(chooser.buttons.firstMatch)
+        XCTAssertTrue(app.buttons["pantry.moreTools"].waitForExistence(timeout: 8))
         tap(tabButton("Dinners", symbol: "fork.knife"))
         tap(app.buttons["dinner.tonight"])
         XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 8))
         tap(app.buttons["tonight.addRecipe"])
         XCTAssertTrue(app.navigationBars["Enter a recipe"].waitForExistence(timeout: 8))
         tap(app.buttons["Cancel"])
-        let chooser = app.navigationBars["Tonight"]
         XCTAssertTrue(chooser.waitForExistence(timeout: 8))
         tap(chooser.buttons.firstMatch)
         XCTAssertTrue(app.navigationBars["Dinners"].waitForExistence(timeout: 8))
@@ -84,8 +123,7 @@ final class RoomInTheCartUITests: XCTestCase {
     func testOpenProductScannerFromAddFoodAndEnterABarcode() {
         launch()
         tap(tabButton("Pantry", symbol: "cabinet"))
-        tap(app.buttons["pantry.setup.apply"])
-        tap(app.buttons["pantry.add"])
+        tap(app.buttons["pantry.setup.firstFood"])
         let addFoodForm = app.collectionViews.containing(.textField, identifier: "pantry.foodName")
         tap(addFoodForm.buttons["Scan products"])
         XCTAssertTrue(app.navigationBars["Scan products"].waitForExistence(timeout: 8))
@@ -108,9 +146,9 @@ final class RoomInTheCartUITests: XCTestCase {
         let largest = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
         let lineHeight = UIFont.preferredFont(forTextStyle: .body, compatibleWith: largest).lineHeight
         XCTAssertGreaterThanOrEqual(field.frame.height, floor(lineHeight))
-        let label = app.staticTexts["Nombre del producto"]
-        XCTAssertTrue(label.exists && shopViewport.contains(label.frame))
-        XCTAssertEqual(field.label, label.label)
+        XCTAssertEqual(field.label, "Nombre del producto")
+        XCTAssertFalse(app.staticTexts["Nombre del producto"].exists,
+                       "VoiceOver should encounter the name once, on the editable field.")
         screenshot("Largest-text-Spanish-grocery-name")
         let emptyHeight = field.frame.height
         let name = "aceite de oliva virgen extra"
@@ -149,7 +187,7 @@ final class RoomInTheCartUITests: XCTestCase {
         let added = app.buttons["quickGrocery.undo"]
         XCTAssertTrue(added.waitForExistence(timeout: 10))
         XCTAssertTrue(added.label.contains("Oats"))
-        XCTAssertTrue(app.staticTexts["Added Oats to Pickup on this iPhone."].exists)
+        XCTAssertTrue(app.staticTexts["Added Oats to your shopping list."].exists)
         XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "quickGrocery.dismissKeyboard"),
                       "Tapping Add after returning to Shop should close the keyboard.")
         tap(app.buttons["openPickupList"])
@@ -495,16 +533,26 @@ final class RoomInTheCartUITests: XCTestCase {
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         let editor = app.textViews["ledgerImportText"]
+        let firstList = app.buttons["shop.addFirstList"]
+        func assertEmptyShop(file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(firstList.waitForExistence(timeout: 12), file: file, line: line)
+            XCTAssertTrue(tabButton("Shop", symbol: "cart").isSelected, file: file, line: line)
+            XCTAssertEqual(app.buttons["openPickupList"].label, "Open shopping list", file: file, line: line)
+        }
         XCTAssertTrue(editor.waitForExistence(timeout: 30))
         XCTAssertEqual(editor.value as? String, "2 kg rice")
         tap(app.buttons["Close"])
-        XCTAssertTrue(app.buttons["shop.addFirstList"].waitForExistence(timeout: 12))
+        assertEmptyShop()
         app.terminate()
         launch(reset: false)
-        tap(app.buttons["shop.addFirstList"])
+        assertEmptyShop()
+        tap(firstList)
         XCTAssertTrue(editor.waitForExistence(timeout: 10))
         XCTAssertEqual(editor.value as? String, "", "Closing untouched Shortcut wording must not save it in a seven-day draft")
         tap(app.buttons["Close"])
+        let dinners = tabButton("Dinners", symbol: "fork.knife")
+        tap(dinners)
+        XCTAssertTrue(dinners.isSelected)
         app.terminate()
 
         app.launchArguments.append("--test-shopping-add-intent")
@@ -519,8 +567,8 @@ final class RoomInTheCartUITests: XCTestCase {
         let done = app.buttons["Done"]
         if done.exists, done.isHittable { done.tap() }
         tap(app.buttons["Close"])
-        XCTAssertTrue(app.buttons["shop.addFirstList"].waitForExistence(timeout: 12))
-        tap(app.buttons["shop.addFirstList"])
+        assertEmptyShop()
+        tap(firstList)
         XCTAssertTrue(editor.waitForExistence(timeout: 10))
         XCTAssertEqual(editor.value as? String, edited)
     }
@@ -588,13 +636,13 @@ final class RoomInTheCartUITests: XCTestCase {
         for language in ["en", "es"] {
             launch(language: language, largeDark: language == "es")
             let add = app.buttons["shop.addFirstList"]
-            let destination = language == "en" ? "Pickup" : "Recogida"
+            let destination = language == "en" ? "Shopping list" : "Lista de compras"
             let firstDestination = app.staticTexts["quickGrocery.firstDestination"]
             XCTAssertTrue(firstDestination.waitForExistence(timeout: 10))
-            XCTAssertTrue(firstDestination.label.contains(destination))
+            XCTAssertEqual(firstDestination.label, language == "en" ? "Works offline without an account." : "Funciona sin conexión y sin cuenta.")
             XCTAssertLessThanOrEqual(firstDestination.frame.maxY, add.frame.minY,
                                      "Show the list destination before optional entry methods.")
-            XCTAssertEqual(add.label, language == "en" ? "Add several items" : "Añadir varios artículos")
+            XCTAssertEqual(add.label, language == "en" ? "Type or paste a list" : "Escribir o pegar una lista")
             tap(add)
             let close = app.buttons[language == "en" ? "Close" : "Cerrar"]
             tap(close)
@@ -643,8 +691,8 @@ final class RoomInTheCartUITests: XCTestCase {
             func assertSummary(_ expected: String, line: UInt = #line) {
                 XCTAssertEqual(compact ? summary.value as? String : summary.label, expected, line: line)
             }
-            let both = language == "en" ? "Pickup · Selected: 2 · Skipped: 0" : "Recogida · Incluidos: 2 · Omitidos: 0"
-            let onlyOne = language == "en" ? "Pickup · Selected: 1 · Skipped: 1" : "Recogida · Incluidos: 1 · Omitidos: 1"
+            let both = language == "en" ? "Shopping list · Selected: 2 · Skipped: 0" : "Lista de compras · Incluidos: 2 · Omitidos: 0"
+            let onlyOne = language == "en" ? "Shopping list · Selected: 1 · Skipped: 1" : "Lista de compras · Incluidos: 1 · Omitidos: 1"
             XCTAssertTrue(summary.waitForExistence(timeout: 10))
             XCTAssertEqual(confirm.label, language == "en" ? "Add and open list" : "Añadir y abrir lista")
             assertSummary(both)
@@ -715,8 +763,8 @@ final class RoomInTheCartUITests: XCTestCase {
             XCTAssertEqual(undo.label, language == "en" ? "Undo last import · 2 entries" : "Deshacer la última importación · 2 entradas")
             tap(undo)
             XCTAssertTrue(undo.waitForNonExistence(timeout: 10))
-            reveal(app.staticTexts[language == "en" ? "Add the groceries you need for this pickup." :
-                "Añade los alimentos que necesitas para esta compra."])
+            reveal(app.staticTexts[language == "en" ? "Add your first grocery." :
+                "Añade tu primer producto."])
             app.terminate()
         }
     }
@@ -727,6 +775,7 @@ final class RoomInTheCartUITests: XCTestCase {
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(es)", "-AppleLocale", "es_US",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL", "-UIUserInterfaceStyle", "Dark"]
         app.launch()
+        tap(tabButton("Compras", symbol: "cart"))
         tap(app.buttons["shop.addFirstList"])
         let paste = app.buttons["Pegar lista"]
         reveal(paste)
@@ -744,7 +793,7 @@ final class RoomInTheCartUITests: XCTestCase {
         let include = app.buttons["ledgerImportInclude-2"]
         let visible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             guard include.exists && include.isHittable && summary.exists && commit.exists else { return false }
-            let totals = "Recogida · Incluidos: 7 · Omitidos: 1"
+            let totals = "Lista de compras · Incluidos: 7 · Omitidos: 1"
             let aboveFooter = min(summary.frame.minY, commit.frame.minY)
             return (summary.label == totals || summary.value as? String == totals) &&
                 include.frame.midY > self.app.navigationBars.firstMatch.frame.maxY && include.frame.midY < aboveFooter
@@ -1075,7 +1124,7 @@ final class RoomInTheCartUITests: XCTestCase {
         enterComparison(item: title, firstQuantity: "8", cap: "30")
         compare()
         saveAndAssertDurableStatus()
-        tap(tabButton("Records", symbol: "clock.arrow.circlepath"))
+        tap(tabButton("History", symbol: "clock.arrow.circlepath"))
         tap(app.buttons["Recovery, exports and saved records"])
         XCTAssertTrue(app.navigationBars["Data and recovery"].waitForExistence(timeout: 5))
 
@@ -1125,7 +1174,7 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Your file is ready to review and save."].exists)
         app.terminate()
         launch(reset: false)
-        reopenSavedRecord(recordsLabel: "Records", item: title)
+        reopenSavedRecord(recordsLabel: "History", item: title)
         assertKnownTotals()
     }
 
@@ -1139,7 +1188,7 @@ final class RoomInTheCartUITests: XCTestCase {
         compare()
         assertContains("No packs needed for this item.")
         saveAndAssertDurableStatus()
-        tap(tabButton("Records", symbol: "clock.arrow.circlepath"))
+        tap(tabButton("History", symbol: "clock.arrow.circlepath"))
         tap(app.buttons["Recovery, exports and saved records"])
         tap(app.buttons["Delete this source"])
         tap(app.buttons["Delete from this iPhone"])
@@ -1151,7 +1200,7 @@ final class RoomInTheCartUITests: XCTestCase {
         screenshot("Confirmed-fictional-source-deletion")
         app.terminate()
         launch(reset: false)
-        tap(tabButton("Records", symbol: "clock.arrow.circlepath"))
+        tap(tabButton("History", symbol: "clock.arrow.circlepath"))
         assertContains("Your comparisons live here")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "savedComparison").count, 0)
     }
@@ -1192,7 +1241,7 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(saved.waitForExistence(timeout: 10))
         app.terminate()
         launch(reset: false)
-        reopenSavedRecord(recordsLabel: "Records", item: "Avena")
+        reopenSavedRecord(recordsLabel: "History", item: "Avena")
         editComparisonResult()
         backToResult()
         XCTAssertTrue(saved.exists)
@@ -1216,7 +1265,7 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertFalse(unsaved.exists)
         app.terminate()
         launch(reset: false)
-        reopenSavedRecord(recordsLabel: "Records", item: "Avena")
+        reopenSavedRecord(recordsLabel: "History", item: "Avena")
         editComparisonResult()
         let amount = comparisonInput("aQuantity")
         reveal(amount)
@@ -1227,7 +1276,7 @@ final class RoomInTheCartUITests: XCTestCase {
 
     func testKnownComparisonSavesAndReopensWithItemOnlyLimit() throws {
         launch()
-        XCTAssertEqual(app.buttons["newComparison"].label, "Compare packs")
+        XCTAssertEqual(app.buttons["newComparison"].label, "Compare pack prices")
         XCTAssertFalse(element("savedComparison").exists)
         openEmptyComparison()
         enterComparison(item: "Family wraps", firstQuantity: "7 1/2", cap: "30", omitPriceFor: "b")
@@ -1274,7 +1323,7 @@ final class RoomInTheCartUITests: XCTestCase {
 
         app.terminate()
         launch(reset: false)
-        reopenSavedRecord(recordsLabel: "Records", item: "Family wraps")
+        reopenSavedRecord(recordsLabel: "History", item: "Family wraps")
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
         XCTAssertFalse(save.exists)
         assertScope("Item-only comparison")
@@ -1328,7 +1377,7 @@ final class RoomInTheCartUITests: XCTestCase {
 
         app.terminate()
         launch(reset: false)
-        reopenSavedRecord(recordsLabel: "Records", item: item)
+        reopenSavedRecord(recordsLabel: "History", item: item)
         assertComparisonAmounts(code: "MXN", locale: "en_US")
         editComparisonResult()
         reveal(picker)
@@ -1347,7 +1396,7 @@ final class RoomInTheCartUITests: XCTestCase {
 
         app.terminate()
         launch(region: "MX", reset: false)
-        reopenSavedRecord(recordsLabel: "Records", item: item)
+        reopenSavedRecord(recordsLabel: "History", item: item)
         assertComparisonAmounts(code: "USD", locale: "en_MX")
     }
 
@@ -1390,7 +1439,7 @@ final class RoomInTheCartUITests: XCTestCase {
 
         app.terminate()
         launch(reset: false)
-        reopenSavedRecord(recordsLabel: "Records", item: "Unknown yield wraps")
+        reopenSavedRecord(recordsLabel: "History", item: "Unknown yield wraps")
         reveal(app.staticTexts.matching(identifier: "aIssue_usableQuantityUnknown").firstMatch)
         XCTAssertFalse(element("aTotal").exists)
         XCTAssertFalse(element("aPacks").exists)
@@ -1480,14 +1529,14 @@ final class RoomInTheCartUITests: XCTestCase {
 
         app.terminate()
         launch(reset: false)
-        reopenSavedRecord(recordsLabel: "Records", item: "Measured oats")
+        reopenSavedRecord(recordsLabel: "History", item: "Measured oats")
         assertMoney("aTotal", amount: "5.00")
         reveal(basis); XCTAssertEqual(basis.label, originalBasis)
     }
 
     func testSpanishEntryPreservesOriginalFoodNameAndSavedAnswer() throws {
         launch(language: "es")
-        XCTAssertEqual(app.buttons["newComparison"].label, "Comparar paquetes")
+        XCTAssertEqual(app.buttons["newComparison"].label, "Comparar precios por tamaño")
         openEmptyComparison()
         // Use the existing displayed-key path for each whole-number input.
         // Grouped typeText followed by Done stalled XCTest's animation wait here.
@@ -1627,7 +1676,7 @@ final class RoomInTheCartUITests: XCTestCase {
 
         app.terminate()
         launch(reset: false, largeDark: true)
-        reopenSavedRecord(recordsLabel: "Records", item: "Measured oats")
+        reopenSavedRecord(recordsLabel: "History", item: "Measured oats")
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
         XCTAssertFalse(save.exists)
         assertKnownTotals()
@@ -1702,11 +1751,13 @@ final class RoomInTheCartUITests: XCTestCase {
                                  "Shop scrolling content must end above the tabs")
         XCTAssertTrue(shopViewport.contains(shortcut.frame), "The entire repair shortcut must be visible")
         XCTAssertTrue(shortcut.isHittable)
+        XCTAssertEqual(shortcut.label, "Missing a meal ingredient?")
         captureShopFrames(largeDark ? "Largest-Shop-repair-visible" : "Default-Shop-repair-visible")
         screenshot(largeDark ? "Largest-Shop-repair-visible" : "Default-Shop-repair-visible")
         shortcut.tap()
-        XCTAssertTrue(app.navigationBars["Something is missing"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.navigationBars["Missing ingredient"].waitForExistence(timeout: 5),
                       "The visible shortcut must open the real repair screen")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Use your shopping list for groceries you want to buy.")).firstMatch.exists)
         screenshot(largeDark ? "Largest-urgent-repair-opened" : "Default-urgent-repair-opened")
     }
 
@@ -1979,7 +2030,9 @@ final class RoomInTheCartUITests: XCTestCase {
         }
         if largeDark { app.launchArguments += ["-UIUserInterfaceStyle", "Dark"] }
         app.launch()
-        XCTAssertTrue(tabButton(language == "es" ? "Compras" : "Shop", symbol: "cart").waitForExistence(timeout: 15))
+        let shop = tabButton(language == "es" ? "Compras" : "Shop", symbol: "cart")
+        XCTAssertTrue(shop.waitForExistence(timeout: 15))
+        if reset { tap(shop) }
     }
 
     private func tabButton(_ label: String, symbol: String) -> XCUIElement {
@@ -2100,8 +2153,13 @@ final class RoomInTheCartUITests: XCTestCase {
     }
 
     private func comparisonInput(_ id: String) -> XCUIElement {
-        // SwiftUI's vertical item-name field is a TextView on iOS 17 and a TextField on iOS 27.
-        id == "itemName" ? element(id) : app.textFields[id]
+        guard id == "itemName" else { return app.textFields[id] }
+        // The vertical editor can be either native input type. After an
+        // accessibility audit its styling can also appear in the full element tree.
+        let editableTypes = [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]
+        return app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ AND elementType IN %@", id, editableTypes
+        )).element
     }
 
     private func focusComparisonInput(_ field: XCUIElement, id: String) {

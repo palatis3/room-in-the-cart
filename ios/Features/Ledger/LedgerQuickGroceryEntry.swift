@@ -38,6 +38,7 @@ extension EnvironmentValues {
     let store: LedgerStore
     let owner: Data
     private(set) var text: String
+    private(set) var originalSpelling: String?
     private(set) var version: FirstListDraftVersion?
     private var saved: String
     private var writer: Task<Void, Never>?
@@ -61,7 +62,8 @@ extension EnvironmentValues {
 
     var hasLocalEdits: Bool { writer != nil || text != saved }
 
-    func update(_ wording: String, revision: Int64) {
+    func update(_ wording: String, revision: Int64, originalSpelling: String? = nil) {
+        if text != wording { self.originalSpelling = originalSpelling }
         text = wording
         guard writer == nil else { return }
         failure = nil
@@ -101,7 +103,10 @@ extension EnvironmentValues {
         await writer?.value
         guard version == consumed else { return }
         version = nil
-        if text == wording { text = "" }
+        if text == wording {
+            text = ""
+            originalSpelling = nil
+        }
         saved = ""
         update(text, revision: revision)
     }
@@ -211,7 +216,7 @@ private struct QuickGroceryField: View {
     }
     private var listTitle: String {
         if householdMember { return quickGroceryText("Add to my private list") }
-        if let shop = model.shop, shop.title != ledgerText("Pickup") { return shop.title }
+        if let shop = model.shop { return shop.title }
         return ledgerText("Shopping list")
     }
     private var busy: Bool { submitting || model.saving || model.hasPendingSave }
@@ -241,10 +246,10 @@ private struct QuickGroceryField: View {
         })
     }
 
-    private func edit(_ updated: String) {
+    private func edit(_ updated: String, originalSpelling: String? = nil) {
         guard authorize(), let draft = currentDraft, draft.text != updated else { return }
         receipt = nil
-        draft.update(updated, revision: model.revision)
+        draft.update(updated, revision: model.revision, originalSpelling: originalSpelling)
     }
 
     var body: some View {
@@ -271,11 +276,13 @@ private struct QuickGroceryField: View {
             if typeSize.isAccessibilitySize {
                 Text(quickGroceryText("Grocery name"))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .accessibilityRepresentation { EmptyView() }
             }
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
                 TextField("", text: groceryInput, axis: .vertical)
                     .textFieldStyle(.plain).font(.body)
+                    .autocorrectionDisabled()
                     .fixedSize(horizontal: false, vertical: !text.isEmpty)
                     .frame(height: emptyLineHeight)
                     .focused($editing)
@@ -303,14 +310,71 @@ private struct QuickGroceryField: View {
                 Button(quickGroceryText("Add")) { submit() }
                     .buttonStyle(PrimaryAction()).fixedSize(horizontal: true, vertical: false)
                     .accessibilityLabel(quickGroceryText("Add grocery"))
-                    .accessibilityHint(quickGroceryFormat("For the list “%@”.", model.shop?.title ?? ledgerText("Pickup")))
+                    .accessibilityHint(quickGroceryFormat("For the list “%@”.", model.shop?.title ?? ledgerText("Shopping list")))
                     .accessibilityIdentifier("quickGrocery.add")
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
             }
+            if editing && !busy, let draft = currentDraft {
+                let original = draft.originalSpelling
+                let wording = draft.text
+                if let replacement = original ?? QuickGrocery.suggestedSpelling(for: wording, recentNames: recent) {
+                    Button {
+                        guard currentDraft === draft, text == wording else { return }
+                        edit(replacement, originalSpelling: original == nil ? wording : nil)
+                    } label: {
+                        Text(quickGroceryFormat(original == nil ? "Did you mean “%@”?" : "Restore “%@”", replacement))
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier(original == nil ? "quickGrocery.suggestSpelling" : "quickGrocery.restoreSpelling")
+                }
+            }
+            // Keep the latest addition and Undo beside the field while the keyboard is open.
+            if editing || !prominent { addReceipt }
             if prominent, model.shop == nil {
-                Text(quickGroceryFormat("List: %@. Works offline without an account.", ledgerText("Pickup")))
+                Text(quickGroceryText("Works offline without an account."))
                     .font(.footnote).foregroundStyle(Theme.secondary)
                     .accessibilityIdentifier("quickGrocery.firstDestination")
+            }
+            if loadFailed || currentDraft?.failure != nil {
+                let reopen = loadFailed || currentDraft?.failure == .operationConflict
+                Text(ledgerText(loadFailed ? "Draft unavailable" : reopen ? "This draft changed or expired. Reopen it to review the saved version." :
+                        "Draft could not be saved. Keep this screen open or reopen the saved version."))
+                    .foregroundStyle(Theme.warning)
+                Button(ledgerText(reopen ? "Reopen" : "Retry saving draft")) {
+                    guard authorize() else { return }
+                    if reopen { draft = nil; loadAttempt += 1 }
+                    else { currentDraft?.update(text, revision: model.revision) }
+                }.buttonStyle(.borderless).frame(minHeight: 44)
+            }
+            if editing {
+                Button { editing = false } label: {
+                    Label(quickGroceryText("Dismiss keyboard"), systemImage: "keyboard.chevron.compact.down")
+                        .font(.subheadline).frame(minHeight: 44)
+                }.buttonStyle(.borderless).accessibilityIdentifier("quickGrocery.dismissKeyboard")
+            }
+            if editing && !suggestions.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack {
+                        ForEach(suggestions, id: \.self) { name in
+                            Button(name) { edit(name) }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel(quickGroceryFormat("Use recent grocery %@", name))
+                        }
+                    }
+                }
+            }
+            if let name = QuickGrocery.plainName(text) {
+                QuickGroceryAtHome(name: name, branch: model.shop?.basis.branch ?? "", ledgerWorkspaceID: workspaceID,
+                                   authorize: authorize, addingDisabled: busy, keepOnList: { submit() })
+            }
+            if prominent, let shop = model.shop {
+                ShopGroceryPreview(model: model, shop: shop, showsListLink: confirmedBatch == nil, authorize: authorize)
+                    .id(shop.id)
+                    .preference(key: ShopListLinkProvided.self, value: available ? shop.id : nil)
+                // Checking a grocery advances the revision and dismisses an earlier
+                // add receipt. While shopping, keep it below the preview's tap targets.
+                if !editing { addReceipt }
             }
             if let openBatch {
                 Button {
@@ -322,7 +386,7 @@ private struct QuickGroceryField: View {
                         openBatch()
                     }
                 } label: {
-                    Label(ledgerText("Add several items"), systemImage: "text.badge.plus")
+                    Label(ledgerText("Type or paste a list"), systemImage: "text.badge.plus")
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                 }
@@ -349,45 +413,6 @@ private struct QuickGroceryField: View {
             }
             .buttonStyle(.borderless).disabled(busy || currentDraft == nil)
             .accessibilityIdentifier("quickGrocery.dictate")
-            if loadFailed || currentDraft?.failure != nil {
-                let reopen = loadFailed || currentDraft?.failure == .operationConflict
-                Text(ledgerText(loadFailed ? "Draft unavailable" : reopen ? "This draft changed or expired. Reopen it to review the saved version." :
-                        "Draft could not be saved. Keep this screen open or reopen the saved version."))
-                    .foregroundStyle(Theme.warning)
-                Button(ledgerText(reopen ? "Reopen" : "Retry saving draft")) {
-                    guard authorize() else { return }
-                    if reopen { draft = nil; loadAttempt += 1 }
-                    else { currentDraft?.update(text, revision: model.revision) }
-                }.buttonStyle(.borderless).frame(minHeight: 44)
-            }
-            if editing { addReceipt }
-            if editing {
-                Button { editing = false } label: {
-                    Label(quickGroceryText("Dismiss keyboard"), systemImage: "keyboard.chevron.compact.down")
-                        .font(.subheadline).frame(minHeight: 44)
-                }.buttonStyle(.borderless).accessibilityIdentifier("quickGrocery.dismissKeyboard")
-            }
-            if editing && !suggestions.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack {
-                        ForEach(suggestions, id: \.self) { name in
-                            Button(name) { edit(name) }
-                                .buttonStyle(.bordered)
-                                .accessibilityLabel(quickGroceryFormat("Use recent grocery %@", name))
-                        }
-                    }
-                }
-            }
-            if let name = QuickGrocery.plainName(text) {
-                QuickGroceryAtHome(name: name, branch: model.shop?.basis.branch ?? "", ledgerWorkspaceID: workspaceID,
-                                   authorize: authorize, addingDisabled: busy, keepOnList: { submit() })
-            }
-            if prominent, let shop = model.shop {
-                ShopGroceryPreview(model: model, shop: shop, showsListLink: confirmedBatch == nil, authorize: authorize)
-                    .id(shop.id)
-                    .preference(key: ShopListLinkProvided.self, value: available ? shop.id : nil)
-            }
-            if !editing { addReceipt }
         }
         .task(id: DraftQuery(shopID: model.shop?.id, store: available ? model.firstListStore.map(ObjectIdentifier.init) : nil, attempt: loadAttempt)) {
             await restoreDraft()
@@ -451,13 +476,24 @@ private struct QuickGroceryField: View {
         Task { await original.draft.committed(original.version, wording: original.text, revision: model.revision) }
     }
 
+    private func addedMessage(_ item: String, to shop: ShoppingLedger) -> String {
+        if shop.title == ledgerText("Shopping list") {
+            return quickGroceryFormat("Added %@ to your shopping list.", item)
+        }
+        return quickGroceryFormat("Added %@ to the list “%@”.", item, shop.title)
+    }
+
     @ViewBuilder private var addReceipt: some View {
         if let receipt, let shop = model.shop, let batch = confirmedBatch {
             VStack(alignment: .leading, spacing: 0) {
-                Label(quickGroceryFormat("Added %@ to %@ on this iPhone.", batch.originalText, shop.title), systemImage: "checkmark.circle.fill")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onSelection)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("quickGrocery.added")
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
+                    Text(verbatim: addedMessage(batch.originalText, to: shop))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("quickGrocery.added")
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.onSelection)
                 let actions = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 16))
                 actions {
                     Button {
@@ -495,7 +531,7 @@ private struct QuickGroceryField: View {
         guard authorize(), !busy, let draft = currentDraft,
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let selectedID = model.shop?.id
-        let shop = model.shop ?? ShoppingLedger(title: ledgerText("Pickup"))
+        let shop = model.shop ?? ShoppingLedger(title: ledgerText("Shopping list"))
         let original = text
         submitting = true
         continueTyping = keepKeyboard
@@ -552,7 +588,7 @@ private struct QuickGroceryField: View {
         Task { await submission.draft.committed(submission.version, wording: submission.wording, revision: model.revision) }
         if announce && visible {
             editing = continueTyping
-            UIAccessibility.post(notification: .announcement, argument: quickGroceryFormat("Added %@ to %@ on this iPhone.", preview.originalText, shop.title))
+            UIAccessibility.post(notification: .announcement, argument: addedMessage(preview.originalText, to: shop))
         }
     }
 }

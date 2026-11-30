@@ -844,7 +844,7 @@ private enum LedgerDeletionJournal {
                 try candidate.shops[index].commitImport(preview)
             } else {
                 guard candidate.shops.isEmpty else { throw LedgerError.stalePreview }
-                var shop = ShoppingLedger(id: preview.shopID, title: ledgerText("Pickup"))
+                var shop = ShoppingLedger(id: preview.shopID, title: ledgerText("Shopping list"))
                 try shop.commitImport(preview)
                 candidate.shops.append(shop)
                 candidate.selectedShopID = shop.id

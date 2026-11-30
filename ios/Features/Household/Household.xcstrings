@@ -8288,12 +8288,12 @@
         }
       }
     },
-    "Leaving ends your access to one household and its shared views. You keep your account, other memberships and private Records. Your App Store subscription is managed separately.": {
+    "Leaving ends your access to one household and its shared views. You keep your account, other memberships and private records. Your App Store subscription is managed separately.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leaving ends your access to one household and its shared views. You keep your account, other memberships and private Records. Your App Store subscription is managed separately."
+            "value": "Leaving ends your access to one household and its shared views. You keep your account, other memberships and private records. Your App Store subscription is managed separately."
           }
         },
         "es": {
@@ -18096,12 +18096,12 @@
         }
       }
     },
-    "Your private Records stay on this phone. Copies you already shared stay with their recipients. Other members keep their own records.": {
+    "Your private records stay on this phone. Copies you already shared stay with their recipients. Other members keep their own records.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your private Records stay on this phone. Copies you already shared stay with their recipients. Other members keep their own records."
+            "value": "Your private records stay on this phone. Copies you already shared stay with their recipients. Other members keep their own records."
           }
         },
         "es": {

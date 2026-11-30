@@ -2957,6 +2957,57 @@
           }
         }
       }
+    },
+    "Plan dinners together": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan dinners together"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planear cenas con otra persona"
+          }
+        }
+      }
+    },
+    "Save dinner rotations and compare what each plan adds to your shopping list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save dinner rotations and compare what each plan adds to your shopping list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda tus rotaciones de cenas y compara lo que cada plan agrega a tu lista de compras."
+          }
+        }
+      }
+    },
+    "Checking the App Store price…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the App Store price…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consultando el precio del App Store…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

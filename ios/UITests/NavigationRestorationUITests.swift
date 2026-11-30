@@ -10,9 +10,8 @@ import XCTest
     func testFourAdultDestinationsAndPantryRestoreWithoutEnablingInventory() {
         launch(reset: true)
         let tabs = app.tabBars.buttons
-        XCTAssertEqual(tabs.allElementsBoundByIndex.map(\.label), ["Shop", "Pantry", "Dinners", "Records"])
-        XCTAssertTrue(tabs["Shop"].isSelected)
-        tap(tabs["Pantry"])
+        XCTAssertEqual(tabs.allElementsBoundByIndex.map(\.label), ["Pantry", "Shop", "Dinners", "History"])
+        XCTAssertTrue(tabs["Pantry"].isSelected, "A fresh adult workspace starts in Pantry.")
         XCTAssertTrue(app.buttons["pantry.setup.apply"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["pantry.setup.firstFood"].label, "Add my first food")
         capture("Market Journal - Pantry first use")
@@ -26,7 +25,7 @@ import XCTest
         tap(tabs["Dinners"])
         XCTAssertTrue(app.staticTexts["No dinner planned"].waitForExistence(timeout: 8))
         capture("Market Journal - Dinners")
-        tap(tabs["Records"])
+        tap(tabs["History"])
         XCTAssertTrue(app.buttons["records.startComparison"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["records.sharedPlacementReports"].exists)
         XCTAssertFalse(app.buttons["records.priceBudgetHistory"].exists)
@@ -36,6 +35,7 @@ import XCTest
 
     func testShopPreviewOpensQuantityWithoutCheckingAndRestoresOnlyTheCheckedGrocery() {
         launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
         let entry = element("quickGrocery.name")
         XCTAssertTrue(entry.waitForExistence(timeout: 10))
         capture("Market Journal - Shop first use")
@@ -81,6 +81,15 @@ import XCTest
         let geometry = XCTAttachment(string: "Eggs center before: \(before) pt. After: \(after) pt.")
         geometry.name = "Shop neighbor tap center"; geometry.lifetime = .keepAlways; add(geometry)
         capture("Market Journal - Checked pears beside eggs")
+        tap(undo)
+        XCTAssertTrue(check.waitForExistence(timeout: 8))
+        XCTAssertFalse(check.isSelected)
+        XCTAssertFalse(otherCheck.isSelected)
+        XCTAssertFalse(undo.exists)
+        tap(check)
+        XCTAssertTrue(undo.waitForExistence(timeout: 8))
+        XCTAssertTrue(checked.isSelected)
+        XCTAssertFalse(otherCheck.isSelected)
         app.terminate()
         launch(reset: false)
         XCTAssertFalse(check.exists)
@@ -94,6 +103,7 @@ import XCTest
 
     func testNumberOpensQuantityEditorInShopAndFullListAndCartonsSurviveRelaunch() {
         launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
         let entry = element("quickGrocery.name")
         tap(entry)
         entry.typeText("2 Milk\n")
@@ -172,6 +182,7 @@ import XCTest
 
     func testPickedDiscountAndUnknownMilkReopenInTheGuestTrip() {
         launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
         let field = element("quickGrocery.name")
         tap(field)
         for name in ["Beans", "Rice", "Milk"] {
@@ -228,6 +239,7 @@ import XCTest
 
     func testShopShowsRemainingQuantityAfterAPartialPick() {
         launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
         let entry = element("quickGrocery.name")
         tap(entry)
         entry.typeText("Pears\n")
@@ -291,6 +303,7 @@ import XCTest
 
     func testNamedCheckUndoSurvivesRelaunchAndRestoresOnlyTheCheckedRow() {
         launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
         let entry = element("quickGrocery.name")
         tap(entry)
         entry.typeText("milk\n")
@@ -343,6 +356,7 @@ import XCTest
 
     func testInListPickupCreationAndSwitchRestoreTheChosenList() {
         launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
         tap(app.buttons["openPickupList"])
         let picker = app.buttons["ledgerShopPicker"]
         XCTAssertTrue(picker.waitForExistence(timeout: 8))
@@ -372,6 +386,7 @@ import XCTest
 
     func testPreviousTripAddsOnlyTheSelectedGroceryToTheNamedDestination() {
         launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
         let entry = element("quickGrocery.name")
         tap(entry)
         for name in ["milk", "eggs"] {
@@ -408,6 +423,7 @@ import XCTest
 
     func testInStoreListPickerOpensTheChosenListAndPreservesItsStopAndGroceries() {
         launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
         let entry = element("quickGrocery.name")
         func addGrocery(_ text: String) {
             tap(entry)
@@ -476,11 +492,12 @@ import XCTest
 
     func testKillRelaunchRestoresRecordsDetailAndIndependentShoppingList() {
         launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
         tap(element("openPickupList"))
         let pickupName = "Restoration Saturday pickup"
         app.renameSelectedPickup(pickupName)
         app.assertSelectedShoppingList(named: pickupName)
-        tap(app.tabBars.buttons["Records"])
+        tap(app.tabBars.buttons["History"])
         tap(app.tabBars.buttons["Shop"])
         app.assertSelectedShoppingList(named: pickupName)
         tap(app.navigationBars["Shopping list"].buttons["Shop"])
@@ -489,11 +506,11 @@ import XCTest
         fillComparisonField("12", into: "needed"); fillComparisonField("8", into: "aQuantity"); fillComparisonField("3", into: "aPrice")
         fillComparisonField("6", into: "bQuantity"); fillComparisonField("2", into: "bPrice")
         tap(element("compare")); tap(element("saveComparison"))
-        tap(app.tabBars.buttons["Records"]); tap(element("savedComparison"))
+        tap(app.tabBars.buttons["History"]); tap(element("savedComparison"))
         XCTAssertTrue(app.buttons["editComparison"].waitForExistence(timeout: 8))
         capture("Records detail before process termination")
         app.terminate(); launch(reset: false)
-        XCTAssertTrue(app.tabBars.buttons["Records"].isSelected)
+        XCTAssertTrue(app.tabBars.buttons["History"].isSelected)
         XCTAssertTrue(app.buttons["editComparison"].waitForExistence(timeout: 10), "The same saved comparison should reopen without selecting its row again")
         XCTAssertTrue(app.staticTexts["Restoration family wraps"].exists)
         capture("Records detail restored after process relaunch")
@@ -506,13 +523,14 @@ import XCTest
         app.terminate(); launch(reset: false)
         XCTAssertTrue(app.tabBars.buttons["Shop"].isSelected)
         app.assertSelectedShoppingList(named: pickupName)
-        tap(app.tabBars.buttons["Records"])
+        tap(app.tabBars.buttons["History"])
         XCTAssertTrue(app.buttons["editComparison"].waitForExistence(timeout: 8), "Both explicit stacks survive the second process death")
         XCTAssertTrue(app.staticTexts["Restoration family wraps"].exists)
         capture("Independent Shop and Records stacks restored")
     }
     func testKillRelaunchRestoresSelectedDinnersTabWithoutRestoringUnsavedComparison() {
         launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
         tap(element("newComparison")); fillComparisonField("Unsaved draft", into: "itemName")
         tap(app.tabBars.buttons["Dinners"])
         app.terminate(); launch(reset: false)
@@ -524,8 +542,11 @@ import XCTest
     }
     func testColdCaptureShortcutOpensEntryForTheCurrentPickup() throws {
         launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
         tap(app.buttons["openPickupList"])
         XCTAssertTrue(app.buttons["ledgerShopPicker"].waitForExistence(timeout: 8))
+        tap(app.tabBars.buttons["Pantry"])
+        XCTAssertTrue(app.tabBars.buttons["Pantry"].isSelected)
         app.terminate()
         app.launchArguments.removeAll { $0 == "--reset-test-workspace" }
         let shortcut = try XCTUnwrap(URL(string: "roominthecart-debug://surface/capture"))
@@ -544,7 +565,7 @@ import XCTest
     private func tap(_ element: XCUIElement) { reveal(element); XCTAssertTrue(element.isHittable, element.debugDescription); element.tap() }
     private func fillComparisonField(_ text: String, into id: String) {
         let field: XCUIElement
-        let bar = app.navigationBars["Compare packs"]
+        let bar = app.navigationBars["Compare pack prices"]
         if id == "itemName" {
             XCTAssertTrue(bar.waitForExistence(timeout: 8), "The comparison editor must open after the Shop tap")
             // The multiline name is a TextView on iOS 17 and a TextField on newer iOS.
@@ -586,6 +607,13 @@ import XCTest
 
 @MainActor
 extension XCUIApplication {
+    var pantryTab: XCUIElement {
+        let labels = ["Pantry", "Despensa"]
+        let tab = tabBars.buttons.matching(NSPredicate(format: "label IN %@", labels)).firstMatch
+        if tab.waitForExistence(timeout: 5) { return tab }
+        return buttons.matching(NSPredicate(format: "label IN %@ AND identifier == %@", labels, "cabinet")).firstMatch
+    }
+
     /// The history footer retains its scroll position while a restored grocery returns to the active section above.
     func revealRestoredGrocery(_ grocery: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(navigationBars["List history"].waitForNonExistence(timeout: 8), file: file, line: line)
@@ -597,8 +625,7 @@ extension XCUIApplication {
         XCTAssertTrue(grocery.exists && grocery.isHittable, "The restored grocery must return to the active list.", file: file, line: line)
     }
 
-    /// The fresh Shop exposes infrequent shortcuts through its disclosure.
-    /// Existing pickups already show those actions with the named trip.
+    /// Shop groups infrequent actions under More shopping tools, including on an existing trip.
     func shopToolButton(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let tool = buttons[identifier]
         let collapsed = buttons.matching(NSPredicate(format: "identifier == %@ AND value IN %@",

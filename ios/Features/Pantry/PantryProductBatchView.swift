@@ -33,6 +33,7 @@ struct PantryProductBatchView: View {
     @State private var inputMessage: String?
     private let didFinishWithLot: ((UUID) -> Void)?
     private let lookupAccess: PantryDigestAccess?
+    private let closeLookup: (() -> Void)?
     @State private var savedLotID: UUID?
     @State private var initialAccess: PantryDigestAccess?
     @Environment(\.scenePhase) private var scene
@@ -53,13 +54,15 @@ struct PantryProductBatchView: View {
 
     init(model: PantryModel, workspaceID: UUID, didFinishWithLot: ((UUID) -> Void)? = nil) {
         lookupAccess = nil
+        closeLookup = nil
         self.didFinishWithLot = didFinishWithLot
         self.model = model
         _batch = State(initialValue: PantryProductBatch(workspaceID: workspaceID))
     }
-    init(model: PantryModel, lookupBatch: PantryProductBatch, access: PantryDigestAccess) {
+    init(model: PantryModel, lookupBatch: PantryProductBatch, access: PantryDigestAccess, close: @escaping () -> Void) {
         self.model = model
         lookupAccess = access
+        closeLookup = close
         didFinishWithLot = nil
         _batch = State(initialValue: lookupBatch)
         _initialAccess = State(initialValue: access)
@@ -103,7 +106,7 @@ struct PantryProductBatchView: View {
 
     @ViewBuilder private var content: some View {
         if reviewingLookup, !draftChangedElsewhere, offeredDraft == nil, recovery == nil, !recoveryReadFailed, inspectedDraft, authorized, let row = batch.candidates.first {
-            candidateEditor(row, finishEditing: { reviewingLookup = false }, cancelLookup: { dismiss() }, current: { authorized })
+            candidateEditor(row, finishEditing: { reviewingLookup = false }, cancelLookup: closeLookup, current: { authorized })
         } else {
             batchForm
         }
@@ -121,7 +124,7 @@ struct PantryProductBatchView: View {
         .keyboardDoneAction(visible: focus != nil, title: pantryText("Done"), identifier: "productBatch.keyboardDone") { focus = nil }
         .toolbar {
             if review == nil {
-                ToolbarItem(placement: .cancellationAction) { Button(pantryText("Cancel")) { dismiss() }.disabled(working) }
+                ToolbarItem(placement: .cancellationAction) { Button(pantryText("Cancel"), action: closeBatch).disabled(working) }
             }
         }
         .interactiveDismissDisabled(working)
@@ -172,7 +175,7 @@ struct PantryProductBatchView: View {
                 }
             } else if draftChangedElsewhere {
                 Text(pantryText("This scan changed in another window. Reopen Scan products to see the current draft."))
-                Button(pantryText("Close")) { dismiss() }.accessibilityIdentifier("productBatch.closeChangedDraft")
+                Button(pantryText("Close"), action: closeBatch).accessibilityIdentifier("productBatch.closeChangedDraft")
             } else if let offeredDraft {
                 Section {
                     let count = offeredDraft.value.batch.candidates.count
@@ -483,8 +486,12 @@ struct PantryProductBatchView: View {
         if let lotID, let didFinishWithLot {
             didFinishWithLot(lotID)
         } else {
-            dismiss()
+            closeBatch()
         }
+    }
+
+    private func closeBatch() {
+        if let closeLookup { closeLookup() } else { dismiss() }
     }
 
     @ViewBuilder private func barcodeLookupNote(_ code: CapturedBarcode?) -> some View {
@@ -496,7 +503,12 @@ struct PantryProductBatchView: View {
 
     @ViewBuilder private func productRow(_ row: PantryProductBatch.Candidate) -> some View {
         let label = VStack(alignment: .leading) {
-            Text(row.name.isEmpty ? (row.barcode?.value ?? pantryText("Product photo")) : row.name)
+            if row.name.isEmpty, row.barcode?.catalogGTIN != nil {
+                Label(pantryText("Find the package name and size"), systemImage: "barcode.viewfinder")
+                if let code = row.barcode { Text(verbatim: code.displayValue).font(.caption) }
+            } else {
+                Text(row.name.isEmpty ? (row.barcode?.value ?? pantryText("Product photo")) : row.name)
+            }
             if row.existingReceipt != nil { Text(pantryText(row.receiptLinkSaved ? "Linked to a recorded purchase" : "Existing purchase selected · excluded from new stock")).font(.caption) }
             else if !row.included { Text(pantryText("Skipped")).font(.caption) }
             else if row.onePackageUnknown { Text(pantryText("One package, contents unknown")).font(.caption) }
@@ -788,7 +800,11 @@ private struct PantryProductCandidateEditor: View {
     @State private var editingBarcode = false
     @State private var labelPhotoConsent = false
     @State private var labelProposal: PantryProductBatch.LabelReading?
-    @State private var lookupRequest: UUID?
+    private struct Lookup: Equatable {
+        let id = UUID()
+        let code: CapturedBarcode
+    }
+    @State private var lookupRequest: Lookup?
     @State private var message: String?
     @FocusState private var field: String?
 
@@ -834,12 +850,6 @@ private struct PantryProductCandidateEditor: View {
 
     var body: some View {
         WorkingForm {
-            if let cancelLookup {
-                Button(action: cancelLookup) {
-                    Text(pantryText("Cancel")).font(.headline).frame(maxWidth: .infinity, minHeight: 52)
-                }
-                .buttonStyle(.bordered).accessibilityIdentifier("productBatch.cancelLookupReview")
-            }
             if authorized() {
                 Section {
                     Toggle(pantryText("Include this product"), isOn: $row.included)
@@ -863,6 +873,16 @@ private struct PantryProductCandidateEditor: View {
                     if !row.original.isEmpty { Text(verbatim: row.original) }
                 }
                 if row.included {
+                    if let code = row.barcode, code.catalogGTIN != nil {
+                        Section {
+                            if row.confirmedPackID != nil {
+                                Label(pantryText("From your saved packages"), systemImage: "checkmark.circle")
+                                DisclosureGroup(pantryText("Find the package name and size")) { lookupControls(code) }
+                            } else {
+                                lookupControls(code)
+                            }
+                        }
+                    }
                     if !deliveries.isEmpty || row.stockAction != nil {
                         Picker(pantryText("Stock action"), selection: stockChoice) {
                             Text(pantryText("Choose a stock action")).tag(nil as ReceiptImportDraft.Treatment?)
@@ -932,44 +952,20 @@ private struct PantryProductCandidateEditor: View {
                             }
                         }
                     }
-                    if row.barcode?.catalogGTIN != nil {
-                        Section(pantryText("Public product lookup")) {
-                            Text(pantryText("Open Food Facts receives the barcode, the app version and your IP address. You can also enter the package details yourself."))
-                            if lookupRequest == nil {
-                                Button(pantryText("Look up this barcode")) { message = nil; lookupRequest = UUID() }
-                                    .accessibilityIdentifier("productBatch.lookup")
-                            } else {
-                                Button(pantryText("Cancel lookup")) { lookupRequest = nil }
-                                    .accessibilityIdentifier("productBatch.cancelLookup")
-                            }
-                            if let proposal = row.catalog {
-                                if let name = proposal.name { Text(verbatim: name) }
-                                if let quantity = proposal.quantity {
-                                    Text(verbatim: quantity)
-                                    if PantryProductBatch.Candidate.pack(quantity) == nil {
-                                        Text(pantryText("Enter the size from the package for this wording."))
-                                    }
-                                }
-                                LabeledContent(pantryText("Retrieved"), value: proposal.fetched.formatted(date: .abbreviated, time: .shortened))
-                                if let modified = proposal.modified {
-                                    LabeledContent(pantryText("Source updated"), value: modified.formatted(date: .abbreviated, time: .omitted))
-                                }
-                                Link("Open Food Facts", destination: proposal.source)
-                                Button(pantryText("Use proposed details")) { row.use(proposal); message = nil }
-                            }
-                            Link(pantryText("Open Food Facts data and reuse terms"), destination: URL(string: "https://world.openfoodfacts.org/terms-of-use")!)
-                            Text(pantryText("The Open Food Facts database uses ODbL and its individual contents use DbCL. Check the package before using a proposal."))
-                        }
-                    }
                 }
                 if let access, access.authorized(), access.scope.origin == model.snapshot?.state.workspaceID, row.included || row.existingReceipt != nil {
                     PantryPackMatchEditor(row: $row, model: model, access: access, authorized: authorized)
                 }
-                if let message { Text(message).accessibilityIdentifier("productBatch.lookupStatus") }
             }
         }
         .navigationTitle(pantryText("Review product")).privacySensitive()
         .toolbar {
+            if let cancelLookup {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(pantryText("Cancel"), action: cancelLookup)
+                        .accessibilityIdentifier("productBatch.cancelLookupReview")
+                }
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button(pantryText("Keep edits")) {
                     if let finishEditing { finishEditing() } else { dismiss() }
@@ -990,9 +986,9 @@ private struct PantryProductCandidateEditor: View {
             }
         }
         .task(id: lookupRequest) { [request = lookupRequest] in
-            if let request, let code = row.barcode { await lookup(code, request: request) }
+            if let request { await lookup(request) }
         }
-        .onChange(of: row.barcode) { _, _ in labelPhotoConsent = false; labelProposal = nil }
+        .onChange(of: row.barcode) { _, _ in lookupRequest = nil; message = nil; labelPhotoConsent = false; labelProposal = nil }
         .onChange(of: row.included) { _, included in
             if !included { lookupRequest = nil; labelPhotoConsent = false; labelProposal = nil }
         }
@@ -1000,7 +996,72 @@ private struct PantryProductCandidateEditor: View {
         .onDisappear { lookupRequest = nil }
     }
 
-    private func lookup(_ code: CapturedBarcode, request: UUID) async {
+    @ViewBuilder private func lookupControls(_ code: CapturedBarcode) -> some View {
+        if let proposal = row.catalog {
+            Label(pantryText("Suggestion from Open Food Facts"), systemImage: "barcode")
+                .font(.headline)
+            if let name = proposal.name { Text(verbatim: name) }
+            if let quantity = proposal.quantity {
+                Text(verbatim: quantity)
+                if PantryProductBatch.Candidate.pack(quantity) == nil {
+                    Text(pantryText("Enter the size from the package for this wording.")).font(.subheadline)
+                }
+            }
+            if proposal.name != nil || PantryProductBatch.Candidate.pack(proposal.quantity ?? "") != nil {
+                Button(pantryText("Use proposed details")) {
+                    guard authorized(), row.included, row.barcode == code else { return }
+                    row.use(proposal)
+                    message = pantryText("Details added for review.")
+                }.buttonStyle(.bordered)
+                    .accessibilityIdentifier("productBatch.useCatalog")
+            }
+        } else {
+            lookupConsent(code)
+        }
+        if let message {
+            Text(message).accessibilityIdentifier("productBatch.lookupStatus")
+            if row.catalog == nil {
+                Button(pantryText("Enter package details")) { field = "name" }
+                    .accessibilityIdentifier("productBatch.enterPackageDetails")
+            }
+        }
+        DisclosureGroup(pantryText("About Open Food Facts")) {
+            if let proposal = row.catalog {
+                lookupConsent(code)
+                Link("Open Food Facts", destination: proposal.source)
+                LabeledContent(pantryText("Retrieved"), value: proposal.fetched.formatted(date: .abbreviated, time: .shortened))
+                if let modified = proposal.modified {
+                    LabeledContent(pantryText("Source updated"), value: modified.formatted(date: .abbreviated, time: .omitted))
+                }
+            }
+            Link(pantryText("Open Food Facts data and reuse terms"), destination: URL(string: "https://world.openfoodfacts.org/terms-of-use")!)
+            Text(pantryText("The Open Food Facts database uses ODbL and its individual contents use DbCL. Check the package before using a proposal."))
+        }
+    }
+
+    @ViewBuilder private func lookupConsent(_ code: CapturedBarcode) -> some View {
+        Text(pantryText("Open Food Facts receives the barcode, the app version and your IP address. You can also enter the package details yourself."))
+            .font(.subheadline)
+        if lookupRequest == nil {
+            Button {
+                guard authorized(), row.included, row.barcode == code else { return }
+                field = nil
+                message = nil
+                lookupRequest = Lookup(code: code)
+            } label: {
+                Label(pantryText("Look up name and size online"), systemImage: "magnifyingglass")
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("productBatch.lookup")
+        } else {
+            ProgressView(pantryText("Looking up this barcode"))
+            Button(pantryText("Cancel lookup")) { lookupRequest = nil }
+                .accessibilityIdentifier("productBatch.cancelLookup")
+        }
+    }
+
+    private func lookup(_ request: Lookup) async {
+        let code = request.code
         let id = row.id
         func current() -> Bool {
             !Task.isCancelled && lookupRequest == request && authorized() && row.included && row.id == id && row.barcode == code

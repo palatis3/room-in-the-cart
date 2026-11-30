@@ -10,6 +10,88 @@ import XCTest
 @testable import RoomInTheCart
 
 @MainActor final class ReceiptDocumentTests: XCTestCase {
+    func testPackSizeAndPriceStaySeparateEvidenceUntilReviewed() throws {
+        typealias Line = ReceiptDocumentPage.Line
+        typealias Position = ExtractedReceiptDocument.Selection
+        func cell(_ id: Int, _ text: String, _ x: Double, _ y: Double = 0.65) -> Line {
+            .init(id: id, text: text, bounds: .init(x: x, y: y, width: 0.16, height: 0.04))
+        }
+        func document(_ lines: [Line], method: ReceiptAcquisition.DocumentLine.Method = .imageOCR) -> ExtractedReceiptDocument {
+            .init(digest: Data(repeating: 3, count: 32), pages: [.init(id: 1, method: method, lines: lines)])
+        }
+        let item = cell(1, "Avena integral", 0.06)
+        let size = cell(2, "(18 oz)", 0.46)
+        let price = cell(3, "MXN 48,90", 0.8)
+        let itemID = Position(page: 1, line: 1), sizeID = Position(page: 1, line: 2), priceID = Position(page: 1, line: 3)
+        let exact = document([item, size, price])
+        XCTAssertEqual(exact.sizeAssociations, [itemID: sizeID])
+        XCTAssertEqual(exact.amountAssociations, [itemID: priceID])
+        XCTAssertEqual(document([item, size]).sizeAssociations, [itemID: sizeID])
+        let target = CaptureTarget(workspaceID: UUID(), containerID: UUID(), objectID: UUID(), revision: 1, kind: .receiptEvidence)
+        let selected = try exact.source(target: target, merchant: "Mercado", stage: .receipt,
+                                        selection: [itemID, sizeID, priceID], at: Date())
+        let draft = try ReceiptImportDraft(source: selected)
+        XCTAssertEqual(draft.lines.map(\.original), ["Avena integral", "(18 oz)", "MXN 48,90"])
+        XCTAssertEqual(draft.lines.map(\.name), ["Avena integral", "", ""])
+        XCTAssertTrue(draft.selectedLines.isEmpty)
+        XCTAssertTrue(draft.lines.allSatisfy { $0.received.isEmpty && $0.paid.isEmpty })
+        let linked = try exact.source(target: target, merchant: "Mercado", stage: .receipt,
+                                      selection: [itemID], linkedAmountItems: [itemID], at: Date())
+        XCTAssertEqual(linked.receiptLines.first?.interveningPrintedSize, "(18 oz)")
+        let linkedDraft = try ReceiptImportDraft(source: linked)
+        XCTAssertEqual(linkedDraft.lines.first?.original, "Avena integral\n(18 oz)\nMXN 48,90")
+        XCTAssertEqual(linkedDraft.lines.first?.printed?.amount, "48.90")
+        XCTAssertTrue(linkedDraft.selectedLines.isEmpty)
+        XCTAssertThrowsError(try exact.source(target: target, merchant: "Mercado", stage: .receipt,
+            selection: [itemID], linkedAmountItems: [itemID], reviewedWording: [sizeID: "12 oz"], at: Date()))
+        for unsafe in [document([item, size, price, cell(4, "$4.39", 0.66)]),
+                       document([item, size, cell(3, "$4.39 / kg", 0.8)]),
+                       document([cell(1, "Descuento", 0.06), size, price]),
+                       document([cell(1, "SODIO (16 oz)", 0.06), size, price]),
+                       document([item, cell(2, "(18 oz)", 0.46, 0.673), price]),
+                       document([item, size, price], method: .pdfText)] {
+            XCTAssertTrue(unsafe.sizeAssociations.isEmpty)
+            XCTAssertTrue(unsafe.amountAssociations.isEmpty)
+        }
+    }
+
+    func testNutritionAndSizeFragmentsDoNotSupplyGroceryNames() {
+        for text in ["Sodium (16 oz)", "SODIO: 200 mg", "Calorías 180 kcal", "Nutrition Facts",
+                     "Información nutrimental", "(18 oz)", "500 g", "$4.39", "4.39", "(18 oz) $4.39", "Sodio (16 oz) MXN 23,00"] {
+            let printed = ReceiptPrintedEvidence(.init(originalText: text), knownStorage: [:])
+            XCTAssertTrue(ReceiptPrintedEvidence.isReceiptDetail(text), text)
+            XCTAssertEqual(printed.kind, .unclear, text)
+            XCTAssertNil(printed.name, text)
+            XCTAssertNil(printed.quantity, text)
+            XCTAssertFalse(ReceiptPrintedEvidence.canSuggestAmount(for: text), text)
+        }
+        for name in ["Low sodium broth", "Caldo bajo en sodio", "Sodium bicarbonate", "Proteína de soya"] {
+            let printed = ReceiptPrintedEvidence(.init(originalText: name + " (18 oz) $4.39"), knownStorage: [:])
+            XCTAssertEqual(printed.name, name)
+            XCTAssertEqual(printed.amount, "4.39")
+            XCTAssertNil(printed.quantity)
+        }
+    }
+
+    func testEarlierDraftWithNutrientPriceLinkRestoresBothPrintedLines() throws {
+        let item = ExtractedReceiptDocument.Selection(page: 1, line: 1)
+        let document = ExtractedReceiptDocument(digest: Data(repeating: 2, count: 32), pages: [
+            .init(id: 1, method: .imageOCR, lines: [
+                .init(id: 1, text: "Sample item", bounds: .init(x: 0.05, y: 0.6, width: 0.3, height: 0.04)),
+                .init(id: 2, text: "$4.39", bounds: .init(x: 0.8, y: 0.6, width: 0.15, height: 0.04))
+            ])
+        ])
+        let original = SavedReceiptDraft(payload: .lines(.init(workspaceID: UUID(), document: document, merchant: "Market",
+            stage: .receipt, selection: [item], linkedAmountItems: [item], reviewedWording: [:], omittedLines: [])))
+        let encoded = String(decoding: try JSONEncoder().encode(original), as: UTF8.self)
+        let older = encoded.replacingOccurrences(of: "Sample item", with: "Sodium (16 oz)")
+        let restored = try JSONDecoder().decode(SavedReceiptDraft.self, from: Data(older.utf8))
+        guard case .lines(let value) = restored.payload else { return XCTFail("Expected line selection") }
+        XCTAssertEqual(value.document.pages[0].lines.map(\.text), ["Sodium (16 oz)", "$4.39"])
+        XCTAssertEqual(value.selection, [item])
+        XCTAssertTrue(value.linkedAmountItems.isEmpty)
+    }
+
     func testWordReadingsPreserveSpaceUnitsCurrencyAndOnlyRepairOneToken() {
         let original = "Leche   MXN 019,9O"
         let choices = ReceiptWordReading.choices(original: original, candidates: [

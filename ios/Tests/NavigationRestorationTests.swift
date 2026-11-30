@@ -152,7 +152,9 @@ import HouseholdClient
         incoming.preferIncomingLink()
         incoming.bind(app: f.app, ledger: f.ledger, household: f.household, access: f.access)
         XCTAssertEqual(incoming.selection, .shop); XCTAssertTrue(incoming.recordsPath.isEmpty)
-        XCTAssertEqual(f.routes.load(), .empty)
+        let saved = f.routes.load()
+        XCTAssertEqual(saved.selection, .shop)
+        XCTAssertTrue(AdultTab.allCases.allSatisfy { saved[$0].isEmpty })
     }
     func testThreeTabCheckpointMigratesAndPantrySelectionPreservesIndependentHistory() async throws {
         let fixture = try await fixture()
@@ -164,7 +166,7 @@ import HouseholdClient
         legacy.removeValue(forKey: "pantry")
         try JSONSerialization.data(withJSONObject: legacy).write(to: fixture.directory.appendingPathComponent("navigation.json"))
         let navigation = router(fixture)
-        XCTAssertEqual(AdultTab.allCases, [.shop, .pantry, .dinners, .records])
+        XCTAssertEqual(AdultTab.allCases, [.pantry, .shop, .dinners, .records])
         XCTAssertEqual(navigation.selection, .records)
         XCTAssertEqual(navigation.recordsPath, [route])
         XCTAssertEqual(navigation.pantryPath, [])
@@ -173,15 +175,31 @@ import HouseholdClient
         XCTAssertEqual(relaunched.selection, .pantry)
         XCTAssertEqual(relaunched.recordsPath, [route])
         relaunched.preferIncomingLink()
-        XCTAssertEqual(fixture.routes.load(), .empty)
+        XCTAssertEqual(relaunched.selection, .shop)
+        XCTAssertTrue(fixture.routes.load().records.isEmpty)
     }
 
-    func testMissingMalformedAndFutureNavigationFilesUseOrdinaryShopRoot() throws {
+    func testExistingShopSnapshotStillOpensTheShoppersSelectedList() async throws {
+        let f = try await fixture()
+        let started = await f.ledger.startShop(title: "Weekend groceries")
+        XCTAssertTrue(started)
+        let shopID = try XCTUnwrap(f.ledger.shop?.id)
+        let workspace = try XCTUnwrap(f.ledger.sourceWorkspaceID)
+        let list = RestorableDestination.shoppingList(actorID: f.access.localActorID, workspaceID: workspace, shopID: shopID)
+        let saved = NavigationSnapshot(version: 1, selection: .shop, shop: [list], dinners: [], records: [])
+        f.routes.save(saved)
+
+        let reopened = router(f)
+        XCTAssertEqual(reopened.selection, .shop)
+        XCTAssertEqual(reopened.shopPath, [list])
+    }
+
+    func testMissingMalformedAndFutureNavigationFilesUsePantryRoot() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent("navigation.json"), store = NavigationSnapshotStore(url: url)
-        XCTAssertEqual(store.load(), .empty)
+        XCTAssertEqual(NavigationRestorationModel(store: store).selection, .pantry)
         for text in ["not-json", "{}", "{\"version\":2,\"selection\":\"records\",\"shop\":[],\"dinners\":[],\"records\":[]}"] {
             try Data(text.utf8).write(to: url); XCTAssertEqual(store.load(), .empty)
         }
@@ -251,7 +269,7 @@ import HouseholdClient
         let record = try await saveComparison(f)
         first.setPath([try comparisonRoute(f, record)], for: .records); first.select(.records)
         server.role = "contributor"; server.capabilities = []; await household.refresh(); first.reconcile()
-        XCTAssertEqual(first.selection, .shop); XCTAssertTrue(first.recordsPath.isEmpty); XCTAssertEqual(f.routes.load(), .empty)
+        XCTAssertEqual(first.selection, .pantry); XCTAssertTrue(first.recordsPath.isEmpty); XCTAssertEqual(f.routes.load(), .empty)
     }
     func testRestoredHouseholdLocatorRejectsDifferentFreshIdentityScopeOrPermissions() async throws {
         let f = try await fixture()

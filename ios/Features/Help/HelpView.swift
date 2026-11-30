@@ -20,13 +20,13 @@ struct HelpSettingsSection: View {
     var body: some View {
         Section(helpText("Help and privacy")) {
             NavigationLink { HelpCenterView() } label: {
-                Label(helpText("Help"), systemImage: "questionmark.circle")
+                Label(helpText("Read help articles"), systemImage: "questionmark.circle")
             }.accessibilityIdentifier("settings.help")
             NavigationLink { HelpPrivacyView() } label: {
                 Label(helpText("Privacy and data"), systemImage: "lock")
             }.accessibilityIdentifier("settings.privacy")
             NavigationLink { HelpSupportView() } label: {
-                Label(helpText("Support"), systemImage: "lifepreserver")
+                Label(helpText("Contact support"), systemImage: "lifepreserver")
             }.accessibilityIdentifier("settings.support")
         }
     }
@@ -37,7 +37,7 @@ struct HelpCenterView: View {
     var body: some View {
         WorkingForm {
             Section {
-                Text(helpText("In Shop, choose Add a grocery to start your private list. Pantry, Dinners and Records are also available without an account."))
+                Text(helpText("In Shop, choose Add a grocery to start your private list. Pantry, Dinners and History are also available without an account."))
             } header: {
                 Text(helpText("Using Room in the Cart")).marketJournalTitle(.title2).textCase(nil)
             }
@@ -96,9 +96,9 @@ private struct HelpArticleView: View {
         WorkingForm {
             switch topic {
             case .comparison:
-                paragraph(helpText("Open Compare packs in Shop. Enter the amount you need, the usable amount in each pack and the price. If the package uses a different kind of unit, enter two equivalent amounts from its label or your own measurement, such as 120 grams of this flour for 1 cup. Without that information, leave the conversion blank."))
+                paragraph(helpText("Open Compare pack prices in Shop. Enter the amount you need, the usable amount in each pack and the price. If the package uses a different kind of unit, enter two equivalent amounts from its label or your own measurement, such as 120 grams of this flour for 1 cup. Without that information, leave the conversion blank."))
                 paragraph(helpText("Choose US dollars (USD) or Mexican pesos (MXN) before entering prices. Use the same currency for both packs. A saved comparison keeps its original currency."))
-                paragraph(helpText("Review the whole packs needed, the usable food and the cost. An unknown usable amount or missing price stays unresolved. Save the comparison to reopen it in Records."))
+                paragraph(helpText("Review the whole packs needed, the usable food and the cost. An unknown usable amount or missing price stays unresolved. Save the comparison to reopen it in History."))
                 paragraph(helpText("A pack comparison covers that item only. To judge the whole pickup, review the shopping list and its checkout costs."))
             case .pantry:
                 paragraph(helpText("Open Pantry to see the food you have and where you keep it. Add food by hand or review the lines from a receipt. Check each amount before saving."))
@@ -141,10 +141,10 @@ private struct HelpArticleView: View {
                 .accessibilityIdentifier("help.householdPermissions")
             case .records:
                 Section(helpText("On your old iPhone")) {
-                    paragraph(helpText("In Records, open Recovery, exports and saved records. Choose your records and save the encrypted file. Keep the key separately."))
+                    paragraph(helpText("In History, open Recovery, exports and saved records. Choose your records and save the encrypted file. Keep the key separately."))
                 }
                 Section(helpText("On your new iPhone")) {
-                    paragraph(helpText("Open recovery in Records. Choose the file, enter the key and review the dates before importing. Your records open as separate copies."))
+                    paragraph(helpText("Open recovery in History. Choose the file, enter the key and review the dates before importing. Your records open as separate copies."))
                 }
                 Section(helpText("Sharing or deleting copies")) {
                     paragraph(helpText("For a readable copy, preview the records and any private details before you choose who gets it."))
@@ -178,7 +178,7 @@ private struct MembershipHelpAccess: View {
             if let model = membership.model(for: household.membershipSession) {
                 MembershipHelpControls(model: model)
             } else if household.membershipSession == nil {
-                Text(household.membershipEntryRoute.priceGuidance)
+                Text(helpText("Open Household membership to see the annual App Store price when available."))
                     .accessibilityIdentifier("help.membershipPriceGuidance")
             } else {
                 Text(helpText("Open Household membership to check your current access."))
@@ -252,7 +252,7 @@ struct HelpPrivacyView: View {
                 Text(helpText("For optional online language help, review what will go to OpenAI through Room in the Cart. Depending on the task, this can include your wording, possible matches, or selected meal titles and reasons. For a FoodKeeper match, you share the label wording and the names and IDs of the guide entries shown. You choose whether to use a suggestion."))
             }
             Section(helpText("Export and deletion")) {
-                Text(helpText("Open Records, then Recovery, exports and saved records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent."))
+                Text(helpText("Open History, then Recovery, exports and saved records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent."))
                 Text(helpText("Household account deletion has its own scope and status. Review it in household controls. Signing out or leaving a household is separate from deleting an account, and deleting an account does not cancel an Apple subscription. Manage that subscription through Apple."))
                 Text(helpText("Deleting your account erases the household receipt lines you submitted. To prevent the same lines from being imported again, the service keeps receipt identification codes and the positions of the erased lines. These records omit the printed wording."))
                 NavigationLink(helpText("Open household and account controls")) { HouseholdSettingsView(model: household) }

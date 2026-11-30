@@ -26,7 +26,7 @@ import XCTest
         assertText("Confirmed food allocated to this need")
         capture("twelve-needed-eight-confirmed-one-eight-pack")
         tap(element("ledgerChoosePack-a")); tap(element("ledgerPackDone"))
-        shopRoot(); tap(app.buttons["Review checkout"]); tap(app.buttons["Continue to checkout review"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
         assertText("Confirmed at home for this need: 8")
         assertText("Purchased usable amount: 8")
         tap(app.buttons["Apply reviewed checkout copy"])
@@ -47,7 +47,7 @@ import XCTest
         assertText("Use confirmed food at home · no purchase needed")
         XCTAssertFalse(element("ledgerChoosePack-a").exists)
         tap(element("ledgerUseAtHome")); tap(element("ledgerPackDone"))
-        shopRoot(); tap(app.buttons["Review checkout"]); tap(app.buttons["Continue to checkout review"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
         tap(element("ledgerSaveAtHomePlan"))
         assertText("No retailer order was created.")
         assertText("Meal needs kept in this plan")
@@ -55,7 +55,7 @@ import XCTest
         XCTAssertFalse(app.buttons["I placed this order"].exists)
         capture("fully-covered-explicit-use-at-home-plan")
         app.terminate(); launch(reset: false); shopRoot()
-        tap(app.buttons["Pickup, repairs and handoffs"])
+        tap(app.shopToolButton("Pickup, repairs and handoffs"))
         XCTAssertFalse(app.buttons["Prepare retailer handoff"].exists)
         tap(app.buttons["Use-at-home plan"])
         assertText("No retailer order was created.")
@@ -81,7 +81,7 @@ import XCTest
         capture("same-twelve-recount-requires-review-and-still-covers-meals")
 
         app.terminate(); launch(reset: false, spanish: true); shopRoot(spanish: true)
-        tap(app.buttons["Recogida, ajustes y entregas"])
+        tap(app.shopToolButton("Recogida, ajustes y entregas"))
         tap(app.buttons["Plan para usar comida en casa"])
         assertText("Las cantidades actuales aún cubren lo que necesitan estas comidas.")
         capture("es-recuento-de-doce-cubre-las-comidas")
@@ -143,6 +143,7 @@ import XCTest
 
     private func createWrapList() {
         launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
         openFullList()
         tap(element("ledgerImport"))
         let original = editableElement("ledgerImportText")
@@ -156,7 +157,7 @@ import XCTest
 
     private func createListAndConfirmStock(amount: String) {
         createWrapList()
-        shopRoot(); tap(app.buttons["Review checkout"]); tap(app.buttons["Continue to checkout review"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
         tap(app.buttons["Apply reviewed checkout copy"])
         shopRoot(); openFullList(); tap(app.fullListGrocery(labeled: "Inspect wraps"))
         tap(app.buttons["Confirm pantry or freezer food"])

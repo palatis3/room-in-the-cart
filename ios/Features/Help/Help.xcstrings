@@ -403,12 +403,12 @@
         }
       }
     },
-    "In Shop, choose Add a grocery to start your private list. Pantry, Dinners and Records are also available without an account.": {
+    "In Shop, choose Add a grocery to start your private list. Pantry, Dinners and History are also available without an account.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Shop, choose Add a grocery to start your private list. Pantry, Dinners and Records are also available without an account."
+            "value": "In Shop, choose Add a grocery to start your private list. Pantry, Dinners and History are also available without an account."
           }
         },
         "es": {
@@ -1331,13 +1331,13 @@
         }
       }
     },
-    "Review the whole packs needed, the usable food and the cost. An unknown usable amount or missing price stays unresolved. Save the comparison to reopen it in Records.": {
+    "Review the whole packs needed, the usable food and the cost. An unknown usable amount or missing price stays unresolved. Save the comparison to reopen it in History.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Review the whole packs needed, the usable food and the cost. An unknown usable amount or missing price stays unresolved. Save the comparison to reopen it in Records."
+            "value": "Review the whole packs needed, the usable food and the cost. An unknown usable amount or missing price stays unresolved. Save the comparison to reopen it in History."
           }
         },
         "es": {
@@ -1586,13 +1586,13 @@
         }
       }
     },
-    "In Records, open Recovery, exports and saved records. Choose one source to prepare and preview a readable cook copy. For a readable owner export, select your records and acknowledge the private data before preparing it. For encrypted recovery, save your key separately from the file. Choose where to save or share each copy.": {
+    "In History, open Recovery, exports and saved records. Choose one source to prepare and preview a readable cook copy. For a readable owner export, select your records and acknowledge the private data before preparing it. For encrypted recovery, save your key separately from the file. Choose where to save or share each copy.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Records, open Recovery, exports and saved records. Choose one source to prepare and preview a readable cook copy. For a readable owner export, select your records and acknowledge the private data before preparing it. For encrypted recovery, save your key separately from the file. Choose where to save or share each copy."
+            "value": "In History, open Recovery, exports and saved records. Choose one source to prepare and preview a readable cook copy. For a readable owner export, select your records and acknowledge the private data before preparing it. For encrypted recovery, save your key separately from the file. Choose where to save or share each copy."
           }
         },
         "es": {
@@ -1908,13 +1908,13 @@
         }
       }
     },
-    "Open Records, then Recovery, exports and saved records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent.": {
+    "Open History, then Recovery, exports and saved records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Records, then Recovery, exports and saved records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent."
+            "value": "Open History, then Recovery, exports and saved records to preview an export, recover a file or review local deletion. Removing local work does not remove copies you already saved or sent."
           }
         },
         "es": {
@@ -2230,19 +2230,19 @@
         }
       }
     },
-    "Open Compare packs in Shop. Enter the amount you need, the usable amount in each pack and the price. If the package uses a different kind of unit, enter two equivalent amounts from its label or your own measurement, such as 120 grams of this flour for 1 cup. Without that information, leave the conversion blank.": {
+    "Open Compare pack prices in Shop. Enter the amount you need, the usable amount in each pack and the price. If the package uses a different kind of unit, enter two equivalent amounts from its label or your own measurement, such as 120 grams of this flour for 1 cup. Without that information, leave the conversion blank.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Compare packs in Shop. Enter the amount you need, the usable amount in each pack and the price. If the package uses a different kind of unit, enter two equivalent amounts from its label or your own measurement, such as 120 grams of this flour for 1 cup. Without that information, leave the conversion blank."
+            "value": "Open Compare pack prices in Shop. Enter the amount you need, the usable amount in each pack and the price. If the package uses a different kind of unit, enter two equivalent amounts from its label or your own measurement, such as 120 grams of this flour for 1 cup. Without that information, leave the conversion blank."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre Comparar paquetes en Compras. Ingresa la cantidad que necesitas, la cantidad aprovechable de cada paquete y su precio. Si el paquete usa otro tipo de unidad, ingresa dos cantidades equivalentes de la etiqueta o de una medición propia, por ejemplo, 120 gramos de esa harina por 1 taza. Si no tienes ese dato, deja la conversión en blanco."
+            "value": "Abre Comparar precios por tamaño en Compras. Ingresa la cantidad que necesitas, la cantidad aprovechable de cada paquete y su precio. Si el paquete usa otro tipo de unidad, ingresa dos cantidades equivalentes de la etiqueta o de una medición propia, por ejemplo, 120 gramos de esa harina por 1 taza. Si no tienes ese dato, deja la conversión en blanco."
           }
         }
       }
@@ -2720,12 +2720,12 @@
         }
       }
     },
-    "In Records, open Recovery, exports and saved records. Choose your records and save the encrypted file. Keep the key separately.": {
+    "In History, open Recovery, exports and saved records. Choose your records and save the encrypted file. Keep the key separately.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Records, open Recovery, exports and saved records. Choose your records and save the encrypted file. Keep the key separately."
+            "value": "In History, open Recovery, exports and saved records. Choose your records and save the encrypted file. Keep the key separately."
           }
         },
         "es": {
@@ -2752,12 +2752,12 @@
         }
       }
     },
-    "Open recovery in Records. Choose the file, enter the key and review the dates before importing. Your records open as separate copies.": {
+    "Open recovery in History. Choose the file, enter the key and review the dates before importing. Your records open as separate copies.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open recovery in Records. Choose the file, enter the key and review the dates before importing. Your records open as separate copies."
+            "value": "Open recovery in History. Choose the file, enter the key and review the dates before importing. Your records open as separate copies."
           }
         },
         "es": {
@@ -2896,70 +2896,6 @@
         }
       }
     },
-    "Household is an annual subscription. Household sign-in and the App Store price are unavailable on this iPhone. You can keep planning for free.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Household is an annual subscription. Household sign-in and the App Store price are unavailable on this iPhone. You can keep planning for free."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La membresía del hogar es una suscripción anual. En este iPhone no se puede iniciar sesión en el hogar ni consultar el precio del App Store. Puedes seguir planificando gratis."
-          }
-        }
-      }
-    },
-    "Household is an annual subscription. Email sign-in is unavailable. If you have an adult account saved on this iPhone, resume it in Saved adult account options to check for an App Store offer. Without a saved account, the price is unavailable here.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Household is an annual subscription. Email sign-in is unavailable. If you have an adult account saved on this iPhone, resume it in Saved adult account options to check for an App Store offer. Without a saved account, the price is unavailable here."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La membresía del hogar es una suscripción anual. No se puede iniciar sesión por correo. Si tienes una cuenta de adulto guardada en este iPhone, retómala en «Opciones de la cuenta de adulto guardada» para consultar si hay una oferta del App Store. Sin una cuenta guardada, aquí no puedes consultar el precio."
-          }
-        }
-      }
-    },
-    "Household is an annual subscription. Open adult household setup to sign in. Once you open your household, you can see the App Store price if an offer is available.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Household is an annual subscription. Open adult household setup to sign in. Once you open your household, you can see the App Store price if an offer is available."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La membresía del hogar es una suscripción anual. Abre la configuración del hogar para adultos e inicia sesión. Al entrar a tu hogar, podrás ver el precio del App Store si hay una oferta disponible."
-          }
-        }
-      }
-    },
-    "Household is an annual subscription. Open adult household setup to review your household options. You can see the App Store price if an offer is available for your household.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Household is an annual subscription. Open adult household setup to review your household options. You can see the App Store price if an offer is available for your household."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La membresía del hogar es una suscripción anual. Abre la configuración del hogar para adultos y revisa las opciones de tu hogar. Podrás ver el precio del App Store si hay una oferta disponible para tu hogar."
-          }
-        }
-      }
-    },
     "In Shopping list, open List options, then Preview list copy. Select the groceries to include and review the message before choosing a recipient. They can read it without the app.": {
       "localizations": {
         "en": {
@@ -2972,6 +2908,121 @@
           "stringUnit": {
             "state": "translated",
             "value": "En Lista de compras, abre Opciones de la lista y luego Vista previa de la lista. Selecciona los artículos y revisa el mensaje antes de elegir un destinatario. Puede leerlo sin la aplicación."
+          }
+        }
+      }
+    },
+    "The App Store price is unavailable. You can keep planning for free.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The App Store price is unavailable. You can keep planning for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El precio del App Store no está disponible. Puedes seguir planificando gratis."
+          }
+        }
+      }
+    },
+    "The App Store price is unavailable. You can resume a saved adult account to check for an offer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The App Store price is unavailable. You can resume a saved adult account to check for an offer."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El precio del App Store no está disponible. Si tienes una cuenta de adulto guardada, puedes retomarla para consultar si hay una oferta."
+          }
+        }
+      }
+    },
+    "The App Store price is unavailable. You can sign in and open your household to check for an offer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The App Store price is unavailable. You can sign in and open your household to check for an offer."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El precio del App Store no está disponible. Puedes iniciar sesión y abrir tu hogar para consultar si hay una oferta."
+          }
+        }
+      }
+    },
+    "The App Store price is unavailable. Open your household to check for an offer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The App Store price is unavailable. Open your household to check for an offer."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El precio del App Store no está disponible. Abre tu hogar para consultar si hay una oferta."
+          }
+        }
+      }
+    },
+    "Read help articles": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read help articles"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leer artículos de ayuda"
+          }
+        }
+      }
+    },
+    "Contact support": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contact support"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contactar a soporte"
+          }
+        }
+      }
+    },
+    "Open Household membership to see the annual App Store price when available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Household membership to see the annual App Store price when available."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Membresía del hogar para ver el precio anual cuando esté disponible en el App Store."
           }
         }
       }

@@ -17,7 +17,7 @@ import XCTest
         tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("1 coffee\n2 wraps", into: app.textViews["ledgerImportText"])
         tap(app.buttons["ledgerReviewImport"]); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.buttons["Review checkout"])
+        shopRoot(); tap(app.shopToolButton("Review checkout"))
         tap(app.buttons["Continue to checkout review"]); tap(app.buttons["Apply reviewed checkout copy"])
         tap(app.buttons["Review whole checkout"])
         enterCheckoutFields(additional: [
@@ -96,7 +96,7 @@ import XCTest
         tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("2 wraps", into: app.textViews["ledgerImportText"])
         tap(app.buttons["ledgerReviewImport"]); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.buttons["Review checkout"])
+        shopRoot(); tap(app.shopToolButton("Review checkout"))
         tap(app.buttons["Continue to checkout review"]); tap(app.buttons["Apply reviewed checkout copy"])
         tap(app.buttons["Review whole checkout"])
         enterCheckoutFields()
@@ -216,6 +216,11 @@ import XCTest
         app.launchArguments = ["--ui-testing", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if reset { app.launchArguments.append("--reset-test-workspace") }
         app.launch()
+        if reset {
+            let shop = app.tabBars.buttons["Shop"]
+            XCTAssertTrue(shop.waitForExistence(timeout: 10))
+            shop.tap()
+        }
         XCTAssertTrue(element("newComparison").waitForExistence(timeout: 15))
     }
     private func restart() { app.terminate(); launch(reset: false) }

@@ -710,6 +710,16 @@ extension PantryModelTests {
         XCTAssertEqual(try document.homeSummaryCount(lots: [lot], now: checkDay, zone: zone), 1)
         XCTAssertEqual(try document.homeSummaryCount(lots: [lot], now: checkDay.addingTimeInterval(-1), zone: zone), 0)
         XCTAssertEqual(try document.homeSummaryCount(lots: [], now: checkDay, zone: zone), 0)
+        let preview = try XCTUnwrap(document.firstHomeCheck(lots: [lot], now: checkDay, zone: zone))
+        XCTAssertEqual(preview.lot, lot)
+        XCTAssertNil(preview.rule.source, "A personal check must stay distinct from estimated storage guidance")
+        let firstShown = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-12-09T05:00:00Z"))
+        XCTAssertEqual(document.firstHomeCheck(lots: [lot], now: firstShown, zone: zone)?.rule.day, first)
+        XCTAssertNil(document.firstHomeCheck(lots: [lot], now: firstShown.addingTimeInterval(-1), zone: zone))
+        XCTAssertNil(document.firstHomeCheck(lots: [], now: checkDay, zone: zone))
+        var unverifiedGuide = document
+        unverifiedGuide.rules[0].source = .foodKeeper
+        XCTAssertNil(unverifiedGuide.firstHomeCheck(lots: [lot], now: checkDay, zone: zone))
         XCTAssertFalse(document.enabled, "Reviewed dates can be summarized independently of notification permission")
         var allowed = true
         scheduler.onRequest = { allowed = false }

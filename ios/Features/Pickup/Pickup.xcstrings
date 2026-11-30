@@ -2192,19 +2192,19 @@
         }
       }
     },
-    "Food that is short": {
+    "Ingredient": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Food that is short"
+            "value": "Ingredient"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alimento que falta"
+            "value": "Ingrediente"
           }
         }
       }
@@ -2634,19 +2634,19 @@
         }
       }
     },
-    "Make a private meal need from food you have checked. This does not create an order, delivery or charge.": {
+    "If a meal needs four eggs and you have two, enter both amounts here to review your meal options. Use your shopping list for groceries you want to buy.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Make a private meal need from food you have checked. This does not create an order, delivery or charge."
+            "value": "If a meal needs four eggs and you have two, enter both amounts here to review your meal options. Use your shopping list for groceries you want to buy."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crea una necesidad privada con alimentos que revisaste. Esto no crea pedidos, entregas ni cargos."
+            "value": "Si necesitas cuatro huevos para una comida y tienes dos, anota ambas cantidades aquí para ver tus opciones. Para anotar lo que quieres comprar, usa la lista de compras."
           }
         }
       }
@@ -3773,19 +3773,19 @@
         }
       }
     },
-    "Required amount": {
+    "Amount the meal needs": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Required amount"
+            "value": "Amount the meal needs"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cantidad necesaria"
+            "value": "Cantidad que necesita la comida"
           }
         }
       }
@@ -4283,19 +4283,19 @@
         }
       }
     },
-    "Save need and repair meal": {
+    "Save and review meal options": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save need and repair meal"
+            "value": "Save and review meal options"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guardar necesidad y resolver comida"
+            "value": "Guardar y ver opciones para la comida"
           }
         }
       }
@@ -4589,19 +4589,26 @@
         }
       }
     },
-    "Something is missing": {
+    "Missing ingredient": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Missing ingredient" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Ingrediente faltante" } }
+      }
+    },
+    "Missing a meal ingredient?": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Something is missing"
+            "value": "Missing a meal ingredient?"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Falta algo"
+            "value": "¿Te falta un ingrediente para cocinar?"
           }
         }
       }
@@ -4963,19 +4970,19 @@
         }
       }
     },
-    "Usable amount available now": {
+    "Amount you can use now": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usable amount available now"
+            "value": "Amount you can use now"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cantidad utilizable disponible ahora"
+            "value": "Cantidad que puedes usar ahora"
           }
         }
       }

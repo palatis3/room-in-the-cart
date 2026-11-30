@@ -67,7 +67,7 @@ struct PickupHomeView: View {
                 NavigationLink(pTr("Confirm pantry or freezer food")) {
                     PickupStockEntryView(model: model, title: pTr("Confirm pantry or freezer food"))
                 }
-                NavigationLink(pTr("Something is missing")) { UrgentRepairView(model: model) }
+                NavigationLink(UrgentRepairView.entryTitle) { UrgentRepairView(model: model) }
             }
             if model.journeys.count > 1 {
                 Section(pTr("Saved pickups and meal needs")) {

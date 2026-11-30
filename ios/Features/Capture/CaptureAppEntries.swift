@@ -125,7 +125,7 @@ extension EnvironmentValues {
                         Text(ingredient.name + " · " + dinnerQuantity(ingredient.quantity))
                     }
                     if let evidence = reviewed.sourceEvidence { RecipeSourceDisclosure(evidence: evidence) }
-                    Text(captureText("The original source stays with this recipe. Saved photos stay on this device unless you choose them for an encrypted recovery file in Records."))
+                    Text(captureText("The original source stays with this recipe. Saved photos stay on this device unless you choose them for an encrypted recovery file in History."))
                     Button(captureText("Accept reviewed recipe")) { Task { await accept() } }
                         .buttonStyle(PrimaryAction())
                         .disabled(!authorized(review.session) || !model.editable || saving)
@@ -215,7 +215,7 @@ struct RecipeSourceDisclosure: View {
         DisclosureGroup(captureText("Original recipe source")) {
             Text(evidence.originalText).textSelection(.enabled)
             if evidence.localMedia != nil {
-                Text(captureText("The source photo is local evidence. Encrypted recovery includes it only when you select it in Records."))
+                Text(captureText("The source photo is local evidence. Encrypted recovery includes it only when you select it in History."))
                     .font(.footnote)
             }
         }

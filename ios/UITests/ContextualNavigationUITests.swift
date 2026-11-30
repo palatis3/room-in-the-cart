@@ -58,11 +58,11 @@ import UIKit
 
     func testFirstRunCheckOneChangeCanLeaveOrSaveAndReopenExactRetailerEvidence() {
         launch(reset: true)
-        let shortcut = app.shopToolButton("shop.checkOneChange")
+        var shortcut: XCUIElement { app.shopToolButton("shop.checkOneChange") }
         tap(shortcut)
         XCTAssertTrue(app.navigationBars["Check one change"].waitForExistence(timeout: 5))
         tap(app.buttons["Leave without saving"])
-        XCTAssertTrue(element("openPickupList").label.contains("Start pickup"))
+        XCTAssertTrue(element("openPickupList").label.contains("Open shopping list"))
         tap(shortcut)
         let doneTyping = app.buttons["oneChange.done"]
         func enter(_ fields: [(String, String)]) {
@@ -215,6 +215,77 @@ import UIKit
         assertText(label)
         assertText("24 US fluid ounces")
         assertText("Amount per pack on the original label: 12 US fluid ounces")
+    }
+
+    func testMessageListAndInStoreComparison() {
+        launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
+        capture("Shop with an empty shopping list")
+        tap(app.buttons["shop.addFirstList"])
+        let paste = app.buttons["Paste list"]
+        let editor = app.textViews["ledgerImportText"]
+        let review = app.buttons["ledgerReviewImport"]
+        revealContent(paste)
+        let pastePoint = CGVector(dx: 0.14, dy: 0.5)
+        let beforePaste = editor.value as? String
+        // Set local-only fixtures just before each tap. The SwiftUI Form row
+        // can report enabled independently of its hosted system paste control.
+        let clipboard = UIPasteboard.general
+        clipboard.setItems([], options: [.localOnly: true])
+        XCTAssertEqual(clipboard.numberOfItems, 0)
+        paste.coordinate(withNormalizedOffset: pastePoint).tap()
+        XCTAssertEqual(editor.value as? String, beforePaste)
+        XCTAssertFalse(review.isEnabled)
+        capture("Editable list when the clipboard is empty")
+
+        tap(editor)
+        editor.typeText("Bananas")
+        XCTAssertEqual(editor.value as? String, "Bananas")
+        let editorDone = "ledgerImport.keyboardDone"
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: editorDone))
+        app.buttons[editorDone].tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: editorDone))
+        revealContent(paste)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).pngData { context in
+            UIColor.blue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+        }
+        clipboard.setItems([["public.png": image]], options: [.localOnly: true])
+        XCTAssertTrue(clipboard.hasImages)
+        XCTAssertFalse(clipboard.hasStrings)
+        paste.coordinate(withNormalizedOffset: pastePoint).tap()
+        XCTAssertEqual(editor.value as? String, "Bananas")
+        XCTAssertTrue(review.isEnabled)
+        capture("Image-only clipboard preserves manually entered grocery")
+
+        clipboard.setItems([["public.utf8-plain-text": Data("Eggs\nRolled oats".utf8)]], options: [.localOnly: true])
+        XCTAssertTrue(clipboard.hasStrings)
+        paste.coordinate(withNormalizedOffset: pastePoint).tap()
+        let pasted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Eggs\nRolled oats"), object: editor)
+        XCTAssertEqual(XCTWaiter.wait(for: [pasted], timeout: 8), .completed)
+        capture("Pasted message before review")
+        tap(app.buttons["ledgerReviewImport"])
+        tap(app.buttons["ledgerCommitImport"])
+        app.assertSelectedShoppingList(named: "Shopping list")
+        app.renameSelectedPickup("Pickup")
+        app.assertSelectedShoppingList(named: "Pickup")
+        let grocery = element("quickGrocery.name")
+        tap(grocery)
+        grocery.typeText("Carrots")
+        tap(app.buttons["quickGrocery.add"])
+        let confirmation = element("quickGrocery.added")
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 8))
+        XCTAssertEqual(confirmation.label, "Added Carrots to the list “Pickup”.")
+        capture("Confirmation for a list actually named Pickup")
+        tap(app.buttons["ledgerInStore"])
+        tap(app.buttons["inStoreTripOptions"])
+        tap(app.buttons["inStoreComparePacks"])
+        let compare = app.navigationBars["Compare pack prices"]
+        XCTAssertTrue(compare.waitForExistence(timeout: 8))
+        capture("Pack comparison entered from the aisle")
+        compare.buttons.firstMatch.tap()
+        tap(app.navigationBars["List options"].buttons["Done"])
+        XCTAssertTrue(app.navigationBars["Shop in store"].waitForExistence(timeout: 8))
     }
 
     func testOversizedNativePasteKeepsTheOriginalAndAcceptsASmallerList() {
@@ -504,7 +575,7 @@ import UIKit
         shopRoot(); tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.buttons["Review checkout"]); tap(app.buttons["Continue to checkout review"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
         let apply = app.buttons["Apply reviewed checkout copy"]
         revealContent(apply)
         apply.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -567,7 +638,7 @@ import UIKit
         shopRoot(); tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.buttons["Review checkout"]); tap(app.buttons["Continue to checkout review"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
         tap(app.buttons["Apply reviewed checkout copy"]); tap(app.buttons["Review whole checkout"])
         let done = app.buttons["Done"]
         enterCheckoutTerms([("Store", "Market"), ("Branch", "West branch"),
@@ -633,7 +704,7 @@ import UIKit
         shopRoot(); tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("1 apples\n1 rice", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.buttons["Review checkout"]); tap(app.buttons["Continue to checkout review"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
         tap(app.buttons["Apply reviewed checkout copy"]); tap(app.buttons["Review whole checkout"])
         let done = app.buttons["Done"]
         let terms = [("Store", "Family market"), ("Branch", "Main branch"),
@@ -733,13 +804,13 @@ import UIKit
     func testFreeContextualRoutesKeepPrivateAndSharedWorkSeparate() throws {
         launch(reset: true)
         XCTAssertFalse(element("shop.familyInbox").exists)
-        tap(app.tabBars.buttons["Records"])
+        tap(app.tabBars.buttons["History"])
         XCTAssertFalse(element("records.managedViews").exists)
         shopRoot()
         tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.buttons["Review checkout"])
+        shopRoot(); tap(app.shopToolButton("Review checkout"))
         tap(app.buttons["Continue to checkout review"]); tap(app.buttons["Apply reviewed checkout copy"])
         tap(app.buttons["Review whole checkout"])
         tap(element("checkout.twoStoreQuotes"))
@@ -806,7 +877,7 @@ import UIKit
         tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.buttons["Review checkout"])
+        shopRoot(); tap(app.shopToolButton("Review checkout"))
         tap(app.buttons["Continue to checkout review"]); tap(app.buttons["Apply reviewed checkout copy"])
         tap(app.buttons["Review whole checkout"]); tap(element("checkout.twoStoreQuotes"))
 
@@ -980,7 +1051,9 @@ import UIKit
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Shop"].waitForExistence(timeout: 15))
+        let shop = app.tabBars.buttons["Shop"]
+        XCTAssertTrue(shop.waitForExistence(timeout: 15))
+        if reset { tap(shop) }
     }
     private func restart() { app.terminate(); launch(reset: false) }
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }

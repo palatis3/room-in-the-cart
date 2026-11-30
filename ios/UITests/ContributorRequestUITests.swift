@@ -99,7 +99,8 @@ import XCTest
         app.launch()
         tap(app.buttons["settings"])
         tap(app.buttons["household.pantry"])
-        tap(app.buttons["household.tonight"])
+        let householdPantry = app.collectionViews.containing(.button, identifier: "householdPantry.staples")
+        tap(householdPantry.buttons["household.tonight"])
         XCTAssertTrue(app.staticTexts["No household recipes are available for tonight."].waitForExistence(timeout: 10), app.debugDescription)
         tap(app.buttons["householdTonight.recipe.new"])
         func finishRecipeEntry() {
@@ -151,7 +152,8 @@ import XCTest
         app.launch()
         tap(app.buttons["settings"])
         tap(app.buttons["household.pantry"])
-        tap(app.buttons["household.tonight"])
+        let householdPantry = app.collectionViews.containing(.button, identifier: "householdPantry.staples")
+        tap(householdPantry.buttons["household.tonight"])
         tap(app.buttons["householdTonight.recipe.new"])
         let servingsID = "householdTonight.recipe.servings"
         let doneID = "householdTonight.keyboardDone"
@@ -223,7 +225,7 @@ import XCTest
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "--household-tonight-fixture", "--tonight-package-review",
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        tap(app.shopToolButton("shop.myPantry"))
+        tap(app.pantryTab)
         tap(app.buttons["household.tonight"])
         let choose = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "householdTonight.choose.")).firstMatch
         XCTAssertTrue(app.staticTexts["Reviewed rice supper"].waitForExistence(timeout: 8))
@@ -284,11 +286,11 @@ import XCTest
         }
         func back(from title: String) { tap(app.navigationBars[title].buttons.element(boundBy: 0)) }
         func privateHistoryIsEmpty() {
-            tap(app.buttons["pantry.receiptHistory"])
+            tap(app.pantryToolButton("pantry.receiptHistory"))
             XCTAssertTrue(app.staticTexts["No confirmed receipt lines yet."].waitForExistence(timeout: 8), app.debugDescription)
             tap(app.buttons["Done"])
         }
-        tap(app.shopToolButton("shop.myPantry"))
+        tap(app.pantryTab)
         tap(app.buttons["pantry.setup.apply"])
         tap(app.buttons["pantry.add"])
         fill("Private lentils", into: "pantry.foodName")
@@ -300,7 +302,7 @@ import XCTest
         reveal(privateLot)
         let privateID = privateLot.identifier, privateLabel = privateLot.label
         privateHistoryIsEmpty()
-        back(from: "My Pantry")
+        tap(shop)
         tap(app.buttons["settings"])
         let entry = app.buttons["household.pantry"]
         tap(entry)
@@ -399,8 +401,12 @@ import XCTest
         }
         back(from: "Household pantry")
         tap(app.navigationBars["Settings"].buttons["Done"])
-        tap(app.shopToolButton("shop.myPantry"))
-        XCTAssertEqual(allBatchIDs(prefix: "pantry.lot.", from: "pantry.add", through: "pantry.receiptHistory"), [privateID])
+        tap(app.pantryTab)
+        _ = app.pantryToolButton("pantry.receiptHistory")
+        // Opening Pantry tools scrolls past the lots. Start at the filter in
+        // the scrolling list; Add food stays pinned even when no lots are onscreen.
+        reveal(app.buttons["pantry.locationFilter"], fullyVisible: true, initiallyUpward: false)
+        XCTAssertEqual(allBatchIDs(prefix: "pantry.lot.", from: "pantry.locationFilter", through: "pantry.receiptHistory"), [privateID])
         let samePrivateLot = app.buttons[privateID]
         reveal(samePrivateLot)
         XCTAssertEqual(samePrivateLot.label, privateLabel)
@@ -775,9 +781,9 @@ import XCTest
         enableSwitch("I checked the wording, amounts, units and exclusions.")
         tap(element("capture.reviewFields"))
         fill("Wholemeal wraps", into: "Item name", replacing: true)
-        let packs = element("Number of packs, unknown if blank")
+        let packs = app.textFields["Number of packs, unknown if blank"]
         reveal(packs); XCTAssertEqual(packs.value as? String, "2")
-        let perPack = element("Usable amount in each pack, unknown if blank")
+        let perPack = app.textFields["Usable amount in each pack, unknown if blank"]
         reveal(perPack); XCTAssertEqual(perPack.value as? String, "8")
         enableSwitch("I reviewed this item, amounts, packs, purpose, destination and exclusions, including any unknowns.")
         tap(element("capture.continue"))
@@ -886,7 +892,7 @@ import XCTest
             capture("Bilingual-keyboard-card-dismissed")
         }
     }
-    private func reveal(_ target: XCUIElement, fullyVisible: Bool = false) {
+    private func reveal(_ target: XCUIElement, fullyVisible: Bool = false, initiallyUpward: Bool = true) {
         for attempt in 0..<24 {
             let area = scrollableArea()
             // A partly visible multiline switch can be hittable while its
@@ -896,7 +902,7 @@ import XCTest
             let upward: Bool
             if target.exists && !target.frame.isEmpty {
                 upward = target.frame.midY > area.midY
-            } else { upward = attempt < 16 }
+            } else { upward = attempt < 16 ? initiallyUpward : !initiallyUpward }
             // A tall accessibility row may fit the viewport but not tolerate
             // another full swipe. Center it with a measured, bounded drag.
             let distance = fullyVisible && target.exists && !target.frame.isEmpty

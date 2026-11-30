@@ -1770,13 +1770,13 @@
         }
       }
     },
-    "This source exceeds the supported recipe size. Review a smaller recipe in Records before continuing.": {
+    "This source exceeds the supported recipe size. Review a smaller recipe in History before continuing.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This source exceeds the supported recipe size. Review a smaller recipe in Records before continuing."
+            "value": "This source exceeds the supported recipe size. Review a smaller recipe in History before continuing."
           }
         },
         "es": {

@@ -26,7 +26,7 @@ import XCTest
         XCTAssertTrue(addReviewedList.isHittable)
         addReviewedList.tap()
         shopRoot()
-        tap(app.buttons["Review checkout"]); tap(app.buttons["Continue to checkout review"])
+        tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
         tap(app.buttons["Apply reviewed checkout copy"]); tap(app.buttons["Review whole checkout"])
         // Move between checkout fields in one editing session. Repeatedly dismissing
         // and reopening the keyboard left XCTest waiting for keyboard animations.
@@ -85,7 +85,7 @@ import XCTest
     }
     private func restartAndOpenCheckout() {
         app.terminate(); launch(reset: false)
-        tap(app.buttons["Pickup, repairs and handoffs"])
+        tap(app.shopToolButton("Pickup, repairs and handoffs"))
         tap(app.buttons["Review whole checkout"])
     }
     private func launch(reset: Bool) {
@@ -93,6 +93,11 @@ import XCTest
         app.launchArguments = ["--ui-testing", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if reset { app.launchArguments.append("--reset-test-workspace") }
         app.launch()
+        if reset {
+            let shop = app.tabBars.buttons["Shop"]
+            XCTAssertTrue(shop.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            shop.tap()
+        }
         XCTAssertTrue(app.buttons["newComparison"].waitForExistence(timeout: 15))
     }
     private func enter(_ text: String, field: XCUIElement, replacing: Bool = false) {

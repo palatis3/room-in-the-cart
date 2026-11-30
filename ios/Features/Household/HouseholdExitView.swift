@@ -14,7 +14,7 @@ struct HouseholdExitView: View {
     var body: some View {
         WorkingForm {
             Section {
-                Text(ht("Leaving ends your access to one household and its shared views. You keep your account, other memberships and private Records. Your App Store subscription is managed separately."))
+                Text(ht("Leaving ends your access to one household and its shared views. You keep your account, other memberships and private records. Your App Store subscription is managed separately."))
             }
             if let subject {
                 if let pending = exit.pending {

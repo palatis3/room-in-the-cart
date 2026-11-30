@@ -127,9 +127,9 @@ struct ReceiptImportDraft {
         lines = source.receiptLines.enumerated().compactMap { ordinal, line in
             guard !linkedAmountIDs.contains(line.id) else { return nil }
             let printed = ReceiptPrintedEvidence(line, knownStorage: knownStorage)
-            let name = printed.name ?? line.reviewedText
+            let name = printed.name ?? (ReceiptPrintedEvidence.isReceiptDetail(line.reviewedText) ? "" : line.reviewedText)
             let rawAmount = line.linkedAmountLineID.flatMap { rawWordingByID[$0] }
-            let original = rawAmount.map { line.originalText + "\n" + $0 } ?? line.originalText
+            let original = [line.originalText, line.interveningPrintedSize, rawAmount].compactMap { $0 }.joined(separator: "\n")
             return Line(id: line.id, ordinal: line.documentLine?.ordinal ?? ordinal, original: original, documentLine: line.documentLine,
                 printed: printed, sourceName: name, name: name, location: printed.storage ?? .cupboard)
         }

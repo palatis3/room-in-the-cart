@@ -171,6 +171,7 @@ import XCTest
     func testJustPlannedDinnerKeepsAllocationReviewWhenMissingListAmountsAreSaved() {
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_CA"]
         app.launch()
+        tap(app.tabBars.buttons["Shop"])
         for name in ["Milk", "Oats"] {
             let grocery = app.descendants(matching: .any).matching(identifier: "quickGrocery.name").element
             tap(grocery)
@@ -243,8 +244,9 @@ import XCTest
                       "This dinner should now have a saved at-home purchase decision.")
         let savedAllocation = app.collectionViews.containing(.button, identifier: restorePurchase.label).element
         tap(savedAllocation.buttons["Shopping list"])
-        let pickup = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "ledgerShopPicker", "Pickup")).element
-        XCTAssertTrue(pickup.waitForExistence(timeout: 8))
+        let listPicker = app.buttons["ledgerShopPicker"]
+        XCTAssertTrue(listPicker.waitForExistence(timeout: 8))
+        XCTAssertEqual(listPicker.label, "Shopping list")
         let checkBread = app.fullListCheck(labeled: "Check Bread")
         for name in ["Milk", "Oats", "Cheese"] {
             let check = app.fullListCheck(labeled: "Check " + name)
@@ -602,9 +604,9 @@ import XCTest
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
         app.launch()
-        tap(app.shopToolButton("shop.myPantry"))
+        tap(app.pantryTab)
         tap(app.buttons["pantry.setup.apply"])
-        tap(app.buttons["pantry.tonight"])
+        tap(app.pantryToolButton("pantry.tonight"))
         XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 12))
         let empty = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Save a recipe you cook.")).firstMatch
         XCTAssertTrue(empty.waitForExistence(timeout: 12))
@@ -634,8 +636,6 @@ import XCTest
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tonight.choose.")).firstMatch.isEnabled,
                        "No stock match cannot be offered as a pantry-based dinner")
         tap(app.navigationBars["Tonight"].buttons["My Pantry"])
-        let pantryClose = app.navigationBars["My Pantry"].buttons["Close"]
-        if pantryClose.exists { tap(pantryClose) }
         tap(app.tabBars.buttons["Dinners"])
         tap(app.buttons["dinner.tonight"])
         XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 8))
@@ -676,7 +676,7 @@ import XCTest
                 tap(confirm)
                 XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
             }
-            tap(app.buttons["pantry.tonight"])
+            tap(app.pantryToolButton("pantry.tonight"))
             let search = app.textFields["dinner.recipeSearch"]
             tap(search)
             search.typeText("cilantrox")
@@ -770,9 +770,9 @@ import XCTest
         for spanish in [false, true] {
             app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", spanish ? "(es)" : "(en)", "-AppleLocale", spanish ? "es_US" : "en_US"]
             app.launch()
-            tap(app.shopToolButton("shop.myPantry"))
+            tap(app.pantryTab)
             tap(app.buttons["pantry.setup.apply"])
-            tap(app.buttons["pantry.tonight"])
+            tap(app.pantryToolButton("pantry.tonight"))
             let text = spanish ? "La ayuda en línea requiere una cuenta de adulto autorizada. Puedes seguir revisando coincidencias locales sin iniciar sesión." : "Online help requires an authorized adult account. Keep reviewing local matches without signing in."
             let fallback = app.staticTexts[text]
             revealInList(fallback)

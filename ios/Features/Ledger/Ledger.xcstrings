@@ -1,6 +1,159 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "To buy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To buy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por comprar"
+          }
+        }
+      }
+    },
+    "Open shopping list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open shopping list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir lista de compras"
+          }
+        }
+      }
+    },
+    "Type or paste a list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type or paste a list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribir o pegar una lista"
+          }
+        }
+      }
+    },
+    "List text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List text"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texto de la lista"
+          }
+        }
+      }
+    },
+    "Example list\nEggs\nRolled oats": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Example list\nEggs\nRolled oats"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ejemplo de lista\nHuevos\nAvena en hojuelas"
+          }
+        }
+      }
+    },
+    "The copied text is blank. Copy a grocery list or type one here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copied text is blank. Copy a grocery list or type one here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El texto copiado está en blanco. Copia una lista de compras o escríbela aquí."
+          }
+        }
+      }
+    },
+    "Type one grocery per line, or copy a list from a message and tap Paste.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type one grocery per line, or copy a list from a message and tap Paste."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe un producto por línea o copia una lista de un mensaje y toca Pegar."
+          }
+        }
+      }
+    },
+    "Edit one grocery per line. Paste replaces this text.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit one grocery per line. Paste replaces this text."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edita un producto por línea. Al pegar se reemplaza este texto."
+          }
+        }
+      }
+    },
+    "Add your first grocery.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add your first grocery."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade tu primer producto."
+          }
+        }
+      }
+    },
     "Reset store order": {
       "localizations": {
         "en": {

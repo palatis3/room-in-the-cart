@@ -187,6 +187,14 @@ struct GroceryWindow: View {
                     invitedDinner = link
                 } else { navigation.preferIncomingLink(); surfaces.handle(url: url) }
             })
+            .onChange(of: surfaces.destination?.id) { _, _ in
+                // App Intents can arrive without a URL, before the adult workspace is ready.
+                // Anchor the sheet only once its authorized grocery destination is available.
+                switch surfaces.destination {
+                case .shopping, .capture: navigation.preferIncomingLink()
+                default: break
+                }
+            }
             .sheet(item: Binding(get: { scenePhase == .active && !guardianChild.presented ? surfaces.destination : nil },
                                  set: { surfaces.destination = $0 })) { destination in
                 NavigationStack {
@@ -462,7 +470,7 @@ struct AdultPantryTab: View {
                       CapturePrivateIdentity.current(access: access, household: household) != nil {
                 if ledger.hasPendingLedgerDeletion || pickup.pantryCleanupPending {
                     WorkingForm {
-                        Text(quickGroceryText("Finish the pending cleanup in Records to reopen this workspace."))
+                        Text(quickGroceryText("Finish the pending cleanup in History to reopen this workspace."))
                         RecordsRecoveryLink(accessibilityID: "pantry.recovery")
                     }.navigationTitle(quickGroceryText("Pantry"))
                 } else {
@@ -702,35 +710,40 @@ struct ShopView: View {
     }
 
     @ViewBuilder private func resumeList(_ shop: ShoppingLedger) -> some View {
-        if shop.lines.contains(where: { $0.isChecked && !$0.isHandled && !$0.isTrashed }),
-           shop.lines.contains(where: { !$0.isChecked && !$0.isHandled && !$0.isTrashed }) {
-            Button(quickGroceryText("Resume picking")) { inStoreShop = InStoreSelection(id: shop.id) }
-                .buttonStyle(PrimaryAction()).accessibilityIdentifier("shop.resumePicking")
+        if shop.lines.contains(where: { !$0.isChecked && !$0.isHandled && !$0.isTrashed }) {
+            let started = shop.lines.contains(where: { $0.isChecked && !$0.isHandled && !$0.isTrashed })
+            Button(started ? quickGroceryText("Resume picking") : shoppingText("Shop in store")) {
+                inStoreShop = InStoreSelection(id: shop.id)
+            }
+            .buttonStyle(PrimaryAction())
+            .accessibilityIdentifier(started ? "shop.resumePicking" : "shop.startPicking")
         }
     }
 
     private var shopTools: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if ledger.shop == nil {
-                VStack(alignment: .leading, spacing: 0) {
-                    NavigationLink { NewComparisonDestination() } label: { ShopToolLabel(tr("Compare packs"), "arrow.left.arrow.right", chevron: true) }
-                        .accessibilityIdentifier("newComparison")
+            VStack(alignment: .leading, spacing: 0) {
+                if ledger.shop == nil {
+                    RestorableShoppingListLink {
+                        ShopToolLabel(ledgerText("Open shopping list"), "list.bullet", chevron: true)
+                    }
                     Divider()
-                    RestorableShoppingListLink { ShopToolLabel(ledgerText("Start pickup"), "cart", chevron: true) }
                 }
-                .buttonStyle(.plain)
-                .overlay(alignment: .top) { Divider() }
-                .overlay(alignment: .bottom) { Divider() }
-                DisclosureGroup(isExpanded: $showingMoreTools) { secondaryShopTools } label: {
-                    Text(quickGroceryText("More shopping tools")).font(.headline)
-                }
-                .disclosureGroupStyle(LabeledFormDisclosureStyle(label: quickGroceryText("More shopping tools"), identifier: Self.moreToolsID))
-                .id(Self.moreToolsID)
-            } else {
-                Text(quickGroceryText("Shopping tools")).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                secondaryShopTools
+                NavigationLink { NewComparisonDestination() } label: {
+                    ShopToolLabel(tr("Compare pack prices"), "arrow.left.arrow.right", chevron: true)
+                }.accessibilityIdentifier("newComparison")
+            }
+            .buttonStyle(.plain)
+            .overlay(alignment: .top) { Divider() }
+            .overlay(alignment: .bottom) { Divider() }
+            if ledger.shop != nil {
                 FirstListResumeButton(model: ledger, showingEditor: showingFirstList) { showingFirstList = true }
             }
+            DisclosureGroup(isExpanded: $showingMoreTools) { secondaryShopTools } label: {
+                Text(quickGroceryText("More shopping tools")).font(.headline)
+            }
+            .disclosureGroupStyle(LabeledFormDisclosureStyle(label: quickGroceryText("More shopping tools"), identifier: Self.moreToolsID))
+            .id(Self.moreToolsID)
         }
     }
 
@@ -743,9 +756,6 @@ struct ShopView: View {
             if ledger.shop == nil {
                 Button { showingStandingList = true } label: { ShopToolLabel(shoppingText("Standing list"), "list.star") }
                     .disabled(!ledger.ready).accessibilityIdentifier("shop.standingList")
-            } else {
-                NavigationLink { NewComparisonDestination() } label: { ShopToolLabel(tr("Compare packs"), "arrow.left.arrow.right") }
-                    .accessibilityIdentifier("newComparison")
             }
             if canReviewCheckout {
                 NavigationLink { CheckOneChangeView() } label: {
@@ -753,7 +763,7 @@ struct ShopView: View {
                 }.accessibilityIdentifier("shop.checkOneChange")
             }
             NavigationLink { UrgentRepairView(model: pickup).environment(\.pickupLedger, ledger) } label: {
-                ShopToolLabel(tr("Something is missing"), "basket")
+                ShopToolLabel(UrgentRepairView.entryTitle, "fork.knife", chevron: true)
             }.accessibilityIdentifier("urgentRepairShortcut")
             pantryShortcut
             NavigationLink { DeviceSurfacesEntry(composition: surfaces) } label: {
@@ -903,6 +913,7 @@ struct RecordsView: View {
             Section(recordsText("Files and recovery")) {
                 RecordsRecoveryLink()
             }
+            HouseholdDiscoveryLink(household: household, accessibilityID: "records.planTogether")
             if model.records.count != 1 || !model.hasLoadedRecords || model.error != nil {
                 comparisonHistory
             }
@@ -955,7 +966,7 @@ struct RecordsView: View {
                     }
                 }
             }
-        }.navigationTitle(tr("Records")).settingsButton().task { await model.refresh() }
+        }.navigationTitle(tr("History")).settingsButton().task { await model.refresh() }
     }
 
     private func historyLabel(_ title: String, source: String, symbol: String) -> some View {
@@ -980,7 +991,7 @@ struct RecordsView: View {
                 }.padding(.vertical, 4)
                 NavigationLink {
                     NewComparisonDestination()
-                } label: { Label(tr("Compare packs"), systemImage: "plus") }
+                } label: { Label(tr("Compare pack prices"), systemImage: "plus") }
                 .accessibilityIdentifier("records.startComparison")
             }
             ForEach(model.records.dropFirst(model.hasLoadedRecords && model.error == nil ? 1 : 0), id: \.id) {
@@ -1029,7 +1040,7 @@ struct SettingsView: View {
         WorkingForm {
             Section {
                 NavigationLink {
-                    HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true)
+                    HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true, showsMembershipDiscovery: true)
                 } label: {
                     Label(tr("Household requests"), systemImage: "list.bullet")
                 }

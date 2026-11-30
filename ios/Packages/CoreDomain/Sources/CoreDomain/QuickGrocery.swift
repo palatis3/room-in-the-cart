@@ -14,6 +14,29 @@ public enum QuickGrocery {
         "for", "para", "please", "quiero", "and", "or", "y", "o", "without", "except", "sin", "excepto"
     ]
 
+    // Exact common misspellings keep unfamiliar products and brand names usable.
+    // A bilingual list also works when a shopper types in the other app language.
+    private static let spellings = [
+        "wggs": "eggs", "egss": "eggs", "milkk": "milk", "mlik": "milk",
+        "braed": "bread", "chesse": "cheese", "cheeese": "cheese",
+        "tomatos": "tomatoes", "potatos": "potatoes", "banannas": "bananas",
+        "huveos": "huevos", "hueovs": "huevos", "leceh": "leche",
+        "lechhe": "leche", "qeuso": "queso", "arorz": "arroz",
+        "frijloes": "frijoles", "frijolles": "frijoles", "tortilas": "tortillas"
+    ]
+
+    public static func suggestedSpelling(for wording: String, recentNames: [String] = []) -> String? {
+        guard wording.utf8.count <= 128, !wording.contains(where: \.isNewline) else { return nil }
+        let fields = wording.split(whereSeparator: \.isWhitespace)
+        guard let name = fields.last,
+              fields.count == 1 || (fields.count == 2 && fields[0].utf8.allSatisfy({ (48...57).contains($0) })),
+              let replacement = spellings[name.lowercased()],
+              name == name.lowercased() || name == name.capitalized,
+              !recentNames.contains(where: { $0.caseInsensitiveCompare(String(name)) == .orderedSame }) else { return nil }
+        let cased = name.first?.isUppercase == true ? replacement.capitalized : replacement
+        return wording.replacingCharacters(in: name.startIndex..<name.endIndex, with: cased)
+    }
+
     public static func plainName(_ text: String) -> String? {
         guard text.utf8.count <= 512, !text.contains(where: \.isNewline) else { return nil }
         let name = text.trimmingCharacters(in: .whitespacesAndNewlines)

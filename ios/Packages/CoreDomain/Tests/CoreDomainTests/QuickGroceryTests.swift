@@ -3,6 +3,18 @@ import XCTest
 @testable import CoreDomain
 
 final class QuickGroceryTests: XCTestCase {
+    func testSpellingSuggestsSingleGroceryWithoutChangingTheSubmittedWording() throws {
+        XCTAssertEqual(QuickGrocery.suggestedSpelling(for: "wggs"), "eggs")
+        XCTAssertEqual(QuickGrocery.suggestedSpelling(for: " 2  Wggs "), " 2  Eggs ")
+        XCTAssertEqual(QuickGrocery.suggestedSpelling(for: "huveos"), "huevos")
+        XCTAssertNil(QuickGrocery.suggestedSpelling(for: "2 wggs", recentNames: ["Wggs"]))
+        for literal in ["eggs", "huevos", "Oatly", "WgGs", "NüMilk", "Brand wggs", "wggs\nleche", "1.5 wggs"] {
+            XCTAssertNil(QuickGrocery.suggestedSpelling(for: literal), literal)
+        }
+        let literal = try XCTUnwrap(QuickGrocery.stage("wggs", in: ShoppingLedger()))
+        XCTAssertEqual(literal.lines.first?.name, "wggs")
+    }
+
     func testMoneyAndNumberLedNamesNeverBecomePhysicalCountsAcrossReopen() throws {
         let wording = ["30 pesos de tortillas", "30 MXN de tortillas", "MX$30 de tortillas",
                        "5 dollars of apples", "1 dólar de pan", "$5 worth of apples",

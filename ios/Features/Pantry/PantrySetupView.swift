@@ -23,6 +23,7 @@ struct PantrySetupView: View {
     @State private var generation = UUID()
     @State private var busy = false
     @State private var initialSheet: PantrySheet?
+    @State private var openTools = false
     @State private var shelfLot: ShelfLot?
 
     /// Retain the selected model and its original authorization basis until the user goes back.
@@ -78,11 +79,11 @@ struct PantrySetupView: View {
             } else if case .ready(let original, let model) = phase, original == scope, model.phase != .accessDenied {
                 switch destination {
                 case .prices: PantryPriceHistoryView(model: model, startEntry: $startPriceEntry)
-                case .receipts: PantryReceiptHistory(model: model, showsDone: false)
+                case .receipts: PantryReceiptHistory(model: model, openOnFirstVisit: $initialSheet, showsDone: false)
                 case .home:
                     LivePantryHomeView(pickup: pickup, model: model, household: household, holdsLoadedReview: {
                         pantryVoicePrompt?.holdsPresentation() == true && scope == original
-                    }, initialSheet: $initialSheet, openShelfLot: { [selection = $shelfLot] id in
+                    }, initialSheet: $initialSheet, openTools: $openTools, openShelfLot: { [selection = $shelfLot] id in
                         selection.wrappedValue = ShelfLot(id: id, model: model, scope: original)
                     })
                 }
@@ -94,18 +95,23 @@ struct PantrySetupView: View {
                     case .review(_, let review):
                         let startsEmpty = review.sourceCount == 0 && review.lotCount == 0 && review.reservationCount == 0 && review.issues.isEmpty
                         Section {
-                            if destination == .home {
-                                PantryJournalHeading(title: pantryText(startsEmpty ? "Food at home" : "Set up My Pantry"))
+                            if destination == .home && !startsEmpty {
+                                PantryJournalHeading(title: pantryText("Set up My Pantry"))
                             }
                             if startsEmpty && destination == .home {
-                                Button(pantryText("Add my first food")) {
-                                    Task { await perform(.apply, opening: .add) }
+                                VStack(alignment: .leading, spacing: 12) {
+                                    PantryJournalHeading(title: pantryText("Food at home"), isEmpty: true)
+                                    Text(pantryText("Keep track of what’s in your fridge, freezer and cupboards."))
+                                        .foregroundStyle(Theme.secondary)
+                                    Button(pantryText("Add my first food")) {
+                                        Task { await perform(.apply, opening: .add) }
+                                    }
+                                    .buttonStyle(PrimaryAction()).accessibilityIdentifier("pantry.setup.firstFood")
+                                    BrandScopeLabel(pantryText("Private · On this iPhone"), systemImage: "lock")
                                 }
-                                .buttonStyle(PrimaryAction()).accessibilityIdentifier("pantry.setup.firstFood")
-                                firstVisitAction("Review a receipt", systemImage: pantryReceiptSymbol, opening: .receipt)
+                                .padding(.vertical, 6)
+                                firstVisitAction("Add a receipt", systemImage: pantryReceiptSymbol, opening: .receipt)
                                     .accessibilityIdentifier("pantry.setup.receipt")
-                                firstVisitAction("Scan products", systemImage: "barcode.viewfinder", opening: .products)
-                                    .accessibilityIdentifier("pantry.setup.products")
                                 firstVisitAction("Other pantry options", systemImage: "square.grid.2x2")
                                     .accessibilityIdentifier("pantry.setup.apply")
                             } else if startsEmpty && destination == .prices {
@@ -113,14 +119,21 @@ struct PantrySetupView: View {
                                     startPriceEntry = true
                                     Task { await perform(.apply) }
                                 }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantry.setup.firstPrice")
-                            } else if startsEmpty { applySetup(startsEmpty: true) }
-                            VStack(alignment: .leading, spacing: 12) {
-                                if !startsEmpty && destination != .home { Text(pantryText("Set up My Pantry")).font(.title2.bold()) }
-                                Text(pantryText(setupExplanation(startsEmpty: startsEmpty)))
-                                    .foregroundStyle(Theme.secondary)
-                                BrandScopeLabel(pantryText("Private · On this iPhone"), systemImage: "lock")
+                            } else if startsEmpty && destination == .receipts {
+                                Text(pantryText("No reviewed receipts on this iPhone yet.")).font(.headline)
+                                Button(pantryText("Add a receipt")) {
+                                    Task { await perform(.apply, opening: .receipt) }
+                                }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantry.setup.apply")
                             }
-                            .padding(.vertical, 8)
+                            if !startsEmpty || destination != .home {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    if !startsEmpty && destination != .home { Text(pantryText("Set up My Pantry")).font(.title2.bold()) }
+                                    Text(pantryText(setupExplanation(startsEmpty: startsEmpty)))
+                                        .foregroundStyle(Theme.secondary)
+                                    BrandScopeLabel(pantryText("Private · On this iPhone"), systemImage: "lock")
+                                }
+                                .padding(.vertical, 8)
+                            }
                             if !startsEmpty {
                                 ViewThatFits(in: .horizontal) {
                                     HStack(alignment: .top, spacing: 20) { setupFigures(review) }.fixedSize(horizontal: true, vertical: false)
@@ -152,19 +165,20 @@ struct PantrySetupView: View {
         }
         .privacySensitive()
         .navigationTitle(title)
-        .navigationBarTitleDisplayMode(destination == .home ? .inline : .automatic)
+        .navigationBarTitleDisplayMode(destination == .prices ? .automatic : .inline)
         .task(id: scope) {
             if case .ready(let original, let model) = phase {
                 if original == scope && model.phase != .accessDenied { return }
                 model.accessLost()
             }
-            generation = UUID(); phase = .loading; busy = false; initialSheet = nil; startPriceEntry = false
+            generation = UUID(); phase = .loading; busy = false; initialSheet = nil; openTools = false; startPriceEntry = false
             if scope != nil { await perform(.inspect) }
         }
     }
 
     private func firstVisitAction(_ key: String, systemImage: String, opening sheet: PantrySheet? = nil) -> some View {
         Button {
+            openTools = sheet == nil
             Task { await perform(.apply, opening: sheet) }
         } label: {
             JournalActionLabel(pantryText(key), systemImage: systemImage)
@@ -256,6 +270,7 @@ struct LivePantryHomeView: View {
     let household: HouseholdModel
     let holdsLoadedReview: () -> Bool
     @Binding var initialSheet: PantrySheet?
+    var openTools: Binding<Bool>? = nil
     var openShelfLot: ((UUID) -> Void)? = nil
 
     private var newerRevision: Int64? {
@@ -268,7 +283,7 @@ struct LivePantryHomeView: View {
     var body: some View {
         PantryHomeView(model: model, accessAllowed: true, offersTonight: true, offersStaplePrompts: true,
                        allowsPackageReview: true, household: household, holdsLoadedReview: holdsLoadedReview,
-                       initialSheet: $initialSheet, openShelfLot: openShelfLot)
+                       initialSheet: $initialSheet, openTools: openTools, openShelfLot: openShelfLot)
             .onChange(of: newerRevision, initial: true) { _, revision in
                 guard let revision else { return }
                 Task { @MainActor in

@@ -18,7 +18,7 @@ import XCTest
         tap(app.buttons["ledgerImport"]); fill(groceries, into: "ledgerImportText", fieldType: .textView)
         tap(app.buttons["ledgerReviewImport"]); tap(app.buttons["ledgerCommitImport"])
         shopRoot()
-        tap(app.buttons["Review checkout"])
+        tap(app.shopToolButton("Review checkout"))
         tap(app.buttons["Continue to checkout review"])
         let apply = app.buttons["Apply reviewed checkout copy"]
         reveal(apply)
@@ -230,7 +230,7 @@ import XCTest
         XCTAssertEqual(app.switches[match].value as? String, "0")
 
         restart()
-        tap(app.buttons["Pickup, repairs and handoffs"])
+        tap(app.shopToolButton("Pickup, repairs and handoffs"))
         tap(app.buttons["Record what came home"])
         checkSavedRows(3)
     }
@@ -247,7 +247,7 @@ import XCTest
         app.terminate()
         launch(reset: false)
         shopRoot()
-        tap(app.buttons["Pickup, repairs and handoffs"])
+        tap(app.shopToolButton("Pickup, repairs and handoffs"))
         tap(app.buttons["View placed order"])
         let receipt = app.staticTexts["pickup.placedSnapshot"]
         reveal(receipt)
@@ -265,7 +265,7 @@ import XCTest
         let currentDraft = element("pickupOpenCreatedNextList")
         XCTAssertTrue(currentDraft.waitForExistence(timeout: 8))
 
-        tap(app.tabBars.buttons["Records"])
+        tap(app.tabBars.buttons["History"])
         let orders = app.buttons["records.placedOrders"]
         XCTAssertTrue(orders.waitForExistence(timeout: 8), "Records should open an older placed order independently of the active pickup")
         tap(orders)
@@ -308,7 +308,7 @@ import XCTest
         app.terminate()
         launch(reset: false)
         shopRoot()
-        tap(app.buttons["Pickup, repairs and handoffs"])
+        tap(app.shopToolButton("Pickup, repairs and handoffs"))
         tap(app.buttons["View placed order"])
         let original = app.staticTexts["pickup.placedSnapshot"]
         reveal(original)
@@ -316,7 +316,7 @@ import XCTest
         assertText("Market confirmation ABC-51")
         assertText("5 units")
         capture("S06-confirmed-amendment-and-original-receipt")
-        tap(app.tabBars.buttons["Records"])
+        tap(app.tabBars.buttons["History"])
         tap(app.buttons["records.placedOrders"])
         let order = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "records.placedOrder.")).firstMatch
         tap(order)
@@ -399,7 +399,7 @@ import XCTest
         XCTAssertTrue(back.waitForExistence(timeout: 5) && back.isHittable)
         back.tap()
         XCTAssertTrue(app.navigationBars["Shop"].waitForExistence(timeout: 8))
-        tap(app.buttons["Pickup, repairs and handoffs"])
+        tap(app.shopToolButton("Pickup, repairs and handoffs"))
         tap(app.buttons["Review a store offer"])
         // Match each rendered fact directly. A containing query selects the
         // much taller saved-facts ancestor and tests the wrong visible frame.
@@ -418,7 +418,7 @@ import XCTest
         reveal(app.buttons[editID])
         capture("Offer-updated-after-restart-and-copied")
         restart()
-        tap(app.buttons["Pickup, repairs and handoffs"])
+        tap(app.shopToolButton("Pickup, repairs and handoffs"))
         tap(app.buttons["Review a store offer"])
         tap(app.buttons[editID])
         reveal(app.textFields["pickup.offer.response"])
@@ -456,6 +456,7 @@ import XCTest
         app.launchArguments = ["--ui-testing", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if reset { app.launchArguments.append("--reset-test-workspace") }
         app.launch()
+        if reset { tap(app.tabBars.buttons["Shop"]) }
         XCTAssertTrue(app.buttons["newComparison"].waitForExistence(timeout: 15))
     }
     private func restart() { app.terminate(); launch(reset: false) }

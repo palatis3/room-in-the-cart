@@ -73,6 +73,7 @@ struct PantryReceiptDocuments: View {
     @State private var savedFileGeneration: UUID?
     @State private var openedSavedReceipt: ReviewedReceiptHeader?
     @State private var fileBytes: ReceiptDocumentBytes?
+    @State private var expandedDetailPages = Set<Int>()
     @State private var selection = Set<ExtractedReceiptDocument.Selection>()
     @State private var linkedAmountItems = Set<ExtractedReceiptDocument.Selection>()
     @State private var storeFocusRequest: UUID?
@@ -86,7 +87,7 @@ struct PantryReceiptDocuments: View {
     private var reviewsEvidenceOnly: Bool { reviewsPrivateReceipt && stage != .order }
 
     private var title: String {
-        pantryText(document == nil ? "Read a receipt file" : "Select receipt lines")
+        pantryText(document == nil ? "Read a receipt file" : (reviewsPrivateReceipt && stage == .receipt ? "Check receipt items" : "Select receipt lines"))
     }
 
     private var showsContentTitle: Bool { document != nil && typeSize.isAccessibilitySize }
@@ -109,8 +110,9 @@ struct PantryReceiptDocuments: View {
                 Button(pantryText("Cancel reading")) { cancel() }
             } else if let document {
                 let suggested = document.amountAssociations
-                let pairs = availableAmounts(suggested)
-                let splitAmounts = availableAmounts(document.splitAmountAssociations(excluding: suggested))
+                let sizes = document.sizeAssociations
+                let pairs = availableAmounts(suggested, sizes: sizes)
+                let splitAmounts = availableAmounts(document.splitAmountAssociations(excluding: suggested), sizes: sizes)
                 let splitItems = Dictionary(uniqueKeysWithValues: splitAmounts.map { ($0.value, $0.key) })
                 let suggestedAmountLines = Set(pairs.values)
                 let linkedAmounts = Set(linkedAmountItems.compactMap { pairs[$0] ?? splitAmounts[$0] })
@@ -191,9 +193,15 @@ struct PantryReceiptDocuments: View {
                         if changePhoto.busy { ProgressView(pantryText("Reading receipt on this device")) }
                         if let status = changePhoto.status { Text(status).foregroundStyle(Theme.warning) }
                     }
-                    Picker(pantryText("Document type"), selection: $stage) {
-                        ForEach(ReceiptAcquisition.DocumentLine.Stage.allCases, id: \.self) { Text(receiptStage($0)).tag($0) }
-                    }
+                    if reviewsPrivateReceipt {
+                        DisclosureGroup {
+                            documentKindPicker
+                        } label: {
+                            Label(receiptStage(stage), systemImage: "doc.text")
+                        }
+                        .disclosureGroupStyle(LabeledFormDisclosureStyle(label: pantryText("Document type") + ", " + receiptStage(stage),
+                            identifier: "receipt.document.kindOptions"))
+                    } else { documentKindPicker }
                     Text(reviewsEvidenceOnly ? putawayText("Choose the printed lines to keep as evidence. Next you’ll decide what happened to each item.")
                          : pantryText("Select food lines and the printed purchase date to review. You will confirm received and usable quantities separately."))
                 }
@@ -207,19 +215,40 @@ struct PantryReceiptDocuments: View {
                                 .font(.subheadline).foregroundStyle(Theme.secondary)
                                 .accessibilityIdentifier("receipt.document.ocrGuidance.\(page.id)")
                         }
-                        ForEach(page.lines.filter { !omittedLines.contains(.init(page: page.id, line: $0.id)) }) { line in
+                        let visible = page.lines.filter { !omittedLines.contains(.init(page: page.id, line: $0.id)) }
+                        let details = reviewsPrivateReceipt && stage == .receipt ? visible.filter { line in
+                            let text = reviewedWording[.init(page: page.id, line: line.id)] ?? line.text
+                            return isDetail(text)
+                        } : []
+                        let detailIDs = Set(details.map(\.id))
+                        let row = { (line: ReceiptDocumentPage.Line) in
                             let position = ExtractedReceiptDocument.Selection(page: page.id, line: line.id)
                             let price = pairs[position] ?? (linkedAmountItems.contains(position) ? splitAmounts[position] : nil)
                             let priceLine = price.flatMap { price in page.lines.first { $0.id == price.line } }
                             let splitItem = splitItems[position].flatMap { item in
                                 selection.contains(item) ? page.lines.first { $0.id == item.line } : nil
                             }
-                            documentLine(line, at: position, attached: linkedAmounts.contains(position),
+                            let size = sizes[position].flatMap { location in
+                                guard !omittedLines.contains(location), reviewedWording[location] == nil,
+                                      reviewedWording[position] == nil else { return nil as String? }
+                                return page.lines.first { $0.id == location.line }?.text
+                            }
+                            return documentLine(line, at: position, attached: linkedAmounts.contains(position),
                                          canInclude: included.contains(position) || included.count < 200,
                                          canSelectAmountSeparately: suggestedAmountLines.contains(position),
-                                         suggestedAmount: priceLine,
+                                         suggestedAmount: priceLine, packageSize: size,
                                          canLink: price.map { included.union([position, $0]).count <= 200 } == true,
                                          splitItem: splitItem)
+                        }
+                        ForEach(visible.filter { !detailIDs.contains($0.id) }, content: row)
+                        if !details.isEmpty {
+                            let title = pantryFormat("Prices and other printed lines (%@)", details.count.formatted())
+                            DisclosureGroup(isExpanded: Binding(get: { expandedDetailPages.contains(page.id) }, set: { open in
+                                if open { expandedDetailPages.insert(page.id) } else { expandedDetailPages.remove(page.id) }
+                            })) {
+                                ForEach(details, content: row)
+                            } label: { Text(title) }
+                            .disclosureGroupStyle(LabeledFormDisclosureStyle(label: title, identifier: "receipt.document.details.\(page.id)"))
                         }
                     }
                 }
@@ -236,7 +265,7 @@ struct PantryReceiptDocuments: View {
                             storeFocusRequest = UUID()
                             scroll.scrollTo("receipt.document.store", anchor: .center)
                         } label: {
-                            Label(storeIssue, systemImage: "arrow.up.circle").frame(minHeight: 44, alignment: .leading)
+                            JournalActionLabel(storeIssue, systemImage: "arrow.up.circle")
                         }
                         .disabled(!authorize())
                         .accessibilityIdentifier("receipt.document.storeIssue")
@@ -315,8 +344,9 @@ struct PantryReceiptDocuments: View {
                         // A corrected row cannot continue to serve as the original printed amount for another item.
                         let pairs = document.amountAssociations
                         let split = document.splitAmountAssociations(excluding: pairs)
+                        let sizes = document.sizeAssociations
                         linkedAmountItems = linkedAmountItems.filter {
-                            $0 != position && pairs[$0] != position && split[$0] != position
+                            $0 != position && pairs[$0] != position && split[$0] != position && sizes[$0] != position
                         }
                         reviewedWording[position] = wording == original ? nil : wording
                         confirmed = false
@@ -381,12 +411,26 @@ struct PantryReceiptDocuments: View {
         .task { if let initialInput, document == nil, job == nil { start { initialInput } } }
     }
 
-    private func availableAmounts(_ pairs: [ExtractedReceiptDocument.Selection: ExtractedReceiptDocument.Selection])
+    private var documentKindPicker: some View {
+        Picker(pantryText("Document type"), selection: $stage) {
+            ForEach(ReceiptAcquisition.DocumentLine.Stage.allCases, id: \.self) { Text(receiptStage($0)).tag($0) }
+        }
+    }
+
+    private func isDetail(_ text: String) -> Bool {
+        if ReceiptPrintedEvidence.isReceiptDetail(text) { return true }
+        let kind = ReceiptPrintedEvidence(.init(originalText: text), knownStorage: [:]).kind
+        return kind == .adjustment || kind == .date
+    }
+
+    private func availableAmounts(_ pairs: [ExtractedReceiptDocument.Selection: ExtractedReceiptDocument.Selection],
+                                  sizes: [ExtractedReceiptDocument.Selection: ExtractedReceiptDocument.Selection])
         -> [ExtractedReceiptDocument.Selection: ExtractedReceiptDocument.Selection] {
         guard stage != .order else { return [:] }
-        return pairs.filter {
-            !omittedLines.contains($0.key) && !omittedLines.contains($0.value)
-                && reviewedWording[$0.key] == nil && reviewedWording[$0.value] == nil
+        return pairs.filter { item, amount in
+            if let size = sizes[item], omittedLines.contains(size) || reviewedWording[size] != nil { return false }
+            return !omittedLines.contains(item) && !omittedLines.contains(amount)
+                && reviewedWording[item] == nil && reviewedWording[amount] == nil
         }
     }
 
@@ -402,7 +446,7 @@ struct PantryReceiptDocuments: View {
 
     private func documentLine(_ line: ReceiptDocumentPage.Line, at position: ExtractedReceiptDocument.Selection,
                               attached: Bool, canInclude: Bool, canSelectAmountSeparately: Bool,
-                              suggestedAmount: ReceiptDocumentPage.Line?, canLink: Bool,
+                              suggestedAmount: ReceiptDocumentPage.Line?, packageSize: String?, canLink: Bool,
                               splitItem: ReceiptDocumentPage.Line?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 12) {
@@ -438,6 +482,10 @@ struct PantryReceiptDocuments: View {
                         ? captureText("Select to keep this amount separate, or link it from the item.") : "")
                     .disabled(!canInclude)
                 }
+            }
+            if let packageSize {
+                LabeledContent(pantryText("Printed package size"), value: packageSize)
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
             }
             if let reviewed = reviewedWording[position] {
                 LabeledContent(captureText("Reviewed line wording"), value: reviewed)

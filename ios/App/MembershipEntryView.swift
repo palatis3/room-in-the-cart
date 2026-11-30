@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import StoreKit
 import HouseholdClient
 
 private struct MembershipSettingsReturnKey: EnvironmentKey {
@@ -15,6 +16,42 @@ extension EnvironmentValues {
 
 enum HouseholdSettingsDestination: Hashable { case membership, adultSetup }
 
+struct HouseholdDiscoveryLink: View {
+    @ObservedObject var household: HouseholdModel
+    let accessibilityID: String
+    @Environment(\.guardianChildCoordinator) private var child
+    @Environment(\.returnFromMembershipSettings) private var returnToPlanning
+    @State private var showingMembership = false
+
+    var body: some View {
+        if household.canOpenMembership, child?.presented != true {
+            Button { showingMembership = true } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(mtr("Plan dinners together")).font(.headline)
+                        Text(tr("Household membership")).font(.subheadline).foregroundStyle(Theme.secondary)
+                    }.fixedSize(horizontal: false, vertical: true)
+                } icon: { Image(systemName: "person.2") }
+            }
+            .accessibilityIdentifier(accessibilityID)
+            .sheet(isPresented: $showingMembership) {
+                NavigationStack {
+                    MembershipEntryView(household: household)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(ht("Close")) { showingMembership = false }
+                            }
+                        }
+                }
+                .environment(\.returnFromMembershipSettings, {
+                    showingMembership = false
+                    returnToPlanning?()
+                })
+            }
+        }
+    }
+}
+
 /// The app owns the coordinator; navigating away leaves transaction observation running.
 struct MembershipEntryView: View {
     @ObservedObject var household: HouseholdModel
@@ -23,6 +60,10 @@ struct MembershipEntryView: View {
     @Environment(\.returnFromMembershipSettings) private var returnFromSettings
     @EnvironmentObject private var membership: MembershipCoordinator
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var catalogOffer: MembershipOffer?
+    @State private var checkingCatalog = true
 
     @Environment(\.guardianChildCoordinator) private var child
 
@@ -47,6 +88,22 @@ struct MembershipEntryView: View {
                 MembershipPage {
                     if household.membershipSession == nil {
                         householdEntry
+                            .task(id: scenePhase) {
+                                catalogOffer = nil
+                                checkingCatalog = true
+                                guard scenePhase == .active else { return }
+                                guard let productID = MembershipConfiguration.fromBundle().productID else {
+                                    checkingCatalog = false
+                                    return
+                                }
+                                await refreshCatalogOffer(productID)
+                                for await _ in Storefront.updates {
+                                    guard !Task.isCancelled else { return }
+                                    catalogOffer = nil
+                                    checkingCatalog = true
+                                    await refreshCatalogOffer(productID)
+                                }
+                            }
                     } else if membership.failure {
                         MembershipHeading(title: mtr("Membership needs verification"), symbol: "arrow.clockwise")
                         Text(tr("Membership could not be verified. Your Free work is still available."))
@@ -60,14 +117,27 @@ struct MembershipEntryView: View {
                     }
                     Divider()
                     MembershipFreeTools()
-                    MembershipBenefits()
-                    MembershipSampleLink()
+                    if household.membershipSession != nil {
+                        MembershipBenefits()
+                        MembershipSampleLink()
+                    }
                     if household.membershipSession == nil {
                         Divider()
                         PrivateListSharingGuide()
                         FamilyPermissionGuideLink()
                     }
                     MembershipLegalLinks(configuration: .fromBundle())
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if household.membershipSession == nil, typeSize.isAccessibilitySize {
+                        freeButton
+                            .buttonStyle(MembershipReturnButtonStyle())
+                            .frame(maxWidth: 560)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity)
+                            .background(.bar)
+                    }
                 }
                 .navigationTitle(tr("Household membership"))
                 .navigationBarTitleDisplayMode(.inline)
@@ -77,21 +147,43 @@ struct MembershipEntryView: View {
         .task { membership.bind(to: household) }
     }
 
-    @ViewBuilder private var householdEntry: some View {
-        switch household.membershipEntryRoute {
-        case .signIn, .chooseHousehold:
-            MembershipHeading(title: household.identity == nil ? ht("Adult sign-in") : tr("Choose your household first"), symbol: "house")
-            householdSetup(mtr("Open adult household setup")).buttonStyle(PrimaryAction())
-            freeButton.buttonStyle(MembershipReturnButtonStyle())
-        case .savedAccountOnly, .unavailable:
-            MembershipHeading(title: mtr("Free planning"), symbol: "list.bullet")
-            freeButton.buttonStyle(PrimaryAction())
-            if household.membershipEntryRoute == .savedAccountOnly {
+    private var householdEntry: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            MembershipHeading(title: mtr("Plan dinners together"), symbol: "person.2")
+            if !typeSize.isAccessibilitySize {
+                freeButton.buttonStyle(MembershipReturnButtonStyle())
+            }
+            if let catalogOffer {
+                Text(String(format: mtr("Household · %@ per year for up to two named adult planners"), catalogOffer.displayPrice))
+                    .font(.headline).accessibilityIdentifier("membership.catalogPrice")
+            } else {
+                Text(mtr("Household Annual includes up to two named adult planners."))
+                    .font(.headline).accessibilityIdentifier("membership.annualSeats")
+            }
+            Text(mtr("Save dinner rotations and compare what each plan adds to your shopping list."))
+            if checkingCatalog {
+                ProgressView(mtr("Checking the App Store price…"))
+            } else if catalogOffer == nil {
+                Text(household.membershipEntryRoute.priceGuidance)
+                    .accessibilityIdentifier("membership.priceGuidance")
+            }
+            MembershipSampleLink(offer: catalogOffer)
+            switch household.membershipEntryRoute {
+            case .signIn, .chooseHousehold:
+                householdSetup(mtr("Open adult household setup")).buttonStyle(PrimaryAction())
+            case .savedAccountOnly:
                 householdSetup(mtr("Saved adult account options")).buttonStyle(MembershipReturnButtonStyle())
+            case .unavailable:
+                EmptyView()
             }
         }
-        Text(household.membershipEntryRoute.priceGuidance)
-            .accessibilityIdentifier("membership.priceGuidance")
+    }
+
+    private func refreshCatalogOffer(_ productID: String) async {
+        let offer = try? await StoreKitMembershipStorefront().load(productID: productID)
+        guard !Task.isCancelled else { return }
+        catalogOffer = offer
+        checkingCatalog = false
     }
 
     private func householdSetup(_ title: String) -> some View {
@@ -128,13 +220,13 @@ enum MembershipEntryRoute {
     var priceGuidance: String {
         switch self {
         case .unavailable:
-            helpText("Household is an annual subscription. Household sign-in and the App Store price are unavailable on this iPhone. You can keep planning for free.")
+            helpText("The App Store price is unavailable. You can keep planning for free.")
         case .savedAccountOnly:
-            helpText("Household is an annual subscription. Email sign-in is unavailable. If you have an adult account saved on this iPhone, resume it in Saved adult account options to check for an App Store offer. Without a saved account, the price is unavailable here.")
+            helpText("The App Store price is unavailable. You can resume a saved adult account to check for an offer.")
         case .signIn:
-            helpText("Household is an annual subscription. Open adult household setup to sign in. Once you open your household, you can see the App Store price if an offer is available.")
+            helpText("The App Store price is unavailable. You can sign in and open your household to check for an offer.")
         case .chooseHousehold:
-            helpText("Household is an annual subscription. Open adult household setup to review your household options. You can see the App Store price if an offer is available for your household.")
+            helpText("The App Store price is unavailable. Open your household to check for an offer.")
         }
     }
 }

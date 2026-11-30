@@ -41,7 +41,21 @@ struct SavedReceiptDraft: Codable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         revision = try values.decode(UUID.self, forKey: .revision)
         switch try values.decode(Storage.self, forKey: .payload) {
-        case .lines(let value):
+        case .lines(let stored):
+            // Earlier readers could offer a price link for a nutrient or size-only
+            // observation. Keep the original rows and choices available for review.
+            let detailLinks = stored.document.pages.flatMap { page in
+                page.lines.compactMap { line -> ReceiptLineDraft.Position? in
+                    let position = ReceiptLineDraft.Position(page: page.id, line: line.id)
+                    guard stored.linkedAmountItems.contains(position), ReceiptPrintedEvidence.isReceiptDetail(line.text)
+                    else { return nil }
+                    return position
+                }
+            }
+            let value = ReceiptLineDraft(workspaceID: stored.workspaceID, document: stored.document,
+                merchant: stored.merchant, stage: stored.stage, selection: stored.selection,
+                linkedAmountItems: stored.linkedAmountItems.subtracting(detailLinks),
+                reviewedWording: stored.reviewedWording, omittedLines: stored.omittedLines)
             try value.validate()
             payload = .lines(value)
         case .putaway(let record):
