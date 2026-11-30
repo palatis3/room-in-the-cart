@@ -111,7 +111,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     private struct PlannerSheet: Identifiable {
         enum Destination {
             case tonight
-            case chosen(DinnerFeatureModel.EditorIdentity)
+            case chosen(DinnerFeatureModel.ChosenMealsOrigin)
         }
         let id = UUID()
         let destination: Destination
@@ -212,7 +212,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                             NavigationLink(dinnerText("All chosen dinners, including earlier dates")) { DinnerAllMealsView(model: model) }
                         } else {
                             Button(dinnerText("All chosen dinners, including earlier dates")) {
-                                if let origin = model.editorIdentity { plannerSheet = PlannerSheet(destination: .chosen(origin)) }
+                                if let origin = model.chosenMealsOrigin { plannerSheet = PlannerSheet(destination: .chosen(origin)) }
                             }
                         }
                         NavigationLink(captureText("Review a recipe from text or photo")) { RecipeCaptureEntry(model: model) }
@@ -251,29 +251,17 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             }.listRowBackground(Theme.surface)
         }.workingSurface().navigationTitle(dinnerText("Dinners")).navigationBarTitleDisplayMode(.inline).listStyle(.insetGrouped)
         .sheet(item: $plannerSheet) { sheet in
-            NavigationStack {
-                Group {
-                    switch sheet.destination {
-                    case .tonight:
-                        TonightEntry()
-                    case .chosen(let origin):
-                        if model.editorIdentity == origin {
-                            DinnerAllMealsView(model: model)
-                        } else {
-                            Text(dinnerText("Planning access changed or expired. Reconnect and review again.")).padding()
+            switch sheet.destination {
+            case .tonight:
+                NavigationStack {
+                    TonightEntry().toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(ledgerText("Close")) { plannerSheet = nil }
                         }
                     }
                 }
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(ledgerText("Close")) { plannerSheet = nil }
-                    }
-                }
-            }
-        }
-        .onChange(of: model.editorIdentity) { _, current in
-            if case .chosen(let origin) = plannerSheet?.destination, origin != current {
-                plannerSheet = nil
+            case .chosen(let origin):
+                DinnerChosenMealsSheet(model: model, origin: origin) { plannerSheet = nil }
             }
         }
         .sheet(item: $editingRecipe) { editor in
@@ -754,6 +742,38 @@ func dinnerNoteKind(_ kind: DinnerWeekNote.Kind) -> String {
     case .guests: return dinnerText("Guests")
     case .side: return dinnerText("Side")
     case .carryoverReview: return dinnerText("Carryover to review")
+    }
+}
+
+private struct DinnerChosenMealsSheet: View {
+    @ObservedObject var model: DinnerFeatureModel
+    @EnvironmentObject private var pickup: PickupModel
+    let origin: DinnerFeatureModel.ChosenMealsOrigin
+    let close: () -> Void
+
+    var body: some View {
+        let access = model.chosenMealsAccess(for: origin, saving: pickup.saving || model.store.saving)
+        let allowed = access == .visible
+        ZStack {
+            NavigationStack {
+                DinnerAllMealsView(model: model)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Close"), action: close) }
+                    }
+            }
+            // Planning temporarily pauses during an authorized write. Keep the
+            // saved receipt's navigation alive while covering the private content.
+            .opacity(allowed ? 1 : 0).allowsHitTesting(allowed).accessibilityHidden(!allowed)
+            if !allowed {
+                VStack(spacing: 16) {
+                    Text(dinnerText("Planning access changed or expired. Reconnect and review again."))
+                    Button(ledgerText("Close"), action: close)
+                }.padding()
+            }
+        }
+        .onChange(of: access, initial: true) { _, current in
+            if current == .close { close() }
+        }
     }
 }
 

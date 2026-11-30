@@ -96,6 +96,23 @@ extension DinnerWorkspaceStore {
         guard let shop, let context = try? access(for: shop.id) else { return nil }
         return EditorIdentity(scope: context.scope, actorID: context.actorID, shopID: shop.id)
     }
+    struct ChosenMealsOrigin: Equatable {
+        fileprivate let editor: EditorIdentity
+        fileprivate let roleRevision: Int
+        fileprivate let assignedShopperID: String
+    }
+    enum ChosenMealsAccess: Equatable { case visible, coveredWhileSaving, close }
+    var chosenMealsOrigin: ChosenMealsOrigin? {
+        guard let shop, let context = try? access(for: shop.id) else { return nil }
+        let editor = EditorIdentity(scope: context.scope, actorID: context.actorID, shopID: shop.id)
+        return ChosenMealsOrigin(editor: editor, roleRevision: context.roleRevision, assignedShopperID: context.assignedShopperID)
+    }
+    func chosenMealsAccess(for origin: ChosenMealsOrigin, saving: Bool) -> ChosenMealsAccess {
+        guard shop?.id == origin.editor.shopID else { return .close }
+        if case .local(let workspace) = origin.editor.scope, store.sourceWorkspaceID != workspace { return .close }
+        if let current = chosenMealsOrigin { return current == origin ? .visible : .close }
+        return saving ? .coveredWhileSaving : .close
+    }
     var localIdeaWorkspaceID: UUID? {
         guard let shop, let context = try? access(for: shop.id), case .local(let workspaceID) = context.scope else { return nil }
         return workspaceID
