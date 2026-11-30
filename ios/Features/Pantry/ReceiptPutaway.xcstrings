@@ -666,34 +666,34 @@
         }
       }
     },
-    "Put away %lld items": {
+    "Put away food from %lld lines": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Put away %lld items"
+            "value": "Put away food from %lld lines"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guardar %lld artículos"
+            "value": "Guardar alimentos de %lld renglones"
           }
         }
       }
     },
-    "Put away 1 item": {
+    "Put away food from 1 line": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Put away 1 item"
+            "value": "Put away food from 1 line"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guardar 1 artículo"
+            "value": "Guardar alimentos de 1 renglón"
           }
         }
       }

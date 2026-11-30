@@ -606,7 +606,9 @@ struct PantryReceiptEntry: View {
             Text(pantryText("Nothing will be added to Pantry."))
                 .accessibilityIdentifier("receipt.preview.noStock")
         } else {
-            LabeledContent(pantryText("Food going into Pantry"), value: additions.count.formatted())
+            let lineCount = additions.count == 1 ? pantryText("1 receipt line")
+                : pantryFormat("%@ receipt lines", additions.count.formatted())
+            LabeledContent(pantryText("Food going into Pantry"), value: lineCount)
                 .font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(additions) { fact in
                 confirmationLine(fact, review: review)
@@ -666,9 +668,11 @@ struct PantryReceiptEntry: View {
                 }
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(pantryFormat("Received %@", pantryQuantity(row.received)))
+                if row.received != row.usable || review.existing.contains(row.lineID) {
+                    Text(pantryFormat("Received %@", pantryQuantity(row.received)))
+                }
                 if let paid = row.paidLineTotal { Text(pantryFormat("Paid line total %@", receiptMoney(paid))) }
-                else { Text(pantryText("Paid price unknown")) }
+                else { Text(pantryText("Line price unconfirmed")) }
             }
             .font(.subheadline).monospacedDigit()
             ReceiptPaperLine(wording: row.originalLine, provenance: row.documentLine.map(receiptProvenance))

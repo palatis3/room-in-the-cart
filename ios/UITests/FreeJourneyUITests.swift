@@ -2582,10 +2582,14 @@ import XCTest
         receiptTap(review)
         let confirm = app.buttons["receipt.commit"]
         reveal(confirm)
-        XCTAssertEqual(confirm.label, "Put away 1 item")
+        XCTAssertEqual(confirm.label, "Put away food from 1 line")
         let kept = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "receipt.preview.stock.")).firstMatch
         reveal(kept, initiallyUpward: false)
         XCTAssertTrue(kept.label.contains("Jars"), kept.label)
+        XCTAssertTrue(kept.label.contains("Add 2 units to Cupboard"), kept.label)
+        XCTAssertFalse(kept.label.contains("Received 2 units"), kept.label)
+        XCTAssertTrue(kept.label.contains("Line price unconfirmed"), kept.label)
+        XCTAssertTrue(kept.label.contains("Jars 2 ct USD 4.00"), kept.label)
         let other = app.buttons["receipt.preview.otherLines"]
         reveal(other)
         XCTAssertEqual(other.value as? String, "Collapsed")
