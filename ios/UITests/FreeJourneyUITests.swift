@@ -1895,7 +1895,8 @@ import XCTest
         let screenshot = app.buttons["receipt.chooseScreenshot"]
         XCTAssertTrue(screenshot.waitForExistence(timeout: 5) && screenshot.isHittable, app.debugDescription)
         screenshot.tap()
-        try SimulatorPhotosFixture(app: app).chooseNewestSourcePhoto()
+        try SimulatorPhotosFixture(app: app).chooseNewestSourcePhoto(
+            dismissPrivacyBanner: contentSize?.isAccessibilityCategory == true)
         // Dismissing Photos starts the on-device read. Wait for its result
         // before looking for controls in the subsequent, lazily rendered form.
         let review = app.staticTexts["receipt.unsavedReviewNotice"]
@@ -6328,7 +6329,7 @@ extension FreeJourneyUITests {
         return try XCTUnwrap(photosBar.exists ? photosBar : nil, "The system photo picker did not open.")
     }
 
-    func chooseNewestSourcePhoto() throws {
+    func chooseNewestSourcePhoto(dismissPrivacyBanner: Bool = false) throws {
         // The system picker can group its thumbnails in one accessible grid.
         // Its snapshot still exposes each photo's label and actual tap target.
         func firstPhoto(in node: any XCUIElementSnapshot) -> CGRect? {
@@ -6340,10 +6341,17 @@ extension FreeJourneyUITests {
             return nil
         }
         let picker = try systemPhotoPicker()
+        if dismissPrivacyBanner {
+            // At AX5 the iOS 17 Photos introduction can fill the entire grid.
+            let banner = app.otherElements.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@",
+                                                                  "Private Access to Photos", "Acceso privado")).firstMatch
+            let close = banner.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "Cerrar"])).firstMatch
+            if close.waitForExistence(timeout: 3), close.isHittable { close.tap() }
+        }
         // On iOS 17 the Photos bar identifies the picker, but only its window has
         // both the thumbnail descendants and a screen-space frame.
         let grid = picker.elementType == .navigationBar
-            ? app.windows.containing(.navigationBar, identifier: "Photos").firstMatch : picker
+            ? app.windows.containing(.navigationBar, identifier: picker.identifier).firstMatch : picker
         for _ in 0..<2 {
             // The first-use privacy banner can move the grid after its images appear.
             // Sample the center in picker coordinates until it stays in place.
