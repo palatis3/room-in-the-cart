@@ -1275,7 +1275,11 @@ final class RoomInTheCartUITests: XCTestCase {
         tap(app.navigationBars.buttons.firstMatch)
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         XCTAssertTrue(row.exists)
-        tap(app.navigationBars.buttons.firstMatch)
+        XCTAssertEqual(search.value as? String, "cafe")
+        tap(app.buttons["Cancelar"])
+        XCTAssertTrue(app.navigationBars["Comparaciones guardadas"].waitForExistence(timeout: 5))
+        XCTAssertTrue(row.exists)
+        tap(app.navigationBars["Comparaciones guardadas"].buttons.firstMatch)
         XCTAssertTrue(app.navigationBars["Historial"].waitForExistence(timeout: 5))
     }
 

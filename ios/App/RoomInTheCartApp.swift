@@ -843,6 +843,7 @@ import LocalStore
 struct SavedRow: View {
     let record: SavedComparison
     var dateInHeader = false
+    var showsDeviceLabel = true
     var body: some View {
         RestorableSavedComparisonLink(record: record) {
             VStack(alignment: .leading, spacing: 5) {
@@ -856,8 +857,10 @@ struct SavedRow: View {
                     Text(record.savedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
-                Label(tr("Saved on this iPhone"), systemImage: "lock")
-                    .font(.footnote).foregroundStyle(Theme.secondary)
+                if showsDeviceLabel {
+                    Label(tr("Saved on this iPhone"), systemImage: "lock")
+                        .font(.footnote).foregroundStyle(Theme.secondary)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -886,11 +889,11 @@ struct SavedComparisonsFinder: View {
                         .accessibilityIdentifier("records.comparisonSearchEmpty")
                 }
                 ForEach(matches) { record in
-                    SavedRow(record: record)
+                    SavedRow(record: record, showsDeviceLabel: false)
                 }
             } header: {
-                Label(recordsText("On this iPhone"), systemImage: "lock")
-                    .marketJournalTitle(.headline)
+                Text(recordsText("Comparisons on this iPhone"))
+                    .font(.subheadline.weight(.semibold))
                     .textCase(nil)
             }
             if !model.unavailableRecords.isEmpty {
@@ -902,7 +905,7 @@ struct SavedComparisonsFinder: View {
         .navigationTitle(recordsText("Saved comparisons"))
         .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: Text(recordsText("Search by item name")))
+                    prompt: Text(tr("Item name")))
     }
 }
 

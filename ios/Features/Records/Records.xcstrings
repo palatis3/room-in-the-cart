@@ -86,19 +86,19 @@
         }
       }
     },
-    "Search by item name": {
+    "Comparisons on this iPhone": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search by item name"
+            "value": "Comparisons on this iPhone"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buscar por nombre del artículo"
+            "value": "Comparaciones en este iPhone"
           }
         }
       }
