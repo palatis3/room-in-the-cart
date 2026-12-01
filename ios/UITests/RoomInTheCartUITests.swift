@@ -1489,6 +1489,19 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(saved.exists)
     }
 
+    func testStandaloneOnePackShowsWholePackCostAndNoCompetitor() {
+        launch()
+        openEmptyComparison()
+        type([("itemName", "Oats"), ("needed", "3"), ("aQuantity", "2"), ("aPrice", "3")])
+        tap(app.buttons["comparison.singlePack"])
+        let total = element("comparison.singleTotal")
+        revealFullyInComparison(total)
+        XCTAssertTrue(total.label.contains("$6.00"), total.label)
+        XCTAssertFalse(element("bCostSummary").exists)
+        XCTAssertFalse(app.buttons["bAddPrice"].exists)
+        assertContains("Item-only comparison")
+    }
+
     func testKnownComparisonSavesAndReopensWithItemOnlyLimit() throws {
         launch()
         XCTAssertEqual(app.buttons["newComparison"].label, "Compare pack prices")

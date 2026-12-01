@@ -298,7 +298,9 @@ private struct HelpArticleView: View {
                     if !household.locked, household.lifecycle?.canAdminister == true {
                         paragraph(helpText("To send a replacement as an organizer, open Household requests, then People and invitations."))
                     }
-                    NavigationLink(tr("Household requests")) { HouseholdSettingsView(model: household) }
+                    NavigationLink(tr("Household requests")) {
+                        HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true)
+                    }
                         .accessibilityIdentifier("help.invitations.household")
                 } else {
                     paragraph(helpText("You can keep using your private shopping list. For groceries or cooking instructions, contact the person who invited you directly."))

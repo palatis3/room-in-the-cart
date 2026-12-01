@@ -27,6 +27,7 @@ type Draft = {item:string; amount:string; route:'current'|'next'; editing:OwnReq
 const blank = ():Draft => ({item:'',amount:'',route:'current',editing:null,followup:null});
 const invitationOfflineNotice = 'Couldn’t check this invitation. Reconnect and try again.';
 const inviteReviewWindowMs = 2 * 60_000;
+const endedAccessNotice = 'Access has ended. Ask your household for a new invitation.';
 const unavailableInvitationNotice = 'This invitation is unavailable. Ask your household for a new invitation.';
 const unavailableEditNotice = 'This edit is unavailable. Select Refresh to check Your requests before retrying.';
 const statuses:Record<string,string> = {pending:'Received',clarified:'Needs clarification',added:'Added to the pickup',deferred:'Saved for next shop',handled:'Handled',dismissed:'Dismissed',withdrawn:'Withdrawn'};
@@ -256,7 +257,7 @@ export class WebApp {
     }
     if(this.view && Date.parse(this.view.expiresAt)<=Date.now()) {
       this.clearPrivate();void this.outbox.clear().catch(()=>{});
-      this.notice='Access has ended. Ask your household for a new invitation.';this.render();
+      this.notice=endedAccessNotice;this.render();
     }
   }
   private pickupSelectionChanged(fresh:Session):boolean {
@@ -388,7 +389,7 @@ export class WebApp {
     } else {this.pending=[];await this.outbox.clear().catch(()=>{});}
     if(!this.pending.length&&this.notice==='Saved on this browser. Receipt unconfirmed.')this.notice='';
     // The fresh read resolves an earlier prompt to check access or review the current request.
-    if(this.session===fresh&&(this.notice===unavailableEditNotice||this.notice==='Access has ended. Ask your household for a new invitation.')) {
+    if(this.session===fresh&&(this.notice===unavailableEditNotice||this.notice===endedAccessNotice)) {
       this.notice='';this.failurePurpose=null;
     }
   }
@@ -498,7 +499,7 @@ export class WebApp {
       this.render();
       try {
         if(ended)await this.outbox.clearScope(scopeFor(ended));
-        this.notice='Access has ended. Ask your household for a new invitation.';
+        this.notice=endedAccessNotice;
       } catch {
         this.notice='Access has ended. Clear site data before sharing this browser.';
       }
@@ -707,11 +708,17 @@ export class WebApp {
     }
   }
   private renderInvite(main:HTMLElement,status:HTMLElement):void {
-    if(!this.session&&!this.browserAuth?.authenticated){this.renderLogin(main);return;}
+    if(!this.session&&!this.browserAuth?.authenticated){
+      this.renderLogin(main);
+      if(this.notice===endedAccessNotice && this.browserAuth?.available) {
+        main.append(this.publicLink('help', 'Invitation help', '#invitation-help'));
+      }
+      return;
+    }
     const hasCode=Boolean(this.invitation?.trim());
     const offer=this.invitationOffer;
     main.append(this.el('h1',this.t(hasCode?'Review your invitation':'Enter an invitation code')));
-    if(this.notice===unavailableInvitationNotice)main.append(this.publicLink('help', 'Invitation help', '#invitation-help'));
+    if(this.notice===unavailableInvitationNotice || this.notice===endedAccessNotice)main.append(this.publicLink('help', 'Invitation help', '#invitation-help'));
     const form=this.el('form');
     if(!this.redemption){
       if(hasCode){
@@ -1442,7 +1449,7 @@ export class WebApp {
   }
   private renderCook(main:HTMLElement):void {
     const view=this.view!;
-    if(Date.parse(view.expiresAt)<=Date.now()){main.append(this.el('p',this.t('Access has ended. Ask your household for a new invitation.')),this.publicLink('help','Invitation help','#invitation-help'));this.clearPrivate();void this.outbox.clear().catch(()=>{});return;}
+    if(Date.parse(view.expiresAt)<=Date.now()){main.append(this.el('p',this.t(endedAccessNotice)),this.publicLink('help','Invitation help','#invitation-help'));this.clearPrivate();void this.outbox.clear().catch(()=>{});return;}
     main.append(this.el('h1',this.t('Current instructions')),this.el('h2',view.shopLabel));
     main.append(this.el('p',`${this.t('As of')}: ${this.date(view.asOf)}`),this.el('p',`${this.t('Revision')}: ${view.revision}`),this.el('p',`${this.t('Expires')}: ${this.date(view.expiresAt)}`));
     const base={kind:'instruction' as const,id:view.grantId,revision:view.revision};

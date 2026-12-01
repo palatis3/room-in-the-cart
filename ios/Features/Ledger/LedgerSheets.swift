@@ -687,6 +687,7 @@ struct LedgerImportView: View {
         guard reminderCopyBinding == binding, !model.saving, !model.hasPendingSave, availablePickup(target),
               let pickedShop = reviewWorkspace?.shops.first(where: { $0.id == target.id }),
               let staged = try? pickedShop.stageImport(text: text, source: .selectedText, importID: importID) else { return false }
+        editingOriginal = false
         reminderDestination = target.id
         original = text
         source = .selectedText
@@ -739,6 +740,7 @@ struct LedgerImportView: View {
         do {
             let staged = try CaptureLedgerImport.stage(capture, in: reviewWorkspace, currentShopID: shopID)
             if staged.alreadyApplied { capturePresentation = nil; dismiss(); return }
+            editingOriginal = false
             captureBinding = binding
             reminderDestination = nil
             captured = capture; importID = capture.id; original = capture.originalText
@@ -760,6 +762,7 @@ struct LedgerImportView: View {
         guard capturePresentation != nil || captureBinding != nil else { return }
         capturePresentation = nil; captured = nil; captureBinding = nil; reminderDestination = nil
         if firstDraft != nil { return } // Only reviewed text/fields survive; captured media is dropped above.
+        editingOriginal = false
         invalidAmounts = [:]
         preview = nil; choices = [:]; original = ""; importID = UUID()
     }
