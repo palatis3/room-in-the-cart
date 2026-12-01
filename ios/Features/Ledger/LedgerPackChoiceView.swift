@@ -180,7 +180,12 @@ struct LedgerPackChoiceView: View {
                 .padding(.vertical, 4)
                 firstTripSubtotal(review, cost: cost)
             } else {
-                LabeledContent(ledgerText("Item cost"), value: ledgerText("Price unknown"))
+                LabeledContent(ledgerText("Item cost"), value: tr("Cost unresolved"))
+                if let price = offer.price {
+                    LabeledContent(groceryCurrencyLabel("Price for one pack (%@)", price.currency), value: moneyText(price))
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("ledgerPackEnteredPrice-\(offer.id)")
+                }
             }
             LabeledContent(ledgerText("Currency"), value: review.sourceShop.basis.currency.rawValue)
             if let rate = review.request.unitPrice(of: offer), let unit = review.result.unit {
@@ -206,7 +211,10 @@ struct LedgerPackChoiceView: View {
             if let leftover = result.leftover, let unit = review.result.unit {
                 LabeledContent(ledgerText("Left after this need"), value: ledgerQuantity(Quantity(amount: leftover, unit: unit, originalLiteral: leftover.description)))
             }
-            if !result.isResolved { Text(ledgerText("This pack remains unresolved. Check its usable amount, unit and price.")) }
+            ForEach(result.issues, id: \.self) { issue in
+                Text(issue.explanation)
+                    .accessibilityIdentifier("ledgerPackIssue-\(offer.id)-\(issue.rawValue)")
+            }
             if result.isResolved, result.packsToBuy.map({ $0 > 0 }) == true {
                 Button(ledgerFormat("Choose %@ for checkout review", offer.label)) { save(review, offerID: offer.id) }.buttonStyle(PrimaryAction()).accessibilityIdentifier("ledgerChoosePack-\(offer.id)")
             }
