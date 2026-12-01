@@ -97,24 +97,29 @@ struct MembershipBenefits: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(mtr("What Household adds")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            Text(mtr("Save dinner rotations and compare what two plans put on your shopping list. Household includes up to two named adult planners."))
+            Text(mtr("Repeat a menu you saved, then review what your own dinner plans would add to the list."))
+            Text(mtr("Household Annual includes up to two named adult planners."))
         }
     }
 }
 
 struct MembershipSampleLink: View {
+    var household: HouseholdModel?
+
     var body: some View {
         NavigationLink {
-            MembershipDinnerSampleView()
+            MembershipDinnerSampleView(household: household)
         } label: {
-            Label(mtr("Compare two sample dinners"), systemImage: "basket")
-                .frame(minHeight: 44)
+            WorkingRouteLabel(mtr("Compare two sample dinners"),
+                              detail: mtr("Tacos or soup? See what each basket needs."),
+                              systemImage: "basket")
         }
         .accessibilityIdentifier("membership.sample")
     }
 }
 
 private struct MembershipDinnerSampleView: View {
+    let household: HouseholdModel?
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var soup = false
     @State private var currency = Currency.groceryDefault()
@@ -168,6 +173,9 @@ private struct MembershipDinnerSampleView: View {
                         GrocerySplitPreview(sample: currency).id(currency)
                     }.navigationTitle(dinnerText("Compare a chosen two-store split"))
                 }
+            }
+            if let household {
+                HouseholdDiscoveryLink(household: household, accessibilityID: "membership.sample.membership", fromSample: true)
             }
         }
         .navigationTitle(mtr("Dinner comparison example"))
@@ -226,7 +234,7 @@ struct MembershipLegalLinks: View {
 struct MembershipView: View {
     @ObservedObject var model: MembershipModel
     @ObservedObject var household: HouseholdModel
-    let returnsToDinnerComparison: Bool
+    let origin: MembershipOrigin
     let onContinuePlanning: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showingManage = false
@@ -340,7 +348,9 @@ struct MembershipView: View {
             .accessibilityLabel(String(format: mtr("%@ every %@"), offer.displayPrice, offer.localizedPeriod))
             .accessibilityIdentifier("membership.annualPrice")
             MembershipPlanPanel {
-                Text(mtr("Save dinner rotations and compare what two plans put on your shopping list. Household includes up to two named adult planners."))
+                Text(mtr("Household Annual includes up to two named adult planners.")).font(.headline)
+                Text(mtr("Repeat a menu you saved, then review what your own dinner plans would add to the list."))
+                if origin != .example { MembershipSampleLink() }
                 Divider()
                 Text(String(format: mtr("%@ due when you confirm with Apple."), offer.displayPrice)).font(.headline)
                 Text(String(format: mtr("Renews at %@ each year. Apple may charge you in the 24 hours before renewal. Manage or cancel in Apple subscriptions. Apple shows the final charge."), offer.displayPrice))
@@ -358,7 +368,6 @@ struct MembershipView: View {
             }
             .buttonStyle(PrimaryAction()).disabled(!model.canPurchase)
             .accessibilityIdentifier("membership.subscribe")
-            MembershipSampleLink()
         } else if model.isLoadingOffer {
             ProgressView(mtr("Loading the subscription offer…"))
         } else if model.configuration.isReady {
@@ -370,7 +379,7 @@ struct MembershipView: View {
         }
         if offer == nil {
             MembershipAccessNotes()
-            MembershipSampleLink()
+            if origin != .example { MembershipSampleLink() }
         }
     }
 
@@ -425,8 +434,7 @@ struct MembershipView: View {
     }
 
     private var returnButton: some View {
-        let title = model.hasPaidAccess ? mtr("Continue planning") : mtr("Continue planning for free")
-        return Button(returnsToDinnerComparison ? mtr("Return to dinner comparison") : title, action: onContinuePlanning)
+        Button(origin.returnTitle(hasPlanningSeat: model.hasPaidAccess), action: onContinuePlanning)
             .buttonStyle(MembershipReturnButtonStyle())
             .accessibilityIdentifier(model.hasPaidAccess ? "membership.continue" : "membership.free")
     }
@@ -440,6 +448,14 @@ struct MembershipView: View {
             if model.hasPaidAccess {
                 MembershipHeading(title: mtr("Your planning access is ready"), symbol: "person.crop.circle.badge.checkmark")
                 Text(isPurchaserContext ? mtr("Your account holds a named adult planning seat.") : mtr("You have a named adult seat. The purchasing adult manages billing and seats."))
+                if origin != .general, household.canOpenSharedDinnerPlanning {
+                    NavigationLink {
+                        DinnerSharedPlanningEntry(household: household)
+                    } label: {
+                        WorkingRouteLabel(ht("Shared meal plan"), systemImage: "calendar")
+                    }
+                    .accessibilityIdentifier("membership.openSharedMealPlan")
+                }
             } else if model.canManageSeats && isPurchaserContext {
                 MembershipHeading(title: mtr("Your Household subscription is active"), symbol: "person.2")
                 Text(mtr("You manage the subscription. Your account has no assigned planning seat."))

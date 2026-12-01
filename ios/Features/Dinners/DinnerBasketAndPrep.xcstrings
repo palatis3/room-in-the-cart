@@ -1579,6 +1579,295 @@
           }
         }
       }
+    },
+    "See how two dinners use the same groceries. The example uses fictional prices and leaves your list and week unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See how two dinners use the same groceries. The example uses fictional prices and leaves your list and week unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compara los ingredientes de dos cenas con precios de ejemplo. Tu lista y tu plan semanal se mantienen igual."
+          }
+        }
+      }
+    },
+    "Try a sample basket": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try a sample basket"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prueba una canasta de ejemplo"
+          }
+        }
+      }
+    },
+    "Return to Dinners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to Dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a Cenas"
+          }
+        }
+      }
+    },
+    "Plan one dinner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan one dinner"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planear una cena"
+          }
+        }
+      }
+    },
+    "Eligible saved recipes: %lld of 3 needed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eligible saved recipes: %lld of 3 needed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recetas guardadas que puedes usar: %lld de las 3 necesarias."
+          }
+        }
+      }
+    },
+    "Save a reusable dinner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a reusable dinner"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar una receta para otra ocasión"
+          }
+        }
+      }
+    },
+    "Start with three saved recipes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start with three saved recipes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empieza con tres recetas guardadas"
+          }
+        }
+      }
+    },
+    "Dinner date": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dinner date"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fecha de la cena"
+          }
+        }
+      }
+    },
+    "Budget and lunch portions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Budget and lunch portions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuesto y porciones para el almuerzo"
+          }
+        }
+      }
+    },
+    "Recipes selected: %lld. Choose 3–12. Timed nights need recipes with a saved duration.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recipes selected: %lld. Choose 3–12. Timed nights need recipes with a saved duration."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recetas seleccionadas: %lld. Elige entre 3 y 12. Si fijas un límite de tiempo, las recetas deben tener una duración guardada."
+          }
+        }
+      }
+    },
+    "Choose a different date for night %lld. Each night must be open and used once.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a different date for night %lld. Each night must be open and used once."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige otra fecha para la noche %lld. Cada cena necesita una noche libre y diferente."
+          }
+        }
+      }
+    },
+    "No groceries priced yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No groceries priced yet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todavía no hay productos con precio calculado"
+          }
+        }
+      }
+    },
+    "A pack price and usable quantity are needed to estimate the basket.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A pack price and usable quantity are needed to estimate the basket."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para calcular el costo de la canasta, indica el precio del paquete y la cantidad que puedes usar."
+          }
+        }
+      }
+    },
+    "Estimated grocery subtotal · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated grocery subtotal · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtotal estimado de compras · %@"
+          }
+        }
+      }
+    },
+    "Missing prices leave your budget unconfirmed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing prices leave your budget unconfirmed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltan precios para saber si alcanza tu presupuesto."
+          }
+        }
+      }
+    },
+    "Groceries and price sources": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groceries and price sources"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Productos y fuentes de los precios"
+          }
+        }
+      }
+    },
+    "The recipe selection changed. Review this grocery’s pack and price again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recipe selection changed. Review this grocery’s pack and price again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambió tu selección de recetas. Vuelve a revisar el paquete y el precio de este producto."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

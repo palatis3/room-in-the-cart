@@ -264,6 +264,26 @@ final class DinnerPlanningTests: XCTestCase {
         let pair = try quotes(ledger)
         XCTAssertThrowsError(try TwoStoreQuoteEngine.compare(pair, access: access(ledger, budget: false), at: now))
     }
+    func testRotationDisplaysTheCivilNightUsedByItsPreviewAcrossDaylightSaving() throws {
+        let shop = ShoppingLedger()
+        var state = DinnerPlanningState()
+        let dinner = try accept(meal(), ledger: shop, state: &state)
+        let sunday = DinnerRotationEntry(acceptedDinnerID: dinner.id, dayOffset: 2)
+        let unscheduled = DinnerRotationEntry(acceptedDinnerID: dinner.id, dayOffset: nil)
+        let rotation = DinnerRotation(title: "Weeknight favorites", entries: [sunday, unscheduled])
+        try state.saveRotation(rotation, access: access(shop), at: now)
+        let friday = try MealDay(year: 2026, month: 10, day: 30, timeZoneIdentifier: "America/New_York")
+        let expected = try MealDay(year: 2026, month: 11, day: 1, timeZoneIdentifier: "America/New_York")
+        XCTAssertEqual(try sunday.scheduledDay(starting: friday), expected)
+        XCTAssertNil(try unscheduled.scheduledDay(starting: friday))
+        let preview = try DinnerPlanningEngine.previewRotation(rotationID: rotation.id, selectedEntryIDs: [sunday.id],
+            weekStart: friday, ledger: shop, state: state, access: access(shop), phase: .draft, at: now)
+        XCTAssertEqual(preview.proposal.changes.count, 1)
+        guard case .choose(let chosen)? = preview.proposal.changes.first else { return XCTFail("Expected one chosen dinner") }
+        XCTAssertEqual(chosen.day, expected)
+        XCTAssertEqual(chosen.acceptedDinnerID, dinner.id)
+    }
+
     func testFreeReuseAndLapseKeepManualWorkAndAllSavedMeals() throws {
         let ledger = ShoppingLedger(); var state = DinnerPlanningState()
         let first = try accept(meal(), ledger: ledger, state: &state), second = try accept(meal("Soup"), ledger: ledger, state: &state)

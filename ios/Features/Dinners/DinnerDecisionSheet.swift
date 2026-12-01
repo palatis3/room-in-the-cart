@@ -19,6 +19,11 @@ extension EnvironmentValues {
     }
 }
 
+struct DinnerManualEditsVisible: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 struct DinnerScheduleReceiptVisible: PreferenceKey {
     static let defaultValue = false
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
@@ -28,6 +33,8 @@ private struct DinnerDecisionContent<Decision: View>: View {
     @ObservedObject var model: DinnerFeatureModel
     @State private var finalReview = false
     @State private var showingReceipt = false
+    @State private var hasManualEdits = false
+    @State private var confirmDiscard = false
     let close: () -> Void
     @ViewBuilder let decision: () -> Decision
     var body: some View {
@@ -37,6 +44,12 @@ private struct DinnerDecisionContent<Decision: View>: View {
             } else {
                 NavigationStack { decision().toolbar { dismissalControl } }
             }
+        }
+        .onPreferenceChange(DinnerManualEditsVisible.self) { hasManualEdits = $0 }
+        .interactiveDismissDisabled(hasManualEdits)
+        .confirmationDialog(dinnerText("Discard this dinner?"), isPresented: $confirmDiscard, titleVisibility: .visible) {
+            Button(dinnerText("Discard dinner"), role: .destructive, action: close)
+            Button(dinnerText("Keep editing"), role: .cancel) {}
         }
         .onPreferenceChange(DinnerScheduleReceiptVisible.self) { showingReceipt = $0 }
         .environment(\.advanceToDinnerApply, { finalReview = true })
@@ -50,7 +63,9 @@ private struct DinnerDecisionContent<Decision: View>: View {
             }
         } else {
             ToolbarItem(placement: .cancellationAction) {
-                Button(dinnerText("Cancel"), action: close).accessibilityIdentifier("dinnerDecisionCancel")
+                Button(dinnerText("Cancel")) {
+                    if hasManualEdits { confirmDiscard = true } else { close() }
+                }.accessibilityIdentifier("dinnerDecisionCancel")
             }
         }
     }
@@ -64,13 +79,21 @@ struct DinnerDecisionButton<Decision: View>: View {
     let title: String
     let identifier: String
     var preservePending = true
+    var systemImage: String? = nil
     @ViewBuilder let decision: () -> Decision
     @State private var previous: DinnerPreview?
     @State private var previousPantryBasis: LedgerCanonicalPackStockEvidence.Basis?
     @State private var presented = false
     @AccessibilityFocusState private var focused: Bool
     var body: some View {
-        Button(title) { previous = preservePending ? model.preview : nil; previousPantryBasis = preservePending ? model.reviewedPantryBasis : nil; presented = true }
+        Button {
+            previous = preservePending ? model.preview : nil
+            previousPantryBasis = preservePending ? model.reviewedPantryBasis : nil
+            presented = true
+        } label: {
+            if let systemImage { WorkingRouteLabel(title, systemImage: systemImage) }
+            else { Text(verbatim: title) }
+        }
             .accessibilityIdentifier(identifier)
             .accessibilityFocused($focused)
             .sheet(isPresented: $presented, onDismiss: {

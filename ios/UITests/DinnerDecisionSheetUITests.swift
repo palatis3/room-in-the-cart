@@ -9,6 +9,48 @@ final class DinnerDecisionSheetUITests: XCTestCase {
     func testEnglishGuestPackageBoundaryCheckoutAndCancel() { guestBoundary("en") }
     func testSpanishGuestPackageBoundaryCheckoutAndCancel() { guestBoundary("es") }
 
+    func testNamedPlannerCanDiscardUnfinishedRotationWithoutSavingIt() {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        tap(app.buttons["dinner.rotations"])
+        let create = app.buttons["dinner.rotation.create"]
+        tap(create)
+        let name = app.textFields["dinner.rotation.name"]
+        tap(name)
+        name.typeText("Unsaved week\n")
+        let save = app.buttons["dinner.rotation.save"]
+        reveal(save)
+        XCTAssertFalse(save.isEnabled, "A rotation needs a selected dinner.")
+        tap(app.navigationBars.buttons["Cancel"])
+        tap(app.buttons["Keep editing"])
+        reveal(name)
+        XCTAssertEqual(name.value as? String, "Unsaved week")
+        tap(app.navigationBars.buttons["Cancel"])
+        tap(app.buttons["Discard changes"])
+        tap(create)
+        reveal(name)
+        XCTAssertNotEqual(name.value as? String, "Unsaved week")
+        reveal(save)
+        XCTAssertFalse(save.isEnabled)
+    }
+
+    func testNamedPlanningSeatOpensRealThreeNightGroceryReview() {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "--ui-testing-three-dinner-seat", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        tap(app.buttons["dinner.threeNightBasket"])
+        XCTAssertFalse(app.buttons["membership.sample"].exists)
+        for number in 1...3 {
+            let night = app.staticTexts.matching(NSPredicate(format: "label =[c] %@", "Night \(number)")).firstMatch
+            reveal(night)
+        }
+        tap(app.buttons["Review groceries and prices"])
+        reveal(app.buttons["dinner.basket.search"])
+        XCTAssertFalse(app.buttons["membership.sample"].exists)
+        capture("Named adult · real three-night grocery review")
+    }
+
     func testCurrentDinnerCostSeparatesServingValueFromPackagesAndCheckout() {
         continueAfterFailure = false
         app.launchArguments = ["--ui-testing", "--ui-testing-dinner-cost", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]

@@ -74,6 +74,13 @@ enum DinnerEditorPurpose { case manual, reusable, idea }
 struct DinnerTemplateEditor: View {
     @ObservedObject var model: DinnerFeatureModel
     let purpose: DinnerEditorPurpose
+    let isDecisionRoot: Bool
+    @State private var initialDraft: DinnerTemplateDraft
+    @State private var initialScheduled: Bool
+    @State private var initialDate: Date
+    @State private var reviewedOccurrence: UUID?
+    @State private var confirmDiscard = false
+    @State private var showFieldErrors = false
     @State private var originalIdea: DinnerIdeaDraft?
     @State private var atHome: [UUID: String] = [:]
     @State private var draft: DinnerTemplateDraft
@@ -99,14 +106,21 @@ struct DinnerTemplateEditor: View {
     @Environment(\.scenePhase) private var scene
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
-    init(model: DinnerFeatureModel, purpose: DinnerEditorPurpose, initial: MealTemplate? = nil, idea: DinnerIdeaDraft? = nil, servingsUnknown: Bool = false, planForDay: Bool = false) {
+    init(model: DinnerFeatureModel, purpose: DinnerEditorPurpose, initial: MealTemplate? = nil, idea: DinnerIdeaDraft? = nil, servingsUnknown: Bool = false, planForDay: Bool = false, initialDay: MealDay? = nil, isDecisionRoot: Bool = false) {
         self.model = model; self.purpose = purpose
-        _scheduled = State(initialValue: planForDay)
+        self.isDecisionRoot = isDecisionRoot
+        let startDate = initialDay?.date ?? Date()
+        let assigned = planForDay || initialDay != nil
+        _scheduled = State(initialValue: assigned)
+        _initialScheduled = State(initialValue: assigned)
+        _date = State(initialValue: startDate)
+        _initialDate = State(initialValue: startDate)
         _originalIdea = State(initialValue: idea)
         _originalIdentity = State(initialValue: model.editorIdentity)
         _supplyEvidence = State(initialValue: idea?.supplyEvidence ?? [])
         var draft = DinnerTemplateDraft(idea?.template ?? initial)
         if servingsUnknown { draft.servings = "" }
+        _initialDraft = State(initialValue: draft)
         _draft = State(initialValue: draft)
         _acceptedID = State(initialValue: model.state.acceptedDinners.first(where: { $0.sourceIdeaID == idea?.id && idea != nil })?.id ?? UUID())
         _yieldConfirmed = State(initialValue: idea?.yieldConfirmed ?? false)
@@ -120,6 +134,12 @@ struct DinnerTemplateEditor: View {
             Text(dinnerText("Planning access changed or expired. Reconnect and review again.")).padding()
         }
     }
+    private var hasManualEdits: Bool {
+        guard purpose == .manual else { return false }
+        if let reviewedOccurrence, model.shop?.mealOccurrences.contains(where: { $0.id == reviewedOccurrence }) == true { return false }
+        return draft != initialDraft || scheduled != initialScheduled || (scheduled && date != initialDate) || !atHome.isEmpty
+    }
+
     private var editor: some View {
         DinnerEditorFocus { focus in focusedEditor(focus) }
             .dinnerAccess(model)
@@ -136,7 +156,20 @@ struct DinnerTemplateEditor: View {
         }
         .navigationTitle(purpose == .manual ? dinnerText("Manual dinner") : purpose == .idea ? dinnerText("Dinner idea") : dinnerText("Reusable dinner"))
         .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
+        .navigationBarBackButtonHidden(hasManualEdits && !isDecisionRoot)
+        .interactiveDismissDisabled(hasManualEdits)
+        .preference(key: DinnerManualEditsVisible.self, value: hasManualEdits)
+        .confirmationDialog(dinnerText("Discard this dinner?"), isPresented: $confirmDiscard, titleVisibility: .visible) {
+            Button(dinnerText("Discard dinner"), role: .destructive) { dismiss() }
+            Button(dinnerText("Keep editing"), role: .cancel) {}
+        }
         .toolbar {
+            if hasManualEdits && !isDecisionRoot {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button(dinnerText("Cancel")) { confirmDiscard = true }
+                        .accessibilityIdentifier("dinner.manual.cancel")
+                }
+            }
             if purpose == .idea, reviewed != nil, reviewedIdea != nil, !completed, inputFocus.wrappedValue == nil {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(dinnerText("Edit"), action: continueEditing)
@@ -239,13 +272,18 @@ struct DinnerTemplateEditor: View {
                 }
             } else {
                 DinnerTemplateFields(draft: $draft, focus: inputFocus, atHome: $atHome,
-                                     offersAtHome: purpose == .manual && model.localIdeaWorkspaceID != nil)
-                if purpose == .manual {
-                    Section(dinnerText("Night")) {
-                        Toggle(dinnerText("Assign a date"), isOn: $scheduled)
-                        if scheduled { DatePicker(dinnerText("Dinner date"), selection: $date, displayedComponents: .date) }
-                        Text(model.shop?.basis.timeZoneIdentifier ?? "")
-                        Text(dinnerText("Choosing without a date keeps the same dinner and grocery needs when you schedule it later."))
+                                     offersAtHome: purpose == .manual && model.localIdeaWorkspaceID != nil,
+                                     manual: purpose == .manual, showFieldErrors: showFieldErrors) {
+                    if purpose == .manual {
+                        Section(dinnerText("Night")) {
+                            Toggle(dinnerText("Assign a date"), isOn: $scheduled)
+                            if scheduled {
+                                DatePicker(dinnerText("Dinner date"), selection: $date, displayedComponents: .date)
+                                    .environment(\.timeZone, model.shop.flatMap { TimeZone(identifier: $0.basis.timeZoneIdentifier) } ?? .current)
+                            } else {
+                                Text(dinnerText("You can choose a night later.")).font(.subheadline).foregroundStyle(Theme.secondary)
+                            }
+                        }
                     }
                 }
                 if purpose == .reusable {
@@ -305,13 +343,26 @@ struct DinnerTemplateEditor: View {
 
     private func review(_ inputFocus: FocusState<String?>.Binding) {
         do {
-            let template = try draft.template(validate: purpose != .idea)
+            if purpose == .manual {
+                showFieldErrors = true
+                if draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    inputFocus.wrappedValue = "title"
+                    return
+                }
+                if (try? DinnerEntry.positive(draft.servings)) == nil {
+                    inputFocus.wrappedValue = "servings"
+                    return
+                }
+            }
+            let template = try draft.template(validate: purpose != .idea, skipEmptyIngredients: purpose == .manual)
             inputFocus.wrappedValue = nil
             if purpose == .manual {
                 guard let shop = model.shop else { return }
                 let day = try DinnerEntry.date(date, zone: shop.basis.timeZoneIdentifier, scheduled: scheduled)
                 let confirmed = Set(draft.ingredients.filter { $0.checkedWithoutAmount && atHome[$0.id] == $0.name }.map(\.id))
-                showPreview = model.prepare([.choose(PlannedDinner(template: template, day: day, confirmedAtHome: confirmed))])
+                let meal = PlannedDinner(template: template, day: day, confirmedAtHome: confirmed)
+                showPreview = model.prepare([.choose(meal)])
+                if showPreview { reviewedOccurrence = meal.occurrenceID }
             } else if purpose == .idea {
                 var idea = try originalIdea ?? model.newIdea(seed: 0, exclusions: DinnerEntry.list(draft.exclusions), manual: template)
                 idea.preferenceRevision = model.mealPreferences?.revision
@@ -330,11 +381,14 @@ struct DinnerTemplateEditor: View {
         } catch { model.report(error) }
     }
 }
-struct DinnerTemplateFields: View {
+struct DinnerTemplateFields<Night: View>: View {
     @Binding var draft: DinnerTemplateDraft
     let focus: FocusState<String?>.Binding
     @Binding var atHome: [UUID: String]
     let offersAtHome: Bool
+    let manual: Bool
+    let showFieldErrors: Bool
+    @ViewBuilder let night: () -> Night
     @State private var showRecipeDetails = false
     @State private var showPreferences = false
 
@@ -347,12 +401,21 @@ struct DinnerTemplateFields: View {
                     .onSubmit { focus.wrappedValue = "servings" }
                     .accessibilityIdentifier("ledgerDinnerTitle")
             }
+            if showFieldErrors, draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(dinnerText("Enter a dinner name.")).foregroundStyle(Theme.error).accessibilityIdentifier("dinner.manual.nameError")
+            }
             DinnerNamedInput(title: dinnerText("Total servings"), activate: { focus.wrappedValue = "servings" }) {
                 TextField(dinnerText("Total servings"), text: $draft.servings, prompt: Text(verbatim: "—"))
                     .focused(focus, equals: "servings")
                     .accessibilityIdentifier("ledgerDinnerServings")
                     .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
             }
+            if showFieldErrors, (try? DinnerEntry.positive(draft.servings)) == nil {
+                Text(dinnerText("Total servings: enter a number greater than zero.")).foregroundStyle(Theme.error)
+            }
+        }
+        night()
+        Section {
             DisclosureGroup(isExpanded: $showRecipeDetails) {
                 draftField(dinnerText("Notes"), value: $draft.notes, key: "notes")
                 draftField(dinnerText("Source URL, optional"), value: $draft.source, key: "source", axis: .horizontal)
@@ -364,7 +427,7 @@ struct DinnerTemplateFields: View {
             .disclosureGroupStyle(LabeledFormDisclosureStyle(label: tonightText("Optional recipe details"), identifier: "dinner.recipeDetails"))
         }
         Section(dinnerText("Ingredients")) {
-            Text(dinnerText("Enter exact amounts or leave them unresolved. Count means individual units, not packs."))
+            Text(dinnerText(manual ? "Only add ingredients you want to review for your grocery list." : "Enter exact amounts or leave them unresolved. Count means individual units, not packs."))
             ForEach(draft.ingredients) { ingredient in
                 let row = dinnerDraftBinding(ingredient, in: $draft.ingredients)
                 let prefix = "ingredient.\(ingredient.id)."

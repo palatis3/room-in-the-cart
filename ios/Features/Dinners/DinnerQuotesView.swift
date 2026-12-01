@@ -71,7 +71,7 @@ struct DinnerQuotesView: View {
                 }
             } else { Text(dinnerText("Budget access is required to review store quotes.")) }
             DinnerFeedback(model: model)
-        }.navigationTitle(dinnerText("Two store trips")).dinnerAccess(model, budget: true)
+        }.navigationTitle(dinnerText("Two store trips"))
             .onChange(of: model.shop?.basis.currency) { _, _ in
                 draft = DinnerQuoteEditDraft(); editQuotes(); showPreview = false
             }
@@ -90,6 +90,7 @@ struct DinnerQuotesView: View {
             }
             .keyboardDoneAction(visible: inputFocus != nil, title: ledgerText("Done"), identifier: "quoteKeyboardDone") { inputFocus = nil }
             .dinnerApplyPresentation(model, presented: $showPreview)
+            .dinnerAccess(model, budget: true, keepsOrigin: true)
     }
     private func commitmentFields(_ title: String, rows: Binding<[DinnerCommitmentDraft]>) -> some View {
         Section(title) {

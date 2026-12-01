@@ -48,12 +48,15 @@ final class ThreeDinnerBasketAndPrepTests: XCTestCase {
         XCTAssertEqual(timed.lines.first?.packs, 1)
         XCTAssertEqual(timed.missing, 0)
         XCTAssertEqual(timed.subtotal.minorUnits, 399)
+        XCTAssertEqual(timed.priceCoverage, .complete(Money(minorUnits: 399)))
         food.offer = .init(id: "p", label: "four cans", usableQuantity: try count(4), price: nil)
         let partial = try XCTUnwrap(search([15, 15, 15], 0).first)
         XCTAssertEqual(partial.missing, 1)
+        XCTAssertEqual(partial.priceCoverage, .unpriced)
         XCTAssertEqual(partial.lines.first?.packs, 1)
         food.offer = .init(id: "p", label: "free", usableQuantity: try count(4), price: .zero)
-        XCTAssertEqual(try search([15, 15, 15], 0).first?.missing, 0)
+        let free = try XCTUnwrap(search([15, 15, 15], 0).first)
+        XCTAssertEqual(free.priceCoverage, .complete(.zero))
         let edits = try ThreeDinnerBasket.changes(for: timed, days: days, lunch: .one, lunchName: "Lunch")
         let preview = try DinnerPlanningEngine.preview(changes: edits, tool: .threeDinnerBasket, ledger: shop, state: state, access: access(shop), phase: .draft, at: now)
         XCTAssertThrowsError(try DinnerPlanningEngine.apply(preview.proposal, ledger: &shop, state: &state, access: access(shop, budget: false), phase: .draft, at: now))
@@ -64,6 +67,34 @@ final class ThreeDinnerBasketAndPrepTests: XCTestCase {
         XCTAssertEqual(try shop.quantity(forLineID: existing)?.amount, try Rational(4))
         XCTAssertEqual(shop.mealOccurrences.compactMap { $0.servingGroups.first(where: \.isProtected)?.servings }, [.one, .one, .one])
         XCTAssertThrowsError(try search([nil, nil, nil]))
+    }
+
+    func testUnpricedLineNeverBecomesBudgetAssuranceForPartialPesoBasket() throws {
+        var shop = ShoppingLedger(basis: ShopBasis(timeZoneIdentifier: zone, currency: .mxn))
+        let pricedLine = try shop.addManualLine(name: "Salt", quantity: count(1), at: now)
+        let priced = ThreeDinnerBasket.Food(name: "Salt", existingLine: pricedLine, existingQuantity: try count(1),
+            members: [], offer: .init(id: "p", label: "1 pack", usableQuantity: try count(1), price: Money(minorUnits: 2750, currency: .mxn)),
+            source: "Dated store label", observedAt: now)
+        var state = DinnerPlanningState()
+        var choices: [AcceptedDinner] = []
+        var foods = [priced]
+        for title in ["Soup", "Tacos", "Rice"] {
+            let ingredient = MealIngredient(name: title, quantity: try count(1))
+            let choice = AcceptedDinner(id: UUID(), template: MealTemplate(title: title, ingredients: [ingredient]), acceptedAt: now)
+            try state.accept(choice, access: access(shop), at: now)
+            choices.append(choice)
+            foods.append(.init(name: ingredient.name, members: [.init(choice.id, ingredient.id)]))
+        }
+        func search(_ cap: Money) throws -> [ThreeDinnerBasket.Plan] {
+            try ThreeDinnerBasket.search(recipes: choices, days: [day(13), day(14), day(15)],
+                minutes: [nil, nil, nil], lunch: .zero, budget: cap, foods: foods,
+                shop: shop, state: state, access: access(shop), now: now)
+        }
+        let options = try search(.init(minorUnits: 2750, currency: .mxn))
+        XCTAssertEqual(try XCTUnwrap(options.first).priceCoverage, .partial(known: .init(minorUnits: 2750, currency: .mxn), missing: 3))
+        XCTAssertTrue(try search(.init(minorUnits: 2749, currency: .mxn)).isEmpty)
+        XCTAssertThrowsError(try search(.init(minorUnits: 2750, currency: .usd)))
+        XCTAssertTrue(shop.mealOccurrences.isEmpty)
     }
 
     func testApplyRefusesLinksToAlreadyPickedRowsAndKeepsNewDemandOpen() throws {

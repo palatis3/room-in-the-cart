@@ -51,7 +51,7 @@ enum DinnerEntry {
         try scheduled ? MealDay(date: date, timeZoneIdentifier: zone) : nil
     }
 }
-struct DinnerIngredientDraft: Identifiable {
+struct DinnerIngredientDraft: Identifiable, Equatable {
     var id: UUID; var name: String; var amount: String; var unit: UnitOfMeasure; var notes: String; var exclusions: String
     let originalWording: String?
     var checkedWithoutAmount: Bool
@@ -62,6 +62,11 @@ struct DinnerIngredientDraft: Identifiable {
         originalWording = value?.originalWording; checkedWithoutAmount = value?.checkedWithoutAmount == true
         originalQuantity = value?.quantity
     }
+    /// Ignore only the untouched placeholder when planning a manual dinner without groceries.
+    var isEmptyPlaceholder: Bool {
+        name.isEmpty && amount.isEmpty && notes.isEmpty && exclusions.isEmpty && unit == .count &&
+            originalWording == nil && originalQuantity == nil && !checkedWithoutAmount
+    }
     func reviewedQuantity() throws -> Quantity? {
         checkedWithoutAmount ? nil : try DinnerEntry.quantity(amount, unit: unit, preserving: originalQuantity)
     }
@@ -70,7 +75,7 @@ struct DinnerIngredientDraft: Identifiable {
                        originalWording: originalWording, checkedWithoutAmount: checkedWithoutAmount)
     }
 }
-struct DinnerGroupDraft: Identifiable {
+struct DinnerGroupDraft: Identifiable, Equatable {
     var id: UUID; var name: String; var servings: String; var isProtected: Bool
     init(_ group: ServingGroup? = nil) {
         id = group?.id ?? UUID(); name = group?.name ?? ""; servings = group?.servings.description ?? ""; isProtected = group?.isProtected ?? false
@@ -90,7 +95,7 @@ enum DinnerDraftValidationError: LocalizedError, Equatable {
     }
 }
 
-struct DinnerTemplateDraft {
+struct DinnerTemplateDraft: Equatable {
     var evidence: MealEligibilityEvidence
     let id: UUID
     let original: MealTemplate?
@@ -104,11 +109,12 @@ struct DinnerTemplateDraft {
         notes = template?.notes ?? ""; source = template?.sourceURL ?? ""; exclusions = template?.exclusions.joined(separator: "\n") ?? ""
         lead = template?.leadTimeMinutes.map(String.init) ?? ""; completed = template?.completedSteps.joined(separator: "\n") ?? ""
     }
-    func template(validate: Bool = true) throws -> MealTemplate {
+    func template(validate: Bool = true, skipEmptyIngredients: Bool = false) throws -> MealTemplate {
         let enteredServings: Rational
         do { enteredServings = try DinnerEntry.positive(servings) }
         catch { throw DinnerDraftValidationError.totalServings }
-        var value = MealTemplate(id: id, title: title, servings: enteredServings, ingredients: try ingredients.map { try $0.ingredient() },
+        let recipeRows = skipEmptyIngredients ? ingredients.filter { !$0.isEmptyPlaceholder } : ingredients
+        var value = MealTemplate(id: id, title: title, servings: enteredServings, ingredients: try recipeRows.map { try $0.ingredient() },
             notes: notes, sourceURL: source.isEmpty ? nil : source, exclusions: DinnerEntry.list(exclusions),
             revision: original?.revision ?? 0, servingGroups: try groups.map { try $0.group() }, leadTimeMinutes: try DinnerEntry.minutes(lead), completedSteps: DinnerEntry.list(completed), sourceEvidence: original?.sourceEvidence)
         if evidence != MealEligibilityEvidence() { value.eligibilityEvidence = evidence }

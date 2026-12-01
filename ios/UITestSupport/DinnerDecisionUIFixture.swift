@@ -16,6 +16,10 @@ import CoreDomain
         let rice = MealTemplate(title: "Arroz", servings: try Rational(boundary ? 4 : 3), ingredients: [.init(name: "Peppers",quantity: try quantity(boundary ? 8 : 6))], servingGroups: [family,lunch])
         let tacos = MealTemplate(title: "Tacos", servings: family.servings, ingredients: [.init(name: "Peppers",quantity: try quantity(4))])
         for template in [rice,tacos] { try state.accept(.init(id: UUID(), template: template, acceptedAt: now),access: auth,at: now) }
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing-three-dinner-seat") {
+            let soup = MealTemplate(title: "Bean soup", servings: .one, ingredients: [.init(name: "Beans", quantity: try quantity(1))])
+            try state.accept(.init(id: UUID(), template: soup, acceptedAt: now), access: auth, at: now)
+        }
         let meal = try shop.chooseMeal(rice,at: now)
         let contributionID = shop.mealOccurrences[0].ingredientContributionIDs[0]
         try state.setPortionBindings([
@@ -120,7 +124,7 @@ import CoreDomain
         }
         pickup.bindCookLedger(ledger)
         let dinner = DinnerFeatureModel(store: ledger, access: { DinnerDecisionUIFixture.access($0, workspace: id, now: Date()) },
-                                        phase: { _ in .draft })
+                                        phase: { _ in .draft }, basketPrepAccess: { ProcessInfo.processInfo.arguments.contains("--ui-testing-three-dinner-seat") })
         await DinnerDecisionUIFixture.prepareCheckout(dinner, pickup: pickup)
         model = dinner
     }

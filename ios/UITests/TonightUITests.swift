@@ -331,7 +331,7 @@ import XCTest
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         tap(app.tabBars.buttons["Pantry"])
-        tap(app.buttons["pantry.setup.apply"])
+        app.completePantrySetupOnShelf()
         tap(app.buttons["pantry.add"])
         for (field, wording) in [("pantry.foodName", food), ("pantry.amount", "4")] {
             let input = app.textFields[field]
@@ -898,7 +898,7 @@ import XCTest
                                    "-AppleLanguages", spanish ? "(es)" : "(en)", "-AppleLocale", spanish ? "es_US" : "en_US"]
             app.launch()
             tap(app.tabBars.buttons[spanish ? "Despensa" : "Pantry"])
-            tap(app.buttons["pantry.setup.apply"])
+            app.completePantrySetupOnShelf()
             let products = ["Red lentils", "Green lentils"]
             for product in products {
                 let add = app.buttons["pantry.add"]

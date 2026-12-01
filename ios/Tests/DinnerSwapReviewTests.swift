@@ -48,7 +48,7 @@ import LocalStore
         let rows = try DinnerBasketGroceryDraft.prepare(recipes: [recipe], shop: shop, history: [], workspace: basis.origin)
         XCTAssertEqual(rows.count, 2)
         XCTAssertTrue(try XCTUnwrap(rows.first { $0.existingLine == basis.food }).members.isEmpty)
-        XCTAssertEqual(try XCTUnwrap(rows.first { $0.existingLine == nil }).members.first?.0.recipe, recipe.id)
+        XCTAssertEqual(try XCTUnwrap(rows.first { $0.existingLine == nil }).members.first?.id.recipe, recipe.id)
     }
     func testBasketPresentsCurrentShoppingNotesAndDoesNotGroupDifferentVariants() throws {
         let basis = try source()
@@ -78,6 +78,63 @@ import LocalStore
             XCTAssertNil(try row.resolved().first?.offer)
         }
     }
+    func testBasketKeepsDatedEditedEvidenceWhenOnlyNightsChangeAndRejectsOtherOrigins() throws {
+        let fixture = try source()
+        let shop = fixture.workspace.shops[0]
+        let ingredient = MealIngredient(name: "Beans", quantity: q(2))
+        let accepted = AcceptedDinner(id: UUID(), template: .init(title: "Soup", ingredients: [ingredient]), acceptedAt: now)
+        func row(_ choices: [AcceptedDinner], shop selectedShop: ShoppingLedger, origin: UUID,
+                 preserving: [DinnerBasketGroceryDraft] = []) throws -> DinnerBasketGroceryDraft {
+            try XCTUnwrap(DinnerBasketGroceryDraft.prepare(recipes: choices, shop: selectedShop, history: [],
+                workspace: origin, preserving: preserving).first { $0.label.name == "Beans" })
+        }
+        var edited = try row([accepted], shop: shop, origin: fixture.origin)
+        edited.amount = "4"; edited.unit = .count; edited.price = "2.75"
+        edited.source = "East shop · four cans"; edited.observed = Date(timeIntervalSince1970: 1_000)
+        let restored = try row([accepted], shop: shop, origin: fixture.origin, preserving: [edited])
+        XCTAssertEqual(restored.id, edited.id)
+        XCTAssertFalse(restored.needsPriceReview)
+        let food = try XCTUnwrap(restored.resolved(currency: shop.basis.currency).first)
+        XCTAssertEqual(food.offer?.usableQuantity?.amount, try Rational(4))
+        XCTAssertEqual(food.offer?.price, .init(minorUnits: 275, currency: shop.basis.currency))
+        XCTAssertEqual(food.source, edited.source)
+        XCTAssertEqual(food.observedAt, edited.observed)
+        var modifiedTemplate = accepted.template
+        modifiedTemplate.ingredients[0].quantity = q(5)
+        let changed = AcceptedDinner(id: accepted.id, template: modifiedTemplate, acceptedAt: now)
+        let sameNameDifferentMeal = AcceptedDinner(id: UUID(), template: accepted.template, acceptedAt: now)
+        let changedRows = try [changed, sameNameDifferentMeal].map {
+            try row([$0], shop: shop, origin: fixture.origin, preserving: [edited])
+        }
+        XCTAssertTrue(changedRows.allSatisfy { $0.needsPriceReview && $0.priceDetailsExpanded })
+        let otherOrigins = [
+            try row([accepted], shop: shop, origin: UUID(), preserving: [edited]),
+            try row([accepted], shop: .init(basis: .init(branch: "Another store", currency: .mxn)), origin: fixture.origin, preserving: [edited])
+        ]
+        XCTAssertTrue(otherOrigins.allSatisfy { !$0.needsPriceReview && !$0.priceDetailsExpanded })
+        for invalid in changedRows + otherOrigins {
+            XCTAssertTrue(invalid.price.isEmpty)
+            XCTAssertTrue(invalid.source.isEmpty)
+            XCTAssertNotEqual(invalid.id, edited.id)
+        }
+    }
+
+    func testBasketSplitIgnoresHiddenUnfinishedSharedPackEvidence() throws {
+        let fixture = try source()
+        let recipes = ["Soup", "Salad"].map {
+            AcceptedDinner(id: UUID(), template: .init(title: $0, ingredients: [.init(name: "Beans", quantity: q(1))]), acceptedAt: now)
+        }
+        var row = try XCTUnwrap(DinnerBasketGroceryDraft.prepare(recipes: recipes, shop: fixture.workspace.shops[0],
+            history: [], workspace: fixture.origin).first { $0.label.name == "Beans" })
+        row.price = "unfinished"
+        row.combine = false
+        let separated = try row.resolved()
+        XCTAssertEqual(separated.count, 2)
+        XCTAssertTrue(separated.allSatisfy { $0.offer == nil && $0.members.count == 1 })
+        row.combine = true
+        XCTAssertThrowsError(try row.resolved())
+    }
+
     private func preview(_ source: Source, budget: Bool = true) throws -> DinnerPreview {
         let shop = try XCTUnwrap(source.workspace.shops.first)
         return try DinnerSwapEngine.preview(occurrenceID: source.original.id, replacement: source.planned,

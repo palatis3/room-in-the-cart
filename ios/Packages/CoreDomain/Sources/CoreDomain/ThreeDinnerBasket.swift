@@ -30,11 +30,21 @@ public enum ThreeDinnerBasket {
         public let packs: Int64?
         public let cost: Money?
     }
+    public enum PriceCoverage: Equatable, Sendable {
+        case unpriced
+        case partial(known: Money, missing: Int)
+        case complete(Money)
+    }
     public struct Plan: Sendable {
         public let meals: [AcceptedDinner]
         public let lines: [Line]
         public let subtotal: Money
         public var missing: Int { lines.filter { $0.cost == nil }.count }
+        public var priceCoverage: PriceCoverage {
+            let unpriced = missing
+            guard unpriced < lines.count else { return .unpriced }
+            return unpriced == 0 ? .complete(subtotal) : .partial(known: subtotal, missing: unpriced)
+        }
     }
 
     public static func changes(for plan: Plan, days: [MealDay], lunch: Rational, lunchName: String) throws -> [DinnerLedgerChange] {

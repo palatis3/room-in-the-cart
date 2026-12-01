@@ -2,6 +2,7 @@ import SwiftUI
 import CoreDomain
 
 struct DinnerRepeatWeekView: View {
+    @Environment(\.locale) private var locale
     @ObservedObject var model: DinnerFeatureModel
     let initialDate: Date
     var useSelectedStart = false
@@ -48,8 +49,11 @@ struct DinnerRepeatWeekView: View {
                         Button(dinnerText("Next week")) { moveWeek(1, from: start) }
                             .accessibilityIdentifier("repeatWeek.next")
                     }.buttonStyle(.borderless)
-                    if let range = previousWeek(before: start) {
+                    if let range = weekRange(from: start, offset: -7) {
                         LabeledContent(dinnerText("Previous week"), value: range)
+                    }
+                    if let range = weekRange(from: start, offset: 0) {
+                        LabeledContent(dinnerText("Week to plan"), value: range)
                     }
                 }
                 if let review, review.hasPaidEvidence == model.paid, model.canReadRepeatSources(review.sourceShopIDs, identity: review.identity) {
@@ -295,12 +299,13 @@ struct DinnerRepeatWeekView: View {
         if let date = calendar.date(byAdding: .weekOfYear, value: direction, to: start) { load(date) }
     }
 
-    private func previousWeek(before start: Date) -> String? {
+    private func weekRange(from start: Date, offset: Int) -> String? {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
-        guard let first = calendar.date(byAdding: .day, value: -7, to: start),
-              let last = calendar.date(byAdding: .day, value: -1, to: start) else { return nil }
+        guard let first = calendar.date(byAdding: .day, value: offset, to: start),
+              let last = calendar.date(byAdding: .day, value: 6, to: first) else { return nil }
         let formatter = DateIntervalFormatter()
+        formatter.locale = locale
         formatter.calendar = calendar
         formatter.timeZone = zone
         formatter.dateStyle = .medium
