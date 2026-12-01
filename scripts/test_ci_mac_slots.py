@@ -106,8 +106,10 @@ class MacSlotMetadataTests(unittest.TestCase):
             self.assertIn(row['pool_slot'], range(6))
             self.assertIn(row['macos_slot'], range(5))
             self.assertNotIn('m4_slot', row)
-        self.assertEqual(len({(row['profile'], row['shard']) for row in fixtures}), 26)
-        self.assertEqual(len(fixtures), 26)
+        identities = [(row['profile'], row['shard']) for row in fixtures]
+        self.assertEqual(len(set(identities)), len(fixtures))
+        self.assertEqual(len(fixtures), 27)
+        self.assertIn(('contributor', 'SharedFoodEditorUITests-testSharedQuoteLineSummaryRestoresTheSamePackAndPriceInBothLanguages'), identities)
         for suite in ('SharedRecordsUITests', 'SharedFallbackUITests'):
             self.assertEqual([row['profile'] for row in fixtures if row['shard'] == suite], ['contributor'])
         self.assertEqual(set(fixtures[0]), {'profile', 'shard', 'provider', 'macos_slot', 'pool_slot'})
