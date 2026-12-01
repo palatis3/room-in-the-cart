@@ -111,6 +111,27 @@ import XCTest
         XCTAssertFalse(app.textFields["tonight.recipe.title"].exists)
     }
 
+    func testSpanishDinnerEntryShowsEntireActionAtAccessibilityLarge() throws {
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(es)", "-AppleLocale", "es_MX",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        app.launch()
+        tap(app.tabBars.buttons["Cenas"])
+        let addRecipe = app.buttons["dinner.saveFirstRecipe"]
+        reveal(addRecipe)
+        let shot = addRecipe.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = "Agregar una receta at accessibility large"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let text = VNRecognizeTextRequest()
+        text.recognitionLanguages = ["es-ES"]
+        text.usesLanguageCorrection = false
+        try VNImageRequestHandler(cgImage: XCTUnwrap(shot.image.cgImage)).perform([text])
+        let wording = (text.results ?? []).compactMap { $0.topCandidates(1).first?.string.lowercased() }
+            .joined().filter(\.isLetter)
+        XCTAssertTrue(wording.contains("agregarunareceta"), wording)
+    }
+
     func testSpanishLargeTypeKeyboardAdvancesFromTitleThroughIngredientAmount() {
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(es)", "-AppleLocale", "es_MX",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
@@ -321,14 +342,17 @@ import XCTest
         let destination = app.descendants(matching: .any)["dinner.handoff.destination"]
         reveal(destination)
         XCTAssertTrue(destination.label.contains("Groceries for Toast"))
-        // Change text size on a fresh launch with the same saved pantry product,
-        // recipe and shopping list. No dinner or product match has been applied.
+        // The pantry and recipe persist. Naming a destination inside an unconfirmed
+        // dinner does not create a list, even when the app is terminated.
         app.terminate()
         app.launchArguments.removeAll { $0 == "--reset-test-workspace" }
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         tap(app.tabBars.buttons["Dinners"])
         tap(app.buttons["dinner.planSaved"].firstMatch)
+        XCTAssertTrue(app.buttons["dinner.handoff.startPickup"].waitForExistence(timeout: 8))
+        tap(app.buttons["dinner.handoff.startPickup"])
+        tap(app.buttons["ledgerCreateShop"])
         tap(app.buttons["dinner.handoff.matchPantry"])
         let picker = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinner.handoff.pantryProduct.")).firstMatch
         reveal(picker)
@@ -636,6 +660,54 @@ import XCTest
         XCTAssertTrue(occurrence.waitForExistence(timeout: 12), app.debugDescription)
     }
 
+    func testDinnerCanTargetAnotherListWithoutChangingTheActiveList() {
+        startPrivatePantryDinner(food: "Rice", recipe: "Rice bowls")
+        let target = "Groceries for Rice bowls", active = "Weekend list"
+        let confirm = app.buttons["dinner.handoff.confirm"]
+        let saved = app.descendants(matching: .any)["dinner.handoff.saved"]
+        tap(confirm)
+        XCTAssertTrue(saved.waitForExistence(timeout: 10))
+        tap(app.buttons["dinner.handoff.done"])
+        tap(app.buttons["tonight.recipe.done"])
+        tap(app.tabBars.buttons["Shop"])
+        tap(app.buttons["openPickupList"])
+        let picker = app.buttons["ledgerShopPicker"]
+        tap(picker)
+        tap(app.buttons["Start another pickup"])
+        let name = app.descendants(matching: .any)["ledgerShopName"]
+        tap(name)
+        name.typeText(active)
+        tap(app.buttons["ledger.shopName.done"])
+        tap(app.buttons["ledgerCreateShop"])
+        XCTAssertTrue(picker.wait(for: \.label, toEqual: active, timeout: 8))
+
+        func chooseTarget() {
+            tap(app.tabBars.buttons["Dinners"])
+            tap(app.buttons["dinner.planSaved"].firstMatch)
+            tap(app.buttons["dinner.handoff.pickup"])
+            tap(app.buttons[target])
+            XCTAssertTrue(app.descendants(matching: .any)["dinner.handoff.destination"].label.contains(target))
+        }
+        chooseTarget()
+        tap(app.buttons["dinner.handoff.done"])
+        tap(app.tabBars.buttons["Shop"])
+        XCTAssertEqual(picker.label, active)
+        chooseTarget()
+        tap(confirm)
+        XCTAssertTrue(saved.waitForExistence(timeout: 10))
+        let rice = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                   "dinner.handoff.amount.", "Rice")).firstMatch
+        tap(rice)
+        XCTAssertTrue(app.staticTexts["Current list total · 8 units"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Current contribution · 4 units"].exists)
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "--reset-test-workspace" }
+        app.launch()
+        tap(app.tabBars.buttons["Shop"])
+        if !picker.exists { tap(app.buttons["openPickupList"]) }
+        XCTAssertTrue(picker.wait(for: \.label, toEqual: active, timeout: 8))
+    }
+
     func testFirstSavedDinnerCarriesIntoNewPickupAndAddsOnlySelectedIngredient() {
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
@@ -732,13 +804,12 @@ import XCTest
         fill(app.textFields["Amount (required)"], "1")
         tap(app.buttons["tonight.recipe.review"])
         tap(app.buttons["tonight.recipe.save"])
-        tap(app.buttons["tonight.recipe.done"])
+        tap(app.buttons["tonight.recipe.returnToMatches"])
         XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 10))
+        let match = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tonight.match.")).firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: 8), "Return to the saved recipe’s ingredient matches.")
         let recipe = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "tonight.result.", "No-shop rice dinner")).firstMatch
-        revealInList(recipe)
-        // iOS 17 exposes the disclosure chevron separately from its named recipe row.
-        tap(recipe, at: CGVector(dx: 0.94, dy: 0.5))
         let unresolvedPrice = app.staticTexts.matching(NSPredicate(format: "label == %@", "Some amounts or package prices still need review.")).firstMatch
         revealInList(unresolvedPrice)
         XCTAssertTrue(unresolvedPrice.exists, app.debugDescription)
