@@ -21,6 +21,7 @@ private struct SharedShopContent: View {
     @State private var preparedGrocery = false
     @State private var selectedGrocery: SharedGroceryTarget?
     @State private var clearingRetry = false
+    @FocusState private var quoteFocus: String?
     @State private var mealDaySelection: SharedMealDaySelection?
     var body: some View {
         WorkingForm {
@@ -132,7 +133,7 @@ private struct SharedShopContent: View {
                         if !model.creatingAnother, model.canManage, let meals = model.shop?.meals {
                             SharedMealEditor(model: model, meals: meals) { mealDaySelection = $0 }
                         }
-                        SharedShopEditor(model: model)
+                        SharedShopEditor(model: model, focus: $quoteFocus)
                     }
                     if let review = model.review {
                         Section(ht("Review shared shop change")) {
@@ -163,7 +164,11 @@ private struct SharedShopContent: View {
                 if let notice = model.notice { Section { Text(notice).accessibilityIdentifier("household.shop.notice") } }
                 if model.busy { ProgressView(ht("Checking service…")) }
             } else { Text(ht("Shared shop access has ended. Return to household settings.")) }
-        }.sheet(item: $selectedGrocery, onDismiss: {
+        }
+        .keyboardDoneAction(visible: model.editing && quoteFocus != nil, title: ht("Done"), identifier: "sharedShop.quote.done") {
+            quoteFocus = nil
+        }
+        .sheet(item: $selectedGrocery, onDismiss: {
             if preparedGrocery {
                 preparedGrocery = false
                 Task { await model.reviewEditor() }
@@ -265,8 +270,11 @@ private struct SharedShopEditor: View {
     @ObservedObject var model: HouseholdShopModel
     @State private var expandedLine: UUID?
 
-    init(model: HouseholdShopModel) {
+    let focus: FocusState<String?>.Binding
+
+    init(model: HouseholdShopModel, focus: FocusState<String?>.Binding) {
         self.model = model
+        self.focus = focus
         _expandedLine = State(initialValue: model.draft.lines.count == 1 ? model.draft.lines.first?.id : nil)
     }
 
@@ -338,7 +346,7 @@ private struct SharedShopEditor: View {
                 TextField(ht("Pack or item name"), text: line.item)
                     .accessibilityIdentifier(key + ".item")
                 Stepper(value: line.packs, in: 1...10_000) { LabeledContent(ht("Whole packs"), value: line.wrappedValue.packs.formatted()) }
-                TextField(householdCurrencyLabel("Price per pack in %@, blank if unknown", currency: model.draft.currency.rawValue), text: line.price).keyboardType(.decimalPad).accessibilityIdentifier(key + ".price")
+                TextField(householdCurrencyLabel("Price per pack in %@, blank if unknown", currency: model.draft.currency.rawValue), text: line.price).keyboardType(.decimalPad).focused(focus, equals: key + ".price").accessibilityIdentifier(key + ".price")
                 Toggle(ht("Counts toward the retailer fee threshold"), isOn: line.feeEligible)
                 Button(ht("Remove this shared line"), role: .destructive) { expandedLine = nil; model.draft.lines.removeAll { $0.id == id } }
             }
@@ -356,7 +364,7 @@ private struct SharedShopEditor: View {
     }
     private func costField(_ key: String, _ binding: Binding<String>) -> some View {
         TextField(householdCurrencyLabel(key, currency: model.draft.currency.rawValue), text: binding)
-            .keyboardType(.decimalPad).accessibilityIdentifier("sharedShop.cost." + key.replacingOccurrences(of: "%@", with: "USD"))
+            .keyboardType(.decimalPad).focused(focus, equals: key).accessibilityIdentifier("sharedShop.cost." + key.replacingOccurrences(of: "%@", with: "USD"))
     }
 }
 struct SharedShopFields: View {

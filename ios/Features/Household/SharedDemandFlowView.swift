@@ -69,6 +69,7 @@ private struct SharedDemandFlowContent: View {
                 if model.busy { ProgressView(sd("Checking shared food…")) }
             } else { Text(sd("Shared food access ended. Return to the household.")) }
         }
+        .accessibilityIdentifier("sharedFood.form")
         .navigationTitle(sd("Food quantities and sources"))
         .keyboardDoneAction(visible: editingText != nil, title: sd("Done"), identifier: "sharedFood.done") { editingText = nil }
         .scrollDismissesKeyboard(.interactively)
