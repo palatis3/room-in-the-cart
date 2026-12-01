@@ -148,7 +148,9 @@ import XCTest
         XCTAssertEqual(fullAmount.value as? String, "Milk, 2 cartons")
 
         tap(app.buttons["ledgerInStore"])
-        let tripRow = app.buttons["tripDetails-" + id]
+        let aisle = app.collectionViews["inStoreAisle"]
+        let remainingMilk = aisle.cells.containing(.button, identifier: "inStoreCheck-" + id).element
+        let tripRow = remainingMilk.buttons["tripDetails-" + id]
         tap(tripRow)
         tap(app.buttons["tripPickPart"])
         let picked = app.textFields["tripPartialAmount"]
@@ -173,11 +175,16 @@ import XCTest
         XCTAssertEqual(quickAmount.value as? String, "Milk, " + summary)
         tap(app.buttons["openPickupList"])
         tap(app.buttons["ledgerInStore"])
+        XCTAssertTrue(tripRow.waitForExistence(timeout: 8))
+        XCTAssertTrue((tripRow.value as? String)?.contains(summary) == true, tripRow.debugDescription)
         tap(tripRow)
         tap(app.buttons["Undo for Milk"])
         XCTAssertTrue(tripRow.waitForExistence(timeout: 8))
-        XCTAssertTrue(tripRow.label.contains("2 cartons"))
-        XCTAssertFalse(tripRow.label.contains("still needed"))
+        XCTAssertEqual(tripRow.label, "Details for Milk")
+        let restored = tripRow.value as? String ?? ""
+        XCTAssertTrue(restored.contains("2 cartons"), restored)
+        XCTAssertFalse(restored.contains("still needed"), restored)
+        XCTAssertFalse(aisle.buttons["inStoreUncheck-" + id].exists)
     }
 
     func testPickedDiscountAndUnknownMilkReopenInTheGuestTrip() {
