@@ -61,6 +61,15 @@ import CoreDomain
     @State private var receiptLines: [ScanReceiptLine]?
     @State private var confirmingReceiptDiscard = false
     @State private var needsPrintedReviewAgain = false
+    @State private var replacingReceiptText: UUID?
+    private struct ReceiptTextEdit: Identifiable {
+        let id: UUID
+        let target: CaptureTarget
+        let original: String
+    }
+    @State private var editingReceiptText: ReceiptTextEdit?
+    @State private var pasteNotice: String?
+    @State private var showingReceiptPhotoOptions = false
     @State private var recipe: RecipeCaptureDraft?
     @State private var ingredients: [CaptureLineDraft] = []
     @State private var reviewingIngredients = false
@@ -156,21 +165,45 @@ import CoreDomain
                 }
                 let sourceLabel = kind == .receipt ? captureText("Type or paste receipt lines") : captureText("Editable source text")
                 Section(sourceLabel) {
-                    TextEditor(text: $model.text).frame(minHeight: 150)
+                    TextEditor(text: Binding(get: { model.text }, set: { updated in
+                        guard kind != .receipt || (canReview && !protectReceiptSource) else { return }
+                        model.text = updated
+                    })).frame(minHeight: 150)
                         .overlay(alignment: .topLeading) {
                             if kind == .receipt, model.text.isEmpty {
-                                Text(captureText("Enter one printed line per row."))
+                                Text(captureText("Example: Black beans 2.40"))
                                     .foregroundStyle(Theme.secondary)
                                     .padding(.horizontal, 5).padding(.vertical, 8)
                                     .allowsHitTesting(false).accessibilityHidden(true)
                             }
                         }
+                        .overlay {
+                            if kind == .receipt {
+                                RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.controlEdge)
+                                    .allowsHitTesting(false).accessibilityHidden(true)
+                            }
+                        }
                         .accessibilityLabel(sourceLabel)
+                        .accessibilityHint(kind == .receipt ? captureText("Enter one printed line per row.") : "")
                         .id("scan.sourceEditor")
                         .accessibilityIdentifier("scan.sourceEditor")
                         .focused($focusedField, equals: .sourceText)
-                        .disabled(model.busy || loadingPhoto)
+                        .disabled(model.busy || loadingPhoto || protectReceiptSource)
+                    if protectReceiptSource {
+                        Button(captureText("Edit source text")) {
+                            guard canReview, let id = model.beginReceiptEdit(target: target) else { return }
+                            editingReceiptText = ReceiptTextEdit(id: id, target: target, original: model.text)
+                        }
+                        .accessibilityIdentifier("scan.receipt.editSource")
+                    }
                     if kind == .receipt { pasteSourceButton }
+                    if kind == .receipt {
+                        Text(captureText("Copy the item lines from your receipt or store email. Leave out your address and payment details."))
+                            .font(.footnote).foregroundStyle(Theme.secondary)
+                        if let pasteNotice {
+                            Text(pasteNotice).font(.subheadline).accessibilityIdentifier("scan.receipt.pasteNotice")
+                        }
+                    }
                     if let source = model.accepted {
                         DisclosureGroup(captureText("Compare with the original")) {
                             sourceImage(source.originalImageData)
@@ -195,7 +228,13 @@ import CoreDomain
                     }.disabled(!canReview || model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } else if kind == .receipt {
                     receiptFields(scroll)
-                    captureControls
+                    Section {
+                        DisclosureGroup(isExpanded: $showingReceiptPhotoOptions) {
+                            cameraAndPhotoActions
+                        } label: {
+                            Label(captureText("Use a photo or screenshot instead"), systemImage: "photo")
+                        }
+                    }
                 } else {
                     packageFields
                 }
@@ -210,19 +249,55 @@ import CoreDomain
             focusedField = nil
             structuredFieldFocus = nil
         }
-        .navigationTitle(captureText(kind == .receipt ? "Review printed lines" : "Photo and scan review"))
+        .navigationTitle(captureText(kind == .receipt
+            ? (receiptLines == nil ? "Receipt text" : "Review printed lines") : "Photo and scan review"))
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(captureText("Cancel")) {
                     if hasUnsavedReceipt && authorize() { confirmingReceiptDiscard = true }
                     else { close(); dismiss() }
                 }
+                .accessibilityIdentifier("scan.cancel")
             }
         }
         .interactiveDismissDisabled(hasUnsavedReceipt)
         .alert(putawayText("Discard this receipt draft?"), isPresented: $confirmingReceiptDiscard) {
             Button(pantryText("Discard draft"), role: .destructive) { close(); dismiss() }
             Button(putawayText("Keep editing"), role: .cancel) {}
+        }
+        .alert(captureText("Replace receipt text?"), isPresented: Binding(
+            get: { replacingReceiptText != nil }, set: { if !$0 { replacingReceiptText = nil } }
+        ), presenting: replacingReceiptText) { id in
+            Button(captureText("Replace text"), role: .destructive) {
+                guard scenePhase == .active, canReview else { model.cancelReceiptReplacement(); return }
+                if model.replaceReceiptText(id, target: target) {
+                    resetDerived()
+                    needsPrintedReviewAgain = true
+                }
+            }
+            Button(captureText("Keep current text"), role: .cancel) { model.cancelReceiptReplacement() }
+        } message: { _ in
+            Text(model.accepted == nil
+                 ? captureText("The copied lines will replace this text and its line edits. Your store name will stay.")
+                 : captureText("The copied lines will replace this photo and its line edits. Your store name will stay."))
+        }
+        .sheet(item: $editingReceiptText, onDismiss: { model.cancelReceiptReplacement() }) { edit in
+            if scenePhase == .active, canReview, target == edit.target {
+                EditedReceiptText(edit.original, replacesPhoto: model.accepted != nil) { updated in
+                    guard scenePhase == .active, canReview, target == edit.target, editingReceiptText?.id == edit.id else {
+                        return false
+                    }
+                    switch model.finishReceiptEdit(edit.id, target: target, text: updated) {
+                    case .applied:
+                        resetDerived()
+                        needsPrintedReviewAgain = true
+                    case .unchanged: break
+                    default: return false
+                    }
+                    editingReceiptText = nil
+                    return true
+                }
+            }
         }
         .sheet(isPresented: Binding(get: { inspectedLineID != nil }, set: { if !$0 { inspectedLineID = nil } })) {
             if authorize(), !model.closed, let rows = receiptLines,
@@ -268,10 +343,12 @@ import CoreDomain
             }
         }
         .onChange(of: model.text) { _, _ in
+            cancelReceiptReplacement()
+            pasteNotice = nil
             if receiptLines != nil { needsPrintedReviewAgain = true }
             inspectedLineID = nil; receiptLines = nil; matchedProduct = false
         }
-        .onChange(of: label) { _, _ in model.confirmed = false; matchedProduct = false }
+        .onChange(of: label) { _, _ in cancelReceiptReplacement(); model.confirmed = false; matchedProduct = false }
         .onChange(of: barcodeID) { _, selection in
             if selection != nil { manualCode = "" }
             model.confirmed = false; matchedProduct = false
@@ -280,8 +357,12 @@ import CoreDomain
             if !trimmedManualCode.isEmpty { barcodeID = nil }
             model.confirmed = false; matchedProduct = false
         }
-        .onChange(of: receiptLines) { _, _ in model.confirmed = false }
-        .onChange(of: scenePhase) { _, phase in if phase == .background { close(); dismiss() } }
+        .onChange(of: receiptLines) { _, _ in cancelReceiptReplacement(); model.confirmed = false }
+        .onChange(of: target) { _, _ in cancelReceiptReplacement() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { cancelReceiptReplacement() }
+            if phase == .background { close(); dismiss() }
+        }
         .task(id: correctionScope) { await corrections.bind(correctionScope) }
         .task {
             while !Task.isCancelled {
@@ -290,12 +371,13 @@ import CoreDomain
                 if !authorize() && !cameraPermission.retains(target) { close(); dismiss(); return }
             }
         }
-        .onDisappear { if !showCamera { close() } }
+        .onDisappear { if !showCamera && editingReceiptText == nil { close() } }
     }
     private var hasUnsavedReceipt: Bool {
         kind == .receipt && (!model.text.isEmpty || label != initialLabel || receiptLines != nil ||
             model.candidate != nil || model.accepted != nil)
     }
+    private var protectReceiptSource: Bool { kind == .receipt && (receiptLines != nil || model.accepted != nil) }
     private var canReview: Bool { authorize() && !model.closed && !model.busy && !loadingPhoto && !requestingCamera && model.candidate == nil }
     private func focusSourceText(_ scroll: ScrollViewProxy) {
         scroll.scrollTo("scan.sourceEditor", anchor: .center)
@@ -309,29 +391,39 @@ import CoreDomain
     private var pasteSourceButton: some View {
         PasteButton(payloadType: String.self) { values in
             Task { @MainActor in
-                guard canReview else { return }
-                if model.paste(values) { resetDerived() }
+                guard scenePhase == .active, canReview else { return }
+                if kind == .receipt {
+                    pasteNotice = nil
+                    switch model.reviewReceiptPaste(values, target: target, hasReviewedLines: receiptLines != nil) {
+                    case .applied: resetDerived()
+                    case .unchanged: pasteNotice = captureText("These lines are already here. Your edits are unchanged.")
+                    case .blank: pasteNotice = captureText("Copy at least one receipt line or type it above.")
+                    case .replace(let id): replacingReceiptText = id
+                    case .unavailable: break
+                    }
+                } else if model.paste(values) { resetDerived() }
             }
         }.disabled(!canReview)
-            .accessibilityLabel(captureText("Paste source text"))
+            .accessibilityLabel(captureText(kind == .receipt ? "Paste receipt text" : "Paste source text"))
     }
     private var captureControls: some View {
-        Section(captureText("Optional camera or selected photo")) {
-            Text(captureText("You can always type. A photo or scan never confirms a price, payment, arrival or safe ingredient."))
-            Toggle(captureText("Allow on-device photo processing for this review"), isOn: $localPhotoConsent)
-                .accessibilityIdentifier("scan.localConsent")
-            Text(captureText("Turning off photo processing discards text from the photo and edits to it. Your earlier typed or pasted text returns."))
-                .font(.footnote)
-            Text(captureText("This iPhone reads the photo. Choosing an iCloud photo may download it through Apple. If you use online help, you choose which text or image crop to send."))
-                .font(.footnote)
-            Button(captureText("Take a photo for review")) { requestCamera() }.disabled(!canReview || !localPhotoConsent)
-                .accessibilityIdentifier("scan.camera")
-            receiptPhotoPicker("Choose one photo for review")
-            if kind != .receipt { pasteSourceButton }
-            if model.busy || loadingPhoto || requestingCamera { ProgressView(captureText("Preparing source for review…")) }
-            Text(captureText("Saved photo references are smaller copies without location metadata. The app keeps them separate from your photo library."))
-                .font(.footnote)
-        }
+        Section(captureText("Optional camera or selected photo")) { cameraAndPhotoActions }
+    }
+    @ViewBuilder private var cameraAndPhotoActions: some View {
+        Text(captureText("You can always type. A photo or scan never confirms a price, payment, arrival or safe ingredient."))
+        Toggle(captureText("Allow on-device photo processing for this review"), isOn: $localPhotoConsent)
+            .accessibilityIdentifier("scan.localConsent")
+        Text(captureText("Turning off photo processing discards text from the photo and edits to it. Your earlier typed or pasted text returns."))
+            .font(.footnote)
+        Text(captureText("This iPhone reads the photo. Choosing an iCloud photo may download it through Apple. If you use online help, you choose which text or image crop to send."))
+            .font(.footnote)
+        Button(captureText("Take a photo for review")) { requestCamera() }.disabled(!canReview || !localPhotoConsent)
+            .accessibilityIdentifier("scan.camera")
+        receiptPhotoPicker("Choose one photo for review")
+        if kind != .receipt { pasteSourceButton }
+        if model.busy || loadingPhoto || requestingCamera { ProgressView(captureText("Preparing source for review…")) }
+        Text(captureText("Saved photo references are smaller copies without location metadata. The app keeps them separate from your photo library."))
+            .font(.footnote)
     }
     private var packageFields: some View {
         Section(captureText("Manual product match")) {
@@ -363,7 +455,7 @@ import CoreDomain
         let storeIssue = receiptStoreIssue(label)
         let storeLabel = captureText("Store or receipt name (required)")
         return Section(captureText("Receipt lines are evidence only")) {
-            Text(captureText("Keep unreadable quantities or printed amounts unknown. These lines do not mark anything paid, received or usable."))
+            Text(captureText("Leaving the app clears this text screen. Leave unclear amounts blank."))
             WorkingField(storeLabel) {
                 TextField(storeLabel, text: $label, prompt: Text(""))
                     .receiptInputChrome()
@@ -611,6 +703,11 @@ import CoreDomain
         }
     }
     private func resetDerived() { barcodeID = nil; manualCode = ""; receiptLines = nil; recipe = nil; ingredients = []; matchedProduct = false; model.confirmed = false }
+    private func cancelReceiptReplacement() {
+        model.cancelReceiptReplacement()
+        replacingReceiptText = nil
+        editingReceiptText = nil
+    }
     private func close() {
         confirmingReceiptDiscard = false
         permissionGeneration = UUID(); showCamera = false; storeFocusRequest = nil
@@ -621,6 +718,62 @@ import CoreDomain
         case .permissionDenied: return captureText("Camera permission was not granted. Type, paste or choose a photo instead.")
         case .tooLarge: return captureText("Choose a photo under 12 MB and 30 megapixels, and keep the text under 20,000 bytes and 200 lines.")
         default: return captureText("This capture is unavailable. Your typed draft is still usable; nothing has been added automatically.")
+        }
+    }
+}
+
+/// Manual corrections and text pasted from the keyboard use a temporary buffer
+/// once the current source contains photo evidence or reviewed lines.
+private struct EditedReceiptText: View {
+    let original: String
+    let replacesPhoto: Bool
+    let apply: (String) -> Bool
+    @State private var wording: String
+    @State private var unavailable = false
+    @Environment(\.dismiss) private var dismiss
+
+    init(_ original: String, replacesPhoto: Bool, apply: @escaping (String) -> Bool) {
+        self.original = original
+        self.replacesPhoto = replacesPhoto
+        self.apply = apply
+        _wording = State(initialValue: original)
+    }
+
+    var body: some View {
+        NavigationStack {
+            WorkingForm {
+                Section(captureText("Receipt text")) {
+                    TextEditor(text: $wording)
+                        .frame(minHeight: 150)
+                        .accessibilityLabel(captureText("Receipt text"))
+                        .accessibilityIdentifier("scan.receipt.replacementText")
+                }
+                Section {
+                    Text(replacesPhoto
+                         ? captureText("Replacing the text removes the source photo and previous line edits. Your store name will stay.")
+                         : captureText("Replacing the text clears previous line edits. Your store name will stay."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                    if (try? ScanLimits.text(wording)) == nil {
+                        Text(captureText("Shorten the text or type the source again, then review."))
+                    } else if unavailable {
+                        Text(captureText("Close this editor and check the current receipt before trying again."))
+                    }
+                }
+            }
+            .navigationTitle(captureText("Edit source text"))
+            .navigationBarTitleDisplayMode(.inline)
+            .privacySensitive()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(captureText("Cancel")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(captureText("Replace text")) { unavailable = !apply(wording) }
+                        .disabled(wording == original || wording.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                                  (try? ScanLimits.text(wording)) == nil)
+                        .accessibilityIdentifier("scan.receipt.applyEditedSource")
+                }
+            }
         }
     }
 }

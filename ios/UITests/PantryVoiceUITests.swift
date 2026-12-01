@@ -460,6 +460,7 @@ import XCTest
 
     func testSpanishAccessibilityStorageFilterDisplaysAndChangesTheFullSelection() throws {
         openPantry(reset: true, spanish: true, accessibilityText: true, locale: "es_MX", startWithTools: true)
+        tap(app.pantryToolsNavigationBar.buttons.firstMatch)
         let filter = app.buttons["pantry.locationFilter"]
         reveal(filter)
         XCTAssertEqual(filter.label, "Filtrar por lugar")
@@ -509,6 +510,16 @@ import XCTest
         XCTAssertTrue(refrigerator.isSelected)
         cancel.tap()
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+        assertSelection("Refrigerador")
+
+        let findExisting = app.pantryToolButton("pantry.findPack")
+        reveal(findExisting)
+        XCTAssertTrue(findExisting.label.contains("Buscar un producto que ya tengo"), findExisting.label)
+        let scanToAdd = app.buttons["pantry.productBatch"]
+        reveal(scanToAdd)
+        XCTAssertTrue(scanToAdd.label.contains("Escanear productos para agregar"), scanToAdd.label)
+        XCTAssertFalse(filter.isHittable, "The directory is a separate destination.")
+        tap(app.pantryToolsNavigationBar.buttons.firstMatch)
         assertSelection("Refrigerador")
 
         let allLocations = app.buttons["Todos los lugares"]
@@ -650,6 +661,11 @@ import XCTest
         XCTAssertFalse(system.alerts.firstMatch.exists)
         tap(app.buttons["pantry.restock.closeDigest"])
         XCTAssertTrue(saved.waitForExistence(timeout: 8))
+        tap(app.buttons[spanish ? "Listo" : "Done"])
+        XCTAssertTrue(app.pantryToolsNavigationBar.waitForExistence(timeout: 8), app.debugDescription)
+        let directoryReceipt = element("pantry.tools.status")
+        reveal(directoryReceipt)
+        XCTAssertTrue(directoryReceipt.label.contains(name), directoryReceipt.label)
         app.terminate()
         openPantry(reset: false, spanish: spanish)
         tap(app.buttons[lotID])
@@ -816,7 +832,7 @@ import XCTest
         openPantry(reset: true)
         let id = addLot("Canned tomatoes", amount: "2")
         let words = "I used about half of one can of canned tomatoes"
-        enterCommand(words, fromShelf: true)
+        enterCommand(words)
         assertTranscript(words)
         XCTAssertTrue(element("pantry.voiceContainerScope").exists)
         XCTAssertFalse(app.buttons["pantry.voiceHalf.0"].exists)
@@ -829,7 +845,7 @@ import XCTest
         tap(app.buttons["pantry.voiceCancel"])
         assertLot(id, contains: "2 units")
 
-        enterCommand(words, fromShelf: true)
+        enterCommand(words)
         tap(app.buttons["pantry.voicePreviewContainerUse"])
         tap(app.buttons["pantry.voiceConfirm"])
         XCTAssertTrue(element("pantry.voiceSaved").waitForExistence(timeout: 10))
@@ -846,7 +862,7 @@ import XCTest
     func testSpanishContextualRemainingAnswerKeepsTheSelectedCustomFoodWithoutOfferingRestock() {
         openPantry(reset: true, spanish: true)
         let id = addLot("Caldo de la casa", amount: "4")
-        enterCommand("Usé un poco de caldo de la casa", fromShelf: true)
+        enterCommand("Usé un poco de caldo de la casa")
         let lot = element("pantry.voiceLot.0")
         XCTAssertTrue(lot.label.localizedCaseInsensitiveContains("Caldo de la casa"), lot.label)
         let remaining = app.buttons["pantry.voiceRemaining.0"]
@@ -964,12 +980,9 @@ import XCTest
         if done.exists { tap(done) }
     }
 
-    private func enterCommand(_ wording: String, fromShelf: Bool = false) {
-        if fromShelf {
-            tap(app.buttons["pantry.recordFoodUse"])
-        } else {
-            tapPantryEntry(app.pantryToolButton("pantry.voiceEntry"))
-        }
+    private func enterCommand(_ wording: String) {
+        // These journeys continue on the populated shelf after the voice editor closes.
+        tap(app.buttons["pantry.recordFoodUse"])
         assertDictationIdle()
         let field = element("pantry.voiceText")
         reveal(field)
@@ -1008,6 +1021,8 @@ import XCTest
             XCTAssertTrue(app.buttons["pantry.setup.firstFood"].waitForExistence(timeout: 10), app.debugDescription)
             if !startWithTools { return }
             tap(app.buttons["pantry.setup.apply"])
+            XCTAssertTrue(app.pantryToolsNavigationBar.waitForExistence(timeout: 10), app.debugDescription)
+            return
         }
         XCTAssertTrue(app.buttons[readyButton].waitForExistence(timeout: 10), app.debugDescription)
     }
@@ -1124,15 +1139,35 @@ import XCTest
 
 @MainActor
 extension XCUIApplication {
-    /// Pantry management stays reachable from the toolbar at any scroll position.
-    func pantryToolButton(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
-        let target = buttons[identifier]
-        // Setup loads asynchronously. Expanded tools can appear while the localized toolbar action is in overflow.
-        let ready = buttons.matching(NSPredicate(format: "identifier IN %@", [identifier, "pantry.findPack", "pantry.moreTools"])).firstMatch
-        XCTAssertTrue(ready.waitForExistence(timeout: 8), file: file, line: line)
-        if !target.exists && !buttons["pantry.findPack"].exists {
-            buttons["pantry.moreTools"].tap()
+    var pantryToolsNavigationBar: XCUIElement {
+        navigationBars.matching(NSPredicate(format: "identifier IN %@",
+            ["Pantry tools", "Herramientas de la despensa"])).firstMatch
+    }
+
+    /// Empty setup opens tools, while migration of existing stock opens the shelf itself.
+    func completePantrySetupOnShelf(file: StaticString = #filePath, line: UInt = #line) {
+        let apply = buttons["pantry.setup.apply"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 10), file: file, line: line)
+        let opensTools = buttons["pantry.setup.firstFood"].exists
+        apply.tap()
+        if opensTools {
+            let directory = pantryToolsNavigationBar
+            XCTAssertTrue(directory.waitForExistence(timeout: 10), file: file, line: line)
+            directory.buttons.firstMatch.tap()
         }
-        return target
+        XCTAssertTrue(buttons["pantry.moreTools"].waitForExistence(timeout: 10), file: file, line: line)
+    }
+
+    /// Pantry management stays reachable from the toolbar at any shelf scroll position.
+    func pantryToolButton(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let directory = pantryToolsNavigationBar
+        let toolbar = buttons["pantry.moreTools"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            directory.exists || toolbar.exists
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, file: file, line: line)
+        if !directory.exists { toolbar.tap() }
+        XCTAssertTrue(directory.waitForExistence(timeout: 8), file: file, line: line)
+        return buttons[identifier]
     }
 }

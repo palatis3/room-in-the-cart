@@ -298,6 +298,8 @@ struct PantryReceiptEntry: View {
                         field = "merchant"
                         storeFocusRequest = nil
                     }
+                }
+                Section(captureText("Purchase date and currency")) {
                     ReceiptPurchaseDateFields(draft: value, scroll: proxy, requestedFocus: $dateConfirmationFocused)
                     ReceiptCurrencyPicker(draft: value, lockedByComparison: receiptTripReview.links.values.contains { $0.printedTotal != nil })
                     if model.supportsReceiptAliases {
@@ -306,6 +308,8 @@ struct PantryReceiptEntry: View {
                             value.wrappedValue.language = $0
                         }))
                     }
+                }
+                Section(captureText("Payment details (optional)")) {
                     let referenceTitle = putawayText("Transaction reference (optional)")
                     WorkingField(referenceTitle) {
                         TextField(referenceTitle, text: value.reference, prompt: Text(""))
@@ -367,7 +371,7 @@ struct PantryReceiptEntry: View {
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 Text(displayed.tracksPutaway
-                     ? putawayText("Select the groceries you brought home intact. Review other lines individually. Only selected lines are saved.")
+                     ? captureText("Select food to put away. Use each line’s options to keep it only on the receipt or leave it out.")
                      : pantryText("Select only food you received. Leave fees, discounts, nonfood and unreadable lines skipped."))
                 let lots = model.snapshot?.lots ?? []
                 let eligible = displayed.tracksPutaway ? displayed.lines.filter { $0.permitsIntactSelection(deliveries: lots) } : []
@@ -461,11 +465,15 @@ struct PantryReceiptEntry: View {
                 }
                 Section {
                     Button { fileSource = true } label: {
-                        JournalActionLabel(pantryText("Read a receipt file"), systemImage: "doc")
-                    }.accessibilityIdentifier("receipt.document")
+                        WorkingRouteLabel(pantryText("Read a receipt file"), detail: captureText("Choose a PDF, image or text file from Files."), systemImage: "doc")
+                    }
+                    .disabled(model.snapshot == nil || !model.permitsReceiptSource)
+                    .accessibilityIdentifier("receipt.document")
                     Button { scan = true } label: {
-                        JournalActionLabel(captureText("Type or paste receipt lines"), systemImage: "text.cursor")
-                    }.accessibilityIdentifier("receipt.scan")
+                        WorkingRouteLabel(captureText("Type or paste receipt lines"), detail: captureText("Use the item text you copied from a receipt or store email."), systemImage: "text.cursor")
+                    }
+                    .disabled(model.snapshot == nil || !model.canEdit)
+                    .accessibilityIdentifier("receipt.scan")
                 } header: {
                     Text(captureText("File or text"))
                 } footer: {
@@ -709,9 +717,14 @@ struct PantryReceiptEntry: View {
         let other = putaway.decisions.filter { !additionIDs.contains($0.id) }.sorted { $0.ordinal < $1.ordinal }
 
         ReviewedReceiptHeading(header: putaway.header)
-        if let draft, draft.lines.count > draft.selectedLines.count {
-            LabeledContent(putawayText("Review rows left out of this save"),
-                           value: (draft.lines.count - draft.selectedLines.count).formatted())
+        if let draft, model.permitsReceiptSource, model.snapshot?.state.workspaceID == draft.workspaceID,
+           draft.lines.count > draft.selectedLines.count {
+            let omitted = draft.lines.filter { $0.treatment == .skip }
+            DisclosureGroup {
+                ForEach(omitted) { row in Text(verbatim: row.original) }
+            } label: {
+                LabeledContent(putawayText("Review rows left out of this save"), value: omitted.count.formatted())
+            }
                 .accessibilityIdentifier("receipt.preview.leftOut")
         }
         if additions.isEmpty {
