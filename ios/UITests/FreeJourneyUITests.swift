@@ -5696,7 +5696,8 @@ import XCTest
         let title = app.textFields["ledgerDinnerTitle"]
         reveal(title, initiallyUpward: false)
         XCTAssertEqual(title.value as? String, "Rice supper")
-        let saved = element("dinner.manual.saved")
+        let saved = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ AND label == %@", "dinner.manual.saved", "Dinner changes saved.")).firstMatch
         XCTAssertFalse(saved.exists)
         openManualDinnerPreview()
         let reviewedMeal = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinnerPreviewMeal-")).firstMatch
@@ -5704,7 +5705,10 @@ import XCTest
         let reviewedFacts = reviewedMeal.label
         let applyDinner = app.buttons["dinnerApply"]
         tapVisibleFormRow(applyDinner, marker: "REPEAT_WEEK_CREATE_APPLY")
-        XCTAssertTrue(saved.waitForExistence(timeout: 10) && saved.isHittable, app.debugDescription)
+        XCTAssertTrue(saved.waitForExistence(timeout: 10), app.debugDescription)
+        let receiptHeader = saved.frame
+        XCTAssertFalse(receiptHeader.isEmpty)
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(receiptHeader))
         XCTAssertTrue(app.staticTexts["Rice supper"].exists)
         XCTAssertTrue(app.staticTexts["Servings: 2"].exists)
         let savedDay = app.staticTexts["dinner.manual.savedDate"].label

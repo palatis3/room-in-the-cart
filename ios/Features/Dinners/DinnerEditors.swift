@@ -366,8 +366,16 @@ struct DinnerTemplateEditor: View {
         Section {
             switch result {
             case .saved(let occurrence):
-                Label(dinnerText("Dinner changes saved."), systemImage: "checkmark.circle.fill")
-                    .font(.headline).accessibilityIdentifier("dinner.manual.saved")
+                Label {
+                    Text(dinnerText("Dinner changes saved."))
+                } icon: {
+                    Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
+                }
+                    .font(.headline)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(dinnerText("Dinner changes saved."))
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("dinner.manual.saved")
                     .accessibilityFocused($savedResultFocused)
                     .onAppear { savedResultFocused = true }
                 Text(verbatim: occurrence.title).font(.system(.title2, design: .serif, weight: .semibold))
