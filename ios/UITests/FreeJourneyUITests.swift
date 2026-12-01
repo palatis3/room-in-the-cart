@@ -1160,7 +1160,8 @@ import XCTest
         XCTAssertFalse(app.buttons["receipt.draft.resume"].exists)
         let openFile = app.buttons["receipt.document"]
         reveal(openFile)
-        XCTAssertEqual(openFile.label, "Abrir archivo")
+        XCTAssertTrue(openFile.label.hasPrefix("Abrir archivo"), openFile.label)
+        XCTAssertTrue(openFile.label.contains("Elige un PDF, una imagen o un archivo de texto en Archivos."), openFile.label)
         receiptTap(openFile)
         XCTAssertTrue(app.navigationBars["Abrir archivo"].waitForExistence(timeout: 8))
         receiptTap(app.buttons["receipt.document.close"])
@@ -1908,7 +1909,11 @@ import XCTest
         launch(reset: true)
         tap(app.pantryTab)
         tap(app.buttons["pantry.setup.receipt"])
-        tap(app.buttons["receipt.document"])
+        let openFile = app.buttons["receipt.document"]
+        reveal(openFile)
+        XCTAssertTrue(openFile.label.hasPrefix("Open receipt file"), openFile.label)
+        XCTAssertTrue(openFile.label.contains("Choose a PDF, image or text file from Files."), openFile.label)
+        receiptTap(openFile)
         tap(app.buttons["Choose a receipt from Files"])
         let browse = app.buttons["Browse"].firstMatch
         XCTAssertTrue(browse.waitForExistence(timeout: 12), app.debugDescription)
@@ -2779,14 +2784,28 @@ import XCTest
     private func openShareExtension(from source: String) {
         let share = app.buttons[source]
         XCTAssertTrue(share.waitForExistence(timeout: 12)); share.tap()
-        let destination = app.cells.matching(NSPredicate(format: "identifier == %@ AND label == %@", "shareCell", "Room in the Cart")).firstMatch
-        if !destination.waitForExistence(timeout: 4) {
-            let more = app.cells["More"].firstMatch
-            XCTAssertTrue(more.waitForExistence(timeout: 8), app.debugDescription); more.tap()
+        let name = "Room in the Cart"
+        let shortcut = app.cells.matching(NSPredicate(format: "identifier == %@ AND label == %@", "shareCell", name)).firstMatch
+        if shortcut.waitForExistence(timeout: 4) {
+            shortcut.tap()
+            return
         }
-        let namedDestination = app.cells.matching(NSPredicate(format: "label == %@", "Room in the Cart")).firstMatch
-        XCTAssertTrue(namedDestination.waitForExistence(timeout: 10), app.debugDescription)
-        namedDestination.tap()
+        let more = app.cells["More"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 8), app.debugDescription); more.tap()
+        let namedCells = app.cells.matching(NSPredicate(format: "label == %@", name))
+        // In the iOS 17 Apps list the cell has no label. Its child text names the destination.
+        let titledCells = app.tables.cells.containing(.staticText, identifier: name)
+        let listed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            namedCells.firstMatch.exists || titledCells.firstMatch.exists
+        }, object: nil)
+        guard XCTWaiter.wait(for: [listed], timeout: 10) == .completed else {
+            return XCTFail("Share destination missing from Apps. " + self.app.debugDescription)
+        }
+        let destinations = namedCells.firstMatch.exists ? namedCells : titledCells
+        guard destinations.count == 1 else {
+            return XCTFail("Apps lists multiple Room in the Cart destinations. Run with only the tested app variant installed.")
+        }
+        destinations.firstMatch.tap()
     }
 
     private func tapSettledShareControl(_ control: XCUIElement) {
