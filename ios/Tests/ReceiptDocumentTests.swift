@@ -10,6 +10,23 @@ import XCTest
 @testable import RoomInTheCart
 
 @MainActor final class ReceiptDocumentTests: XCTestCase {
+    func testPaperCoverageRecognizesOnlyPossibleFinalTotalWordingAndNeverConfirmsPayment() {
+        func document(_ wording: String, uncertain: Bool = false) -> ExtractedReceiptDocument {
+            .init(digest: Data(repeating: 4, count: 32), pages: [
+                .init(id: 1, method: .imageOCR, lines: [.init(id: 1, text: wording, uncertain: uncertain)])
+            ])
+        }
+        for label in ["SUBTOTAL 12.00", "Total savings $4.00", "Total de artículos 8", "Totalmente natural"] {
+            XCTAssertFalse(document(label).showsPossibleFinalTotal, label)
+        }
+        for label in ["Grand total USD 8.75", "Total a pagar: MXN 87,50", "TOTAL"] {
+            let page = document(label)
+            XCTAssertTrue(page.showsPossibleFinalTotal, label)
+            XCTAssertNil(page.printedPaidTotal(selected: [.init(page: 1, line: 1)]))
+            XCTAssertFalse(document(label, uncertain: true).showsPossibleFinalTotal)
+        }
+    }
+
     func testReselectedOriginalRequiresExactBytesAndSourceKind() async throws {
         let reader = ReceiptDocumentReader()
         let bytes = ReceiptDocumentBytes(data: Data("Oats 1".utf8), kind: .text)

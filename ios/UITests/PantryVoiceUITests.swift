@@ -537,7 +537,7 @@ import XCTest
         let remaining = app.buttons["pantry.voiceRemaining.0"]
         reveal(remaining)
         remaining.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        tapRemainingChoice(spanish ? "No lo sé" : "Not sure", spanish: spanish)
+        tapRemainingChoice(spanish ? "No lo sé" : "Not sure", spanish: spanish, wholeBatch: true)
         let unchanged = element("pantry.voiceStatus")
         reveal(unchanged)
         XCTAssertEqual(unchanged.label, spanish ? "No seleccionaste ningún cambio para la despensa." : "No pantry changes selected.")
@@ -812,6 +812,37 @@ import XCTest
         capture("Pantry-voice-06-private-use-history")
     }
 
+    func testPartialCanUseRequiresAWholeBatchDecisionAndSurvivesReopening() {
+        openPantry(reset: true)
+        let id = addLot("Canned tomatoes", amount: "2")
+        let words = "I used about half of one can of canned tomatoes"
+        enterCommand(words, fromShelf: true)
+        assertTranscript(words)
+        XCTAssertTrue(element("pantry.voiceContainerScope").exists)
+        XCTAssertFalse(app.buttons["pantry.voiceHalf.0"].exists)
+        XCTAssertFalse(app.buttons["pantry.voiceConfirm"].exists)
+        tap(app.buttons["pantry.voicePreviewContainerUse"])
+        let summary = element("pantry.voiceSummary.0")
+        reveal(summary)
+        XCTAssertTrue(summary.label.contains("Amount unknown"), summary.label)
+        XCTAssertTrue(summary.label.contains("2 units"), summary.label)
+        tap(app.buttons["pantry.voiceCancel"])
+        assertLot(id, contains: "2 units")
+
+        enterCommand(words, fromShelf: true)
+        tap(app.buttons["pantry.voicePreviewContainerUse"])
+        tap(app.buttons["pantry.voiceConfirm"])
+        XCTAssertTrue(element("pantry.voiceSaved").waitForExistence(timeout: 10))
+        app.terminate()
+        openPantry(reset: false, expectEmptyShop: true)
+        assertLot(id, contains: "amount unknown")
+        tap(app.buttons[id])
+        tap(app.buttons["pantry.usageHistory"])
+        let count = element("pantry.usageCount")
+        XCTAssertTrue(count.waitForExistence(timeout: 10))
+        XCTAssertTrue(count.label.contains("1") || (count.value as? String)?.contains("1") == true, count.debugDescription)
+    }
+
     func testSpanishContextualRemainingAnswerKeepsTheSelectedCustomFoodWithoutOfferingRestock() {
         openPantry(reset: true, spanish: true)
         let id = addLot("Caldo de la casa", amount: "4")
@@ -871,8 +902,10 @@ import XCTest
         XCTAssertFalse(element("pantry.voiceConfirm").exists)
     }
 
-    private func tapRemainingChoice(_ label: String, spanish: Bool, file: StaticString = #filePath, line: UInt = #line) {
-        let title = spanish ? "Indicar cuánto queda" : "Choose how much is left"
+    private func tapRemainingChoice(_ label: String, spanish: Bool, wholeBatch: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
+        let title = wholeBatch
+            ? (spanish ? "Estimar cuánto queda en todo el lote" : "Estimate what’s left in the whole batch")
+            : (spanish ? "Indicar cuánto queda" : "Choose how much is left")
         let named = NSPredicate(format: "label == %@", label)
         XCTAssertTrue(app.buttons.matching(named).firstMatch.waitForExistence(timeout: 6),
                       app.debugDescription, file: file, line: line)

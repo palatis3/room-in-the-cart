@@ -8,6 +8,7 @@ struct VoicePantryRow {
     enum Mode { case amount, remaining, all, usedSome, skip }
     let food: String
     let original: String
+    var usedPartOfOneContainer = false
     var lotID: UUID?
     var reportsUse = true
     var mode: Mode
@@ -17,6 +18,8 @@ struct VoicePantryRow {
     var estimate = ""
     var isLowEstimate = false
     var estimateLotID: UUID?
+
+    var needsContainerDecision: Bool { usedPartOfOneContainer && mode == .remaining && estimate.isEmpty }
 
     mutating func applyRemaining(_ answer: PantryVoiceObservation) {
         estimate = answer.remainingWording
@@ -333,7 +336,7 @@ struct VoicePantryRow {
                     } else if remainingReply == nil && !rows.isEmpty && rows.allSatisfy({ $0.mode == .skip }) {
                         Text(pantryText("No pantry changes selected."))
                             .accessibilityIdentifier("pantry.voiceStatus")
-                    } else {
+                    } else if !rows.contains(where: \.needsContainerDecision) {
                         Button(pantryText(confirmsSingleUse ? "Record one use" : "Preview pantry changes")) {
                             Task { await prepare(confirmUse: confirmsSingleUse) }
                         }.buttonStyle(PrimaryAction())
@@ -495,6 +498,8 @@ struct VoicePantryRow {
             rows = items.map(VoicePantryRow.consumption)
         case .askRemaining(let food, let original):
             rows = [.init(food: food ?? "", original: original, mode: .remaining)]
+        case .askAboutBatchAfterContainerUse(let food, let original):
+            rows = [.init(food: food ?? "", original: original, usedPartOfOneContainer: true, mode: .remaining)]
         case .observation(let observation):
             var row = VoicePantryRow(food: observation.food, original: observation.original, reportsUse: false, mode: .remaining)
             row.applyRemaining(observation)
@@ -649,7 +654,21 @@ struct VoicePantryRow {
                 }
             }
         } else if row.mode == .remaining && row.estimate.isEmpty {
-            Text(pantryText("How much is left?")).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            if row.usedPartOfOneContainer {
+                Text(pantryText("You used part of one container"))
+                    .font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("pantry.voiceContainerScope")
+                Text(pantryText("Other containers may still be full. You can record one use and leave the total amount unknown."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                Button(pantryText("Preview one use with the total unknown")) {
+                    change(index) { $0.mode = .usedSome }
+                    Task { await prepare() }
+                }
+                .disabled(lot == nil)
+                .accessibilityIdentifier("pantry.voicePreviewContainerUse")
+            } else {
+                Text(pantryText("How much is left?")).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            }
         } else {
             let currentChoice = switch row.mode {
             case .remaining: row.estimate
@@ -679,7 +698,7 @@ struct VoicePantryRow {
                 }
             }.padding(.vertical, 3)
         }
-        if (row.mode == .remaining && row.estimate.isEmpty) || row.mode == .usedSome {
+        if !row.usedPartOfOneContainer && ((row.mode == .remaining && row.estimate.isEmpty) || row.mode == .usedSome) {
             Button {
                 chooseEstimate("About half left", for: index)
             } label: {
@@ -693,13 +712,13 @@ struct VoicePantryRow {
         Button {
             remainingChoices = index
         } label: {
-            Label(pantryText("Choose how much is left"), systemImage: "slider.horizontal.3")
+            Label(pantryText(row.usedPartOfOneContainer ? "Estimate what’s left in the whole batch" : "Choose how much is left"), systemImage: "slider.horizontal.3")
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("pantry.voiceRemaining.\(index)")
-        .confirmationDialog(pantryText("Choose how much is left"), isPresented: Binding(
+        .confirmationDialog(pantryText(row.usedPartOfOneContainer ? "Estimate what’s left in the whole batch" : "Choose how much is left"), isPresented: Binding(
             get: { remainingChoices == index },
             set: { if !$0, remainingChoices == index { remainingChoices = nil } }
         ), titleVisibility: .visible) {
@@ -729,7 +748,7 @@ struct VoicePantryRow {
                 .disabled(reply.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityIdentifier("pantry.voiceApplyRemaining.\(index)")
         }
-        if row.mode != .usedSome {
+        if row.mode != .usedSome && !row.needsContainerDecision {
             Button {
                 change(index) { $0.mode = .usedSome; $0.reportsUse = true }
             } label: {

@@ -635,7 +635,8 @@ import XCTest
         cleanup.track(repo)
         let before = try await repo.load(at: now)
         let words = ["Jars 2 ct USD 4.00", "Cracked eggs 12 ct USD 2.75", "Missing bag 1 ct USD 2.00",
-                     "Sandwich 1 ct USD 6.00", "Sandwich 1 ct USD 6.00", "Service fee USD 1.00", "Milk 1 ct USD 2.50"]
+                     "Sandwich 1 ct USD 6.00", "Sandwich 1 ct USD 6.00", "Service fee USD 1.00", "Milk 1 ct USD 2.50",
+                     "Bag for a friend", "Private line to omit"]
         var draft = try receipt(store: store, lines: words)
         XCTAssertTrue(draft.selectedLines.isEmpty)
         draft.receiptTotal = "24.25"
@@ -658,9 +659,12 @@ import XCTest
         draft.lines[6].treatment = .link(delivery)
         draft.lines[6].received = "1"
         draft.lines[6].usable = "1"
+        draft.lines[7].treatment = .receiptOnly
+        XCTAssertEqual(draft.lines[8].treatment, .skip)
+        let keptWords = Array(words.dropLast())
         let review = try await repo.reviewReceipt(draft, expected: before.state, at: now)
         XCTAssertEqual(review.newStockLineCount, 3)
-        XCTAssertEqual(review.putaway?.decisions.map(\.original), words)
+        XCTAssertEqual(review.putaway?.decisions.map(\.original), keptWords)
         XCTAssertEqual(review.facts.count, 4)
         try await repo.applyReceipt(review, at: now)
         let reopenedStore = try ComparisonStore(url: url, inventoryEnabled: true)
@@ -679,10 +683,13 @@ import XCTest
         let headers = try await reopened.putawayHeaders(after: nil)
         XCTAssertEqual(headers.map(\.totalMinor), [2425])
         let saved = try await reopened.putawayDecisions(receiptID: draft.receiptID, after: nil).sorted { $0.ordinal < $1.ordinal }
-        XCTAssertEqual(saved.map(\.original), words)
-        XCTAssertEqual(saved.map(\.kind), [.stored, .stored, .missing, .eaten, .keptSome, .chargeOrReturn, .linked])
-        XCTAssertEqual(saved.filter { $0.lotID == nil }.count, 3)
-        XCTAssertEqual(saved.last?.lotID, delivery)
+        XCTAssertEqual(saved.map(\.original), keptWords)
+        XCTAssertEqual(saved.map(\.kind), [.stored, .stored, .missing, .eaten, .keptSome, .chargeOrReturn, .linked, .receiptOnly])
+        XCTAssertEqual(saved.filter { $0.lotID == nil }.count, 4)
+        XCTAssertEqual(saved[6].lotID, delivery)
+        XCTAssertNil(saved.last?.lotID)
+        XCTAssertNil(byName["Bag for a friend"])
+        XCTAssertNil(byName["Private line to omit"])
         let repeatReview = try await reopened.reviewReceipt(draft, expected: after.state, at: now)
         XCTAssertEqual(repeatReview.newStockLineCount, 0)
         XCTAssertNil(repeatReview.batch)

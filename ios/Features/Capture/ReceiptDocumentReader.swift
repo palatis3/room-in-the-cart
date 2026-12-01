@@ -106,6 +106,25 @@ struct ExtractedReceiptDocument: Equatable, Codable, Sendable {
         return compatible && digest == Data(SHA256.hash(data: input.data))
     }
 
+    var possiblePrintedStore: String? {
+        guard let first = pages.first, first.method == .imageOCR || first.method == .pdfOCR,
+              let line = first.lines.first, !line.uncertain else { return nil }
+        let wording = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard receiptStoreIssue(wording) == nil, wording.contains(where: \.isLetter),
+              !wording.contains(where: \.isNumber), wording.split(whereSeparator: \.isWhitespace).count >= 2,
+              ReceiptPrintedEvidence.canSuggestAmount(for: wording) else { return nil }
+        return wording
+    }
+
+    /// A framing hint while the paper is available. It cannot supply a paid amount.
+    var showsPossibleFinalTotal: Bool {
+        pages.contains { page in
+            page.lines.contains { line in
+                !line.uncertain && line.text.wholeMatch(of: #/(?i)\s*(?:grand total|total paid|paid total|total pagado|total a pagar|importe total|total)\s*:?\s*(?:(?:USD|MXN|US\$|MX\$|\$)?\s*[0-9]+(?:[.,][0-9]+)*(?:\s*(?:USD|MXN))?)?\s*/#) != nil
+            }
+        }
+    }
+
     struct Selection: Hashable, Identifiable, Codable, Sendable {
         let page: Int
         let line: Int

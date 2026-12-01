@@ -186,14 +186,25 @@ final class PantryVoiceParserTests: XCTestCase {
         }
     }
 
-    func testApproximateFractionUsedAsksWhatRemainsAndKeepsOriginalWords() {
+    func testFractionOfOneContainerAsksAboutTheBatchAndKeepsOriginalWords() {
         let cases: [(String, String?)] = [
             ("I used like half the bottle of ketchup", "ketchup"),
             ("Usé como la mitad de la botella de kétchup", "kétchup"),
-            ("I used about half the bottle", nil), ("Usé como la mitad de la botella", nil)
+            ("I used about half the bottle", nil), ("Usé como la mitad de la botella", nil),
+            ("I used about half of one can of canned tomatoes", "canned tomatoes"),
+            ("Usé como la mitad de una lata de jitomates", "jitomates"),
+            ("Usé media lata de frijoles", "frijoles"),
+            ("I used a quarter of one bag of rice", "rice"),
+            ("I used half of one can of tomatoes in the fridge", "tomatoes in the fridge")
         ]
         for (source, food) in cases {
-            XCTAssertEqual(parse(source), .askRemaining(food: food, original: source))
+            let locale = source.hasPrefix("Usé") ? "es-MX" : "en-US"
+            XCTAssertEqual(PantryVoiceParser.parse(source, localeIdentifier: locale),
+                           .askAboutBatchAfterContainerUse(food: food, original: source))
+        }
+        for source in ["I did not use half of one can of beans", "Did I use half of one can of beans?",
+                       "Usé media lata de frijoles pero no quiero registrar nada"] {
+            XCTAssertEqual(parse(source), .needsReview(source))
         }
         XCTAssertEqual(parse("some flour used"), .consume([PantryVoiceItem(original: "some flour", food: "flour", amount: .someUsed)]))
     }

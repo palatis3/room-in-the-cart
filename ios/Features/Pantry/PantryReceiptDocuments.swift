@@ -178,7 +178,7 @@ struct PantryReceiptDocuments: View {
                         storeFocusRequest = nil
                     }
                     if merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                       let candidate = printedReceiptName(document) {
+                       let candidate = document.possiblePrintedStore {
                         Button(String(format: captureText("Use %@ as the receipt name"), candidate)) {
                             guard authorize() else { return }
                             merchantFocused = false
@@ -285,6 +285,13 @@ struct PantryReceiptDocuments: View {
                     }
                 }
                 Section {
+                    if reviewsEvidenceOnly {
+                        Text(SavedReceiptDraft.Payload.lines(sourceDraft(document)).resumeProgress)
+                            .font(.subheadline.weight(.semibold))
+                            .accessibilityIdentifier("receipt.document.selectedCount")
+                        Text(putawayText("Only the printed lines you choose are brought into the next review. Choose there which items to keep on the receipt or add to Pantry."))
+                            .font(.footnote).foregroundStyle(Theme.secondary)
+                    }
                     if openedShare != nil {
                         Text(reviewsEvidenceOnly ? putawayText("Saving the reviewed receipt removes this staged file. Keep the original for any other lines.")
                              : pantryText("Saving selected food removes this staged file. Keep the original for any other lines."))
@@ -319,6 +326,11 @@ struct PantryReceiptDocuments: View {
                         } catch { show(error) }
                     }.buttonStyle(PrimaryAction()).disabled(!authorize() || changePhoto?.busy == true || (!reviewsEvidenceOnly && !confirmed) || selection.isEmpty || storeIssue != nil)
                         .accessibilityIdentifier("receipt.document.accept")
+                    if let context = draftContext, reviewsPrivateReceipt, openedShare == nil {
+                        let snapshot = sourceDraft(document)
+                        ReceiptSaveAndPauseButton(session: context.session, model: context.model, id: snapshot.receiptID,
+                            payload: { .lines(snapshot) }, leave: { cancel(); context.closeReceipt() })
+                    }
                     if let backToSections { Button(captureText("Back to receipt sections"), action: backToSections) }
                     if initialDocument == nil && resumedDraft == nil { Button(pantryText("Choose another document")) { cancel() } }
                 }
@@ -462,16 +474,6 @@ struct PantryReceiptDocuments: View {
             return !omittedLines.contains(item) && !omittedLines.contains(amount)
                 && reviewedWording[item] == nil && reviewedWording[amount] == nil
         }
-    }
-
-    private func printedReceiptName(_ document: ExtractedReceiptDocument) -> String? {
-        guard let first = document.pages.first, first.method == .imageOCR || first.method == .pdfOCR,
-              let line = first.lines.first, !line.uncertain else { return nil }
-        let wording = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard receiptStoreIssue(wording) == nil, wording.contains(where: \.isLetter),
-              !wording.contains(where: \.isNumber), wording.split(whereSeparator: \.isWhitespace).count >= 2,
-              ReceiptPrintedEvidence.canSuggestAmount(for: wording) else { return nil }
-        return wording
     }
 
     private func sourceDraft(_ document: ExtractedReceiptDocument) -> ReceiptLineDraft {

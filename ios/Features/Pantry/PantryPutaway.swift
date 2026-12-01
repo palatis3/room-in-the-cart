@@ -149,6 +149,7 @@ extension PantryRepository {
             case .add: kind = .stored
             case .keptSome: kind = .keptSome
             case .link: kind = .linked
+            case .receiptOnly: kind = .receiptOnly
             case .eaten: kind = .eaten
             case .missing: kind = .missing
             case .chargeOrReturn: kind = .chargeOrReturn
