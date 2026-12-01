@@ -147,6 +147,8 @@ struct ReminderQuietHoursDraft: Equatable {
                 }
             }
             if let message { Text(message).accessibilityAddTraits(.updatesFrequently) }
+            Text(SurfaceCopy.text("You can change the time or turn off this alert here on this iPhone. When it opens, the app checks your current access to the item."))
+                .font(.footnote).foregroundStyle(Theme.secondary)
             Button(SurfaceCopy.text("Turn off this reminder"), role: .destructive) { turnOff() }.frame(minHeight: 44).accessibilityIdentifier("reminder.turnOff")
                 .disabled(!statusLoaded || statusLoadFailed || saved == nil || saved?.status == .cancelled)
         }.disabled(busy).navigationTitle(SurfaceCopy.text("Reminder"))

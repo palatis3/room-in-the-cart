@@ -35,7 +35,9 @@ struct PickupHomeView: View {
                         if value.isAtHomeOnlyPlan {
                             NavigationLink(ledgerText("Use-at-home plan")) { LedgerAtHomePlanView(model: model) }
                         } else if basket.phase != .reportedPlaced {
-                            NavigationLink(pTr("Review whole checkout")) { PickupCheckoutView(model: model) }
+                            if basket.phase == .draft {
+                                NavigationLink(pTr("Review whole checkout")) { PickupCheckoutView(model: model) }
+                            }
                             NavigationLink(pTr("Prepare retailer handoff")) { PickupHandoffView(model: model, shopID: value.id) }
                         } else {
                             NavigationLink(pTr("View placed order")) { PickupHandoffView(model: model, shopID: value.id) }
@@ -792,17 +794,24 @@ struct PickupHandoffView: View {
 
     @ViewBuilder private func pendingHandoff(reviewing journey: PickupJourney) -> some View {
         PickupStockBasisNotice(model: model)
-        Text(pTr("Freeze the reviewed revision before leaving the app. Copying or sharing does not place an order."))
+        if model.frozenSnapshot == nil {
+            Text(pTr("Freeze the reviewed revision before leaving the app. Copying or sharing does not place an order."))
+        } else {
+            Label(pTr("Ready for the retailer. Placement is still unconfirmed."), systemImage: "clock")
+                .accessibilityIdentifier("pickup.handoff.unconfirmed")
+        }
         if model.ready, !model.hasPendingSave, model.result == nil, model.frozenSnapshot == nil,
            journey.closedAt == nil, journey.basket?.phase == .draft, !journey.isAtHomeOnlyPlan {
             NavigationLink(pTr("Review whole checkout")) { PickupCheckoutView(model: model) }
         }
-        Button(pTr("Freeze reviewed basket")) {
-            Task {
-                guard access.unlocked else { return }
-                await model.freeze(reviewing: journey)
+        if model.result != nil, model.frozenSnapshot == nil {
+            Button(pTr("Freeze reviewed basket")) {
+                Task {
+                    guard access.unlocked else { return }
+                    await model.freeze(reviewing: journey)
+                }
             }
-        }.disabled(model.result == nil || model.frozenSnapshot != nil)
+        }
         if let snapshot = model.frozenSnapshot {
             let copy = HandoffCopy.retailer(snapshot, language: recipientLanguage)
             Section(pTr("Dated snapshot")) {
@@ -827,30 +836,11 @@ struct PickupHandoffView: View {
             PickupRecipientSection(model: model, channel: .retailer, versionID: snapshot.id,
                                    language: recipientLanguage)
                 .id(snapshot.id)
-            TextField(pTr("Retailer website (https://…)"), text: $retailerURL).keyboardType(.URL).textInputAutocapitalization(.never)
-            Button(pTr("Open retailer website")) { Task {
-                guard access.unlocked, model.hasCurrentBasketStockBasis, model.frozenSnapshot?.id == snapshot.id else { return }
-                guard let url = Self.retailerWebsite(retailerURL) else {
-                    retailerOpenError = pTr("Enter a valid https retailer address.")
-                    return
-                }
-                if await UIApplication.shared.open(url) { await model.recordHandoff(.retailerOpened, snapshot: snapshot, destination: url.host) }
-                else { retailerOpenError = pTr("Could not open the retailer. Placement remains unconfirmed.") }
-            } }.disabled(!model.hasCurrentBasketStockBasis)
-            Button(pTr("Still checking out")) { dismiss() }
-            Button(pTr("I placed this order")) { Task {
-                guard access.unlocked else { return }
-                await model.reportPlaced(reviewing: snapshot, by: access.localActorID)
-            } }.buttonStyle(.borderedProminent)
-                .disabled(!model.hasCurrentBasketStockBasis)
-            if !model.hasCurrentBasketStockBasis {
-                Text(ledgerText("The frozen order keeps its original quantities. Reporting an order you already placed does not confirm that the changed food supply covers every meal."))
-                Button(ledgerText("I already placed this original order with the retailer")) {
-                    Task {
-                        guard access.unlocked else { return }
-                        await model.reportPlaced(reviewing: snapshot, by: access.localActorID, acknowledgingChangedStock: true)
-                    }
-                }.accessibilityIdentifier("pickupReportOriginalOrderAfterStockChange")
+            Section(pTr("At the retailer")) {
+                retailerWebsiteButton(snapshot: snapshot)
+            }
+            Section(pTr("Order status")) {
+                reportPlacement(snapshot: snapshot)
             }
             Button(pTr("Reopen draft and recheck prices")) {
                 Task {
@@ -859,6 +849,37 @@ struct PickupHandoffView: View {
                 }
             }
             PickupHandoffHistory(actions: journey.basket?.handoffActions ?? [])
+        }
+    }
+
+    @ViewBuilder private func retailerWebsiteButton(snapshot: HandoffSnapshot) -> some View {
+        TextField(pTr("Retailer website (https://…)"), text: $retailerURL).keyboardType(.URL).textInputAutocapitalization(.never)
+        Button(pTr("Open retailer website")) { Task {
+            guard access.unlocked, model.hasCurrentBasketStockBasis, model.frozenSnapshot?.id == snapshot.id else { return }
+            guard let url = Self.retailerWebsite(retailerURL) else {
+                retailerOpenError = pTr("Enter a valid https retailer address.")
+                return
+            }
+            if await UIApplication.shared.open(url) { await model.recordHandoff(.retailerOpened, snapshot: snapshot, destination: url.host) }
+            else { retailerOpenError = pTr("Could not open the retailer. Placement remains unconfirmed.") }
+        } }.disabled(!model.hasCurrentBasketStockBasis)
+    }
+
+    @ViewBuilder private func reportPlacement(snapshot: HandoffSnapshot) -> some View {
+        Button(pTr("Still checking out")) { dismiss() }
+        Button(pTr("I placed this order")) { Task {
+            guard access.unlocked else { return }
+            await model.reportPlaced(reviewing: snapshot, by: access.localActorID)
+        } }.buttonStyle(.borderedProminent)
+            .disabled(!model.hasCurrentBasketStockBasis)
+        if !model.hasCurrentBasketStockBasis {
+            Text(ledgerText("The frozen order keeps its original quantities. Reporting an order you already placed does not confirm that the changed food supply covers every meal."))
+            Button(ledgerText("I already placed this original order with the retailer")) {
+                Task {
+                    guard access.unlocked else { return }
+                    await model.reportPlaced(reviewing: snapshot, by: access.localActorID, acknowledgingChangedStock: true)
+                }
+            }.accessibilityIdentifier("pickupReportOriginalOrderAfterStockChange")
         }
     }
 }

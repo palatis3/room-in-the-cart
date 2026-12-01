@@ -106,6 +106,7 @@ private struct FamilyDecisionServiceView: View {
     @State private var occasion = ""
     @State private var observation = ""
     @State private var editing = false
+    @State private var retryToRemove: FamilyDecisionIntent?
     @State private var confirming: ReviewedAction?
     private struct ReviewedAction: Identifiable {
         let id = UUID()
@@ -130,11 +131,12 @@ private struct FamilyDecisionServiceView: View {
             if editing && chosenShop == nil { Text(fd("Choose a shared shop, then review the copy before saving it.")) }
             if model.busy { ProgressView(fd("Checking decision records…")) }
             if let notice = model.notice { Text(notice) }
-            if model.pending != nil {
+            if let pending = model.pending {
                 Section(fd("Saved retry")) {
                     Text(fd("The service may already have this change. Retry the original to check it."))
                     Button(fd("Retry original change")) { Task { await model.retry() } }
-                    Button(fd("Discard local retry"), role: .destructive) { Task { await model.discardRetry() } }
+                    Button(fd("Discard local retry"), role: .destructive) { retryToRemove = pending }
+                        .accessibilityIdentifier("history.reviewDiscardDecisionRetry")
                 }
             }
             Section(fd("Shared shop for this record")) {
@@ -214,7 +216,19 @@ private struct FamilyDecisionServiceView: View {
         .onChange(of: permitsResults) { _, allowed in if !allowed { model.forgetSearch() } }
         .onChange(of: [dish,product,occasion]) { _,_ in model.forgetSearch() }
         .onChange(of: chosenShop) { _,_ in
+            retryToRemove = nil
             recordID = ""; observation = ""; model.closeRecord()
+        }
+        .onChange(of: model.pending) { _, pending in
+            if retryToRemove != pending { retryToRemove = nil }
+        }
+        .onChange(of: scene) { _, phase in if phase != .active { retryToRemove = nil } }
+        .alert(fd("Remove this retry from this iPhone?"), isPresented: Binding(
+            get: { retryToRemove != nil }, set: { if !$0 { retryToRemove = nil } }), presenting: retryToRemove) { original in
+            Button(tr("Cancel"), role: .cancel) {}
+            Button(fd("Remove this retry"), role: .destructive) { Task { await model.discardRetry(original) } }
+        } message: { _ in
+            Text(fd("The household may already have this change. Removing the retry cannot undo a saved decision. To check the original result, cancel and retry the change."))
         }
         .onChange(of: model.record) { _,_ in observation = "" }
         .onChange(of: model.lastWrite) { _,_ in draft = .init(kind:.preference,dish:nil,product:nil,occasion:nil,decision:"",outcome:nil); observation = ""; editing = false }

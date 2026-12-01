@@ -110,20 +110,30 @@ private struct PickupAmendmentEditor: View {
     var body: some View {
         WorkingForm {
             if canAccess {
-                PickupSaveStatus(model: model)
+                if model.hasPendingSave {
+                    if let review, model.hasPendingRetailerAmendment(review) {
+                        Text(pTr("This retailer amendment is waiting to save.")).foregroundStyle(Theme.warning)
+                    } else {
+                        Text(pTr("Finish the earlier change in Pickup before recording this amendment."))
+                            .foregroundStyle(Theme.warning)
+                    }
+                } else {
+                    PickupSaveStatus(model: model)
+                }
                 if let review {
                     Section(pTr("Retailer confirmation")) {
                         Text(review.event.retailerReference)
                         Text(review.event.confirmedAt.formatted())
                         AmendmentChanges(before: base.lines, after: review.event.lines)
                     }
-                    Button(pTr("Confirm retailer amendment")) {
+                    Button(pTr(model.hasPendingSave ? "Retry this amendment" : "Confirm retailer amendment")) {
                         Task {
                             if await model.confirmRetailerAmendment(review, currentActor: {
                                 access.unlocked ? access.localActorID : nil
                             }) { dismiss() }
                         }
                     }.accessibilityIdentifier("pickup.amendment.confirm")
+                        .disabled(model.hasPendingSave && !model.hasPendingRetailerAmendment(review))
                     Button(pTr("Edit this review")) { self.review = nil }.disabled(model.hasPendingSave)
                 } else {
                     Section {
@@ -144,7 +154,7 @@ private struct PickupAmendmentEditor: View {
                             lines: lines, confirmedAt: confirmedAt, retailerReference: reference, recordedByLocalActorID: base.actorID)
                         review = PickupAmendmentReview(base: base, event: event)
                     }.accessibilityIdentifier("pickup.amendment.preview")
-                        .disabled(reference.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || base.lines == lines)
+                        .disabled(model.hasPendingSave || reference.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || base.lines == lines)
                 }
             }
         }

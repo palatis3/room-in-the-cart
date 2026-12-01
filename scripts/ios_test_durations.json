@@ -67,7 +67,7 @@
     "RoomInTheCartUITests/FreeJourneyUITests/testFreePickupRepairKeepsTheNeedOpenWhenAcceptedFallbackToolsAreUnavailable": 59,
     "RoomInTheCartUITests/FreeJourneyUITests/testFreeRepeatLastWeekPreviewsAndAddsOneNewDatedDinner": 104,
     "RoomInTheCartUITests/FreeJourneyUITests/testFreeSingleDinnerSwapReopensItsReplacementAndRestoresTheOriginalOnUndo": 148,
-    "RoomInTheCartUITests/FreeJourneyUITests/testHouseholdDiscoveryReturnsToDinnersAndRecordsInUSSpanish": 28,
+    "RoomInTheCartUITests/FreeJourneyUITests/testHouseholdDiscoveryReturnsToDinnersAndStaysOutOfHistoryInUSSpanish": 28,
     "RoomInTheCartUITests/FreeJourneyUITests/testIngredientContributionActionsHaveSeparateAccessibleTargets": 26,
     "RoomInTheCartUITests/FreeJourneyUITests/testInterruptedProductScanResumesAfterTerminationAndCanBeDiscarded": 43,
     "RoomInTheCartUITests/FreeJourneyUITests/testInvalidStickerDigitsKeepManualFoodFindableByNameAfterColdReturn": 82,

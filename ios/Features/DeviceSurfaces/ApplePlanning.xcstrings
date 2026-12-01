@@ -443,19 +443,19 @@
         }
       }
     },
-    "This is a one-time copy. Moving dinner in the meal plan will not move the calendar event.": {
+    "This is a one-time copy. Edit or remove the event in Calendar. Moving dinner in the meal plan will not move the calendar event.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This is a one-time copy. Moving dinner in the meal plan will not move the calendar event."
+            "value": "This is a one-time copy. Edit or remove the event in Calendar. Moving dinner in the meal plan will not move the calendar event."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta es una copia independiente. Si cambias la cena de día en el plan, el evento del calendario conservará su fecha."
+            "value": "Esta es una copia independiente. Si cambias la cena de día en el plan, el evento del calendario conservará su fecha. Para cambiar o eliminar el evento, abre Calendario."
           }
         }
       }

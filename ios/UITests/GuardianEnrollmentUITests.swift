@@ -159,6 +159,7 @@ import XCTest
                              (spanish ? "Historial" : "History", "records.planTogether")] {
             app.tabBars.buttons[tab].tap()
             XCTAssertFalse(app.buttons[entry].exists)
+            XCTAssertFalse(app.buttons["membership.sample.membership"].exists)
         }
         tap("settings")
         XCTAssertFalse(element(spanish ? "Membresía del hogar" : "Household membership").exists)

@@ -47,7 +47,7 @@ test('a protected pickup shows the next shop before sending and keeps the draft 
   }
   submit(root,dom);await waitForIdle(root);
   assert.equal(sends.length,1);assert.equal(sends[0].body.route,'next');
-  assert.match(root.textContent,/Received for the next shop/);dom.window.close();
+  assert.match(root.textContent,/Received by the household for the next shop/);dom.window.close();
  }
 });
 
@@ -62,6 +62,42 @@ test('a contributor chooses the intended pickup when two are open and reviews th
  submit(root,dom);assert.match(root.querySelector('form').textContent,/November 12/);
  submit(root,dom);await waitForIdle(root);
  assert.equal(sent.length,1);assert.equal(sent[0].shopId,'second');assert.equal(sent[0].body.route,'next');dom.window.close();
+});
+
+test('a queued request retains its original pickup and route when the contributor changes language and selects a different pickup', async t => {
+ const pickups = ['first', 'second'].map((shopId, i) => ({shopId, createdAt: '2026-11-1' + i + 'T13:00:00Z', nextShopOnly: i === 1}));
+ const attempts = [], received = [];
+ const api = fakeAPI({
+  session: async () => ({...session(), queueConsent:true, selectionRequired:true, shopId:null}),
+  requestPickups: async () => pickups,
+  requests: async () => received,
+  command: async (_, cmd) => {
+   attempts.push(cmd);
+   if (attempts.length === 1) throw new ApiError('network', 0);
+   const row = {...own(), originalItem:cmd.body.originalItem, shopId:cmd.shopId, route:cmd.body.route};
+   received.push(row); return row;
+  }
+ });
+ const {root, dom} = await setup(api); t.after(() => dom.window.close());
+ const choose = (id, value) => {
+  const input = root.querySelector('#' + id);
+  input.value = value; input.dispatchEvent(new dom.window.Event('change', {bubbles:true}));
+ };
+ choose('request-pickup', 'second');
+ root.querySelector('input[type=checkbox]').click();
+ type(dom, 'item', 'Arroz'); submit(root,dom); submit(root,dom); await waitForIdle(root);
+ choose('request-pickup', 'first'); choose('language', 'es');
+ const pending = root.querySelector('section article');
+ assert.match(pending.textContent, /Arroz/);
+ assert.match(pending.textContent, /Pedido 2/);
+ assert.match(pending.textContent, /Próxima compra/i);
+ assert.doesNotMatch(pending.textContent, /Pedido 1|Recibida por el hogar/);
+ click(pending, 'Reintentar'); await waitForIdle(root);
+ assert.deepEqual(attempts[1], attempts[0]); assert.equal(attempts.length, 2);
+ assert.equal(attempts[1].shopId, 'second');
+ assert.match(root.querySelector('[role="status"]').textContent, /recibida por el hogar para la próxima compra/i);
+ assert.match(root.textContent, /Pendiente de revisión por quien hace la compra/);
+ assert.equal(root.querySelector('#request-pickup').value, 'first');
 });
 
 test('a scoped single-pickup review describes the shared destination without displaying its identifier', async () => {
@@ -257,13 +293,13 @@ test('Spanish request review preserves original food names and unknown quantity'
  const sent=[];const {root,dom}=await setup(fakeAPI({command:async(s,c)=>sent.push(c)}),'es-US');
  assert.match(root.textContent,/Pedir a quien hace la compra/);type(dom,'item','No-salt frijoles');submit(root,dom);
  assert.match(root.textContent,/No-salt frijoles/);assert.match(root.textContent,/Cantidad sin confirmar/);
- submit(root,dom);await waitForIdle(root);assert.equal(sent.length,1);assert.equal(sent[0].body.originalItem,'No-salt frijoles');assert.equal(sent[0].body.ownQuantity,null);assert.match(root.textContent,/Recibida por quien hace la compra/);
+ submit(root,dom);await waitForIdle(root);assert.equal(sent.length,1);assert.equal(sent[0].body.originalItem,'No-salt frijoles');assert.equal(sent[0].body.ownQuantity,null);assert.match(root.textContent,/Recibida por el hogar/);
 });
 
 test('offline unconsented send is not saved and retry preserves operation key',async()=>{
  const sent=[];const {root,dom}=await setup(fakeAPI({command:async(s,c)=>{sent.push(c);throw new ApiError('network',0);}}));
  type(dom,'item','Milk');submit(root,dom);submit(root,dom);await waitForIdle(root);assert.match(root.textContent,/Not saved/);assert.match(root.textContent,/Milk/);
- submit(root,dom);await waitForIdle(root);assert.equal(sent.length,2);assert.equal(sent[0].clientKey,sent[1].clientKey);assert.doesNotMatch(root.textContent,/Received by the shopper/);
+ submit(root,dom);await waitForIdle(root);assert.equal(sent.length,2);assert.equal(sent[0].clientKey,sent[1].clientKey);assert.doesNotMatch(root.textContent,/Received by the household/);
 });
 
 test('a pickup choice change keeps an unconfirmed request bound to its reviewed pickup', async t => {
@@ -300,7 +336,7 @@ test('a pickup choice change keeps an unconfirmed request bound to its reviewed 
       await waitForIdle(root);
       assert.deepEqual(attempts.map(c => c.shopId), [first, first]);
       assert.deepEqual(attempts[1], attempts[0]);
-      assert.match(root.textContent, /Received by the shopper/);
+      assert.match(root.textContent, /Received by the household/);
     }
   }
 });
@@ -331,7 +367,7 @@ test('explicitly consented disconnected request is durably queued, never labeled
  const s={...session(),queueConsent:true};const {app,root,dom}=await setup(fakeAPI({session:async()=>s,command:async()=>{throw new ApiError('network',0);}}));
  const consent=root.querySelector('input[type=checkbox]');consent.checked=true;consent.dispatchEvent(new dom.window.Event('change'));
  type(dom,'item','Rice');submit(root,dom);submit(root,dom);await waitForIdle(root);
- assert.match(root.textContent,/Saved on this browser. Receipt unconfirmed./);assert.doesNotMatch(root.textContent,/Received by the shopper/);
+ assert.match(root.textContent,/Saved on this browser. Receipt unconfirmed./);assert.doesNotMatch(root.textContent,/Received by the household/);
  const copy = [...root.querySelectorAll('form button')].find(button => button.textContent === 'Copy your text');
  assert.ok(copy.closest('[hidden]'));
  app.suspendForHistory();
@@ -355,7 +391,7 @@ test('a request reviewed after disconnect survives reload and retries only after
  const [pending]=await outbox.list(scopeFor(s));
  assert.equal(pending?.command.body.originalItem,'Rice');
  assert.match(root.textContent,/Saved on this browser. Receipt unconfirmed./);
- assert.doesNotMatch(root.textContent,/Received by the shopper/);
+ assert.doesNotMatch(root.textContent,/Received by the household/);
  assert.equal(sent.length,0);
 
  const reloaded=await setup(api,'en',outbox);
@@ -366,7 +402,7 @@ test('a request reviewed after disconnect survives reload and retries only after
  click(reloaded.root,'Retry');await waitForIdle(reloaded.root);
  assert.deepEqual(sent,[pending.command]);
  assert.deepEqual(await outbox.list(scopeFor(s)),[]);
- assert.match(reloaded.root.textContent,/Received by the shopper/);
+ assert.match(reloaded.root.textContent,/Received by the household/);
 });
 
 test('offline queueing still requires consent and an unexpired replay window',async()=>{
@@ -386,7 +422,7 @@ test('offline queueing still requires consent and an unexpired replay window',as
   type(dom,'item','Rice');submit(root,dom);submit(root,dom);await waitForIdle(root);
   assert.deepEqual(await outbox.list(scopeFor(s)),[]);
   assert.match(root.textContent,/Rice/);
-  assert.doesNotMatch(root.textContent,/Saved on this browser. Receipt unconfirmed.|Received by the shopper/);
+  assert.doesNotMatch(root.textContent,/Saved on this browser. Receipt unconfirmed.|Received by the household/);
  }
 });
 
@@ -639,7 +675,7 @@ for (const action of ['send', 'edit', 'withdraw']) for (const [failure, status] 
   }
   await waitForIdle(root);
   assert.equal(writes, 1);
-  assert.match(root.querySelector('[role="status"]').textContent, action === 'withdraw' ? /Withdrawn/ : /Received by the shopper/);
+  assert.match(root.querySelector('[role="status"]').textContent, action === 'withdraw' ? /Withdrawn/ : /Received by the household/);
   const card = root.querySelector('article[data-request-id]');
   assert.equal(card?.querySelector('h3')?.textContent, confirmed.originalItem + (action === 'withdraw' ? ' · Withdrawn' : ''));
   if (action === 'withdraw') {
@@ -759,7 +795,7 @@ test('only the owning queue can recover a rejected correction and concurrent tab
 
 test('received is retained if refresh fails after a committed send',async()=>{
  let reads=0;const {root,dom}=await setup(fakeAPI({requests:async()=>{if(++reads>1)throw new ApiError('network',0);return [];}}));
- type(dom,'item','Eggs');submit(root,dom);submit(root,dom);await waitForIdle(root);assert.match(root.textContent,/Received by the shopper/);assert.doesNotMatch(root.textContent,/Not saved/);
+ type(dom,'item','Eggs');submit(root,dom);submit(root,dom);await waitForIdle(root);assert.match(root.textContent,/Received by the household/);assert.doesNotMatch(root.textContent,/Not saved/);
 });
 
 test('revocation purges household display and exposes no cached request',async()=>{
@@ -800,7 +836,7 @@ test('storage quota errors never turn an offline request into saved or received'
  const denied={list:async()=>[],clear:async()=>{},put:async()=>{throw new Error('QuotaExceededError');}};
  const app=new WebApp(root,fakeAPI({session:async()=>({...session(),queueConsent:true}),command:async()=>{throw new ApiError('network',0);}}),denied);
  await app.start();const consent=root.querySelector('input[type=checkbox]');consent.checked=true;consent.dispatchEvent(new dom.window.Event('change'));
- type(dom,'item','Milk');submit(root,dom);submit(root,dom);await waitForIdle(root);assert.match(root.textContent,/Not saved/);assert.match(root.textContent,/Milk/);assert.doesNotMatch(root.textContent,/Saved on this browser. Receipt unconfirmed.|Received by the shopper/);
+ type(dom,'item','Milk');submit(root,dom);submit(root,dom);await waitForIdle(root);assert.match(root.textContent,/Not saved/);assert.match(root.textContent,/Milk/);assert.doesNotMatch(root.textContent,/Saved on this browser. Receipt unconfirmed.|Received by the household/);
 });
 
 test('denying access to indexedDB itself still lets an invite open and a contributor send online',async(t)=>{
@@ -823,7 +859,7 @@ test('denying access to indexedDB itself still lets an invite open and a contrib
  root.querySelector('input[type=checkbox]').click();
  type(dom,'item','Rolled oats');submit(root,dom);submit(root,dom);await waitForIdle(root);
  assert.equal(sent.length,1);assert.equal(sent[0].body.originalItem,'Rolled oats');
- assert.match(root.textContent,/Received by the shopper/);
+ assert.match(root.textContent,/Received by the household/);
 });
 
 test('eviction during an open session replaces the waiting notice after refresh',async()=>{
@@ -840,9 +876,9 @@ test('eviction during an open session replaces the waiting notice after refresh'
   deletion.onsuccess=resolve;deletion.onerror=()=>reject(deletion.error);
  });
  await app.start();assert.match(root.textContent,/no longer stored on this browser/);
- assert.doesNotMatch(root.textContent,/Waiting to send|Queued oats|Received by the shopper/);
+ assert.doesNotMatch(root.textContent,/Waiting to send|Queued oats|Received by the household/);
  const reloaded=await setup(api,'en',outbox);
- assert.doesNotMatch(reloaded.root.textContent,/Waiting to send|Queued oats|Received by the shopper/);
+ assert.doesNotMatch(reloaded.root.textContent,/Waiting to send|Queued oats|Received by the household/);
  assert.equal(attempts,1);
 });
 
@@ -871,7 +907,7 @@ test('a confirmed queued retry keeps its receipt if browser storage fails during
  type(dom,'item','Queued rice');submit(root,dom);submit(root,dom);await waitForIdle(root);
  outbox.remove=async()=>{throw new DOMException('Storage denied','SecurityError');};
  click(root,'Retry');await waitForIdle(root);
- assert.match(root.textContent,/Received by the shopper/);
+ assert.match(root.textContent,/Received by the household/);
  assert.match(root.textContent,/Received; local cleanup pending/);
  assert.doesNotMatch(root.textContent,/Not saved|Saved on this browser. Receipt unconfirmed./);
 });
@@ -896,9 +932,9 @@ for(const scenario of ['live replay window','expired replay window','changed mem
   assert.equal(posts,1);
   if(scenario==='changed member'){
    assert.equal(removals,1);assert.match(root.textContent,/Access has ended/);
-   assert.doesNotMatch(root.textContent,/Confirmed rice|Received by the shopper/);
+   assert.doesNotMatch(root.textContent,/Confirmed rice|Received by the household/);
   }else{
-   assert.equal(removals,2);assert.match(root.textContent,/Received by the shopper/);
+   assert.equal(removals,2);assert.match(root.textContent,/Received by the household/);
    assert.doesNotMatch(root.textContent,/Confirmed rice|needs a new review|local cleanup pending/);
   }
   assert.deepEqual(await outbox.list(scopeFor(original)),[]);
@@ -970,7 +1006,7 @@ for (const change of ['expiry', 'refresh', 'turn off']) {
     assert.equal(attempts.length, 2);
     assert.deepEqual(attempts[1], attempts[0]);
     assert.equal(receipts.size, 1);
-    assert.match(root.textContent, /Received by the shopper/);
+    assert.match(root.textContent, /Received by the household/);
   });
 }
 
@@ -1248,7 +1284,7 @@ test('confirmed receipt remains received when deleting a queued copy fails',asyn
  const app=new WebApp(root,fakeAPI({session:async()=>({...session(),queueConsent:true})}),outbox);await app.start();
  const consent=root.querySelector('input[type=checkbox]');consent.checked=true;consent.dispatchEvent(new dom.window.Event('change'));
  type(dom,'item','Rice');submit(root,dom);submit(root,dom);await waitForIdle(root);
- assert.match(root.textContent,/Received by the shopper/);assert.match(root.textContent,/Received; local cleanup pending/);assert.doesNotMatch(root.textContent,/Not saved|Saved on this browser. Receipt unconfirmed./);
+ assert.match(root.textContent,/Received by the household/);assert.match(root.textContent,/Received; local cleanup pending/);assert.doesNotMatch(root.textContent,/Not saved|Saved on this browser. Receipt unconfirmed./);
 });
 
 test('confirmed logout reports a local storage cleanup failure without exposing records',async()=>{
@@ -1353,6 +1389,7 @@ test('lost editor reply retries identical reviewed bytes after refresh advances 
  assert.match(root.textContent,/Revision: 8/);assert.match(root.textContent,/Reviewed revision: 7/);click(root,'Retry original suggestion');await waitForIdle(root);
  assert.equal(commits,1);assert.equal(requests.length,2);assert.equal(requests[0],requests[1]);
  assert.match(root.textContent,/Suggestion received for shopper review/);
+ assert.doesNotMatch(root.textContent,/This draft is only kept on this page/);
  click(root,'Check suggestion status');await waitForIdle(root);
  assert.match(root.textContent,/Suggestion reviewed/);assert.doesNotMatch(root.textContent,/99999/);
 });

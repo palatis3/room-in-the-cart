@@ -65,9 +65,18 @@ struct RestoredDestinationView: View {
             } else { unavailable }
         }
     }
-    private var unavailable: some View {
-        ContentUnavailableView(ht("Household access changed"), systemImage: "lock",
-            description: Text(ht("Return to the previous screen and choose the current household or shop again.")))
+    @ViewBuilder private var unavailable: some View {
+        switch destination {
+        case .shoppingList:
+            ContentUnavailableView(tr("Shopping list unavailable"), systemImage: "cart",
+                description: Text(tr("Return to Shop and choose a list on this iPhone.")))
+        case .comparison, .savedComparisons:
+            ContentUnavailableView(tr("Comparison unavailable"), systemImage: "scalemass",
+                description: Text(tr("Return to History to see the comparisons available on this iPhone.")))
+        case .household:
+            ContentUnavailableView(ht("Household access changed"), systemImage: "lock",
+                description: Text(ht("Return to the previous screen and choose the current household or shop again.")))
+        }
     }
 }
 

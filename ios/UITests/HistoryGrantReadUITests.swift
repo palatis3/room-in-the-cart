@@ -62,6 +62,13 @@ import XCTest
         openGrantedHistory()
         openAllowedObservation()
         tap(element("history.loadPrices"))
+        let filters = element("history.priceFilters")
+        tap(filters)
+        fill("Rice", field: app.textFields["history.filterStore"])
+        tap(filters)
+        XCTAssertTrue(element("history.matchCount").exists)
+        tap(element("history.clearFilters"))
+        XCTAssertFalse(element("history.activeFilters").exists)
         let compare = element("history.compareBasket")
         tap(compare)
         assertText("Choose the first store")
@@ -73,7 +80,8 @@ import XCTest
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Choose the first store")).firstMatch.exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["Prices and period budgets"].waitForExistence(timeout: 10))
-        assertText("Filters apply only to loaded")
+        XCTAssertFalse(element("history.priceFilters").exists)
+        XCTAssertFalse(element("history.activeFilters").exists)
         XCTAssertFalse(compare.exists)
         XCTAssertFalse(app.staticTexts["Basket-only rice"].exists)
         let remembered = element("history.savedReference." + allowed)
@@ -107,7 +115,10 @@ import XCTest
         capture("E09-revocation-clears-raw-envelope-and-saved-source")
     }
     func testRefreshingHistoryAfterAnUnavailableRecordClearsBothDateFilters() throws {
+        app.launchArguments.append("--history-paid-basket")
         openGrantedHistory()
+        tap(element("history.loadPrices"))
+        tap(element("history.priceFilters"))
         let start = app.switches["Filter from an evidence date"]
         let end = app.switches["Filter through an evidence date"]
         func setFilter(_ row: XCUIElement, enabled: Bool) {
@@ -163,6 +174,8 @@ import XCTest
         XCTAssertTrue(refresh.waitForExistence(timeout: 12))
         tap(refresh)
         XCTAssertTrue(element("history.newObservation").waitForExistence(timeout: 12))
+        tap(element("history.loadPrices"))
+        tap(element("history.priceFilters"))
         reveal(start)
         XCTAssertEqual(start.value as? String, "0", "Reloading history clears its lower date bound")
         reveal(end)

@@ -202,6 +202,7 @@ enum HelpTopic: String, CaseIterable, Identifiable {
         switch self {
         case .household: return helpText("Household sharing")
         case .records: return helpText("Record recovery")
+        case .lostDevice: return helpText("Lost device")
         case .membership: return mtr("Membership")
         default: return title
         }
@@ -299,7 +300,7 @@ private struct HelpArticleView: View {
                 if !household.locked, household.accountAccess.allowsHousehold,
                    let lifecycle = household.lifecycle, lifecycle.canReviewDevices {
                     NavigationLink(DeviceManagementCopy.text("Household devices")) {
-                        if let devices = lifecycle.makeDevicesModel() { HouseholdDevicesView(model: devices) }
+                        LostDeviceHelpDestination(lifecycle: lifecycle)
                     }.accessibilityIdentifier("help.devices.manage")
                 }
             case .invitations:
@@ -349,6 +350,31 @@ private struct HelpArticleView: View {
         }.navigationTitle(topic.navigationTitle).navigationBarTitleDisplayMode(.inline)
     }
     private func paragraph(_ value: String) -> some View { Text(value).fixedSize(horizontal: false, vertical: true) }
+}
+
+private struct LostDeviceHelpDestination: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var household: HouseholdModel
+    @ObservedObject var lifecycle: HouseholdLifecycleModel
+    @State private var devices: HouseholdDevicesModel?
+
+    init(lifecycle: HouseholdLifecycleModel) {
+        self.lifecycle = lifecycle
+        _devices = State(initialValue: lifecycle.makeDevicesModel())
+    }
+
+    var body: some View {
+        if !household.locked, household.accountAccess.allowsHousehold,
+           household.lifecycle === lifecycle, let devices, devices.live {
+            HouseholdDevicesView(model: devices)
+        } else {
+            WorkingForm {
+                Text(helpText("Device access has changed. Reopen the guide to check what you can manage."))
+                Button(helpText("Back to lost-device help")) { dismiss() }
+            }
+            .navigationTitle(DeviceManagementCopy.text("Household devices"))
+        }
+    }
 }
 
 private struct WidgetHelpLinks: View {

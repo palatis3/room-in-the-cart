@@ -5,6 +5,7 @@ import RecordArchive
 /// and the separate recovered-pantry sheet; this surface never activates a store.
 struct RecordsPantrySection: View {
     @ObservedObject var model: RecordsPantryToolsModel
+    let introFocus: AccessibilityFocusState<RecordsToolsView.Tool?>.Binding
     @State private var privateAcknowledged = false
     @State private var keySaved = false
     @State private var showKey = false
@@ -15,6 +16,7 @@ struct RecordsPantrySection: View {
         Group {
             Section(recordsText("Pantry recovery")) {
                 Text(recordsText("Save an encrypted backup of your pantry or import one as a separate copy on this iPhone."))
+                    .id(RecordsToolsView.Tool.pantry).accessibilityFocused(introFocus, equals: .pantry)
                 if showKey {
                     TextField(recordsText("Recovery key"), text: $model.recoveryKey)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()

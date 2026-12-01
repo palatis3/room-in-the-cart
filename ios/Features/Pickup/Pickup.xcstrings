@@ -1,6 +1,108 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "At the retailer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At the retailer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En la tienda"
+          }
+        }
+      }
+    },
+    "Order status": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Order status"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estado del pedido"
+          }
+        }
+      }
+    },
+    "Ready for the retailer. Placement is still unconfirmed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready for the retailer. Placement is still unconfirmed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya puedes ir a la tienda. Aún falta confirmar si hiciste el pedido."
+          }
+        }
+      }
+    },
+    "This retailer amendment is waiting to save.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This retailer amendment is waiting to save."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este cambio del pedido está pendiente de guardarse."
+          }
+        }
+      }
+    },
+    "Finish the earlier change in Pickup before recording this amendment.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish the earlier change in Pickup before recording this amendment."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Termina el cambio pendiente en Recolección antes de registrar este cambio del pedido."
+          }
+        }
+      }
+    },
+    "Retry this amendment": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry this amendment"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a guardar este cambio del pedido"
+          }
+        }
+      }
+    },
     "This credit changed. Review the current financial records.": {
       "extractionState": "manual",
       "localizations": {

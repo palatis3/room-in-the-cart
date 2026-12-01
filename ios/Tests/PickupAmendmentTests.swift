@@ -119,6 +119,13 @@ import SQLite3
         let saved = await f.model.confirmRetailerAmendment(candidate, currentActor: { actor })
         XCTAssertFalse(saved)
         XCTAssertTrue(f.model.hasPendingSave)
+        XCTAssertTrue(f.model.hasPendingRetailerAmendment(candidate))
+        let differentEvent = try review(f.model, actor: f.actor, lines: [])
+        let changedContents = try review(f.model, actor: f.actor, lines: candidate.base.lines, id: candidate.event.id)
+        XCTAssertFalse(f.model.hasPendingRetailerAmendment(differentEvent))
+        XCTAssertFalse(f.model.hasPendingRetailerAmendment(changedContents))
+        let otherRetry = await f.model.confirmRetailerAmendment(differentEvent, currentActor: { actor })
+        XCTAssertFalse(otherRetry)
         XCTAssertEqual(f.model.journey, before)
         XCTAssertEqual(sqlite3_exec(lock, "ROLLBACK", nil, nil, nil), SQLITE_OK)
         actor = nil

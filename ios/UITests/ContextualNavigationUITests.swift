@@ -338,7 +338,7 @@ import UIKit
         launch(reset: true, largestText: true)
         tap(element("openPickupList"))
         tap(element("ledgerImport"))
-        let navigation = app.navigationBars["Bring the list"]
+        let navigation = app.navigationBars["Add groceries"]
         XCTAssertTrue(navigation.waitForExistence(timeout: 8))
 
         let editor = app.textViews["ledgerImportText"]
@@ -373,7 +373,7 @@ import UIKit
             let form = app.collectionViews["ledgerImportForm"]
             for attempt in 0...3 {
                 guard navigation.exists, form.exists else {
-                    XCTFail("Bring the list must remain open while focusing the pasted editor")
+                    XCTFail("Add groceries must remain open while focusing the pasted editor")
                     return
                 }
                 let viewport = form.frame.intersection(app.windows.firstMatch.frame)
@@ -397,7 +397,7 @@ import UIKit
                 // native paste scrolls. Use the form margin to scroll back to it.
                 app.scrollForm(in: content, upward: false, besideFields: true)
             }
-            XCTFail("Pasted editor text must have an unobscured focus tap point in Bring the list")
+            XCTFail("Pasted editor text must have an unobscured focus tap point in Add groceries")
         }
         focusPastedEditor()
         if !keyboard.waitForExistence(timeout: 2) { focusPastedEditor() }

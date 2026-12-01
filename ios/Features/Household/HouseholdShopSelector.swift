@@ -8,6 +8,7 @@ struct HouseholdShopSelector: View {
     @State private var shops: [HouseholdShopChoice] = []
     @State private var cursor: UUID?
     @State private var busy = false
+    @State private var selectionFailed = false
     @State private var failed = false
     @State private var loadID = UUID()
     @State private var loadedQuery: ShopQuery?
@@ -33,8 +34,7 @@ struct HouseholdShopSelector: View {
                     Button {
                         Task {
                             guard loadedQuery == query else { return }
-                            await household.selectShop(shop.id)
-                            dismiss()
+                            await choose(shop.id)
                         }
                     } label: {
                         VStack(alignment: .leading) {
@@ -50,12 +50,27 @@ struct HouseholdShopSelector: View {
                 else if !busy && shops.isEmpty { Text(ht("No shops in this view.")) }
                 if cursor != nil { Button(ht("Load more shops")) { Task { await load(more: true) } } }
                 if busy { ProgressView() }
-                Button(ht("Use household overview")) { Task { await household.selectShop(nil); dismiss() } }
+                Button(ht("Use household overview")) { Task { await choose(nil) } }
+            } else if household.busy {
+                ProgressView(ht("Checking service…"))
+            } else {
+                ContentUnavailableView(ht("Shared shop unavailable"), systemImage: "cart",
+                    description: Text(ht("Return to Household to check your access and choose a shop.")))
+                Button(ht("Back")) { dismiss() }
             }
         }.navigationTitle(ht("Choose shared shop"))
         .disabled(busy || household.busy)
+        .alert(ht("Shared shop unavailable"), isPresented: $selectionFailed) {
+            Button(ht("Back")) { dismiss() }
+        } message: {
+            Text(ht("Return to Household to check your access and choose a shop."))
+        }
         .task(id: query) { await load(more: false) }
         .onDisappear { loadID = UUID() }
+    }
+    @MainActor private func choose(_ id: UUID?) async {
+        if await household.selectShop(id) { dismiss() }
+        else { selectionFailed = household.projection != nil && !household.locked }
     }
     private func reference(for id: UUID) -> String {
         let full = id.uuidString.lowercased()

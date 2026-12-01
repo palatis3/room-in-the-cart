@@ -269,19 +269,27 @@ import XCTest
                 XCTAssertTrue(tip.waitForNonExistence(timeout: 5))
             }
         }
-        func allBatchIDs(prefix: String, from startID: String, through footerID: String) -> Set<String> {
-            // Start on the newly opened pantry and stop at a known control below all batches.
-            // Pulling down from the top can dismiss the household's Settings sheet.
+        func allBatchIDs(prefix: String, from startID: String, through footerID: String? = nil) -> Set<String> {
+            // Start at a known control. The household sheet has a footer; the private shelf ends at the last batch.
             XCTAssertTrue(app.buttons[startID].waitForExistence(timeout: 10), "The pantry must finish loading before checking its batches")
             let batches = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix))
-            let footer = app.buttons[footerID]
             var ids = Set<String>()
+            var previousVisible: [String: Int]?
             for _ in 0..<24 {
-                ids.formUnion(batches.allElementsBoundByIndex.map(\.identifier))
-                if footer.exists && footer.isHittable { return ids }
+                let rows = batches.allElementsBoundByIndex
+                ids.formUnion(rows.map(\.identifier))
+                if let footerID {
+                    let footer = app.buttons[footerID]
+                    if footer.exists && footer.isHittable { return ids }
+                } else {
+                    var visible: [String: Int] = [:]
+                    for row in rows where row.isHittable { visible[row.identifier] = Int(row.frame.midY.rounded()) }
+                    if !visible.isEmpty, visible == previousVisible { return ids }
+                    previousVisible = visible
+                }
                 scrollContent(upward: true)
             }
-            XCTFail("Did not reach \(footerID) while enumerating \(prefix)")
+            XCTFail("Did not reach the end while enumerating \(prefix)")
             return ids
         }
         func back(from title: String) { tap(app.navigationBars[title].buttons.element(boundBy: 0)) }
@@ -291,7 +299,7 @@ import XCTest
             tap(app.buttons["Done"])
         }
         tap(app.pantryTab)
-        tap(app.buttons["pantry.setup.apply"])
+        app.completePantrySetupOnShelf()
         tap(app.buttons["pantry.add"])
         fill("Private lentils", into: "pantry.foodName")
         fill("7", into: "pantry.amount")
@@ -402,11 +410,12 @@ import XCTest
         back(from: "Household pantry")
         tap(app.navigationBars["Settings"].buttons["Done"])
         tap(app.pantryTab)
-        _ = app.pantryToolButton("pantry.receiptHistory")
-        // Opening Pantry tools scrolls past the lots. Start at the filter in
-        // the scrolling list; Add food stays pinned even when no lots are onscreen.
+        // Returning to the Pantry tab can restore its open tools destination.
+        if app.pantryToolsNavigationBar.waitForExistence(timeout: 2) {
+            tap(app.pantryToolsNavigationBar.buttons.firstMatch)
+        }
         reveal(app.buttons["pantry.locationFilter"], fullyVisible: true, initiallyUpward: false)
-        XCTAssertEqual(allBatchIDs(prefix: "pantry.lot.", from: "pantry.locationFilter", through: "pantry.receiptHistory"), [privateID])
+        XCTAssertEqual(allBatchIDs(prefix: "pantry.lot.", from: "pantry.locationFilter"), [privateID])
         let samePrivateLot = app.buttons[privateID]
         reveal(samePrivateLot)
         XCTAssertEqual(samePrivateLot.label, privateLabel)

@@ -52,6 +52,8 @@ struct RecordsToolsView: View {
     var pantry: RecordsPantryToolsModel? = nil
     var pantryErasure: RecordsPantryErasureModel? = nil
     var didDismissPantryErasure: @MainActor () async -> Void = {}
+    enum Tool: Hashable { case export, restore, pantry }
+    @AccessibilityFocusState private var focusedTool: Tool?
     @State private var exporting = false
     @State private var presentedSaveID: UUID?
     @State private var acknowledgedPrivate = false
@@ -75,6 +77,16 @@ struct RecordsToolsView: View {
                         .font(.headline).foregroundStyle(Theme.ink)
                     Text(recordsText("Export, recover and delete your own data. These tools stay free, including after membership ends."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
+                    Menu {
+                        Button(recordsText("Save a copy of selected records")) { openTool(.export, in: proxy) }
+                        Button(recordsText("Restore records from a file")) { openTool(.restore, in: proxy) }
+                        if pantry != nil {
+                            Button(recordsText("Back up or recover Pantry")) { openTool(.pantry, in: proxy) }
+                        }
+                    } label: {
+                        Label(recordsText("Go to a recovery tool"), systemImage: "list.bullet")
+                            .frame(minHeight: 44)
+                    }.accessibilityIdentifier("records.toolDirectory")
                 }
             }
             if model.busy { ProgressView(recordsText("Working on this iPhone…")) }
@@ -127,7 +139,7 @@ struct RecordsToolsView: View {
                 currentSources
                 if model.selectedCount > 0 { exportSection }
                 importSection
-                if let pantry { RecordsPantrySection(model: pantry) }
+                if let pantry { RecordsPantrySection(model: pantry, introFocus: $focusedTool) }
                 if let pantryErasure { RecordsPantryErasureSection(model: pantryErasure, didDismiss: didDismissPantryErasure) }
             }
             if let review = model.review { reviewSection(review) }
@@ -272,11 +284,22 @@ struct RecordsToolsView: View {
             Text(verbatim: model.deletionMessage(for: deletion))
         }
     }
+    private func openTool(_ tool: Tool, in reader: ScrollViewProxy) {
+        reader.scrollTo(tool, anchor: .top)
+        Task { @MainActor in
+            await Task.yield()
+            focusedTool = tool
+        }
+    }
+
     private var currentSources: some View {
         Section(recordsText("Choose records to export")) {
-            if model.currentRecords.isEmpty { Text(recordsText(model.unavailableRecords.isEmpty ? "There are no records in this export list." : "No readable source records are available for export.")) }
-            else {
+            if model.currentRecords.isEmpty {
+                Text(recordsText(model.unavailableRecords.isEmpty ? "There are no records in this export list." : "No readable source records are available for export."))
+                    .id(Tool.export).accessibilityFocused($focusedTool, equals: .export)
+            } else {
                 Button(recordsText("Select all readable records")) { model.selectAll() }
+                    .id(Tool.export).accessibilityFocused($focusedTool, equals: .export)
                 if model.selectedCount > 0 {
                     Button(recordsText("Clear selection")) { model.selectedIDs.removeAll() }
                         .accessibilityIdentifier("records.clearSelection")
@@ -456,6 +479,8 @@ struct RecordsToolsView: View {
         Section(recordsText("Bring records or recipes")) {
             Text(recordsText("Recovery saves a separate copy. A file never restores membership, consent, permissions or a retailer order."))
                 .font(.footnote).foregroundStyle(Theme.secondary)
+                .id(Tool.restore).accessibilityFocused($focusedTool, equals: .restore)
+                .accessibilityIdentifier("records.restoreIntroduction")
             RecordsRecoveryKeyField(title: recordsText("Key for an encrypted recovery file"), identifier: "records.importRecoveryKey",
                                     revealTitle: recordsText("Show key for import"), concealTitle: recordsText("Hide key for import"), key: $model.recoveryKey)
             Button(recordsText("Choose recovery or helper file…")) { chooseImportFile(recipes: false) }.accessibilityIdentifier("records.chooseFile")

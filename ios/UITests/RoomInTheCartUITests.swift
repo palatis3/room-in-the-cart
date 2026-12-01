@@ -136,6 +136,8 @@ final class RoomInTheCartUITests: XCTestCase {
         let chooser = app.navigationBars["Tonight"]
         XCTAssertTrue(chooser.waitForExistence(timeout: 8))
         tap(chooser.buttons.firstMatch)
+        XCTAssertTrue(app.pantryToolsNavigationBar.waitForExistence(timeout: 8))
+        tap(app.pantryToolsNavigationBar.buttons.firstMatch)
         XCTAssertTrue(app.buttons["pantry.moreTools"].waitForExistence(timeout: 8))
         tap(tabButton("Dinners", symbol: "fork.knife"))
         tap(app.buttons["dinner.tonight"])
@@ -1474,8 +1476,16 @@ final class RoomInTheCartUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 8))
             XCTAssertFalse(app.buttons["records.prepareOwnerText"].exists)
             screenshot(spanish ? "Kitchen 2 — Recovery — es-MX AX5" : "Kitchen 2 — Recovery — en-US")
+            tap(app.buttons["records.toolDirectory"])
+            tap(app.buttons[spanish ? "Recuperar registros de un archivo" : "Restore records from a file"])
+            let introduction = app.staticTexts["records.restoreIntroduction"]
+            let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: introduction)
+            XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 5), .completed, "Jump to the recovery instructions without selecting any file")
+            XCTAssertTrue(app.navigationBars[title].exists)
             tap(app.navigationBars[title].buttons.firstMatch)
             XCTAssertTrue(app.navigationBars[history].waitForExistence(timeout: 8))
+            tap(app.buttons["records.goToDinners"])
+            XCTAssertTrue(tabButton(spanish ? "Cenas" : "Dinners", symbol: "fork.knife").isSelected)
             app.terminate()
         }
     }

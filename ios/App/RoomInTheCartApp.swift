@@ -923,7 +923,7 @@ struct SavedComparisonsFinder: View {
 }
 
 struct RecordsView: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @EnvironmentObject private var navigation: NavigationRestorationModel
     @EnvironmentObject private var access: WorkspaceAccess
     @EnvironmentObject private var household: HouseholdModel
     @EnvironmentObject private var model: AppModel
@@ -937,40 +937,29 @@ struct RecordsView: View {
 
     var body: some View {
         JournalList {
-            if model.hasLoadedRecords, model.error == nil, let recent = model.records.first {
-                Section {
-                    SavedRow(record: recent, dateInHeader: true).privacySensitive()
-                    if let workspace = model.store?.workspaceID {
-                        NavigationLink(value: RestorableDestination.savedComparisons(
-                            actorID: access.localActorID, workspaceID: workspace)) {
-                            Label(recordsText("Find a saved comparison"), systemImage: "magnifyingglass")
-                        }.accessibilityIdentifier("records.findComparison")
-                    }
-                } header: {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(recordsText("Latest saved comparison")).font(.subheadline)
-                        Text(recent.savedAt, format: .dateTime.year().month(.wide).day())
-                            .marketJournalTitle(.title2).foregroundStyle(Theme.ink)
-                    }
-                    .textCase(nil)
-                    .privacySensitive()
-                }
-            }
             Section {
                 if pickup.pantryRouteAvailable {
                     NavigationLink {
                         PantrySetupView(pickup: pickup, ledger: ledger, destination: .receipts)
                     } label: {
-                        historyLabel(recordsText("Receipts and drafts"),
-                                     source: recordsText("Continue a receipt or find one you reviewed"),
-                                     symbol: pantryReceiptSymbol)
+                        WorkingRouteLabel(recordsText("Receipts and drafts"),
+                                          detail: recordsText("Continue a receipt or find one you reviewed"),
+                                          systemImage: pantryReceiptSymbol)
                     }.accessibilityIdentifier("records.privateReceipts")
+                }
+                if model.ready, model.hasLoadedRecords, model.error == nil, let workspace = model.store?.workspaceID {
+                    NavigationLink(value: RestorableDestination.savedComparisons(
+                        actorID: access.localActorID, workspaceID: workspace)) {
+                        WorkingRouteLabel(recordsText("Find a saved comparison"), detail: recordsText("Search by item name"), systemImage: "magnifyingglass")
+                    }.accessibilityIdentifier("records.findComparison")
+                }
+                if pickup.pantryRouteAvailable {
                     NavigationLink {
                         PantrySetupView(pickup: pickup, ledger: ledger, destination: .prices)
                     } label: {
-                        historyLabel(pantryText("Private price history"),
-                                     source: recordsText("Shelf prices, quotes and amounts you recorded"),
-                                     symbol: "tag")
+                        WorkingRouteLabel(pantryText("Private price history"),
+                                          detail: recordsText("Shelf prices, quotes and amounts you recorded"),
+                                          systemImage: "tag")
                     }.accessibilityIdentifier("records.privatePrices")
                 }
                 CheckedGroceriesHistoryLink(model: ledger)
@@ -993,6 +982,19 @@ struct RecordsView: View {
                 Label(recordsText("On this iPhone"), systemImage: "lock")
                     .marketJournalTitle(.title2).textCase(nil)
             }
+            if model.error == nil, model.hasLoadedRecords, let recent = model.records.first {
+                Section {
+                    SavedRow(record: recent, dateInHeader: true).privacySensitive()
+                } header: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(recordsText("Latest saved comparison")).font(.subheadline)
+                        Text(recent.savedAt, format: .dateTime.year().month(.wide).day())
+                            .marketJournalTitle(.title2).foregroundStyle(Theme.ink)
+                    }
+                    .textCase(nil)
+                    .privacySensitive()
+                }
+            }
             if model.error == nil && (!model.hasLoadedRecords || (model.records.isEmpty && model.unavailableRecords.isEmpty)) {
                 comparisonHistory
             }
@@ -1009,7 +1011,7 @@ struct RecordsView: View {
                 }
             }
             if hasSharedRecordsAccess, let scope = household.projection {
-                Section(ht("Shared pickup records")) {
+                Section(recordsText("Household records")) {
                     NavigationLink(ht("Find a past shared pickup")) {
                         HouseholdShopSelector(household: household, includingClosed: true)
                     }.accessibilityIdentifier("records.chooseSharedPickup")
@@ -1024,20 +1026,29 @@ struct RecordsView: View {
                     .accessibilityIdentifier("records.sharedPlacementReports")
                     NavigationLink {
                         HistoryRecordsEntryView(household: household)
-                    } label: { Label(HistoryCopy.text("Prices and period budgets"), systemImage: "calendar") }
+                    } label: { WorkingRouteLabel(HistoryCopy.text("Prices and period budgets"), detail: recordsText("Prices and budgets for shared shops"), systemImage: "calendar") }
                     .accessibilityIdentifier("records.priceBudgetHistory")
                     if household.decisionAccess != nil {
                         NavigationLink {
                             FamilyDecisionsEntry()
-                        } label: { Label(HistoryCopy.text("Family decision history"), systemImage: "person.2") }
+                        } label: { WorkingRouteLabel(HistoryCopy.text("Family decision history"), detail: recordsText("Agreements and outcomes recorded for shared shops"), systemImage: "person.2") }
                     }
-                    ManagedViewsContextLink()
+                }
+                if let current = contextualScope(household), current.permits(.managedViews) {
+                    Section(recordsText("Sharing access")) { ManagedViewsContextLink() }
                 }
             }
             Section(recordsText("Files and recovery")) {
                 RecordsRecoveryLink()
             }
-            HouseholdDiscoveryLink(household: household, accessibilityID: "records.planTogether")
+            Section(recordsText("Current lists and plans")) {
+                Button { navigation.select(.shop) } label: {
+                    WorkingRouteLabel(tr("Shop"), detail: recordsText("Groceries you still need"), systemImage: "cart")
+                }.accessibilityIdentifier("records.goToShop")
+                Button { navigation.select(.dinners) } label: {
+                    WorkingRouteLabel(tr("Dinners"), detail: recordsText("Your meal plan and saved recipes"), systemImage: "fork.knife")
+                }.accessibilityIdentifier("records.goToDinners")
+            }
             if let error = model.error {
                 Section {
                     Text(error).foregroundStyle(Theme.error)
@@ -1050,23 +1061,6 @@ struct RecordsView: View {
                 }
             }
         }.navigationTitle(tr("History")).settingsButton().task { await model.refresh() }
-    }
-
-    private func historyLabel(_ title: String, source: String, symbol: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            if !typeSize.isAccessibilitySize {
-                Image(systemName: symbol)
-                    .foregroundStyle(Theme.action)
-                    .accessibilityHidden(true)
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline)
-                Text(source).font(.subheadline).foregroundStyle(Theme.secondary)
-            }
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.vertical, 4)
     }
 
     private var comparisonHistory: some View {

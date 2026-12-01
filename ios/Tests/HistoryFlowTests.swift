@@ -37,10 +37,13 @@ import HouseholdClient
         await model.openObservation(row.id)
         await model.loadPriceHistory(permitsResults: { true })
         await model.openPeriod(service.saved.periodId, analyze: true, permitsAnalysis: { true })
+        model.filter.store = row.store
         XCTAssertEqual(model.filteredObservations, [row])
+        XCTAssertTrue(model.filter.isActive)
         XCTAssertNotNil(model.periodAnalysis)
         model.discardPaidResults()
         XCTAssertTrue(model.filteredObservations.isEmpty)
+        XCTAssertEqual(model.filter, HistoryPriceFilter())
         XCTAssertNil(model.observationCursor)
         XCTAssertNil(model.periodAnalysis)
         XCTAssertNil(model.selectedPeriod)

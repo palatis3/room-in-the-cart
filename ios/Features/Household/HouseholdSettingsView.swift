@@ -79,8 +79,12 @@ struct HouseholdSettingsView: View {
                             Text(ht("Sign in")).tag(false)
                             Text(ht("Create an account")).tag(true)
                         }.pickerStyle(.segmented)
-                        TextField(ht("Email"), text: $model.email).textContentType(.emailAddress)
-                            .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+                        WorkingField(ht("Email")) {
+                            TextField(ht("Email"), text: $model.email)
+                                .textFieldStyle(WorkingInputStyle())
+                                .textContentType(.emailAddress).keyboardType(.emailAddress)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+                        }
                         if model.creatingAdultAccount {
                             Toggle(ht("I confirm I am 18 or older"), isOn: $model.adultSignInConfirmed)
                                 .disabled(model.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -89,7 +93,11 @@ struct HouseholdSettingsView: View {
                         Button(ht("Email me a code")) { Task { await model.sendCode() } }
                             .disabled(!model.canRequestAdultCode || model.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         if model.codeSent {
-                            SecureField(ht("Email sign-in code"), text: $model.code).textContentType(.oneTimeCode).privacySensitive()
+                            WorkingField(ht("Email sign-in code")) {
+                                SecureField(ht("Email sign-in code"), text: $model.code)
+                                    .textFieldStyle(WorkingInputStyle())
+                                    .textContentType(.oneTimeCode).keyboardType(.numberPad).privacySensitive()
+                            }
                             Button(ht("Verify code")) {
                                 let entry = visibleEntry
                                 Task {

@@ -3572,6 +3572,57 @@
           }
         }
       }
+    },
+    "Lost device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lost device"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dispositivo perdido"
+          }
+        }
+      }
+    },
+    "Device access has changed. Reopen the guide to check what you can manage.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device access has changed. Reopen the guide to check what you can manage."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El acceso a los dispositivos cambió. Vuelve a la guía para consultar qué puedes administrar."
+          }
+        }
+      }
+    },
+    "Back to lost-device help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to lost-device help"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a la ayuda sobre dispositivos perdidos"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

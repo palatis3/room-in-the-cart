@@ -1,6 +1,74 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Shopping list unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shopping list unavailable"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista de compras no disponible"
+          }
+        }
+      }
+    },
+    "Return to Shop and choose a list on this iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to Shop and choose a list on this iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regresa a Compras y elige una lista en este iPhone."
+          }
+        }
+      }
+    },
+    "Comparison unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparison unavailable"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparación no disponible"
+          }
+        }
+      }
+    },
+    "Return to History to see the comparisons available on this iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to History to see the comparisons available on this iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regresa al historial para ver las comparaciones disponibles en este iPhone."
+          }
+        }
+      }
+    },
     "Your iPhone couldn’t start the unlock check. Unlock your iPhone, then try again.": {
       "extractionState": "manual",
       "localizations": {

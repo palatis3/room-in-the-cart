@@ -1560,6 +1560,12 @@ struct PickupPersistenceLocation {
             value.pickup = try PickupLedger(orderID: placement.id, orderLines: snapshot.revision.lines.map { PickupOrderLine(id: $0.id, branchID: context.branchID, name: $0.name, ordered: $0.quantity) })
         }
     }
+    func hasPendingRetailerAmendment(_ review: PickupAmendmentReview) -> Bool {
+        guard sourceWorkspaceID == review.base.workspaceID, selectedID == review.base.shopID,
+              let candidate = pendingRecoveryCandidate(operationID: review.event.id) else { return false }
+        return candidate.id == review.base.shopID && candidate.basket?.amendments.last == review.event
+    }
+
     @discardableResult func confirmRetailerAmendment(_ review: PickupAmendmentReview,
             currentActor: @escaping @MainActor () -> UUID?) async -> Bool {
         let base = review.base, event = review.event

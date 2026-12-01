@@ -63,7 +63,7 @@ import XCTest
         XCTAssertFalse(importForm().staticTexts[recoveryMessage].exists)
         XCTAssertTrue(app.buttons["ledgerCommitImport"].isEnabled)
         capture("Discard-keeps-review-and-durable-baseline")
-        app.navigationBars["Bring the list"].buttons["Cancel"].tap()
+        app.navigationBars["Add groceries"].buttons["Cancel"].tap()
         XCTAssertTrue(formQuery.element(boundBy: 0).waitForNonExistence(timeout: 8))
     }
 
@@ -191,7 +191,7 @@ import XCTest
     private func reveal(_ target: XCUIElement) {
         for _ in 0..<16 {
             let bounds = app.windows.firstMatch.frame
-            let navigation = app.navigationBars["Bring the list"]
+            let navigation = app.navigationBars["Add groceries"]
             let keyboard = app.keyboards.firstMatch
             let commit = app.buttons["ledgerCommitImport"]
             let top = navigation.exists ? navigation.frame.maxY : bounds.minY

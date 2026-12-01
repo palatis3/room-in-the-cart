@@ -227,6 +227,11 @@ struct LedgerImportView: View {
                 } else {
                     Section {
                         Text(singleGroceryReview ? quickGroceryText("Check the grocery name and amount") : ledgerText("Type or paste your list")).marketJournalTitle(.title2)
+                        if let shop {
+                            Text(ledgerFormat("Adding to %@", shop.title))
+                                .font(.subheadline.weight(.semibold))
+                                .accessibilityIdentifier("ledger.importDestination")
+                        }
                         if editingOriginal, let preview {
                             Text(ledgerText("Changed or repeated lines need a new choice."))
                                 .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -296,7 +301,7 @@ struct LedgerImportView: View {
                                 reminderPicker = LedgerReminderPresentation(binding: binding)
                             }.accessibilityIdentifier("ledger.remindersCopy")
                         }
-                        Button(firstDraft == nil ? captureText("Capture and review fields") : ledgerText("Add by photo or voice")) { beginCapture() }
+                        Button(ledgerText("Add by photo or voice")) { beginCapture() }
                             .disabled(model.saving || model.hasPendingSave || liveCaptureBinding == nil)
                             .accessibilityIdentifier("ledger.capture")
                     } footer: {
@@ -318,7 +323,7 @@ struct LedgerImportView: View {
                 form
             }
                 .background(Theme.canvas)
-                .navigationTitle(singleGroceryReview ? quickGroceryText("Review grocery") : ledgerText("Bring the list"))
+                .navigationTitle(singleGroceryReview ? quickGroceryText("Review grocery") : ledgerText("Add groceries"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarBackground(Theme.canvas, for: .navigationBar)
                 .toolbarBackground(.visible, for: .navigationBar)

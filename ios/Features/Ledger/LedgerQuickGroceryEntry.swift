@@ -269,8 +269,8 @@ private struct QuickGroceryField: View {
     private var inlineBatch: Bool { prominent && populated && !typeSize.isAccessibilitySize && openBatch != nil }
 
     private var listTitle: String {
-        if householdMember { return quickGroceryText("Add to my private list") }
         if let shop = model.shop { return shop.title }
+        if householdMember { return quickGroceryText("Add to my private list") }
         return ledgerText("Shopping list")
     }
     private var busy: Bool { submitting || model.saving || model.hasPendingSave }
@@ -325,7 +325,7 @@ private struct QuickGroceryField: View {
                     }
                 }
             } else if householdMember {
-                Text(quickGroceryText("Add to my private list"))
+                Text(model.shop.map { ledgerFormat("Private list · %@", $0.title) } ?? quickGroceryText("Add to my private list"))
                     .font(.headline).accessibilityAddTraits(.isHeader)
             }
             if typeSize.isAccessibilitySize {
