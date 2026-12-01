@@ -67,6 +67,12 @@ struct ThreeDinnerBasketView: View {
     private var recipes: [AcceptedDinner] { model.state.acceptedDinners.filter { selected.contains($0.id) } }
     var body: some View {
         WorkingForm {
+            Text(dinnerPlanText("Three dinners, one basket"))
+                .marketJournalTitle(.title).accessibilityAddTraits(.isHeader)
+                .fixedSize(horizontal: false, vertical: true)
+                .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+                .listRowBackground(Color.clear)
+                .accessibilityIdentifier("dinner.basket.title")
             if current {
                 if page == 0 {
                     if eligibleCount < 3 { insufficientRecipes }
@@ -92,7 +98,8 @@ struct ThreeDinnerBasketView: View {
                 if let close { Button(dinnerPlanText("Return to Dinners"), action: close) }
             }
         }.disabled(searching).overlay { if searching { ProgressView() } }
-            .navigationTitle(dinnerPlanText("Three dinners, one basket")).dinnerAccess(model, budget: true)
+            .navigationTitle("").navigationBarTitleDisplayMode(.inline)
+            .dinnerAccess(model, budget: true)
             .onChange(of: days) { _, _ in message = nil }
     }
     private var manualDinner: some View {
