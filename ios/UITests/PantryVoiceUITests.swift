@@ -485,9 +485,17 @@ import XCTest
             XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed, file: file, line: line)
         }
 
+        func words(in text: String) -> [Substring] {
+            // Dynamic Type can hyphenate a word and Vision can read the picker chevrons as a separate symbol.
+            let unwrapped = text.replacingOccurrences(of: #"(?<=\p{L})[-\u2010\u2011\u00AD]\s+(?=\p{L})"#,
+                                                      with: "", options: .regularExpression)
+            return unwrapped.split(whereSeparator: \.isWhitespace).filter { token in
+                !token.allSatisfy { $0.isSymbol || $0.isPunctuation }
+            }
+        }
+
         let visible = try visibleText(of: filter, named: "Spanish storage filter at accessibility size")
-        XCTAssertTrue(visible.localizedCaseInsensitiveContains("Filtrar por lugar"), visible)
-        XCTAssertTrue(visible.localizedCaseInsensitiveContains("Todos los lugares"), visible)
+        XCTAssertEqual(words(in: visible), ["Filtrar", "por", "lugar", "Todos", "los", "lugares"], visible)
 
         let refrigerator = app.buttons["Refrigerador"]
         filter.tap()
@@ -499,9 +507,7 @@ import XCTest
         let renderedValue = filter.staticTexts["Refrigerador"]
         XCTAssertTrue(renderedValue.waitForExistence(timeout: 5), app.debugDescription)
         let selectedText = try visibleText(of: renderedValue, named: "Spanish selected refrigerator value")
-        // Join a word hyphenated at a line break by Dynamic Type.
-        let joined = selectedText.replacingOccurrences(of: #"[-\u2010\u2011\u00AD]\s+"#, with: "", options: .regularExpression)
-        XCTAssertTrue(joined.localizedCaseInsensitiveContains("Refrigerador"), selectedText)
+        XCTAssertEqual(words(in: selectedText), ["Refrigerador"], selectedText)
 
         let cancel = app.buttons["pantry.cancelLocationFilter"]
         filter.tap()
