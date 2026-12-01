@@ -8,7 +8,8 @@
     "RoomInTheCartUITests/RoomInTheCartUITests/testTypedContainerOfGroceriesCanBeReviewedCorrectedAndReopenedInBothLanguages",
     "RoomInTheCartTests/LedgerListLayoutTests/testPartialCartonPickKeepsWorkingReceiptAndCheckoutQuantitiesDistinct",
     "RoomInTheCartUITests/RoomInTheCartUITests/testQuickGroceryDraftSurvivesColdRelaunchUntilExplicitAdd",
-    "RoomInTheCartTests/FirstListTests/testQuickGroceryTypingAndExplicitAddUseOnlyTheCurrentDraft"
+    "RoomInTheCartTests/FirstListTests/testQuickGroceryTypingAndExplicitAddUseOnlyTheCurrentDraft",
+    "RoomInTheCartUITests/RoomInTheCartUITests/testMultilineBananasCanEditAmountBesideNameWithoutCheckingOrChangingLimes"
   ],
   "02 · Review a bulk list and keep one duplicate amount": [
     "RoomInTheCartUITests/ContextualNavigationUITests/testLargeTextKeepsLongNativePasteEditableAndReviewReachable",
@@ -21,7 +22,8 @@
     "RoomInTheCartUITests/TonightUITests/testFirstSavedDinnerCarriesIntoNewPickupAndAddsOnlySelectedIngredient",
     "RoomInTheCartUITests/RoomInTheCartUITests/testOpenPantryDinnerChooserWithAnActivePickup",
     "RoomInTheCartTests/DinnerPantrySupplyTests/testDinnerShoppingCheckUsesOnlyFreeStockAndKeepsTheListAndOtherShopsLunch",
-    "RoomInTheCartTests/PantryPackModelRecoveryTests/testBowlDinnerLinksPantryProductsAndAtomicallyRemovesOnlyTheirPurchases"
+    "RoomInTheCartTests/PantryPackModelRecoveryTests/testBowlDinnerLinksPantryProductsAndAtomicallyRemovesOnlyTheirPurchases",
+    "RoomInTheCartUITests/TonightUITests/testExampleRecipeRecoversServingsAndReturnsToOnlyTheSelectedIngredient"
   ],
   "Record actual dinner ingredients and refresh pantry counts": [
     "RoomInTheCartTests/PantryPackModelRecoveryTests/testRecordedBowlCookingKeepsSpentFoodOffTheReopenedListAndCheckoutUntilCookUndo",
@@ -55,7 +57,8 @@
     "RoomInTheCartTests/PantryPendingRecoveryTests/testSpanishPartitiveUseConfirmsOnlyTheFridgeBatchAndSurvivesReopen",
     "RoomInTheCartTests/PantryVoiceParserTests/testSpanishSingularPartitivesKeepUseQualitativeAndRespectReadOnlyOrNegativePhrases",
     "RoomInTheCartUITests/PantryVoiceUITests/testSpanishLargeTextKeepsPantryInputAndClarificationVisible",
-    "RoomInTheCartUITests/PantryVoiceUITests/testSpanishAccessibilityStorageFilterDisplaysAndChangesTheFullSelection"
+    "RoomInTheCartUITests/PantryVoiceUITests/testSpanishAccessibilityStorageFilterDisplaysAndChangesTheFullSelection",
+    "RoomInTheCartUITests/PantryVoiceUITests/testPartialCanUseRequiresAWholeBatchDecisionAndSurvivesReopening"
   ],
   "07 · Review receipt evidence before adding food": [
     "RoomInTheCartUITests/FreeJourneyUITests/testSystemFilesReceiptReviewsSelectedPDFLinesBeforeStock",
@@ -65,7 +68,9 @@
     "RoomInTheCartTests/ReceiptDocumentTests/testPrintedPaidTotalRejectsSubtotalConflictsAndUncertainAmounts",
     "RoomInTheCartTests/ReceiptDocumentTests/testAmbiguousItemAcceptsOnlyExplicitPrintedFieldCorrections",
     "RoomInTheCartTests/MixedReceiptPutawayTests/testExactImportedFileCanReopenOnlyItsOwnersSavedReceiptBeforeReview",
-    "RoomInTheCartTests/DeliveryPDFReviewTests/testPrintedDeliveryDayRendersInEnglishAndSpanishWithOrWithoutAPurchaseDate"
+    "RoomInTheCartTests/DeliveryPDFReviewTests/testPrintedDeliveryDayRendersInEnglishAndSpanishWithOrWithoutAPurchaseDate",
+    "RoomInTheCartTests/MixedReceiptPutawayTests/testDelayedSaveAndPauseLeavesOnlyTheUnchangedPresentedReceipt",
+    "RoomInTheCartUITests/FreeJourneyUITests/testPrivateReceiptLineDraftSurvivesRelaunchAndCanBeDiscarded"
   ],
   "08 · Type a receipt after denying camera access and review the portion kept": [
     "RoomInTheCartUITests/FreeJourneyUITests/testReceiptCameraRefusalKeepsPrivateReceiptAndTypedEntry",
@@ -107,5 +112,13 @@
   ],
   "Understand the App Store's pending purchase response": [
     "RoomInTheCartTests/MembershipTests/testLatePendingAndVerifiedDeliveryFailureRemainSimultaneouslyVisible"
+  ],
+  "Shop again from a dated receipt": [
+    "RoomInTheCartTests/ReceiptRestockTests/testReceiptOnlyCoffeeCanBeComparedAndDeliberatelyRestockedByName",
+    "RoomInTheCartUITests/FreeJourneyUITests/testDatedReceiptRestocksOnlyAfterReviewAndRecognizesTheSavedShoppingNeed"
+  ],
+  "Return from the Household offer to the same free errand": [
+    "RoomInTheCartUITests/FreeJourneyUITests/testMembershipFreeReturnsToRecordsAtLargestText",
+    "RoomInTheCartUITests/FreeJourneyUITests/testHouseholdDiscoveryReturnsToDinnersAndRecordsInUSSpanish"
   ]
 }
