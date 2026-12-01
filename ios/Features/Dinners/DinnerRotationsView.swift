@@ -163,7 +163,7 @@ struct DinnerRotationEditor: View {
                 }
             }
         }
-        .confirmationDialog(dinnerText("Discard these rotation changes?"), isPresented: $confirmDiscard, titleVisibility: .visible) {
+        .alert(dinnerText("Discard these rotation changes?"), isPresented: $confirmDiscard) {
             Button(dinnerText("Discard changes"), role: .destructive) { dismiss() }
             Button(dinnerText("Keep editing"), role: .cancel) {}
         }

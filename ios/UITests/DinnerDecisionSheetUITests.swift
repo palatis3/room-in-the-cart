@@ -22,12 +22,25 @@ final class DinnerDecisionSheetUITests: XCTestCase {
         let save = app.buttons["dinner.rotation.save"]
         reveal(save)
         XCTAssertFalse(save.isEnabled, "A rotation needs a selected dinner.")
-        tap(app.navigationBars.buttons["Cancel"])
-        tap(app.buttons["Keep editing"])
+        let editor = app.navigationBars["Create rotation"]
+        let cancel = editor.buttons["Cancel"]
+        let confirmation = app.alerts["Discard these rotation changes?"]
+        let keep = confirmation.buttons["Keep editing"]
+        let discard = confirmation.buttons["Discard changes"]
+        tap(cancel)
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        XCTAssertTrue(keep.isHittable)
+        XCTAssertTrue(discard.isHittable)
+        keep.tap()
+        XCTAssertTrue(confirmation.waitForNonExistence(timeout: 5))
         reveal(name)
         XCTAssertEqual(name.value as? String, "Unsaved week")
-        tap(app.navigationBars.buttons["Cancel"])
-        tap(app.buttons["Discard changes"])
+        tap(cancel)
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        discard.tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Rotations"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Unsaved week"].exists)
         tap(create)
         reveal(name)
         XCTAssertNotEqual(name.value as? String, "Unsaved week")
