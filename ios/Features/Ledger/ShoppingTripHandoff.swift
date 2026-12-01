@@ -9,13 +9,13 @@ struct TripHandoffRow: Identifiable, Equatable {
     let amount: String?
     let packNote: String?
 
-    static func outstanding(in shop: ShoppingLedger) -> [Self] {
+    static func outstanding(in shop: ShoppingLedger, excluding: Set<UUID> = []) -> [Self] {
         guard let rows = try? shop.shoppingKitRows() else { return [] }
         let sources = Dictionary(uniqueKeysWithValues: shop.lines.map { ($0.id, $0) })
         let packages = shop.itemPackages
         let contributions = Dictionary(grouping: shop.contributions.filter { $0.removedAt == nil }, by: \.lineID)
         return rows.compactMap { row in
-            guard let line = sources[row.id], !line.isHandled, !line.isChecked, !line.isTrashed else { return nil }
+            guard !excluding.contains(row.id), let line = sources[row.id], !line.isHandled, !line.isChecked, !line.isTrashed else { return nil }
             let measure = row.quantity.map { TripMeasure(need: $0, packages: packages[line.id] ?? []) }
             var amount: String?
             if let measure {
@@ -52,7 +52,7 @@ struct TripHandoffEntry: View {
     @State private var includePack: Set<UUID> = []
     @State private var preview: Preview?
     @State private var sharing = false
-    private struct Preview { let revision: UUID; let text: String }
+    private struct Preview { let revision: UUID; let rows: [TripHandoffRow]; let text: String }
 
     init(model: LedgerModel, shopID: UUID) {
         self.model = model
@@ -62,27 +62,29 @@ struct TripHandoffEntry: View {
     var body: some View {
         WorkingForm {
             if authorize(), let shop = model.shop, shop.id == shopID {
-                let covered = dinnerPantry.covered(in: shop, ledger: model)
-                let rows = TripHandoffRow.outstanding(in: shop).filter { !covered.contains($0.id) }
-                if let preview, preview.revision == shop.revisionID {
+                let status = dinnerPantry.status(in: shop, ledger: model)
+                let excluded = status.excludedFromBuying
+                let rows = TripHandoffRow.outstanding(in: shop, excluding: excluded)
+                if let preview, preview.revision == shop.revisionID, preview.rows == rows {
                     Section(tripText("Message preview")) {
                         Text(verbatim: preview.text).accessibilityIdentifier("tripShareBody")
                         Text(tripText("The recipient can read this copy without the app. Later changes stay on your list."))
                             .font(.footnote)
                     }
                     Button(tripText("Choose how to send")) {
-                        if authorize(), model.shop?.revisionID == preview.revision { sharing = true }
+                        if authorize(), model.shop?.revisionID == preview.revision, !model.saving, !model.hasPendingSave { sharing = true }
                     }.buttonStyle(PrimaryAction())
                     Button(tripText("Edit selection")) { self.preview = nil }
                     .sheet(isPresented: $sharing) {
-                        if authorize(), model.shop?.id == shopID, model.shop?.revisionID == preview.revision {
+                        if authorize(), model.shop?.id == shopID, preview.rows == rows, model.shop?.revisionID == preview.revision {
                             PickupActivitySheet(text: preview.text) { _, _ in sharing = false }
                         }
                     }
                 } else {
+                    DinnerPantryReviewSection(shopID: shop.id, reviews: status.pending)
                     NavigationLink(tripText("Split by department")) { DepartmentHandoffView(model: model, shopID: shopID) }
                     Section(tripText("Select outstanding items")) {
-                        if rows.isEmpty { Text(shoppingText("No items left to pick.")) }
+                        if rows.isEmpty && status.pending.isEmpty { Text(shoppingText("No items left to pick.")) }
                         ForEach(rows) { row in
                             Toggle(isOn: binding(row.id, in: $selected)) {
                                 Text(verbatim: row.text(includePack: false)).fixedSize(horizontal: false, vertical: true)
@@ -97,12 +99,17 @@ struct TripHandoffEntry: View {
                         let content = rows.filter { selected.contains($0.id) }.map { $0.text(includePack: includePack.contains($0.id)) }
                         guard authorize(), !content.isEmpty, model.shop?.revisionID == shop.revisionID else { return }
                         let date = Date().formatted(date: .long, time: .omitted)
-                        preview = Preview(revision: shop.revisionID, text: ([tripFormat("Shopping list copy · %@", date)] + content).joined(separator: "\n"))
+                        preview = Preview(revision: shop.revisionID, rows: rows, text: ([tripFormat("Shopping list copy · %@", date)] + content).joined(separator: "\n"))
                     }.buttonStyle(PrimaryAction()).disabled(selected.isDisjoint(with: rows.map(\.id)))
                 }
             }
         }.navigationTitle(tripText("Preview list copy"))
-        .onChange(of: model.shop.map { dinnerPantry.covered(in: $0, ledger: model) }) { _, _ in preview = nil; sharing = false }
+        .onChange(of: model.shop.map { dinnerPantry.status(in: $0, ledger: model).excludedFromBuying }) { _, excluded in
+            selected.subtract(excluded ?? [])
+            includePack.subtract(excluded ?? [])
+            preview = nil
+            sharing = false
+        }
         .onChange(of: model.shop?.revisionID) { _, _ in preview = nil; sharing = false }
     }
 
@@ -130,8 +137,9 @@ struct TripNextStoreEntry: View {
     var body: some View {
         WorkingForm {
             if let shop = model.shop, shop.id == shopID {
-                let covered = dinnerPantry.covered(in: shop, ledger: model)
-                let rows = TripHandoffRow.outstanding(in: shop).filter { !covered.contains($0.id) }
+                let status = dinnerPantry.status(in: shop, ledger: model)
+                let excluded = status.excludedFromBuying
+                let rows = TripHandoffRow.outstanding(in: shop, excluding: excluded)
                 let byID = Dictionary(uniqueKeysWithValues: shop.lines.map { ($0.id, $0) })
                 let store = name.trimmingCharacters(in: .whitespacesAndNewlines)
                 Section {
@@ -275,7 +283,7 @@ private struct SkippedStoreView: View {
                 }
                 if selected.contains(where: { $0.lowercased() == skipping }) {
                     let status = pantry.status(in: shop, ledger: model)
-                    let excluded = status.covered.union(status.pending.flatMap { $0.lines.map(\.id) })
+                    let excluded = status.excludedFromBuying
                     if let result = SkippedStorePreview(shop: shop, remaining: Set(selected), skipping: skipping, excluding: excluded) {
                         ForEach(SkippedStorePreview.Group.allCases, id: \.self) { group in
                             let items = result.groups[group] ?? []
@@ -329,7 +337,7 @@ struct DepartmentChecklist: Equatable, Identifiable {
     var title: String { department.isEmpty ? ledgerText("No aisle assigned") : department }
 
     static func outstanding(in shop: ShoppingLedger, layout: LedgerListLayout, excluding: Set<UUID>) -> [Self] {
-        let rows = Dictionary(uniqueKeysWithValues: TripHandoffRow.outstanding(in: shop).map { ($0.id, $0) })
+        let rows = Dictionary(uniqueKeysWithValues: TripHandoffRow.outstanding(in: shop, excluding: excluding).map { ($0.id, $0) })
         var grouped: [String: [TripHandoffRow]] = [:]
         var order: [String] = []
         for line in layout.groups(shop: shop, excluding: excluding).flatMap(\.lines) {
@@ -385,7 +393,7 @@ private struct DepartmentHandoffView: View {
             if authorize(), let shop = model.shop, shop.id == shopID {
                 let status = pantry.status(in: shop, ledger: model)
                 let sections = DepartmentChecklist.outstanding(in: shop, layout: model.workspace.listLayout,
-                    excluding: status.covered.union(status.pending.flatMap { $0.lines.map(\.id) }))
+                    excluding: status.excludedFromBuying)
                 Group {
                     if let preview, preview.revision == shop.revisionID, preview.sections == sections {
                         ForEach(1...2, id: \.self) { slot in
@@ -397,9 +405,10 @@ private struct DepartmentHandoffView: View {
                         Text(tripText("Each copy is dated. Later changes require a new selection."))
                         Button(tripText("Edit selection")) { self.preview = nil }
                     } else {
+                        DinnerPantryReviewSection(shopID: shop.id, reviews: status.pending)
                         Text(verbatim: shop.title).font(.headline)
                         Text(tripText("Choose a shopper for each department you want to send. Review both copies before sharing."))
-                        if sections.isEmpty { Text(shoppingText("No items left to pick.")) }
+                        if sections.isEmpty && status.pending.isEmpty { Text(shoppingText("No items left to pick.")) }
                         ForEach(sections) { section in
                             Section(section.title) {
                                 Picker(tripText("Shopper"), selection: Binding(get: {

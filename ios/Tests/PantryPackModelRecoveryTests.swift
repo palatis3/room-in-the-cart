@@ -695,6 +695,22 @@ extension PantryPackModelRecoveryTests {
             XCTAssertEqual(pending.map(\.id), [occurrence])
             XCTAssertEqual(pending.map(\.servingsChanged), [true])
             XCTAssertEqual(Set(pending.flatMap { $0.lines.map(\.id) }), [rice, lentils])
+            let status = ShoppingDinnerPantry.Status(atHome: afterEdit, pending: pending)
+            let ready = TripHandoffRow.outstanding(in: revised, excluding: status.excludedFromBuying)
+            XCTAssertEqual(Set(ready.map(\.name)), ["Coffee", "Tomatoes"])
+            var layout = reopened.workspace.listLayout
+            let coffee = try XCTUnwrap(revised.lines.first { $0.name == "Coffee" })
+            let tomatoes = try XCTUnwrap(revised.lines.first { $0.name == "Tomatoes" })
+            try layout.setDepartment("Drinks", for: coffee, in: revised, remember: false)
+            try layout.setDepartment("Produce", for: tomatoes, in: revised, remember: false)
+            let sections = DepartmentChecklist.outstanding(in: revised, layout: layout, excluding: status.excludedFromBuying)
+            XCTAssertEqual(Set(sections.flatMap(\.rows).map(\.id)), Set(ready.map(\.id)))
+            let first = try XCTUnwrap(DepartmentChecklist.copy(for: [coffee.id], from: sections, heading: "First", date: now))
+            let second = try XCTUnwrap(DepartmentChecklist.copy(for: [tomatoes.id], from: sections, heading: "Second", date: now))
+            XCTAssertTrue(first.contains("Coffee") && !first.contains("Tomatoes"))
+            XCTAssertTrue(second.contains("Tomatoes") && !second.contains("Coffee"))
+            XCTAssertNil(DepartmentChecklist.copy(for: [rice, lentils], from: sections, heading: "Second", date: now))
+
             XCTAssertTrue(DinnerPantryPurchases.pending(in: reopened.workspace, shop: revised, workspaceID: workspaceID,
                 originID: origin, actorID: UUID(), journey: persisted, covered: []).isEmpty)
             if keepDraft {

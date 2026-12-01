@@ -1,6 +1,149 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "This list will be created when you confirm the dinner or groceries.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "This list will be created when you confirm the dinner or groceries." } },
+        "es": { "stringUnit": { "state": "translated", "value": "Esta lista se creará cuando confirmes la cena o los ingredientes." } }
+      }
+    },
+    "Switch active shopping list to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch active shopping list to %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar la lista de compras activa a %@"
+          }
+        }
+      }
+    },
+    "Previously %@ · Added %@ · Total at save %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previously %@ · Added %@ · Total at save %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antes %@ · Se añadió %@ · Total al guardar %@"
+          }
+        }
+      }
+    },
+    "Saved addition": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved addition"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cantidad añadida al guardar"
+          }
+        }
+      }
+    },
+    "Current list total · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current list total · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total actual en la lista · %@"
+          }
+        }
+      }
+    },
+    "Current contribution · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current contribution · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cantidad actual de esta aportación · %@"
+          }
+        }
+      }
+    },
+    "The saved contribution is no longer linked to this grocery.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved contribution is no longer linked to this grocery."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La aportación guardada ya no está vinculada a este artículo."
+          }
+        }
+      }
+    },
+    "The current grocery could not be identified.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current grocery could not be identified."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo identificar el artículo actual."
+          }
+        }
+      }
+    },
+    "This grocery detail is unavailable.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This grocery detail is unavailable."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El detalle de este artículo no está disponible."
+          }
+        }
+      }
+    },
     "Week time zone: %@": {
       "extractionState": "manual",
       "localizations": {

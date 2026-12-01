@@ -17,6 +17,8 @@ public struct SavedDinnerReview: Identifiable, Sendable {
     public let plansDinner: Bool
     private let scope: DinnerAccessContext.Scope
     private let actor: String
+    private let originalSelection: UUID?
+    private let newList: ShoppingLedger?
     private let originalRevision: UUID
     private let planningRevision: UUID
     private let proposal: DinnerProposal?
@@ -25,7 +27,6 @@ public struct SavedDinnerReview: Identifiable, Sendable {
     public let pantryProducts: DinnerPantryProducts?
     private let reservedFoods: Set<UUID>
     private let preparationDay: MealDay?
-    private let matched: [UUID: UUID]
     public let receipt: DinnerGroceryReceipt
     public var occurrenceID: UUID? {
         guard let proposal, case let .choose(meal) = proposal.changes.first else { return nil }
@@ -34,9 +35,18 @@ public struct SavedDinnerReview: Identifiable, Sendable {
 
     public init(recipe: MealTemplate, action: Action, workspace: LedgerWorkspace,
                 access: DinnerAccessContext, phase: BasketPhase, at now: Date, pantryReview: (match: PantryMealMatcher.Review, originID: UUID)? = nil, reservedFoods: Set<UUID> = [],
-                omittedIngredientIDs: Set<UUID>? = nil, rememberChoices: Bool = false) throws {
-        guard case let .local(localID) = access.scope, let shop = workspace.shops.first(where: { $0.id == workspace.selectedShopID })
-        else { throw DinnerPlanningError.forbidden }
+                omittedIngredientIDs: Set<UUID>? = nil, rememberChoices: Bool = false, newList: ShoppingLedger? = nil) throws {
+        guard case let .local(localID) = access.scope else { throw DinnerPlanningError.forbidden }
+        originalSelection = workspace.selectedShopID
+        self.newList = newList
+        let stored = workspace.shops.first { $0.id == access.shopID }
+        if let newList {
+            guard newList.id == access.shopID, stored == nil, newList.revision == 0,
+                  newList.lines.isEmpty, newList.mealOccurrences.isEmpty, workspace.shops.count < 100
+            else { throw DinnerPlanningError.stalePreview }
+            try newList.validate()
+        }
+        guard let shop = stored ?? newList else { throw DinnerPlanningError.stalePreview }
         try access.validate(shopID: shop.id, at: now, applying: true)
         guard phase == .draft else { throw DinnerPlanningError.lockedBasket }
         let accepted = try Self.source(recipe, workspace: workspace, access: access)
@@ -59,8 +69,8 @@ public struct SavedDinnerReview: Identifiable, Sendable {
         let chosen: [MealIngredient]
         if case let .groceries(ids) = action { chosen = recipe.ingredients.filter { ids.contains($0.id) } }
         else { chosen = recipe.ingredients.filter { !omitted.contains($0.id) } }
-        matched = pantryProducts == nil ? Self.matches(chosen, in: shop, exclusions: recipe.exclusions) : [:]
-        let changes = try Self.amounts(chosen, in: shop, matched: matched)
+        let matched = pantryProducts == nil ? Self.matches(chosen, in: shop, exclusions: recipe.exclusions) : [:]
+        var changes = try Self.amounts(chosen, in: shop, matched: matched)
         switch action {
         case .planTonight, .plan:
             let tonight = try MealDay(date: now, timeZoneIdentifier: shop.basis.timeZoneIdentifier)
@@ -94,6 +104,17 @@ public struct SavedDinnerReview: Identifiable, Sendable {
             plannedDay = nil; plannedServings = nil; preparationDay = nil
             plansDinner = false
         }
+        if case .choose(let meal) = proposal?.changes.first {
+            for (row, index) in zip(changes.indices, meal.includedIngredientIndices) {
+                changes[row].lineID = meal.reviewedGroceryLines?[index] ?? meal.lineIDs[index]
+                changes[row].contributionID = meal.contributionIDs[index]
+            }
+        } else {
+            for index in changes.indices {
+                changes[index].lineID = matched[changes[index].id] ?? UUID()
+                changes[index].contributionID = UUID()
+            }
+        }
         receipt = DinnerGroceryReceipt(id: id, recipeID: recipe.id, recipeRevision: recipe.revision, actor: actor,
             workspaceID: localID, plannedDay: plannedDay, occurrenceID: proposal?.changes.compactMap { change in
                 if case .choose(let meal) = change { return meal.occurrenceID }; return nil
@@ -125,7 +146,10 @@ public struct SavedDinnerReview: Identifiable, Sendable {
         guard access.scope == scope, access.actorID == actor else { throw DinnerPlanningError.forbidden }
         try access.validate(shopID: shopID, at: now, applying: true)
         guard phase == .draft else { throw DinnerPlanningError.lockedBasket }
-        guard let shop = workspace.shops.first(where: { $0.id == shopID }), workspace.selectedShopID == shopID,
+        let stored = workspace.shops.first { $0.id == shopID }
+        guard workspace.selectedShopID == originalSelection,
+              newList == nil || (stored == nil && workspace.shops.count < 100),
+              let shop = stored ?? newList,
               shop.revisionID == originalRevision, shop.title == destinationTitle,
               workspace.dinnerPlanning.revisionID == planningRevision else { throw DinnerPlanningError.stalePreview }
         try pantryProducts?.verifyNewLines(in: workspace, destinationShopID: shopID, reservedFoods: reservedFoods)
@@ -138,14 +162,18 @@ public struct SavedDinnerReview: Identifiable, Sendable {
         try access.validate(shopID: shopID, at: now, applying: true)
         if isApplied(in: workspace) { return }
         try validateDestination(in: workspace, access: access, phase: phase, at: now)
-        guard let index = workspace.shops.firstIndex(where: { $0.id == shopID }) else { throw DinnerPlanningError.stalePreview }
+        let index = workspace.shops.firstIndex { $0.id == shopID }
+        guard var shop = index.map({ workspace.shops[$0] }) ?? newList else { throw DinnerPlanningError.stalePreview }
         if let proposal {
-            _ = try DinnerPlanningEngine.apply(proposal, ledger: &workspace.shops[index], state: &workspace.dinnerPlanning,
+            _ = try DinnerPlanningEngine.apply(proposal, ledger: &shop, state: &workspace.dinnerPlanning,
                 access: access, phase: phase, at: now)
         } else {
-            try workspace.shops[index].addSavedDinnerGroceries(ingredients, exclusions: recipe.exclusions, revisionID: id, at: now, matched: matched)
+            try shop.addSavedDinnerGroceries(ingredients, exclusions: recipe.exclusions, receipt: receipt, at: now)
         }
-        workspace.shops[index].attachDinnerReceipt(receipt)
+        shop.attachDinnerReceipt(receipt)
+        if let index { workspace.shops[index] = shop }
+        else { workspace.shops.append(shop) }
+        if workspace.selectedShopID == nil { workspace.selectedShopID = shopID }
     }
 }
 
@@ -170,6 +198,9 @@ public struct DinnerGroceryReceipt: Codable, Equatable, Sendable, Identifiable {
         public let before: Quantity?
         public let added: Quantity?
         public let after: Quantity?
+        // Receipts recorded before per-ingredient links retain their historical amounts.
+        public fileprivate(set) var lineID: UUID?
+        public fileprivate(set) var contributionID: UUID?
     }
     public let id: UUID
     public let recipeID: UUID
@@ -193,7 +224,7 @@ public struct DinnerGroceryReceipt: Codable, Equatable, Sendable, Identifiable {
             }
         }
         for row in changes {
-            guard !row.name.isEmpty, row.name.utf8.count <= 2048 else { throw LedgerError.invalid("dinnerReceipt") }
+            guard (row.lineID == nil) == (row.contributionID == nil), !row.name.isEmpty, row.name.utf8.count <= 2048 else { throw LedgerError.invalid("dinnerReceipt") }
             if let before = row.before, let added = row.added, let after = row.after {
                 try before.validate(); try added.validate(); try after.validate()
                 guard before.unit == added.unit, added.unit == after.unit,
@@ -254,5 +285,44 @@ extension SavedDinnerReview {
             if let line { running[line] = after }
             return .init(id: item.id, name: item.name, before: before, added: amount, after: after)
         }
+    }
+}
+
+extension LedgerWorkspace {
+    public struct DinnerGroceryDetail {
+        public let saved: DinnerGroceryReceipt.Change
+        public let line: ShoppingLine?
+        public let contribution: LedgerContribution?
+        public let total: Quantity?
+    }
+
+    /// Look up the saved identity in the original list each time the detail is read.
+    public func dinnerGroceryDetail(shopID: UUID, receiptID: UUID, ingredientID: UUID,
+                                    workspaceID: UUID, actor: String) -> DinnerGroceryDetail? {
+        guard let shop = shops.first(where: { $0.id == shopID }),
+              let receipt = shop.revisions.lazy.compactMap(\.savedDinnerReceipt).first(where: {
+                  $0.id == receiptID && $0.workspaceID == workspaceID && $0.actor == actor
+              }), let saved = receipt.changes.first(where: { $0.id == ingredientID }) else { return nil }
+
+        var lineID = saved.lineID
+        var contributionID = saved.contributionID
+        if lineID == nil, let occurrence = receipt.occurrenceID,
+           let proposal = dinnerPlanning.applyReceipts.first(where: { $0.id == receiptID && $0.appliedBy == actor })?.proposal,
+           proposal.shopID == shopID, case .choose(let dinner) = proposal.changes.first,
+           dinner.occurrenceID == occurrence, let index = dinner.includedIngredientIndices.first(where: {
+               dinner.template.ingredients[$0].id == ingredientID
+           }) {
+            lineID = dinner.reviewedGroceryLines?[index] ?? dinner.lineIDs[index]
+            contributionID = dinner.contributionIDs[index]
+        }
+        let contribution = shop.contributions.first { source in
+            guard source.id == contributionID, source.removedAt == nil else { return false }
+            if let occurrence = receipt.occurrenceID { return source.source == .meal(occurrenceID: occurrence) }
+            return source.source == .manual
+        }
+        let currentLineID = contribution?.lineID ?? lineID
+        let line = shop.lines.first { $0.id == currentLineID && !$0.isTrashed && !$0.isHandled }
+        return .init(saved: saved, line: line, contribution: line == nil ? nil : contribution,
+                     total: line.flatMap { try? shop.quantity(forLineID: $0.id) })
     }
 }
