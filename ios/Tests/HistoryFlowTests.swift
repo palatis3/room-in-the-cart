@@ -17,13 +17,17 @@ import HouseholdClient
                 graceExpiresAt: nil, verifiedAt: now.addingTimeInterval(-60), validUntil: now.addingTimeInterval(30),
                 seats: [.init(userID: memberID, displayName: "Alex", isAdult: true)])
         }
-        XCTAssertTrue(model.authorized)
+        let originalGeneration = try XCTUnwrap(model.currentGeneration)
         XCTAssertTrue(model.canReadPaidHistory(context: context, snapshot: snapshot(.active, member), at: now))
         XCTAssertFalse(model.canReadPaidHistory(context: context, snapshot: snapshot(.active, shop), at: now))
         XCTAssertFalse(model.canReadPaidHistory(context: context, snapshot: snapshot(.revoked, member), at: now))
         XCTAssertFalse(model.canReadPaidHistory(context: context, snapshot: snapshot(.active, member), at: now.addingTimeInterval(31)))
         XCTAssertFalse(model.canReadPaidHistory(context: context, snapshot: nil, at: now))
-        XCTAssertTrue(model.authorized)
+        XCTAssertEqual(model.currentGeneration, originalGeneration)
+        model.invalidate()
+        XCTAssertNil(model.currentGeneration)
+        await model.load()
+        XCTAssertNotEqual(try XCTUnwrap(model.currentGeneration), originalGeneration)
     }
 
     func testLosingPaidHistoryClearsPagesAndCalculatedTotalsButPreservesAuthorizedRawRecords() async throws {

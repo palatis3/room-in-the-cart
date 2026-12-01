@@ -14,7 +14,7 @@ struct HistoryEntryView: View {
     @State private var observationReference = ""
     @State private var selectedShop = ""
     @State private var clearingRetry = false
-    @State private var comparingBasket = false
+    @State private var basketGeneration: UUID?
     private var permitsPaidResults: Bool {
         model.canReadPaidHistory(context: membership.model?.context, snapshot: membership.model?.state.snapshot, at: Date())
     }
@@ -73,8 +73,8 @@ struct HistoryEntryView: View {
             focusedAmount = nil
         }
         .navigationTitle(HistoryCopy.text("Prices and period budgets"))
-        .navigationDestination(isPresented: $comparingBasket) {
-            HistoryBasketComparisonGate(model: model)
+        .navigationDestination(item: $basketGeneration) { generation in
+            HistoryBasketComparisonGate(model: model, generation: generation)
         }
         .task { if !model.authorized { await model.load() } }
         .task {
@@ -87,7 +87,7 @@ struct HistoryEntryView: View {
             }
         }
         .onDisappear {
-            if !comparingBasket { model.invalidate() }
+            if basketGeneration == nil { model.invalidate() }
             editingObservation = false; observationReference = ""; clearingRetry = false
         }
         .onChange(of: scenePhase) { _, phase in
@@ -169,7 +169,7 @@ struct HistoryEntryView: View {
             Text(HistoryCopy.text("Filters apply only to loaded, authorized records. Load more to continue searching."))
                 .font(.footnote)
             if permitsPaidResults, !model.filteredObservations.isEmpty {
-                Button(HistoryCopy.text("Compare the same basket")) { comparingBasket = true }
+                Button(HistoryCopy.text("Compare the same basket")) { basketGeneration = model.currentGeneration }
                     .accessibilityIdentifier("history.compareBasket")
             }
             ForEach(permitsPaidResults ? model.filteredObservations : [], id: \.id) { observation in
@@ -619,21 +619,22 @@ private struct HistorySubtotalDetails: View {
 
 private struct HistoryBasketComparisonGate: View {
     @ObservedObject var model: HistoryFeatureModel
+    let generation: UUID
     @EnvironmentObject private var membership: MembershipCoordinator
     @Environment(\.scenePhase) private var scenePhase
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { tick in
             let permitted = model.canReadPaidHistory(context: membership.model?.context, snapshot: membership.model?.state.snapshot, at: tick.date)
             Group {
-                if scenePhase == .active, permitted { HistoryBasketComparisonView(model: model) }
+                if scenePhase == .active, model.currentGeneration == generation, permitted { HistoryBasketComparisonView(model: model) }
                 else { Text(dinnerText("Planning access changed or expired. Reconnect and review again.")) }
             }
             .onChange(of: permitted, initial: true) { _, current in
-                if !current { model.discardPaidResults() }
+                if !current, model.currentGeneration == generation { model.discardPaidResults() }
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { model.invalidate() }
+            if phase == .background, model.currentGeneration == generation { model.invalidate() }
         }
     }
 }

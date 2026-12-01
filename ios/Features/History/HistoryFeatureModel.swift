@@ -86,6 +86,7 @@ enum HistoryReviewedWrite: Equatable {
         self.service = service; self.store = store; self.runtime = runtime; self.onAccessEnded = onAccessEnded
     }
     var authorized: Bool { scope != nil && scope == runtime() }
+    var currentGeneration: UUID? { authorized ? generation : nil }
     var currentShopID: String? { authorized ? scope?.currentShopID : nil }
     var canEdit: Bool { authorized && !busy && storeEpoch != nil && !hasUnresolvedWrite }
     var canBeginObservation: Bool { canEdit && !ownedShops.isEmpty }
