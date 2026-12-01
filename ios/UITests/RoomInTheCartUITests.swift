@@ -132,9 +132,18 @@ final class RoomInTheCartUITests: XCTestCase {
 
         tap(tabButton("Pantry", symbol: "cabinet"))
         let setup = app.buttons["pantry.setup.apply"]
-        let setupVisible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: setup)
-        XCTAssertEqual(XCTWaiter.wait(for: [setupVisible], timeout: 8), .completed)
-        setup.tap()
+        XCTAssertTrue(setup.waitForExistence(timeout: 8), app.debugDescription)
+        let setupFrame = setup.frame
+        let pantryBar = app.navigationBars["My Pantry"]
+        let tabBar = app.tabBars.firstMatch
+        let contentTop = pantryBar.exists ? pantryBar.frame.maxY : app.frame.minY
+        let contentBottom = tabBar.exists ? tabBar.frame.minY : app.frame.maxY
+        XCTAssertTrue(setup.isEnabled && !setupFrame.isEmpty &&
+                      setupFrame.midY > contentTop && setupFrame.midY < contentBottom)
+        // iOS 17 can report the visible list row as non-hittable after switching tabs.
+        let origin = app.frame.origin
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: setupFrame.midX - origin.x, dy: setupFrame.midY - origin.y)).tap()
         let tonight = app.pantryToolButton("pantry.tonight")
         reveal(tonight, in: app.collectionViews["pantry.tools"])
         tonight.tap()
