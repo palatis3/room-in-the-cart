@@ -530,7 +530,9 @@ struct ShopView: View {
             Theme.canvas.frame(height: 8)
                 .background(Theme.canvas.ignoresSafeArea(edges: .bottom))
                 .accessibilityHidden(true)
-        }.workingSurface().navigationTitle(tr("Shop")).navigationBarTitleDisplayMode(.inline)
+        }
+        .modifier(QuickGroceryKeyboardInset())
+        .workingSurface().navigationTitle(tr("Shop")).navigationBarTitleDisplayMode(.inline)
             .settingsButton(presentation: $settingsEntry)
             .navigationDestination(isPresented: $showingSharedTextDrafts) {
                 DeviceSurfacesEntry(composition: surfaces, sharedTextOnly: true)

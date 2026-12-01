@@ -36,6 +36,7 @@ struct LedgerHomeView: View {
 
     var body: some View {
         ledgerContent
+            .modifier(QuickGroceryKeyboardInset())
             .background(Theme.canvas)
             .toolbar {
                 if model.ready, model.shop != nil, !model.search.isEmpty {

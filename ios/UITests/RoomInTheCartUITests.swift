@@ -455,9 +455,20 @@ final class RoomInTheCartUITests: XCTestCase {
         let note = "Sin sal"
         let field = element("quickGrocery.name")
         tap(field)
-        field.typeText(name + "\n")
+        let add = app.buttons["quickGrocery.keyboardAdd"]
+        let paste = app.buttons["quickGrocery.keyboardPaste"]
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: "quickGrocery.keyboardAdd"))
+        XCTAssertTrue(paste.isHittable)
+        XCTAssertFalse(add.isEnabled)
+        field.typeText(name)
+        XCTAssertTrue(add.isEnabled && add.isHittable)
+        XCTAssertGreaterThanOrEqual(add.frame.height, 44)
+        add.tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "quickGrocery.keyboardAdd"))
         XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 10))
-        openListAfterQuickEntry()
+        let openList = app.buttons["openPickupList"]
+        revealFullyInShop(openList)
+        openList.tap()
 
         let list = app.navigationBars["Lista de compras"]
         let item = app.fullListGrocery(labeled: "Ver detalles de " + name)

@@ -120,6 +120,57 @@ struct ShopListLinkProvided: PreferenceKey {
     }
 }
 
+private struct QuickGroceryKeyboardActions: FocusedValueKey {
+    typealias Value = Self
+    let add: () -> Void
+    let canAdd: Bool
+    let paste: (() -> Void)?
+    let canPaste: Bool
+}
+
+private extension FocusedValues {
+    var quickGroceryKeyboard: QuickGroceryKeyboardActions? {
+        get { self[QuickGroceryKeyboardActions.self] }
+        set { self[QuickGroceryKeyboardActions.self] = newValue }
+    }
+}
+
+/// The scroll container reserves room for these actions as the keyboard moves.
+struct QuickGroceryKeyboardInset: ViewModifier {
+    @FocusedValue(\.quickGroceryKeyboard) private var actions
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            if let actions {
+                HStack {
+                    if let paste = actions.paste {
+                        Button(action: paste) {
+                            Image(systemName: "text.badge.plus")
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(ledgerText("Type or paste a list"))
+                        .accessibilityIdentifier("quickGrocery.keyboardPaste")
+                        .disabled(!actions.canPaste)
+                    }
+                    Spacer()
+                    Button(action: actions.add) {
+                        Label(quickGroceryText("Add"), systemImage: "plus")
+                            .font(.body.weight(.semibold))
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(quickGroceryText("Add grocery"))
+                    .accessibilityIdentifier("quickGrocery.keyboardAdd")
+                    .disabled(!actions.canAdd)
+                }
+                .padding(.horizontal)
+                .background(.bar)
+            }
+        }
+    }
+}
+
 /// This entry exists only on the adult's local Shop and private ledger surfaces.
 /// Household requests continue through the household inbox and approval flow.
 struct LedgerQuickGroceryEntry: View {
@@ -291,6 +342,7 @@ private struct QuickGroceryField: View {
                     .fixedSize(horizontal: false, vertical: !text.isEmpty)
                     .frame(height: emptyLineHeight)
                     .focused($editing)
+                    .focusedValue(\.quickGroceryKeyboard, keyboardActions)
                     .disabled(currentDraft == nil)
                     .submitLabel(.done).onSubmit { submit(keepKeyboard: true) }
                     .accessibilityLabel(quickGroceryText("Grocery name"))
@@ -403,24 +455,6 @@ private struct QuickGroceryField: View {
             .buttonStyle(.borderless).disabled(busy || currentDraft == nil)
             .accessibilityIdentifier("quickGrocery.dictate")
         }
-        .toolbar {
-            if editing && typeSize.isAccessibilitySize {
-                ToolbarItemGroup(placement: .keyboard) {
-                    if openBatch != nil {
-                        Button(action: prepareBatch) {
-                            Image(systemName: "text.badge.plus")
-                        }
-                        .accessibilityLabel(ledgerText("Type or paste a list"))
-                        .accessibilityIdentifier("quickGrocery.keyboardPaste")
-                        .disabled(currentDraft == nil || busy)
-                    }
-                    Spacer()
-                    Button(quickGroceryText("Add grocery")) { submit() }
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
-                        .accessibilityIdentifier("quickGrocery.keyboardAdd")
-                }
-            }
-        }
         .task(id: DraftQuery(shopID: model.shop?.id, store: available ? model.firstListStore.map(ObjectIdentifier.init) : nil, attempt: loadAttempt)) {
             await restoreDraft()
         }
@@ -457,6 +491,13 @@ private struct QuickGroceryField: View {
             .environment(\.directListDictation, original.startsDictation)
             .environment(\.reviewedQuickGroceryDraft, original.version)
         }
+    }
+
+    private var keyboardActions: QuickGroceryKeyboardActions? {
+        guard editing, available, typeSize.isAccessibilitySize else { return nil }
+        return QuickGroceryKeyboardActions(add: { submit() },
+            canAdd: !busy && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            paste: openBatch == nil ? nil : prepareBatch, canPaste: currentDraft != nil && !busy)
     }
 
     private func batchEntry(compact: Bool) -> some View {
