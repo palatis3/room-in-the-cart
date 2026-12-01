@@ -20,6 +20,11 @@ import SwiftUI
     @State private var displayOwner = UUID()
     @State private var alerts = false
     @State private var confirmEnd = false
+    private struct TimerSchedule: Equatable {
+        let deadlines: [Date]
+        let clockChange: Date?
+    }
+    @State private var clockChange: Date?
     @State private var showingTimers = false
     @State private var returningToTimer: CookingTimer?
     @State private var readback: CookReadbackInstruction?
@@ -183,6 +188,15 @@ import SwiftUI
             model.load(); suggestedMinutes()
             await model.reconcileAlerts()
         }
+        .task(id: TimerSchedule(deadlines: model.session?.timers.compactMap(\.deadline) ?? [], clockChange: clockChange)) {
+            while !Task.isCancelled, let delay = model.refreshTimerStatus() {
+                do { try await Task.sleep(for: .seconds(delay)) }
+                catch { return }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            clockChange = .now
+        }
         .onChange(of: scenePhase) { _, phase in
             readback = nil; noteExcerpt = nil
             if phase == .active { model.load(); Task { await model.reconcileAlerts() } }
@@ -192,6 +206,7 @@ import SwiftUI
             let source = returningToTimer
             returningToTimer = nil
             guard scenePhase == .active, model.ready, model.context.authorize() else { return }
+            model.refreshTimerStatus()
             if let source {
                 guard index == source.step, model.session?.timers.contains(source) == true else { return }
                 revealInstruction(source.step, scroll: scroll)
@@ -235,37 +250,31 @@ import SwiftUI
 
     @ViewBuilder private var timersShortcut: some View {
         if let timers = model.session?.timers, !timers.isEmpty {
-            // Recompute at deadlines and on a fresh presentation. No countdown or focus event on this control.
-            let start = Date.now
-            let deadlines = [start] + timers.compactMap(\.deadline).filter { $0 > start }.sorted()
-            TimelineView(.explicit(deadlines)) { _ in
-                let now = Date.now
-                let finished = timers.filter { $0.remaining(at: now) == 0 }.count
-                let count = Int64(timers.count)
-                let title = String(format: cookCompletionText("Timers (%lld)"), count)
-                let format = cookCompletionText("Timers · %1$lld/%2$lld done")
-                let status = String(format: format, Int64(finished), count)
-                Button { showingTimers = true } label: {
-                    HStack(spacing: 6) {
-                        if !typeSize.isAccessibilitySize { Image(systemName: "timer").accessibilityHidden(true) }
-                        ZStack(alignment: .leading) {
-                            // Reserve both wordings so expiry cannot displace the instruction below.
-                            Text(verbatim: title).hidden().accessibilityHidden(true)
-                            Text(verbatim: status).hidden().accessibilityHidden(true)
-                            Text(verbatim: finished == 0 ? title : status)
-                        }
+            let finished = model.finishedTimerCount
+            let count = Int64(timers.count)
+            let title = String(format: cookCompletionText("Timers (%lld)"), count)
+            let format = cookCompletionText("Timers · %1$lld/%2$lld done")
+            let status = String(format: format, Int64(finished), count)
+            Button { showingTimers = true } label: {
+                HStack(spacing: 6) {
+                    if !typeSize.isAccessibilitySize { Image(systemName: "timer").accessibilityHidden(true) }
+                    ZStack(alignment: .leading) {
+                        // Reserve both wordings so expiry cannot displace the instruction below.
+                        Text(verbatim: title).hidden().accessibilityHidden(true)
+                        Text(verbatim: status).hidden().accessibilityHidden(true)
+                        Text(verbatim: finished == 0 ? title : status)
                     }
-                    .font(.subheadline).fontWidth(.condensed).monospacedDigit()
-                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    .frame(minHeight: 44, alignment: .leading)
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(cookCompletionText("Timers"))
-                .accessibilityValue(finished == 0 ? timers.count.formatted() : String(format:
-                    cookCompletionText("%1$lld of %2$lld finished"), Int64(finished), count))
-                .accessibilityFocused($timersFocused)
-                .accessibilityIdentifier("cooking.timersShortcut")
+                .font(.subheadline).fontWidth(.condensed).monospacedDigit()
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 44, alignment: .leading)
             }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(cookCompletionText("Timers"))
+            .accessibilityValue(finished == 0 ? timers.count.formatted() : String(format:
+                cookCompletionText("%1$lld of %2$lld finished"), Int64(finished), count))
+            .accessibilityFocused($timersFocused)
+            .accessibilityIdentifier("cooking.timersShortcut")
         }
     }
 
@@ -329,7 +338,7 @@ import SwiftUI
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(recordsText("Done")) { showingTimers = false }
+                Button(recordsText("Done"), action: closeTimerOverview)
                     .accessibilityIdentifier("cooking.overview.done")
             }
         }
@@ -403,6 +412,11 @@ import SwiftUI
         readback = nil
         suggestedMinutes()
         returningToTimer = timer
+        closeTimerOverview()
+    }
+
+    private func closeTimerOverview() {
+        model.refreshTimerStatus()
         showingTimers = false
     }
 

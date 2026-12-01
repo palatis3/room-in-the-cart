@@ -138,9 +138,19 @@ import CoreDomain
         now = origin.addingTimeInterval(15)
         first.pause(running)
         XCTAssertEqual(removed, [running.id])
-        first.retire()
+        XCTAssertEqual(first.refreshTimerStatus(), 45)
+        XCTAssertEqual(first.finishedTimerCount, 0)
+        // The deadline can pass while the overview covers the instruction. Returning
+        // must refresh its badge without loading, mutating the session or moving the cook.
         now = origin.addingTimeInterval(80)
+        let beforeDismiss = first.session
+        XCTAssertNil(first.refreshTimerStatus())
+        XCTAssertEqual(first.finishedTimerCount, 1)
+        XCTAssertEqual(first.session, beforeDismiss)
+        first.retire()
+        XCTAssertEqual(first.finishedTimerCount, 0)
         let restored = open()
+        XCTAssertEqual(restored.finishedTimerCount, 1)
         // Neither timer belongs to the instruction the cook was reading before leaving.
         XCTAssertEqual(restored.session?.step, 2)
         let paused = try XCTUnwrap(restored.session?.timers.first)
@@ -156,6 +166,7 @@ import CoreDomain
         XCTAssertEqual(restored.session?.timers.first?.deadline, now.addingTimeInterval(105))
         XCTAssertEqual(attempted, [running.id])
         restored.cancel(second)
+        XCTAssertEqual(restored.finishedTimerCount, 0)
         XCTAssertFalse(restored.returnToStep(of: second))
         XCTAssertEqual(restored.session?.timers.count, 1)
         XCTAssertTrue(restored.end())
