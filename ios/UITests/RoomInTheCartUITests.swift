@@ -171,19 +171,25 @@ final class RoomInTheCartUITests: XCTestCase {
         tapScreenCenter(of: tonightFrame)
         let chooser = app.navigationBars["Tonight"]
         XCTAssertTrue(chooser.waitForExistence(timeout: 8))
-        tap(chooser.buttons.firstMatch)
+        tapVisibleControl(chooser.buttons["Pantry tools"])
         XCTAssertTrue(toolsBar.waitForExistence(timeout: 8))
-        tap(toolsBar.buttons.firstMatch)
+        tapVisibleControl(toolsBar.buttons["My Pantry"])
         XCTAssertTrue(app.buttons["pantry.moreTools"].waitForExistence(timeout: 8))
-        tap(tabButton("Dinners", symbol: "fork.knife"))
-        tap(app.buttons["dinner.tonight"])
-        XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 8))
-        tap(app.buttons["tonight.addRecipe"])
-        XCTAssertTrue(app.navigationBars["Enter a recipe"].waitForExistence(timeout: 8))
-        tap(app.buttons["Cancel"])
+        tapVisibleControl(tabButton("Dinners", symbol: "fork.knife"))
+        let dinners = app.navigationBars["Dinners"]
+        XCTAssertTrue(dinners.waitForExistence(timeout: 8))
+        tapVisibleControl(app.buttons["dinner.tonight"])
         XCTAssertTrue(chooser.waitForExistence(timeout: 8))
-        tap(chooser.buttons.firstMatch)
-        XCTAssertTrue(app.navigationBars["Dinners"].waitForExistence(timeout: 8))
+        tapVisibleControl(app.buttons["tonight.addRecipe"])
+        let editor = app.navigationBars["Enter a recipe"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        tapVisibleControl(editor.buttons["Cancel"])
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(chooser.waitForExistence(timeout: 8))
+        let returnToDinners = chooser.buttons.matching(NSPredicate(format: "label IN %@", ["Dinners", "Close"])).firstMatch
+        tapVisibleControl(returnToDinners)
+        XCTAssertTrue(chooser.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(dinners.waitForExistence(timeout: 8))
     }
 
     func testOpenProductScannerFromAddFoodAndEnterABarcode() {
@@ -2706,6 +2712,15 @@ final class RoomInTheCartUITests: XCTestCase {
         let origin = app.frame.origin
         app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: frame.midX - origin.x, dy: frame.midY - origin.y)).tap()
+    }
+
+    private func tapVisibleControl(_ target: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(target.waitForExistence(timeout: 8) && target.isEnabled,
+                      "Could not find an enabled \(target)", file: file, line: line)
+        let frame = target.frame
+        XCTAssertTrue(!frame.isEmpty && app.frame.contains(CGPoint(x: frame.midX, y: frame.midY)),
+                      "Control is outside the screen \(target)", file: file, line: line)
+        tapScreenCenter(of: frame)
     }
 
     /// Query by stable identifiers and scroll the native container. No screen
