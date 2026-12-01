@@ -260,7 +260,17 @@ struct ComparisonView: View {
                 }
             }
             offerSection("Pack A", label: $model.draft.aLabel, quantity: $model.draft.aQuantity, unit: $model.draft.aUnit, price: $model.draft.aPrice, conversion: $model.draft.aConversion, prefix: "a")
-            offerSection("Pack B", label: $model.draft.bLabel, quantity: $model.draft.bQuantity, unit: $model.draft.bUnit, price: $model.draft.bPrice, conversion: $model.draft.bConversion, prefix: "b")
+            if model.draft.usesSinglePack {
+                Button(ledgerText("Compare another pack")) { model.draft.singlePack = nil }
+                    .accessibilityIdentifier("comparison.addSecondPack")
+            } else {
+                if !model.draft.hasSecondPackEntries,
+                   !model.draft.aLabel.isEmpty || !model.draft.aQuantity.isEmpty || !model.draft.aPrice.isEmpty {
+                    Button(ledgerText("Review this pack only")) { model.draft.singlePack = true; updateResult() }
+                        .accessibilityIdentifier("comparison.singlePack")
+                }
+                offerSection("Pack B", label: $model.draft.bLabel, quantity: $model.draft.bQuantity, unit: $model.draft.bUnit, price: $model.draft.bPrice, conversion: $model.draft.bConversion, prefix: "b")
+            }
             Section {
                 entry(groceryCurrencyLabel("Item spending limit (%@, optional)", model.draft.currency), text: $model.draft.cap, id: "itemCap", keyboard: .decimalPad)
             } footer: { Text(tr("This limit covers this item only. Other groceries, fees and taxes are not included.")) }
@@ -278,7 +288,7 @@ struct ComparisonView: View {
             }
             if let error = model.error { errorRow(error) }
             Section {
-                Button(tr("Compare enough food"), action: updateResult)
+                Button(model.draft.usesSinglePack ? ledgerText("Review this pack only") : tr("Compare enough food"), action: updateResult)
                 .buttonStyle(PrimaryAction()).accessibilityIdentifier("compare")
                 .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             }
@@ -366,6 +376,9 @@ struct ComparisonView: View {
                         .accessibilityFocused($resultFocused, equals: .summary)
                     if let summary = result.purchaseSummary {
                         Text(summary).font(.headline).accessibilityIdentifier("comparisonPurchaseSummary")
+                    } else if inputs.offerB == nil, let cost = result.offerA.totalCost {
+                        Text(message("Item cost to buy enough: %@", moneyText(cost, locale: locale)))
+                            .font(.headline).accessibilityIdentifier("comparison.singleTotal")
                     } else if let preferred = result.preferredOfferID, let offer = preferred == inputs.offerA.id ? inputs.offerA : inputs.offerB {
                         let name = offer.label.isEmpty ? tr(preferred == inputs.offerA.id ? "Pack A" : "Pack B") : offer.label
                         Label(message("%@ costs less for this need", name), systemImage: "checkmark.circle")
@@ -391,10 +404,9 @@ struct ComparisonView: View {
                             .font(.subheadline).monospacedDigit()
                             .accessibilityIdentifier("comparisonItemLimit")
                     }
-                    let rates = inputs.comparableUnitPrices
-                    costLine(inputs.offerA, result: result.offerA, fallback: tr("Pack A"), unitPrice: rates?.a, unit: result.unit)
+                    costLine(inputs.offerA, result: result.offerA, fallback: tr("Pack A"), unitPrice: inputs.unitPrice(of: inputs.offerA), unit: result.unit)
                     if let offer = inputs.offerB, let second = result.offerB {
-                        costLine(offer, result: second, fallback: tr("Pack B"), unitPrice: rates?.b, unit: result.unit)
+                        costLine(offer, result: second, fallback: tr("Pack B"), unitPrice: inputs.unitPrice(of: offer), unit: result.unit)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)

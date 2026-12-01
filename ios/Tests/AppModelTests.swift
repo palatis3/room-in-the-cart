@@ -16,6 +16,44 @@ final class AppModelTests: XCTestCase {
     }
 
     @MainActor
+    func testSinglePackCalculatorOmitsAnUnseenCompetitorAndRemembersTheChoice() async throws {
+        var draft = ComparisonDraft(currency: .mxn)
+        draft.item = "Arroz"; draft.needed = "3"
+        draft.aLabel = "Dos"; draft.aQuantity = "2"; draft.aPrice = "30"
+        draft.singlePack = true
+        let model = ComparisonModel(draft: draft)
+        model.compare()
+        let result = try XCTUnwrap(model.result)
+        XCTAssertEqual(result.offerA.totalCost, Money(minorUnits: 6000, currency: .mxn))
+        XCTAssertEqual(result.offerA.leftover, .one)
+        XCTAssertNil(result.offerB)
+        XCTAssertNil(result.preferredOfferID)
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let app = AppModel(databaseURL: directory.appendingPathComponent("single-pack.sqlite"))
+        await app.open()
+        let store = try XCTUnwrap(app.store)
+        await model.save(in: store)
+        await app.refresh()
+        let record = try XCTUnwrap(app.records.first)
+        let restored = try app.decode(record)
+        XCTAssertTrue(restored.usesSinglePack)
+        XCTAssertNil(try ComparisonModel(draft: restored).request().offerB)
+        let payload = try RecordsNativeCodec.comparison(record.payload)
+        let text = try payload.readableText()
+        let expectedRate = comparisonUnitPriceText(try Rational(1500), in: .count, currency: .mxn, locale: .current)
+        XCTAssertTrue(text.contains(expectedRate), text)
+        XCTAssertTrue(text.contains(moneyText(Money(minorUnits: 6000, currency: .mxn))), text)
+        XCTAssertFalse(text.contains(tr("Pack B")), text)
+        try await store.close()
+        model.draft.singlePack = nil
+        model.draft.bLabel = "Otro"
+        model.compare()
+        XCTAssertEqual(model.result?.offerB?.issues.contains(.priceUnknown), true)
+        XCTAssertNil(model.result?.preferredOfferID)
+    }
+
+    @MainActor
     func testComparisonRepeatsItsCurrencyOnReopenCorrectionAndExport() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
