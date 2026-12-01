@@ -145,7 +145,7 @@ test('child invitation keeps only the selected language in history and the Help 
     selector.value=next;selector.dispatchEvent(new dom.window.Event('change'));
     assert.equal(dom.window.document.activeElement.id,'language');
     assert.equal(dom.window.location.href,cleanURL+'?lang='+next);
-    assert.equal(root.querySelector('a').getAttribute('href'),'/help?lang='+next);
+    assert.equal(root.querySelector('a').getAttribute('href'),'/help?lang='+next+'#child-permission');
     assert.equal(root.querySelector('form'),null);
   }
 });

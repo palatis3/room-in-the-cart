@@ -93,6 +93,7 @@ export function mountPublicPage(root: HTMLElement, configuration: PublicSiteConf
     if (text !== undefined) node.textContent = text;
     return node;
   };
+  let helpQuery = '';
   let resetHelpSearch: (() => void) | undefined;
   const render = (restoreLanguageFocus = false): void => {
     root.replaceChildren(); root.classList.add('public-site'); root.dataset.publicPage = key;
@@ -186,11 +187,13 @@ export function mountPublicPage(root: HTMLElement, configuration: PublicSiteConf
     });
     contents.append(contentsTitle);
     const articles: HTMLElement[] = [];
+    let applyFilter: (() => void) | undefined;
     if (key === 'help') {
       const searchLabel = element('label', labels.findHelp[language]);
       searchLabel.htmlFor = 'help-topic-search';
       const search = element('input');
       search.type = 'search';
+      search.value = helpQuery;
       search.id = searchLabel.htmlFor;
       search.autocomplete = 'off';
       contentsList.id = 'help-topic-matches';
@@ -204,11 +207,13 @@ export function mountPublicPage(root: HTMLElement, configuration: PublicSiteConf
       clear.hidden = true;
       const fold = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase(language);
       const topics = page.sections.map(section =>
-        fold([section.title[language], ...section.paragraphs.map(paragraph => paragraph[language])].join(' '))
+        fold([section.title.en, section.title.es, ('keywords' in section ? section.keywords : ''),
+          ...section.paragraphs.flatMap(paragraph => [paragraph.en, paragraph.es])].join(' '))
       );
       const rows = Array.from(contentsList.children) as HTMLLIElement[];
       const filterTopics = () => {
-        const terms = fold(search.value.trim()).split(/\s+/u).filter(Boolean);
+        helpQuery = search.value;
+        const terms = fold(helpQuery.trim()).split(/\s+/u).filter(Boolean);
         let count = 0;
         rows.forEach((row, index) => {
           row.hidden = !terms.every(term => topics[index]!.includes(term));
@@ -218,6 +223,7 @@ export function mountPublicPage(root: HTMLElement, configuration: PublicSiteConf
         clear.hidden = terms.length === 0;
         status.textContent = clear.hidden ? '' : count ? labels.helpMatches[language] + ' · ' + count : labels.noHelpMatch[language];
       };
+      applyFilter = filterTopics;
       search.addEventListener('input', filterTopics);
       resetHelpSearch = () => {
         search.value = '';
@@ -241,12 +247,13 @@ export function mountPublicPage(root: HTMLElement, configuration: PublicSiteConf
       articles.push(article);
       sections.append(article);
     });
+    applyFilter?.();
     root.append(main);
     const footer = element('footer'); footer.className = 'public-footer';
     footer.append(element('p', labels.footer[language]));
     const invited = element('a', labels.invited[language]); invited.href = '/requests?lang=' + language; footer.append(invited); root.append(footer);
     const destination = document.getElementById(currentAnchor().slice(1));
-    if (destination) {
+    if (destination && !destination.hidden) {
       destination.focus({ preventScroll: true });
       destination.scrollIntoView?.({ block: 'start' });
     } else if (restoreLanguageFocus) languageSelect.focus();

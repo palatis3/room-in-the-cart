@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import DeviceSurfaces
 
 func helpText(_ key: String) -> String { String(localized: String.LocalizationValue(key), table: "Help") }
 
@@ -134,7 +135,7 @@ enum OfflineHelpEntry: Hashable {
     case article(HelpTopic), storage, permissions, privacy, support, about
 
     static let shopping: [Self] = [.article(.list), .article(.pantry), .article(.receiptDraft), .storage, .article(.dinners), .article(.comparison), .article(.handoff)]
-    static let household: [Self] = [.article(.household), .permissions, .article(.membership)]
+    static let household: [Self] = [.article(.household), .article(.invitations), .permissions, .article(.membership)]
     static let device: [Self] = [.article(.appearanceAndLanguage), .article(.shortcuts), .article(.records), .privacy]
     static let more: [Self] = [.support, .about]
 
@@ -159,7 +160,8 @@ enum OfflineHelpEntry: Hashable {
         case .article(.dinners): "meals dinners lunch recipe ingredients servings week cena comida almuerzo receta ingredientes porciones semana"
         case .article(.comparison): "compare package prices cost units currency comparar paquetes precio costo unidades moneda pesos dólares"
         case .article(.handoff): "pickup handoff order substitutions refund recoger pedido entrega sustituciones reembolso"
-        case .article(.household): "household family sharing requests invite join list copy compartir familia hogar solicitudes invitar invitación unirse lista copia"
+        case .article(.household): "household family sharing requests invite invitation join list copy compartir familia hogar solicitudes invitar invitación unirse lista copia"
+        case .article(.invitations): "invite invites invited invitation invitations link code lost missing expired revoked unavailable new adult organizer cook helper join invitar invitaron invitación invitaciones enlace código perdido perdida vencido vencida caducado caducada revocado revocada nueva adulto organizador cocina unirse"
         case .permissions: "child children guardian family permission account menor menores niña niño hijos familia tutor tutora permiso permisos cuenta"
         case .article(.membership): "membership subscription free annual purchase restore cancel membership membresía suscripción gratis anual compra restaurar cancelar"
         case .article(.appearanceAndLanguage): "change settings appearance display language light dark system English Spanish cambiar ajustes configuración apariencia pantalla idioma claro oscuro sistema inglés español"
@@ -182,7 +184,7 @@ enum OfflineHelpEntry: Hashable {
 
     private static let stopWords: Set<String> = [
         "a", "an", "and", "are", "can", "do", "for", "how", "i", "in", "is", "my", "of", "the", "to",
-        "al", "como", "de", "del", "el", "en", "la", "las", "los", "mi", "mis", "para", "por", "puedo", "que", "un", "una", "y"
+        "al", "me", "como", "de", "del", "el", "en", "la", "las", "los", "mi", "mis", "para", "por", "puedo", "que", "un", "una", "y"
     ]
 
     private static func tokens(_ text: String) -> [String] {
@@ -193,7 +195,7 @@ enum OfflineHelpEntry: Hashable {
 }
 
 enum HelpTopic: String, CaseIterable, Identifiable {
-    case list, pantry, receiptDraft, dinners, records, comparison, handoff, household, shortcuts, membership, appearanceAndLanguage
+    case list, pantry, receiptDraft, dinners, records, comparison, handoff, household, invitations, shortcuts, membership, appearanceAndLanguage
     var id: String { rawValue }
     var navigationTitle: String {
         switch self {
@@ -212,6 +214,7 @@ enum HelpTopic: String, CaseIterable, Identifiable {
         case .dinners: return helpText("Plan dinners and protect lunches")
         case .handoff: return helpText("Hand off a pickup and record what arrived")
         case .household: return helpText("Requests, shared shops and cook views")
+        case .invitations: return helpText("Lost or expired household invitation")
         case .records: return helpText("Export, recover and delete records")
         case .appearanceAndLanguage: return helpText("Change appearance or language")
         case .shortcuts: return helpText("Capture, reminders and device shortcuts")
@@ -267,7 +270,7 @@ private struct HelpArticleView: View {
                 paragraph(helpText("Prepare a dated cook instruction showing portions, what to set aside and what remains unresolved. Choose the recipient language and review any private wording. Marking a copy sent and reporting acknowledgment are separate actions."))
             case .household:
                 Section {
-                    paragraph(helpText("You can shop on this iPhone without joining a household. Your existing private lists and dinners stay here when you join."))
+                    paragraph(helpText("You can shop on this iPhone without joining a household. Your lists, dinners and pantry stay private when you join. You choose which groceries to share."))
                     PrivateListSharingGuide()
                 }
                 Section(helpText("Join a household")) {
@@ -278,6 +281,7 @@ private struct HelpArticleView: View {
                     }
                     paragraph(helpText("When Household is available, an organizer can invite an adult from People and invitations. The invited adult opens the invitation on their own device."))
                 }
+                NavigationLink(HelpTopic.invitations.title) { HelpArticleView(topic: .invitations) }
                 DisclosureGroup(helpText("Requests and permissions")) {
                     paragraph(helpText("A request is received only after the household confirms it. If the response is uncertain, retry the same request. A contributor sees their own request and outcome; household budgets stay private."))
                     paragraph(helpText("To report a shared message or block its sender, look for Report or block beside the message. For a family request, the assigned shopper can look in Review family requests. Availability depends on your access and the message."))
@@ -287,6 +291,20 @@ private struct HelpArticleView: View {
                 }
                 .disclosureGroupStyle(LabeledFormDisclosureStyle(label: helpText("Requests and permissions"),
                                                                  identifier: "help.householdPermissions"))
+            case .invitations:
+                paragraph(helpText("If an adult or cook invitation is missing, expired or no longer opens, ask the person who invited you for a new invitation. Use the new code or link on your own device. Keep the link and code out of support messages."))
+                paragraph(helpText("An adult contributor can send grocery requests. A cook can read the instructions shared for that pickup and may suggest changes if the invitation allows it."))
+                if household.configured && household.accountAccess.allowsHousehold {
+                    if !household.locked, household.lifecycle?.canAdminister == true {
+                        paragraph(helpText("To send a replacement as an organizer, open Household requests, then People and invitations."))
+                    }
+                    NavigationLink(tr("Household requests")) { HouseholdSettingsView(model: household) }
+                        .accessibilityIdentifier("help.invitations.household")
+                } else {
+                    paragraph(helpText("You can keep using your private shopping list. For groceries or cooking instructions, contact the person who invited you directly."))
+                }
+                paragraph(helpText("For a child, a guardian starts setup from Guardian controls when enrollment is available."))
+                FamilyPermissionGuideLink()
             case .records:
                 Section(helpText("On your old iPhone")) {
                     paragraph(helpText("In History, open Export or recover records. Choose your records and save the encrypted file. Keep the key separately."))
@@ -303,7 +321,8 @@ private struct HelpArticleView: View {
                 paragraph(helpText("To switch between English and Spanish, choose App language. Your iPhone opens its settings for Room in the Cart. Saved prices keep their original currency."))
             case .shortcuts:
                 paragraph(helpText("Typed entry is always available. Camera, photo, barcode and speech capture create an editable preview. Review names, units, matches and amounts before saving; recognition is not a confirmed fact."))
-                paragraph(helpText("Device shortcuts in Settings contains optional share, widget and reminder tools. Review incoming shared text before adding it. Widgets use a narrow view and hide private notes and money."))
+                paragraph(helpText("Review incoming shared text in Device shortcuts before adding it. Each Home Screen widget has its own setting. Use soon shows a count of foods due for a check. Tonight can show a planned dinner title or a count. Anyone who sees your unlocked Home Screen can read the summary."))
+                WidgetHelpLinks()
                 paragraph(helpText("Choose a specific reminder before allowing notifications. Check local time, quiet hours and expiry. Local reminders do not guarantee live household status while this iPhone is offline."))
             case .membership:
                 Section(mtr("Included with Free")) {
@@ -317,6 +336,38 @@ private struct HelpArticleView: View {
         }.navigationTitle(topic.navigationTitle).navigationBarTitleDisplayMode(.inline)
     }
     private func paragraph(_ value: String) -> some View { Text(value).fixedSize(horizontal: false, vertical: true) }
+}
+
+private struct WidgetHelpLinks: View {
+    @Environment(\.pantryDigestAccess) private var current
+    @Environment(\.scenePhase) private var phase
+    @EnvironmentObject private var ledger: LedgerModel
+    var body: some View {
+        if phase == .active, let current, current.authorized() {
+            destination(.useSoon, access: current, title: helpText("Use soon widget settings"))
+            if ledger.ready, !ledger.hasPendingLedgerDeletion, let ledgerID = ledger.sourceWorkspaceID {
+                destination(.tonight, access: current, ledgerID: ledgerID, title: helpText("Tonight widget settings"))
+            }
+        } else {
+            Text(helpText("Open your private pantry to change the Use soon widget. Open Tonight to change the dinner widget. In each, choose Show on my Home Screen."))
+        }
+    }
+
+    private func destination(_ kind: AdultFoodSummaryKind, access: PantryDigestAccess, ledgerID: UUID? = nil, title: String) -> some View {
+        let authorized = PantryDigestAccess(scope: access.scope) {
+            access.authorized() && UIApplication.shared.applicationState == .active &&
+                (kind == .useSoon || (ledger.ready && !ledger.hasPendingLedgerDeletion && ledger.sourceWorkspaceID == ledgerID))
+        }
+        return NavigationLink(title) {
+            WorkingForm {
+                if phase == .active, current?.scope == access.scope, authorized.authorized() {
+                    AdultHomeSummaryPreference(kind: kind, access: authorized, ledgerID: ledgerID)
+                } else {
+                    Text(helpText("Open your private pantry to change the Use soon widget. Open Tonight to change the dinner widget. In each, choose Show on my Home Screen."))
+                }
+            }.navigationTitle(title)
+        }.accessibilityIdentifier("help.widget." + kind.rawValue)
+    }
 }
 
 private struct MembershipHelpAccess: View {
@@ -361,7 +412,7 @@ struct HelpPrivacyView: View {
     var body: some View {
         WorkingForm {
             Section {
-                Text(helpText("This iPhone stores your private lists, dinners, comparisons, capture reviews and pickup records. Joining a household keeps them private. If you use iCloud Backup for this app, your backup may include records such as saved lists and comparisons."))
+                Text(helpText("This iPhone stores your private lists, pantry inventory, dinners, comparisons, capture reviews and pickup records. Joining a household keeps them private. If you use iCloud Backup for this app, your backup may include records such as saved lists and comparisons."))
                 Text(helpText("An export can include private notes and the names of people you shared with. Preview it before choosing a recipient."))
             } header: {
                 Text(helpText("Your private workspace")).marketJournalTitle(.title2).textCase(nil)

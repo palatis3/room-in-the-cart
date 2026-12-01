@@ -331,7 +331,7 @@ export class ChildInvitationPage {
     else if(this.phase==='active'){const link=el('a',t('open'));link.href='/requests?lang='+this.language;main.append(link);}
     if(this.phase!=='unavailable'&&this.phase!=='loading'&&!this.logoutPending)main.append(button('refresh',()=>void this.start()));
     if(this.auth?.authenticated&&!this.logoutPending)main.append(button('signout',()=>void this.run(()=>this.signout(this.auth?.csrf??undefined))));
-    const help=el('a',t('help'));help.href='/help?lang='+this.language;main.append(help);this.root.append(header,main);
+    const help=el('a',t('help'));help.href='/help?lang='+this.language+'#child-permission';help.referrerPolicy='no-referrer';help.rel='noreferrer';main.append(help);this.root.append(header,main);
   }
 }
 

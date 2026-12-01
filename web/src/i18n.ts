@@ -128,7 +128,7 @@ const es: Record<string, string> = {
   'Status unavailable':'Estado no disponible',
   'Ask the shopper':'Pedir a quien hace la compra', 'Your requests':'Tus solicitudes',
   'Current instructions':'Instrucciones actuales', 'Language':'Idioma', 'English':'Inglés', 'Spanish':'Español',
-  'Public help':'Ayuda pública', 'Support options':'Opciones de soporte', 'Leave without joining':'Salir sin unirme',
+  'Invitation help':'Ayuda con la invitación', 'Public help':'Ayuda pública', 'Support options':'Opciones de soporte', 'Leave without joining':'Salir sin unirme',
   'Review your invitation':'Revisa tu invitación',
   'Confirm your age to see which household invited you and what you can do there.':'Confirma tu edad para ver qué hogar te invitó y qué podrás hacer allí.',
   'Household inviting you':'Hogar que te invita',

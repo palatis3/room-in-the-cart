@@ -369,7 +369,7 @@ test('leaving an invitation clears only its draft and the public destination car
     const leave = [...root.querySelectorAll('a')].find(link =>
       link.textContent === (language === 'es' ? 'Salir sin unirme' : 'Leave without joining'));
     assert.ok(leave);
-    assert.equal(leave.getAttribute('href'), '/help?lang=' + language);
+    assert.equal(leave.getAttribute('href'), '/help?lang=' + language + '#invitation-help');
     assert.equal(leave.referrerPolicy, 'no-referrer');
     leave.addEventListener('click', event => event.preventDefault());
     leave.click();
@@ -419,13 +419,14 @@ for (const [language, labels] of Object.entries({
       const app = new WebApp(root, api, new Outbox(new IDBFactory()), consumeInvitation(location, history));
       await app.start();
       assert.equal(root.querySelector('h1').textContent, labels[route]);
+      assert.equal(document.activeElement, root.querySelector('h1'));
       const steps = [...root.querySelectorAll('ol li')].map(item => item.textContent);
       for (const [index, label] of [labels.settings, labels.code, labels.join].entries()) assert.ok(steps[index].includes(label));
       assert.ok(steps[0].includes(labels.newAccount) && steps[0].includes(labels.returningAccount));
       assert.ok(root.querySelector('details p').textContent.includes(labels.unlock));
       assert.ok(root.textContent.includes(route === 'view' ? labels.cook : labels.shopping));
       assert.equal(root.querySelector('input, form'), null);
-      assert.deepEqual([...root.querySelectorAll('a')].map(link => link.getAttribute('href')), ['/help?lang=' + language, '/support?lang=' + language]);
+      assert.deepEqual([...root.querySelectorAll('a')].map(link => link.getAttribute('href')), ['/help?lang=' + language + '#invitation-help', '/support?lang=' + language]);
       assert.equal(location.search, '?lang=' + language);
       assert.deepEqual(calls, [['GET','/v1/session'], ['GET','/v1/auth/session']]);
       available = true;
@@ -446,9 +447,9 @@ test('an unavailable invitation offers language-matched public help and support 
   for (const language of ['en', 'es']) {
     const {root} = await fixture({authState: async () => ({available: false, authenticated: false, csrf: null})}, language);
     const links = [...root.querySelectorAll('a')];
-    assert.deepEqual(links.map(link => link.getAttribute('href')), ['/help?lang=' + language, '/support?lang=' + language]);
+    assert.deepEqual(links.map(link => link.getAttribute('href')), ['/help?lang=' + language + '#invitation-help', '/support?lang=' + language]);
     assert.deepEqual(links.map(link => link.textContent), language === 'es'
-      ? ['Ayuda pública', 'Opciones de soporte'] : ['Public help', 'Support options']);
+      ? ['Ayuda con la invitación', 'Opciones de soporte'] : ['Invitation help', 'Support options']);
     assert.ok(links.every(link => link.referrerPolicy === 'no-referrer'));
     assert.equal(root.querySelector('form'), null);
   }

@@ -424,21 +424,14 @@ import UIKit
         capture("S02-review-action-reachable-at-largest-text")
         let origin = app.coordinate(withNormalizedOffset: .zero)
         origin.withOffset(CGVector(dx: point.x - app.frame.minX, dy: point.y - app.frame.minY)).tap()
-        let amountPrefix = "ledgerImportAmount-"
+        let editPrefix = "ledgerImportEdit-"
         let importForm = app.collectionViews["ledgerImportForm"]
-        let mountedAmount = importForm.textFields.matching(NSPredicate(format: "identifier BEGINSWITH %@", amountPrefix)).firstMatch
-        XCTAssertTrue(mountedAmount.waitForExistence(timeout: 8), "Tapping Review list must show an editable staged row")
-        // The Form mounts different rows depending on the Dynamic Type layout and scroll position.
-        let amountID = mountedAmount.identifier
-        let rowNumber = try XCTUnwrap(Int(amountID.dropFirst(amountPrefix.count)))
+        let edit = importForm.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", editPrefix)).firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 8))
+        let rowNumber = try XCTUnwrap(Int(edit.identifier.dropFirst(editPrefix.count)))
         XCTAssertTrue((1...sourceLines.count).contains(rowNumber))
         let originalLine = sourceLines[rowNumber - 1]
         let originalAmount = String(try XCTUnwrap(originalLine.split(separator: " ").first))
-        let amount = importForm.textFields[amountID]
-        XCTAssertEqual(amount.value as? String, originalAmount)
-        let sourceWording = importForm.staticTexts["ledgerImportOriginal-\(rowNumber)"]
-        XCTAssertTrue(sourceWording.exists)
-        XCTAssertEqual(sourceWording.label, "Original wording: \(originalLine)")
         XCTAssertFalse(editor.exists)
         let commitActions = app.buttons.matching(identifier: "ledgerCommitImport")
         let commit = commitActions.firstMatch
@@ -449,19 +442,23 @@ import UIKit
         XCTAssertLessThanOrEqual(commit.frame.maxY, app.windows.firstMatch.frame.maxY)
         XCTAssertGreaterThanOrEqual(commit.frame.height, 44)
         capture("S02-editable-staged-preview-at-largest-text")
-        revealContent(amount, above: commit)
-        amount.tap()
+        revealContent(edit, above: commit)
+        tap(edit)
+        let amount = app.textFields["ledgerImportAmount-\(rowNumber)"]
+        XCTAssertEqual(amount.value as? String, originalAmount)
+        let sourceWording = app.staticTexts["ledgerImportOriginal-\(rowNumber)"]
+        XCTAssertEqual(sourceWording.label, "Original wording: \(originalLine)")
+        tap(amount)
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
-        XCTAssertTrue(commit.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(done.isHittable)
-        XCTAssertTrue(app.navigationBars.buttons["Done"].isHittable)
         XCTAssertGreaterThanOrEqual(amount.frame.minY, app.navigationBars.firstMatch.frame.maxY)
-        XCTAssertLessThanOrEqual(amount.frame.maxY, app.keyboards.firstMatch.frame.minY)
+        XCTAssertLessThanOrEqual(amount.frame.maxY, keyboard.frame.minY)
         app.typeText(originalAmount)
         XCTAssertEqual(amount.value as? String, originalAmount + originalAmount)
-        done.tap()
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done", timeout: 5))
-        XCTAssertTrue(commit.isEnabled && commit.isHittable)
+        let fieldDone = "ledgerImport.lineKeyboardDone"
+        tap(app.buttons[fieldDone])
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: fieldDone))
+        tap(app.buttons["ledgerImportApplyLine"])
+        XCTAssertTrue(commit.wait(for: \.isHittable, toEqual: true, timeout: 5) && commit.isEnabled)
         commit.tap()
         XCTAssertTrue(navigation.waitForNonExistence(timeout: 20), "Adding the edited list must finish the review")
         XCTAssertTrue(app.textFields["ledgerSearch"].waitForExistence(timeout: 8))
