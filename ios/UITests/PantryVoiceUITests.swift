@@ -462,7 +462,7 @@ import XCTest
         openPantry(reset: true, spanish: true, accessibilityText: true, locale: "es_MX", startWithTools: true)
         tap(app.pantryToolsNavigationBar.buttons.firstMatch)
         let filter = app.buttons["pantry.locationFilter"]
-        reveal(filter)
+        reveal(filter, fullyVisible: true)
         XCTAssertEqual(filter.label, "Filtrar por lugar")
         XCTAssertEqual(filter.value as? String, "Todos los lugares")
 
@@ -495,6 +495,7 @@ import XCTest
         XCTAssertTrue(refrigerator.isHittable)
         refrigerator.tap()
         assertSelection("Refrigerador")
+        reveal(filter, fullyVisible: true)
         let renderedValue = filter.staticTexts["Refrigerador"]
         XCTAssertTrue(renderedValue.waitForExistence(timeout: 5), app.debugDescription)
         let selectedText = try visibleText(of: renderedValue, named: "Spanish selected refrigerator value")
@@ -521,6 +522,7 @@ import XCTest
         XCTAssertFalse(filter.isHittable, "The directory is a separate destination.")
         tap(app.pantryToolsNavigationBar.buttons.firstMatch)
         assertSelection("Refrigerador")
+        reveal(filter, fullyVisible: true)
 
         let allLocations = app.buttons["Todos los lugares"]
         filter.tap()
@@ -1037,7 +1039,7 @@ import XCTest
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
-    private func reveal(_ control: XCUIElement, needsTap: Bool = true) {
+    private func reveal(_ control: XCUIElement, needsTap: Bool = true, fullyVisible: Bool = false) {
         let tabBar = app.tabBars.firstMatch
         for attempt in 0..<16 {
             if !needsTap && control.exists { return }
@@ -1052,14 +1054,19 @@ import XCTest
                 }
                 nodes.append(contentsOf: node.children)
             }
-            let bottom = tabBar.exists && tabBar.isHittable ? tabBar.frame.minY : app.frame.maxY
+            let bottom = tabBar.exists && (fullyVisible || tabBar.isHittable) ? tabBar.frame.minY : app.frame.maxY
             guard top >= app.frame.minY, bottom <= app.frame.maxY, bottom - top >= 100 else { continue }
             let area = CGRect(x: app.frame.minX + 12, y: top, width: app.frame.width - 24, height: bottom - top)
-            if control.exists, control.isHittable, area.contains(CGPoint(x: control.frame.midX, y: control.frame.midY)) { return }
+            if control.exists, control.isHittable {
+                let frame = control.frame
+                if fullyVisible ? (frame.minY >= top && frame.maxY <= bottom) : area.contains(CGPoint(x: frame.midX, y: frame.midY)) { return }
+            }
             let upward = control.exists ? control.frame.midY > area.midY : attempt < 8
             // Drag the displayed form without flicking past a short row or scrolling the list behind a sheet.
-            app.scrollForm(in: area, upward: upward, besideFields: true)
+            let dragArea = fullyVisible && control.exists ? area.insetBy(dx: 0, dy: area.height / 4) : area
+            app.scrollForm(in: dragArea, upward: upward, besideFields: true)
         }
+        if fullyVisible { return XCTFail("Could not show the entire row above the tab bar: \(control.debugDescription)") }
         XCTAssertTrue(control.waitForExistence(timeout: 8) && (!needsTap || control.isHittable), app.debugDescription)
     }
 
