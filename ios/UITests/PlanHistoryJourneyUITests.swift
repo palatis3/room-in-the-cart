@@ -72,4 +72,3 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         element.tap()
     }
 }
-
