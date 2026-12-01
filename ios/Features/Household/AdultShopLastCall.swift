@@ -29,6 +29,7 @@ struct PrivateAdultRequestSurface<Content: View>: View {
     @ObservedObject var household: HouseholdModel
     let shopID: UUID
     let capability: String
+    var unavailableMessage: String? = nil
     @ViewBuilder var content: (AdultRequestViewScope) -> Content
     @Environment(\.scenePhase) private var phase
     @Environment(\.guardianChildCoordinator) private var child
@@ -38,6 +39,10 @@ struct PrivateAdultRequestSurface<Content: View>: View {
         Group {
             if phase == .active, protectedData, child?.presented != true, let scope = household.adultRequestScope(shop: shopID, capability: capability) {
                 content(scope).id(scope).privacySensitive()
+            } else if phase == .active, protectedData, child?.presented != true, !household.locked,
+                      !household.guardianChildOnly, household.projection?.enrolled == true,
+                      household.projection?.grantId == nil, let unavailableMessage {
+                Text(unavailableMessage)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in protectedData = false }

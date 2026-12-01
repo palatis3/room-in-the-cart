@@ -6,11 +6,13 @@ All paths below are relative to `/v1/households/{householdId}/shops/{shopId}`. T
 
 ## Requester choices
 
-`GET /requests/{id}/substitution` returns `requestId`, `originalItem`, `own`, `requestRevision`, `authorityEpoch`, `revision`, `choice` and nullable `alternative`. The current original adult request author and assigned shopper can read the decision. An unanswered request has choice `undecided`.
+`GET /requests/{id}/substitution` returns `requestId`, `originalItem`, `own`, `requestRevision`, `authorityEpoch`, `revision`, `choice` and nullable `alternative`. The current original adult request author and assigned shopper can read the decision. Newer services also return the shop creation timestamp and current phase, plus the requester alias to the assigned shopper. An unanswered request has choice `undecided`.
 
 The author sends `POST` to the same path with `clientKey`, `expectedRevision`, `requestRevision`, `authorityEpoch` and `choice`. Allowed choices are `exact`, `alternative` and `skip`. Only `alternative` takes a named pack in the `alternative` string. A request wording or amount edit clears the answer. A status change from pending to added preserves it. Changing shopper, closing the trip, blocking or losing participation ends its scope.
 
 An unanswered request permits the original label on an add, link or linked-line edit. This also applies when an earlier answer was cleared. The original label is allowed for all three answers. An alternative must match the approved name exactly. Under `skip`, the shopper can mark the request handled if the original pack is unavailable. The existing preview and apply calls both check current permission. The preview fingerprint binds the current answer revision and the reviewed line and offer evidence. A later rename of a linked basket pack must also satisfy the current choice. The service uses the names the adults reviewed. It does not infer retailer SKU equivalence from those names.
+
+A client checking an interrupted send reads the current choice. A transport failure after submission leaves delivery uncertain. A failed read before submission leaves the edit unsent. A changed assignment clears the former choice.
 
 Report or block shared alternative text with the existing household moderation action, using source `{kind:"substitution",id:requestId,revision,field:"alternative"}`. The original item uses the existing request source.
 
@@ -20,6 +22,7 @@ Report or block shared alternative text with the existing household moderation a
 
 | Field | Contents |
 | --- | --- |
+| `supportsClaimRelease` | When true, the current claimant can release the remaining packs. Older services omit this field. |
 | `managed`, `authorityEpoch`, `shopRevision` | The caller's role in this trip and the versions for management changes |
 | `permissionId`, `recipientId`, `expiresAt` | The live permission, its recipient and its ISO expiry, all nullable for the shopper |
 | `members`, `availableRows` | Eligible adults with `id,label` and household basket candidates with `id,label,packs`. These arrays are empty for the recipient. |
@@ -27,7 +30,7 @@ Report or block shared alternative text with the existing household moderation a
 
 The assigned shopper posts `/shared-picking/permission` with `clientKey,expectedPermissionId,authorityEpoch,shopRevision,recipientId,lineIds,expiresAt`. A new or replacement share selects one other contributing adult, 1–200 distinct household basket rows and an expiry within 24 hours. Each replacement gets a new permission ID. Revocation sends the current permission ID, null recipient and expiry, and an empty list. The response is the current page. Private local rows and request-linked wording are ineligible.
 
-Either participant posts `/shared-picking/operations` with `operationId,permissionId,actorId,deviceId,rowId,expectedRevision,action`. A `claim` takes an unclaimed row. A `pick` also takes a positive integer `packs`, at most the current remaining quantity. An `undo` names the caller's latest undoable operation in `undoOperationId`. A claim held by one participant prevents the other from picking it. Partial picks preserve the remaining packs. Completion clears the claim.
+Either participant posts `/shared-picking/operations` with `operationId,permissionId,actorId,deviceId,rowId,expectedRevision,action`. A `claim` takes an unclaimed row. A `pick` also takes a positive integer `packs`, at most the current remaining quantity. An `undo` names the caller's latest undoable operation in `undoOperationId`. A `release` takes no quantity and clears only the caller’s live claim on an unfinished row. It preserves the picked count. The other adult may then claim or pick the remainder. A claim held by one participant prevents the other from picking it. Partial picks preserve the remaining packs. Completion clears the claim.
 
 A successful operation returns `operationId,rowId,revision,picked,safetyId`. Store the original intent in the enrolled device's authorized scope. Reuse its ID and body after an uncertain response. The service checks the live actor, device, household, permission, row and publication before reading any receipt. Concurrent last-pack changes serialize under the existing household transaction. A matching retry returns the original receipt even after subsequent changes. A new stale operation receives 409 `stale_base` and needs a refreshed row. A changed payload with the same ID receives 409 `key_reused`. A revoked or expired permission receives 404 `unavailable`, and revoked enrollment receives 403 `access_ended`.
 

@@ -200,7 +200,7 @@ private struct SharedPickingRowView: View {
             else if row.remaining > 0 { Text(householdTripText("Unclaimed")) }
             if let actor = row.lastActorLabel { LabeledContent(householdTripText("Last changed by"), value: actor) }
             if let change = model.pending.first(where: { $0.intent.operation.rowId == row.id }) {
-                Label(householdTripText("Pending"), systemImage: "clock")
+                Label(householdTripText(change.intent.operation.action == .release ? "Release awaiting confirmation" : "Pending"), systemImage: "clock")
                 if let count = change.intent.operation.packs { LabeledContent(householdTripText("Packs awaiting confirmation"), value: count.formatted()) }
                 Button(householdTripText("Retry pending change")) { Task { await model.refresh() } }
             } else {
@@ -214,6 +214,13 @@ private struct SharedPickingRowView: View {
                     }
                     Button(householdTripText("Mark picked")) { Task { await model.pick(.pick, row: row, packs: min(packs, row.remaining)) } }
                         .buttonStyle(PrimaryAction()).accessibilityIdentifier("household.picking.pick." + row.id.uuidString.lowercased())
+                }
+                if model.page?.supportsClaimRelease == true, row.remaining > 0, row.claimedBy == model.member, model.member != nil {
+                    let format = row.remaining == 1 ? "Release the remaining pack" : "Release remaining %lld packs"
+                    Button(String(format: householdTripText(format), locale: .current, Int64(row.remaining))) {
+                        Task { await model.pick(.release, row: row) }
+                    }
+                    .accessibilityIdentifier("household.picking.release." + row.id.uuidString.lowercased())
                 }
                 if row.undoOperationId != nil {
                     Button(householdTripText("Undo my last change")) { Task { await model.pick(.undo, row: row) } }

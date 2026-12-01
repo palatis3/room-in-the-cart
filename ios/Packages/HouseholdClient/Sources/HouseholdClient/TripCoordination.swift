@@ -1,5 +1,27 @@
 import Foundation
 
+public enum SubstitutionReadback: Equatable, Sendable {
+    case review, unsent, unknown, unavailable
+
+    public func after(_ failure: ClientError?, attemptedShare: Bool, hadEdit: Bool) -> Self {
+        switch failure {
+        case .service(403, _, _, _), .service(404, _, _, _), .service(410, _, _, _):
+            return .unavailable
+        case _ where !attemptedShare && self != .review:
+            return self
+        case .transport, .invalidResponse, .cancelled:
+            break
+        case .service(let status, _, _, _) where status >= 500:
+            break
+        default:
+            return .review
+        }
+        if attemptedShare { return .unknown }
+        if hadEdit { return .unsent }
+        return .review
+    }
+}
+
 public enum TripSubstitutionChoice: String, Codable, CaseIterable, Sendable {
     case undecided, exact, alternative, skip
 }
@@ -7,6 +29,7 @@ public enum TripSubstitutionChoice: String, Codable, CaseIterable, Sendable {
 public struct TripSubstitution: Decodable, Equatable, Sendable {
     public let requestId: UUID
     public let originalItem: String
+    public let shopCreatedAt, shopPhase, requesterLabel: String?
     public let own: Bool
     public let requestRevision, authorityEpoch, revision: Int
     public let choice: TripSubstitutionChoice
@@ -14,6 +37,9 @@ public struct TripSubstitution: Decodable, Equatable, Sendable {
 
     func validate(requestID: UUID) throws {
         guard requestId == requestID, !originalItem.isEmpty, requestRevision > 0, authorityEpoch > 0,
+              shopCreatedAt.map({ HistoryValidation.date($0) != nil }) ?? true,
+              shopPhase.map({ ["draft", "frozen"].contains($0) }) ?? true,
+              requesterLabel.map({ !own && !$0.isEmpty }) ?? true,
               revision >= 0, choice == .undecided || revision > 0,
               choice == .alternative ? validTripLabel(alternative) : alternative == nil else { throw ClientError.invalidResponse }
     }
@@ -43,6 +69,7 @@ public struct SharedPickingPage: Decodable, Equatable, Sendable {
         public let undoOperationId: UUID?
         public var remaining: Int { packs - picked }
     }
+    public let supportsClaimRelease: Bool?
     public let managed: Bool
     public let authorityEpoch, shopRevision: Int
     public let permissionId, recipientId: UUID?
@@ -72,7 +99,7 @@ public struct SharedPickingPage: Decodable, Equatable, Sendable {
     }
 }
 
-public enum SharedPickAction: String, Codable, Sendable { case claim, pick, undo }
+public enum SharedPickAction: String, Codable, Sendable { case claim, pick, undo, release }
 
 /// The retry contains only identifiers, versions and counts. Display text lives in the current authorized page.
 public struct SharedPickIntent: Codable, Equatable, Identifiable, Sendable {
@@ -95,6 +122,8 @@ public struct SharedPickIntent: Codable, Equatable, Identifiable, Sendable {
         guard session.picking, let permission = page.permissionId, let expiry = page.expiry, page.rows.contains(row) else { throw ClientError.accessEnded }
         switch action {
         case .claim: guard packs == nil, row.remaining > 0, row.claimedBy == nil else { throw ClientError.configuration }
+        case .release: guard page.supportsClaimRelease == true, row.claimedBy == session.device.memberID,
+                             row.remaining > 0, packs == nil else { throw ClientError.configuration }
         case .pick: guard let packs, packs > 0, packs <= row.remaining,
                          row.claimedBy == nil || row.claimedBy == session.device.memberID else { throw ClientError.configuration }
         case .undo: guard packs == nil, row.undoOperationId != nil else { throw ClientError.configuration }

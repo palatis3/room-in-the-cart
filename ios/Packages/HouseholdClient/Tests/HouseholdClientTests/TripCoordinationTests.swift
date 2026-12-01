@@ -41,6 +41,80 @@ extension HouseholdClientTests {
         XCTAssertEqual(lock.withLock { posted }, 1)
     }
 
+    func testUnsentAndUnconfirmedSubstitutionsKeepTheirReadbackStateUntilAnAuthorizedRead() {
+        let fresh = SubstitutionReadback.review
+        XCTAssertEqual(fresh.after(.transport, attemptedShare: false, hadEdit: true), .unsent)
+        let unknown = fresh.after(.transport, attemptedShare: true, hadEdit: true)
+        XCTAssertEqual(unknown, .unknown)
+        XCTAssertEqual(unknown.after(.transport, attemptedShare: false, hadEdit: false), .unknown)
+        XCTAssertEqual(unknown.after(.service(status: 429, code: "retry", correlationID: nil, retryAfter: 2),
+                                     attemptedShare: false, hadEdit: false), .unknown)
+        XCTAssertEqual(unknown.after(.service(status: 404, code: "unavailable", correlationID: nil, retryAfter: nil),
+                                     attemptedShare: false, hadEdit: false), .unavailable)
+        XCTAssertEqual(fresh.after(.transport, attemptedShare: false, hadEdit: false), .review)
+    }
+
+    func testLostSubstitutionReplyIsCheckedWithAReadWithoutSendingAgain() async throws {
+        let id = UUID(), lock = NSLock()
+        var committed = false, writes = 0
+        let (service, session) = try await connectAdultPickup(shop: UUID(), capabilities: ["trip_substitutions"]) { request in
+            if request.httpMethod == "POST" {
+                lock.withLock { committed = true; writes += 1 }
+                throw URLError(.networkConnectionLost)
+            }
+            let shared = lock.withLock { committed }
+            return (200, try JSONSerialization.data(withJSONObject: ["requestId": id.uuidString, "requestRevision": 1,
+                "authorityEpoch": 1, "originalItem": "Oat milk", "own": true,
+                "choice": shared ? "exact" : "undecided", "revision": shared ? 1 : 0]))
+        }
+        let original = try await service.substitution(for: id, in: session)
+        do {
+            _ = try await service.saveSubstitution(.exact, alternative: nil, reviewed: original, in: session, key: UUID())
+            XCTFail("Expected a lost reply")
+        } catch { XCTAssertEqual(error as? ClientError, .transport) }
+        let current = try await service.substitution(for: id, in: session)
+        XCTAssertEqual(current.choice, .exact)
+        XCTAssertEqual(lock.withLock { writes }, 1)
+    }
+
+    func testReleaseRequiresAdvertisedSupportAndTheClaimantsCurrentRow() async throws {
+        let permission = UUID(), id = UUID(), safety = UUID(), lock = NSLock()
+        var releaseEnabled = false, holder = UUID().uuidString
+        let (service, session) = try await connectAdultPickup(shop: UUID(), capabilities: ["shared_picking"]) { request in
+            if request.httpMethod == "POST" {
+                let body = try XCTUnwrap(try JSONSerialization.jsonObject(with: mockRequestBody(request)) as? [String: Any])
+                XCTAssertEqual(body["action"] as? String, "release")
+                XCTAssertNil(body["packs"])
+                return (200, try JSONSerialization.data(withJSONObject: ["operationId": body["operationId"]!, "rowId": id.uuidString,
+                    "revision": 4, "picked": 1]))
+            }
+            let (supports, actor) = lock.withLock { (releaseEnabled, holder) }
+            var data: [String: Any] = ["managed": false, "permissionId": permission.uuidString,
+                "recipientId": self.member, "authorityEpoch": 1, "shopRevision": 1,
+                "expiresAt": ISO8601DateFormatter().string(from: Date().addingTimeInterval(1800)),
+                "members": [], "availableRows": [], "rows": [["id": id.uuidString, "safetyId": safety.uuidString,
+                "label": "Beans", "packs": 3, "picked": 1, "revision": 3, "claimedBy": actor, "claimedByLabel": "Picker"]]]
+            if supports { data["supportsClaimRelease"] = true }
+            return (200, try JSONSerialization.data(withJSONObject: data))
+        }
+        lock.withLock { holder = member }
+        var page = try await service.sharedPicking(in: session)
+        XCTAssertThrowsError(try SharedPickIntent(page: page, row: page.rows[0], in: session, action: .release))
+        lock.withLock { releaseEnabled = true; holder = UUID().uuidString }
+        page = try await service.sharedPicking(in: session)
+        XCTAssertThrowsError(try SharedPickIntent(page: page, row: page.rows[0], in: session, action: .release))
+        lock.withLock { holder = member }
+        page = try await service.sharedPicking(in: session)
+        let release = try SharedPickIntent(page: page, row: page.rows[0], in: session, action: .release)
+        XCTAssertFalse(release.matches(session, now: release.expiresAt))
+        let serialized = try JSONEncoder().encode(release)
+        XCTAssertFalse(String(decoding: serialized, as: UTF8.self).contains("Beans"))
+        let restored = try JSONDecoder().decode(SharedPickIntent.self, from: serialized)
+        let receipt = try await service.applySharedPick(restored, in: session)
+        XCTAssertEqual(receipt.picked, 1)
+        XCTAssertEqual(receipt.operationId, release.id)
+    }
+
     func testPendingPickSurvivesLostResponseWithSameActorDeviceRowAndOperationAndExpiresLocally() async throws {
         let shop = UUID(), permission = UUID(), row = UUID(), safety = UUID(), lock = NSLock()
         var attempts: [[String: String]] = []

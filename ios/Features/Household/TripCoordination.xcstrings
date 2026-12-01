@@ -884,6 +884,278 @@
           }
         }
       }
+    },
+    "Check shared choice": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check shared choice"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consultar la preferencia compartida"
+          }
+        }
+      }
+    },
+    "Release awaiting confirmation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release awaiting confirmation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por confirmar si los paquetes quedaron libres"
+          }
+        }
+      }
+    },
+    "Release remaining %lld packs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release remaining %lld packs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dejar libres los %lld paquetes restantes"
+          }
+        }
+      }
+    },
+    "Release the remaining pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release the remaining pack"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dejar libre el paquete restante"
+          }
+        }
+      }
+    },
+    "Requested by": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requested by"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solicitado por"
+          }
+        }
+      }
+    },
+    "Return to requests": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to requests"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a las solicitudes"
+          }
+        }
+      }
+    },
+    "Shop created": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shop created"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compra creada"
+          }
+        }
+      }
+    },
+    "Shop reference": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shop reference"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Referencia de la compra"
+          }
+        }
+      }
+    },
+    "The assigned shopper changed. Review the current choice.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The assigned shopper changed. Review the current choice."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambió la persona encargada de las compras. Revisa la preferencia actual."
+          }
+        }
+      }
+    },
+    "The claim changed. Review who is picking the remaining packs.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The claim changed. Review who is picking the remaining packs."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambió quién se encarga de estos paquetes. Revisa quién recoge los que faltan."
+          }
+        }
+      }
+    },
+    "The shopper may already have your choice. Check the shared choice when connected.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The shopper may already have your choice. Check the shared choice when connected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es posible que quien hace las compras ya haya recibido tu preferencia. Consúltala cuando vuelvas a tener conexión."
+          }
+        }
+      }
+    },
+    "This choice is no longer available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This choice is no longer available."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta preferencia ya no está disponible."
+          }
+        }
+      }
+    },
+    "This is the requester’s preference for the shopper. Record the retailer’s response and what arrived separately.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is the requester’s preference for the shopper. Record the retailer’s response and what arrived separately."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta es la preferencia que se comparte con quien hace las compras. La respuesta de la tienda y lo que llegó se registran por separado."
+          }
+        }
+      }
+    },
+    "This request changed. Review the current choice before sharing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This request changed. Review the current choice before sharing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La solicitud cambió. Revisa la preferencia actual antes de compartirla."
+          }
+        }
+      }
+    },
+    "Your edit wasn’t sent. Reconnect to review this request.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your edit wasn’t sent. Reconnect to review this request."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus cambios no se enviaron. Vuelve a conectarte para revisar la solicitud."
+          }
+        }
+      }
+    },
+    "The household received this choice. The shopper’s read status is unknown.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The household received this choice. The shopper’s read status is unknown."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El hogar recibió esta preferencia. No se sabe si quien hace las compras ya la leyó."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
