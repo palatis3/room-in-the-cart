@@ -130,7 +130,8 @@ final class PrivateReceiptDraftSession: ObservableObject {
                 a.selection == b.selection && a.reviewedWording == b.reviewedWording &&
                 a.linkedAmountItems == b.linkedAmountItems && a.omittedLines == b.omittedLines
         case let (.putaway(a)?, .putaway(b)):
-            return a.draftID == b.draftID && a.merchant == b.merchant && a.reference == b.reference &&
+            return a.draftID == b.draftID && a.hasOpenedComparison == b.hasOpenedComparison &&
+                a.merchant == b.merchant && a.reference == b.reference &&
                 a.language == b.language && a.currency == b.currency && a.receiptTotal == b.receiptTotal &&
                 a.purchaseDate == b.purchaseDate && a.purchaseTimeZone == b.purchaseTimeZone && a.lines == b.lines
         default:
