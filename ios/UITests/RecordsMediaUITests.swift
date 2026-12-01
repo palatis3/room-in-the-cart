@@ -7,9 +7,10 @@ import XCTest
 @MainActor final class RecordsMediaUITests: XCTestCase {
     private let app = XCUIApplication(bundleIdentifier: "dev.roominthecart.app.debug")
     private let photoID = "77777777-7777-4777-8777-777777777777"
+    private var keyMayBeVisible = false
     override func setUpWithError() throws { continueAfterFailure = false }
     override func tearDownWithError() throws {
-        if testRun?.failureCount ?? 0 > 0 {
+        if testRun?.failureCount ?? 0 > 0 && !keyMayBeVisible {
             capture("F07 failure")
             let hierarchy = XCTAttachment(string: app.debugDescription)
             hierarchy.name = "F07 failure accessibility"; hierarchy.lifetime = .keepAlways; add(hierarchy)
@@ -54,11 +55,21 @@ import XCTest
         let secureKey = app.secureTextFields["records.recoveryKey"]
         reveal(secureKey, requiresHitTarget: false)
         XCTAssertTrue(secureKey.exists)
-        let revealKey = element("records.recoveryKey.reveal")
-        enableSwitch(revealKey)
-        XCTAssertFalse(secureKey.exists)
+        let revealKey = button("records.recoveryKey.reveal")
+        XCTAssertEqual(revealKey.label, "Show key for export")
+        keyMayBeVisible = true
         tap(revealKey)
-        XCTAssertTrue(secureKey.exists)
+        // SwiftUI's vertical TextField can bridge to different accessibility
+        // element types. Check its identity without reading or logging its value.
+        let visibleKey = element("records.recoveryKey.visible")
+        XCTAssertTrue(visibleKey.waitForExistence(timeout: 5))
+        XCTAssertTrue(secureKey.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(revealKey.label, "Hide key for export")
+        tap(revealKey)
+        XCTAssertTrue(secureKey.waitForExistence(timeout: 5))
+        XCTAssertTrue(visibleKey.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(revealKey.label, "Show key for export")
+        keyMayBeVisible = false
         enableSwitch(element("records.savedKey"))
         let prepare = element("records.prepareRecovery")
         reveal(prepare, requiresHitTarget: false)
