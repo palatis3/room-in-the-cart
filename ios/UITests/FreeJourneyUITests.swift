@@ -374,11 +374,14 @@ import XCTest
         let first = match(firstTitle)
         let second = match(secondTitle, pickerID: global.picker)
         let firstResult = row(firstTitle)
-        reveal(firstResult)
+        let headerCenter = CGVector(dx: 0.5, dy: 0.5)
+        reveal(firstResult, requiredHit: headerCenter)
         XCTAssertTrue(firstResult.label.contains("Would use 2 of 4 items available"), firstResult.label)
-
+        XCTAssertEqual(firstResult.value as? String, "Collapsed")
+        firstResult.coordinate(withNormalizedOffset: headerCenter).tap()
+        let expanded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Expanded"), object: firstResult)
+        XCTAssertEqual(XCTWaiter.wait(for: [expanded], timeout: 5), .completed)
         let follow = app.buttons["tonight.batch.followUp." + first.recipe]
-        if !follow.exists { tap(row(firstTitle)) }
         checkAmount("tonight.batch.used." + first.recipe, "2 items")
         checkAmount("tonight.batch.remaining." + first.recipe, "2 items")
         tap(follow)
@@ -4688,10 +4691,18 @@ import XCTest
         XCTAssertTrue(missingReceipt.waitForExistence(timeout: 5))
         XCTAssertTrue(missingReceipt.staticTexts["Enter a valid amount and evidence ID. Credits must link to an original posted charge."].exists)
         missingReceipt.buttons["Done"].tap()
-        tap(app.buttons["pickup.settlement.kind"])
+        let recordType = app.buttons["pickup.settlement.kind"]
+        let originalType = recordType.value as? String
+        tap(recordType)
         tap(app.buttons["Payment hold"])
-        XCTAssertTrue(app.buttons["Start fresh evidence"].waitForExistence(timeout: 5))
-        app.buttons["Cancel"].tap()
+        let changeAlert = app.alerts["Replace this evidence draft?"]
+        XCTAssertTrue(changeAlert.waitForExistence(timeout: 5))
+        XCTAssertTrue(changeAlert.buttons["Start fresh evidence"].exists)
+        let cancelChange = changeAlert.buttons["Cancel"]
+        XCTAssertTrue(cancelChange.isHittable)
+        cancelChange.tap()
+        XCTAssertTrue(changeAlert.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(recordType.value as? String, originalType)
         XCTAssertEqual(app.textFields["Amount (USD)"].value as? String, "2.00")
         try fillReviewedFields([("Unique receipt or transaction evidence ID", "net-receipt-2")],
                                doneIdentifier: "pickup.settlement.doneTyping")

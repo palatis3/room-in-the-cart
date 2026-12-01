@@ -746,8 +746,8 @@ struct TonightEntry: View {
                 }
             }.padding(.vertical, 4)
             .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("tonight.result." + review.id.uuidString)
         }
+        .disclosureGroupStyle(LabeledFormDisclosureStyle(identifier: "tonight.result." + review.id.uuidString))
     }
     @ViewBuilder private func ingredientMatchPicker(_ review: PantryMealMatcher.Review, ingredient: MealIngredient, foodID: UUID?) -> some View {
         let title = tonightText("Reviewed pantry match")

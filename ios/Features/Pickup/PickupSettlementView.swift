@@ -181,11 +181,11 @@ struct PickupSettlementView: View {
         } message: {
             Text(saveError ?? "")
         }
-        .confirmationDialog(pTr("Replace this evidence draft?"), isPresented: Binding(
+        .alert(pTr("Replace this evidence draft?"), isPresented: Binding(
             get: { pendingChange != nil }, set: { if !$0 { pendingChange = nil } }
         ), presenting: pendingChange) { change in
-            Button(pTr("Start fresh evidence")) { apply(change) }
-            Button(pTr("Cancel"), role: .cancel) {}
+            Button(pTr("Cancel"), role: .cancel) { pendingChange = nil }
+            Button(pTr("Start fresh evidence"), role: .destructive) { apply(change) }
         } message: { _ in
             Text(pTr("The entered amount and evidence ID will be cleared. Check the linked record and enter the evidence for the new selection."))
         }

@@ -305,9 +305,18 @@ struct WorkingRecordHeading: View {
 /// lacked a useful label/hit area on iOS 17, so the disclosure header is one
 /// explicit, full-row semantic button using the normal expansion binding.
 @MainActor struct LabeledFormDisclosureStyle: DisclosureGroupStyle {
-    let label: String
+    var label: String? = nil
     let identifier: String
     @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        if let label {
+            header(configuration).accessibilityLabel(label)
+        } else {
+            header(configuration)
+        }
+        if configuration.isExpanded { configuration.content }
+    }
+
+    private func header(_ configuration: Configuration) -> some View {
         Button { configuration.isExpanded.toggle() } label: {
             HStack {
                 configuration.label
@@ -324,9 +333,7 @@ struct WorkingRecordHeading: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(identifier)
-        .accessibilityLabel(label)
         .accessibilityValue(configuration.isExpanded ? Text("Expanded") : Text("Collapsed"))
-        if configuration.isExpanded { configuration.content }
     }
 }
 

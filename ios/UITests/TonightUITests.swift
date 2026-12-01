@@ -975,7 +975,7 @@ import XCTest
             XCTAssertTrue(reviewed.waitForExistence(timeout: 5))
             tap(app.buttons["tonight.recipe.save"])
             tap(app.buttons["tonight.recipe.done"])
-            // iOS 17 exposes the label and disclosure chevron separately. Both are inside this row's frame.
+            // The trailing chevron also activates the full-row disclosure in either language.
             let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                 "tonight.result.", "Sopa de lentejas")).firstMatch
             let chevron = CGVector(dx: 0.94, dy: 0.5)
