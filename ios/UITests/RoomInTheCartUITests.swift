@@ -144,14 +144,17 @@ final class RoomInTheCartUITests: XCTestCase {
         let origin = app.frame.origin
         app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: setupFrame.midX - origin.x, dy: setupFrame.midY - origin.y)).tap()
-        let tonight = app.pantryToolButton("pantry.tonight")
-        reveal(tonight, in: app.collectionViews["pantry.tools"])
+        let directory = app.collectionViews["pantry.tools"]
+        XCTAssertTrue(directory.waitForExistence(timeout: 20), app.debugDescription)
+        let tonight = directory.buttons["pantry.tonight"]
+        reveal(tonight, in: directory)
         tonight.tap()
         let chooser = app.navigationBars["Tonight"]
         XCTAssertTrue(chooser.waitForExistence(timeout: 8))
         tap(chooser.buttons.firstMatch)
-        XCTAssertTrue(app.pantryToolsNavigationBar.waitForExistence(timeout: 8))
-        tap(app.pantryToolsNavigationBar.buttons.firstMatch)
+        let toolsBar = app.navigationBars["Pantry tools"]
+        XCTAssertTrue(toolsBar.waitForExistence(timeout: 8))
+        tap(toolsBar.buttons.firstMatch)
         XCTAssertTrue(app.buttons["pantry.moreTools"].waitForExistence(timeout: 8))
         tap(tabButton("Dinners", symbol: "fork.knife"))
         tap(app.buttons["dinner.tonight"])
