@@ -42,6 +42,16 @@ final class FamilyDecisionTests: XCTestCase {
         XCTAssertEqual(model.shops.count, 1)
         await model.search(dish: "Wednesday wraps", product: nil, occasion: nil)
         XCTAssertEqual(model.results.map(\.id), [decision])
+        XCTAssertNil(model.searchShopID, "Local known-reference selection must not narrow paid search.")
+        var seatChecks = 0
+        await model.search(dish: "Wednesday wraps", product: nil, occasion: nil, permitsResults: {
+            seatChecks += 1
+            return seatChecks == 1
+        })
+        XCTAssertEqual(seatChecks, 2)
+        XCTAssertTrue(model.results.isEmpty, "A paid response arriving after seat loss must not display a snippet.")
+        XCTAssertFalse(model.searched)
+        XCTAssertNil(model.cursor)
         await model.open(shopID: shop, id: decision)
         XCTAssertEqual(model.record?.decision, "Keep the filling separate")
 

@@ -243,6 +243,9 @@ private struct SurfaceReminderList: View {
 }
 struct SurfaceUnavailableView: View {
     var showsClose = false
+    var summaryFallback = false
+    var freshTitle: String?
+    var openFresh: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -253,9 +256,16 @@ struct SurfaceUnavailableView: View {
                 Image(systemName: "lock").foregroundStyle(Theme.action)
             }
         } description: {
-            Text(SurfaceCopy.text("This shortcut is unavailable in the current workspace. Unlock or choose an authorized workspace in the app."))
+            Text(SurfaceCopy.text(summaryFallback
+                ? "This summary may have expired or access may have changed. Open the app to check the current information."
+                : "This shortcut may have expired or its workspace may be unavailable. Open the app to check your current access."))
                 .foregroundStyle(Theme.secondary)
         } actions: {
+            if let freshTitle, let openFresh {
+                Button(freshTitle, action: openFresh)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("surfaces.summary.openCurrent")
+            }
             if showsClose {
                 Button { dismiss() } label: {
                     Text(ledgerText("Close")).frame(minWidth: 44, minHeight: 44)

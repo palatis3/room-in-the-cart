@@ -1,6 +1,74 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Open current dinner plans": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open current dinner plans"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver los planes de cena actuales"
+          }
+        }
+      }
+    },
+    "Open current pantry checks": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open current pantry checks"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver las revisiones actuales de la despensa"
+          }
+        }
+      }
+    },
+    "This summary may have expired or access may have changed. Open the app to check the current information.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This summary may have expired or access may have changed. Open the app to check the current information."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es posible que el resumen haya vencido o que tu acceso haya cambiado. Abre la app para consultar la información actual."
+          }
+        }
+      }
+    },
+    "This shortcut may have expired or its workspace may be unavailable. Open the app to check your current access.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This shortcut may have expired or its workspace may be unavailable. Open the app to check your current access."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es posible que el atajo haya vencido o que su espacio de trabajo no esté disponible. Abre la app para comprobar tu acceso actual."
+          }
+        }
+      }
+    },
     "Choose the shopping list for this draft. Adding groceries requires a separate review.": {
       "extractionState": "manual",
       "localizations": {

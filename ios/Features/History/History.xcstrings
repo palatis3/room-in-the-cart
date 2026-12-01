@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Searching shared shop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching shared shop"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscando en la compra compartida"
+          }
+        }
+      }
+    },
+    "Search covers the shops you can currently search. The shop for a saved reference does not filter these results.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search covers the shops you can currently search. The shop for a saved reference does not filter these results."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La búsqueda incluye las compras que puedes consultar ahora. La compra que elegiste para abrir un registro guardado no filtra estos resultados."
+          }
+        }
+      }
+    },
     "The end date is earlier than the start date. Adjust the dates or clear the filters.": {
       "extractionState": "manual",
       "localizations": {

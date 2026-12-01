@@ -51,6 +51,14 @@ import XCTest
         capture("F07 selected source reference and disclosed size")
 
         tap(element("records.generateKey"))
+        let secureKey = app.secureTextFields["records.recoveryKey"]
+        reveal(secureKey, requiresHitTarget: false)
+        XCTAssertTrue(secureKey.exists)
+        let revealKey = element("records.recoveryKey.reveal")
+        enableSwitch(revealKey)
+        XCTAssertFalse(secureKey.exists)
+        tap(revealKey)
+        XCTAssertTrue(secureKey.exists)
         enableSwitch(element("records.savedKey"))
         let prepare = element("records.prepareRecovery")
         reveal(prepare, requiresHitTarget: false)

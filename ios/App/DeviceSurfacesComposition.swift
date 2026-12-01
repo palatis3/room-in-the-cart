@@ -567,7 +567,7 @@ import DeviceSurfaces
     func open(_ handle: RouteHandle) async {
         guard ledger != nil, ledger?.ready == true, pickup?.ready == true else { pendingHandle = handle; return }
         guard privateAuthorized else { destination = .unavailable(UUID()); return }
-        if let kind = homeSummaries.publishedKind(for: handle, now: clock()) {
+        if let kind = homeSummaries.recognizedKind(for: handle) {
             destination = .adultSummary(UUID(), kind, handle); return
         }
         await sourceDidChange()
