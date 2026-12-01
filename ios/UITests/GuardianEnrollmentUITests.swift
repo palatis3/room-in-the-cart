@@ -478,23 +478,36 @@ import XCTest
         XCTAssertFalse(app.buttons["Check deletion status"].exists)
         capture("Guardian cancelled permanent child account deletion after review")
 
-        let deletionForm = app.collectionViews.containing(.button, identifier: "guardian.confirmChildDeletion").firstMatch
-        let manualReview = deletionForm.buttons["guardian.manualReviewEntry"]
-        reveal(manualReview, in: deletionForm)
-        manualReview.tap()
-        let reviewForm = app.collectionViews.containing(.button, identifier: "guardian.manualReviewCandidate").firstMatch
-        XCTAssertTrue(reviewForm.waitForExistence(timeout: 10))
-        let closed = reviewForm.staticTexts["This review case is closed. Only a deletion receipt confirms that the account was erased."]
+        let reviewForm: XCUIElement?
+        if #available(iOS 18, *) {
+            tap("guardian.manualReviewEntry")
+            reviewForm = nil
+        } else {
+            let deletionForm = app.collectionViews.containing(.button, identifier: "guardian.confirmChildDeletion").firstMatch
+            let entry = deletionForm.buttons["guardian.manualReviewEntry"]
+            reveal(entry, in: deletionForm)
+            entry.tap()
+            let form = app.collectionViews["guardian.manualReviewForm"]
+            XCTAssertTrue(form.waitForExistence(timeout: 10))
+            reviewForm = form
+        }
+        let closed = app.staticTexts["This review case is closed. Only a deletion receipt confirms that the account was erased."]
         reveal(closed, hitTarget: false, in: reviewForm)
-        let unmatched = reviewForm.buttons["guardian.manualReviewCandidate"]
+        let unmatched = element("guardian.manualReviewCandidate")
         reveal(unmatched, in: reviewForm)
         XCTAssertTrue(unmatched.label.contains("account unconfirmed"))
         unmatched.tap()
         let investigationMessage = "A sign-in code was requested, but the child’s account has not been confirmed. Ask the review team to investigate the interrupted setup."
-        let investigate = reviewForm.staticTexts.matching(NSPredicate(format: "label == %@", investigationMessage)).firstMatch
+        let investigate = app.staticTexts.matching(NSPredicate(format: "label == %@", investigationMessage)).firstMatch
         reveal(investigate, hitTarget: false, in: reviewForm)
-        XCTAssertFalse(element("guardian.confirmChildDeletion").exists)
+        let destructiveAction = (reviewForm ?? app).buttons["guardian.confirmChildDeletion"]
+        XCTAssertFalse(destructiveAction.exists)
         capture("Private review for an interrupted setup with a separate closed case")
+        if #unavailable(iOS 18) {
+            app.buttons["guardian.closeManualReview"].tap()
+            XCTAssertTrue(app.buttons["guardian.confirmChildDeletion"].waitForExistence(timeout: 10))
+            XCTAssertFalse(app.buttons["Check deletion status"].exists)
+        }
     }
 
     func testSpanishChildInPartialSetupCanFindGuardianDeletionInstructions() {
