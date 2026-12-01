@@ -4804,14 +4804,24 @@ import XCTest
         launch(reset: true)
         tap(app.tabBars.buttons["Dinners"])
         tap(app.buttons["dinnerStartPickup"])
-        fill("Dinner plan", into: "ledgerShopName"); tap(element("ledgerCreateShop"))
-        tap(element("dinnerLibrary")); tap(element("ledgerNewTemplate"))
+        fill("Dinner plan", into: "ledgerShopName")
+        createShopAndOpenDinnerLibrary()
+        tap(app.buttons["ledgerNewTemplate"])
         fill("Pepper rice", into: "ledgerDinnerTitle"); fill("3", into: "ledgerDinnerServings")
         // Enter adjacent ingredient fields before dismissing the keyboard.
         let ingredient = editableElement("Ingredient name")
         tapVisibleFormRow(ingredient)
         ingredient.typeText("Peppers")
-        fill("1 1/2", into: "Amount, optional", requireDone: true, useVisibleCenter: true)
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        let amount = editableElement("Amount, optional")
+        let accessory = app.otherElements["SystemInputAssistantView"].firstMatch
+        tapVisibleFormRow(amount, above: accessory.exists ? min(accessory.frame.minY, keyboard.frame.minY) : keyboard.frame.minY)
+        amount.typeText("1 1/2")
+        XCTAssertEqual(amount.value as? String, "1 1/2")
+        let done = app.buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5) && done.isHittable)
+        done.tap()
         XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"))
         tap(element("ledgerReviewDinner")); tap(element("ledgerSaveDinner")); tap(app.buttons["Done"])
         tap(element("ledgerChooseTemplate"))
