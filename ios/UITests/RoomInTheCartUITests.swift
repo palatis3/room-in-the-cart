@@ -723,6 +723,12 @@ final class RoomInTheCartUITests: XCTestCase {
             if compact { XCTAssertEqual(confirm.value as? String, both) }
             XCTAssertTrue(confirm.isHittable && confirm.isEnabled)
             let edit = app.buttons["ledgerImportEdit-2"]
+            if compact {
+                // Including the row can leave the large-type form below its groceries.
+                // Use the repeat shortcut to return to this row from the earlier section.
+                for _ in 0..<8 where !jump.exists || !jump.isHittable { form.swipeDown(velocity: .fast) }
+                tap(jump)
+            }
             revealReviewAction(edit, above: confirm)
             tap(edit)
             let amount = app.textFields["ledgerImportAmount-2"]
