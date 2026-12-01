@@ -376,8 +376,10 @@ import XCTest
         app.launch()
         tap(app.tabBars.buttons["Dinners"])
         tap(app.buttons["dinner.planSaved"].firstMatch)
-        XCTAssertTrue(app.buttons["dinner.handoff.startPickup"].waitForExistence(timeout: 8))
-        tap(app.buttons["dinner.handoff.startPickup"])
+        // At the largest text size the list-naming row can be below the form’s first screen.
+        let nameList = app.buttons["dinner.handoff.startPickup"]
+        revealFollowingAction(nameList)
+        nameList.tap()
         tap(app.buttons["ledgerCreateShop"])
         tap(app.buttons["dinner.handoff.matchPantry"])
         let picker = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinner.handoff.pantryProduct.")).firstMatch

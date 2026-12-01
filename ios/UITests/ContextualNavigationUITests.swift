@@ -444,10 +444,13 @@ import UIKit
         capture("S02-editable-staged-preview-at-largest-text")
         revealContent(edit, above: commit)
         tap(edit)
-        let amount = app.textFields["ledgerImportAmount-\(rowNumber)"]
-        XCTAssertEqual(amount.value as? String, originalAmount)
+        XCTAssertTrue(app.navigationBars["Edit item"].waitForExistence(timeout: 8))
         let sourceWording = app.staticTexts["ledgerImportOriginal-\(rowNumber)"]
+        revealContent(sourceWording)
         XCTAssertEqual(sourceWording.label, "Original wording: \(originalLine)")
+        let amount = app.textFields["ledgerImportAmount-\(rowNumber)"]
+        revealContent(amount)
+        XCTAssertEqual(amount.value as? String, originalAmount)
         tap(amount)
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         XCTAssertGreaterThanOrEqual(amount.frame.minY, app.navigationBars.firstMatch.frame.maxY)

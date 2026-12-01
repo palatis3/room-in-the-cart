@@ -486,8 +486,9 @@ import XCTest
         tap(app.buttons["tripPartKeyboardDone"])
         tap(app.buttons["tripSavePart"])
         XCTAssertTrue(pear.waitForExistence(timeout: 8))
-        let partial = pear.label
-        XCTAssertTrue(partial.contains("2 items still needed"), partial)
+        XCTAssertEqual(pear.label, "Details for Pears")
+        let partial = pear.value as? String
+        XCTAssertTrue(partial?.contains("1 item of 3 items picked · 2 items still needed") == true, pear.debugDescription)
 
         let choose = app.buttons["inStoreListPicker"]
         func chooseList(_ title: String) {
@@ -508,7 +509,8 @@ import XCTest
         app.assertSelectedShoppingList(named: secondList)
         tap(inStore)
         XCTAssertTrue(pear.waitForExistence(timeout: 8))
-        XCTAssertEqual(pear.label, partial)
+        XCTAssertEqual(pear.label, "Details for Pears")
+        XCTAssertEqual(pear.value as? String, partial)
         XCTAssertTrue(app.staticTexts["Corner market"].exists)
     }
 
