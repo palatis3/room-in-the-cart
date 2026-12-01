@@ -38,7 +38,7 @@ struct PantryNoticeLabel: View {
 }
 
 enum PantrySheet: Identifiable {
-    case add, found(PantryShelfCount), recount(UUID), purchase(PantryRecentPurchase), review, receipt, products, prices, aliases
+    case add, found(PantryShelfCount), recount(UUID), purchase(PantryRecentPurchase), review, receipt, resumeReceipt(ReceiptDraftRoute), products, prices, aliases
     var isFoodEditor: Bool {
         switch self {
         case .add, .found, .recount, .purchase: true
@@ -47,7 +47,7 @@ enum PantrySheet: Identifiable {
     }
 
     var id: String {
-        switch self { case .found(let shelf): return "found-" + shelf.id.uuidString; case .add: return "add"; case .recount(let id): return "recount-\(id)"; case .purchase(let row): return "purchase-\(row.id)"; case .review: return "review"; case .receipt: return "receipt"; case .products: return "products"; case .prices: return "prices"; case .aliases: return "aliases" }
+        switch self { case .found(let shelf): return "found-" + shelf.id.uuidString; case .add: return "add"; case .recount(let id): return "recount-\(id)"; case .purchase(let row): return "purchase-\(row.id)"; case .review: return "review"; case .receipt, .resumeReceipt: return "receipt"; case .products: return "products"; case .prices: return "prices"; case .aliases: return "aliases" }
     }
 }
 
@@ -382,7 +382,8 @@ struct PantryHomeView: View {
     }
 
     private var receiptEntry: some View {
-        ReceiptStartButton(model: model, presentingReceipt: sheet?.id == "receipt", identifier: "pantry.receipt") {
+        ReceiptStartButton(model: model, presentingReceipt: sheet?.id == "receipt", identifier: "pantry.receipt",
+                           resume: { sheet = .resumeReceipt($0) }) {
             sheet = .receipt
         }
     }
@@ -494,7 +495,18 @@ struct PantryHomeView: View {
                             }
                         }
                         if !snapshot.lots.isEmpty || showingTools {
-                            Section { locationFilter }
+                            Section {
+                                if !snapshot.lots.isEmpty, let household {
+                                    NavigationLink {
+                                        PantryVoiceView(model: model, household: household, origin: snapshot.state.workspaceID)
+                                    } label: {
+                                        Label(pantryText("Record food I used"), systemImage: "waveform")
+                                    }
+                                    .disabled(!model.canEdit)
+                                    .accessibilityIdentifier("pantry.recordFoodUse")
+                                }
+                                locationFilter
+                            }
                         }
                         ForEach(InventoryLocation.allCases, id: \.self) { location in
                             let lots = snapshot.lots.filter { $0.location == location }.sorted {
@@ -816,6 +828,8 @@ struct PantryEntryPresentation: ViewModifier {
                 PantryProductBatchView(model: model, workspaceID: state.workspaceID, didFinishWithLot: finishProductScan)
             }
         case .receipt: PantryReceiptEntry(model: model, didFinishWithLot: { lotToReveal = $0 })
+        case .resumeReceipt(let route):
+            ResumedReceiptEntry(model: model, route: route, didFinishWithLot: { lotToReveal = $0 })
         case .aliases: PantryReceiptAliasList(model: model)
         case .prices: PantryReceiptHistory(model: model)
         case .review: PantryReviewView(model: model, accessAllowed: accessAllowed,

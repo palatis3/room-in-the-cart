@@ -10,6 +10,19 @@ import XCTest
 @testable import RoomInTheCart
 
 @MainActor final class ReceiptDocumentTests: XCTestCase {
+    func testReselectedOriginalRequiresExactBytesAndSourceKind() async throws {
+        let reader = ReceiptDocumentReader()
+        let bytes = ReceiptDocumentBytes(data: Data("Oats 1".utf8), kind: .text)
+        let original = try await reader.extract(bytes)
+        XCTAssertTrue(original.matchesOriginal(bytes))
+        XCTAssertFalse(original.matchesOriginal(.init(data: Data("Oats 2".utf8), kind: .text)))
+        XCTAssertFalse(original.matchesOriginal(.init(data: Data("Oats 1\n".utf8), kind: .text)))
+        XCTAssertFalse(original.matchesOriginal(.init(data: bytes.data, kind: .image)))
+        var sections = original
+        sections.firstSectionDigest = original.digest
+        XCTAssertFalse(sections.matchesOriginal(bytes))
+    }
+
     func testPackSizeAndPriceStaySeparateEvidenceUntilReviewed() throws {
         typealias Line = ReceiptDocumentPage.Line
         typealias Position = ExtractedReceiptDocument.Selection

@@ -250,6 +250,12 @@ struct PantryProductBatch: Codable, Equatable {
         lastIncrement = nil
     }
 
+    mutating func rejectLatestScan(_ original: Candidate) throws {
+        guard candidates.last == original, original.barcode != nil, original.existingReceipt == nil,
+              !original.receiptLinkSaved else { throw ProductBatchError.invalid }
+        candidates.removeLast()
+    }
+
     mutating func forgetIncrement() { lastIncrement = nil }
 
     init(workspaceID: UUID, sourceShelf: PantryShelfCount? = nil) {

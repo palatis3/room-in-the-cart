@@ -218,6 +218,44 @@ struct PutawayHistory: View {
     }
 }
 
+/// Reload the committed identity under the currently active owner before showing its details.
+struct CommittedReceiptDestination: View {
+    @ObservedObject var model: PantryModel
+    let receiptID: UUID
+    let generation: UUID
+    let closeReceipt: () -> Void
+    @State private var loaded: (InventoryState, ReviewedReceiptHeader)?
+    @State private var failed = false
+
+    private var basis: InventoryState? {
+        model.generation == generation && model.permitsReceiptSource ? model.snapshot?.state : nil
+    }
+
+    var body: some View {
+        Group {
+            if let basis, let loaded, loaded.0 == basis, model.permitsReceiptCopy(loaded.1) {
+                PutawayHistoryDetail(model: model, header: loaded.1, isReadOnly: true)
+            } else if failed || basis == nil {
+                VStack {
+                    Text(putawayText("This receipt is unavailable."))
+                    Button(pantryText("Done"), action: closeReceipt)
+                }
+            } else {
+                ProgressView(pantryText("Working…"))
+            }
+        }
+        .privacySensitive()
+        .task(id: basis) {
+            loaded = nil
+            failed = false
+            guard let requested = basis else { return }
+            let header = try? await model.savedReceipt(id: receiptID)
+            guard !Task.isCancelled, basis == requested else { return }
+            if let header { loaded = (requested, header) } else { failed = true }
+        }
+    }
+}
+
 struct PutawayHistoryDetail: View {
     @ObservedObject var model: PantryModel
     let header: ReviewedReceiptHeader

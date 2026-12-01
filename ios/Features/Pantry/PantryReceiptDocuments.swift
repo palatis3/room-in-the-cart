@@ -62,6 +62,7 @@ struct PantryReceiptDocuments: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @FocusState private var merchantFocused: Bool
     @State private var picking = false
+    @State private var checkingOriginal = false
     @State private var photo: PhotosPickerItem?
     @State private var job: Task<Void, Never>?
     @State private var generation = UUID()
@@ -109,7 +110,15 @@ struct PantryReceiptDocuments: View {
             if let error { Text(error).accessibilityFocused($statusFocused).accessibilityIdentifier("receipt.document.status") }
             if job != nil {
                 ProgressView(pantryText("Reading receipt on this device"))
-                Button(pantryText("Cancel reading")) { cancel() }
+                Button(pantryText("Cancel reading")) {
+                    if checkingOriginal {
+                        generation = UUID()
+                        job?.cancel()
+                        job = nil
+                        checkingOriginal = false
+                        photo = nil
+                    } else { cancel() }
+                }
             } else if let document {
                 let suggested = document.amountAssociations
                 let sizes = document.sizeAssociations
@@ -131,10 +140,25 @@ struct PantryReceiptDocuments: View {
                        context.model.permitsPrivateReceiptDraft {
                         let snapshot = sourceDraft(document)
                         PrivateReceiptDraftSave(session: context.session, model: context.model, id: snapshot.receiptID,
-                                                isLineSelection: true, originalUnavailable: resumedDraft != nil) { .lines(snapshot) }
+                                                isLineSelection: true, originalUnavailable: resumedDraft != nil && fileBytes == nil) { .lines(snapshot) }
                     } else {
                         UnsavedReceiptReviewNotice()
-                        if resumedDraft != nil { ReceiptDraftOriginalUnavailable() }
+                        if resumedDraft != nil && fileBytes == nil { ReceiptDraftOriginalUnavailable() }
+                    }
+                    if resumedDraft != nil, document.firstSectionDigest == nil {
+                        if fileBytes != nil {
+                            Text(putawayText("Original verified for this review."))
+                                .accessibilityIdentifier("receipt.original.verified")
+                        } else {
+                            if document.pages.first?.method == .imageOCR {
+                                PhotosPicker(selection: $photo, matching: .images, preferredItemEncoding: .current) {
+                                    Label(putawayText("Choose original photo"), systemImage: "photo")
+                                }
+                                .accessibilityIdentifier("receipt.original.choosePhoto")
+                            }
+                            Button(putawayText("Choose original file")) { picking = true }
+                                .accessibilityIdentifier("receipt.original.chooseFile")
+                        }
                     }
                     let name = captureText("Store or receipt name (required)")
                     WorkingField(name) {
@@ -290,6 +314,7 @@ struct PantryReceiptDocuments: View {
                             let printedTotal = reviewsEvidenceOnly && stage == .receipt
                                 ? document.printedPaidTotal(selected: selection, revised: Set(reviewedWording.keys)) : nil
                             onReview(source, openedShare, printedTotal)
+                            fileBytes = nil
                             dismiss()
                         } catch { show(error) }
                     }.buttonStyle(PrimaryAction()).disabled(!authorize() || changePhoto?.busy == true || (!reviewsEvidenceOnly && !confirmed) || selection.isEmpty || storeIssue != nil)
@@ -360,14 +385,14 @@ struct PantryReceiptDocuments: View {
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.pdf, .jpeg, .png, .heic, .heif, .plainText]) { result in
             switch result {
-            case .success(let url): start(pickedFile: true) { try await ReceiptDocumentBytes.picked(url) }
+            case .success(let url): readSelection(pickedFile: true) { try await ReceiptDocumentBytes.picked(url) }
             case .failure(let error):
                 if (error as NSError).code != NSUserCancelledError { show(error) }
             }
         }
         .onChange(of: photo) { _, item in
             guard let item else { return }
-            start {
+            readSelection {
                 guard let input = try await item.loadTransferable(type: ReceiptPhotoSelection.self) else { throw ReceiptDocumentFailure.unavailable }
                 return try input.bytes
             }
@@ -395,12 +420,14 @@ struct PantryReceiptDocuments: View {
         .onDisappear {
             // The camera and the saved receipt can cover this form. Returning
             // to it should preserve the shopper's current line selections.
-            if changePhoto == nil && openedSavedReceipt == nil { cancel() }
+            if changePhoto == nil && openedSavedReceipt == nil && resumedDraft == nil { cancel() }
             inbox = []
         }
         .task {
             guard authorize() else { return }
             if let resumedDraft, resumedDraft.workspaceID == target.workspaceID {
+                // A system picker or source inspector may cover this view while edits remain in memory.
+                guard document == nil else { return }
                 document = resumedDraft.document
                 merchant = resumedDraft.merchant
                 restoringStage = stage == resumedDraft.stage ? nil : resumedDraft.stage
@@ -614,6 +641,31 @@ struct PantryReceiptDocuments: View {
         }
     }
 
+    private func readSelection(pickedFile: Bool = false, _ read: @escaping () async throws -> ReceiptDocumentBytes) {
+        guard let resumedDraft else { start(pickedFile: pickedFile, read); return }
+        guard job == nil, let document, document.digest == resumedDraft.document.digest,
+              document.firstSectionDigest == nil, scenePhase == .active, authorize() else { return }
+        let token = generation, session = model?.generation
+        checkingOriginal = true
+        error = nil
+        job = Task {
+            defer { if generation == token { checkingOriginal = false; job = nil; photo = nil } }
+            do {
+                let bytes = try await read()
+                guard !Task.isCancelled, generation == token, model?.generation == session,
+                      scenePhase == .active, authorize(), self.document?.digest == document.digest else { return }
+                if document.matchesOriginal(bytes) {
+                    fileBytes = bytes
+                } else {
+                    error = putawayText("This file does not match the saved receipt. Your draft is still available.")
+                    statusFocused = true
+                }
+            } catch {
+                if !Task.isCancelled, generation == token, authorize() { show(error) }
+            }
+        }
+    }
+
     private func start(shared: SharedReceiptItem? = nil, pickedFile: Bool = false, _ read: @escaping () async throws -> ReceiptDocumentBytes) {
         cancel()
         guard authorize() else { return }
@@ -644,7 +696,7 @@ struct PantryReceiptDocuments: View {
 
     private func cancel() {
         generation = UUID()
-        job?.cancel(); job = nil
+        job?.cancel(); job = nil; checkingOriginal = false
         storeFocusRequest = nil
         inspectedLine = nil; unclearQueue = nil; confirmExit = false; fileBytes = nil; reviewedWording = [:]
         savedFileReceipt = nil; savedFileGeneration = nil; openedSavedReceipt = nil

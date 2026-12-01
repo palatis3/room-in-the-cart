@@ -178,16 +178,49 @@ final class PrivateReceiptDraftSession: ObservableObject {
     }
 }
 
+/// A presentation token cannot be reused after the authorized model or its workspace changes.
+struct ReceiptDraftRoute {
+    let revision: UUID
+    let modelID: ObjectIdentifier
+    let generation: UUID
+    let workspaceID: UUID
+
+    @MainActor func isCurrent(_ model: PantryModel) -> Bool {
+        modelID == ObjectIdentifier(model) && generation == model.generation &&
+            workspaceID == model.snapshot?.state.workspaceID && model.permitsPrivateReceiptDraft
+    }
+}
+
+struct ResumedReceiptEntry: View {
+    @ObservedObject var model: PantryModel
+    let route: ReceiptDraftRoute
+    var didFinishWithLot: (UUID) -> Void = { _ in }
+    var didSaveReceipt: () -> Void = {}
+    @Environment(\.scenePhase) private var scene
+    @Environment(\.dismiss) private var dismiss
+
+    private var current: Bool { scene != .background && route.isCurrent(model) }
+
+    var body: some View {
+        Group {
+            if current {
+                PantryReceiptEntry(model: model, didFinishWithLot: didFinishWithLot, didSaveReceipt: didSaveReceipt,
+                                   resumeRevision: route.revision)
+            }
+        }
+        .onChange(of: current, initial: true) { _, allowed in if !allowed { dismiss() } }
+    }
+}
+
 /// Shows only a revision and its display name while this private, authorized entry is visible.
 struct ReceiptStartButton: View {
     @ObservedObject var model: PantryModel
     let presentingReceipt: Bool
     let identifier: String
-    var didSaveReceipt: () -> Void = {}
+    let resume: (ReceiptDraftRoute) -> Void
     let open: () -> Void
     @Environment(\.scenePhase) private var scene
     @State private var saved: Summary?
-    @State private var opening: Summary?
 
     private struct Scope: Equatable {
         let model: ObjectIdentifier
@@ -206,7 +239,7 @@ struct ReceiptStartButton: View {
         return Scope(model: ObjectIdentifier(model), generation: model.generation, workspace: workspace)
     }
     private var visibleScope: Scope? {
-        presentingReceipt || opening != nil ? nil : scope
+        presentingReceipt ? nil : scope
     }
 
     var body: some View {
@@ -214,7 +247,8 @@ struct ReceiptStartButton: View {
             if let saved, saved.scope == scope {
                 Button {
                     guard saved.scope == scope else { return }
-                    opening = saved
+                    resume(ReceiptDraftRoute(revision: saved.id, modelID: saved.scope.model,
+                                             generation: saved.scope.generation, workspaceID: saved.scope.workspace))
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
@@ -247,16 +281,6 @@ struct ReceiptStartButton: View {
                   requested == visibleScope, result.payload.workspaceID == requested.workspace else { return }
             saved = Summary(scope: requested, id: result.revision, name: result.payload.merchantName,
                             stage: result.payload.resumeStage, progress: result.payload.resumeProgress)
-        }
-        .onChange(of: scope) { _, next in
-            if opening?.scope != next { opening = nil }
-        }
-        .sheet(item: $opening) { choice in
-            if choice.scope == scope {
-                NavigationStack {
-                    PantryReceiptEntry(model: model, didSaveReceipt: didSaveReceipt, resumeRevision: choice.id)
-                }
-            }
         }
     }
 }
@@ -312,6 +336,10 @@ struct PrivateReceiptDraftSave: View {
                 saveButton(active: active)
                 DisclosureGroup(pantryText("What the draft keeps")) {
                     Text(pantryText(draftContents)).font(.footnote).foregroundStyle(Theme.secondary)
+                    if !isLineSelection {
+                        Text(putawayText("A linked line keeps a reminder to choose the delivery again."))
+                            .font(.footnote).foregroundStyle(Theme.secondary)
+                    }
                 }.disclosureGroupStyle(LabeledFormDisclosureStyle(label: pantryText("What the draft keeps"),
                     identifier: "receipt.draft.contents"))
             } else {

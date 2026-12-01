@@ -43,7 +43,8 @@ import XCTest
         var draft = try receipt(store: store, lines: ["Frijoles 2 unidades MXN $40,50", "Del pedido"])
         draft.lines[0].received = "2"; draft.lines[0].usable = "1"; draft.lines[0].paid = "40,50"
         draft.lines[0].treatment = .keptSome; draft.lines[0].checkedPack = true
-        draft.lines[0].confirmedPackID = UUID(); draft.lines[1].treatment = .link(UUID())
+        let priorDelivery = UUID()
+        draft.lines[0].confirmedPackID = UUID(); draft.lines[1].treatment = .link(priorDelivery)
         draft.printedPaidTotal = .init(wording: "TOTAL PAGADO MXN $40,50", amount: "40,50")
         draft.printedDate = .init(day: now, wording: "Fecha 2026-11-26")
         let saved = try await repo.saveReceiptDraft(.putaway(draft), replacing: nil)
@@ -60,6 +61,13 @@ import XCTest
         XCTAssertFalse(editable.lines[0].checkedPack)
         XCTAssertNil(editable.lines[0].confirmedPackID)
         XCTAssertEqual(editable.lines[1].treatment, .skip)
+        XCTAssertTrue(editable.lines[1].needsDeliveryChoice)
+        XCTAssertFalse(editable.lines[0].needsDeliveryChoice)
+        let bytes = try JSONEncoder().encode(reopened)
+        XCTAssertFalse(String(decoding: bytes, as: UTF8.self).contains(priorDelivery.uuidString))
+        var resumed = editable
+        resumed.lines[1].treatment = .eaten
+        XCTAssertFalse(resumed.lines[1].needsDeliveryChoice)
         XCTAssertNil(try files.read(otherScope))
         XCTAssertNil(try files.read(.init(origin: UUID(), owner: owner)))
         let file = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: privateFolder, includingPropertiesForKeys: nil).first { $0.pathExtension == "draft" })
@@ -83,6 +91,7 @@ import XCTest
         guard case .putaway(let updated)? = try files.read(scope)?.draft.payload else { return XCTFail("Expected the updated review") }
         let skipped = try XCTUnwrap(updated.lines.first { $0.id == draft.lines[0].id })
         XCTAssertEqual(skipped.treatment, .skip)
+        XCTAssertFalse(skipped.needsDeliveryChoice)
         XCTAssertEqual(skipped.original, draft.lines[0].original)
         XCTAssertEqual(skipped.paid, draft.lines[0].paid)
         XCTAssertFalse(updated.selectedLines.contains(where: { $0.id == skipped.id }))
@@ -680,6 +689,15 @@ import XCTest
         let outsider = PantryRepository(store: reopenedStore, aliasPersonaID: UUID(), authorize: { true })
         let hidden = try await outsider.putawayHeaders(after: nil)
         XCTAssertTrue(hidden.isEmpty)
+        let headerID = try XCTUnwrap(review.putaway?.header.id)
+        let exact = try await reopened.putawayReceipt(id: headerID)
+        let missing = try await reopened.putawayReceipt(id: UUID())
+        let concealed = try await outsider.putawayReceipt(id: headerID)
+        XCTAssertEqual(exact, review.putaway?.header)
+        XCTAssertNil(missing)
+        XCTAssertNil(concealed)
+        let afterLookup = try await reopened.load(at: now)
+        XCTAssertEqual(afterLookup.state, after.state)
         draft.lines[3].treatment = .add
         draft.lines[3].received = "1"; draft.lines[3].usable = "1"
         do { _ = try await reopened.reviewReceipt(draft, expected: after.state, at: now); XCTFail("A consumed line must not add stock on replay") }

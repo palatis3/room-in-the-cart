@@ -358,6 +358,14 @@ final class PantryModel: ObservableObject, PantryErasureObserver {
         return header
     }
 
+    func savedReceipt(id: UUID) async throws -> ReviewedReceiptHeader? {
+        guard permitsReceiptSource else { return nil }
+        let token = generation
+        let header = try await repository.putawayReceipt(id: id)
+        guard generation == token, let header, header.id == id, permitsReceiptCopy(header) else { return nil }
+        return header
+    }
+
     func reviewedReceiptHeaders(after: UUID?) async throws -> [ReviewedReceiptHeader] {
         guard canEdit else { throw PantryReceiptError.stale }
         let token = generation

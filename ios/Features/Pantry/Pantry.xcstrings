@@ -1,6 +1,91 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "The paid amount for this purchase is unknown.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The paid amount for this purchase is unknown."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se desconoce cuánto se pagó por esta compra."
+          }
+        }
+      }
+    },
+    "Checked %@ loaded price records. More records are available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked %@ loaded price records. More records are available."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se revisaron %@ registros de precios cargados. Hay más registros disponibles."
+          }
+        }
+      }
+    },
+    "Checked all %@ price records in this pantry.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked all %@ price records in this pantry."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se revisaron los %@ registros de precios de esta despensa."
+          }
+        }
+      }
+    },
+    "Check more price records": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check more price records"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar más registros de precios"
+          }
+        }
+      }
+    },
+    "Record food I used": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record food I used"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrar lo que usé"
+          }
+        }
+      }
+    },
     "Already in your pantry": {
       "extractionState": "manual",
       "localizations": {

@@ -60,6 +60,7 @@ struct PantryReceiptEntry: View {
     @Environment(\.pantryDigestAccess) private var digestAccess
     @State private var savedScope: PantryDigestScope?
     @State private var savedGeneration: UUID?
+    @State private var addedFood: [ReceiptAcquisition] = []
     @State private var savedLots: [SavedLot]?
     @State private var savedCounts: (stock: Int, other: Int)?
     @State private var savedHeader: ReviewedReceiptHeader?
@@ -139,13 +140,34 @@ struct PantryReceiptEntry: View {
             if let savedLots {
                 let byID = Dictionary(uniqueKeysWithValues: (model.snapshot?.lots ?? []).map { ($0.id, $0) })
                 let lots = savedLots.compactMap { byID[$0.id] }
-                if let savedHeader {
+                if savedGeneration == model.generation, model.permitsReceiptSource, !addedFood.isEmpty {
+                    Section(putawayText("Added to Pantry")) {
+                        ForEach(addedFood, id: \.lineID) { food in
+                            if case .added(let location) = food.stock {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(verbatim: food.name).font(.headline)
+                                    Text(verbatim: pantryQuantity(food.usable) + " · " + pantryLocationName(location))
+                                        .monospacedDigit()
+                                }
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                    }
+                }
+                if let savedHeader, savedGeneration == model.generation, model.permitsReceiptSource {
                     Section {
                         ReviewedReceiptHeading(header: savedHeader)
                         if let savedCounts {
                             LabeledContent(putawayText("Lines adding pantry stock"), value: savedCounts.stock.formatted())
                             LabeledContent(putawayText("Lines keeping stock unchanged"), value: savedCounts.other.formatted())
                         }
+                    }
+                    if model.permitsReceiptCopy(savedHeader), let savedGeneration {
+                        NavigationLink(putawayText("Open saved receipt")) {
+                            CommittedReceiptDestination(model: model, receiptID: savedHeader.id, generation: savedGeneration,
+                                                        closeReceipt: { dismiss() })
+                        }
+                        .accessibilityIdentifier("receipt.openCommitted")
                     }
                     let token = model.generation
                     ReceiptCouponReviewLink(source: .purchase(model, savedHeader), pickupID: savedPickupID, authorize: {
@@ -860,6 +882,7 @@ struct PantryReceiptEntry: View {
                 guard model.generation == generation, model.snapshot?.state.workspaceID == value.workspaceID else { return }
                 savedGeneration = generation
                 savedScope = scope
+                addedFood = value.newStockFacts
                 didSaveReceipt()
                 savedCounts = value.putaway.map { (value.newStockLineCount, $0.decisions.count - value.newStockLineCount) }
                 savedHeader = value.putaway?.header
@@ -1242,6 +1265,13 @@ struct PantryReceiptLineEditor: View {
                 }.accessibilityIdentifier("receipt.savePrintedDiscount.\(line.ordinal)")
             }
         }
+        if line.needsDeliveryChoice {
+            Text(putawayText("Choose the delivery again or leave this line out."))
+                .accessibilityIdentifier("receipt.recheckDelivery.\(line.ordinal)")
+            Button(putawayText("Leave this line out")) {
+                line.needsDeliveryChoice = false
+            }
+        }
         receiptActionPicker
         .onChange(of: line.treatment) { _, next in
             line.clearAlias()
@@ -1455,6 +1485,7 @@ struct PantryReceiptHistory: View {
     @State private var facts: [ReceiptAcquisition] = []
     @State private var hasMore = true
     @State private var busy = false
+    @State private var resumeRoute: ReceiptDraftRoute?
     @State private var newReceipt = false
     @State private var savedReceiptRefresh: UUID?
     @State private var message: String?
@@ -1473,7 +1504,10 @@ struct PantryReceiptHistory: View {
             if loading && facts.isEmpty { ProgressView(pantryText("Working…")) }
             if !isReadOnly, receiptID == nil, permittedLines == nil, model.canEdit {
                 ReceiptStartButton(model: model, presentingReceipt: newReceipt, identifier: "receipt.history.start",
-                                   didSaveReceipt: refreshAfterSavingReceipt) { newReceipt = true }
+                                   resume: { route in resumeRoute = route; newReceipt = true }) {
+                    resumeRoute = nil
+                    newReceipt = true
+                }
             }
             if hasPutaway, receiptID == nil, permittedLines == nil, model.canEdit {
                 NavigationLink {
@@ -1550,6 +1584,7 @@ struct PantryReceiptHistory: View {
                 if !isReadOnly, receiptID == nil, permittedLines == nil, model.canEdit,
                    let openOnFirstVisit, openOnFirstVisit.wrappedValue?.id == "receipt" {
                     openOnFirstVisit.wrappedValue = nil
+                    resumeRoute = nil
                     newReceipt = true
                 }
                 await loadPage()
@@ -1562,7 +1597,13 @@ struct PantryReceiptHistory: View {
         }
         .sheet(isPresented: $newReceipt) {
             if model.phase == .ready, model.snapshot != nil {
-                NavigationStack { PantryReceiptEntry(model: model, didSaveReceipt: refreshAfterSavingReceipt) }
+                NavigationStack {
+                    if let resumeRoute {
+                        ResumedReceiptEntry(model: model, route: resumeRoute, didSaveReceipt: refreshAfterSavingReceipt)
+                    } else {
+                        PantryReceiptEntry(model: model, didSaveReceipt: refreshAfterSavingReceipt)
+                    }
+                }
             }
         }
         .sheet(item: $learning) { original in
