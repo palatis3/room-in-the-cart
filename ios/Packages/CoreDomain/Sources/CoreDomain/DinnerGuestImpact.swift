@@ -57,7 +57,7 @@ extension DinnerPreview {
         let ids = Set(projectedContributions.filter { changed.contains($0.id) }.map(\.lineID))
         let lines = try shop.lines.filter { ids.contains($0.id) && !$0.isTrashed && !$0.isHandled }.map { line in
             let evidence = try workspace.currentPackSelection(shopID: shop.id, lineID: line.id, workspaceID: workspaceID)
-            let selected = evidence.map { $0.selectedOfferID == $0.request.offerA.id ? $0.request.offerA : $0.request.offerB }
+            let selected = evidence?.selectedOffer
             var after: OfferResult?
             if let evidence, let needed = try projectedLedger.quantity(forLineID: line.id) {
                 // Named portions are already inside ledger demand. Do not add them again or invent available stock.

@@ -73,6 +73,18 @@ import LocalStore
         return Fixture(cleanup: cleanup, ledger: ledger, pickup: pickup, store: store, inventoryURL: inventoryURL, gate: gate,
             session: session, editor: editor, access: access, shop: shop.id, meal: meal, lots: lots, now: now)
     }
+    func testUntrackedListedFoodAndNoLeftoversNeedsNoPartOrAmountDecisions() async throws {
+        let f = try await fixture()
+        for index in f.editor.ingredients.indices { f.editor.ingredients[index].use = .plannedUntracked }
+        XCTAssertThrowsError(try f.editor.makeDraft())
+        f.editor.leftoverChoice = .none
+        let draft = try f.editor.makeDraft()
+        XCTAssertEqual(draft.parts.count, f.editor.ingredients.count)
+        XCTAssertTrue(draft.parts.allSatisfy { $0.use == .untracked && $0.substitution == nil })
+        XCTAssertTrue(draft.leftovers.isEmpty)
+        XCTAssertEqual(try f.editor.makeDraft(), draft)
+    }
+
     private func explicitNoUse(_ model: CookCompletionEditorModel) {
         for index in model.ingredients.indices { model.ingredients[index].use = .notUsed }
         model.leftoverChoice = .none

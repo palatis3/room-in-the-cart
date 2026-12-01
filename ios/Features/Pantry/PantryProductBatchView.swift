@@ -615,8 +615,39 @@ struct PantryProductBatchView: View {
 
     private func stageLiveScan(_ code: CapturedBarcode) -> LivePackageResult {
         scanned(code)
-        if let inputFeedback, let summary = feedbackSummary(inputFeedback) { return summary }
+        if let feedback = inputFeedback, var summary = feedbackSummary(feedback) {
+            if case .added(let id) = feedback.result, let row = batch.candidates.last, row.id == id {
+                let staged = scanDraft
+                summary.rejectNewRead = { rejectLiveRead(row, staged: staged, interaction: feedback.id) }
+            }
+            return summary
+        }
         return LivePackageResult(title: pantryText("Unlock the authorized private workspace to view pantry food."))
+    }
+
+    private func rejectLiveRead(_ row: PantryProductBatch.Candidate, staged: PantryScanDraft, interaction: UUID) -> Bool {
+        guard canCapture, inspectedDraft, inputFeedback?.id == interaction, scanDraft == staged,
+              let access, access.authorized(), access.scope == initialAccess?.scope, let version = draftVersion else { return false }
+        do {
+            guard let stored = try memory.scanDraft(access.scope), stored.version == version, stored.value == staged
+            else { throw PantryDigestFailure.changed }
+            var next = batch
+            try next.rejectLatestScan(row)
+            let value = PantryScanDraft(batch: next, atHome: atHome, merchant: merchant, retailer: retailer,
+                                        purchaseDate: date, purchaseZone: purchaseTimeZone)
+            let saved = try memory.updateDraft(next.candidates.isEmpty ? nil : value, replacing: version, access: access)
+            directlySavedDraft = saved
+            draftVersion = saved?.version
+            draftWriteFailed = false
+            inputFeedback = nil
+            batch = next
+            confirmed = false
+            return true
+        } catch PantryDigestFailure.changed {
+            draftChangedElsewhere = true
+            inputFeedback = nil
+        } catch { draftWriteFailed = true }
+        return false
     }
 
     private func feedbackSummary(_ feedback: InputFeedback) -> LivePackageResult? {

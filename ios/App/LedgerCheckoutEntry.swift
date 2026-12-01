@@ -93,8 +93,7 @@ enum LedgerCheckoutAdapter {
             guard let quantity = line.tripPick?.amount ?? requested else { throw LedgerCheckoutError.missingQuantity }
             let exclusions = itemExclusions[line.id] ?? []
             if let selection = selectedPacks[line.id], let purchased = selection.purchasedQuantity, let price = selection.selectedResult.totalCost {
-                let offer = selection.selectedOfferID == selection.request.offerA.id ? selection.request.offerA : selection.request.offerB
-                guard let count = selection.selectedResult.packsToBuy, let size = offer.usableQuantity else { throw LedgerPackError.invalidEvidence }
+                guard let offer = selection.selectedOffer, let count = selection.selectedResult.packsToBuy, let size = offer.usableQuantity else { throw LedgerPackError.invalidEvidence }
                 let packs = [BasketPackage(count: count, amountPerPack: size.amount, unit: size.unit)]
                 return BasketLine(id: line.id, name: line.name, quantity: line.tripPick?.amount ?? purchased, expectedCost: .exact(price),
                                   itemExclusions: exclusions, packages: packs)
@@ -444,8 +443,7 @@ struct LedgerCheckoutEntry: View {
                             ForEach(review.packSelections) { selection in
                                 VStack(alignment: .leading, spacing: 5) {
                                     if selection.isNoPurchase { Text(ledgerText("Use confirmed food at home · no purchase needed")) }
-                                    else {
-                                        let offer = selection.selectedOfferID == selection.request.offerA.id ? selection.request.offerA : selection.request.offerB
+                                    else if let offer = selection.selectedOffer {
                                         Text(ledgerFormat("Reviewed pack choice: %@", offer.label))
                                         if let basis = offer.confirmedConversion {
                                             DisclosureGroup(tr("Ingredient conversion")) {

@@ -13,6 +13,8 @@ struct LedgerPackChoiceView: View {
     @State private var saved = false
     @State private var validation: String?
     @State private var initialized = false
+    @State private var compareSecond = false
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     private struct Ingredient: Equatable {
         let shopID: UUID
@@ -47,6 +49,10 @@ struct LedgerPackChoiceView: View {
                     LabeledContent(ledgerText("Needed for this list"), value: ledgerQuantity(review.requirement.quantity))
                     LabeledContent(ledgerText("Protected inside that amount"), value: ledgerQuantity(review.requirement.protectedQuantity))
                     Text(ledgerText("Item-only comparison. Whole-checkout affordability still needs all groceries, fees and other charges."))
+                    if let preferred = review.result.preferredOfferID,
+                       let offer = [review.request.offerA, review.request.offerB].compactMap({ $0 }).first(where: { $0.id == preferred }) {
+                        Text(ledgerFormat("Lower item total: %@", offer.label)).font(.headline)
+                    }
                     Text("\(review.source) · \(review.reviewedAt.formatted())")
                 }
                 if let stock = review.request.confirmedAtHome {
@@ -65,7 +71,9 @@ struct LedgerPackChoiceView: View {
                     }
                 } else {
                     result(review.result.offerA, offer: review.request.offerA, review: review)
-                    result(review.result.offerB, offer: review.request.offerB, review: review)
+                    if let other = review.result.offerB, let offer = review.request.offerB {
+                        result(other, offer: offer, review: review)
+                    }
                 }
                 Button(ledgerText("Keep editing")) { self.review = nil; validation = nil }
             } else {
@@ -100,16 +108,22 @@ struct LedgerPackChoiceView: View {
                     }
                     TextField(ledgerFormat("First pack price, %@", draft.currency.rawValue), text: $draft.aPrice).keyboardType(.decimalPad).focused($field, equals: .firstPrice)
                 }
-                Section(ledgerText("Second pack")) {
-                    TextField(ledgerText("Second pack label"), text: $draft.bLabel).focused($field, equals: .secondLabel)
-                    TextField(ledgerText("Second pack usable amount"), text: $draft.bQuantity).keyboardType(.numbersAndPunctuation).focused($field, equals: .secondAmount)
-                    unitPicker($draft.bUnit)
-                    if let requirement {
-                        PackConversionControl(packLabel: draft.bLabel.isEmpty ? ledgerText("Second pack") : draft.bLabel,
-                                              sourceUnit: draft.bUnit, targetUnit: requirement.quantity.unit,
-                                              conversion: $draft.bConversion, identifier: "ledgerPackConversion-b")
+                Section {
+                    Toggle(ledgerText("Compare another pack"), isOn: $compareSecond)
+                        .accessibilityIdentifier("ledgerCompareAnotherPack")
+                }
+                if compareSecond {
+                    Section(ledgerText("Second pack")) {
+                        TextField(ledgerText("Second pack label"), text: $draft.bLabel).focused($field, equals: .secondLabel)
+                        TextField(ledgerText("Second pack usable amount"), text: $draft.bQuantity).keyboardType(.numbersAndPunctuation).focused($field, equals: .secondAmount)
+                        unitPicker($draft.bUnit)
+                        if let requirement {
+                            PackConversionControl(packLabel: draft.bLabel.isEmpty ? ledgerText("Second pack") : draft.bLabel,
+                                                  sourceUnit: draft.bUnit, targetUnit: requirement.quantity.unit,
+                                                  conversion: $draft.bConversion, identifier: "ledgerPackConversion-b")
+                        }
+                        TextField(ledgerFormat("Second pack price, %@", draft.currency.rawValue), text: $draft.bPrice).keyboardType(.decimalPad).focused($field, equals: .secondPrice)
                     }
-                    TextField(ledgerFormat("Second pack price, %@", draft.currency.rawValue), text: $draft.bPrice).keyboardType(.decimalPad).focused($field, equals: .secondPrice)
                 }
                 Section(ledgerText("Reviewed price evidence")) {
                     TextField(ledgerText("Where you checked these packs and prices"), text: $source).focused($field, equals: .source)
@@ -144,6 +158,7 @@ struct LedgerPackChoiceView: View {
                     draft.aUnit = current.unit
                     draft.bUnit = current.unit
                     initialized = true
+                    compareSecond = false
                 }
                 draft.item = current.name
                 draft.unit = current.unit
@@ -164,6 +179,19 @@ struct LedgerPackChoiceView: View {
                 }
                 .padding(.vertical, 4)
                 firstTripSubtotal(review, cost: cost)
+            } else {
+                LabeledContent(ledgerText("Item cost"), value: tr("Cost unresolved"))
+                if let price = offer.price {
+                    LabeledContent(groceryCurrencyLabel("Price for one pack (%@)", price.currency), value: moneyText(price))
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("ledgerPackEnteredPrice-\(offer.id)")
+                }
+            }
+            LabeledContent(ledgerText("Currency"), value: review.sourceShop.basis.currency.rawValue)
+            if let rate = review.request.unitPrice(of: offer), let unit = review.result.unit {
+                DisclosureGroup(ledgerText("Unit price")) {
+                    Text(verbatim: comparisonUnitPriceText(rate, in: unit, currency: review.sourceShop.basis.currency, locale: locale))
+                }
             }
             if let basis = offer.confirmedConversion {
                 Text(ComparisonConversion.readableText(for: basis))
@@ -173,13 +201,20 @@ struct LedgerPackChoiceView: View {
                 LabeledContent(ledgerText("Whole packs to buy"), value: String(count))
                     .accessibilityElement(children: .combine).accessibilityIdentifier("ledgerPackCount-\(offer.id)")
             }
+            if let needed = result.amountToBuy, let unit = review.result.unit {
+                LabeledContent(ledgerText("Needed after confirmed stock"),
+                               value: ledgerQuantity(Quantity(amount: needed, unit: unit, originalLiteral: needed.description)))
+            }
             if let purchased = result.purchasedAmount, let unit = review.result.unit {
                 LabeledContent(ledgerText("Purchased usable amount"), value: ledgerQuantity(Quantity(amount: purchased, unit: unit, originalLiteral: purchased.description)))
             }
             if let leftover = result.leftover, let unit = review.result.unit {
                 LabeledContent(ledgerText("Left after this need"), value: ledgerQuantity(Quantity(amount: leftover, unit: unit, originalLiteral: leftover.description)))
             }
-            if !result.isResolved { Text(ledgerText("This pack remains unresolved. Check its usable amount, unit and price.")) }
+            ForEach(result.issues, id: \.self) { issue in
+                Text(issue.explanation)
+                    .accessibilityIdentifier("ledgerPackIssue-\(offer.id)-\(issue.rawValue)")
+            }
             if result.isResolved, result.packsToBuy.map({ $0 > 0 }) == true {
                 Button(ledgerFormat("Choose %@ for checkout review", offer.label)) { save(review, offerID: offer.id) }.buttonStyle(PrimaryAction()).accessibilityIdentifier("ledgerChoosePack-\(offer.id)")
             }
@@ -215,7 +250,7 @@ struct LedgerPackChoiceView: View {
         do {
             review = try LedgerPackReview.prepare(ledger: model, shopID: shopID, lineID: lineID,
                 offerA: PackOffer(id: "a", label: ledgerText("Confirmed food at home"), usableQuantity: nil, price: nil),
-                offerB: PackOffer(id: "b", label: ledgerText("Confirmed food at home"), usableQuantity: nil, price: nil),
+                offerB: nil,
                 itemCap: nil, at: Date(), source: ledgerText("Reviewed pantry or freezer allocation"), pickup: pickup)
             guard review?.result.offerA.packsToBuy == 0 else { review = nil; throw LedgerPackError.staleSource }
             validation = nil
@@ -225,10 +260,10 @@ struct LedgerPackChoiceView: View {
         do {
             guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   !draft.aLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  !draft.bLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw LedgerPackError.invalidEvidence }
+                  (!compareSecond || !draft.bLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) else { throw LedgerPackError.invalidEvidence }
             guard let requirement = currentRequirement,
                   draft.item == requirement.name, draft.unit == requirement.quantity.unit else { throw LedgerPackError.staleSource }
-            let offers = try ComparisonModel(draft: draft).request()
+            let offers = try ComparisonModel(draft: draft).request(includeSecondOffer: compareSecond)
             review = try LedgerPackReview.prepare(ledger: model, shopID: shopID, lineID: lineID,
                 offerA: offers.offerA, offerB: offers.offerB, itemCap: offers.itemCap, at: observedAt, source: source, pickup: pickup)
             field = nil

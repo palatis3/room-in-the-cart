@@ -13,6 +13,7 @@ const permission=z.object({clientKey:tripUUID,expectedPermissionId:tripUUID.null
 const opShape={operationId:tripUUID,permissionId:tripUUID,actorId:tripUUID,deviceId:tripUUID,rowId:tripUUID,expectedRevision:tripRevision};
 const operation=z.discriminatedUnion('action',[
   z.object({...opShape,action:z.literal('claim')}).strict(),
+  z.object({...opShape,action:z.literal('release')}).strict(),
   z.object({...opShape,action:z.literal('pick'),packs:z.int().min(1).max(10000)}).strict(),
   z.object({...opShape,action:z.literal('undo'),undoOperationId:tripUUID}).strict(),
 ]);
@@ -63,7 +64,7 @@ async function rows(ctx:Context,shop:Shop,g:Grant):Promise<Row[]> {
 async function snapshot(ctx:Context,shop:Shop,g:Grant|undefined) {
   const managed=ctx.member.member_id===shop.shopper_id;
   if(!managed&&g?.recipient_id!==ctx.member.member_id)throw unavailable();
-  return {managed,authorityEpoch:shop.authority_epoch,shopRevision:shop.revision,permissionId:g?.permission_id??null,
+  return {managed,supportsClaimRelease:true,authorityEpoch:shop.authority_epoch,shopRevision:shop.revision,permissionId:g?.permission_id??null,
     recipientId:g?.recipient_id??null,expiresAt:g?.expires_at.toISOString()??null,
     members:managed?await members(ctx,shop):[],availableRows:managed?await availableRows(ctx,shop):[],rows:g?await rows(ctx,shop,g):[]};
 }
@@ -129,6 +130,9 @@ async function apply(ctx:Context,shop:Shop,g:Grant,body:unknown) {
       [ctx.householdId,input.actorId,input.undoOperationId,row.id,g.permission_id])).rows[0];
     if(!prior||prior.prior_picked===null)throw staleTrip();
     picked=prior.prior_picked;claim=prior.prior_claim;
+  }else if(input.action==='release'){
+    if(claim!==input.actorId||row.picked>=row.packs)throw staleTrip();
+    claim=null;
   }else{
     if(row.picked>=row.packs||(claim!==null&&claim!==input.actorId))throw staleTrip();
     if(input.action==='claim'){

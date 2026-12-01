@@ -102,6 +102,81 @@ import XCTest
         XCTAssertEqual(fixture.operationRequests, 1)
     }
 
+    func testPendingReleaseIsRetiredWhenReconnectedServiceLacksRelease() async throws {
+        let fixture = SharedPickingTestFixture(), server = S24FixtureServer()
+        defer { server.close() }
+        let queue = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("queue.json")
+        defer { try? FileManager.default.removeItem(at: queue.deletingLastPathComponent()) }
+        let household = try await account(server, fixture, queue)
+        let scope = try XCTUnwrap(household.adultRequestScope(shop: fixture.shop, capability: "shared_picking"))
+        fixture.set(.claimed)
+        let model = SharedPickingModel(household: household, scope: scope)
+        await model.refresh()
+        let row = try XCTUnwrap(model.page?.rows.first)
+        fixture.set(.offline)
+        await model.pick(.release, row: row)
+        XCTAssertEqual(model.pending.first?.intent.operation.action, .release)
+        model.close()
+        fixture.set(.legacyClaimed)
+        await model.refresh()
+        XCTAssertEqual(model.page?.rows.first?.picked, 1)
+        XCTAssertEqual(model.page?.rows.first?.claimedByLabel, "Alex")
+        XCTAssertTrue(model.pending.isEmpty)
+        XCTAssertEqual(fixture.operationRequests, 1)
+    }
+
+    func testRequesterChecksUnsentUnknownAndReassignedChoicesWithoutResending() async throws {
+        let fixture = SharedPickingTestFixture(), server = S24FixtureServer()
+        defer { server.close() }
+        let queue = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("queue.json")
+        defer { try? FileManager.default.removeItem(at: queue.deletingLastPathComponent()) }
+        let household = try await account(server, fixture, queue)
+        let scope = try XCTUnwrap(household.adultRequestScope(shop: fixture.shop, capability: "trip_substitutions"))
+        let editor = TripSubstitutionModel(household: household, scope: scope, requestID: fixture.requestID)
+        await editor.load()
+        editor.selection = .alternative
+        editor.name = "Unsweetened oat milk"
+        fixture.set(.offline)
+        await editor.load()
+        XCTAssertEqual(editor.recovery, .unsent)
+        XCTAssertNil(editor.page)
+        XCTAssertTrue(editor.name.isEmpty)
+        XCTAssertEqual(fixture.operationRequests, 0)
+
+        fixture.set(.online)
+        await editor.load()
+        XCTAssertEqual(editor.page?.choice, .undecided)
+        for reply in [SharedPickingTestFixture.State.lostBeforeCommit, .lostAfterCommit] {
+            editor.selection = .alternative
+            editor.name = "Unsweetened oat milk"
+            fixture.set(reply)
+            await editor.save()
+            XCTAssertEqual(editor.recovery, .unknown)
+            XCTAssertNil(editor.page)
+            let writes = fixture.operationRequests
+            fixture.set(.offline)
+            await editor.load()
+            await editor.save()
+            XCTAssertEqual(editor.recovery, .unknown)
+            XCTAssertEqual(fixture.operationRequests, writes)
+            fixture.set(.online)
+            await editor.load()
+            XCTAssertEqual(editor.page?.choice, reply == .lostBeforeCommit ? .undecided : .alternative)
+            XCTAssertEqual(fixture.operationRequests, writes)
+        }
+        editor.name = "Private unsent wording"
+        fixture.set(.reassigned)
+        await editor.load()
+        XCTAssertEqual(editor.recovery, .unavailable)
+        XCTAssertEqual(editor.notice, householdTripText("This choice is no longer available."))
+        XCTAssertNil(editor.page)
+        XCTAssertTrue(editor.name.isEmpty)
+        await editor.save()
+        XCTAssertEqual(fixture.operationRequests, 2)
+        editor.close()
+        XCTAssertNil(editor.notice)
+    }
+
     private func account(_ server: S24FixtureServer, _ fixture: SharedPickingTestFixture, _ queue: URL) async throws -> HouseholdModel {
         server.intercept = fixture.intercept
         let transport = HTTPTransport(session: server.makeSession())
@@ -120,11 +195,12 @@ import XCTest
 }
 
 private final class SharedPickingTestFixture: @unchecked Sendable {
-    enum State { case online, offline, revoked, otherPicked }
-    let shop = UUID(), device = UUID(), row = UUID(), grant = UUID(), safety = UUID()
+    enum State { case online, offline, revoked, otherPicked, claimed, legacyClaimed, lostBeforeCommit, lostAfterCommit, reassigned }
+    let shop = UUID(), device = UUID(), row = UUID(), grant = UUID(), safety = UUID(), requestID = UUID()
     private let lock = NSLock()
     private var state: State = .online
     private var writes = 0
+    private var sharedAlternative: String?
     var operationRequests: Int { lock.withLock { writes } }
     func set(_ next: State) { lock.withLock { state = next } }
 
@@ -140,7 +216,29 @@ private final class SharedPickingTestFixture: @unchecked Sendable {
             status = 201; payload = ["deviceId": device.uuidString, "deviceToken": "fixture-device"]
         } else if path.hasSuffix("/bootstrap") {
             status = 200; payload = ["memberId": member, "household": ["id": household, "label": "Cart"], "role": "contributor",
-                "shopId": shop.uuidString, "enrolled": true, "queueConsent": false, "capabilities": ["shared_picking", "shared_content_safety"]]
+                "shopId": shop.uuidString, "enrolled": true, "queueConsent": false, "capabilities": ["shared_picking", "shared_content_safety", "trip_substitutions"]]
+        } else if path.hasSuffix("/substitution") {
+            if req.httpMethod == "POST" {
+                lock.withLock {
+                    writes += 1
+                    if mode == .lostAfterCommit { sharedAlternative = "Unsweetened oat milk" }
+                }
+            }
+            if mode == .offline || mode == .lostBeforeCommit || mode == .lostAfterCommit {
+                connection.client?.urlProtocol(connection, didFailWithError: URLError(.networkConnectionLost))
+                return true
+            }
+            if mode == .reassigned {
+                status = 404; payload = ["error": ["code": "unavailable"]]
+            } else {
+                let alternative = lock.withLock { sharedAlternative }
+                status = 200
+                var answer: [String: Any] = ["requestId": requestID.uuidString, "requestRevision": 1, "authorityEpoch": 1,
+                    "originalItem": "Oat milk 1 L", "own": true, "revision": alternative == nil ? 0 : 1,
+                    "choice": alternative == nil ? "undecided" : "alternative"]
+                answer["alternative"] = alternative
+                payload = answer
+            }
         } else if path.contains("/shared-picking") {
             let write = path.hasSuffix("/operations")
             if write { lock.withLock { writes += 1 } }
@@ -153,8 +251,11 @@ private final class SharedPickingTestFixture: @unchecked Sendable {
                 status = 200
                 var line: [String: Any] = ["id": row.uuidString, "safetyId": safety.uuidString, "label": "Tea",
                                           "packs": 1, "picked": 0, "revision": 1]
+                if mode == .claimed || mode == .legacyClaimed {
+                    line["packs"] = 3; line["picked"] = 1; line["claimedBy"] = member; line["claimedByLabel"] = "Alex"
+                }
                 if mode == .otherPicked { line["revision"] = 2; line["picked"] = 1; line["lastActorLabel"] = "Jo" }
-                payload = ["managed": false, "authorityEpoch": 1, "shopRevision": 1, "recipientId": member,
+                payload = ["managed": false, "supportsClaimRelease": mode == .claimed, "authorityEpoch": 1, "shopRevision": 1, "recipientId": member,
                            "permissionId": grant.uuidString, "expiresAt": ISO8601DateFormatter().string(from: Date().addingTimeInterval(3600)),
                            "members": [], "availableRows": [], "rows": [line]]
             }

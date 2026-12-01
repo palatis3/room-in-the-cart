@@ -65,7 +65,7 @@ public struct TonightDinnerSelection: Equatable, Sendable {
             guard workspace.shops.count < 100 else { throw DinnerPlanningError.invalid("workspaceSize") }
             workspace.shops.append(destination)
         }
-        workspace.selectedShopID = destination.id
+        if workspace.selectedShopID == nil { workspace.selectedShopID = destination.id }
         workspace.dinnerPlanning = state
     }
 }

@@ -18,7 +18,7 @@ struct LedgerPackReview {
     let source: String
 
     @MainActor static func prepare(ledger: LedgerModel, shopID: UUID, lineID: UUID,
-                                  offerA: PackOffer, offerB: PackOffer, itemCap: Money?,
+                                  offerA: PackOffer, offerB: PackOffer?, itemCap: Money?,
                                   at: Date, source: String, pickup: PickupModel? = nil) throws -> LedgerPackReview {
         guard ledger.ready, !ledger.saving, !ledger.hasPendingSave,
               let workspaceID = ledger.sourceWorkspaceID,

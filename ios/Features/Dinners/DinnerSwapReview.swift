@@ -268,7 +268,7 @@ struct DinnerSwapReview {
                     && selection.request.protectedAmount == requirement.protectedQuantity
             }
             let selected = candidates.last
-            let offer = selected.map { $0.request.offerA.id == $0.selectedOfferID ? $0.request.offerA : $0.request.offerB }
+            let offer = selected?.selectedOffer
             let beforePacks = try !unresolved ? packs(needed: before, free: free, offer: offer) : nil
             let afterPacks = try !unresolved ? packs(needed: after, free: free, offer: offer) : nil
             func cost(_ count: Int64?, needs: Quantity?) throws -> Money? {

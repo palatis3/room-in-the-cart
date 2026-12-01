@@ -26,6 +26,10 @@ public struct LedgerPackSelection: Codable, Equatable, Sendable, Identifiable {
     public let stockEvidence: LedgerPackStockEvidence?
     public let canonicalStockEvidence: LedgerCanonicalPackStockEvidence?
     public let outcome: LedgerPackOutcome?
+    public var selectedOffer: PackOffer? {
+        if selectedOfferID == request.offerA.id { return request.offerA }
+        return request.offerB.flatMap { $0.id == selectedOfferID ? $0 : nil }
+    }
     public var isNoPurchase: Bool { outcome == .noPurchase }
 
     public init(id: UUID = UUID(), workspaceID: UUID, shop: ShoppingLedger, lineID: UUID,
@@ -41,7 +45,7 @@ public struct LedgerPackSelection: Codable, Equatable, Sendable, Identifiable {
         let comparison = try PackComparison.evaluate(request)
         let selected: OfferResult
         if selectedOfferID == request.offerA.id { selected = comparison.offerA }
-        else if selectedOfferID == request.offerB.id { selected = comparison.offerB }
+        else if selectedOfferID == request.offerB?.id, let other = comparison.offerB { selected = other }
         else { throw LedgerPackError.invalidEvidence }
         if let stockEvidence {
             guard stockEvidence.journeyID == shop.id, stockEvidence.shopRevisionID == shop.revisionID,
@@ -90,7 +94,7 @@ public struct LedgerPackSelection: Codable, Equatable, Sendable, Identifiable {
         let comparison = try PackComparison.evaluate(request)
         let recomputed: OfferResult
         if selectedOfferID == request.offerA.id { recomputed = comparison.offerA }
-        else if selectedOfferID == request.offerB.id { recomputed = comparison.offerB }
+        else if selectedOfferID == request.offerB?.id, let other = comparison.offerB { recomputed = other }
         else { throw LedgerPackError.invalidEvidence }
         guard selectedResult == recomputed, selectedResult.isResolved,
               let packs = selectedResult.packsToBuy, let purchased = selectedResult.purchasedAmount,
@@ -155,8 +159,7 @@ public struct LedgerPackSelection: Codable, Equatable, Sendable, Identifiable {
 
     private func describes(packages: [BasketPackage]) throws -> Bool {
         guard !packages.isEmpty else { return true }
-        let offer = selectedOfferID == request.offerA.id ? request.offerA : request.offerB
-        guard let size = offer.usableQuantity else { return false }
+        guard let size = selectedOffer?.usableQuantity else { return false }
         var count: Int64 = 0
         for pack in packages {
             guard try size.converted(to: pack.unit) == pack.amountPerPack else { return false }

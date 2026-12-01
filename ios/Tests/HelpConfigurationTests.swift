@@ -15,6 +15,9 @@ final class HelpConfigurationTests: XCTestCase {
         XCTAssertEqual(OfflineHelpEntry.matches("cuenta Apple edad"), [.privacy])
         XCTAssertEqual(OfflineHelpEntry.matches("permisos cámara"), [.article(.shortcuts)])
         XCTAssertTrue(OfflineHelpEntry.matches("receipts").contains(.article(.pantry)))
+        for query in ["invitation", "expired invite", "lost invitation", "invitación vencida", "me invitaron", "codigo perdido"] {
+            XCTAssertTrue(OfflineHelpEntry.matches(query).contains(.article(.invitations)), query)
+        }
         XCTAssertTrue(OfflineHelpEntry.matches("xyz-unlisted").isEmpty)
         XCTAssertTrue(OfflineHelpEntry.matches("   ").isEmpty)
         XCTAssertTrue(OfflineHelpEntry.matches("¿?").isEmpty)

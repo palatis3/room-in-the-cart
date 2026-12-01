@@ -5,7 +5,7 @@ import CoreDomain
 /// Presentation drafts only. PantryCookSession owns all reads, review authority,
 /// receipt recovery and the single atomic write.
 @MainActor final class CookCompletionEditorModel: ObservableObject {
-    enum IngredientUse: String, CaseIterable { case undecided, notUsed, used }
+    enum IngredientUse: String, CaseIterable { case undecided, notUsed, used, plannedUntracked }
     enum PartUse: String, CaseIterable { case undecided, measured, unmeasured, untracked }
     enum Relation: String, CaseIterable { case undecided, ingredient, substitution }
     enum LeftoverChoice: String, CaseIterable { case undecided, none, recorded }
@@ -74,6 +74,7 @@ import CoreDomain
         let plannedFoodID: UUID?
         let exclusions: [String]
         let notUsedID = UUID()
+        let untrackedID = UUID()
         var use: IngredientUse = .undecided
         var parts: [Part] = [Part()]
     }
@@ -254,6 +255,8 @@ import CoreDomain
             case .undecided: throw Failure.incomplete
             case .notUsed:
                 parts.append(.init(id: ingredient.notUsedID, contributionID: ingredient.id, use: .notUsed))
+            case .plannedUntracked:
+                parts.append(.init(id: ingredient.untrackedID, contributionID: ingredient.id, use: .untracked))
             case .used:
                 guard !ingredient.parts.isEmpty else { throw Failure.incomplete }
                 for part in ingredient.parts {

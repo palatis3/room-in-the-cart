@@ -1,6 +1,57 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Your pantry stays private when you join. You choose which groceries to share.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your pantry stays private when you join. You choose which groceries to share."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu despensa sigue siendo privada al unirte. Tú eliges qué alimentos compartir."
+          }
+        }
+      }
+    },
+    "The payer can give both planning seats to other adults. Shop access and budgets are separate.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The payer can give both planning seats to other adults. Shop access and budgets are separate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quien paga puede asignar los dos lugares a otros adultos. El acceso a las compras y sus presupuestos se administra por separado."
+          }
+        }
+      }
+    },
+    "The adult who pays can assign both seats to other adults.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The adult who pays can assign both seats to other adults."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La persona que paga puede asignar los dos lugares a otros adultos."
+          }
+        }
+      }
+    },
     "Household membership for up to two adult planners": {
       "extractionState": "manual",
       "localizations": {

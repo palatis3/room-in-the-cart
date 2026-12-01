@@ -46,8 +46,7 @@ public struct WeeklyCostBaseline: Codable, Equatable, Sendable {
                try selection.isCurrent(in: previous, workspaceID: workspaceID, bindings: bindings),
                let requirement = try? LedgerPackRequirement.review(shop: accepted, lineID: line.id, bindings: bindings),
                selection.request.protectedAmount == requirement.protectedQuantity,
-               let count = selection.selectedResult.packsToBuy {
-                let offer = selection.selectedOfferID == selection.request.offerA.id ? selection.request.offerA : selection.request.offerB
+               let count = selection.selectedResult.packsToBuy, let offer = selection.selectedOffer {
                 if let usable = offer.usableQuantity { reviewedPacks = [.init(count: count, amountPerPack: usable.amount, unit: usable.unit)] }
                 estimate = selection.selectedResult.totalCost
                 source = .reviewedPack(selection.id)

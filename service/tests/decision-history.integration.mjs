@@ -1,3 +1,4 @@
+import {fakeSignedTransactionInfo} from './billing-fixture.mjs';
 import {adultCheckTests} from './adult-checks.wire.mjs';
 import test, {before,after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -71,7 +72,7 @@ async function fixture() {
   }
   async function paid() {
     const token=ok(await request(owner,base+'/billing/purchase-context','POST',{})).appAccountToken;
-    const original=String(Date.now())+String(Math.floor(Math.random()*1e6)), now=Date.now();
+    const original=fakeSignedTransactionInfo(), now=Date.now();
     subscriptions.set(original,{environment:'Sandbox',originalTransactionID:original,transactionID:original,appAccountToken:token,
       productID:'fixture.household.yearly',purchasedAt:now,signedAt:now,expiresAt:now+3600000,graceExpiresAt:null,status:'active'});
     ok(await request(owner,'/v1/billing/verify','POST',{householdId:h,signedTransactionInfo:original}));

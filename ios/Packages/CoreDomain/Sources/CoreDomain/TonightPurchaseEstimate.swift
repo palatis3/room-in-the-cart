@@ -10,10 +10,29 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
         public let observedAt: Date
     }
 
+    public enum OmissionReason: Error, Equatable, Sendable {
+        case productMatch, price, packageSize, usableStock, unitConversion, conflictingOffers, eligibility, currency, firstMeal
+    }
+
+    public struct Omission: Equatable, Identifiable, Sendable {
+        public let id: UUID
+        public let ingredient: String
+        public let reason: OmissionReason
+    }
+
     public let packages: [Line]
+    public let omissions: [Omission]
     public let subtotal: Money?
     public let complete: Bool
     public let currency: Currency
+
+    init(packages: [Line], omissions: [Omission] = [], subtotal: Money?, complete: Bool, currency: Currency) {
+        self.packages = packages
+        self.omissions = omissions
+        self.subtotal = subtotal
+        self.complete = complete
+        self.currency = currency
+    }
 
     /// Charges are the shopper-reviewed increase over the shop without this second
     /// meal. Existing cart fees and threshold waivers are not new cash costs.
@@ -36,12 +55,14 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
         let observation: Observation
         let packs: Rational // Exact shortfall divided by usable package size, before rounding.
         let price: Money
+        let rows: [PantryMealMatcher.IngredientReview]
     }
 
     private struct Needs {
         var quoted: [UUID: QuotedNeed] = [:]
         var unpricedFoods: Set<UUID> = []
         var hasUnidentifiedFood = false
+        var omissions: [UUID: OmissionReason] = [:]
     }
 
     /// A following meal is reviewed against the free pantry stock remaining after the first.
@@ -51,7 +72,7 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
                                 currency fallbackCurrency: Currency = .groceryDefault()) throws -> Self {
         let selectedShop = workspace.shops.first { $0.id == shopID }
         let currency = selectedShop?.basis.currency ?? fallbackCurrency
-        let unknown = Self(packages: [], subtotal: nil, complete: false, currency: currency)
+        let unknown = Self(packages: [], omissions: [], subtotal: nil, complete: false, currency: currency)
         let revision = workspace.dinnerPlanning.privateMealPreferences?.revision
         for meal in [first, review].compactMap({ $0 }) {
             guard meal.eligibility.eligible, !meal.ingredients.isEmpty, meal.preferenceRevision == revision else { return unknown }
@@ -61,7 +82,7 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
                   let batch = first.batchUse, batch.lotID == review.batchUse?.lotID else { return unknown }
         }
         if !review.numericIngredients.isEmpty && review.numericIngredients.allSatisfy(\.covered) {
-            return Self(packages: [], subtotal: Money(minorUnits: 0, currency: currency), complete: true, currency: currency)
+            return Self(packages: [], omissions: [], subtotal: Money(minorUnits: 0, currency: currency), complete: true, currency: currency)
         }
         guard let shop = selectedShop else { return unknown }
         let next = try needs(review, workspace: workspace, workspaceID: workspaceID, shop: shop, at: now)
@@ -71,11 +92,11 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
 
         var lines: [Line] = []
         var subtotal = Money(minorUnits: 0, currency: currency)
-        var complete = !next.hasUnidentifiedFood && next.unpricedFoods.isEmpty
+        var missing = next.omissions
         for (foodID, need) in next.quoted.sorted(by: { $0.key.uuidString < $1.key.uuidString }) {
             let baseline = prior.quoted[foodID]
             guard !prior.unpricedFoods.contains(foodID), baseline == nil || baseline?.observation == need.observation else {
-                complete = false
+                for row in need.rows { missing[row.id] = .firstMeal }
                 continue
             }
             let previous = baseline?.packs ?? .zero
@@ -86,7 +107,11 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
             lines.append(Line(id: foodID, package: need.observation.offer.label, count: count,
                               cost: cost, source: need.observation.source, observedAt: need.observation.date))
         }
-        return Self(packages: lines, subtotal: !lines.isEmpty || complete ? subtotal : nil, complete: complete, currency: currency)
+        let omissions = review.numericIngredients.compactMap { row in
+            missing[row.id].map { Omission(id: row.id, ingredient: row.ingredient.name, reason: $0) }
+        }
+        let complete = omissions.isEmpty
+        return Self(packages: lines, omissions: omissions, subtotal: !lines.isEmpty || complete ? subtotal : nil, complete: complete, currency: currency)
     }
 
     private static func needs(_ review: PantryMealMatcher.Review, workspace: LedgerWorkspace,
@@ -106,7 +131,10 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
             }.compactMap(\.foodID))
             if let foodID = row.foodID ?? (savedFoodIDs.count == 1 ? savedFoodIDs.first : nil) {
                 groups[foodID, default: []].append(row)
-            } else { result.hasUnidentifiedFood = true }
+            } else {
+                result.hasUnidentifiedFood = true
+                result.omissions[row.id] = .productMatch
+            }
         }
         for (foodID, rows) in groups {
             var quotes: [Observation] = []
@@ -119,25 +147,34 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
                 }
             }
             if quotes.isEmpty, let selected = try workspace.currentPackSelection(shopID: shopID, lineID: foodID, workspaceID: workspaceID),
-               selected.reviewedAt <= now {
-                let pack = selected.request.offerA.id == selected.selectedOfferID ? selected.request.offerA : selected.request.offerB
+               selected.reviewedAt <= now, let pack = selected.selectedOffer {
                 quotes = [Observation(offer: pack, source: selected.source, date: selected.reviewedAt, details: nil)]
             }
-            guard let quote = quotes.first, quotes.allSatisfy({ $0 == quote }),
-                  MealEligibilityPolicy.evaluateFood(profile: profile, labels: [quote.offer.label], evidence: quote.details).eligible,
-                  let need = try quotedNeed(rows: rows, quote: quote, exclusions: review.recipe.exclusions)
-            else { result.unpricedFoods.insert(foodID); continue }
-            result.quoted[foodID] = need
+            let priced: Result<QuotedNeed, OmissionReason>
+            if let quote = quotes.first {
+                if !quotes.allSatisfy({ $0 == quote }) { priced = .failure(.conflictingOffers) }
+                else if !MealEligibilityPolicy.evaluateFood(profile: profile, labels: [quote.offer.label], evidence: quote.details).eligible {
+                    priced = .failure(.eligibility)
+                } else if let price = quote.offer.price, price.currency != shop.basis.currency { priced = .failure(.currency) }
+                else { priced = try quotedNeed(rows: rows, quote: quote, exclusions: review.recipe.exclusions) }
+            } else { priced = .failure(.price) }
+            switch priced {
+            case .success(let need): result.quoted[foodID] = need
+            case .failure(let reason):
+                result.unpricedFoods.insert(foodID)
+                for row in rows { result.omissions[row.id] = reason }
+            }
         }
         return result
     }
 
     private static func quotedNeed(rows: [PantryMealMatcher.IngredientReview], quote: Observation,
-                                   exclusions: [String]) throws -> QuotedNeed? {
-        guard let usable = quote.offer.usableQuantity, usable.amount > .zero, let price = quote.offer.price else { return nil }
+                                   exclusions: [String]) throws -> Result<QuotedNeed, OmissionReason> {
+        guard let usable = quote.offer.usableQuantity, usable.amount > .zero else { return .failure(.packageSize) }
+        guard let price = quote.offer.price else { return .failure(.price) }
         var needed = Rational.zero
         for row in rows {
-            guard !row.hasUnresolvedStock else { return nil }
+            guard !row.hasUnresolvedStock else { return .failure(.usableStock) }
             let quantity: Quantity
             if let coverage = row.coverage, coverage.issues.isEmpty, let shortfall = coverage.shortfall, shortfall > .zero {
                 quantity = Quantity(amount: shortfall, unit: coverage.unit, originalLiteral: shortfall.description)
@@ -145,12 +182,12 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
                 // A reviewed purchase identity may exist before the first pantry
                 // lot. In this scenario no pantry quantity has been credited.
                 quantity = original
-            } else { return nil }
+            } else { return .failure(.usableStock) }
             do { try permittedProduct(quote.offer.label, exclusions: exclusions + row.ingredient.exclusions) }
-            catch LedgerError.excludedIngredient { return nil }
-            guard let converted = try quantity.converted(to: usable.unit, using: quote.offer.confirmedConversion) else { return nil }
+            catch LedgerError.excludedIngredient { return .failure(.eligibility) }
+            guard let converted = try quantity.converted(to: usable.unit, using: quote.offer.confirmedConversion) else { return .failure(.unitConversion) }
             needed = try needed.adding(converted)
         }
-        return QuotedNeed(observation: quote, packs: try needed.divided(by: usable.amount), price: price)
+        return .success(QuotedNeed(observation: quote, packs: try needed.divided(by: usable.amount), price: price, rows: rows))
     }
 }

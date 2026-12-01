@@ -43,7 +43,11 @@ struct ReceiptImportDraft {
         var confirmedPackID: UUID? = nil
         var packageCode: CapturedBarcode? = nil
         var name: String
-        var treatment: Treatment = .skip
+        // A resumed reminder carries no lot identity and cannot authorize a stock change.
+        var needsDeliveryChoice = false
+        var treatment: Treatment = .skip {
+            didSet { if treatment != .skip { needsDeliveryChoice = false } }
+        }
         var received: String = ""
         var usable: String = ""
         var unit: UnitOfMeasure = .count

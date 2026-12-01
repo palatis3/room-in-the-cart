@@ -23,7 +23,10 @@ struct PantryPriceHistoryView: View {
                 Toggle(pantryText("Show paid prices only"), isOn: $onlyPaid).accessibilityIdentifier("prices.onlyPaid")
                 ForEach(rows.filter { !onlyPaid || ($0.isPaidPrice && $0.amountMinor != nil) }) { row in
                     NavigationLink {
-                        if let page { PantryPriceDetail(model: model, row: row, state: page.state, history: rows) }
+                        if let state = page?.state {
+                            PantryPriceDetail(model: model, row: row, state: state, history: $rows,
+                                page: $page, loading: $loading) { await load(more: true) }
+                        }
                     } label: {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(verbatim: row.name).font(.headline)
@@ -35,7 +38,7 @@ struct PantryPriceHistoryView: View {
                     }
 
                 }
-                if let page, page.nextReceipt != nil || page.nextStandalone != nil {
+                if page?.hasMore == true {
                     Button(pantryText("Load more prices")) { Task { await load(more: true) } }.disabled(loading)
                 }
             }
@@ -91,14 +94,20 @@ private struct PantryPriceDetail: View {
     @EnvironmentObject private var household: HouseholdModel
     let row: PrivatePriceEvidence
     let state: InventoryState
-    let history: [PrivatePriceEvidence]
+    @Binding var history: [PrivatePriceEvidence]
+    @Binding var page: PantryPricePage?
+    @Binding var loading: Bool
+    let loadMore: () async -> Void
+    private var current: Bool {
+        model.phase == .ready && model.snapshot?.state == state && page?.state == state
+    }
     @Environment(\.dismiss) private var dismiss
     @State private var adjusting = false
     @State private var correcting = false
 
     var body: some View {
         JournalList {
-            if model.phase != .accessDenied {
+            if current {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         priceSourceLabel(row).font(.subheadline.weight(.semibold))
@@ -149,23 +158,37 @@ private struct PantryPriceDetail: View {
                 }
                 if row.isPaidPrice, let unit = row.pack?.perPackage.unit {
                     Section(pantryText("Comparable paid prices")) {
+                        if row.amountMinor == nil {
+                            Text(pantryText("The paid amount for this purchase is unknown."))
+                        } else {
+                            Text(page?.hasMore == true
+                                 ? pantryFormat("Checked %@ loaded price records. More records are available.", history.count.formatted())
+                                 : pantryFormat("Checked all %@ price records in this pantry.", history.count.formatted()))
+                                .accessibilityIdentifier("prices.comparisonCoverage")
+                        }
                         ForEach(history.filter { (try? row.comparablePaidPrice(to: $0, in: unit)) == true || $0.id == row.id }) { price in
                             PantryComparablePrice(model: model, price: price, state: state, unit: unit)
                         }
+                        if row.amountMinor != nil, page?.hasMore == true {
+                            Button(pantryText("Check more price records")) { Task { await loadMore() } }
+                                .disabled(loading).accessibilityIdentifier("prices.moreComparable")
+                        }
                     }
                 }
+            } else {
+                Text(pantryText("Prices changed. Reopen the price history to review the current records."))
             }
         }
-        .navigationTitle(model.phase == .accessDenied ? "" : row.name).privacySensitive()
+        .navigationTitle(current ? row.name : "").privacySensitive()
         .sheet(isPresented: $adjusting) {
-            if model.phase == .ready {
+            if current {
                 NavigationStack {
                     PantryPriceCreditEditor(model: model, price: row, state: state) { adjusting = false; dismiss() }
                 }
             }
         }
         .sheet(isPresented: $correcting) {
-            if model.phase == .ready {
+            if current {
                 NavigationStack {
                     PantryPriceEditor(model: model, expected: state, original: row) { correcting = false; dismiss() }
                 }

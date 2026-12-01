@@ -2,7 +2,7 @@ export type PublicLanguage = 'en' | 'es';
 export type PublicPageKey = 'help' | 'privacy' | 'terms' | 'support';
 export type PublicCopy = Readonly<Record<PublicLanguage, string>>;
 export type PublicPage = Readonly<{ title: PublicCopy; lead: PublicCopy; notice: PublicCopy | null;
-  sections: readonly Readonly<{ id?: string; title: PublicCopy; paragraphs: readonly PublicCopy[] }>[] }>;
+  sections: readonly Readonly<{ id?: string; keywords?: string; title: PublicCopy; paragraphs: readonly PublicCopy[] }>[] }>;
 
 export const publicPages = {
   "help": {
@@ -175,8 +175,8 @@ export const publicPages = {
             "es": "Siempre puedes escribir los datos. La captura con cámara, fotos, códigos de barras y voz crea una vista previa editable. Revisa los nombres, unidades, coincidencias y cantidades antes de guardar; el reconocimiento no es un dato confirmado."
           },
           {
-            "en": "Device shortcuts in Settings contains optional share, widget and reminder tools. Review incoming shared text before adding it. Widgets use a narrow view and hide private notes and money.",
-            "es": "Accesos del dispositivo en Configuración contiene herramientas opcionales para compartir, widgets y recordatorios. Revisa el texto compartido recibido antes de agregarlo. Los widgets usan una vista limitada y ocultan las notas privadas y el dinero."
+            "en": "Review incoming shared text in Device shortcuts. The Use soon and Tonight widgets each have a Show on my Home Screen setting. Use soon shows a count of foods due for a check. Tonight can show a planned dinner title or a count. Anyone who sees your unlocked Home Screen can read the summary.",
+            "es": "Revisa el texto recibido en Accesos del dispositivo. Los widgets Usar pronto y Esta noche tienen cada uno su propio ajuste Mostrar en mi pantalla de inicio. Usar pronto muestra cuántos alimentos toca revisar. Esta noche puede mostrar el nombre de una cena planeada o una cantidad. Cualquiera que vea tu pantalla de inicio desbloqueada puede leer el resumen."
           },
           {
             "en": "Choose a specific reminder before allowing notifications. Check local time, quiet hours and expiry. Local reminders do not guarantee live household status while this iPhone is offline.",
@@ -260,6 +260,24 @@ export const publicPages = {
           {
             "en": "Open Settings in the app. Under On this iPhone, choose Appearance for light mode, dark mode or your iPhone’s setting. To change between English and Spanish, use the language option to open the app’s settings on your iPhone.",
             "es": "Abre Configuración en la app. En la sección «En este iPhone», elige Apariencia para usar el modo claro, el modo oscuro o la configuración de tu iPhone. Para cambiar entre español e inglés, usa la opción de idioma para abrir la configuración de la app en tu iPhone."
+          }
+        ]
+      },
+      {
+        "id": "invitation-help",
+        "title": {
+          "en": "Lost or expired household invitation",
+          "es": "Invitación del hogar perdida o vencida"
+        },
+        "keywords": "invite invites invited invitation invitations link code missing lost expired revoked unavailable new adult cook helper organizer invitar invitaron invitación invitaciones enlace código perdido perdida vencido vencida caducada revocada nueva",
+        "paragraphs": [
+          {
+            "en": "If an adult or cook invitation is missing, expired or no longer opens, ask the person who invited you for a new invitation. Open the new link or enter the code on your own device. Keep the link and code out of support messages.",
+            "es": "Si perdiste una invitación para un adulto o para quien cocina, si venció o ya no abre, pide una nueva a quien te invitó. Abre el enlace o ingresa el código nuevo en tu propio dispositivo. Evita incluirlos en mensajes a soporte."
+          },
+          {
+            "en": "An adult contributor can send grocery requests. A cook can read the shared pickup instructions and may suggest changes if the invitation allows it. If sign-in is unavailable, contact the person who invited you directly. Your private list and pantry stay on your iPhone.",
+            "es": "Un adulto que colabora puede enviar solicitudes de productos. Quien cocina puede leer las instrucciones para esa compra y proponer cambios si la invitación lo permite. Si no puedes iniciar sesión, habla con quien te invitó. Tu lista y tu despensa privadas siguen en tu iPhone."
           }
         ]
       }

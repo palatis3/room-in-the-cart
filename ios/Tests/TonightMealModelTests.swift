@@ -249,6 +249,28 @@ import RecordArchive
             }
         }
     }
+    func testTwoReviewedFoodsWithUnknownCountsStayLinkedWithoutPromisingDinner() async throws {
+        let eggs = UUID(), wheat = UUID(), white = UUID()
+        let egg = MealIngredient(name: "huevo", quantity: q(1))
+        let bread = ImportedRecipe.ingredientDraft("1 rebanada de pan integral")
+        let recipe = MealTemplate(title: "Pan con huevo", ingredients: [egg, bread])
+        let seed = input(recipe: recipe, food: eggs)
+        let stock = TonightMealModel.Input(workspace: seed.workspace, ledgerRevision: 1, basis: seed.basis,
+            foods: [.init(id: eggs, name: "Huevos", detail: ""), .init(id: wheat, name: "Pan integral", detail: ""),
+                    .init(id: white, name: "Pan blanco", detail: "")],
+            freeLots: [], unresolvedFoods: [eggs, wheat, white], sources: [])
+        let model = TonightMealModel()
+        await model.refresh(authorize: { true }, load: { stock })
+        XCTAssertNil(model.matches[recipe.id]?[bread.id])
+        try model.match(recipeID: recipe.id, ingredientID: egg.id, foodID: eggs)
+        try model.match(recipeID: recipe.id, ingredientID: bread.id, foodID: wheat)
+        let review = try XCTUnwrap(model.reviews.first)
+        XCTAssertEqual(review.numericIngredients.map(\.foodID), [eggs, wheat])
+        XCTAssertTrue(review.numericIngredients.allSatisfy { $0.hasUnresolvedStock && !$0.covered })
+        XCTAssertTrue(review.numericIngredients.allSatisfy { TonightMealModel.missingQuantity($0) == nil })
+        XCTAssertFalse(TonightMealModel.canChoose(review))
+    }
+
     func testNoShopBrowseRequiresExplicitMatchAndAllowsKnownShortfallWithoutClaimingFullCoverage() async throws {
         let food = UUID(), ingredient = MealIngredient(name: "Wraps", quantity: q(4))
         let recipe = MealTemplate(title: "Dinner", ingredients: [ingredient]), model = TonightMealModel()

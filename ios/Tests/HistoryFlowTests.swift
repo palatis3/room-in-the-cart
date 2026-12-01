@@ -17,13 +17,43 @@ import HouseholdClient
                 graceExpiresAt: nil, verifiedAt: now.addingTimeInterval(-60), validUntil: now.addingTimeInterval(30),
                 seats: [.init(userID: memberID, displayName: "Alex", isAdult: true)])
         }
-        XCTAssertTrue(model.authorized)
-        XCTAssertTrue(model.canCompareBasket(context: context, snapshot: snapshot(.active, member), at: now))
-        XCTAssertFalse(model.canCompareBasket(context: context, snapshot: snapshot(.active, shop), at: now))
-        XCTAssertFalse(model.canCompareBasket(context: context, snapshot: snapshot(.revoked, member), at: now))
-        XCTAssertFalse(model.canCompareBasket(context: context, snapshot: snapshot(.active, member), at: now.addingTimeInterval(31)))
-        XCTAssertFalse(model.canCompareBasket(context: context, snapshot: nil, at: now))
-        XCTAssertTrue(model.authorized)
+        let originalGeneration = try XCTUnwrap(model.currentGeneration)
+        XCTAssertTrue(model.canReadPaidHistory(context: context, snapshot: snapshot(.active, member), at: now))
+        XCTAssertFalse(model.canReadPaidHistory(context: context, snapshot: snapshot(.active, shop), at: now))
+        XCTAssertFalse(model.canReadPaidHistory(context: context, snapshot: snapshot(.revoked, member), at: now))
+        XCTAssertFalse(model.canReadPaidHistory(context: context, snapshot: snapshot(.active, member), at: now.addingTimeInterval(31)))
+        XCTAssertFalse(model.canReadPaidHistory(context: context, snapshot: nil, at: now))
+        XCTAssertEqual(model.currentGeneration, originalGeneration)
+        model.invalidate()
+        XCTAssertNil(model.currentGeneration)
+        await model.load()
+        XCTAssertNotEqual(try XCTUnwrap(model.currentGeneration), originalGeneration)
+    }
+
+    func testLosingPaidHistoryClearsPagesAndCalculatedTotalsButPreservesAuthorizedRawRecords() async throws {
+        let (model, service, _, _) = try await setup()
+        let row = try service.observation()
+        service.pricePages[nilKey] = .init(observations: [row], nextCursor: row.id)
+        await model.openObservation(row.id)
+        await model.loadPriceHistory(permitsResults: { true })
+        await model.openPeriod(service.saved.periodId, analyze: true, permitsAnalysis: { true })
+        XCTAssertEqual(model.filteredObservations, [row])
+        XCTAssertNotNil(model.periodAnalysis)
+        model.discardPaidResults()
+        XCTAssertTrue(model.filteredObservations.isEmpty)
+        XCTAssertNil(model.observationCursor)
+        XCTAssertNil(model.periodAnalysis)
+        XCTAssertNil(model.selectedPeriod)
+        XCTAssertEqual(model.selectedObservation?.id, row.id)
+        XCTAssertEqual(model.openedSummary(for: row.id)?.name, row.itemName)
+
+        await model.loadPriceHistory(permitsResults: { false })
+        await model.openPeriod(service.saved.periodId, analyze: true, permitsAnalysis: { false })
+        XCTAssertTrue(model.filteredObservations.isEmpty)
+        XCTAssertNil(model.periodAnalysis)
+        await model.openPeriod(service.saved.periodId)
+        model.discardPaidResults()
+        XCTAssertEqual(model.selectedPeriod, service.saved)
     }
 
     func testSameBasketRoundsWholePacksAndKeepsMismatchedEvidenceUnpriced() throws {
@@ -220,6 +250,34 @@ import HouseholdClient
         XCTAssertTrue(model.savedObservationIDs.isEmpty)
         XCTAssertEqual(model.ownedShops.map(\.shopId), [shop])
     }
+    func testFreeReferenceHasAnEphemeralSummaryOnlyAfterOpeningItsRecord() async throws {
+        let (model, service, store, box) = try await setup()
+        let id = UUID().uuidString.lowercased(), larger = UUID().uuidString.lowercased()
+        service.packLabelsByID = [id: "500 g", larger: "1 kg"]
+        await store.addReference(.init(subject: "adult", householdID: household, memberID: member, shopID: shop, observationID: larger))
+        await store.addReference(.init(subject: "adult", householdID: household, memberID: member, shopID: shop, observationID: id))
+        await model.load()
+        XCTAssertNil(model.openedSummary(for: id))
+        XCTAssertNil(model.openedSummary(for: larger))
+        await model.openObservation(id)
+        XCTAssertEqual(model.openedSummary(for: id)?.name, "Oats")
+        XCTAssertEqual(model.openedSummary(for: id)?.store, "Store")
+        XCTAssertNil(model.openedSummary(for: larger))
+        await model.openObservation(larger)
+        XCTAssertEqual(model.openedSummary(for: id)?.packLabel, "500 g")
+        XCTAssertEqual(model.openedSummary(for: larger)?.packLabel, "1 kg")
+        XCTAssertEqual(model.openedSummary(for: id)?.observedAt, model.openedSummary(for: larger)?.observedAt)
+        XCTAssertTrue(model.observations.isEmpty)
+        await model.load()
+        XCTAssertNil(model.openedSummary(for: id))
+        XCTAssertNil(model.openedSummary(for: larger))
+        await model.openObservation(id)
+        service.readablePages[nilKey] = .init(shopIds: [], nextCursor: nil)
+        await model.loadReadableShops()
+        XCTAssertNil(model.openedSummary(for: id))
+        box.value = nil
+        XCTAssertNil(model.openedSummary(for: id))
+    }
     func testSavedReferenceAccessPaginationAndRevokedRecordClearVisibleFacts() async throws {
         let (model, service, store, _) = try await setup()
         let granted = "10000000-0000-4000-8000-000000000004", observation = UUID().uuidString.lowercased()
@@ -314,6 +372,21 @@ import HouseholdClient
         await model.applyReviewed(); XCTAssertTrue(service.observationSends.isEmpty)
         let state = await store.read(); XCTAssertTrue(state.pending.isEmpty)
     }
+    func testPeriodShopLabelUsesOnlyFreshlyAuthorizedOwnedShopEvidence() async throws {
+        let (model, service, _, scope) = try await setup()
+        let known = try XCTUnwrap(model.ownedShops.first(where: { $0.shopId == shop }))
+        let reference = HistoryCopy.text("Shop reference") + " · " + shop
+        XCTAssertEqual(model.periodShopLabel(shop), HistoryCopy.shop(known))
+        service.ownedSources = []
+        await model.loadOwnedShops()
+        XCTAssertEqual(model.periodShopLabel(shop), reference)
+        service.ownedSources = nil
+        await model.loadOwnedShops()
+        XCTAssertEqual(model.periodShopLabel(shop), HistoryCopy.shop(known))
+        scope.value = nil
+        XCTAssertEqual(model.periodShopLabel(shop), reference)
+    }
+
     func testPeriodAssignmentRejectsAStaleSelectionAfterSourcesRefresh() async throws {
         let (model, service, _, _) = try await setup()
         model.beginPeriod()
@@ -529,6 +602,7 @@ private let nilKey = "initial"
     var ownedSources: [HistoryOwnedShop]?
     var pricePages: [String: HistoryPriceObservationPage] = [:]
     var readablePages: [String: HistoryReadableShopPage] = [:]
+    var packLabelsByID: [String: String] = [:]
     var priceError: Error?, analysisError: Error?, authorizationError: Error?, observationReadError: Error?
     var beforeOwnedList: (() throws -> Void)?
     var beforePeriodList: (() -> Void)?
@@ -549,7 +623,13 @@ private let nilKey = "initial"
     func historyOwnedShops(cursor: String?) async throws -> HistoryOwnedShopPage { try beforeOwnedList?(); return ownedPages[cursor ?? nilKey] ?? .init(shops: ownedSources ?? [.init(shopId: shop, createdAt: "2025-01-01T00:00:00Z", phase: "closed", revision: 1, authorityEpoch: 1)], nextCursor: nil) }
     func historyReadableShops(cursor: String?) async throws -> HistoryReadableShopPage { readablePages[cursor ?? nilKey] ?? .init(shopIds: [shop], nextCursor: nil) }
     func priceObservations(cursor: String?) async throws -> HistoryPriceObservationPage { if let priceError { throw priceError }; return pricePages[cursor ?? nilKey] ?? .init(observations: [], nextCursor: nil) }
-    func priceObservation(observationID: String) async throws -> HistoryPriceObservation { if let observationReadError { throw observationReadError }; var value = try observation(); value.id = observationID; return value }
+    func priceObservation(observationID: String) async throws -> HistoryPriceObservation {
+        if let observationReadError { throw observationReadError }
+        var value = try observation()
+        value.id = observationID
+        if let pack = packLabelsByID[observationID] { value.packLabel = pack }
+        return value
+    }
     func budgetPeriods(cursor: String?) async throws -> HistoryBudgetPeriodPage {
         beforePeriodList?()
         return .init(periods: [.init(periodId: saved.periodId, revision: saved.revision, updatedAt: "2025-01-01T00:00:00Z")], nextCursor: nil)

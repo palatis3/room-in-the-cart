@@ -15,6 +15,36 @@ final class LedgerPackSelectionTests: XCTestCase {
         XCTAssertEqual(try PackComparison.evaluate(selection.request).scope, .itemOnly)
         XCTAssertEqual(try shop.quantity(forLineID: line)?.amount, try Rational(10))
     }
+    func testSinglePackArchiveRoundTripKeepsOneRealOfferAndNoRanking() throws {
+        var shop = ShoppingLedger(basis: ShopBasis(currency: .mxn))
+        let line = try shop.addManualLine(name: "Tortillas", quantity: q(10))
+        let requirement = try LedgerPackRequirement.review(shop: shop, lineID: line)
+        let pack = PackOffer(id: "a", label: "Seis", usableQuantity: q(6), price: Money(minorUnits: 2250, currency: .mxn))
+        let request = ComparisonRequest(itemName: requirement.name, needed: requirement.quantity,
+            protectedAmount: requirement.protectedQuantity, offerA: pack, currency: .mxn)
+        let result = try PackComparison.evaluate(request)
+        XCTAssertEqual(result.offerA.packsToBuy, 2)
+        XCTAssertEqual(result.offerA.leftover, try Rational(2))
+        XCTAssertNil(result.offerB)
+        XCTAssertNil(result.preferredOfferID)
+        let saved = try LedgerPackSelection(workspaceID: UUID(), shop: shop, lineID: line, request: request,
+            selectedOfferID: "a", at: Date(), source: "Etiqueta")
+        let data = try JSONEncoder().encode(saved)
+        let restored = try JSONDecoder().decode(LedgerPackSelection.self, from: data)
+        try restored.validateReference(in: shop)
+        XCTAssertEqual(restored.selectedOffer, pack)
+        XCTAssertNil(restored.request.offerB)
+        var serialized = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
+        XCTAssertEqual(serialized.removeValue(forKey: "singleOffer") as? Bool, true)
+        XCTAssertThrowsError(try JSONDecoder().decode(ComparisonRequest.self, from: JSONSerialization.data(withJSONObject: serialized)))
+        XCTAssertEqual(restored.selectedResult.totalCost, Money(minorUnits: 4500, currency: .mxn))
+        let unknown = PackOffer(id: "only", label: "Seis", usableQuantity: q(6), price: nil)
+        let pending = try PackComparison.evaluate(.init(itemName: requirement.name, needed: q(10), offerA: unknown, currency: .mxn))
+        XCTAssertEqual(pending.offerA.packsToBuy, 2)
+        XCTAssertNil(pending.offerA.totalCost)
+        XCTAssertEqual(pending.offerA.issues, [.priceUnknown])
+    }
+
     func testPackSelectionMustBelongToTripsCurrency() throws {
         var shop = ShoppingLedger(basis: ShopBasis(currency: .mxn))
         let line = try shop.addManualLine(name: "Tortillas", quantity: q(12))

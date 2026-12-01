@@ -661,6 +661,23 @@ extension PantryProductCatalogTests {
 }
 
 extension PantryProductCatalogTests {
+    func testRejectLatestCodeRequiresSameUntouchedCandidateAndPreservesEarlierRows() throws {
+        var batch = PantryProductBatch(workspaceID: UUID())
+        let oats = CapturedBarcode(symbology: "EAN-13", value: "4006381333931")
+        let beans = CapturedBarcode(symbology: "EAN-13", value: "5901234123457")
+        _ = try batch.addScan(oats)
+        let first = try XCTUnwrap(batch.candidates.first)
+        _ = try batch.addScan(beans)
+        let accidental = try XCTUnwrap(batch.candidates.last)
+        XCTAssertThrowsError(try batch.rejectLatestScan(first))
+        batch.candidates[1].name = "Edited by shopper"
+        XCTAssertThrowsError(try batch.rejectLatestScan(accidental))
+        batch.candidates[1] = accidental
+        try batch.rejectLatestScan(accidental)
+        XCTAssertEqual(batch.candidates, [first])
+        XCTAssertThrowsError(try batch.rejectLatestScan(accidental))
+    }
+
     @MainActor func testExplicitRepeatCountAndUndoSurviveProtectedDraftReopen() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

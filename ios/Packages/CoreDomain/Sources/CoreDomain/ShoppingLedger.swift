@@ -796,11 +796,15 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
     }
 
     /// Selected groceries are additive manual demand, independent of any occurrence or pantry allocation.
-    mutating func addSavedDinnerGroceries(_ ingredients: [MealIngredient], exclusions: [String], revisionID: UUID, at date: Date, matched: [UUID: UUID] = [:]) throws {
-        try mutate("savedDinnerGroceries", at: date, revisionID: revisionID) { next in
-            for ingredient in ingredients {
-                let lineID = matched[ingredient.id] ?? next.appendLine(id: UUID(), name: ingredient.name, notes: ingredient.notes)
-                next.contributions.append(LedgerContribution(id: UUID(), lineID: lineID, source: .manual,
+    mutating func addSavedDinnerGroceries(_ ingredients: [MealIngredient], exclusions: [String], receipt: DinnerGroceryReceipt, at date: Date) throws {
+        try mutate("savedDinnerGroceries", at: date, revisionID: receipt.id) { next in
+            guard ingredients.map(\.id) == receipt.changes.map(\.id) else { throw LedgerError.stalePreview }
+            for (ingredient, change) in zip(ingredients, receipt.changes) {
+                guard let lineID = change.lineID, let contributionID = change.contributionID else { throw LedgerError.stalePreview }
+                if !next.lines.contains(where: { $0.id == lineID }) {
+                    _ = next.appendLine(id: lineID, name: ingredient.name, notes: ingredient.notes)
+                }
+                next.contributions.append(LedgerContribution(id: contributionID, lineID: lineID, source: .manual,
                     productName: ingredient.name, quantity: ingredient.quantity, originalText: ingredient.contributionWording,
                     notes: ingredient.notes, exclusions: exclusions + ingredient.exclusions, removedAt: nil,
                     checkedWithoutAmount: ingredient.checkedWithoutAmount))

@@ -73,6 +73,25 @@ struct MembershipFreeTools: View {
     }
 }
 
+struct MembershipAccessNotes: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(mtr("The payer can give both planning seats to other adults. Shop access and budgets are separate."))
+                .accessibilityIdentifier("membership.seatAccess")
+            Label {
+                Text(mtr("Your pantry stays private when you join. You choose which groceries to share."))
+            } icon: {
+                Image(systemName: "lock").accessibilityHidden(true)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("membership.pantryPrivacy")
+        }
+        .font(.subheadline)
+        .foregroundStyle(Theme.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 struct MembershipBenefits: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -345,6 +364,7 @@ struct MembershipView: View {
                         .font(.subheadline).foregroundStyle(Theme.secondary).privacySensitive()
                 }
             }
+            MembershipAccessNotes()
             if model.renewalContactUse == .checkout { renewalNoticeSection }
             Button(mtr("Subscribe to Household")) {
                 guard model.presentsAnnualOffer else { return }
@@ -362,7 +382,10 @@ struct MembershipView: View {
         } else {
             Text(mtr("Household subscription purchases are unavailable. You can keep using the free planning tools."))
         }
-        if offer == nil { MembershipSampleLink() }
+        if offer == nil {
+            MembershipAccessNotes()
+            MembershipSampleLink()
+        }
     }
 
     private var renewalNoticeSection: some View {
@@ -556,6 +579,8 @@ struct MembershipView: View {
             Text(mtr("Named adult seats")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
             Text(String(format: mtr("%lld of 2 planning seats assigned"), Int64(seats.count)))
                 .monospacedDigit().font(.headline)
+            Text(mtr("The adult who pays can assign both seats to other adults."))
+                .foregroundStyle(Theme.secondary)
             Text(mtr("A seat does not give access to a shop, its budget or the shopper’s approval role.")).foregroundStyle(Theme.secondary)
             ForEach(seats) { seat in
                 Menu {

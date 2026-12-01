@@ -29,40 +29,60 @@ public struct ComparisonRequest: Codable, Hashable, Sendable {
     /// A protected partition INSIDE needed, never an additional demand.
     public let protectedAmount: Quantity?
     public let offerA: PackOffer
-    public let offerB: PackOffer
+    public let offerB: PackOffer?
+    /// Older archives always contain both offers. Mark an intentionally absent alternative
+    /// so removing part of an older comparison cannot turn it into a valid single-pack review.
+    private let singleOffer: Bool?
     public let itemCap: Money?
     public let currency: Currency?
 
     public init(itemName: String, needed: Quantity?, confirmedAtHome: Quantity? = nil,
-                protectedAmount: Quantity? = nil, offerA: PackOffer, offerB: PackOffer, itemCap: Money? = nil, currency: Currency? = nil) {
+                protectedAmount: Quantity? = nil, offerA: PackOffer, offerB: PackOffer? = nil, itemCap: Money? = nil, currency: Currency? = nil) {
         self.itemName = itemName
         self.needed = needed
         self.confirmedAtHome = confirmedAtHome
         self.protectedAmount = protectedAmount
         self.offerA = offerA
         self.offerB = offerB
+        singleOffer = offerB == nil ? true : nil
         self.itemCap = itemCap
         self.currency = currency
+    }
+
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        let second = try fields.decodeIfPresent(PackOffer.self, forKey: .offerB)
+        let markedSingle = try fields.decodeIfPresent(Bool.self, forKey: .singleOffer)
+        guard markedSingle == (second == nil ? true : nil) else {
+            throw DecodingError.dataCorruptedError(forKey: .offerB, in: fields, debugDescription: "Missing or inconsistent pack alternative")
+        }
+        self.init(itemName: try fields.decode(String.self, forKey: .itemName),
+                  needed: try fields.decodeIfPresent(Quantity.self, forKey: .needed),
+                  confirmedAtHome: try fields.decodeIfPresent(Quantity.self, forKey: .confirmedAtHome),
+                  protectedAmount: try fields.decodeIfPresent(Quantity.self, forKey: .protectedAmount),
+                  offerA: try fields.decode(PackOffer.self, forKey: .offerA), offerB: second,
+                  itemCap: try fields.decodeIfPresent(Money.self, forKey: .itemCap),
+                  currency: try fields.decodeIfPresent(Currency.self, forKey: .currency))
     }
 }
 
 extension ComparisonRequest {
     fileprivate func evidenceCurrency() throws -> Currency? {
-        try Currency.matching([currency, offerA.price?.currency, offerB.price?.currency, itemCap?.currency])
+        try Currency.matching([currency, offerA.price?.currency, offerB?.price?.currency, itemCap?.currency])
     }
 
     /// Cents per one usable unit of the requested food. Both rates use the same
     /// denominator, independent of the number of whole packs needed at checkout.
     public var comparableUnitPrices: (a: Rational, b: Rational)? {
-        guard let unit = needed?.unit, (try? evidenceCurrency()) != nil else { return nil }
-        func rate(_ offer: PackOffer) -> Rational? {
-            guard let price = offer.price, let usable = offer.usableQuantity,
-                  let amount = try? usable.converted(to: unit, using: offer.confirmedConversion),
-                  amount > .zero else { return nil }
-            return try? Rational(price.minorUnits).divided(by: amount)
-        }
-        guard let a = rate(offerA), let b = rate(offerB) else { return nil }
+        guard let offerB, let a = unitPrice(of: offerA), let b = unitPrice(of: offerB) else { return nil }
         return (a, b)
+    }
+
+    public func unitPrice(of offer: PackOffer) -> Rational? {
+        guard (offer == offerA || offer == offerB), let unit = needed?.unit,
+              (try? evidenceCurrency()) != nil, let price = offer.price, let usable = offer.usableQuantity,
+              let amount = try? usable.converted(to: unit, using: offer.confirmedConversion), amount > .zero else { return nil }
+        return try? Rational(price.minorUnits).divided(by: amount)
     }
 }
 
@@ -100,7 +120,7 @@ public struct ComparisonResult: Codable, Equatable, Sendable {
     public let scope: ComparisonScope
     public let unit: UnitOfMeasure?
     public let offerA: OfferResult
-    public let offerB: OfferResult
+    public let offerB: OfferResult?
     /// Cheapest resolved offer for the same need, nil for ties or any uncertainty.
     /// This does not imply the item cap or the household budget is satisfied.
     public let preferredOfferID: String?
@@ -111,9 +131,9 @@ public enum PackComparison {
         try validate(request)
         let currency = try request.evidenceCurrency() ?? .usd
         let a = try evaluate(request.offerA, request: request, currency: currency)
-        let b = try evaluate(request.offerB, request: request, currency: currency)
+        let b = try request.offerB.map { try evaluate($0, request: request, currency: currency) }
         var preferred: String?
-        if a.isResolved, b.isResolved, let ac = a.totalCost, let bc = b.totalCost, ac != bc {
+        if let b, a.isResolved, b.isResolved, let ac = a.totalCost, let bc = b.totalCost, ac != bc {
             preferred = ac < bc ? a.offerID : b.offerID
         }
         return ComparisonResult(scope: .itemOnly, unit: request.needed?.unit,
@@ -122,14 +142,14 @@ public enum PackComparison {
 
     private static func validate(_ request: ComparisonRequest) throws {
         guard request.itemName.utf8.count <= 512 else { throw DomainError.invalidInput("itemNameTooLong") }
-        guard request.offerA.id != request.offerB.id,
+        guard request.offerA.id != request.offerB?.id,
               request.itemCap.map({ $0.minorUnits >= 0 }) ?? true else {
             throw DomainError.invalidInput("comparison")
         }
         for quantity in [request.needed, request.confirmedAtHome, request.protectedAmount] {
             try quantity?.validate()
         }
-        for offer in [request.offerA, request.offerB] {
+        for offer in [request.offerA, request.offerB].compactMap({ $0 }) {
             guard offer.label.utf8.count <= 512 else {
                 throw DomainError.invalidInput(offer.id == request.offerA.id ? "offerANameTooLong" : "offerBNameTooLong")
             }

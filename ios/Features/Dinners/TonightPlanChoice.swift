@@ -146,6 +146,8 @@ struct SavedDinnerHandoffView: View {
     @State private var originalIdentity: CapturePrivateIdentity?
     @State private var ledgerID: UUID?
     @State private var destinationID: UUID?
+    @State private var startingSelection: UUID?
+    @State private var stagedList: ShoppingLedger?
     @State private var startingPickup = false
     @State private var selectingGroceries = false
     @State private var selected: Set<UUID> = []
@@ -178,11 +180,25 @@ struct SavedDinnerHandoffView: View {
         return CapturePrivateIdentity.current(access: access, household: household)
     }
     private var authorized: Bool {
-        originalIdentity != nil && originalIdentity == identity && ledgerID != nil && ledger.sourceWorkspaceID == ledgerID
+        ledger.ready && !ledger.hasPendingLedgerDeletion && !ledger.hasPendingPantryProjection &&
+            originalIdentity != nil && originalIdentity == identity && ledgerID != nil && ledger.sourceWorkspaceID == ledgerID
+    }
+    private var destination: ShoppingLedger? {
+        ledger.workspace.shops.first { $0.id == destinationID } ?? stagedList
+    }
+    private var newList: ShoppingLedger? {
+        ledger.workspace.shops.contains { $0.id == destinationID } ? nil : stagedList
+    }
+    private var savedReceipt: DinnerGroceryReceipt? {
+        guard authorized, let review, let shop = destination, shop.id == review.shopID,
+              review.isApplied(in: ledger.workspace) else { return nil }
+        return shop.revisions.lazy.compactMap(\.savedDinnerReceipt).first {
+            $0 == review.receipt && $0.workspaceID == ledgerID && $0.actor == originalIdentity?.actorID.uuidString
+        }
     }
     private func context(at now: Date) throws -> DinnerAccessContext {
         guard authorized, let ledgerID, let actor = originalIdentity?.actorID.uuidString, let destinationID,
-              ledger.ready, ledger.shop?.id == destinationID else { throw DinnerPlanningError.forbidden }
+              ledger.ready, destination?.id == destinationID else { throw DinnerPlanningError.forbidden }
         return .init(scope: .local(workspaceID: ledgerID), actorID: actor, shopID: destinationID,
             assignedShopperID: actor, canPlan: true, canReadBudget: false, hasPaidTools: membership.model?.hasPaidAccess == true,
             roleRevision: 0, verifiedAt: now, validUntil: now.addingTimeInterval(30))
@@ -203,9 +219,9 @@ struct SavedDinnerHandoffView: View {
 
     private var planForm: some View {
         WorkingForm {
-            if !authorized || destinationID != ledger.workspace.selectedShopID {
+            if !authorized || (savedReceipt == nil && (startingSelection != ledger.workspace.selectedShopID || (destinationID != nil && destination == nil))) {
                 Text(dinnerText("The pickup or dinner plan changed. Make a new preview before applying."))
-            } else if let review, review.isApplied(in: ledger.workspace) {
+            } else if let review, let savedReceipt {
                 Section {
                     Label(review.plansDinner ? dinnerText(isTonight(review) ? "Dinner planned for tonight" : "Dinner planned") : dinnerText("Groceries added"), systemImage: "checkmark.circle.fill")
                         .foregroundStyle(Theme.onSelection).font(.headline).accessibilityIdentifier("dinner.handoff.saved")
@@ -214,12 +230,14 @@ struct SavedDinnerHandoffView: View {
                         Text(planSummary(day, count))
                     }
                     Text(countLabel(review, saved: true))
-                    receiptRows(review.receipt)
+                    receiptRows(savedReceipt, saved: true)
                     if review.plansDinner {
                         Button(dinnerText("Plan another night")) {
                             var calendar = Calendar(identifier: .gregorian)
                             calendar.timeZone = planZone
                             plannedDate = calendar.date(byAdding: .day, value: 1, to: plannedDate ?? Date())
+                            startingSelection = ledger.workspace.selectedShopID
+                            stagedList = nil
                             productChoice = nil
                             restoreOptionalChoices()
                             prepare(.planTonight)
@@ -232,17 +250,27 @@ struct SavedDinnerHandoffView: View {
                             DinnerOccurrenceView(model: planner, occurrenceID: occurrenceID)
                         }.accessibilityIdentifier("dinner.handoff.openPlan")
                     }
-                    if let occurrenceID = review.occurrenceID, review.shopID == destinationID {
+                    if let occurrenceID = review.occurrenceID, review.shopID == ledger.shop?.id {
                         Button {
                             allocationTarget = AllocationTarget(shopID: review.shopID, occurrenceID: occurrenceID)
                         } label: {
                             Label(dinnerText(review.pantryProducts != nil ? "Review pantry purchases" : "Check what to buy"), systemImage: "checklist")
                         }.accessibilityIdentifier("dinner.checkShopping")
                     }
-                    NavigationLink(ledgerText("Shopping list")) {
-                        LedgerHomeView(model: ledger).navigationTitle(ledgerText("Shopping list")).navigationBarTitleDisplayMode(.inline)
-                    }.accessibilityIdentifier("dinner.handoff.openList")
+                    if ledger.shop?.id == review.shopID {
+                        NavigationLink(ledgerText("Shopping list")) {
+                            if authorized, ledger.shop?.id == review.shopID {
+                                LedgerHomeView(model: ledger).navigationTitle(ledgerText("Shopping list")).navigationBarTitleDisplayMode(.inline)
+                            }
+                        }.accessibilityIdentifier("dinner.handoff.openList")
+                    } else {
+                        Button(dinnerFormat("Switch active shopping list to %@", review.destinationTitle)) {
+                            Task { await ledger.selectShop(review.shopID, authorize: { self.savedReceipt?.id == review.id }) }
+                        }
+                    }
                 }
+            } else if let review, review.isApplied(in: ledger.workspace) {
+                Text(dinnerText("This grocery detail is unavailable."))
             } else {
                 Section {
                     Text(verbatim: recipe.title).font(.system(.title2, design: .serif, weight: .semibold))
@@ -261,13 +289,14 @@ struct SavedDinnerHandoffView: View {
                     if let minutes = recipe.leadTimeMinutes {
                         Label(Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes])), systemImage: "clock")
                     }
-                    if let shop = ledger.shop {
+                    if let shop = destination {
                         VStack(alignment: .leading, spacing: 4) {
                             Label(ledgerText("Shopping list"), systemImage: "cart").foregroundStyle(Theme.secondary)
-                            Text(verbatim: shop.title).font(.headline)
+                            Text(verbatim: dinnerDestinationLabel(shop, in: ledger.workspace)).font(.headline)
+                            if newList != nil { Text(dinnerText("This list will be created when you confirm the dinner or groceries.")) }
                         }.accessibilityElement(children: .combine).accessibilityIdentifier("dinner.handoff.destination")
                     }
-                    if !ledger.workspace.shops.isEmpty { pickupMenu }
+                    if destination != nil || !ledger.workspace.shops.isEmpty { pickupMenu }
                     if !priorReceipts.isEmpty {
                         DisclosureGroup(dinnerText("Previous recipe addition")) { receiptHistory }
                             .accessibilityIdentifier("dinner.handoff.previousReceipt")
@@ -340,15 +369,20 @@ struct SavedDinnerHandoffView: View {
             }
         }.workingSurface().navigationTitle(dinnerText(selectingGroceries ? "Shop for ingredients only" : "Plan this dinner")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) {
-                Button(ledgerText("Done")) { dismiss() }.disabled(busy || ledger.saving).accessibilityIdentifier("dinner.handoff.done")
+                Button(ledgerText(savedReceipt == nil ? "Cancel" : "Done")) { dismiss() }
+                    .disabled(busy || ledger.saving).accessibilityIdentifier("dinner.handoff.done")
             } }
             .interactiveDismissDisabled(busy || ledger.saving)
             .onAppear {
                 guard originalIdentity == nil else { return }
                 originalIdentity = identity
                 ledgerID = ledger.sourceWorkspaceID
-                destinationID = ledger.workspace.selectedShopID
+                startingSelection = ledger.workspace.selectedShopID
+                destinationID = startingSelection
                 restoreOptionalChoices()
+            }
+            .onChange(of: savedReceipt?.id) { _, id in
+                if id != nil { stagedList = nil }
             }
             .task(id: readyPlanDestination) {
                 if readyPlanDestination != nil, review == nil { prepare(.planTonight) }
@@ -366,7 +400,7 @@ struct SavedDinnerHandoffView: View {
             }
             .sheet(isPresented: $choosingProducts) {
                 NavigationStack {
-                    SavedDinnerProductPicker(recipe: recipe, omitted: omitted, ledger: ledger, pickup: pickup, authorize: privateProductAccess) { choice in
+                    SavedDinnerProductPicker(recipe: recipe, omitted: omitted, destinationShopID: destinationID, ledger: ledger, pickup: pickup, authorize: privateProductAccess) { choice in
                         productChoice = choice
                         prepare(.planTonight)
                     }
@@ -374,8 +408,11 @@ struct SavedDinnerHandoffView: View {
             }
             .sheet(isPresented: $startingPickup) {
                 NavigationStack {
-                    LedgerNewShopView(model: ledger, title: suggestedListName, namingShoppingList: true, authorize: canChangePickup,
-                        onShopSelected: didSelectPickup)
+                    LedgerNewShopView(model: ledger, title: suggestedListName, namingShoppingList: true, proposeList: { name, currency in
+                        let list = ShoppingLedger(title: name, basis: ShopBasis(currency: currency))
+                        stagedList = list
+                        didSelectPickup(list.id)
+                    }, authorize: canChangePickup)
                 }
             }
     }
@@ -384,12 +421,12 @@ struct SavedDinnerHandoffView: View {
         authorized && originalIdentity?.subject == nil && originalIdentity?.householdID == nil &&
             pickup.currentDinnerActorID == originalIdentity?.actorID &&
             !household.guardianChildOnly && !ledger.hasPendingLedgerDeletion && !ledger.hasPendingPantryProjection &&
-            destinationID == ledger.shop?.id && pickup.pantryIsActive && pickup.pantryRouteAvailable &&
+            destinationID != nil && destination?.id == destinationID && pickup.pantryIsActive && pickup.pantryRouteAvailable &&
             !pickup.journeys.contains { $0.id == destinationID }
     }
 
     private var planZone: TimeZone {
-        ledger.shop.flatMap { TimeZone(identifier: $0.basis.timeZoneIdentifier) } ?? .current
+        destination.flatMap { TimeZone(identifier: $0.basis.timeZoneIdentifier) } ?? .current
     }
     private func isTonight(_ review: SavedDinnerReview) -> Bool {
         review.plannedDay == (try? MealDay(date: Date(), timeZoneIdentifier: planZone.identifier))
@@ -409,7 +446,7 @@ struct SavedDinnerHandoffView: View {
     /// Preparing the exact recipe version is read-only. The confirm button owns the sole write.
     private var readyPlanDestination: UUID? {
         guard !selectingGroceries, authorized, ledger.ready, pickup.ready, !ledger.saving, !ledger.hasPendingSave,
-              !pickup.saving, !pickup.hasPendingSave, ledger.workspace.selectedShopID == destinationID else { return nil }
+              !pickup.saving, !pickup.hasPendingSave, ledger.workspace.selectedShopID == startingSelection else { return nil }
         return destinationID
     }
 
@@ -426,13 +463,15 @@ struct SavedDinnerHandoffView: View {
     private var pickupMenu: some View {
         Menu {
             ForEach(ledger.workspace.shops.filter { $0.id != destinationID && TonightPlanChoice.phase(pickup, shopID: $0.id) == .draft }) { shop in
-                Button(shop.title) { Task {
-                    await ledger.selectShop(shop.id, authorize: canChangePickup, onSelected: didSelectPickup)
-                } }
+                Button(dinnerDestinationLabel(shop, in: ledger.workspace)) {
+                    guard canChangePickup() else { return }
+                    stagedList = nil
+                    didSelectPickup(shop.id)
+                }
             }
             Button(dinnerText("Create shopping list")) { startingPickup = true }
         } label: {
-            Label(dinnerText(ledger.shop == nil ? "Choose a shopping list" : "Change list"),
+            Label(dinnerText(destination == nil ? "Choose a shopping list" : "Change list"),
                   systemImage: "chevron.up.chevron.down")
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
@@ -442,7 +481,7 @@ struct SavedDinnerHandoffView: View {
     }
 
     private func canChangePickup() -> Bool {
-        authorized && ledger.workspace.selectedShopID == destinationID &&
+        authorized && ledger.workspace.selectedShopID == startingSelection &&
             (ledger.workspace.mealTemplates.contains(recipe) || ledger.workspace.dinnerPlanning.acceptedDinners.contains { $0.template == recipe })
     }
 
@@ -464,7 +503,7 @@ struct SavedDinnerHandoffView: View {
                     }
                 }
             } else { Text(prior.0, style: .date) }
-            receiptRows(prior.1)
+            receiptRows(prior.1, saved: true)
         }
     }
     private func restoreOptionalChoices() {
@@ -477,7 +516,7 @@ struct SavedDinnerHandoffView: View {
         showIngredientChoices = !omitted.isEmpty
     }
     private var priorReceipts: [(Date, DinnerGroceryReceipt)] {
-        guard authorized, let shop = ledger.shop, shop.id == destinationID else { return [] }
+        guard authorized, let shop = destination, shop.id == destinationID else { return [] }
         return shop.revisions.reversed().compactMap { revision in
             guard let value = revision.savedDinnerReceipt, value.actor == originalIdentity?.actorID.uuidString,
                   value.workspaceID == ledgerID, value.recipeID == recipe.id,
@@ -485,14 +524,28 @@ struct SavedDinnerHandoffView: View {
             return (revision.createdAt, value)
         }
     }
-    @ViewBuilder private func receiptRows(_ receipt: DinnerGroceryReceipt) -> some View {
+    @ViewBuilder private func receiptRows(_ receipt: DinnerGroceryReceipt, saved: Bool = false) -> some View {
         ForEach(receipt.changes) { row in
-            VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: row.name).font(.headline)
-                if let before = row.before, let added = row.added, let after = row.after {
-                    Text(dinnerFormat("Previously %@ · Adding %@ · Total %@", dinnerQuantity(before), dinnerQuantity(added), dinnerQuantity(after)))
-                } else { Text(dinnerText("Unmeasured item · listed separately")) }
-            }.accessibilityElement(children: .combine).accessibilityIdentifier("dinner.handoff.amount." + row.id.uuidString)
+            if saved, let destinationID, let ledgerID, let originalIdentity {
+                NavigationLink {
+                    SavedDinnerGroceryDetail(ledger: ledger, shopID: destinationID, receiptID: receipt.id,
+                        ingredientID: row.id, workspaceID: ledgerID, owner: originalIdentity)
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: row.name).font(.headline)
+                        if let before = row.before, let added = row.added, let after = row.after {
+                            Text(dinnerFormat("Previously %@ · Added %@ · Total at save %@", dinnerQuantity(before), dinnerQuantity(added), dinnerQuantity(after)))
+                        } else { Text(dinnerText("Unmeasured item · listed separately")) }
+                    }
+                }.accessibilityIdentifier("dinner.handoff.amount." + row.id.uuidString)
+            } else {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: row.name).font(.headline)
+                    if let before = row.before, let added = row.added, let after = row.after {
+                        Text(dinnerFormat("Previously %@ · Adding %@ · Total %@", dinnerQuantity(before), dinnerQuantity(added), dinnerQuantity(after)))
+                    } else { Text(dinnerText("Unmeasured item · listed separately")) }
+                }.accessibilityElement(children: .combine).accessibilityIdentifier("dinner.handoff.amount." + row.id.uuidString)
+            }
         }
     }
     private var ingredientChoices: some View {
@@ -541,7 +594,7 @@ struct SavedDinnerHandoffView: View {
             review = try SavedDinnerReview(recipe: recipe, action: requested, workspace: ledger.workspace, access: access,
                 phase: TonightPlanChoice.phase(pickup, shopID: access.shopID), at: now,
                 pantryReview: productChoice.map { ($0.match, $0.basis.originID) }, reservedFoods: productChoice?.reservedFoods ?? [],
-                omittedIngredientIDs: omitted, rememberChoices: rememberChoices)
+                omittedIngredientIDs: omitted, rememberChoices: rememberChoices, newList: newList)
             error = nil
         } catch { review = nil; self.error = message(error) }
     }
@@ -578,6 +631,57 @@ struct SavedDinnerHandoffView: View {
             self.review = nil
             self.error = message(error)
         }
+    }
+}
+
+private struct SavedDinnerGroceryDetail: View {
+    @ObservedObject var ledger: LedgerModel
+    let shopID: UUID
+    let receiptID: UUID
+    let ingredientID: UUID
+    let workspaceID: UUID
+    let owner: CapturePrivateIdentity
+    @EnvironmentObject private var access: WorkspaceAccess
+    @EnvironmentObject private var household: HouseholdModel
+    @Environment(\.guardianChildCoordinator) private var child
+    @Environment(\.scenePhase) private var scene
+
+    private var detail: LedgerWorkspace.DinnerGroceryDetail? {
+        guard scene == .active, UIApplication.shared.isProtectedDataAvailable, child?.presented != true,
+              household.projection?.grantId == nil, !household.guardianChildOnly, ledger.ready,
+              !ledger.hasPendingLedgerDeletion, !ledger.hasPendingPantryProjection, ledger.sourceWorkspaceID == workspaceID,
+              CapturePrivateIdentity.current(access: access, household: household) == owner else { return nil }
+        return ledger.workspace.dinnerGroceryDetail(shopID: shopID, receiptID: receiptID, ingredientID: ingredientID,
+                                                   workspaceID: workspaceID, actor: owner.actorID.uuidString)
+    }
+
+    var body: some View {
+        JournalList {
+            if let detail, let shop = ledger.workspace.shops.first(where: { $0.id == shopID }) {
+                Section(dinnerText("Saved addition")) {
+                    Text(verbatim: detail.saved.name).font(.headline)
+                    Text(verbatim: dinnerQuantity(detail.saved.added))
+                }
+                Section(shop.title) {
+                    if let line = detail.line {
+                        Text(verbatim: line.name).font(.headline)
+                        Text(dinnerFormat("Current list total · %@", dinnerQuantity(detail.total)))
+                        if let source = detail.contribution {
+                            Text(dinnerFormat("Current contribution · %@", dinnerQuantity(source.quantity)))
+                        } else {
+                            Text(dinnerText("The saved contribution is no longer linked to this grocery."))
+                        }
+                        if ledger.shop?.id == shopID {
+                            NavigationLink(tripText("Item details")) {
+                                if self.detail?.line?.id == line.id, ledger.shop?.id == shopID {
+                                    LedgerIngredientView(model: ledger, shopID: shopID, lineID: line.id)
+                                }
+                            }
+                        }
+                    } else { Text(dinnerText("The current grocery could not be identified.")) }
+                }
+            } else { Text(dinnerText("This grocery detail is unavailable.")) }
+        }.navigationTitle(tripText("Item details")).privacySensitive()
     }
 }
 

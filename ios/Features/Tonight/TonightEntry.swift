@@ -17,6 +17,7 @@ struct TonightEntry: View {
     @EnvironmentObject private var pickup: PickupModel
     @EnvironmentObject private var access: WorkspaceAccess
     @EnvironmentObject private var household: HouseholdModel
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scene
     @Environment(\.guardianChildCoordinator) private var child
     @StateObject private var model: TonightMealModel
@@ -47,6 +48,7 @@ struct TonightEntry: View {
         var id: Self { self }
     }
     @State private var recipeEntry: RecipeEntry?
+    @State private var recipeToMatch: MealTemplate?
     @State private var recipeToReview: MealTemplate?
     @State private var foodToReview: TonightMealModel.Food?
     @State private var destination: UUID?
@@ -116,9 +118,12 @@ struct TonightEntry: View {
             .sheet(item: $recipeToReview, onDismiss: { Task { await refresh() } }) { recipe in
                 NavigationStack { TonightRecipeReview(ledger: ledger, source: nil, template: recipe, currentIdentity: currentIdentity) }
             }
-            .sheet(item: $recipeEntry, onDismiss: { Task { await refresh() } }) { entry in
+            .sheet(item: $recipeEntry, onDismiss: {
+                Task { await refresh(); revealSavedRecipe() }
+            }) { entry in
                 NavigationStack {
-                    TonightRecipeReview(ledger: ledger, source: nil, pasteEntry: entry == .paste, currentIdentity: { recipeAuthor })
+                    TonightRecipeReview(ledger: ledger, source: nil, pasteEntry: entry == .paste, currentIdentity: { recipeAuthor },
+                        matchSavedRecipe: canLoadRecipes ? { recipeToMatch = $0 } : nil)
                 }
             }
             .sheet(item: $sourceToReview, onDismiss: { Task { await refresh() } }) { source in
@@ -165,7 +170,7 @@ struct TonightEntry: View {
                         previous.dinnerPlanning.acceptedDinners != ledger.workspace.dinnerPlanning.acceptedDinners else { return }
                 Task { await refresh() }
             }
-            .onChange(of: model.reviews) { _, _ in refreshHome() }
+            .onChange(of: model.reviews) { _, _ in refreshHome(); revealSavedRecipe() }
             .onChange(of: home.generation) { _, _ in refreshHome() }
     }
 
@@ -181,6 +186,7 @@ struct TonightEntry: View {
             .onDisappear { closeRecipe() }
             .task(id: scope) {
                 closeRecipe()
+                recipeToMatch = nil
                 localProductGeneration = nil
                 linkedReceipt = nil
                 model.invalidate(); preview = nil; choosing = nil; sourceToReview = nil; foodToReview = nil; recipeToReview = nil
@@ -287,8 +293,16 @@ struct TonightEntry: View {
                             .id(ChoiceSection.saved)
                             .accessibilityFocused($focusedSection, equals: .saved)
                         if let receipt = linkedReceipt, scope?.adult.actorID == receipt.owner,
-                           pickup.currentDinnerActorID == receipt.owner, ledger.shop?.id == receipt.shop, choosing == nil {
-                            DinnerShoppingCheckLink(shopID: receipt.shop, occurrenceID: receipt.meal, linkedProducts: true)
+                           pickup.currentDinnerActorID == receipt.owner, choosing == nil,
+                           let shop = ledger.workspace.shops.first(where: { $0.id == receipt.shop }),
+                           shop.mealOccurrences.contains(where: { $0.id == receipt.meal && $0.removedAt == nil }) {
+                            if ledger.shop?.id == shop.id {
+                                DinnerShoppingCheckLink(shopID: receipt.shop, occurrenceID: receipt.meal, linkedProducts: true)
+                            } else if let original = scope {
+                                Button(dinnerFormat("Switch active shopping list to %@", dinnerDestinationLabel(shop, in: ledger.workspace))) {
+                                    Task { await ledger.selectShop(shop.id, authorize: { scope == original && linkedReceipt?.meal == receipt.meal }) }
+                                }
+                            }
                         }
                     }
                 }
@@ -414,7 +428,8 @@ struct TonightEntry: View {
                 Text(preview.recipe.title).font(.system(.title2, design: .serif, weight: .semibold))
                     .id(ChoiceSection.review)
                     .accessibilityFocused($focusedSection, equals: .review)
-                Text(preview.destinationTitle)
+                Text(verbatim: ledger.workspace.shops.first { $0.id == preview.preview.proposal.shopID }
+                    .map { dinnerDestinationLabel($0, in: ledger.workspace) } ?? preview.destinationTitle)
                 Text(ledgerMealDay(preview.plannedDay))
                 Text(tonightText(preview.createsPickup ? "Apply creates a new pickup and one dinner. Cancel creates neither." : "Apply adds one dinner to this pickup."))
                 if let purchase = preview.purchaseReview {
@@ -452,7 +467,7 @@ struct TonightEntry: View {
                     .accessibilityFocused($focusedSection, equals: .destination)
                 Picker(tonightText("Pickup"), selection: $destination) {
                     Text(tonightText("Start a new pickup")).tag(UUID?.none)
-                    ForEach(ledger.workspace.shops) { shop in Text(shop.title).tag(Optional(shop.id)) }
+                    ForEach(ledger.workspace.shops) { shop in Text(verbatim: dinnerDestinationLabel(shop, in: ledger.workspace)).tag(Optional(shop.id)) }
                 }
                 DatePicker(tonightText("Plan for a day"), selection: $plannedDate, displayedComponents: .date)
                     .environment(\.timeZone, destinationZone)
@@ -541,6 +556,20 @@ struct TonightEntry: View {
         }
     }
 
+    private func revealSavedRecipe() {
+        guard recipeEntry == nil, let recipe = recipeToMatch, scope != nil,
+              ledger.workspace.mealTemplates.contains(recipe), model.input?.workspace == ledger.workspace,
+              let review = model.reviews.first(where: { $0.recipe == recipe }) else { return }
+        recipeToMatch = nil
+        let section: RecipeSection = model.suggestions.contains(review) ? .matches : .needsReview
+        let rows = section == .matches ? visibleSuggestions : visibleReview
+        guard let index = rows.firstIndex(where: { $0.id == recipe.id }) else { return }
+        openRecipe = OpenRecipe(id: recipe.id, section: section, index: index)
+        if let ingredient = recipe.ingredients.first {
+            requestedIngredient = IngredientAnchor(recipe: recipe.id, ingredient: ingredient.id)
+        }
+    }
+
     private func closeRecipe() {
         requestedIngredient = nil
         openRecipe = nil
@@ -574,23 +603,7 @@ struct TonightEntry: View {
                     Text(ingredient.name).font(.headline)
                     Text(ingredient.reviewedAmountLabel)
                     if ingredient.checkedWithoutAmount != true {
-                        Picker(tonightText("Reviewed pantry match"), selection: Binding(get: {
-                            model.matches[review.id]?[ingredient.id]
-                        }, set: { food in
-                            do {
-                                try model.match(recipeID: review.id, ingredientID: ingredient.id, foodID: food)
-                                preview = nil
-                                requestedIngredient = IngredientAnchor(recipe: review.id, ingredient: ingredient.id)
-                            }
-                            catch { message = tonightText("Refresh before reviewing this match.") }
-                        })) {
-                            Text(tonightText("Not matched")).tag(UUID?.none)
-                            ForEach(model.input?.foods ?? []) { food in
-                                let label = food.packLabel ?? food.name
-                                let tied = model.input?.foods.contains { $0.id != food.id && ($0.packLabel ?? $0.name) == label } == true
-                                Text(verbatim: tied ? label + " · " + food.detail : label).tag(Optional(food.id))
-                            }
-                        }.accessibilityIdentifier("tonight.match." + ingredient.id.uuidString)
+                        ingredientMatchPicker(review, ingredient: ingredient, foodID: foodID)
                         if let foodID, let food = model.input?.foods.first(where: { $0.id == foodID }) {
                             Text(food.detail).font(.caption)
                             Button(tonightText("Review this food’s ingredient and brand details")) { foodToReview = food }
@@ -647,6 +660,11 @@ struct TonightEntry: View {
                 if review.eligibility.eligible, !review.measuredIngredientsCovered,
                    !review.numericIngredients.isEmpty {
                     let covered = review.numericIngredients.filter(\.covered).count
+                    let linkedNeedsCount = review.numericIngredients.filter { $0.foodID != nil && $0.hasUnresolvedStock }.count
+                    if linkedNeedsCount > 0 {
+                        Text(String(format: tonightText("Matched ingredients with amounts to check: %lld"), Int64(linkedNeedsCount)))
+                            .font(.body)
+                    }
                     Text(String(format: tonightText("Ingredients covered at home · %1$lld of %2$lld"),
                                 Int64(covered), Int64(review.numericIngredients.count)))
                         .font(.body).foregroundStyle(Theme.secondary)
@@ -661,6 +679,35 @@ struct TonightEntry: View {
             .accessibilityIdentifier("tonight.result." + review.id.uuidString)
         }
     }
+    @ViewBuilder private func ingredientMatchPicker(_ review: PantryMealMatcher.Review, ingredient: MealIngredient, foodID: UUID?) -> some View {
+        let title = tonightText("Reviewed pantry match")
+        let id = "tonight.match." + ingredient.id.uuidString
+        let foods = model.input?.foods ?? []
+        let selected = foods.first { $0.id == foodID }
+        let picker = Picker(title, selection: Binding(get: {
+            model.matches[review.id]?[ingredient.id]
+        }, set: { food in
+            do {
+                try model.match(recipeID: review.id, ingredientID: ingredient.id, foodID: food)
+                preview = nil
+                requestedIngredient = IngredientAnchor(recipe: review.id, ingredient: ingredient.id)
+            } catch { message = tonightText("Refresh before reviewing this match.") }
+        })) {
+            Text(tonightText("Not matched")).tag(UUID?.none)
+            ForEach(foods) { food in
+                let label = food.packLabel ?? food.name
+                let tied = foods.contains { $0.id != food.id && ($0.packLabel ?? $0.name) == label }
+                Text(verbatim: tied ? label + " · " + food.detail : label).tag(Optional(food.id))
+            }
+        }
+        if typeSize.isAccessibilitySize {
+            let value = selected.flatMap { $0.packLabel ?? $0.name } ?? tonightText("Not matched")
+            journalStackedMenu(title, value: value, id: id) { picker.pickerStyle(.inline) }
+        } else {
+            picker.accessibilityIdentifier(id)
+        }
+    }
+
     @ViewBuilder private func productMemory(_ recipe: MealTemplate, ingredient: MealIngredient) -> some View {
         if let key = model.matchKey(recipe: recipe, ingredient: ingredient) {
             let stored = model.storedProduct(key)

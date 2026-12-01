@@ -12,7 +12,7 @@ struct ScopedSharedPick: PendingShopWrite {
         let op = intent.operation
         guard !subject.isEmpty, op.expectedRevision >= 0, intent.expiresAt.timeIntervalSince1970.isFinite else { throw ClientError.configuration }
         switch op.action {
-        case .claim: guard op.packs == nil, op.undoOperationId == nil else { throw ClientError.configuration }
+        case .claim, .release: guard op.packs == nil, op.undoOperationId == nil else { throw ClientError.configuration }
         case .pick: guard let packs = op.packs, (1...10_000).contains(packs), op.undoOperationId == nil else { throw ClientError.configuration }
         case .undo: guard op.packs == nil, op.undoOperationId != nil else { throw ClientError.configuration }
         }
@@ -69,16 +69,20 @@ struct ScopedSharedPick: PendingShopWrite {
         let rows = Set(next.rows.map(\.id))
         let writes = try await store.read()
         guard current(token) else { throw ClientError.cancelled }
+        let supportsRelease = next.supportsClaimRelease == true
+        let published: @Sendable (SharedPickIntent) -> Bool = { intent in
+            let op = intent.operation
+            return op.permissionId == next.permissionId && rows.contains(op.rowId) && (op.action != .release || supportsRelease)
+        }
         let lostRow = writes.contains {
             $0.subject == subject && $0.intent.matches(session) &&
-            ($0.intent.operation.permissionId != next.permissionId || !rows.contains($0.intent.operation.rowId))
+            !published($0.intent)
         }
         try await store.retain { write in
             guard write.subject == subject, write.intent.householdID == session.device.householdID,
                   write.intent.operation.actorId == session.device.memberID, write.intent.operation.deviceId == session.device.deviceID,
                   write.intent.expiresAt > Date() else { return false }
-            return write.intent.shopID != session.shopID ||
-                (write.intent.operation.permissionId == next.permissionId && rows.contains(write.intent.operation.rowId))
+            return write.intent.shopID != session.shopID || published(write.intent)
         }
         let restored = try await store.read()
         guard current(token), next.expiry.map({ $0 > Date() }) ?? true else { throw ClientError.cancelled }
@@ -150,7 +154,9 @@ struct ScopedSharedPick: PendingShopWrite {
             guard current(token) else { throw ClientError.cancelled }
             try await store.complete(write, expectedEpoch: epoch)
             try await accept(next, session: session, token: token)
-            if let row = next.rows.first(where: { $0.id == write.intent.operation.rowId }), row.picked > 0 {
+            if write.intent.operation.action == .release {
+                notice = householdTripText("The claim changed. Review who is picking the remaining packs.")
+            } else if let row = next.rows.first(where: { $0.id == write.intent.operation.rowId }), row.picked > 0 {
                 notice = householdTripText("The row changed. The picked count already includes the other shopper’s work. Your pending change was not added.")
             } else { notice = householdTripText("The row changed. Review the current row before trying again.") }
         }

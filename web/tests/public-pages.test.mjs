@@ -306,3 +306,22 @@ test('returning to a filtered-out Help article restores that article and its rea
   assert.equal(historyArticle.hidden, false);
   assert.equal(root.ownerDocument.activeElement, historyArticle);
 });
+
+test('invitation recovery keeps a bilingual search when switching language without retaining it in the URL', () => {
+  for (const [language, other, phrase] of [['en', 'es', 'expired invite'], ['es', 'en', 'invitación vencida']]) {
+    const {dom, root} = setup('/help?lang=' + language);
+    const search = root.querySelector('#help-topic-search');
+    search.value = phrase;
+    search.dispatchEvent(new dom.window.Event('input'));
+    assert.equal(root.querySelector('#invitation-help').hidden, false);
+    const select = root.querySelector('#public-language');
+    select.value = other;
+    select.dispatchEvent(new dom.window.Event('change'));
+    assert.equal(root.querySelector('#help-topic-search').value, phrase);
+    assert.equal(root.querySelector('#invitation-help').hidden, false);
+    assert.equal(dom.window.location.search, '?lang=' + other);
+    assert.equal(root.ownerDocument.activeElement, root.querySelector('#public-language'));
+    assert.equal(root.querySelector('#child-permission').hidden, true);
+    dom.window.close();
+  }
+});

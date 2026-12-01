@@ -50,9 +50,9 @@ final class FreeJourneyAcceptanceTests: XCTestCase {
             offerB: PackOffer(id: "six", label: "6 wraps", usableQuantity: quantity(6), price: Money(minorUnits: 200)),
             itemCap: nil, at: now, source: "Reviewed family market shelf")
         XCTAssertEqual(packReview.result.offerA.packsToBuy, 2)
-        XCTAssertEqual(packReview.result.offerB.packsToBuy, 2)
-        XCTAssertEqual(packReview.result.offerB.purchasedAmount, try Rational(12))
-        XCTAssertEqual(packReview.result.offerB.totalCost, Money(minorUnits: 400))
+        XCTAssertEqual(packReview.result.offerB?.packsToBuy, 2)
+        XCTAssertEqual(packReview.result.offerB?.purchasedAmount, try Rational(12))
+        XCTAssertEqual(packReview.result.offerB?.totalCost, Money(minorUnits: 400))
         XCTAssertEqual(packReview.result.scope, .itemOnly)
         try requireSaved(try await packReview.save(offerID: "six", ledger: ledger))
         let selectedPacks = ledger.workspace.packSelections

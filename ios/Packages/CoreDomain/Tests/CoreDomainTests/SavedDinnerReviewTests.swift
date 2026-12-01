@@ -14,6 +14,109 @@ final class SavedDinnerReviewTests: XCTestCase {
         DinnerAccessContext(scope: .local(workspaceID: workspaceID), actorID: "adult", shopID: shop.id, assignedShopperID: "adult",
             canPlan: true, canReadBudget: false, hasPaidTools: false, roleRevision: 0, verifiedAt: now, validUntil: now.addingTimeInterval(120))
     }
+    func testScopedDinnerAndGroceriesKeepTheActiveListAndResolveOnlyTheSavedContribution() throws {
+        let rice = MealIngredient(name: "Rice", quantity: .init(amount: .one, unit: .cup, originalLiteral: "1 cup"))
+        let recipe = MealTemplate(title: "Rice bowls", ingredients: [rice])
+        let other = ShoppingLedger(title: shop.title)
+        for action: SavedDinnerReview.Action in [.groceries([rice.id]), .planTonight] {
+            var data = LedgerWorkspace(shops: [other, shop], mealTemplates: [recipe], selectedShopID: other.id)
+            let two = Quantity(amount: try Rational(2), unit: .cup, originalLiteral: "2 cups")
+            let lineID = try data.shops[1].addManualLine(name: "Rice", quantity: two)
+            let initial = data
+            let review = try SavedDinnerReview(recipe: recipe, action: action, workspace: data, access: access, phase: .draft, at: now)
+            XCTAssertEqual(data, initial)
+            var missing = data
+            missing.shops.removeLast()
+            XCTAssertThrowsError(try review.apply(to: &missing, access: access, phase: .draft, at: now))
+            try review.apply(to: &data, access: access, phase: .draft, at: now)
+            let saved = data
+            try review.apply(to: &data, access: access, phase: .draft, at: now)
+            XCTAssertEqual(data, saved)
+            data = try JSONDecoder().decode(LedgerWorkspace.self, from: JSONEncoder().encode(data))
+            XCTAssertEqual(data.selectedShopID, other.id)
+            XCTAssertEqual(data.shops[0], other)
+            func current(_ actor: String = "adult") -> LedgerWorkspace.DinnerGroceryDetail? {
+                data.dinnerGroceryDetail(shopID: shop.id, receiptID: review.id, ingredientID: rice.id, workspaceID: workspaceID, actor: actor)
+            }
+            XCTAssertNil(current("other"))
+            XCTAssertEqual(current()?.line?.id, lineID)
+            XCTAssertEqual(current()?.saved.added?.amount, .one)
+            XCTAssertEqual(current()?.total?.amount, try Rational(3))
+            let source = try XCTUnwrap(current()?.contribution)
+            try data.shops[1].removeContribution(contributionID: source.id)
+            XCTAssertNil(current()?.contribution)
+            XCTAssertEqual(current()?.saved.added?.amount, .one)
+            XCTAssertEqual(current()?.total?.amount, two.amount)
+            try data.shops[1].trash(lineID: lineID)
+            XCTAssertNil(current()?.line)
+            XCTAssertEqual(current()?.saved.added?.amount, .one)
+        }
+    }
+
+    func testLiveDinnerContributionFollowsAnExplicitLinkWithinItsOriginalList() throws {
+        var data = workspace
+        let ingredient = recipe.ingredients[0]
+        let amount = try XCTUnwrap(ingredient.quantity)
+        let review = try SavedDinnerReview(recipe: recipe, action: .planTonight, workspace: data, access: access, phase: .draft, at: now)
+        try review.apply(to: &data, access: access, phase: .draft, at: now)
+        let addition = try XCTUnwrap(review.receipt.changes.first?.contributionID)
+        let existing = try data.shops[0].addManualLine(name: ingredient.name, quantity: amount)
+        let supply = try XCTUnwrap(data.shops[0].contributions(forLineID: existing).first)
+        try data.shops[0].linkContribution(contributionID: addition, within: supply.id, quantity: amount)
+        let detail = try XCTUnwrap(data.dinnerGroceryDetail(shopID: shop.id, receiptID: review.id,
+            ingredientID: ingredient.id, workspaceID: workspaceID, actor: "adult"))
+        XCTAssertEqual(detail.line?.id, existing)
+        XCTAssertNotEqual(detail.saved.lineID, existing)
+        XCTAssertEqual(detail.contribution?.id, addition)
+        XCTAssertEqual(detail.total?.amount, .one)
+    }
+
+    func testReceiptsWithoutStoredLinksUseAnExactMealProposalOrHistoricalFacts() throws {
+        for action: SavedDinnerReview.Action in [.groceries([recipe.ingredients[0].id]), .planTonight] {
+            var data = workspace
+            let review = try SavedDinnerReview(recipe: recipe, action: action, workspace: data, access: access, phase: .draft, at: now)
+            try review.apply(to: &data, access: access, phase: .draft, at: now)
+            var document = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(data)) as? [String: Any])
+            var shops = try XCTUnwrap(document["shops"] as? [[String: Any]])
+            var revisions = try XCTUnwrap(shops[0]["revisions"] as? [[String: Any]])
+            let index = try XCTUnwrap(revisions.indices.last)
+            var receipt = try XCTUnwrap(revisions[index]["savedDinnerReceipt"] as? [String: Any])
+            var changes = try XCTUnwrap(receipt["changes"] as? [[String: Any]])
+            for row in changes.indices {
+                changes[row].removeValue(forKey: "lineID")
+                changes[row].removeValue(forKey: "contributionID")
+            }
+            receipt["changes"] = changes
+            revisions[index]["savedDinnerReceipt"] = receipt
+            shops[0]["revisions"] = revisions
+            document["shops"] = shops
+            let old = try JSONDecoder().decode(LedgerWorkspace.self, from: JSONSerialization.data(withJSONObject: document))
+            try old.validate()
+            let detail = try XCTUnwrap(old.dinnerGroceryDetail(shopID: shop.id, receiptID: review.id,
+                ingredientID: recipe.ingredients[0].id, workspaceID: workspaceID, actor: "adult"))
+            XCTAssertEqual(detail.saved.added?.amount, .one)
+            XCTAssertEqual(detail.contribution != nil, review.plansDinner)
+            XCTAssertEqual(detail.line != nil, review.plansDinner)
+        }
+    }
+
+    func testProposedNewListCommitsOnlyWithTheDinnerAndKeepsExistingSelection() throws {
+        let active = ShoppingLedger(title: shop.title)
+        for activeList in [Optional(active), nil] {
+            var data = LedgerWorkspace(shops: [activeList].compactMap { $0 }, mealTemplates: [recipe], selectedShopID: activeList?.id)
+            let review = try SavedDinnerReview(recipe: recipe, action: .planTonight, workspace: data, access: access,
+                                               phase: .draft, at: now, newList: shop)
+            XCTAssertFalse(data.shops.contains { $0.id == shop.id })
+            let original = data
+            XCTAssertThrowsError(try review.apply(to: &data, access: access, phase: .frozen, at: now))
+            XCTAssertEqual(original, data)
+            try review.apply(to: &data, access: access, phase: .draft, at: now)
+            XCTAssertEqual(data.selectedShopID, activeList?.id ?? shop.id)
+            XCTAssertEqual(data.shops.last?.mealOccurrences.count, 1)
+            try data.validate()
+        }
+    }
+
     func testOneLemonOnlyIsAnIdempotentShoppingEditAndDoesNotChangeChosenDemand() throws {
         var data = workspace
         _ = try data.shops[0].chooseMeal(recipe, at: now)

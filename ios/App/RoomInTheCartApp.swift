@@ -503,6 +503,7 @@ struct ShopView: View {
     private static let moreToolsID = "shop.moreTools"
     @State private var settingsEntry: SettingsEntry?
     @State private var showingMoreTools = false
+    @State private var showingSharedTextDrafts = false
     @State private var showingStandingList = false
     @State private var showingFirstList = false
     private struct ExistingBatch: Identifiable {
@@ -531,6 +532,9 @@ struct ShopView: View {
                 .accessibilityHidden(true)
         }.workingSurface().navigationTitle(tr("Shop")).navigationBarTitleDisplayMode(.inline)
             .settingsButton(presentation: $settingsEntry)
+            .navigationDestination(isPresented: $showingSharedTextDrafts) {
+                DeviceSurfacesEntry(composition: surfaces, sharedTextOnly: true)
+            }
             .task { await model.refresh() }
             .sheet(item: $inStoreShop) { shop in
                 PrivateShoppingSheet(model: ledger) {
@@ -722,6 +726,13 @@ struct ShopView: View {
 
     private var shopTools: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if surfaces.scope != nil, !surfaces.entries.isEmpty {
+                Button { showingSharedTextDrafts = true } label: {
+                    ShopToolLabel(SurfaceCopy.text("Shared grocery drafts"), "tray.and.arrow.down", chevron: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("shop.sharedGroceryDrafts")
+            }
             VStack(alignment: .leading, spacing: 0) {
                 if ledger.shop == nil {
                     RestorableShoppingListLink {

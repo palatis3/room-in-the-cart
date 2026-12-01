@@ -20,6 +20,32 @@ import XCTest
     func testExpiredQuoteCancelApplyAndRelaunchRetryPreserveExactFoodAndMoney() { journey(spanish: false) }
     func testSpanishExpiredQuoteCancelApplyAndRelaunchRetryPreserveExactFoodAndMoney() { journey(spanish: true) }
 
+    func testSharedQuoteLineSummaryRestoresTheSamePackAndPriceInBothLanguages() {
+        for spanish in [false, true] {
+            app.launchArguments = ["--ui-testing", "--shared-food-editor-fixture", "-AppleLanguages", spanish ? "(es)" : "(en)",
+                                   "-AppleLocale", spanish ? "es_MX" : "en_US"]
+            app.launch()
+            waitForShop(spanish: spanish)
+            tap(app.buttons["sharedShop.edit"])
+            let key = "sharedShop.line." + line
+            let header = app.buttons[key + ".edit"]
+            tap(header)
+            XCTAssertFalse(app.textFields[key + ".price"].exists)
+            let locale = Locale(identifier: spanish ? "es_MX" : "en_US")
+            let usd = Decimal.FormatStyle.Currency(code: "USD", locale: locale)
+            let price = Decimal(1).formatted(spanish ? usd.presentation(.isoCode) : usd)
+            let facts = spanish ? "Paquetes: 2 · Precio por paquete: " : "Packs: 2 · Price per pack: "
+            XCTAssertEqual(header.label, "Wraps — no salt, " + facts + price)
+            capture("Shared quote collapsed pack - " + (spanish ? "es-MX" : "en-US"))
+            tap(header)
+            let priceField = app.textFields[key + ".price"]
+            XCTAssertTrue(priceField.waitForExistence(timeout: 5))
+            XCTAssertEqual(priceField.value as? String, "1.00")
+            counts(previews: 0, posts: 0, writes: 0, retries: 0)
+            app.terminate()
+        }
+    }
+
     private func journey(spanish: Bool) {
         checkCalendarSelectorBoundaries()
         let language = spanish ? "es" : "en", locale = spanish ? "es_US" : "en_US"
@@ -39,6 +65,11 @@ import XCTest
         counts(previews: 0, posts: 0, writes: 0, retries: 0)
         fill("4.25", id: "sharedShop.line." + line + ".price", initialSearchDirection: .towardStart)
         fill("35.00", id: "sharedShop.cost.Cap in USD, blank if unknown")
+        let quoteDone = app.buttons["sharedShop.quote.done"]
+        XCTAssertTrue(quoteDone.waitForExistence(timeout: 5))
+        XCTAssertTrue(quoteDone.isHittable)
+        quoteDone.tap()
+        waitForKeyboardDismissal()
         chooseExpiry(targetExpiry, originalExpiry: originalExpiry, spanish: spanish)
         capture("Food-editor-\(language)-fresh-quote-entered")
         openFoodReview(spanish: spanish)
@@ -125,16 +156,26 @@ import XCTest
         setSwitch("sharedFood.line." + line + ".acceptUnresolved", on: true)
     }
     private func assertReviewedFacts(spanish: Bool) {
-        let apply = app.buttons["sharedFood.apply"]
-        reveal(apply); XCTAssertFalse(apply.isEnabled)
-        assertText("Twelve wraps — no salt", initialSearchDirection: .towardStart)
-        assertText("Extra wraps — amount unknown")
-        for amount in ["$4.25", "$35.00"] {
-            let money = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", amount)).firstMatch
-            reveal(money); XCTAssertTrue(money.isHittable, amount)
+        let review = app.collectionViews["sharedFood.form"]
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        let apply = review.buttons["sharedFood.apply"]
+        reveal(apply, inside: review)
+        XCTAssertFalse(apply.isEnabled)
+        for source in ["Twelve wraps — no salt", "Extra wraps — amount unknown"] {
+            let wording = review.staticTexts[source]
+            reveal(wording, initialSearchDirection: source == "Twelve wraps — no salt" ? .towardStart : .towardEnd, inside: review)
         }
-        let unknown = app.staticTexts[spanish ? "Cantidades o restricciones sin resolver aceptadas para este artículo" : "Unresolved quantities or restrictions accepted for this item"]
-        reveal(unknown); XCTAssertTrue(unknown.isHittable)
+        for amount in ["$4.25", "$35.00"] {
+            // The outer editor also shows the pack price. Only the active review
+            // can establish the amounts the shopper is being asked to apply.
+            let money = review.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", amount)).firstMatch
+            reveal(money, inside: review)
+            XCTAssertTrue(money.isHittable, amount)
+        }
+        let unknown = review.staticTexts[spanish ? "Cantidades o restricciones sin resolver aceptadas para este artículo" : "Unresolved quantities or restrictions accepted for this item"]
+        reveal(unknown, inside: review)
+        XCTAssertTrue(unknown.isHittable)
+        XCTAssertTrue(review.exists)
     }
     private func chooseExpiry(_ value: String, originalExpiry: String, spanish: Bool) {
         let parser = ISO8601DateFormatter()
@@ -289,13 +330,15 @@ import XCTest
         }
         XCTAssertEqual(toggle.value as? String, expected, id)
     }
-    private func reveal(_ target: XCUIElement, initialSearchDirection: SearchDirection = .towardEnd, textLabel: String? = nil) {
+    private func reveal(_ target: XCUIElement, initialSearchDirection: SearchDirection = .towardEnd,
+                        textLabel: String? = nil, inside form: XCUIElement? = nil) {
         let startsBySwipingUp = initialSearchDirection == .towardEnd
         for attempt in 0..<30 {
             // The source rows and viewport can be read in one snapshot. Resolving a
             // second live frame for an already visible label timed out after Cancel.
             let viewport = contentViewport(textLabel: textLabel)
-            var area = viewport.area
+            if let form, !form.exists { XCTFail("The food review closed while revealing " + target.debugDescription); return }
+            var area = form.map { viewport.area.intersection($0.frame) } ?? viewport.area
             var frame = viewport.textFrame
             if textLabel == nil && target.exists { frame = target.frame }
             if !frame.isEmpty && frame.minY >= area.minY && frame.maxY <= area.maxY && target.isHittable {
@@ -312,8 +355,9 @@ import XCTest
             let upward = !frame.isEmpty ? frame.midY > area.midY : fallbackUpward
             let origin = app.coordinate(withNormalizedOffset: .zero), bounds = app.frame
             let high = area.minY + area.height * 0.18, low = area.minY + area.height * 0.82
-            origin.withOffset(CGVector(dx: area.minX - bounds.minX, dy: (upward ? low : high) - bounds.minY))
-                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: area.minX - bounds.minX, dy: (upward ? high : low) - bounds.minY)),
+            let x = (form == nil ? area.minX : area.midX) - bounds.minX
+            origin.withOffset(CGVector(dx: x, dy: (upward ? low : high) - bounds.minY))
+                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: x, dy: (upward ? high : low) - bounds.minY)),
                        withVelocity: .slow, thenHoldForDuration: 0.3)
         }
         XCTFail("Missing fully visible control: " + target.debugDescription)

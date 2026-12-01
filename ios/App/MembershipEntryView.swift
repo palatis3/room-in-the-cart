@@ -166,6 +166,7 @@ struct MembershipEntryView: View {
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                         .accessibilityIdentifier("membership.priceGuidance")
                 }
+                MembershipAccessNotes()
             }
             if !typeSize.isAccessibilitySize {
                 freeButton.buttonStyle(MembershipReturnButtonStyle())

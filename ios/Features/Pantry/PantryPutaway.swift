@@ -56,7 +56,7 @@ extension ReceiptImportDraft.Line {
     }
 
     private func permitsPutawayShortcut(deliveries: [InventoryLot]) -> Bool {
-        guard !needsPackReview, canComparePurchase, printed?.kind == .item,
+        guard !needsDeliveryChoice, !needsPackReview, canComparePurchase, printed?.kind == .item,
               !ReceiptPrintedEvidence.isVoidedOrUnreceived(original),
               !original.contains(#/(?i)\b(?:missing|damaged|broken|cracked|substitut\w*|replacement|unweighed|unknown|faltante|sin pesar|peso desconocido|dañad\w*|rot[oa]s?|quebrad\w*|sustitu\w*|reemplaz\w*|return\w*|devuelt\w*|refund\w*|eaten|consumid\w*)\b/#)
         else { return false }
@@ -227,6 +227,19 @@ extension PantryRepository {
         let header = try await store.reviewedReceiptHeader(imageIdentity: ReceiptAcquisition.imageIdentity(fileDigest), owner: owner)
         try requireAccess()
         return header
+    }
+
+    func putawayReceipt(id: UUID) async throws -> ReviewedReceiptHeader? {
+        try requireAccess()
+        guard let owner = aliasPersonaID else { return nil }
+        let result: ReviewedReceiptHeader?
+        do { result = try await store.reviewedReceiptHeader(id, owner: owner) }
+        catch ComparisonStoreError.operationConflict {
+            // Looking up a saved destination must not reveal that another owner has this identity.
+            result = nil
+        }
+        try requireAccess()
+        return result
     }
 
     func putawayHeaders(after: UUID?) async throws -> [ReviewedReceiptHeader] {

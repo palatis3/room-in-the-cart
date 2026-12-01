@@ -41,6 +41,32 @@ import XCTest
         capture("confirmed-stock-pack-choice-durable-after-restart")
     }
 
+    func testOnePackCanReachCheckoutWithoutASecondOffer() {
+        createListAndConfirmStock(amount: "8")
+        tap(element("ledgerPackChoice"))
+        fill("Eight wraps", into: "First pack label")
+        fill("3", into: "First pack price, USD")
+        fill("Shelf", into: "Where you checked these packs and prices")
+        tap(element("ledgerReviewPacks"))
+        let price = element("ledgerPackEnteredPrice-a")
+        reveal(price)
+        XCTAssertTrue(price.label.contains("$3.00"), price.label)
+        reveal(element("ledgerPackIssue-a-usableQuantityUnknown"))
+        XCTAssertFalse(element("ledgerPackIssue-a-priceUnknown").exists)
+        XCTAssertFalse(element("ledgerChoosePack-a").exists)
+        tap(app.buttons["Keep editing"])
+        fill("8", into: "First pack usable amount")
+        tap(element("ledgerReviewPacks"))
+        XCTAssertFalse(element("ledgerPackCount-b").exists)
+        assertText("Left after this need")
+        tap(element("ledgerChoosePack-a"))
+        tap(element("ledgerPackDone"))
+        shopRoot()
+        tap(app.shopToolButton("Review checkout"))
+        tap(app.buttons["Continue to checkout review"])
+        assertText("Purchased usable amount: 8")
+    }
+
     func testFullyCoveredSavesUseAtHomePlanWithoutPurchasedItemOrRetailerOrder() {
         createListAndConfirmStock(amount: "12")
         tap(element("ledgerPackChoice")); tap(element("ledgerReviewAtHome"))
@@ -194,6 +220,7 @@ import XCTest
         if done.exists && done.isHittable { done.tap() }
     }
     private func enterReviewedPacks() {
+        enable("ledgerCompareAnotherPack")
         let fields = [
             ("First pack label", "Eight wraps"), ("First pack usable amount", "8"), ("First pack price, USD", "3.00"),
             ("Second pack label", "Six wraps"), ("Second pack usable amount", "6"), ("Second pack price, USD", "2.50"),

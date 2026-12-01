@@ -15,6 +15,7 @@ struct TonightRecipeReview: View {
     @State private var sourceInstructions = ""
     @State private var lineReview = FamilyRecipeLineReview()
     let currentIdentity: @MainActor () -> CapturePrivateIdentity?
+    var matchSavedRecipe: ((MealTemplate) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var identity: CapturePrivateIdentity?
     @State private var origin: UUID?
@@ -127,6 +128,14 @@ struct TonightRecipeReview: View {
                             Text(verbatim: savedRecipe.title).font(.system(.title, design: .serif, weight: .bold))
                             fact(ledgerText("Servings"), amountText(savedRecipe.servings))
                             if let notes = retainedNotes(savedRecipe) { recipeNotes(notes) }
+                            if let matchSavedRecipe {
+                                Button(tonightText("Check this recipe against My Pantry")) {
+                                    guard authorized, ledger.workspace.mealTemplates.contains(savedRecipe) else { return }
+                                    matchSavedRecipe(savedRecipe)
+                                    dismiss()
+                                }
+                                .accessibilityIdentifier("tonight.recipe.returnToMatches")
+                            }
                             SavedDinnerHandoffLink.actions { savedDinnerDestination = $0 }
                             Button(ledgerText("Done")) { dismiss() }.accessibilityIdentifier("tonight.recipe.done")
                         }

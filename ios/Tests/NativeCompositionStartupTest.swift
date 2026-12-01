@@ -311,6 +311,37 @@ import CoreDomain
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertNil(f.composition.destination)
     }
+    func testSharedTextDeadlineRemovesAnOpenReviewAndDiscardReferenceWithoutAnotherSourceChange() async throws {
+        var now = Date(timeIntervalSince1970: 1_793_664_000)
+        let f = try await coldURLFixture(surfaceClock: { now })
+        let shopID = try XCTUnwrap(f.ledger.shop?.id)
+        let before = f.ledger.revision
+        let inbox = try SelectedTextInbox(url: f.base.appendingPathComponent("surfaces/TestInbox/selected-text.sqlite"))
+        let expiring = UUID(), fresh = UUID()
+        let remaining: TimeInterval = 1
+        _ = try await inbox.stage(operationID: expiring, originalText: "Private expiring list", editedText: nil,
+                                  now: now.addingTimeInterval(remaining - SelectedTextInbox.lifetime))
+        _ = try await inbox.stage(operationID: fresh, originalText: "Later list", editedText: nil, now: now)
+        await f.composition.sourceDidChange()
+        let entry = try XCTUnwrap(f.composition.entries.first { $0.id == expiring })
+        let reference = DeviceSurfacesComposition.SharedTextReference(id: expiring, digest: entry.receipt.digest,
+                                                                      generation: try XCTUnwrap(f.composition.generation))
+        await f.composition.review(entry, shopID: shopID)
+        XCTAssertEqual(f.composition.draft?.id, expiring)
+        XCTAssertNotNil(f.composition.pendingEntry(reference))
+
+        let expired = expectation(description: "Open draft closed at the receipt deadline")
+        let observer = f.composition.$draft.dropFirst().filter { $0 == nil }.prefix(1).sink { _ in expired.fulfill() }
+        now = entry.receipt.expiresAt
+        await fulfillment(of: [expired], timeout: 5)
+        withExtendedLifetime(observer) { }
+        XCTAssertNil(f.composition.draft)
+        XCTAssertNil(f.composition.pendingEntry(reference))
+        XCTAssertEqual(f.composition.entries.map(\.id), [fresh])
+        XCTAssertEqual(f.composition.message, SurfaceCopy.text("The shared text draft expired and was removed."))
+        XCTAssertEqual(f.ledger.revision, before)
+    }
+
     func testCancelledSelectedTextChoicesAndLineEditsDoNotBecomeSavedReview() async throws {
         let f = try await coldURLFixture()
         let now = Date(timeIntervalSince1970: 1_793_664_000)
@@ -544,7 +575,7 @@ import CoreDomain
         let ledger: LedgerModel, pickup: PickupModel, household: HouseholdModel, access: WorkspaceAccess
         let composition: DeviceSurfacesComposition, codec: SurfaceURLCodec, handle: RouteHandle
     }
-    private func coldURLFixture(ledgerClock: @escaping () -> Date = Date.init, captureRequests: SurfaceCaptureRequests? = nil) async throws -> ColdURLFixture {
+    private func coldURLFixture(ledgerClock: @escaping () -> Date = Date.init, surfaceClock: (() -> Date)? = nil, captureRequests: SurfaceCaptureRequests? = nil) async throws -> ColdURLFixture {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let cleanup = SQLiteFixtureDirectory(base, test: self)
         let bundleURL = base.appendingPathComponent("Surface.bundle")
@@ -558,7 +589,7 @@ import CoreDomain
         let suite = "ColdSurface." + UUID().uuidString, now = Date(timeIntervalSince1970: 1_793_664_000)
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite)), access = WorkspaceAccess(defaults: defaults)
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        let composition = DeviceSurfacesComposition(directory: base.appendingPathComponent("surfaces"), bundle: bundle, clock: { now }, launchArguments: ["--ui-testing"], captureRequests: captureRequests)
+        let composition = DeviceSurfacesComposition(directory: base.appendingPathComponent("surfaces"), bundle: bundle, clock: surfaceClock ?? { now }, launchArguments: ["--ui-testing"], captureRequests: captureRequests)
         cleanup.track(composition)
         composition.bind(ledger: ledger, pickup: pickup, household: household, access: access)
         let widget = try WidgetProjectionFile(directory: base.appendingPathComponent("surfaces/TestWidget"))
@@ -615,9 +646,9 @@ import CoreDomain
         await f.composition.open(f.handle)
         let first = try XCTUnwrap(f.ledger.shop?.id)
         let generation = try XCTUnwrap(f.composition.generation)
-        let saved = await f.ledger.startShop(title: "Second pickup") { selected in
+        let saved = await f.ledger.startShop(title: "Second pickup", onSelected: { selected in
             f.composition.followPickerSelection(selected, from: first, generation: generation)
-        }
+        })
         XCTAssertTrue(saved)
         let second = try XCTUnwrap(f.ledger.shop?.id)
         guard case .shop(second) = f.composition.destination else {

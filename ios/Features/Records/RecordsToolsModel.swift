@@ -82,6 +82,9 @@ struct RecordsImportSourceVersion: Identifiable, Equatable {
     @Published private(set) var error: ArchiveError?
     @Published var selectedIDs: Set<RecordsSelectionID> = [] {
         didSet {
+            if selectedIDs != oldValue, let document = preparedDocument, document.kind != .recipeDraft {
+                dismissPreparedFile()
+            }
             if !oldValue.isSubset(of: selectedIDs), !selectedMediaIDs.isEmpty {
                 selectedMediaIDs = selectedMediaIDs.filter { selectedIDs.contains($0.record) }
             }
@@ -244,6 +247,11 @@ struct RecordsImportSourceVersion: Identifiable, Equatable {
         } catch { fail(error) }
     }
     func selectAll() { selectedIDs = Set(currentRecords.map(Self.selectionID)) }
+    func prepareCookCopy(of record: ArchiveRecord) async {
+        guard !busy, record.kind.supportsCookCopy, currentRecords.contains(record) else { return }
+        selectedIDs = [Self.selectionID(record)]
+        await prepareExport(.helperText)
+    }
     func generateRecoveryKey() { recoveryKey = EncryptedArchive.generateKey() }
     enum ExportChoice { case encryptedRecovery, helperJSON, helperText, ownerText }
     func prepareExport(_ choice: ExportChoice) async {

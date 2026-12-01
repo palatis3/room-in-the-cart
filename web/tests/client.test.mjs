@@ -543,6 +543,34 @@ test('pending edit carries request revision; withdrawal requires confirmation',a
  click(root,'Withdraw');assert.equal(sent.length,1);click(root,'Confirm withdrawal');await waitForIdle(root);assert.equal(sent[1].kind,'request.withdraw');
 });
 
+test('withdrawal confirmation names the grocery and returns keyboard focus to its own row', async t => {
+ const first = own(), second = {...first, requestId: 'second-request', originalItem: 'Oats'};
+ let rows = [first, second], sent = 0;
+ const {root, dom} = await setup(fakeAPI({
+  requests: async () => rows,
+  command: async () => {
+   sent++;
+   const received = {...second, ownActionAllowed: false, status: 'withdrawn', revision: 2};
+   rows = [first, received]; return received;
+  }
+ }));
+ t.after(() => dom.window.close());
+ const document = root.ownerDocument;
+ const trigger = () => document.getElementById('withdraw-' + second.requestId);
+ trigger().click();
+ const group = root.querySelector('#withdraw-confirmation');
+ assert.equal(document.activeElement, group);
+ assert.equal(group.getAttribute('aria-labelledby').split(' ').map(id => document.getElementById(id).textContent).join(' '), 'Withdraw this pending request? Oats');
+ group.dispatchEvent(new dom.window.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+ assert.equal(document.activeElement, trigger());
+ trigger().click(); click(root, 'Cancel');
+ assert.equal(document.activeElement, trigger());
+ assert.equal(sent, 0);
+ trigger().click(); click(root, 'Confirm withdrawal'); await waitForIdle(root);
+ assert.equal(document.activeElement.textContent, 'Oats · Withdrawn');
+ assert.equal(sent, 1);
+});
+
 for (const action of ['Edit', 'Follow up']) {
  test(`opening ${action} lets the contributor keep their current draft before replacing it`, async t => {
   const row = action === 'Edit' ? own() : {...own(), status: 'deferred', ownActionAllowed: false, route: 'next'};
@@ -613,7 +641,7 @@ for (const action of ['send', 'edit', 'withdraw']) for (const [failure, status] 
   assert.equal(writes, 1);
   assert.match(root.querySelector('[role="status"]').textContent, action === 'withdraw' ? /Withdrawn/ : /Received by the shopper/);
   const card = root.querySelector('article[data-request-id]');
-  assert.equal(card?.querySelector('h3')?.textContent, confirmed.originalItem);
+  assert.equal(card?.querySelector('h3')?.textContent, confirmed.originalItem + (action === 'withdraw' ? ' · Withdrawn' : ''));
   if (action === 'withdraw') {
    assert.match(card.textContent, /Withdrawn/);
    assert.equal(card.querySelector('button'), null);

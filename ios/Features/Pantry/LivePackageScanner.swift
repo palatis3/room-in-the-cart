@@ -18,6 +18,7 @@ struct LivePackageResult {
     var review: Action?
     var counting: CountControls?
     var separate: Action?
+    var rejectNewRead: (() -> Bool)?
 }
 
 struct PackageCountActions: View {
@@ -154,6 +155,8 @@ private struct LivePackageCapture: View {
     @State private var result: LivePackageResult?
     @State private var cameraRound = UUID()
     @State private var collected = false
+    @State private var rejectedRead = false
+    @AccessibilityFocusState private var rejectionFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -164,7 +167,15 @@ private struct LivePackageCapture: View {
                     } else {
                         camera.safeAreaInset(edge: .bottom) {
                             if let result { resultPanel(result).background(.regularMaterial) }
-                            else { typeInCamera }
+                            else {
+                                VStack {
+                                    if rejectedRead {
+                                        Text(putawayText("Code removed. Scan the next package."))
+                                            .accessibilityFocused($rejectionFocused)
+                                    }
+                                    typeInCamera
+                                }.background(.regularMaterial)
+                            }
                         }
                     }
                 }
@@ -205,6 +216,7 @@ private struct LivePackageCapture: View {
         case .lookup:
             session.finish(.barcode(code))
         case .batch(let stage):
+            rejectedRead = false
             result = stage(code)
             collected = true
             resultFocused = true
@@ -247,6 +259,22 @@ private struct LivePackageCapture: View {
                     session.finish(.review(review))
                 } label: { Text(review.label).frame(maxWidth: .infinity, minHeight: 44) }
                     .buttonStyle(.bordered).accessibilityIdentifier("productBatch.cameraReview")
+            }
+            if let reject = result.rejectNewRead {
+                let round = cameraRound
+                Button(putawayText("Wrong code · scan again")) {
+                    guard session.presented, scene == .active, authorized(), round == cameraRound else { return }
+                    if reject() {
+                        self.result = nil
+                        rejectedRead = true
+                        cameraRound = UUID()
+                        rejectionFocused = true
+                    } else {
+                        self.result = LivePackageResult(title: putawayText("The scan changed. Review the current batch."))
+                    }
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("productBatch.cameraReject")
             }
             let scanNext = Button {
                 self.result = nil

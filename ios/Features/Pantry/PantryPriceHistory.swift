@@ -7,6 +7,7 @@ struct PantryPricePage {
     let receipts: [PrivatePriceEvidence]
     let nextStandalone: InventoryPriceRow?
     let nextReceipt: UUID?
+    var hasMore: Bool { nextStandalone != nil || nextReceipt != nil }
     let state: InventoryState
 }
 

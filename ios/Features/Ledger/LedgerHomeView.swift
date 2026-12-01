@@ -835,17 +835,19 @@ struct LedgerNewShopView: View {
     private let namingShoppingList: Bool
     private let originalTitle: String
     private let onShopSelected: ((UUID) -> Void)?
+    private let proposeList: ((String, Currency) -> Void)?
     private let authorize: (@MainActor () -> Bool)?
     @FocusState private var editingName: Bool
     @State private var title: String
 
     init(model: LedgerModel, shopID: UUID? = nil, title: String = "", namingShoppingList: Bool = false,
-         currencyList: CurrencyList? = nil, authorize: (@MainActor () -> Bool)? = nil, onShopSelected: ((UUID) -> Void)? = nil) {
+         currencyList: CurrencyList? = nil, proposeList: ((String, Currency) -> Void)? = nil, authorize: (@MainActor () -> Bool)? = nil, onShopSelected: ((UUID) -> Void)? = nil) {
         self.model = model
         self.currencyList = currencyList
         _currency = State(initialValue: currencyList?.currency ?? .groceryDefault())
         self.namingShoppingList = namingShoppingList && shopID == nil
         self.onShopSelected = onShopSelected
+        self.proposeList = proposeList
         self.authorize = authorize
         originalID = shopID
         originalTitle = title
@@ -870,6 +872,10 @@ struct LedgerNewShopView: View {
                 Text(shelfText("After creating this list, open List options to choose groceries from a previous trip. Set quantities and prices on the new list."))
                     .font(.footnote).foregroundStyle(Theme.secondary)
             } else if originalID == nil {
+                if proposeList != nil {
+                    Text(dinnerText("This list will be created when you confirm the dinner or groceries."))
+                        .font(.footnote).foregroundStyle(Theme.secondary)
+                }
                 GroceryCurrencyPicker(selection: $currency)
                     .accessibilityIdentifier("ledgerShopCurrency")
                     .disabled(model.saving || model.hasPendingSave)
@@ -899,6 +905,11 @@ struct LedgerNewShopView: View {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, authorize?() != false else { return }
         editingName = false
+        if let proposeList {
+            proposeList(name, currency)
+            dismiss()
+            return
+        }
         if let currencyList {
             currencyList.submit(name, currencyList.currency)
             return

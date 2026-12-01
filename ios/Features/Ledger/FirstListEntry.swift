@@ -15,7 +15,43 @@ struct FirstListContents: Equatable, Codable {
     var explicitSeparate: Set<UUID> = []
     var matchesAreCurrent = true
 
-    func appending(_ wording: String, pantryFood: Bool, shop: ShoppingLedger, pantrySuggestedAmount: Quantity? = nil, pantryProductLink: UUID? = nil) throws -> Self {
+    // Optional so drafts created before source editing was resumable still decode.
+    var editingOriginal: Bool? = nil
+
+    /// Carry forward only unambiguous, byte-identical source lines. A changed
+    /// or repeated line needs a fresh decision, independent of its old position.
+    func reviewingOriginal(in shop: ShoppingLedger) throws -> Self {
+        guard let prior = preview, shop.id == shopID, prior.shopID == shopID,
+              prior.source == .typed || prior.source == .paste else { throw LedgerError.stalePreview }
+        var next = self
+        next.editingOriginal = nil
+        let sameRevision = prior.baseRevision == shop.revision
+        if sameRevision, prior.originalText.utf8.elementsEqual(original.utf8) { return next }
+        var staged = try shop.stageImport(text: original, source: source, reviewPackageCounts: true)
+        let old = Dictionary(grouping: prior.lines, by: { Data($0.originalText.utf8) })
+        let new = Dictionary(grouping: staged.lines, by: { Data($0.originalText.utf8) })
+        var retained: Set<UUID> = []
+        for index in staged.lines.indices where sameRevision {
+            let key = Data(staged.lines[index].originalText.utf8)
+            guard new[key]?.count == 1, let candidates = old[key], candidates.count == 1 else { continue }
+            let row = candidates[0]
+            // Invalid persisted names cannot be used as match evidence.
+            guard !row.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            staged.lines[index] = row
+            retained.insert(row.id)
+        }
+        let refreshed = try shop.refreshImportMatches(staged)
+        next.explicitSeparate.formIntersection(retained)
+        next.invalidAmounts = invalidAmounts.filter { retained.contains($0.key) }
+        next.choices = LedgerImportReview.afterEdit(from: staged, to: refreshed, shop: shop,
+            choices: choices.filter { retained.contains($0.key) }, explicitSeparate: next.explicitSeparate)
+        next.importID = refreshed.id
+        next.preview = refreshed
+        next.matchesAreCurrent = true
+        return next
+    }
+
+    func appending(_ wording: String, pantryFood: Bool, shop: ShoppingLedger, pantrySuggestedAmount: Quantity? = nil, pantryProductLink: UUID? = nil, checksDraftSize: Bool = true) throws -> Self {
         guard shop.id == shopID else { throw LedgerError.stalePreview }
         let combinedWording = [original, wording].filter { !$0.isEmpty }.joined(separator: "\n")
         try StagedListImport.validateSourceText(combinedWording, maximumLines: StagedListImport.maximumLines)
@@ -32,7 +68,9 @@ struct FirstListContents: Equatable, Codable {
         for row in combined.lines.dropFirst(before.lines.count) where row.duplicateLineIDs.isEmpty {
             next.choices[row.id] = .addNew
         }
-        guard try JSONEncoder().encode(next).count <= LedgerStore.maximumFirstListDraftBytes else { throw LedgerStoreError.payloadTooLarge }
+        if checksDraftSize, try JSONEncoder().encode(next).count > LedgerStore.maximumFirstListDraftBytes {
+            throw LedgerStoreError.payloadTooLarge
+        }
         return next
     }
 

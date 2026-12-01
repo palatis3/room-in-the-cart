@@ -332,7 +332,6 @@ struct WorkingRecordHeading: View {
 
 /// Keep the system text field in charge of selection, editing and keyboard focus.
 struct WorkingInputStyle: TextFieldStyle {
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.isFocused) private var isFocused
 
     func _body(configuration: TextField<Self._Label>) -> some View {
@@ -342,6 +341,16 @@ struct WorkingInputStyle: TextFieldStyle {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(minHeight: 44, alignment: .leading)
+            .modifier(WorkingInputBorder(isFocused: isFocused))
+    }
+}
+
+struct WorkingInputBorder: ViewModifier {
+    let isFocused: Bool
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        content
             .background {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(Theme.surface)

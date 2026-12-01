@@ -143,8 +143,7 @@ enum DinnerIdeaSupplyReview {
                 return Observation(pack: pack, source: source, date: date)
             }
             if observations.isEmpty, let foodID, let selected = try workspace.currentPackSelection(shopID: shop.id, lineID: foodID, workspaceID: workspaceID),
-               selected.reviewedAt <= now {
-                let pack = selected.request.offerA.id == selected.selectedOfferID ? selected.request.offerA : selected.request.offerB
+               selected.reviewedAt <= now, let pack = selected.selectedOffer {
                 observations.append(Observation(pack: pack, source: selected.source, date: selected.reviewedAt))
             }
             let observation = observations.first.flatMap { first in

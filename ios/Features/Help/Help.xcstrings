@@ -353,22 +353,6 @@
         }
       }
     },
-    "This iPhone stores your private lists, dinners, comparisons, capture reviews and pickup records. Joining a household keeps them private. If you use iCloud Backup for this app, your backup may include records such as saved lists and comparisons.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This iPhone stores your private lists, dinners, comparisons, capture reviews and pickup records. Joining a household keeps them private. If you use iCloud Backup for this app, your backup may include records such as saved lists and comparisons."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Este iPhone guarda tus listas privadas, cenas, comparaciones, capturas revisadas y registros de recogida. Al unirte a un hogar, esos datos siguen siendo privados. Si usas el respaldo de iCloud para esta app, puede incluir registros como tus listas y comparaciones guardadas."
-          }
-        }
-      }
-    },
     "Open Household membership to refresh your planning access. The adult who bought the subscription manages it.": {
       "localizations": {
         "en": {
@@ -509,22 +493,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abre Solicitudes del hogar en Configuración para ver qué solicitudes puedes enviar o revisar."
-          }
-        }
-      }
-    },
-    "You can shop on this iPhone without joining a household. Your existing private lists and dinners stay here when you join.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can shop on this iPhone without joining a household. Your existing private lists and dinners stay here when you join."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Puedes usar este iPhone para hacer tus compras sin unirte a un hogar. Si te unes, tus listas y cenas privadas siguen aquí."
           }
         }
       }
@@ -1888,23 +1856,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Siempre puedes escribir los datos. La captura con cámara, fotos, códigos de barras y voz crea una vista previa editable. Revisa los nombres, unidades, coincidencias y cantidades antes de guardar; el reconocimiento no es un dato confirmado."
-          }
-        }
-      }
-    },
-    "Device shortcuts in Settings contains optional share, widget and reminder tools. Review incoming shared text before adding it. Widgets use a narrow view and hide private notes and money.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Device shortcuts in Settings contains optional share, widget and reminder tools. Review incoming shared text before adding it. Widgets use a narrow view and hide private notes and money."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Accesos del dispositivo en Configuración contiene herramientas opcionales para compartir, widgets y recordatorios. Revisa el texto compartido recibido antes de agregarlo. Los widgets usan una vista limitada y ocultan las notas privadas y el dinero."
           }
         }
       }
@@ -3363,6 +3314,210 @@
           "stringUnit": {
             "state": "translated",
             "value": "El borrador conserva el texto y las opciones que guardaste. Si saliste sin guardar un borrador, inicia un recibo y vuelve a elegir la captura en Fotos."
+          }
+        }
+      }
+    },
+    "Lost or expired household invitation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lost or expired household invitation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invitación del hogar perdida o vencida"
+          }
+        }
+      }
+    },
+    "You can shop on this iPhone without joining a household. Your lists, dinners and pantry stay private when you join. You choose which groceries to share.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can shop on this iPhone without joining a household. Your lists, dinners and pantry stay private when you join. You choose which groceries to share."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes hacer tus compras en este iPhone sin unirte a un hogar. Tus listas, cenas y despensa siguen siendo privadas cuando te unes. Tú eliges qué alimentos compartir."
+          }
+        }
+      }
+    },
+    "This iPhone stores your private lists, pantry inventory, dinners, comparisons, capture reviews and pickup records. Joining a household keeps them private. If you use iCloud Backup for this app, your backup may include records such as saved lists and comparisons.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This iPhone stores your private lists, pantry inventory, dinners, comparisons, capture reviews and pickup records. Joining a household keeps them private. If you use iCloud Backup for this app, your backup may include records such as saved lists and comparisons."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este iPhone guarda tus listas privadas, inventario de la despensa, cenas, comparaciones, capturas revisadas y registros de recogida. Al unirte a un hogar, esos datos siguen siendo privados. Si usas el respaldo de iCloud para esta app, puede incluir registros como tus listas y comparaciones guardadas."
+          }
+        }
+      }
+    },
+    "If an adult or cook invitation is missing, expired or no longer opens, ask the person who invited you for a new invitation. Use the new code or link on your own device. Keep the link and code out of support messages.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If an adult or cook invitation is missing, expired or no longer opens, ask the person who invited you for a new invitation. Use the new code or link on your own device. Keep the link and code out of support messages."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si perdiste una invitación para un adulto o para quien cocina, si venció o ya no abre, pide una nueva a quien te invitó. Abre el enlace o usa el código nuevo en tu propio dispositivo. Evita incluirlos en mensajes a soporte."
+          }
+        }
+      }
+    },
+    "An adult contributor can send grocery requests. A cook can read the instructions shared for that pickup and may suggest changes if the invitation allows it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An adult contributor can send grocery requests. A cook can read the instructions shared for that pickup and may suggest changes if the invitation allows it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un adulto que colabora puede enviar solicitudes de productos. Quien cocina puede leer las instrucciones compartidas para esa compra y proponer cambios si la invitación lo permite."
+          }
+        }
+      }
+    },
+    "You can keep using your private shopping list. For groceries or cooking instructions, contact the person who invited you directly.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can keep using your private shopping list. For groceries or cooking instructions, contact the person who invited you directly."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes seguir usando tu lista de compras privada. Para pedir un producto o recibir instrucciones de cocina, habla directamente con quien te invitó."
+          }
+        }
+      }
+    },
+    "For a child, a guardian starts setup from Guardian controls when enrollment is available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For a child, a guardian starts setup from Guardian controls when enrollment is available."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para registrar a un menor, su tutor inicia el proceso en Controles del tutor cuando el registro está disponible."
+          }
+        }
+      }
+    },
+    "Review incoming shared text in Device shortcuts before adding it. Each Home Screen widget has its own setting. Use soon shows a count of foods due for a check. Tonight can show a planned dinner title or a count. Anyone who sees your unlocked Home Screen can read the summary.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review incoming shared text in Device shortcuts before adding it. Each Home Screen widget has its own setting. Use soon shows a count of foods due for a check. Tonight can show a planned dinner title or a count. Anyone who sees your unlocked Home Screen can read the summary."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa el texto recibido en Accesos del dispositivo antes de agregarlo. Cada widget de la pantalla de inicio tiene su propio ajuste. Usar pronto muestra cuántos alimentos toca revisar. Esta noche puede mostrar el nombre de una cena planeada o una cantidad. Cualquiera que vea tu pantalla de inicio desbloqueada puede leer el resumen."
+          }
+        }
+      }
+    },
+    "Use soon widget settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use soon widget settings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes del widget Usar pronto"
+          }
+        }
+      }
+    },
+    "Tonight widget settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tonight widget settings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes del widget Esta noche"
+          }
+        }
+      }
+    },
+    "Open your private pantry to change the Use soon widget. Open Tonight to change the dinner widget. In each, choose Show on my Home Screen.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open your private pantry to change the Use soon widget. Open Tonight to change the dinner widget. In each, choose Show on my Home Screen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre tu despensa privada para cambiar el widget Usar pronto. Abre Esta noche para cambiar el widget de cenas. En cada uno, elige Mostrar en mi pantalla de inicio."
+          }
+        }
+      }
+    },
+    "To send a replacement as an organizer, open Household requests, then People and invitations.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To send a replacement as an organizer, open Household requests, then People and invitations."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si organizas el hogar y necesitas enviar otra invitación, abre Solicitudes del hogar y después Personas e invitaciones."
           }
         }
       }

@@ -240,6 +240,10 @@ struct RecordsToolsView: View {
             if model.currentRecords.isEmpty { Text(recordsText(model.unavailableRecords.isEmpty ? "There are no records in this export list." : "No readable source records are available for export.")) }
             else {
                 Button(recordsText("Select all readable records")) { model.selectAll() }
+                if model.selectedCount > 0 {
+                    Button(recordsText("Clear selection")) { model.selectedIDs.removeAll() }
+                        .accessibilityIdentifier("records.clearSelection")
+                }
                 ForEach(model.currentRecords, id: \.selfSelectionID) { record in
                     VStack(alignment: .leading, spacing: 8) {
                         Toggle(isOn: Binding(get: { model.selectedIDs.contains(RecordsToolsModel.selectionID(record)) }, set: { selected in
@@ -247,6 +251,12 @@ struct RecordsToolsView: View {
                             if selected { model.selectedIDs.insert(key) } else { model.selectedIDs.remove(key) }
                         })) { Text(recordsTitle(record)) }
                             .accessibilityIdentifier("records.source." + record.id)
+                        if model.selectedCount > 1, record.kind.supportsCookCopy {
+                            Button(recordsText("Prepare a cook copy of only this record")) {
+                                Task { await model.prepareCookCopy(of: record) }
+                            }
+                            .accessibilityIdentifier("records.onlyCookCopy." + record.id)
+                        }
                         Text(recordKindLabel(record.kind)).font(.caption).foregroundStyle(Theme.secondary)
                         if record.kind == .sharedHistory {
                             ForEach(SharedHistoryArchiveAdapter.coverageKeys(record), id: \.self) { key in

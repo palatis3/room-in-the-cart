@@ -160,6 +160,13 @@ import UserNotifications
         }
     }
     func choose(_ index: Int) { _ = edit { $0.step = index } }
+    func returnToStep(of timer: CookingTimer) -> Bool {
+        edit { session in
+            guard session.timers.contains(timer), (0..<count).contains(timer.step) else { throw CookingSessionError.stale }
+            session.step = timer.step
+        }
+    }
+
     func start(minutes: Int, alert: Bool) async {
         guard (session?.timers.count ?? 0) < 8 else {
             message = recordsText("Remove a finished timer before adding another. You can keep eight timers."); return

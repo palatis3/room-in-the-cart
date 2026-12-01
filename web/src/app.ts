@@ -27,6 +27,7 @@ type Draft = {item:string; amount:string; route:'current'|'next'; editing:OwnReq
 const blank = ():Draft => ({item:'',amount:'',route:'current',editing:null,followup:null});
 const invitationOfflineNotice = 'Couldn’t check this invitation. Reconnect and try again.';
 const inviteReviewWindowMs = 2 * 60_000;
+const endedAccessNotice = 'Access has ended. Ask your household for a new invitation.';
 const unavailableInvitationNotice = 'This invitation is unavailable. Ask your household for a new invitation.';
 const unavailableEditNotice = 'This edit is unavailable. Select Refresh to check Your requests before retrying.';
 const statuses:Record<string,string> = {pending:'Received',clarified:'Needs clarification',added:'Added to the pickup',deferred:'Saved for next shop',handled:'Handled',dismissed:'Dismissed',withdrawn:'Withdrawn'};
@@ -116,7 +117,7 @@ export class WebApp {
   private button(key:string,action:()=>void,primary=false):HTMLButtonElement {
     const b=this.el('button',this.t(key)); b.type='button'; b.disabled=this.busy; if(primary)b.className='primary'; b.addEventListener('click',action); return b;
   }
-  private async run(action:()=>Promise<void>,purpose:'load'|'mutation'='mutation',retryingSignOut=false):Promise<void> {
+  private async run(action:()=>Promise<void>,purpose:'load'|'mutation'='mutation',retryingSignOut=false, resultFocus?:()=>HTMLElement|null):Promise<void> {
     if(this.busy||(this.signOutPending&&!retryingSignOut))return;
     const openingInvitation=purpose==='load' ? this.pendingInvitation : null;
     if (openingInvitation!==null) {
@@ -153,7 +154,10 @@ export class WebApp {
       const newCodeField = !wasRequestingCode && this.codeRequested
         ? this.root.querySelector<HTMLInputElement>('#login-code')
         : null;
-      const target = newCodeField ?? this.root.querySelector<HTMLElement>(focus);
+      const statusOrOffer = this.root.querySelector<HTMLElement>(focus);
+      const fallback = this.root.querySelector<HTMLElement>('main h1');
+      if (fallback) fallback.tabIndex = -1;
+      const target = newCodeField ?? resultFocus?.() ?? (statusOrOffer?.textContent?.trim() ? statusOrOffer : fallback);
       target?.focus();
       if(focus==='#invitation-change')target?.scrollIntoView?.({block:'start'});
       if(this.refreshPending){this.refreshPending=false;void this.start();}
@@ -253,7 +257,7 @@ export class WebApp {
     }
     if(this.view && Date.parse(this.view.expiresAt)<=Date.now()) {
       this.clearPrivate();void this.outbox.clear().catch(()=>{});
-      this.notice='Access has ended. Ask your household for a new invitation.';this.render();
+      this.notice=endedAccessNotice;this.render();
     }
   }
   private pickupSelectionChanged(fresh:Session):boolean {
@@ -385,7 +389,7 @@ export class WebApp {
     } else {this.pending=[];await this.outbox.clear().catch(()=>{});}
     if(!this.pending.length&&this.notice==='Saved on this browser. Receipt unconfirmed.')this.notice='';
     // The fresh read resolves an earlier prompt to check access or review the current request.
-    if(this.session===fresh&&(this.notice===unavailableEditNotice||this.notice==='Access has ended. Ask your household for a new invitation.')) {
+    if(this.session===fresh&&(this.notice===unavailableEditNotice||this.notice===endedAccessNotice)) {
       this.notice='';this.failurePurpose=null;
     }
   }
@@ -495,7 +499,7 @@ export class WebApp {
       this.render();
       try {
         if(ended)await this.outbox.clearScope(scopeFor(ended));
-        this.notice='Access has ended. Ask your household for a new invitation.';
+        this.notice=endedAccessNotice;
       } catch {
         this.notice='Access has ended. Clear site data before sharing this browser.';
       }
@@ -594,17 +598,19 @@ export class WebApp {
       this.renderContributor(main);
     }
   }
-  private publicLink(page: 'help' | 'support', label: string): HTMLAnchorElement {
+  private publicLink(page: 'help' | 'support', label: string, anchor: '' | '#invitation-help' = ''): HTMLAnchorElement {
     const link = this.el('a', this.t(label));
-    link.href = '/' + page + '?lang=' + this.language;
+    link.href = '/' + page + '?lang=' + this.language + anchor;
     link.referrerPolicy = 'no-referrer';
     link.rel = 'noreferrer';
     return link;
   }
   private renderUnavailableLoginActions(main: HTMLElement): void {
     const links = this.el('div');
-    links.className = 'actions';
-    links.append(this.publicLink('help', 'Public help'), this.publicLink('support', 'Support options'));
+    links.className = 'actions public-exits';
+    const path = this.root.ownerDocument.defaultView?.location.pathname.replace(/\/$/, '');
+    const invitation = this.invitation !== null || path === '/invite' || path === '/view';
+    links.append(this.publicLink('help', invitation ? 'Invitation help' : 'Public help', invitation ? '#invitation-help' : ''), this.publicLink('support', 'Support options'));
     main.append(this.button('Refresh', () => void this.run(() => this.load(), 'load')), links);
   }
   private renderLogin(main:HTMLElement):void{
@@ -702,10 +708,17 @@ export class WebApp {
     }
   }
   private renderInvite(main:HTMLElement,status:HTMLElement):void {
-    if(!this.session&&!this.browserAuth?.authenticated){this.renderLogin(main);return;}
+    if(!this.session&&!this.browserAuth?.authenticated){
+      this.renderLogin(main);
+      if(this.notice===endedAccessNotice && this.browserAuth?.available) {
+        main.append(this.publicLink('help', 'Invitation help', '#invitation-help'));
+      }
+      return;
+    }
     const hasCode=Boolean(this.invitation?.trim());
     const offer=this.invitationOffer;
     main.append(this.el('h1',this.t(hasCode?'Review your invitation':'Enter an invitation code')));
+    if(this.notice===unavailableInvitationNotice || this.notice===endedAccessNotice)main.append(this.publicLink('help', 'Invitation help', '#invitation-help'));
     const form=this.el('form');
     if(!this.redemption){
       if(hasCode){
@@ -778,7 +791,7 @@ export class WebApp {
       this.renderJoinControls(form,offer??this.uncertainJoin?.offer??null);
     }
     if (!this.redemption && !this.uncertainJoin && !this.busy) {
-      const leave = this.publicLink('help', 'Leave without joining');
+      const leave = this.publicLink('help', 'Leave without joining', '#invitation-help');
       leave.addEventListener('click', () => this.clearInvitationDraft());
       form.append(leave);
     }
@@ -985,14 +998,21 @@ export class WebApp {
     }
     const visibleRequestNames = new Map(this.requests.map(row => [row.requestId, row.originalItem]));
     for(const r of this.requests){const card=this.el('article');card.className='card';card.dataset.requestId=r.requestId;
-      card.append(this.el('h3',r.originalItem));
+      const title = this.el('h3', r.status === 'withdrawn' ? r.originalItem + ' · ' + this.t('Withdrawn') : r.originalItem);
+      title.id = 'own-title-' + r.requestId;
+      title.tabIndex = -1;
+      card.append(title);
       if (r.followupTo) {
         const parentName = visibleRequestNames.get(r.followupTo);
         const relationship = parentName ? this.t('Follow-up to') + ' · ' + parentName
           : this.t('Follow-up to an earlier request');
         card.append(this.el('p', relationship));
       }
-      card.append(this.el('p',r.ownQuantity??this.t('Unknown amount')),this.el('p',this.t(r.carriedForward?'Moved to a later pickup for review':statuses[r.status]??'Status unavailable')),this.el('p',this.t(r.route==='next'?'Next shop':'This pickup')),this.el('p',this.date(r.receivedAt)));
+      card.append(this.el('p',r.ownQuantity??this.t('Unknown amount')));
+      if(r.status!=='withdrawn') {
+        card.append(this.el('p',this.t(r.carriedForward?'Moved to a later pickup for review':statuses[r.status]??'Status unavailable')));
+      }
+      card.append(this.el('p',this.t(r.route==='next'?'Next shop':'This pickup')),this.el('p',this.date(r.receivedAt)));
       if(r.serverReadAt)card.append(this.el('p',this.t('Checked on server')+' · '+this.date(r.serverReadAt,'medium')));
       const localEdit=this.pending.find(p=>p.command.kind==='request.edit'&&p.command.shopId===r.shopId&&p.command.body.requestId===r.requestId);
       const correction=localEdit?.command ?? (this.uncertainSend && this.retryCommand?.kind==='request.edit' &&
@@ -1014,24 +1034,65 @@ export class WebApp {
         if(r.canReportClarification)this.offerSafety(card,[{source:{kind:'clarification',id:r.requestId,revision:r.revision,field:'question'},
           text:r.clarification,label:'Shopper’s question'}]);
       }
-      if(r.ownActionAllowed){
-        card.append(this.button('Edit',()=>this.openRequestDraft(r)),this.button('Withdraw',()=>{this.withdrawn=r;this.withdrawalCommand=null;this.render();}));
-      } else if(r.status!=='withdrawn'){
+      if(r.ownActionAllowed) {
+        const trigger = this.button('Withdraw', () => {
+          this.withdrawn = r;
+          this.withdrawalCommand = null;
+          this.render();
+          this.root.querySelector<HTMLElement>('#withdraw-confirmation')?.focus();
+        });
+        trigger.id = 'withdraw-' + r.requestId;
+        card.append(this.button('Edit', () => this.openRequestDraft(r)), trigger);
+      } else if(r.status!=='withdrawn') {
         card.append(this.button('Follow up',()=>this.openRequestDraft(r)));
       }
-      if(this.withdrawn?.requestId===r.requestId){card.append(this.el('p',this.t('Withdraw this pending request?')),this.button('Confirm withdrawal',()=>void this.run(async()=>{
-        const fresh=await this.reauthenticate(this.withdrawalCommand??undefined);
-        this.withdrawalCommand??=this.makeCommand('request.withdraw',{requestId:r.requestId},r.revision,r.shopId);
-        let received:OwnRequest;
-        try {received=await this.api.command(fresh,this.withdrawalCommand);} catch(error) {
-          if(!isRequestRevisionConflict(error))throw error;
-          this.withdrawn=null;this.withdrawalCommand=null;
-          await this.reloadChangedRequest();return;
-        }
-        this.withdrawn=null;this.withdrawalCommand=null;this.notice='Withdrawn';
-        await this.refreshAfterReceipt(received);
-      })),this.button('Cancel',()=>{this.withdrawn=null;this.render();}));}own.append(card);
+      if(this.withdrawn?.requestId===r.requestId) this.renderWithdrawal(card, r, title.id);
+      own.append(card);
     }main.append(own);
+  }
+  private renderWithdrawal(card: HTMLElement, request: OwnRequest, titleID: string): void {
+    const group = this.el('section');
+    group.id = 'withdraw-confirmation';
+    group.tabIndex = -1;
+    const question = this.el('h4', this.t('Withdraw this pending request?'));
+    question.id = 'withdraw-question';
+    group.setAttribute('aria-labelledby', question.id + ' ' + titleID);
+    const cancel = () => {
+      if (this.busy) return;
+      this.withdrawn = null;
+      this.withdrawalCommand = null;
+      this.render();
+      this.root.ownerDocument.getElementById('withdraw-' + request.requestId)?.focus();
+    };
+    group.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { event.preventDefault(); cancel(); }
+    });
+    group.append(question, this.button('Cancel', cancel), this.button('Confirm withdrawal', () => {
+      const scope = this.session && reviewScope(this.session);
+      const generation = this.historyGeneration;
+      let receipt: OwnRequest | undefined;
+      void this.run(async () => {
+        const fresh = await this.reauthenticate(this.withdrawalCommand ?? undefined);
+        this.withdrawalCommand ??= this.makeCommand('request.withdraw', {requestId: request.requestId}, request.revision, request.shopId);
+        try { receipt = await this.api.command(fresh, this.withdrawalCommand); }
+        catch (error) {
+          if (!isRequestRevisionConflict(error)) throw error;
+          this.withdrawn = null; this.withdrawalCommand = null;
+          await this.reloadChangedRequest();
+          return;
+        }
+        this.withdrawn = null; this.withdrawalCommand = null; this.notice = 'Withdrawn';
+        await this.refreshAfterReceipt(receipt);
+      }, 'mutation', false, () => {
+        const current = this.requests.find(row => row.requestId === request.requestId && row.shopId === request.shopId);
+        if (!receipt || receipt.status !== 'withdrawn' || receipt.requestId !== request.requestId ||
+            receipt.shopId !== request.shopId || current?.status !== 'withdrawn' || current.revision !== receipt.revision ||
+            !this.session || reviewScope(this.session) !== scope || this.historyGeneration !== generation ||
+            this.historyAway || this.historySuspended) return null;
+        return this.root.ownerDocument.getElementById(titleID);
+      });
+    }));
+    card.append(group);
   }
   private showRequestReview(review: boolean): void {
     this.review = review;
@@ -1388,7 +1449,7 @@ export class WebApp {
   }
   private renderCook(main:HTMLElement):void {
     const view=this.view!;
-    if(Date.parse(view.expiresAt)<=Date.now()){main.append(this.el('p',this.t('Access has ended. Ask your household for a new invitation.')));this.clearPrivate();void this.outbox.clear().catch(()=>{});return;}
+    if(Date.parse(view.expiresAt)<=Date.now()){main.append(this.el('p',this.t(endedAccessNotice)),this.publicLink('help','Invitation help','#invitation-help'));this.clearPrivate();void this.outbox.clear().catch(()=>{});return;}
     main.append(this.el('h1',this.t('Current instructions')),this.el('h2',view.shopLabel));
     main.append(this.el('p',`${this.t('As of')}: ${this.date(view.asOf)}`),this.el('p',`${this.t('Revision')}: ${view.revision}`),this.el('p',`${this.t('Expires')}: ${this.date(view.expiresAt)}`));
     const base={kind:'instruction' as const,id:view.grantId,revision:view.revision};

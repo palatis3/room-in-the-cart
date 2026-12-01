@@ -61,6 +61,20 @@ enum HistoryReviewedWrite: Equatable {
     private var generation = UUID()
     private var storeEpoch: UUID?
     private var confirmedID: String?
+    struct OpenedSummary {
+        let shopID: String
+        let name: String
+        let packLabel: String
+        let store: String
+        let observedAt: String
+    }
+    private var openedSummaries: [String: OpenedSummary] = [:]
+    func openedSummary(for id: String) -> OpenedSummary? {
+        guard authorized, savedObservationIDs.contains(id), let summary = openedSummaries[id.lowercased()],
+              readableShopIDs.contains(summary.shopID),
+              references.contains(where: { $0.observationID == id && $0.shopID == summary.shopID }) else { return nil }
+        return summary
+    }
     private var references: [HistoryStoredReference] = []
     private var seenPriceCursors = Set<String>()
     private var seenPeriodCursors = Set<String>()
@@ -72,12 +86,17 @@ enum HistoryReviewedWrite: Equatable {
         self.service = service; self.store = store; self.runtime = runtime; self.onAccessEnded = onAccessEnded
     }
     var authorized: Bool { scope != nil && scope == runtime() }
+    var currentGeneration: UUID? { authorized ? generation : nil }
     var currentShopID: String? { authorized ? scope?.currentShopID : nil }
     var canEdit: Bool { authorized && !busy && storeEpoch != nil && !hasUnresolvedWrite }
     var canBeginObservation: Bool { canEdit && !ownedShops.isEmpty }
     var canReviewObservation: Bool { canEdit && ownedShop(observationDraft.shopID)?.currency == observationDraft.currency.rawValue }
     private func ownedShop(_ id: String?) -> HistoryOwnedShop? {
         ownedShops.first { $0.shopId.lowercased() == id?.lowercased() }
+    }
+    func periodShopLabel(_ id: String) -> String {
+        if authorized, let shop = ownedShop(id) { return HistoryCopy.shop(shop) }
+        return HistoryCopy.text("Shop reference") + " · " + id
     }
     func selectObservationShop(_ id: String?) {
         observationDraft.selectShop(ownedShop(id))
@@ -91,17 +110,26 @@ enum HistoryReviewedWrite: Equatable {
         return period.period.shopIds.allSatisfy { owned.contains($0.lowercased()) }
     }
     var canApply: Bool { canEdit && reviewed != nil && approved }
-    func canCompareBasket(context: MembershipContext?, snapshot: MembershipSnapshot?, at now: Date) -> Bool {
+    func canReadPaidHistory(context: MembershipContext?, snapshot: MembershipSnapshot?, at now: Date) -> Bool {
         guard authorized, let scope, let context, let snapshot, context.householdID == scope.householdID,
               context.purchaserID == scope.memberID, snapshot.householdID == scope.householdID else { return false }
         return snapshot.hasPaidAccess(for: scope.memberID, now: now)
+    }
+    func discardPaidResults() {
+        if !observations.isEmpty { observations = [] }
+        if observationCursor != nil { observationCursor = nil }
+        seenPriceCursors.removeAll()
+        if periodAnalysis != nil {
+            periodAnalysis = nil
+            selectedPeriod = nil
+        }
     }
     var filteredObservations: [HistoryPriceObservation] { authorized ? observations.filter(filter.matches) : [] }
     func cancelReview() { reviewed = nil; approved = false }
     func invalidate() {
         generation = UUID(); scope = nil; storeEpoch = nil
         ownedShops = []; ownedShopCursor = nil; readableShopIDs = []; readableShopCursor = nil; observations = []; observationCursor = nil; savedObservationIDs = []
-        selectedObservation = nil; periods = []; periodCursor = nil; selectedPeriod = nil; periodAnalysis = nil
+        openedSummaries = [:]; selectedObservation = nil; periods = []; periodCursor = nil; selectedPeriod = nil; periodAnalysis = nil
         observationDraft = .init(); periodDraft = nil; filter = .init(); pending = nil; hasUnresolvedWrite = false; confirmedID = nil; references = []
         cancelReview(); notice = nil; seenPriceCursors = []; seenPeriodCursors = []; seenShopCursors = []; seenReadableCursors = []
     }
@@ -167,7 +195,7 @@ enum HistoryReviewedWrite: Equatable {
     func loadReadableShops(more: Bool = false) async {
         guard authorized, !busy, !more || readableShopCursor != nil else { return }
         busy = true; defer { busy = false }; let start = generation; let cursor = more ? readableShopCursor : nil
-        if !more { readableShopIDs = []; readableShopCursor = nil; savedObservationIDs = []; seenReadableCursors = [] }
+        if !more { openedSummaries = [:]; readableShopIDs = []; readableShopCursor = nil; savedObservationIDs = []; seenReadableCursors = [] }
         do {
             let page = try await service.historyReadableShops(cursor: cursor)
             guard live(start) else { return }
@@ -176,13 +204,14 @@ enum HistoryReviewedWrite: Equatable {
             if let cursor { seenReadableCursors.insert(cursor) }; refreshReferences()
         } catch { if live(start) { readableShopIDs = []; readableShopCursor = nil; savedObservationIDs = []; await fail(error) } }
     }
-    func loadPriceHistory(more: Bool = false) async {
+    func loadPriceHistory(more: Bool = false, permitsResults: () -> Bool = { true }) async {
         guard authorized, !busy, !more || observationCursor != nil else { return }
         busy = true; defer { busy = false }; let start = generation; let cursor = more ? observationCursor : nil
         if !more { observations = []; observationCursor = nil; seenPriceCursors = [] }
         do {
             let page = try await service.priceObservations(cursor: cursor)
             guard live(start) else { return }
+            guard permitsResults() else { discardPaidResults(); return }
             try validatePage(ids: page.observations.map(\.id), existing: more ? observations.map(\.id) : [], next: page.nextCursor, cursor: cursor, seen: seenPriceCursors)
             observations += page.observations; observationCursor = page.nextCursor; if let cursor { seenPriceCursors.insert(cursor) }; notice = nil
         } catch { if live(start) { observations = []; observationCursor = nil; await fail(error) } }
@@ -205,10 +234,14 @@ enum HistoryReviewedWrite: Equatable {
     func openObservation(_ id: String) async {
         guard authorized, !busy else { return }
         busy = true; defer { busy = false }; let start = generation; selectedObservation = nil
+        openedSummaries.removeValue(forKey: id.lowercased())
         do {
             let value = try await service.priceObservation(observationID: id)
             guard live(start) else { return }
+            guard value.id.lowercased() == id.lowercased() else { throw ClientError.invalidResponse }
             selectedObservation = value; notice = nil
+            openedSummaries[value.id.lowercased()] = OpenedSummary(shopID: value.shopId, name: value.itemName, packLabel: value.packLabel,
+                store: value.store, observedAt: value.observedAt)
             if let scope, let epoch = storeEpoch {
                 let ref = HistoryStoredReference(subject: scope.subject, householdID: scope.householdID, memberID: scope.memberID, shopID: value.shopId, observationID: value.id)
                 try await store.remember(ref, expectedEpoch: epoch)
@@ -217,7 +250,7 @@ enum HistoryReviewedWrite: Equatable {
             }
         } catch { if live(start) { selectedObservation = nil; await fail(error) } }
     }
-    func openPeriod(_ id: String, analyze: Bool = false) async {
+    func openPeriod(_ id: String, analyze: Bool = false, permitsAnalysis: () -> Bool = { true }) async {
         guard authorized, !busy else { return }
         busy = true; defer { busy = false }; let start = generation
         // Do not let a prior full envelope survive a narrower response or failed authorization.
@@ -225,7 +258,7 @@ enum HistoryReviewedWrite: Equatable {
         do {
             if analyze {
                 let value = try await service.budgetPeriod(periodID: id)
-                guard live(start) else { return }; periodAnalysis = value
+                guard live(start), permitsAnalysis() else { return }; periodAnalysis = value
                 if case .complete(let full) = value {
                     selectedPeriod = .init(periodId: full.periodId, revision: full.revision, period: full.period)
                 } else { pending = nil }

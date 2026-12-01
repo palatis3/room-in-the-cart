@@ -1,6 +1,193 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ needs a reviewed product match.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ needs a reviewed product match."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa qué producto corresponde a %@."
+          }
+        }
+      }
+    },
+    "%@ needs a reviewed pack price.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ needs a reviewed pack price."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta revisar el precio del paquete de %@."
+          }
+        }
+      }
+    },
+    "Check the usable pack size for %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the usable pack size for %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa la cantidad aprovechable por paquete de %@."
+          }
+        }
+      }
+    },
+    "Check the amount available for %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the amount available for %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa la cantidad disponible de %@."
+          }
+        }
+      }
+    },
+    "Check the package units for %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the package units for %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa las unidades del paquete de %@."
+          }
+        }
+      }
+    },
+    "The reviewed pack offers for %@ differ.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The reviewed pack offers for %@ differ."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las ofertas revisadas para %@ son distintas."
+          }
+        }
+      }
+    },
+    "Check whether the reviewed pack fits the recipe for %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check whether the reviewed pack fits the recipe for %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa si el paquete de %@ cumple los requisitos de la receta."
+          }
+        }
+      }
+    },
+    "Check the price currency for %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the price currency for %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa la moneda del precio de %@."
+          }
+        }
+      }
+    },
+    "Check the first meal’s pack estimate for %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the first meal’s pack estimate for %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa el cálculo de paquetes de %@ para la primera comida."
+          }
+        }
+      }
+    },
+    "Matched ingredients with amounts to check: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matched ingredients with amounts to check: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingredientes vinculados cuya cantidad falta revisar: %lld"
+          }
+        }
+      }
+    },
+    "Check this recipe against My Pantry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check this recipe against My Pantry"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparar esta receta con Mi despensa"
+          }
+        }
+      }
+    },
     "Clear recipe filters": {
       "extractionState": "manual",
       "localizations": {

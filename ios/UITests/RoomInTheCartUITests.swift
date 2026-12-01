@@ -597,23 +597,31 @@ final class RoomInTheCartUITests: XCTestCase {
         review.tap()
         let commit = app.buttons["ledgerCommitImport"]
         XCTAssertTrue(commit.waitForExistence(timeout: 8))
-        // SwiftUI exposes its vertically growing name input differently across supported iOS versions.
+        let edit = app.buttons["ledgerImportEdit-1"]
+        revealReviewAction(edit, above: commit)
+        tap(edit)
+        let editor = app.navigationBars["Edit item"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
         let name = element("ledgerImportName-1")
-        revealReviewAction(name, above: commit)
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        XCTAssertTrue(commit.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(done.isHittable)
-        XCTAssertTrue(app.navigationBars.buttons["Done"].isHittable)
-        XCTAssertGreaterThanOrEqual(name.frame.minY, app.navigationBars.firstMatch.frame.maxY)
-        XCTAssertLessThanOrEqual(name.frame.maxY, app.keyboards.firstMatch.frame.minY)
+        XCTAssertFalse(commit.exists && commit.isEnabled && commit.isHittable, "The open row editor must prevent adding the list while typing.")
+        let rowDone = app.buttons["ledgerImport.lineKeyboardDone"]
+        XCTAssertTrue(rowDone.isHittable)
+        XCTAssertGreaterThanOrEqual(name.frame.minY, editor.frame.maxY)
+        XCTAssertLessThanOrEqual(name.frame.maxY, rowDone.frame.minY)
+        XCTAssertLessThanOrEqual(rowDone.frame.maxY, app.keyboards.firstMatch.frame.minY + 1)
         app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: misspelling.count) + "scallions")
         // A compact TextView can report the previous keystroke just after typeText returns.
         let finishedTyping = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "scallions"), object: name)
         XCTAssertEqual(XCTWaiter.wait(for: [finishedTyping], timeout: 5), .completed)
-        tap(done)
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"))
-        XCTAssertTrue(commit.waitForExistence(timeout: 5))
+        tap(rowDone)
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "ledgerImport.lineKeyboardDone"))
+        XCTAssertFalse(commit.exists && commit.isEnabled && commit.isHittable, "Dismissing the keyboard must keep the row editor in front of the list commit.")
+        tap(editor.buttons["ledgerImportApplyLine"])
+        XCTAssertTrue(commit.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(edit.label, "Edit scallions")
         tap(commit)
         let corrected = app.fullListGrocery(labeled: "Inspect scallions")
         XCTAssertTrue(corrected.waitForExistence(timeout: 8))
@@ -686,10 +694,10 @@ final class RoomInTheCartUITests: XCTestCase {
             XCTAssertEqual(field.value as? String, wording)
             tap(app.buttons["ledgerReviewImport"])
             let compact = language == "es"
-            let summary = compact ? app.buttons["ledgerImportSummary"] : app.staticTexts["ledgerImportSummary"]
+            let summary = app.buttons["ledgerImportSummary"]
             let confirm = app.buttons["ledgerCommitImport"]
             func assertSummary(_ expected: String, line: UInt = #line) {
-                XCTAssertEqual(compact ? summary.value as? String : summary.label, expected, line: line)
+                XCTAssertEqual(summary.value as? String, expected, line: line)
             }
             let both = language == "en" ? "Shopping list · Selected: 2 · Skipped: 0" : "Lista de compras · Incluidos: 2 · Omitidos: 0"
             let onlyOne = language == "en" ? "Shopping list · Selected: 1 · Skipped: 1" : "Lista de compras · Incluidos: 1 · Omitidos: 1"
@@ -712,43 +720,30 @@ final class RoomInTheCartUITests: XCTestCase {
             XCTAssertFalse(advisory.exists)
             tap(app.buttons["ledgerImportInclude-2"])
             assertSummary(both)
-            XCTAssertEqual(app.textFields["ledgerImportAmount-2"].value as? String, "2")
-            if compact {
-                XCTAssertEqual(confirm.value as? String, both)
-            }
+            if compact { XCTAssertEqual(confirm.value as? String, both) }
             XCTAssertTrue(confirm.isHittable && confirm.isEnabled)
-            let amount = app.textFields["ledgerImportAmount-2"]
-            revealReviewAction(amount, above: confirm)
-            amount.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
-            amount.typeText("..")
-            XCTAssertTrue(doneButton.wait(for: \.isHittable, toEqual: true, timeout: 5))
-            doneButton.tap()
-            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: done))
-            XCTAssertFalse(confirm.isEnabled)
+            let edit = app.buttons["ledgerImportEdit-2"]
             if compact {
-                tap(summary)
-                let totals = app.alerts["Totales de la revisión"]
-                XCTAssertTrue(totals.staticTexts[both].exists)
-                let jump = totals.buttons["Revisar línea 2"]
-                XCTAssertTrue(jump.isHittable)
-                jump.tap()
-            } else {
-                let jump = app.buttons["ledgerNextReviewLine"]
-                XCTAssertTrue(jump.waitForExistence(timeout: 5))
-                XCTAssertEqual(jump.label, "Review line 2")
+                // Including the row can leave the large-type form below its groceries.
+                // Use the repeat shortcut to return to this row from the earlier section.
+                for _ in 0..<8 where !jump.exists || !jump.isHittable { form.swipeDown(velocity: .fast) }
                 tap(jump)
             }
-            revealReviewAction(amount, above: confirm)
-            amount.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
-            amount.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "2")
-            XCTAssertTrue(doneButton.wait(for: \.isHittable, toEqual: true, timeout: 5))
-            doneButton.tap()
-            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: done))
-            // Dismissing the keyboard resizes the Form. Large text can move
-            // this second row outside the collection's mounted cells.
-            revealReviewAction(amount, above: confirm)
+            revealReviewAction(edit, above: confirm)
+            tap(edit)
+            let amount = app.textFields["ledgerImportAmount-2"]
             XCTAssertEqual(amount.value as? String, "2")
-            XCTAssertTrue(confirm.isEnabled && confirm.isHittable)
+            tap(amount)
+            amount.typeText("..")
+            let apply = app.buttons["ledgerImportApplyLine"]
+            XCTAssertFalse(apply.isEnabled)
+            tap(app.buttons[language == "en" ? "Cancel" : "Cancelar"])
+            XCTAssertTrue(confirm.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            assertSummary(both)
+            tap(edit)
+            XCTAssertEqual(amount.value as? String, "2", "Cancel must discard the invalid amount")
+            tap(apply)
+            XCTAssertTrue(confirm.wait(for: \.isHittable, toEqual: true, timeout: 5))
             screenshot("Spanish largest text compact review and reachable confirmation")
             tap(confirm)
             // The first-list sheet returns through Shop before the new list
@@ -765,6 +760,70 @@ final class RoomInTheCartUITests: XCTestCase {
             XCTAssertTrue(undo.waitForNonExistence(timeout: 10))
             reveal(app.staticTexts[language == "en" ? "Add your first grocery." :
                 "Añade tu primer producto."])
+            app.terminate()
+        }
+    }
+
+    func testCompactReviewRetainsBothSkipsAndInStoreDetailsDoesNotPick() {
+        for language in ["en", "es"] {
+            let spanish = language == "es"
+            let words = spanish
+                ? ["Manzanas", "Plátanos", "Avena", "Leche", "Huevos", "Zanahorias", "Pasta", "Garbanzos", "Lentejas"]
+                : ["Apples", "Bananas", "Oats", "Milk", "Eggs", "Carrots", "Pasta", "Chickpeas", "Lentils"]
+            launch(language: language, region: spanish ? "MX" : "US")
+            tap(app.buttons["shop.addFirstList"])
+            let editor = app.textViews["ledgerImportText"]
+            tap(editor)
+            editor.typeText(words.prefix(8).joined(separator: "\n"))
+            tap(app.buttons["ledgerReviewImport"])
+            let commit = app.buttons["ledgerCommitImport"]
+            for index in [3, 7] {
+                let skip = app.buttons["ledgerImportSkip-\(index)"]
+                revealReviewAction(skip, above: commit)
+                skip.tap()
+            }
+            tap(app.buttons["ledgerImportAppend"])
+            let append = element("ledgerImportAppendText")
+            tap(append)
+            append.typeText(words[8])
+            tap(app.buttons["ledgerImportAppendConfirm"])
+            let change = app.buttons["ledgerImportEdit-4"]
+            revealReviewAction(change, above: commit)
+            change.tap()
+            let name = app.textFields["ledgerImportName-4"]
+            tap(name)
+            name.typeKey("a", modifierFlags: .command)
+            let corrected = spanish ? "Leche entera" : "Whole milk"
+            name.typeText(corrected)
+            XCTAssertEqual(name.value as? String, corrected)
+            tap(app.buttons["ledgerImportApplyLine"])
+            let summary = app.buttons["ledgerImportSummary"]
+            XCTAssertTrue(summary.waitForExistence(timeout: 8))
+            XCTAssertTrue((summary.value as? String)?.contains(spanish ? "Incluidos: 7 · Omitidos: 2" : "Selected: 7 · Skipped: 2") == true)
+            tap(summary)
+            XCTAssertTrue(app.staticTexts[corrected].waitForExistence(timeout: 8))
+            tap(app.buttons[spanish ? "Volver a la revisión" : "Back to review"])
+            tap(commit)
+            tap(app.buttons["ledgerInStore"])
+            let check = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                       "inStoreCheck-", corrected)).firstMatch
+            reveal(check)
+            let id = String(check.identifier.dropFirst("inStoreCheck-".count))
+            let details = app.buttons["tripDetails-" + id]
+            XCTAssertTrue(details.isHittable)
+            XCTAssertFalse(details.frame.intersects(check.frame))
+            XCTAssertGreaterThanOrEqual(details.frame.height, 44)
+            tap(details)
+            let bar = app.navigationBars[spanish ? "Detalles del artículo" : "Item details"]
+            XCTAssertTrue(bar.waitForExistence(timeout: 8))
+            tap(bar.buttons[spanish ? "Listo" : "Done"])
+            XCTAssertTrue(check.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            check.coordinate(withNormalizedOffset: .init(dx: 0.55, dy: 0.5)).tap()
+            let undo = app.buttons["inStoreUndo"]
+            XCTAssertTrue(undo.waitForExistence(timeout: 8))
+            XCTAssertTrue(undo.label.contains(corrected), undo.label)
+            tap(undo)
+            XCTAssertTrue(check.wait(for: \.isHittable, toEqual: true, timeout: 8))
             app.terminate()
         }
     }
@@ -788,7 +847,7 @@ final class RoomInTheCartUITests: XCTestCase {
         let commit = app.buttons["ledgerCommitImport"]
         let skip = app.buttons["ledgerImportSkip-2"]
         revealReviewAction(skip, above: commit)
-        XCTAssertEqual(skip.label, "Omitir 2 mango")
+        XCTAssertEqual(skip.label, "Omitir mango")
         skip.tap()
         let include = app.buttons["ledgerImportInclude-2"]
         let visible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
@@ -800,11 +859,13 @@ final class RoomInTheCartUITests: XCTestCase {
         }, object: nil)
         // No reveal or corrective swipe between tapping Omitir and reading the skipped row.
         XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 8), .completed)
-        XCTAssertEqual(include.label, "Incluir 2 mango")
+        XCTAssertEqual(include.label, "Incluir mango")
         screenshot("Spanish skipped mango remains visible in eight-line review")
 
+        let edit = app.buttons["ledgerImportEdit-4"]
+        revealReviewAction(edit, above: commit)
+        tap(edit)
         let amount = app.textFields["ledgerImportAmount-4"]
-        revealReviewAction(amount, above: commit)
         amount.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         XCTAssertEqual(amount.value as? String, "2")
@@ -812,13 +873,14 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "3"), object: amount)], timeout: 5), .completed)
         XCTAssertGreaterThan(amount.frame.midY, app.navigationBars.firstMatch.frame.maxY)
         XCTAssertLessThan(amount.frame.midY, app.keyboards.firstMatch.frame.minY)
-        tap(app.buttons["Listo"])
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Listo"))
+        tap(app.buttons["ledgerImport.lineKeyboardDone"])
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "ledgerImport.lineKeyboardDone"))
         let source = app.staticTexts["ledgerImportOriginal-4"]
-        revealReviewAction(source, above: commit)
+        reveal(source)
         XCTAssertEqual(source.label, "Texto original: 2 yogures naturales")
         XCTAssertEqual(amount.value as? String, "3")
         screenshot("Spanish source wording and corrected yogurt quantity")
+        tap(app.buttons["ledgerImportApplyLine"])
         tap(commit)
         XCTAssertTrue(app.navigationBars["Lista de compras"].waitForExistence(timeout: 8))
         let yogurt = app.fullListGrocery(labeled: "Ver detalles de yogures naturales")
@@ -1196,6 +1258,61 @@ final class RoomInTheCartUITests: XCTestCase {
         }
     }
 
+    func testSharedTextDraftCanCancelDiscardAndConfirmOnlyThatDraftInBothLanguages() {
+        for spanish in [false, true] {
+            app.launchArguments = ["--ui-testing", "--reset-test-workspace", "--shared-text-inbox-fixture",
+                "-AppleLanguages", spanish ? "(es)" : "(en)", "-AppleLocale", spanish ? "es_MX" : "en_US"]
+            app.launch()
+            tap(tabButton(spanish ? "Compras" : "Shop", symbol: "cart"))
+            tap(app.buttons["shop.sharedGroceryDrafts"])
+            let source = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Arroz y frijoles")).firstMatch
+            XCTAssertTrue(source.waitForExistence(timeout: 8), app.debugDescription)
+            let discard = app.buttons["sharedText.discard.42980000-0000-4000-8000-000000000001"]
+            tap(discard)
+            let alert = app.alerts.firstMatch
+            let confirm = alert.buttons.matching(identifier: "sharedText.confirmDiscard").firstMatch
+            XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+            screenshot("Shared grocery draft discard review - " + (spanish ? "es-MX" : "en-US"))
+            alert.buttons[spanish ? "Cancelar" : "Cancel"].tap()
+            XCTAssertTrue(source.exists)
+            tap(discard)
+            XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+            confirm.tap()
+            XCTAssertTrue(discard.waitForNonExistence(timeout: 8))
+            app.terminate()
+        }
+    }
+
+    func testBulkSelectionProducesOnlyTheChosenSpanishCookCopy() {
+        let chosen = "Arroz para hoy", other = "Arroz para mañana"
+        launch(language: "es", region: "MX")
+        for title in [chosen, other] {
+            openEmptyComparison()
+            enterComparison(item: title, firstQuantity: "8", cap: "30")
+            compare()
+            saveAndAssertDurableStatus(savedLabel: "Guardado en este iPhone")
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+        tap(tabButton("Historial", symbol: "clock.arrow.circlepath"))
+        tap(app.buttons["records.recovery"])
+        let selectAll = app.buttons["Seleccionar todos los registros legibles"]
+        tap(selectAll)
+        let source = app.switches.matching(NSPredicate(format: "label == %@ AND identifier BEGINSWITH 'records.source.'", chosen)).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 8))
+        let recordID = String(source.identifier.dropFirst("records.source.".count))
+        tap(app.buttons["records.onlyCookCopy." + recordID])
+        tap(app.buttons["records.readablePreview"])
+        let preview = element("records.readableText")
+        XCTAssertTrue(preview.waitForExistence(timeout: 8))
+        XCTAssertTrue(preview.label.contains(chosen))
+        XCTAssertFalse(preview.label.contains(other))
+        XCTAssertFalse(preview.label.contains("$"))
+        screenshot("Solo un registro en la copia para cocinar")
+        tap(app.buttons["records.discardFile"])
+        tap(app.buttons["records.clearSelection"])
+        XCTAssertFalse(app.buttons["records.saveFile"].exists)
+    }
+
     func testOwnerExportReviewAndCancelledDeletionPreserveComparisonAfterRestart() throws {
         let title = "Fictional recovery rice"
         launch()
@@ -1215,6 +1332,9 @@ final class RoomInTheCartUITests: XCTestCase {
         screenshot("Local-deletion-confirmation-with-cancel")
         cancel.tap()
         XCTAssertTrue(app.switches[title].exists, "Cancelling deletion must retain the source")
+        tap(app.buttons["Select all readable records"])
+        tap(app.buttons["records.clearSelection"])
+        XCTAssertFalse(app.buttons["Prepare readable owner export"].exists)
         tap(app.buttons["Select all readable records"])
 
         let ownerExport = app.buttons["Prepare readable owner export"]
@@ -1417,6 +1537,19 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(saved.exists)
     }
 
+    func testStandaloneOnePackShowsWholePackCostAndNoCompetitor() {
+        launch()
+        openEmptyComparison()
+        type([("itemName", "Oats"), ("needed", "3"), ("aQuantity", "2"), ("aPrice", "3")])
+        tap(app.buttons["comparison.singlePack"])
+        let total = element("comparison.singleTotal")
+        revealFullyInComparison(total)
+        XCTAssertTrue(total.label.contains("$6.00"), total.label)
+        XCTAssertFalse(element("bCostSummary").exists)
+        XCTAssertFalse(app.buttons["bAddPrice"].exists)
+        assertContains("Item-only comparison")
+    }
+
     func testKnownComparisonSavesAndReopensWithItemOnlyLimit() throws {
         launch()
         XCTAssertEqual(app.buttons["newComparison"].label, "Compare pack prices")
@@ -1597,10 +1730,36 @@ final class RoomInTheCartUITests: XCTestCase {
         type([("itemName", "Frozen shelled edamame"), ("needed", "300")])
         tap(app.buttons["neededUnit"])
         tap(app.buttons["grams"])
-        type([("aQuantity", "300"), ("aPrice", "3.45")])
+        type([("aQuantity", "300"), ("aPrice", "3.44")])
         tap(app.buttons["aUnit"])
         tap(app.buttons["grams"])
-        type([("bPrice", "5.76"), ("itemCap", "5.50")])
+        // The original failed first tap landed about ten points below the top price border.
+        let prices = app.textFields.matching(identifier: "bPrice")
+        let price = prices.element
+        revealComparisonInput(price, scrollUpToFind: true)
+        XCTAssertEqual(prices.count, 1)
+        XCTContext.runActivity(named: "Tap the original midpoint of the visible price row \(price.frame)") { _ in
+            price.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        XCTAssertTrue(app.buttons["comparison.done.bPrice"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        price.typeText("5.75")
+        XCTAssertEqual(price.value as? String, "5.75")
+        // Tap past the text to put the native caret at the end and correct its last digit.
+        price.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.75)).tap()
+        price.typeText(XCUIKeyboardKey.delete.rawValue + "6")
+        XCTAssertEqual(price.value as? String, "5.76")
+        dismissComparisonKeyboard("comparison.done.bPrice")
+
+        let firstPrice = app.textFields["aPrice"]
+        revealComparisonInput(firstPrice, scrollUpToFind: false)
+        firstPrice.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["comparison.done.aPrice"].waitForExistence(timeout: 5))
+        firstPrice.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.75)).tap()
+        firstPrice.typeText(XCUIKeyboardKey.delete.rawValue + "5")
+        XCTAssertEqual(firstPrice.value as? String, "3.45")
+        dismissComparisonKeyboard("comparison.done.aPrice")
+        type([("itemCap", "5.50")])
         compare()
 
         let addAmount = app.buttons["bAddAmount"]
@@ -1987,7 +2146,10 @@ final class RoomInTheCartUITests: XCTestCase {
     }
 
     private var shopViewport: CGRect {
-        let scroll = app.scrollViews["shopContentScroll"].frame
+        visibleFormArea(in: app.scrollViews["shopContentScroll"].frame)
+    }
+
+    private func visibleFormArea(in scroll: CGRect) -> CGRect {
         let window = app.windows.firstMatch.frame
         let navigation = app.navigationBars.firstMatch
         let tabs = app.tabBars.firstMatch
@@ -2304,6 +2466,19 @@ final class RoomInTheCartUITests: XCTestCase {
         return app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier == %@ AND elementType IN %@", id, editableTypes
         )).element
+    }
+
+    private func revealComparisonInput(_ field: XCUIElement, scrollUpToFind: Bool) {
+        let form = app.collectionViews.firstMatch
+        for _ in 0..<12 {
+            let viewport = visibleFormArea(in: form.exists ? form.frame : app.frame)
+            guard viewport.height > 44 else { break }
+            let frame = field.exists ? field.frame : .zero
+            if !frame.isEmpty, field.isHittable, viewport.contains(frame) { return }
+            app.scrollForm(in: viewport.insetBy(dx: 12, dy: 4),
+                           upward: frame.isEmpty ? scrollUpToFind : frame.midY > viewport.midY, besideFields: true)
+        }
+        XCTFail("The comparison input must be visible above the tab bar or keyboard: \(field)")
     }
 
     private func focusComparisonInput(_ field: XCUIElement, id: String) {

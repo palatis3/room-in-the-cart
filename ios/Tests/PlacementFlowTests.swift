@@ -132,6 +132,7 @@ import HouseholdClient
     }
     func testReconciliationRequiresCurrentFrozenMatchAndExplicitReview() async throws {
         let (model, service, _, _) = try await setup(); await model.refreshCurrent()
+        XCTAssertTrue(try XCTUnwrap(model.reportPage).matchesFrozenBasket(service.pending))
         model.reviewReconciliation(service.pending, choice: .apply); XCTAssertNotNil(model.reviewed)
         await model.applyReviewed(); XCTAssertTrue(service.reviewSends.isEmpty)
         model.approved = true; await model.applyReviewed(); XCTAssertEqual(service.reviewSends.count, 1)
@@ -141,6 +142,7 @@ import HouseholdClient
     func testMismatchedFrozenReportCannotApplyButCanExplicitlyReject() async throws {
         let (model, service, _, _) = try await setup()
         service.pending = service.makePending(revision: 3); await model.refreshCurrent()
+        XCTAssertFalse(try XCTUnwrap(model.reportPage).matchesFrozenBasket(service.pending))
         model.reviewReconciliation(service.pending, choice: .apply); XCTAssertNil(model.reviewed)
         model.reviewReconciliation(service.pending, choice: .reject); XCTAssertNotNil(model.reviewed)
         model.approved = true; await model.applyReviewed(); XCTAssertEqual(service.reviewSends.first?.choice, .reject)

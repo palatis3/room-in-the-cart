@@ -345,6 +345,8 @@ struct ShoppingDinnerPantry: DynamicProperty {
         var used = Set<UUID>()
         var pending: [DinnerPantryPurchases.Pending] = []
         var covered: Set<UUID> { atHome.union(used) }
+        var pendingIDs: Set<UUID> { Set(pending.flatMap { $0.lines.map(\.id) }) }
+        var excludedFromBuying: Set<UUID> { covered.union(pendingIDs) }
     }
 
     @MainActor func status(in shop: ShoppingLedger, ledger: LedgerModel) -> Status {
@@ -424,6 +426,7 @@ struct SavedDinnerProductChoice {
 struct SavedDinnerProductPicker: View {
     let recipe: MealTemplate
     let omitted: Set<UUID>
+    let destinationShopID: UUID?
     @ObservedObject var ledger: LedgerModel
     @ObservedObject var pickup: PickupModel
     let authorize: @MainActor () -> Bool
@@ -449,7 +452,7 @@ struct SavedDinnerProductPicker: View {
                             globallyFreeLots: input.freeLots, unresolvedFoods: input.unresolvedFoods,
                             profile: input.workspace.dinnerPlanning.privateMealPreferences)
                         _ = try DinnerPantryProducts(review: match, workspace: ledger.workspace, originID: input.basis.originID,
-                            destinationShopID: ledger.shop?.id, reservedFoods: input.reservedFoods)
+                            destinationShopID: destinationShopID, reservedFoods: input.reservedFoods)
                         guard authorize(), ledger.revision == input.ledgerRevision,
                               pickup.sourceWorkspaceID == input.basis.originID else { throw DinnerPlanningError.stalePreview }
                         choose(.init(reservedFoods: input.reservedFoods, match: match, basis: input.basis, generation: pickup.privatePantryGeneration))

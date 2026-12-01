@@ -97,6 +97,11 @@ struct ComparisonDraft: Codable, Equatable {
     var bConversion: ComparisonConversion?
     /// A personal choice for this comparison. Both offers remain available for correction.
     var setAsidePack: ComparisonPack?
+    var singlePack: Bool?
+    var hasSecondPackEntries: Bool {
+        !bLabel.isEmpty || !bQuantity.isEmpty || !bPrice.isEmpty || bConversion != nil || setAsidePack != nil
+    }
+    var usesSinglePack: Bool { singlePack == true && !hasSecondPackEntries }
 
     // Drafts written before currency selection contained US dollar amounts.
     private var priceCurrency: Currency?
@@ -169,18 +174,18 @@ extension SavedPayload {
                      tr("Confirmed usable amount at home") + ": " + original(inputs.confirmedAtHome),
                      tr("Protected portions within the total") + ": " + original(inputs.protectedAmount)]
         if inputs.itemCap != nil { lines.append(groceryCurrencyLabel("Item spending limit (%@, optional)", draft.currency) + ": " + draft.cap) }
-        let rates = normalizedRequest?.comparableUnitPrices
-        for (heading, offer, price, conversion, result, rate) in [
-            (tr("Pack A"), inputs.offerA, draft.aPrice, draft.aConversion, answer?.offerA, rates?.a),
-            (tr("Pack B"), inputs.offerB, draft.bPrice, draft.bConversion, answer?.offerB, rates?.b)
+        for (heading, offer, price, conversion, result) in [
+            (tr("Pack A"), inputs.offerA, draft.aPrice, draft.aConversion, answer?.offerA),
+            (tr("Pack B"), inputs.offerB, draft.bPrice, draft.bConversion, answer?.offerB)
         ] {
+            guard let offer else { continue }
             lines += ["", offer.label.isEmpty ? heading : heading + " · " + offer.label,
                       tr("Usable amount in one pack") + ": " + original(offer.usableQuantity),
                       groceryCurrencyLabel("Price for one pack (%@)", draft.currency) + ": " + (offer.price == nil ? missing : price)]
             if offer.confirmedConversion != nil, let conversion { lines.append(conversion.readableText()) }
             guard let result else { continue }
             lines.append(result.totalCost.map { message("Item cost to buy enough: %@", moneyText($0)) } ?? tr("Cost unresolved"))
-            if let rate, let unit = answer?.unit {
+            if let rate = normalizedRequest?.unitPrice(of: offer), let unit = answer?.unit {
                 lines.append(comparisonUnitPriceText(rate, in: unit, currency: draft.currency, locale: .current))
             }
             lines += [result.wholePacksText, result.purchasedText(in: draft.unit), result.shortageText(in: draft.unit),
@@ -200,7 +205,7 @@ extension SavedPayload {
 
 extension CoreDomain.ComparisonResult {
     var purchaseSummary: String? {
-        guard offerA.isResolved, offerB.isResolved, preferredOfferID == nil else { return nil }
+        guard let offerB, offerA.isResolved, offerB.isResolved, preferredOfferID == nil else { return nil }
         if offerA.packsToBuy == 0 && offerB.packsToBuy == 0 {
             return tr("No packs needed for this item.")
         }
@@ -322,7 +327,7 @@ enum EntryError: Error { case invalidNumber, precision, unsupportedVersion }
         return Money(minorUnits: scaled / value.denominator, currency: currency)
     }
 
-    func request() throws -> ComparisonRequest {
+    func request(includeSecondOffer: Bool? = nil) throws -> ComparisonRequest {
         func confirmedBasis(_ conversion: ComparisonConversion?, sourceUnit: UnitOfMeasure) throws -> UnitBasis? {
             guard let conversion else { return nil }
             guard conversion.sourceUnit == sourceUnit, conversion.targetUnit == draft.unit else {
@@ -336,8 +341,8 @@ enum EntryError: Error { case invalidNumber, precision, unsupportedVersion }
             protectedAmount: try Self.quantity(draft.protected, draft.unit),
             offerA: PackOffer(id: "a", label: draft.aLabel, usableQuantity: try Self.quantity(draft.aQuantity, draft.aUnit), price: try Self.money(draft.aPrice, currency: draft.currency),
                               confirmedConversion: try confirmedBasis(draft.aConversion, sourceUnit: draft.aUnit)),
-            offerB: PackOffer(id: "b", label: draft.bLabel, usableQuantity: try Self.quantity(draft.bQuantity, draft.bUnit), price: try Self.money(draft.bPrice, currency: draft.currency),
-                              confirmedConversion: try confirmedBasis(draft.bConversion, sourceUnit: draft.bUnit)),
+            offerB: (includeSecondOffer ?? !draft.usesSinglePack) ? PackOffer(id: "b", label: draft.bLabel, usableQuantity: try Self.quantity(draft.bQuantity, draft.bUnit), price: try Self.money(draft.bPrice, currency: draft.currency),
+                              confirmedConversion: try confirmedBasis(draft.bConversion, sourceUnit: draft.bUnit)) : nil,
             itemCap: try Self.money(draft.cap, currency: draft.currency),
             currency: draft.currency == .usd ? nil : draft.currency)
     }

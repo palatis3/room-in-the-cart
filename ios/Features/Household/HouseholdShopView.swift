@@ -21,6 +21,7 @@ private struct SharedShopContent: View {
     @State private var preparedGrocery = false
     @State private var selectedGrocery: SharedGroceryTarget?
     @State private var clearingRetry = false
+    @FocusState private var quoteFocus: String?
     @State private var mealDaySelection: SharedMealDaySelection?
     var body: some View {
         WorkingForm {
@@ -132,7 +133,7 @@ private struct SharedShopContent: View {
                         if !model.creatingAnother, model.canManage, let meals = model.shop?.meals {
                             SharedMealEditor(model: model, meals: meals) { mealDaySelection = $0 }
                         }
-                        SharedShopEditor(model: model)
+                        SharedShopEditor(model: model, focus: $quoteFocus)
                     }
                     if let review = model.review {
                         Section(ht("Review shared shop change")) {
@@ -163,7 +164,11 @@ private struct SharedShopContent: View {
                 if let notice = model.notice { Section { Text(notice).accessibilityIdentifier("household.shop.notice") } }
                 if model.busy { ProgressView(ht("Checking service…")) }
             } else { Text(ht("Shared shop access has ended. Return to household settings.")) }
-        }.sheet(item: $selectedGrocery, onDismiss: {
+        }
+        .keyboardDoneAction(visible: model.editing && quoteFocus != nil, title: ht("Done"), identifier: "sharedShop.quote.done") {
+            quoteFocus = nil
+        }
+        .sheet(item: $selectedGrocery, onDismiss: {
             if preparedGrocery {
                 preparedGrocery = false
                 Task { await model.reviewEditor() }
@@ -263,6 +268,16 @@ private struct SharedShopContent: View {
 }
 private struct SharedShopEditor: View {
     @ObservedObject var model: HouseholdShopModel
+    @State private var expandedLine: UUID?
+
+    let focus: FocusState<String?>.Binding
+
+    init(model: HouseholdShopModel, focus: FocusState<String?>.Binding) {
+        self.model = model
+        self.focus = focus
+        _expandedLine = State(initialValue: model.draft.lines.count == 1 ? model.draft.lines.first?.id : nil)
+    }
+
     var body: some View {
         Section(ht("Entered shared items")) {
             if model.draft.canChooseCurrency {
@@ -273,18 +288,13 @@ private struct SharedShopEditor: View {
             }
             Text(ht("Enter each actual pack separately from its price. A blank price remains unknown."))
             ForEach(model.draft.lines) { snapshot in
-                let line = dinnerDraftBinding(snapshot, in: $model.draft.lines)
-                let id = snapshot.id
-                VStack(alignment: .leading) {
-                    TextField(ht("Pack or item name"), text: line.item)
-                        .accessibilityIdentifier("sharedShop.line." + id.uuidString.lowercased() + ".item")
-                    Stepper(value: line.packs, in: 1...10_000) { LabeledContent(ht("Whole packs"), value: line.wrappedValue.packs.formatted()) }
-                    TextField(householdCurrencyLabel("Price per pack in %@, blank if unknown", currency: model.draft.currency.rawValue), text: line.price).keyboardType(.decimalPad).accessibilityIdentifier("sharedShop.line." + id.uuidString.lowercased() + ".price")
-                    Toggle(ht("Counts toward the retailer fee threshold"), isOn: line.feeEligible)
-                    Button(ht("Remove this shared line"), role: .destructive) { model.draft.lines.removeAll { $0.id == id } }
-                }
+                lineEditor(snapshot)
             }
-            Button(ht("Add shared line")) { model.draft.lines.append(.init()) }.disabled(model.draft.lines.count >= 200)
+            Button(ht("Add shared line")) {
+                let line = SharedShopLineDraft()
+                model.draft.lines.append(line)
+                expandedLine = line.id
+            }.disabled(model.draft.lines.count >= 200)
             Toggle(ht("This includes all remaining items for the stated quote scope"), isOn: $model.draft.complete)
         }
         Section(ht("Entered quote and cap")) {
@@ -316,12 +326,45 @@ private struct SharedShopEditor: View {
             Button(ht("Cancel shared shop edit")) { model.cancelEditing() }
         }
     }
+    private func lineEditor(_ snapshot: SharedShopLineDraft) -> some View {
+        let line = dinnerDraftBinding(snapshot, in: $model.draft.lines)
+        let id = snapshot.id
+        let key = "sharedShop.line." + id.uuidString.lowercased()
+        let name = snapshot.item.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? ht("Unnamed pack") : snapshot.item
+        let price: String
+        if snapshot.price.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            price = ht("Price unknown")
+        } else if let minor = try? HouseholdInboxModel.priceMinor(snapshot.price) {
+            price = moneyText(Money(minorUnits: Int64(minor), currency: model.draft.currency))
+        } else {
+            price = ht("Check entered price")
+        }
+        let summary = String(format: ht("Packs: %lld · Price per pack: %@"), locale: .current, Int64(snapshot.packs), price)
+        let expanded = Binding(get: { expandedLine == id }, set: { expandedLine = $0 ? id : nil })
+        return DisclosureGroup(isExpanded: expanded) {
+            VStack(alignment: .leading, spacing: 8) {
+                TextField(ht("Pack or item name"), text: line.item)
+                    .accessibilityIdentifier(key + ".item")
+                Stepper(value: line.packs, in: 1...10_000) { LabeledContent(ht("Whole packs"), value: line.wrappedValue.packs.formatted()) }
+                TextField(householdCurrencyLabel("Price per pack in %@, blank if unknown", currency: model.draft.currency.rawValue), text: line.price).keyboardType(.decimalPad).focused(focus, equals: key + ".price").accessibilityIdentifier(key + ".price")
+                Toggle(ht("Counts toward the retailer fee threshold"), isOn: line.feeEligible)
+                Button(ht("Remove this shared line"), role: .destructive) { expandedLine = nil; model.draft.lines.removeAll { $0.id == id } }
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: name).font(.headline)
+                Text(verbatim: summary).font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+        }
+        .disclosureGroupStyle(LabeledFormDisclosureStyle(label: name + ", " + summary, identifier: key + ".edit"))
+    }
+
     @ViewBuilder private var scopeOptions: some View {
         Text(ht("Whole checkout")).tag("wholeCheckout"); Text(ht("Item only")).tag("item"); Text(ht("Dinner only")).tag("dinner")
     }
     private func costField(_ key: String, _ binding: Binding<String>) -> some View {
         TextField(householdCurrencyLabel(key, currency: model.draft.currency.rawValue), text: binding)
-            .keyboardType(.decimalPad).accessibilityIdentifier("sharedShop.cost." + key.replacingOccurrences(of: "%@", with: "USD"))
+            .keyboardType(.decimalPad).focused(focus, equals: key).accessibilityIdentifier("sharedShop.cost." + key.replacingOccurrences(of: "%@", with: "USD"))
     }
 }
 struct SharedShopFields: View {

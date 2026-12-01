@@ -57,7 +57,8 @@ export async function tripSubstitution(repo:HouseholdRepository,ctx:Context,shop
   if((!own&&shop.shopper_id!==ctx.member.member_id)||!await eligible(ctx,shop,r))throw unavailable();
   const read=async()=>{
     const row=await savedChoice(ctx,shop,r),show=own||row?.visible;
-    return {requestId:r.request_id,originalItem:r.original_item,own,requestRevision:r.revision,authorityEpoch:shop.authority_epoch,
+    return {requestId:r.request_id,originalItem:r.original_item,own,shopCreatedAt:shop.created_at?.toISOString(),shopPhase:shop.phase,
+      ...(!own?{requesterLabel:r.author_alias}:{}),requestRevision:r.revision,authorityEpoch:shop.authority_epoch,
       revision:show?Number(row?.revision??0):0,choice:show?(row?.choice??'undecided'):'undecided',alternative:show?(row?.alternative??null):null};
   };
   if(method==='GET')return read();

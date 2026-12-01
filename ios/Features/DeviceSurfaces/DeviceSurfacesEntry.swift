@@ -6,7 +6,11 @@ struct DeviceSurfacesEntry: View {
     @ObservedObject var composition: DeviceSurfacesComposition
     @EnvironmentObject private var ledger: LedgerModel
     @State private var selectedShop: UUID?
+    var sharedTextOnly = false
     @State private var startingPickup = false
+    @State private var discardReview: DeviceSurfacesComposition.SharedTextReference?
+
+    private var discardEntry: SelectedTextEntry? { discardReview.flatMap(composition.pendingEntry) }
     var body: some View {
         Group {
             if composition.privateAuthorized {
@@ -19,7 +23,7 @@ struct DeviceSurfacesEntry: View {
                             Text(SurfaceCopy.text("Share text from another app to review it here."))
                                 .foregroundStyle(Theme.secondary)
                         } else {
-                            Text(SurfaceCopy.text("Selected text waits for your review. Nothing has been added to a shop."))
+                            Text(SurfaceCopy.text("Choose the shopping list for this draft. Adding groceries requires a separate review."))
                                 .font(.subheadline).foregroundStyle(Theme.secondary)
                             if composition.shops.isEmpty {
                                 Button(ledgerText("Start pickup")) { startingPickup = true }
@@ -41,14 +45,19 @@ struct DeviceSurfacesEntry: View {
                                 if let selectedShop { Task { await composition.review(entry, shopID: selectedShop) } }
                             }
                             .buttonStyle(PrimaryAction()).disabled(selectedShop == nil)
-                            Button(SurfaceCopy.text("Discard selected text"), role: .destructive) { Task { await composition.discard(entry) } }
+                            Button(SurfaceCopy.text("Discard selected text"), role: .destructive) {
+                                if let generation = composition.generation { discardReview = .init(id: entry.id, digest: entry.receipt.digest, generation: generation) }
+                            }
+                            .accessibilityIdentifier("sharedText.discard." + entry.id.uuidString)
                         }
                     }
                     Section {
-                        NavigationLink {
-                            SurfaceReminderList(composition: composition)
-                        } label: {
-                            Label(SurfaceCopy.text("Local reminders"), systemImage: "bell")
+                        if !sharedTextOnly {
+                            NavigationLink {
+                                SurfaceReminderList(composition: composition)
+                            } label: {
+                                Label(SurfaceCopy.text("Local reminders"), systemImage: "bell")
+                            }
                         }
                         Button(SurfaceCopy.text("Refresh shared text")) { Task { await composition.sourceDidChange() } }
                     }
@@ -65,13 +74,29 @@ struct DeviceSurfacesEntry: View {
                 } message: { _ in
                     Text(SurfaceCopy.text("Your original shared text will be kept. Choices saved for the other pickup will be cleared."))
                 }
+                .alert(SurfaceCopy.text("Discard this shared text draft?"), isPresented: Binding(
+                    get: { discardEntry != nil },
+                    set: { if !$0 { discardReview = nil } }
+                ), presenting: discardReview) { reference in
+                    Button(SurfaceCopy.text("Discard selected text"), role: .destructive) {
+                        if let entry = composition.pendingEntry(reference) {
+                            Task { await composition.discard(entry, reviewedGeneration: reference.generation) }
+                        }
+                    }
+                    .accessibilityIdentifier("sharedText.confirmDiscard")
+                    Button(SurfaceCopy.text("Cancel"), role: .cancel) { }
+                } message: { _ in
+                    Text(SurfaceCopy.text("The draft and its review choices will be removed from this iPhone. Your shopping lists will stay as they are."))
+                }
+                .onChange(of: composition.entries.map(\.id)) { _, _ in if discardEntry == nil { discardReview = nil } }
+                .onChange(of: composition.generation) { _, _ in discardReview = nil; selectedShop = nil }
                 .sheet(isPresented: $startingPickup, onDismiss: {
                     if composition.privateAuthorized, let shop = ledger.shop { selectedShop = shop.id }
                 }) {
                     NavigationStack { LedgerNewShopView(model: ledger) }
                 }
             } else { SurfaceUnavailableView() }
-        }.navigationTitle(SurfaceCopy.text("Device shortcuts"))
+        }.navigationTitle(SurfaceCopy.text(sharedTextOnly ? "Shared grocery drafts" : "Device shortcuts"))
             .task {
                 await composition.sourceDidChange()
                 if selectedShop == nil, composition.privateAuthorized { selectedShop = ledger.shop?.id }
@@ -91,6 +116,7 @@ private struct SurfaceImportReview: View {
                     if let shop = composition.shop(draft.preview.shopID) {
                         LabeledContent(SurfaceCopy.text("Shopping list"), value: shop.title)
                     }
+                    LabeledContent(SurfaceCopy.text("Draft expires"), value: draft.expiresAt.formatted(date: .abbreviated, time: .shortened))
                     Section {
                         SourceTextDisclosure(title: SurfaceCopy.text("Original wording"), text: draft.originalText)
                     }

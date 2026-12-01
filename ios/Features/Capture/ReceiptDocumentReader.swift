@@ -93,6 +93,19 @@ struct ExtractedReceiptDocument: Equatable, Codable, Sendable {
     let pages: [ReceiptDocumentPage]
     var firstSectionDigest: Data? = nil
 
+    /// The original is reselected for this session only. OCR coordinates remain those of the saved draft.
+    func matchesOriginal(_ input: ReceiptDocumentBytes) -> Bool {
+        guard firstSectionDigest == nil, !input.data.isEmpty, input.data.count <= ReceiptDocumentBytes.maximumBytes,
+              !pages.isEmpty else { return false }
+        let compatible = pages.allSatisfy { page in
+            switch (input.kind, page.method) {
+            case (.image, .imageOCR), (.pdf, .pdfText), (.pdf, .pdfOCR), (.text, .textFile): true
+            default: false
+            }
+        }
+        return compatible && digest == Data(SHA256.hash(data: input.data))
+    }
+
     struct Selection: Hashable, Identifiable, Codable, Sendable {
         let page: Int
         let line: Int

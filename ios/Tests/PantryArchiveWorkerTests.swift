@@ -277,6 +277,32 @@ import RecordArchive
         XCTAssertNil(ledger)
     }
 
+    func testComparablePaidPriceCanBeOnNextPageAndUnknownOrForeignAmountsStayOut() async throws {
+        let f = try await fixture()
+        let repository = PantryRepository(store: f.store, mutationGate: f.gate, authorize: { true })
+        f.cleanup.track(repository)
+        let quantity = Quantity(amount: .one, unit: .count, originalLiteral: "1")
+        for ordinal in 1...27 {
+            let id = try XCTUnwrap(UUID(uuidString: String(format: "20000000-0000-4000-8000-%012d", ordinal)))
+            let price = PrivatePriceEvidence(id: id, source: ordinal == 25 ? .shelf : .paidManual, name: ordinal == 1 || ordinal >= 25 ? "Rice" : "Other",
+                variant: "Brown", store: "Market", date: now.addingTimeInterval(Double(ordinal) - 28),
+                currencyCode: ordinal == 27 ? "MXN" : "USD", amountMinor: ordinal == 25 ? nil : 400,
+                pack: .init(perPackage: quantity), sourceText: "Printed price")
+            try await repository.savePrice(price, expected: f.store.inventoryState(), at: now)
+        }
+        let first = try await repository.pricePage()
+        let target = try XCTUnwrap(first.standalone.first)
+        XCTAssertTrue(first.hasMore)
+        XCTAssertEqual(first.standalone.count, 25)
+        XCTAssertEqual(try first.standalone.filter { try target.comparablePaidPrice(to: $0, in: .count) }.count, 1)
+        let next = try await repository.pricePage(after: first)
+        XCTAssertFalse(next.hasMore)
+        let matches = try (first.standalone + next.standalone).filter { try target.comparablePaidPrice(to: $0, in: .count) }
+        XCTAssertEqual(matches.count, 2)
+        XCTAssertGreaterThan(try XCTUnwrap(matches.last).date, target.date)
+        XCTAssertTrue(matches.allSatisfy { $0.currencyCode == "USD" && $0.amountMinor != nil })
+    }
+
     func testReviewedPrivatePriceCorrectionsRestoreAndErasureFencesEarlierExports() async throws {
         let f = try await fixture()
         let repository = PantryRepository(store: f.store, mutationGate: f.gate, authorize: { true })

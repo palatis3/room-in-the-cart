@@ -32,8 +32,7 @@ struct DinnerBasketGroceryDraft: Identifiable {
             var row = Self(label: label, existingLine: line.id, existingQuantity: quantity, unit: quantity?.unit ?? .count)
             if let quote = history.last(where: { $0.sourceWorkspaceID == workspace && $0.shopID == shop.id &&
                 $0.shopRevisionID == shop.revisionID && $0.basisRevision == shop.basisRevision &&
-                $0.lineID == line.id && $0.request.itemName == line.name }) {
-                let offer = quote.selectedOfferID == quote.request.offerA.id ? quote.request.offerA : quote.request.offerB
+                $0.lineID == line.id && $0.request.itemName == line.name }), let offer = quote.selectedOffer {
                 row.amount = offer.usableQuantity?.amount.description ?? ""
                 row.unit = offer.usableQuantity?.unit ?? .count
                 if let price = offer.price, price.currency == shop.basis.currency { row.price = String(format: "%lld.%02lld", price.minorUnits / 100, price.minorUnits % 100) }

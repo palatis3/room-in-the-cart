@@ -93,3 +93,21 @@ func dinnerBudgetScope(_ scope: BudgetScope) -> String {
     case .selectedItems: return dinnerText("Selected items only")
     }
 }
+
+/// Two private lists may have the same title and currency. Keep their menu labels distinct.
+func dinnerDestinationLabel(_ shop: ShoppingLedger, in workspace: LedgerWorkspace) -> String {
+    let others = workspace.shops.filter { $0.id != shop.id && $0.title == shop.title }
+    guard !others.isEmpty else { return shop.title }
+    let label = shop.title + " · " + shop.basis.currency.rawValue
+    if others.contains(where: { $0.basis.currency == shop.basis.currency }) {
+        // Extend the suffix if another list happens to share it.
+        let id = shop.id.uuidString
+        let duplicates = others.filter { $0.basis.currency == shop.basis.currency }
+        var length = 6
+        while duplicates.contains(where: { $0.id.uuidString.suffix(length) == id.suffix(length) }) {
+            length += 1
+        }
+        return label + " · " + id.suffix(length)
+    }
+    return label
+}

@@ -82,8 +82,12 @@ public struct ImportedRecipe: Codable, Equatable, Sendable, Identifiable {
                             "orange", "oranges", "naranja", "naranjas", "pear", "pears", "pera", "peras"]
                 if tokens.count == 1 { pieces.formUnion(fruit) }
             }
+            // Count named slices, keeping the piece in the name. One slice is not one loaf.
+            let breadPiece = tokens.prefix(3).map { $0.lowercased() }
+            let isSlice = breadPiece == ["rebanada", "de", "pan"] || breadPiece == ["rebanadas", "de", "pan"]
+                || breadPiece == ["slice", "of", "bread"] || breadPiece == ["slices", "of", "bread"]
             guard let amount = measure.amount, let first = tokens.first,
-                  measure.unit != nil || pieces.contains(first.lowercased().trimmingCharacters(in: .punctuationCharacters))
+                  measure.unit != nil || isSlice || pieces.contains(first.lowercased().trimmingCharacters(in: .punctuationCharacters))
                     || ["sweet potato", "sweet potatoes", "pan pita", "panes pita"].contains(tokens.joined(separator: " ").lowercased())
             else { return unresolved }
             quantity = Quantity(amount: amount, unit: measure.unit ?? .count, originalLiteral: original)
