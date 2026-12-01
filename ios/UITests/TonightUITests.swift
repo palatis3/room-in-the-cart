@@ -23,8 +23,8 @@ import XCTest
         let cancel = editor.buttons["tonight.recipe.cancel"]
         XCTAssertTrue(open.waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["dinner.pasteRecipe"].exists)
-        let dinnersBar = app.navigationBars["Dinners"]
-        let outsidePoint = CGPoint(x: dinnersBar.frame.midX, y: dinnersBar.frame.midY)
+        let dinnersBar = app.navigationBars["Dinners"].frame
+        let outsidePoint = CGPoint(x: dinnersBar.midX, y: dinnersBar.midY)
         tap(open)
         let write = app.buttons["Write a recipe"]
         let paste = app.buttons["Paste ingredients and steps"]
@@ -34,20 +34,23 @@ import XCTest
         if cancelSource.exists && cancelSource.isHittable {
             cancelSource.tap()
         } else {
-            // The anchor-style chooser dismisses when tapped outside. The title
-            // bar is a neutral target, clear of the chooser and its anchor.
+            // On the anchored presentation, UIKit exposes a backdrop behind
+            // the chooser. Tap it at the Dinners title without hitting a choice.
+            let backdrop = app.otherElements["PopoverDismissRegion"]
             let popover = app.popovers.firstMatch
-            let menu = app.menus.firstMatch
-            let sourceBounds = write.frame.union(paste.frame).insetBy(dx: -24, dy: -44)
-            let window = app.frame
-            guard !write.frame.isEmpty, !paste.frame.isEmpty, window.contains(outsidePoint),
-                  !open.frame.contains(outsidePoint), !sourceBounds.contains(outsidePoint),
-                  !(popover.exists && popover.frame.contains(outsidePoint)),
-                  !(menu.exists && menu.frame.contains(outsidePoint)) else {
+            guard backdrop.exists, popover.exists else {
+                return XCTFail("Expected the recipe source chooser to offer Cancel or an outside dismissal area.\n\(app.debugDescription)")
+            }
+            let backdropFrame = backdrop.frame
+            let popoverFrame = popover.frame
+            let writeFrame = write.frame, pasteFrame = paste.frame
+            guard !dinnersBar.isEmpty, !writeFrame.isEmpty, !pasteFrame.isEmpty,
+                  popoverFrame.contains(writeFrame.union(pasteFrame)), backdropFrame.contains(outsidePoint),
+                  !popoverFrame.contains(outsidePoint), !open.frame.contains(outsidePoint) else {
                 return XCTFail("Expected the Dinners title bar to be outside the recipe source chooser.\n\(app.debugDescription)")
             }
-            app.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: outsidePoint.x - window.minX, dy: outsidePoint.y - window.minY)).tap()
+            backdrop.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: outsidePoint.x - backdropFrame.minX, dy: outsidePoint.y - backdropFrame.minY)).tap()
         }
         XCTAssertTrue(write.waitForNonExistence(timeout: 5))
         XCTAssertTrue(paste.waitForNonExistence(timeout: 5))
