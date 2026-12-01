@@ -164,6 +164,24 @@ final class TonightPurchaseEstimateTests: XCTestCase {
         XCTAssertEqual(unreserved.usable.amount, try Rational(2))
     }
 
+    func testUnmeasuredIngredientCannotBecomeAConfirmedZeroCost() throws {
+        let tomatoes = MealIngredient(name: "Tomatoes", quantity: nil, checkedWithoutAmount: true)
+        let pasta = MealIngredient(name: "Pasta", quantity: try quantity(1))
+        let shop = ShoppingLedger(title: "Market")
+        let food = UUID()
+        let stock = ConfirmedStockLot(id: UUID(), foodID: food, name: pasta.name, usable: try quantity(1), confirmedAt: now)
+        for measured in [false, true] {
+            let recipe = MealTemplate(title: "Tomato pasta", ingredients: measured ? [pasta, tomatoes] : [tomatoes])
+            let match = try PantryMealMatcher.review(recipe: recipe, reviewedFoods: measured ? [pasta.id: food] : [:],
+                globallyFreeLots: [stock], unresolvedFoods: [], profile: nil)
+            let estimate = try TonightPurchaseEstimate.estimate(match, workspace: .init(shops: [shop]), workspaceID: UUID(), shopID: shop.id, at: now)
+            XCTAssertFalse(estimate.complete)
+            XCTAssertEqual(estimate.subtotal?.minorUnits, measured ? 0 : nil)
+            XCTAssertEqual(estimate.omissions.map(\.id), [tomatoes.id])
+            XCTAssertEqual(estimate.omissions.map(\.reason), [.unmeasured])
+        }
+    }
+
     func testAllIngredientsCoveredNeedsZeroAdditionalPackagesEvenWithoutAPickup() throws {
         let food = UUID(), ingredient = MealIngredient(name: "Lime", quantity: try quantity(1))
         let recipe = MealTemplate(title: "Lime wedges", ingredients: [ingredient])

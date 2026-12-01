@@ -11,7 +11,7 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
     }
 
     public enum OmissionReason: Error, Equatable, Sendable {
-        case productMatch, price, packageSize, usableStock, unitConversion, conflictingOffers, eligibility, currency, firstMeal
+        case productMatch, price, packageSize, usableStock, unitConversion, conflictingOffers, eligibility, currency, firstMeal, unmeasured
     }
 
     public struct Omission: Equatable, Identifiable, Sendable {
@@ -81,8 +81,14 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
             guard first.recipe.id != review.recipe.id, first.canProjectRemainder,
                   let batch = first.batchUse, batch.lotID == review.batchUse?.lotID else { return unknown }
         }
-        if !review.numericIngredients.isEmpty && review.numericIngredients.allSatisfy(\.covered) {
-            return Self(packages: [], omissions: [], subtotal: Money(minorUnits: 0, currency: currency), complete: true, currency: currency)
+        let unmeasured = review.ingredients.filter { $0.ingredient.checkedWithoutAmount == true }.map {
+            Omission(id: $0.id, ingredient: $0.ingredient.name, reason: .unmeasured)
+        }
+        guard !review.numericIngredients.isEmpty else {
+            return Self(packages: [], omissions: unmeasured, subtotal: nil, complete: false, currency: currency)
+        }
+        if review.numericIngredients.allSatisfy(\.covered) {
+            return Self(packages: [], omissions: unmeasured, subtotal: Money(minorUnits: 0, currency: currency), complete: unmeasured.isEmpty, currency: currency)
         }
         guard let shop = selectedShop else { return unknown }
         let next = try needs(review, workspace: workspace, workspaceID: workspaceID, shop: shop, at: now)
@@ -110,8 +116,9 @@ public struct TonightPurchaseEstimate: Equatable, Sendable {
         let omissions = review.numericIngredients.compactMap { row in
             missing[row.id].map { Omission(id: row.id, ingredient: row.ingredient.name, reason: $0) }
         }
-        let complete = omissions.isEmpty
-        return Self(packages: lines, omissions: omissions, subtotal: !lines.isEmpty || complete ? subtotal : nil, complete: complete, currency: currency)
+        let hasMeasuredSubtotal = !lines.isEmpty || omissions.isEmpty
+        return Self(packages: lines, omissions: omissions + unmeasured, subtotal: hasMeasuredSubtotal ? subtotal : nil,
+                    complete: omissions.isEmpty && unmeasured.isEmpty, currency: currency)
     }
 
     private static func needs(_ review: PantryMealMatcher.Review, workspace: LedgerWorkspace,

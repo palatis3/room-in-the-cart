@@ -9,6 +9,7 @@ struct TonightRecipeReview: View {
     let source: TonightMealModel.Source?
     var template: MealTemplate? = nil
     var pasteEntry = false
+    var startsWithExample = false
     @State private var sourceText = ""
     @State private var pastedText: String?
     @State private var familySource: RecipeSourceEvidence?
@@ -41,6 +42,7 @@ struct TonightRecipeReview: View {
     @AccessibilityFocusState private var focusedSourceLine: Int?
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var error: String?
+    @State private var invalidServings = false
     @State private var invalidAmountID: UUID?
     @FocusState private var focusedInput: String?
     @State private var busy = false
@@ -237,6 +239,9 @@ struct TonightRecipeReview: View {
                             }
                         }
                         Section(tonightText("Recipe")) {
+                            if startsWithExample {
+                                Text(tonightText("Example recipe · Edit the ingredients and amounts for your kitchen."))
+                            }
                             if isNewManualRecipe {
                                 Text(tonightText("Review the recipe, then save it on this iPhone. Closing the editor or restarting the app clears unsaved entries."))
                                     .font(.subheadline)
@@ -251,16 +256,22 @@ struct TonightRecipeReview: View {
                             }
                             .dinnerInputRow($focusedInput, field: "title")
                             .id("title")
-                            WorkingField(ledgerText("Servings")) {
+                            WorkingField(tonightText("Servings (required)")) {
                                 TextField(ledgerText("Servings"), text: $servings, prompt: Text(verbatim: ""))
                                     .keyboardType(.numbersAndPunctuation)
                                     .focused($focusedInput, equals: "servings")
                                     .submitLabel(.next)
                                     .onSubmit { advance(to: "minutes", using: scroll) }
                                     .accessibilityIdentifier("tonight.recipe.servings")
+                                    .onChange(of: servings) { _, _ in invalidServings = false }
                             }
                             .dinnerInputRow($focusedInput, field: "servings")
                             .id("servings")
+                            if invalidServings {
+                                Label(tonightText("Enter how many people this recipe serves."), systemImage: "exclamationmark.circle")
+                                    .foregroundStyle(Theme.warning)
+                                    .accessibilityIdentifier("tonight.recipe.servingsError")
+                            }
                             WorkingField(tonightText("Prep time in minutes (optional)")) {
                                 TextField(tonightText("Prep time in minutes (optional)"), text: $minutes, prompt: Text(verbatim: ""))
                                     .keyboardType(.numberPad)
@@ -432,6 +443,13 @@ struct TonightRecipeReview: View {
                     servings = source.recipe.suggestedServings?.description ?? ""
                     initialSourceRows = source.recipe.ingredients.map(ImportedRecipe.ingredientDraft)
                     ingredients = initialSourceRows.map(Ingredient.init)
+                } else if startsWithExample {
+                    title = tonightText("Tomato pasta")
+                    ingredients = [tonightText("Pasta"), tonightText("Tomatoes")].map { name in
+                        var row = Ingredient()
+                        row.name = name
+                        return row
+                    }
                 } else { ingredients = [Ingredient()] }
             }
     }
@@ -666,7 +684,14 @@ struct TonightRecipeReview: View {
     }
     private func review(_ scroll: ScrollViewProxy) {
         do {
-            guard (source?.recipe.ingredients.count ?? 0) <= 200, authorized, let servings = try LedgerEntry.rational(servings), servings > .zero else { throw TonightMealModel.Failure.unavailable }
+            guard (source?.recipe.ingredients.count ?? 0) <= 200, authorized else { throw TonightMealModel.Failure.unavailable }
+            guard let servings = try? LedgerEntry.rational(servings), servings > .zero else {
+                error = nil
+                invalidServings = true
+                advance(to: "servings", using: scroll)
+                UIAccessibility.post(notification: .announcement, argument: tonightText("Enter how many people this recipe serves."))
+                return
+            }
             let amount = minutes.trimmingCharacters(in: .whitespacesAndNewlines)
             guard amount.isEmpty || Int(amount) != nil else { throw TonightMealModel.Failure.unavailable }
             var rows: [MealIngredient] = []

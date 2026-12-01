@@ -168,10 +168,13 @@ struct SavedDinnerHandoffView: View {
     @State private var error: String?
     @State private var busy = false
 
-    init(recipe: MealTemplate, selectingGroceries: Bool = false) {
+    init(recipe: MealTemplate, selectingGroceries: Bool = false, initialIngredientID: UUID? = nil) {
         self.recipe = recipe
         _plannedServings = State(initialValue: recipe.servings)
         _selectingGroceries = State(initialValue: selectingGroceries)
+        if selectingGroceries, let initialIngredientID, recipe.ingredients.contains(where: { $0.id == initialIngredientID }) {
+            _selected = State(initialValue: [initialIngredientID])
+        }
     }
 
     private var identity: CapturePrivateIdentity? {
