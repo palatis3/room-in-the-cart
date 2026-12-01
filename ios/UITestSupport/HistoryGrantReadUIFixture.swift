@@ -20,6 +20,8 @@ private final class H09Server: @unchecked Sendable {
     static let period = "90000000-0000-4000-8000-000000000007"
     private let lock = NSRecursiveLock()
     private var enabled = true
+    private var paidSeat = ProcessInfo.processInfo.arguments.contains("--history-paid-basket")
+    func expireSeat() { lock.lock(); defer { lock.unlock() }; paidSeat = false }
     private var reads = 0, paid = 0, denials = 0, mutations = 0
     var changed: (@Sendable (Int,Int,Int,Int) -> Void)?
     func revoke() { lock.lock(); defer { lock.unlock() }; enabled = false }
@@ -38,6 +40,14 @@ private final class H09Server: @unchecked Sendable {
         guard request.value(forHTTPHeaderField:"Authorization") == "Bearer history-reader",
               request.value(forHTTPHeaderField:"X-Device-Token") == "history-device-token" else { return try unavailable() }
         if selected != nil && (selected != Self.shop || !enabled) { return try unavailable() }
+        if path.hasSuffix("/entitlements"), request.httpMethod == "GET" {
+            let now = Date(), format = ISO8601DateFormatter()
+            let end = format.string(from: now.addingTimeInterval(3600))
+            return try json(["householdID": Self.household, "purchaserID": "90000000-0000-4000-8000-000000000008", "revision": paidSeat ? 1 : 2,
+                "status": paidSeat ? "active" : "expired", "expiresAt": paidSeat ? end : format.string(from: now),
+                "verifiedAt": format.string(from: now), "validUntil": end,
+                "seats": [["userID": Self.member, "displayName": "History reader", "isAdult": true]]])
+        }
         if path.hasSuffix("/bootstrap") {
             var value: [String:Any] = ["household":["id":Self.household,"label":"Free budget read fixture"],"memberId":Self.member,"role":"contributor","enrolled":true,"queueConsent":false,"capabilities":enabled ? ["store_quotes"]:[],"canSelectShop":true,"selectionRequired":selected == nil]
             value["shopId"] = selected.map { $0 as Any } ?? NSNull(); return try json(value)
@@ -54,7 +64,13 @@ private final class H09Server: @unchecked Sendable {
             if path.hasSuffix("/budget-history") { return try paywall() }
             mutations += 1; notify(); return try unavailable()
         }
-        if path.hasSuffix("/price-observations") { return try paywall() }
+        if path.hasSuffix("/price-observations") {
+            guard paidSeat, enabled else { return try paywall() }
+            let observation = try HistoryPriceObservation(shopId: Self.shop, itemName: "Basket-only rice", packLabel: "1 kg bag",
+                usablePack: nil, price: .exact(minor: 230), store: "Rice market", branch: "Main", channel: .storeShelf,
+                mode: .inStore, eligibility: "Shelf label", observedAt: "2026-11-01T12:00:00Z", sourceText: "Rice shelf", sourceLocale: "en-US")
+            return try json(["observations": [JSONSerialization.jsonObject(with: JSONEncoder().encode(observation))], "nextCursor": NSNull()])
+        }
         if path.hasSuffix("/price-observations/"+Self.observation), enabled {
             reads += 1; notify()
             let value = try HistoryPriceObservation(id:Self.observation,shopId:Self.shop,itemName:"Grant-only oats",packLabel:"12 oz dry pack",usablePack:nil,price:.exact(minor:349),store:"Entered market",branch:"Granted branch",channel:.storeShelf,mode:.inStore,eligibility:"Shelf label reviewed",observedAt:"2026-11-01T12:00:00Z",sourceText:"Allowed shelf evidence",sourceLocale:"en-US")
@@ -94,6 +110,19 @@ private final class H09Protocol: URLProtocol {
     @Published var mutations = 0
     @Published var failure: String?
     private let server = H09Server()
+    let membership = MembershipCoordinator { session, credentials in
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [H09Protocol.self]
+        let service = try HTTPMembershipEntitlementService(baseURL: session.serviceURL, session: URLSession(configuration: config),
+            deviceToken: credentials.deviceToken, token: credentials.accessToken)
+        let context = MembershipContext(purchaserID: session.memberID, purchaserName: session.accountName,
+            householdID: session.householdID, householdName: session.householdName)
+        return MembershipModel(configuration: .init(productID: nil, privacyURL: nil, termsURL: nil), context: context, service: service)
+    }
+    func expireSeat() async {
+        server.expireSeat()
+        await membership.model?.refresh()
+    }
     func revoke() { server.revoke() }
     func start() async {
         guard household == nil, ProcessInfo.processInfo.arguments.contains("--ui-testing"), ProcessInfo.processInfo.arguments.contains("--history-grant-read-fixture") else { return }
@@ -114,6 +143,7 @@ private final class H09Protocol: URLProtocol {
             for (shop,reference) in [(H09Server.shop,H09Server.observation),(H09Server.foreignShop,H09Server.foreignObservation)] {
                 try await value.decisionStore.remember(.init(subject:"history-reader",householdID:H09Server.household,memberID:H09Server.member,shopID:shop,observationID:reference),expectedEpoch:epoch)
             }
+            if ProcessInfo.processInfo.arguments.contains("--history-paid-basket") { membership.bind(to: value) }
             household = value
         } catch { failure = "History grant fixture setup failed" }
     }
@@ -129,6 +159,9 @@ struct H09HistoryGrantFixtureRoot: View {
                 Text("Writes: \(state.mutations)").accessibilityIdentifier("fixture.h09.writes")
             }.font(.caption).dynamicTypeSize(.large)
             Button("Revoke budget read grant",action:state.revoke).accessibilityIdentifier("fixture.h09.revoke").dynamicTypeSize(.large)
+            if ProcessInfo.processInfo.arguments.contains("--history-paid-basket") {
+                Button("Expire named seat") { Task { await state.expireSeat() } }.accessibilityIdentifier("fixture.h09.expireSeat")
+            }
             if let household = state.household {
                 NavigationStack {
                     List {
@@ -138,7 +171,7 @@ struct H09HistoryGrantFixtureRoot: View {
                 }
             } else if let failure = state.failure { Text(failure).accessibilityIdentifier("fixture.failure") }
             else { ProgressView("Opening Free grant-only history fixture") }
-        }.tint(Theme.action).task { await state.start() }
+        }.environmentObject(state.membership).tint(Theme.action).task { await state.start() }
     }
 }
 #endif

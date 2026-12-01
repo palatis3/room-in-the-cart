@@ -14,6 +14,10 @@ struct HistoryEntryView: View {
     @State private var observationReference = ""
     @State private var selectedShop = ""
     @State private var clearingRetry = false
+    @State private var comparingBasket = false
+    private var permitsPaidResults: Bool {
+        model.canReadPaidHistory(context: membership.model?.context, snapshot: membership.model?.state.snapshot, at: Date())
+    }
     private enum NumericField: Hashable {
         case packNumerator, packDenominator, exactPrice, lowerPrice, upperPrice
         case budget, excludedReserve, reservation(String)
@@ -69,16 +73,23 @@ struct HistoryEntryView: View {
             focusedAmount = nil
         }
         .navigationTitle(HistoryCopy.text("Prices and period budgets"))
-        .task { await model.load() }
+        .navigationDestination(isPresented: $comparingBasket) {
+            HistoryBasketComparisonGate(model: model)
+        }
+        .task { if !model.authorized { await model.load() } }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard !Task.isCancelled else { return }
                 model.enforceRuntime()
+                if !permitsPaidResults { model.discardPaidResults() }
                 if !model.authorized { editingObservation = false; observationReference = "" }
             }
         }
-        .onDisappear { model.invalidate(); editingObservation = false; observationReference = ""; clearingRetry = false }
+        .onDisappear {
+            if !comparingBasket { model.invalidate() }
+            editingObservation = false; observationReference = ""; clearingRetry = false
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { model.invalidate(); editingObservation = false; observationReference = "" }
             if phase == .active { Task { await model.load() } }
@@ -136,7 +147,7 @@ struct HistoryEntryView: View {
             Section(HistoryCopy.text("Saved observation")) { HistoryObservationDetails(observation: observation) }
         }
         Section(HistoryCopy.text("Price history · Household")) {
-            Button(HistoryCopy.text("Load price history")) { Task { await model.loadPriceHistory() } }
+            Button(HistoryCopy.text("Load price history")) { Task { await model.loadPriceHistory(permitsResults: { permitsPaidResults }) } }
                 .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.loadPrices")
             Text(HistoryCopy.text("History requires active membership and current access. Saved individual records remain available with Free access."))
                 .font(.footnote)
@@ -157,14 +168,11 @@ struct HistoryEntryView: View {
                               defaultDate: Date(), date: $model.filter.through, lastSelection: $model.filter.lastEndDate)
             Text(HistoryCopy.text("Filters apply only to loaded, authorized records. Load more to continue searching."))
                 .font(.footnote)
-            if !model.filteredObservations.isEmpty {
-                TimelineView(.periodic(from: .now, by: 1)) { tick in
-                    if model.canCompareBasket(context: membership.model?.context, snapshot: membership.model?.state.snapshot, at: tick.date) {
-                        NavigationLink(HistoryCopy.text("Compare the same basket")) { HistoryBasketComparisonGate(model: model) }
-                    }
-                }
+            if permitsPaidResults, !model.filteredObservations.isEmpty {
+                Button(HistoryCopy.text("Compare the same basket")) { comparingBasket = true }
+                    .accessibilityIdentifier("history.compareBasket")
             }
-            ForEach(model.filteredObservations, id: \.id) { observation in
+            ForEach(permitsPaidResults ? model.filteredObservations : [], id: \.id) { observation in
                 DisclosureGroup {
                     HistoryObservationDetails(observation: observation)
                     Button(HistoryCopy.text("Open this saved observation")) { Task { await model.openObservation(observation.id) } }
@@ -190,8 +198,8 @@ struct HistoryEntryView: View {
                     .foregroundStyle(Theme.secondary)
                 }
             }
-            if model.observationCursor != nil {
-                Button(HistoryCopy.text("Load more price records")) { Task { await model.loadPriceHistory(more: true) } }
+            if permitsPaidResults, model.observationCursor != nil {
+                Button(HistoryCopy.text("Load more price records")) { Task { await model.loadPriceHistory(more: true, permitsResults: { permitsPaidResults }) } }
                     .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.morePrices")
             }
         }
@@ -281,7 +289,7 @@ struct HistoryEntryView: View {
                     Text(HistoryCopy.date(period.updatedAt)).font(.caption)
                     Button(HistoryCopy.text("Open raw saved plan")) { Task { await model.openPeriod(period.periodId) } }.accessibilityIdentifier("history.openRawPeriod")
                         .disabled(model.busy).frame(minHeight: 44)
-                    Button(HistoryCopy.text("Review period totals")) { Task { await model.openPeriod(period.periodId, analyze: true) } }
+                    Button(HistoryCopy.text("Review period totals")) { Task { await model.openPeriod(period.periodId, analyze: true, permitsAnalysis: { permitsPaidResults }) } }
                         .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.analyzePeriod")
                 }.buttonStyle(.borderless)
             }
@@ -290,7 +298,7 @@ struct HistoryEntryView: View {
                     .disabled(model.busy).frame(minHeight: 44)
             }
         }
-        if let analysis = model.periodAnalysis {
+        if permitsPaidResults, let analysis = model.periodAnalysis {
             switch analysis {
             case .permittedOnly(let subtotal):
                 Section(HistoryCopy.text("Permitted entered subtotal")) {
@@ -312,7 +320,7 @@ struct HistoryEntryView: View {
                     }
                 }
             }
-        } else if let selected = model.selectedPeriod {
+        } else if model.periodAnalysis == nil, let selected = model.selectedPeriod {
             Section(HistoryCopy.text("Saved raw plan · no calculated balance")) {
                 HistoryPeriodDetails(period: selected.period, shopLabel: model.periodShopLabel)
                 Text(HistoryCopy.text("This raw record does not calculate a remaining balance or establish current membership."))
@@ -612,11 +620,20 @@ private struct HistorySubtotalDetails: View {
 private struct HistoryBasketComparisonGate: View {
     @ObservedObject var model: HistoryFeatureModel
     @EnvironmentObject private var membership: MembershipCoordinator
+    @Environment(\.scenePhase) private var scenePhase
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { tick in
-            if model.canCompareBasket(context: membership.model?.context, snapshot: membership.model?.state.snapshot, at: tick.date) {
-                HistoryBasketComparisonView(model: model)
-            } else { Text(dinnerText("Planning access changed or expired. Reconnect and review again.")) }
+            let permitted = model.canReadPaidHistory(context: membership.model?.context, snapshot: membership.model?.state.snapshot, at: tick.date)
+            Group {
+                if scenePhase == .active, permitted { HistoryBasketComparisonView(model: model) }
+                else { Text(dinnerText("Planning access changed or expired. Reconnect and review again.")) }
+            }
+            .onChange(of: permitted, initial: true) { _, current in
+                if !current { model.discardPaidResults() }
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { model.invalidate() }
         }
     }
 }

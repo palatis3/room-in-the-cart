@@ -18,12 +18,38 @@ import HouseholdClient
                 seats: [.init(userID: memberID, displayName: "Alex", isAdult: true)])
         }
         XCTAssertTrue(model.authorized)
-        XCTAssertTrue(model.canCompareBasket(context: context, snapshot: snapshot(.active, member), at: now))
-        XCTAssertFalse(model.canCompareBasket(context: context, snapshot: snapshot(.active, shop), at: now))
-        XCTAssertFalse(model.canCompareBasket(context: context, snapshot: snapshot(.revoked, member), at: now))
-        XCTAssertFalse(model.canCompareBasket(context: context, snapshot: snapshot(.active, member), at: now.addingTimeInterval(31)))
-        XCTAssertFalse(model.canCompareBasket(context: context, snapshot: nil, at: now))
+        XCTAssertTrue(model.canReadPaidHistory(context: context, snapshot: snapshot(.active, member), at: now))
+        XCTAssertFalse(model.canReadPaidHistory(context: context, snapshot: snapshot(.active, shop), at: now))
+        XCTAssertFalse(model.canReadPaidHistory(context: context, snapshot: snapshot(.revoked, member), at: now))
+        XCTAssertFalse(model.canReadPaidHistory(context: context, snapshot: snapshot(.active, member), at: now.addingTimeInterval(31)))
+        XCTAssertFalse(model.canReadPaidHistory(context: context, snapshot: nil, at: now))
         XCTAssertTrue(model.authorized)
+    }
+
+    func testLosingPaidHistoryClearsPagesAndCalculatedTotalsButPreservesAuthorizedRawRecords() async throws {
+        let (model, service, _, _) = try await setup()
+        let row = try service.observation()
+        service.pricePages[nilKey] = .init(observations: [row], nextCursor: row.id)
+        await model.openObservation(row.id)
+        await model.loadPriceHistory(permitsResults: { true })
+        await model.openPeriod(service.saved.periodId, analyze: true, permitsAnalysis: { true })
+        XCTAssertEqual(model.filteredObservations, [row])
+        XCTAssertNotNil(model.periodAnalysis)
+        model.discardPaidResults()
+        XCTAssertTrue(model.filteredObservations.isEmpty)
+        XCTAssertNil(model.observationCursor)
+        XCTAssertNil(model.periodAnalysis)
+        XCTAssertNil(model.selectedPeriod)
+        XCTAssertEqual(model.selectedObservation?.id, row.id)
+        XCTAssertEqual(model.openedSummary(for: row.id)?.name, row.itemName)
+
+        await model.loadPriceHistory(permitsResults: { false })
+        await model.openPeriod(service.saved.periodId, analyze: true, permitsAnalysis: { false })
+        XCTAssertTrue(model.filteredObservations.isEmpty)
+        XCTAssertNil(model.periodAnalysis)
+        await model.openPeriod(service.saved.periodId)
+        model.discardPaidResults()
+        XCTAssertEqual(model.selectedPeriod, service.saved)
     }
 
     func testSameBasketRoundsWholePacksAndKeepsMismatchedEvidenceUnpriced() throws {

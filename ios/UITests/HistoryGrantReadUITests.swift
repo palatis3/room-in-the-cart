@@ -57,6 +57,28 @@ import XCTest
         assertNoWrites()
         capture("E09-foreign-reference-clears-protected-disclosure")
     }
+    func testPaidBasketOpensWithLoadedHistoryAndExpiryPreservesOnlyTheFreeRecord() {
+        app.launchArguments.append("--history-paid-basket")
+        openGrantedHistory()
+        openAllowedObservation()
+        tap(element("history.loadPrices"))
+        let compare = element("history.compareBasket")
+        tap(compare)
+        assertText("Choose the first store")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        tap(compare)
+        assertText("Choose the first store")
+        tap(element("fixture.h09.expireSeat"))
+        assertText("Planning access changed or expired")
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Choose the first store")).firstMatch.exists)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(element("history.newObservation").waitForExistence(timeout: 10))
+        XCTAssertFalse(compare.exists)
+        XCTAssertFalse(app.staticTexts["Basket-only rice"].exists)
+        assertText("Grant-only oats")
+        assertNoWrites()
+    }
+
     func testRevokedBudgetGrantClearsPreviouslyOpenedRawPeriodAndRememberedSource() {
         openGrantedHistory(); openAllowedObservation(); assertText("Grant-only oats")
         periodTab(); openRawPlan(); assertText("Permitted saved November plan")
