@@ -72,9 +72,15 @@ import XCTest
         assertText("Planning access changed or expired")
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Choose the first store")).firstMatch.exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(element("history.newObservation").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Prices and period budgets"].waitForExistence(timeout: 10))
+        assertText("Filters apply only to loaded")
         XCTAssertFalse(compare.exists)
         XCTAssertFalse(app.staticTexts["Basket-only rice"].exists)
+        let remembered = element("history.savedReference." + allowed)
+        for _ in 0..<12 where !remembered.isHittable { app.swipeDown() }
+        XCTAssertTrue(remembered.isHittable)
+        XCTAssertTrue(remembered.label.contains("Grant-only oats"))
+        XCTAssertTrue(remembered.label.contains("12 oz dry pack"))
         assertText("Grant-only oats")
         assertNoWrites()
     }
