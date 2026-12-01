@@ -59,6 +59,7 @@ struct RecordsToolsView: View {
     @State private var acknowledgedPrivate = false
     @State private var savedKey = false
     @State private var acknowledgedMedia = false
+    @State private var choosingTool = false
     @State private var deletion: RecordsToolsModel.DeletionReview?
     @AccessibilityFocusState private var actionResultFocused: Bool
     @AccessibilityFocusState private var importReviewFocused: Bool
@@ -77,18 +78,22 @@ struct RecordsToolsView: View {
                         .font(.headline).foregroundStyle(Theme.ink)
                     Text(recordsText("Export, recover and delete your own data. These tools stay free, including after membership ends."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
-                    Menu {
+                    let directoryTitle = recordsText("Go to a recovery tool")
+                    Button { choosingTool = true } label: {
+                        Label(directoryTitle, systemImage: "list.bullet")
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("records.toolDirectory")
+                    .confirmationDialog(directoryTitle, isPresented: $choosingTool, titleVisibility: .visible) {
                         Button(recordsText("Save a copy of selected records")) { openTool(.export, in: proxy) }
                         Button(recordsText("Restore records from a file")) { openTool(.restore, in: proxy) }
                         if pantry != nil {
                             Button(recordsText("Back up or recover Pantry")) { openTool(.pantry, in: proxy) }
                         }
-                    } label: {
-                        Label(recordsText("Go to a recovery tool"), systemImage: "list.bullet")
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }.accessibilityIdentifier("records.toolDirectory")
+                    }
                 }
             }
             if model.busy { ProgressView(recordsText("Working on this iPhone…")) }

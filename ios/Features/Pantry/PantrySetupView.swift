@@ -183,6 +183,7 @@ struct PantrySetupView: View {
         } label: {
             JournalActionLabel(pantryText(key), systemImage: systemImage)
         }
+        .buttonStyle(.plain)
     }
 
     private func applySetup(startsEmpty: Bool) -> some View {
