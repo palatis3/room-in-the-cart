@@ -75,6 +75,7 @@ struct DinnerTemplateEditor: View {
     @ObservedObject var model: DinnerFeatureModel
     let purpose: DinnerEditorPurpose
     let isDecisionRoot: Bool
+    private let reviewsInPlace: Bool
     private struct ManualReview {
         let proposal: DinnerProposal
         let occurrence: MealOccurrence
@@ -114,9 +115,10 @@ struct DinnerTemplateEditor: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
-    init(model: DinnerFeatureModel, purpose: DinnerEditorPurpose, initial: MealTemplate? = nil, idea: DinnerIdeaDraft? = nil, servingsUnknown: Bool = false, planForDay: Bool = false, initialDay: MealDay? = nil, isDecisionRoot: Bool = false) {
+    init(model: DinnerFeatureModel, purpose: DinnerEditorPurpose, initial: MealTemplate? = nil, idea: DinnerIdeaDraft? = nil, servingsUnknown: Bool = false, planForDay: Bool = false, initialDay: MealDay? = nil, isDecisionRoot: Bool = false, reviewsInPlace: Bool = false) {
         self.model = model; self.purpose = purpose
         self.isDecisionRoot = isDecisionRoot
+        self.reviewsInPlace = reviewsInPlace
         let startDate = initialDay?.date ?? Date()
         let assigned = planForDay || initialDay != nil
         _scheduled = State(initialValue: assigned)
@@ -159,9 +161,28 @@ struct DinnerTemplateEditor: View {
     }
 
     private var editor: some View {
-        DinnerEditorFocus { focus in focusedEditor(focus) }
-            .dinnerAccess(model)
-            .dinnerApplyPresentation(model, presented: $showPreview)
+        Group {
+            if reviewsInPlace {
+                if showPreview {
+                    DinnerPreviewView(model: model)
+                        .environment(\.closeDinnerDecision, { showPreview = false })
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(dinnerText("Cancel")) {
+                                    model.cancelPreview()
+                                    showPreview = false
+                                }
+                            }
+                        }
+                } else { focusedForm }
+            } else {
+                focusedForm.dinnerApplyPresentation(model, presented: $showPreview)
+            }
+        }.preference(key: DinnerManualEditsVisible.self, value: hasManualEdits)
+    }
+
+    private var focusedForm: some View {
+        DinnerEditorFocus { focus in focusedEditor(focus) }.dinnerAccess(model)
     }
     private func focusedEditor(_ inputFocus: FocusState<String?>.Binding) -> some View {
         VStack(spacing: 0) {
@@ -176,7 +197,6 @@ struct DinnerTemplateEditor: View {
         .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
         .navigationBarBackButtonHidden(hasManualEdits && !isDecisionRoot)
         .interactiveDismissDisabled(hasManualEdits)
-        .preference(key: DinnerManualEditsVisible.self, value: hasManualEdits)
         .confirmationDialog(dinnerText("Discard this dinner?"), isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button(dinnerText("Discard dinner"), role: .destructive) { dismiss() }
             Button(dinnerText("Keep editing"), role: .cancel) {}

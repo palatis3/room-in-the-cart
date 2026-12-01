@@ -47,7 +47,7 @@ struct DinnerRotationsView: View {
                             .accessibilityIdentifier("dinner.rotation.manual")
                     } else {
                         DinnerToolSheetButton(identifier: "dinner.rotation.manual") { manualDinnerLabel } tool: {
-                            DinnerTemplateEditor(model: model, purpose: .manual)
+                            DinnerTemplateEditor(model: model, purpose: .manual, reviewsInPlace: true)
                         }
                     }
                     if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.rotation.membership", fromSample: true) }
