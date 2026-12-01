@@ -82,7 +82,23 @@ import XCTest
                 capture.lifetime = .keepAlways; add(capture)
             }
             let review = app.buttons["sharedOrder.review"]
-            tap(review)
+            reveal(review)
+            // The app's accessibility tree can clear before the keyboard window
+            // finishes sliding over this button. Sample its actual hit target twice.
+            var previousFrame: CGRect?
+            let readyToReview = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                let frame = review.frame
+                guard review.isHittable, !frame.isEmpty,
+                      !keyboard.exists || !keyboard.frame.intersects(frame) else {
+                    previousFrame = nil
+                    return false
+                }
+                defer { previousFrame = frame }
+                return previousFrame == frame
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [readyToReview], timeout: 8), .completed,
+                           "Review must be reachable above the dismissed keyboard")
+            review.tap()
             XCTAssertTrue(review.waitForNonExistence(timeout: 8), "Open the retailer review before cancelling or confirming")
             reveal(app.buttons["sharedOrder.confirm"])
         }
