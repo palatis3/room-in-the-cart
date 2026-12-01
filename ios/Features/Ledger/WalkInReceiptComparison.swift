@@ -114,7 +114,7 @@ private struct WalkInReceiptReview: View {
                                     get: { comparisons[picked.id] }, set: { comparisons[picked.id] = $0 })) {
                                     Text(receiptJourneyText("No confirmed match")).tag(UUID?.none)
                                     ForEach(lines.filter { line in
-                                        ReceiptRestockPreview.foodName(line) != nil && (comparisons[picked.id] == line.id || !comparisons.values.contains(line.id))
+                                        line.selectableItemName != nil && (comparisons[picked.id] == line.id || !comparisons.values.contains(line.id))
                                     }) { line in
                                         Text(verbatim: "#\(line.ordinal + 1) · " + line.name).tag(Optional(line.id))
                                     }

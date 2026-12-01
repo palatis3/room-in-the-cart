@@ -58,6 +58,33 @@ import XCTest
         XCTAssertEqual(shop.lines.filter { !$0.isChecked && !$0.isTrashed }.map(\.name), ["Tea"])
     }
 
+    func testReceiptOnlyCoffeeCanBeComparedAndDeliberatelyRestockedByName() throws {
+        let coffee = row(" Café ", 0, kind: .receiptOnly), fee = row("Delivery", 1, kind: .chargeOrReturn)
+        let receipt = [coffee, fee]
+        var shop = ShoppingLedger(title: "Market")
+        try shop.commitImport(shop.stageImport(text: "Café"))
+        let pickedID = try XCTUnwrap(shop.lines.first?.id)
+        try shop.setChecked(lineID: pickedID, checked: true)
+        let before = shop
+
+        XCTAssertEqual(receipt.compactMap(\.selectableItemName), ["Café"])
+        XCTAssertNil(ReceiptRestockPreview.foodName(fee))
+        XCTAssertThrowsError(try ReceiptRestockPreview.make(rows: receipt, selected: [], shop: shop))
+        let review = try ReceiptRestockPreview.make(rows: receipt, selected: [coffee.id], shop: shop)
+        XCTAssertEqual(shop, before)
+        let draft = try XCTUnwrap(review.draft)
+        XCTAssertEqual(draft.lines.map(\.name), ["Café"])
+        try shop.commitImport(draft, decisions: review.decisions)
+        XCTAssertEqual(shop.lines.first { $0.id == pickedID }, before.lines.first)
+        let added = try XCTUnwrap(shop.lines.first { $0.id != pickedID })
+        XCTAssertNil(try shop.quantity(forLineID: added.id))
+        XCTAssertNil(added.pickedPrice)
+        XCTAssertNil(draft.lines.first?.pantryProductLink)
+        XCTAssertNil(receipt[0].lotID)
+        XCTAssertEqual(receipt[0].kind, .receiptOnly)
+        XCTAssertEqual(receipt[0].paidMinor, 987)
+    }
+
     func testFeesUnselectedAndStaleLinesNeverEnterGroceryPreview() throws {
         let fee = row("Tax", 0, kind: .chargeOrReturn), food = row("Tea", 1)
         let shop = ShoppingLedger(title: "Monday")

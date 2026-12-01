@@ -16,9 +16,7 @@ struct ReceiptRestockPreview {
     let decisions: [UUID: ImportResolution]
 
     static func foodName(_ row: ReviewedReceiptDecision) -> String? {
-        let name = PantryRestockReview.foodName(row.name)
-        guard [.stored, .keptSome, .linked, .eaten, .missing].contains(row.kind),
-              !name.isEmpty, name.utf8.count <= 512 else { return nil }
+        guard let name = row.selectableItemName, name.utf8.count <= 512 else { return nil }
         return name
     }
 

@@ -1,8 +1,21 @@
 import CoreDomain
 import Foundation
+import LocalStore
 
 func receiptJourneyText(_ key: String) -> String {
     String(localized: String.LocalizationValue(key), table: "ReceiptContinuity")
+}
+
+extension ReviewedReceiptDecision {
+    /// A receipt-only item still has a reviewed name. Stock and paid amounts remain on the original record.
+    var selectableItemName: String? {
+        switch kind {
+        case .chargeOrReturn: return nil
+        case .stored, .keptSome, .linked, .eaten, .missing, .receiptOnly:
+            let normalized = PantryRestockReview.foodName(name)
+            return normalized.isEmpty ? nil : normalized
+        }
+    }
 }
 
 /// The first chosen line receives the positive remainder. Each other destination is explicit.
