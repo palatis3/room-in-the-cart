@@ -6,7 +6,7 @@ import LocalStore
 /// Only the resumable text and choices are archived. A preview, approval or attachment
 /// is never sufficient authority to write stock after the editor has been reopened.
 struct SavedReceiptDraft: Codable {
-    enum Payload {
+    enum Payload: Equatable {
         case lines(ReceiptLineDraft)
         case putaway(ReceiptImportDraft)
 

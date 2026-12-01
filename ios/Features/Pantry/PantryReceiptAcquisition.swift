@@ -3,7 +3,7 @@ import CryptoKit
 import Foundation
 import LocalStore
 
-struct ReceiptImportDraft {
+struct ReceiptImportDraft: Equatable {
     enum Treatment: Hashable, Codable {
         case skip, receiptOnly, add, keptSome, eaten, missing, chargeOrReturn, link(UUID)
 

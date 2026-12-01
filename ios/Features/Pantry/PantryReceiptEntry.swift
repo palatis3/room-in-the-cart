@@ -37,6 +37,7 @@ struct PantryReceiptEntry: View {
     @State private var receiptTripReview = ReceiptTripReviewState()
     @State private var scan = false
     @State private var draft: ReceiptImportDraft?
+    @State private var editorVisible = false
     @State private var overlap: PutawayOverlap?
     @State private var rescan: ReceiptRescanPrompt?
     @State private var review: PantryReceiptReview?
@@ -267,7 +268,7 @@ struct PantryReceiptEntry: View {
                 // SwiftUI may read a field during removal of its form. Retain the
                 // displayed value for that transition and ignore stale setters.
                 let value = Binding(get: { draft ?? displayed }, set: { updated in
-                    guard draft?.draftID == displayed.draftID else { return }
+                    guard !draftSession.busy, draft?.draftID == displayed.draftID else { return }
                     if previewFailureRequest != nil {
                         previewFailureRequest = nil
                         message = nil
@@ -420,7 +421,7 @@ struct PantryReceiptEntry: View {
                 if !usesPinnedPreview(displayed) { previewButton(displayed) }
                 if allowsPrivatePutawayDraft {
                     ReceiptSaveAndPauseButton(session: draftSession, model: model, id: displayed.draftID,
-                                              payload: { .putaway(displayed) }, leave: { dismiss() })
+                                              payload: { currentPausePayload(in: .items) }, leave: { dismiss() })
                     .disabled(working)
                 }
             } else {
@@ -519,7 +520,8 @@ struct PantryReceiptEntry: View {
         .onChange(of: field) { _, focused in
             if focused != nil { correctionRequest = nil }
         }
-        .onDisappear { correctionRequest = nil; storeFocusRequest = nil }
+        .onAppear { editorVisible = true }
+        .onDisappear { editorVisible = false; correctionRequest = nil; storeFocusRequest = nil }
         .scrollDismissesKeyboard(.interactively)
         .keyboardDoneAction(visible: field != nil, title: pantryText("Done"), identifier: "receipt.keyboardDone") { field = nil }
         .navigationTitle(receiptTitle)
@@ -527,14 +529,17 @@ struct PantryReceiptEntry: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(pantryText("Close")) {
+                    guard !draftSession.busy else { return }
                     if draft == nil { dismiss() } else { discardDraft = true }
-                }.disabled(working)
+                }.disabled(working || draftSession.busy)
             }
         }
         .alert(pantryText("Leave receipt review?"), isPresented: $discardDraft) {
             if let draft, allowsPrivatePutawayDraft,
                draftSession.saved == nil || draftSession.activeRevision(for: draft.draftID) != nil {
-                PrivateReceiptExitActions(session: draftSession, model: model, id: draft.draftID, payload: .putaway(draft)) { dismiss() }
+                let stage = putawayStage
+                PrivateReceiptExitActions(session: draftSession, model: model, id: draft.draftID,
+                                          payload: { currentPausePayload(in: stage) }) { dismiss() }
             } else {
                 Button(pantryText("Discard unsaved changes"), role: .destructive) { dismiss() }
                 Button(pantryText("Keep editing"), role: .cancel) {}
@@ -622,6 +627,21 @@ struct PantryReceiptEntry: View {
                 }
             }
         }
+    }
+
+    private enum PutawayStage { case items, overlap, rescan, confirmation }
+
+    private var putawayStage: PutawayStage {
+        if review != nil { return .confirmation }
+        if overlap != nil { return .overlap }
+        if rescan != nil { return .rescan }
+        return .items
+    }
+
+    private func currentPausePayload(in stage: PutawayStage) -> SavedReceiptDraft.Payload? {
+        guard editorVisible, !working, allowsPrivatePutawayDraft, putawayStage == stage,
+              savedLots == nil, let draft else { return nil }
+        return .putaway(draft)
     }
 
     private var allowsPrivatePutawayDraft: Bool {

@@ -161,6 +161,55 @@ import XCTest
         XCTAssertNotNil(session.problem)
     }
 
+    func testDelayedSaveAndPauseLeavesOnlyTheUnchangedPresentedReceipt() async throws {
+        let workspace = UUID()
+        let document = ExtractedReceiptDocument(digest: Data(repeating: 7, count: 32),
+            pages: [.init(id: 1, method: .imageOCR, lines: [.init(id: 1, text: "Bread")])])
+        let line = ReceiptLineDraft.Position(page: 1, line: 1)
+        func lines(selected: Bool) -> SavedReceiptDraft.Payload {
+            .lines(.init(workspaceID: workspace, document: document, merchant: "Mercado", stage: .receipt,
+                         selection: selected ? [line] : [], linkedAmountItems: [], reviewedWording: [:], omittedLines: []))
+        }
+
+        func replay(_ original: SavedReceiptDraft.Payload, duringWrite next: SavedReceiptDraft.Payload?,
+                    shouldLeave: Bool) async {
+            let started = AsyncStream<Void>.makeStream()
+            let resume = AsyncStream<Void>.makeStream()
+            var visible: SavedReceiptDraft.Payload? = original
+            var saved: SavedReceiptDraft.Payload?
+            var closed = false
+            let pause = ReceiptDraftPause(id: original.sourceID, current: { visible }, save: { snapshot in
+                started.continuation.yield()
+                var iterator = resume.stream.makeAsyncIterator()
+                _ = await iterator.next()
+                saved = snapshot
+                return true
+            }, leave: { closed = true })
+            let task = Task { await pause.perform() }
+            var iterator = started.stream.makeAsyncIterator()
+            _ = await iterator.next()
+            visible = next
+            resume.continuation.yield()
+            await task.value
+            XCTAssertEqual(saved, original)
+            XCTAssertEqual(visible, next)
+            XCTAssertEqual(closed, shouldLeave)
+        }
+
+        await replay(lines(selected: false), duringWrite: lines(selected: true), shouldLeave: false)
+        await replay(lines(selected: true), duringWrite: nil, shouldLeave: false)
+        await replay(lines(selected: true), duringWrite: lines(selected: true), shouldLeave: true)
+
+        let source = SourceMediaRecord(id: UUID(), target: .init(workspaceID: workspace, containerID: UUID(),
+            objectID: UUID(), revision: 1, kind: .receiptEvidence), originalText: "Bread", reviewedLabel: "Mercado",
+            imageJPEG: nil, barcode: nil, receiptLines: [.init(originalText: "Bread")], capturedAt: now)
+        let original = try ReceiptImportDraft(source: source, now: now)
+        var revised = original
+        revised.lines[0].name = "Pan integral"
+        await replay(.putaway(original), duringWrite: .putaway(revised), shouldLeave: false)
+        await replay(.putaway(revised), duringWrite: .putaway(revised), shouldLeave: true)
+    }
+
     func testUnclearQueueUsesOnlyFlaggedVisibleSourcePositions() throws {
         typealias Position = ExtractedReceiptDocument.Selection
         let document = ExtractedReceiptDocument(digest: Data(repeating: 4, count: 32), pages: [

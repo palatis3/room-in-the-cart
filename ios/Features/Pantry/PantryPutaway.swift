@@ -95,7 +95,7 @@ extension ReceiptImportDraft.Line {
 }
 
 struct PutawayOverlap: Error {
-    enum Choice { case earlier(UUID), additional }
+    enum Choice: Equatable { case earlier(UUID), additional }
     let basis: UUID
     let ordinal: Int
     let line: ReviewedReceiptDecision

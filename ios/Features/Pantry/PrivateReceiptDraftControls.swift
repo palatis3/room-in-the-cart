@@ -2,7 +2,7 @@ import CoreDomain
 import SwiftUI
 
 /// Private, editable text review. The document contains recognized text and geometry, never source media.
-struct ReceiptLineDraft: Codable {
+struct ReceiptLineDraft: Codable, Equatable {
     typealias Position = ExtractedReceiptDocument.Selection
     let workspaceID: UUID
     let document: ExtractedReceiptDocument
@@ -435,19 +435,49 @@ extension SavedReceiptDraft.Payload {
     }
 }
 
+/// Re-read the presented editor on both sides of the asynchronous write. A
+/// successful older write is still resumable, but cannot dismiss newer edits.
+@MainActor
+struct ReceiptDraftPause {
+    let id: UUID
+    let current: () -> SavedReceiptDraft.Payload?
+    let save: (SavedReceiptDraft.Payload) async -> Bool
+    let leave: () -> Void
+
+    func perform() async {
+        guard let snapshot = current(), snapshot.sourceID == id else { return }
+        guard await save(snapshot), current() == snapshot else { return }
+        leave()
+    }
+}
+
+private struct PrivateReceiptEditingLock: ViewModifier {
+    @ObservedObject var session: PrivateReceiptDraftSession
+
+    func body(content: Content) -> some View {
+        content.disabled(session.busy)
+    }
+}
+
+extension View {
+    @ViewBuilder func lockReceiptEditing(during session: PrivateReceiptDraftSession?) -> some View {
+        if let session { modifier(PrivateReceiptEditingLock(session: session)) } else { self }
+    }
+}
+
 struct ReceiptSaveAndPauseButton: View {
     @ObservedObject var session: PrivateReceiptDraftSession
     let model: PantryModel
     let id: UUID
-    let payload: () -> SavedReceiptDraft.Payload
+    let payload: () -> SavedReceiptDraft.Payload?
     let leave: () -> Void
 
     var body: some View {
         if model.permitsPrivateReceiptDraft, session.saved == nil || session.activeRevision(for: id) != nil {
             Button(putawayText("Save draft and pause")) {
-                let snapshot = payload()
                 Task {
-                    if await session.write(snapshot, id: id, model: model) { leave() }
+                    await ReceiptDraftPause(id: id, current: payload, save: { await session.write($0, id: id, model: model) },
+                                            leave: leave).perform()
                 }
             }
             .disabled(!session.ready || session.busy)
@@ -461,19 +491,21 @@ struct PrivateReceiptExitActions: View {
     @ObservedObject var session: PrivateReceiptDraftSession
     let model: PantryModel
     let id: UUID
-    let payload: SavedReceiptDraft.Payload
+    let payload: () -> SavedReceiptDraft.Payload?
     let leave: () -> Void
 
     var body: some View {
         Button(pantryText("Save draft and close")) {
             Task {
-                if await session.write(payload, id: id, model: model) { leave() }
+                await ReceiptDraftPause(id: id, current: payload, save: { await session.write($0, id: id, model: model) },
+                                        leave: leave).perform()
             }
         }
         .disabled(!session.ready || session.busy)
         .accessibilityIdentifier("receipt.exit.save")
         Button(session.activeRevision(for: id) == nil ? pantryText("Discard draft") : pantryText("Discard unsaved changes"),
                role: .destructive, action: leave)
+            .disabled(session.busy)
             .accessibilityIdentifier("receipt.exit.discard")
         Button(pantryText("Keep editing"), role: .cancel) {}
             .accessibilityIdentifier("receipt.exit.keepEditing")
