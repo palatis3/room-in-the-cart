@@ -166,13 +166,20 @@ import XCTest
         tap(store.buttons["Done"])
         tap(app.navigationBars["Shopping list"].buttons.firstMatch)
         let summary = "1 carton of 2 cartons picked · 1 carton still needed"
-        XCTAssertTrue(quickAmount.waitForExistence(timeout: 8))
-        XCTAssertEqual(quickAmount.value as? String, "Milk, " + summary)
+        func assertPartiallyPickedMilk() {
+            let row = app.buttons["shop.inspect-" + id]
+            XCTAssertTrue(row.waitForExistence(timeout: 8))
+            XCTAssertEqual(row.label, "Inspect Milk")
+            XCTAssertEqual(row.value as? String, summary)
+            XCTAssertTrue(row.staticTexts["1 carton still needed"].exists)
+            XCTAssertEqual(app.buttons["shop.check-" + id].label, "Check Milk")
+            XCTAssertFalse(quickAmount.exists, "An existing partial pick protects its original requested quantity.")
+        }
+        assertPartiallyPickedMilk()
 
         app.terminate()
         launch(reset: false)
-        XCTAssertTrue(quickAmount.waitForExistence(timeout: 8))
-        XCTAssertEqual(quickAmount.value as? String, "Milk, " + summary)
+        assertPartiallyPickedMilk()
         tap(app.buttons["openPickupList"])
         tap(app.buttons["ledgerInStore"])
         XCTAssertTrue(tripRow.waitForExistence(timeout: 8))
@@ -185,6 +192,10 @@ import XCTest
         XCTAssertTrue(restored.contains("2 cartons"), restored)
         XCTAssertFalse(restored.contains("still needed"), restored)
         XCTAssertFalse(aisle.buttons["inStoreUncheck-" + id].exists)
+        tap(store.buttons["Done"])
+        tap(app.navigationBars["Shopping list"].buttons.firstMatch)
+        XCTAssertTrue(quickAmount.waitForExistence(timeout: 8))
+        XCTAssertEqual(quickAmount.value as? String, "Milk, 2 cartons")
     }
 
     func testPickedDiscountAndUnknownMilkReopenInTheGuestTrip() {
