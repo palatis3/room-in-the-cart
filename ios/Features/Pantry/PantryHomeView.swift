@@ -184,9 +184,13 @@ struct PantryHomeView: View {
                         Button {
                             openToolsScope = toolsScope
                         } label: {
-                            Label(pantryText("Pantry tools"), systemImage: "slider.horizontal.3")
-                                .labelStyle(.titleOnly)
+                            if typeSize.isAccessibilitySize {
+                                Image(systemName: "slider.horizontal.3")
+                            } else {
+                                Text(pantryText("Pantry tools"))
+                            }
                         }
+                        .accessibilityLabel(pantryText("Pantry tools"))
                         .accessibilityIdentifier("pantry.moreTools")
                     }
                 }
@@ -544,6 +548,7 @@ private struct PantryToolsDirectory: View {
                         }.disabled(model.busy).accessibilityIdentifier("pantry.refresh")
                     }
                 }
+                .accessibilityIdentifier("pantry.tools")
                 .modifier(PantryEntryPresentation(model: model, accessAllowed: live, sheet: $sheet,
                     loadsOnAppearance: false, handlesReview: sheet != nil, revealSavedLot: revealSavedLot))
             } else {

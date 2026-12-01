@@ -102,6 +102,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     @ViewBuilder let saveStatus: () -> SaveStatus
     @State private var weekStart = Date()
     @State private var showWeekGrid = false
+    @State private var choosingRecipeSource = false
     private struct RecipeEditor: Identifiable {
         let id = UUID()
         let recipe: MealTemplate?
@@ -134,17 +135,16 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                                 }
                                 Button(dinnerText("Plan this dinner")) { handoff = first }
                                     .buttonStyle(PrimaryAction()).accessibilityIdentifier("dinner.planSaved")
-                                recipeEditorButton(library, recipe: first, featured: true)
+                                recipeEditorButton(recipe: first, featured: true)
                             }.padding(.vertical, 6)
                             reusableCookLink(library, recipe: first)
                             availableTonightLink
                         }
                         Section {
                             ForEach(library.workspace.mealTemplates.dropFirst()) { recipe in
-                                recipeEditorButton(library, recipe: recipe)
+                                recipeEditorButton(recipe: recipe)
                             }
-                            recipeEditorButton(library)
-                            pasteRecipeButton
+                            recipeSourceButton(library)
                         }
                     } else {
                         Section {
@@ -152,11 +152,10 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                                 DinnerTonightHeading(title: dinnerText(model.workspace.shops.isEmpty ? "No dinner planned" : "No pickup selected"),
                                     detail: dinnerText("You can add recipes before starting a shopping list.")) { EmptyView() }
                                 if let library = privateRecipeLibrary {
-                                    recipeEditorButton(library).buttonStyle(PrimaryAction())
+                                    recipeSourceButton(library).buttonStyle(PrimaryAction())
                                 }
                             }.padding(.vertical, 6)
                             availableTonightLink
-                            if privateRecipeLibrary != nil { pasteRecipeButton }
                         }
                     }
                     Section {
@@ -308,7 +307,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                     }.accessibilityIdentifier("dinner.planSaved")
                     reusableCookLink(library, recipe: recipe)
                 }
-                pasteRecipeButton.disabled(!model.editable)
+                recipeSourceButton(library).disabled(!model.editable)
             }
             NavigationLink { RecipeCaptureEntry(model: model) } label: {
                 WorkingRouteLabel(captureText("Review a recipe from text or photo"), systemImage: "doc.viewfinder")
@@ -324,28 +323,36 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         }.accessibilityIdentifier("cooking.openReusableDinner")
     }
 
-    private var pasteRecipeButton: some View {
-        Button { editingRecipe = RecipeEditor(recipe: nil, pasteEntry: true) } label: {
-            WorkingRouteLabel(dinnerText("Paste ingredients and steps"), systemImage: "doc.on.clipboard")
-        }.accessibilityIdentifier("dinner.pasteRecipe")
-    }
-
-    private func recipeEditorButton(_ ledger: LedgerModel, recipe: MealTemplate? = nil, featured: Bool = false) -> some View {
+    private func recipeEditorButton(recipe: MealTemplate, featured: Bool = false) -> some View {
         Button { editingRecipe = RecipeEditor(recipe: recipe) } label: {
-            if let recipe, featured {
+            if featured {
                 Label(dinnerText("Edit saved recipe"), systemImage: "pencil")
                     .accessibilityLabel(dinnerFormat("Edit saved recipe, %@", recipe.title))
-            } else if let recipe {
-                Text(verbatim: recipe.title).font(.system(.title3, design: .serif, weight: .semibold))
             } else {
-                let title = dinnerText(ledger.workspace.mealTemplates.isEmpty ? "Add a recipe" : "Replace Free reusable dinner")
-                if typeSize.isAccessibilitySize {
-                    Text(verbatim: title).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Label(title, systemImage: "book")
-                }
+                Text(verbatim: recipe.title).font(.system(.title3, design: .serif, weight: .semibold))
             }
-        }.accessibilityIdentifier(recipe.map { "dinner.savedRecipe." + $0.id.uuidString } ?? "dinner.saveFirstRecipe")
+        }.accessibilityIdentifier("dinner.savedRecipe." + recipe.id.uuidString)
+    }
+
+    private func recipeSourceButton(_ ledger: LedgerModel) -> some View {
+        let title = dinnerText(ledger.workspace.mealTemplates.isEmpty ? "Add a recipe" : "Replace Free reusable dinner")
+        return Button { choosingRecipeSource = true } label: {
+            if typeSize.isAccessibilitySize {
+                Text(verbatim: title).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Label(title, systemImage: "book")
+            }
+        }.accessibilityIdentifier("dinner.saveFirstRecipe")
+            .confirmationDialog(title, isPresented: $choosingRecipeSource, titleVisibility: .visible) {
+                Button(dinnerText("Write a recipe")) { startRecipeEntry(pasteEntry: false) }
+                Button(dinnerText("Paste ingredients and steps")) { startRecipeEntry(pasteEntry: true) }
+                Button(ledgerText("Cancel"), role: .cancel) {}
+            }
+    }
+
+    private func startRecipeEntry(pasteEntry: Bool) {
+        guard privateRecipeLibrary != nil, model.shop == nil || (model.accessAvailable && model.editable) else { return }
+        editingRecipe = RecipeEditor(recipe: nil, pasteEntry: pasteEntry)
     }
 
     private var privateRecipeLibrary: LedgerModel? {

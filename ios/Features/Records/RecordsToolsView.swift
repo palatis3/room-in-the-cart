@@ -85,7 +85,9 @@ struct RecordsToolsView: View {
                         }
                     } label: {
                         Label(recordsText("Go to a recovery tool"), systemImage: "list.bullet")
-                            .frame(minHeight: 44)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                     }.accessibilityIdentifier("records.toolDirectory")
                 }
             }

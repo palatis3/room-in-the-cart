@@ -131,8 +131,13 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
 
         tap(tabButton("Pantry", symbol: "cabinet"))
-        tap(app.buttons["pantry.setup.apply"])
-        tap(app.pantryToolButton("pantry.tonight"))
+        let setup = app.buttons["pantry.setup.apply"]
+        let setupVisible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: setup)
+        XCTAssertEqual(XCTWaiter.wait(for: [setupVisible], timeout: 8), .completed)
+        setup.tap()
+        let tonight = app.pantryToolButton("pantry.tonight")
+        reveal(tonight, in: app.collectionViews["pantry.tools"])
+        tonight.tap()
         let chooser = app.navigationBars["Tonight"]
         XCTAssertTrue(chooser.waitForExistence(timeout: 8))
         tap(chooser.buttons.firstMatch)
@@ -1486,7 +1491,12 @@ final class RoomInTheCartUITests: XCTestCase {
             XCTAssertFalse(app.buttons["records.prepareOwnerText"].exists)
             screenshot(spanish ? "Kitchen 2 — Recovery — es-MX AX5" : "Kitchen 2 — Recovery — en-US")
             tap(app.buttons["records.toolDirectory"])
-            tap(app.buttons[spanish ? "Recuperar registros de un archivo" : "Restore records from a file"])
+            let restore = app.descendants(matching: .any).matching(NSPredicate(
+                format: "label == %@ AND (elementType == %d OR elementType == %d)",
+                spanish ? "Recuperar registros de un archivo" : "Restore records from a file",
+                XCUIElement.ElementType.menuItem.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch
+            XCTAssertTrue(restore.waitForExistence(timeout: 5), app.debugDescription)
+            restore.tap()
             let introduction = app.staticTexts["records.restoreIntroduction"]
             let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: introduction)
             XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 5), .completed, "Jump to the recovery instructions without selecting any file")
@@ -2663,10 +2673,12 @@ final class RoomInTheCartUITests: XCTestCase {
 
     /// Query by stable identifiers and scroll the native container. No screen
     /// coordinates, content seeding, or hardcoded screen-size assumptions.
-    private func reveal(_ target: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    private func reveal(_ target: XCUIElement, in container: XCUIElement? = nil,
+                        file: StaticString = #filePath, line: UInt = #line) {
         if target.exists && target.isHittable { return }
         let scroll: XCUIElement
-        if app.collectionViews.firstMatch.exists { scroll = app.collectionViews.firstMatch }
+        if let container { scroll = container }
+        else if app.collectionViews.firstMatch.exists { scroll = app.collectionViews.firstMatch }
         else if app.tables.firstMatch.exists { scroll = app.tables.firstMatch }
         else if app.scrollViews.firstMatch.exists { scroll = app.scrollViews.firstMatch }
         else { scroll = app }

@@ -71,7 +71,6 @@ struct DinnerRotationEditor: View {
     @State private var saving = false
     @State private var confirmDiscard = false
     @Environment(\.dismiss) private var dismiss
-    @FocusState private var nameFocused: Bool
 
     init(model: DinnerFeatureModel, existing: DinnerRotation?) {
         self.model = model
@@ -98,12 +97,18 @@ struct DinnerRotationEditor: View {
     }
 
     var body: some View {
+        DinnerEditorFocus { focus in editor(focus) }
+            .dinnerAccess(model)
+    }
+
+    private func editor(_ focus: FocusState<String?>.Binding) -> some View {
         WorkingForm {
             if authorized {
                 Section {
-                    WorkingField(dinnerText("Rotation name")) {
+                    DinnerNamedInput(title: dinnerText("Rotation name"), activate: { focus.wrappedValue = "name" }) {
                         TextField(dinnerText("Rotation name"), text: $title, prompt: Text(dinnerText("For example, Weeknight favorites")))
-                            .textFieldStyle(WorkingInputStyle()).focused($nameFocused).submitLabel(.done)
+                            .focused(focus, equals: "name").submitLabel(.done)
+                            .onSubmit { focus.wrappedValue = nil }
                             .accessibilityIdentifier("dinner.rotation.name")
                     }
                 }
@@ -128,7 +133,7 @@ struct DinnerRotationEditor: View {
                 }
                 Section {
                     Button(dinnerText("Add rotation entry")) { entries.append(DinnerRotationRow()) }.disabled(entries.count >= 100)
-                    Button(dinnerText("Save rotation"), action: save)
+                    Button(dinnerText("Save rotation")) { focus.wrappedValue = nil; save() }
                         .buttonStyle(PrimaryAction()).disabled(!canSave).accessibilityIdentifier("dinner.rotation.save")
                 }
                 if !originalIsCurrent {
@@ -138,7 +143,7 @@ struct DinnerRotationEditor: View {
             } else { Text(dinnerText("Planning access changed or expired. Reconnect and review again.")) }
         }
         .disabled(saving)
-        .navigationTitle(dinnerText(existing == nil ? "Create rotation" : "Edit rotation")).dinnerAccess(model)
+        .navigationTitle(dinnerText(existing == nil ? "Create rotation" : "Edit rotation"))
         .navigationBarBackButtonHidden(dirty)
         .toolbar {
             if dirty {
@@ -156,7 +161,6 @@ struct DinnerRotationEditor: View {
     private func save() {
         guard canSave else { return }
         saving = true
-        nameFocused = false
         let converted = entries.compactMap { row in
             row.acceptedDinnerID.map { DinnerRotationEntry(id: row.id, acceptedDinnerID: $0, dayOffset: row.offset < 0 ? nil : row.offset, pinned: row.pinned) }
         }

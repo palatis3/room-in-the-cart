@@ -1,6 +1,8 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "For example, bean tacos": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "For example, bean tacos"}}, "es": {"stringUnit": {"state": "translated", "value": "Por ejemplo, tacos de frijoles"}}}},
+    "For example, 2": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "For example, 2"}}, "es": {"stringUnit": {"state": "translated", "value": "Por ejemplo, 2"}}}},
     "Choose a meal and night for free.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Choose a meal and night for free."}}, "es": {"stringUnit": {"state": "translated", "value": "Elige gratis una cena y una fecha."}}}},
     "Choose a night or see a meal you already planned.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Choose a night or see a meal you already planned."}}, "es": {"stringUnit": {"state": "translated", "value": "Elige una noche o consulta una cena que ya planeaste."}}}},
     "Choose a saved dinner for this entry.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Choose a saved dinner for this entry."}}, "es": {"stringUnit": {"state": "translated", "value": "Elige una cena guardada para esta entrada."}}}},
@@ -19,6 +21,7 @@
     "My dinner plan": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "My dinner plan"}}, "es": {"stringUnit": {"state": "translated", "value": "Mi plan de cenas"}}}},
     "Only add ingredients you want to review for your grocery list.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Only add ingredients you want to review for your grocery list."}}, "es": {"stringUnit": {"state": "translated", "value": "Agrega solo los ingredientes que quieras revisar para tu lista de compras."}}}},
     "Paste ingredients and steps": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Paste ingredients and steps"}}, "es": {"stringUnit": {"state": "translated", "value": "Pegar ingredientes y pasos"}}}},
+    "Write a recipe": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Write a recipe"}}, "es": {"stringUnit": {"state": "translated", "value": "Escribir una receta"}}}},
     "Plan a dinner for %@": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Plan a dinner for %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Planear una cena para %@"}}}},
     "Plan one dinner": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Plan one dinner"}}, "es": {"stringUnit": {"state": "translated", "value": "Planear una cena"}}}},
     "Plan what to cook and which days to serve it.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Plan what to cook and which days to serve it."}}, "es": {"stringUnit": {"state": "translated", "value": "Planea qué cocinar y qué días servirlo."}}}},

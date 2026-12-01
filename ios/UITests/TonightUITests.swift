@@ -21,14 +21,22 @@ import XCTest
         let open = app.buttons["dinner.saveFirstRecipe"]
         let editor = app.navigationBars["Enter a recipe"]
         let cancel = editor.buttons["tonight.recipe.cancel"]
+        XCTAssertTrue(open.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["dinner.pasteRecipe"].exists)
         tap(open)
+        let paste = app.buttons["Paste ingredients and steps"]
+        XCTAssertTrue(paste.waitForExistence(timeout: 5))
+        tap(app.buttons["Cancel"])
+        XCTAssertTrue(paste.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(editor.exists)
+        openDinnerRecipeSource()
         let notice = app.staticTexts["tonight.recipe.saveNotice"]
         XCTAssertTrue(notice.waitForExistence(timeout: 8))
         XCTAssertTrue(notice.label.contains("restarting the app clears unsaved entries"))
         tap(cancel)
         XCTAssertTrue(editor.waitForNonExistence(timeout: 8))
 
-        tap(open)
+        openDinnerRecipeSource()
         let servings = app.textFields["tonight.recipe.servings"]
         let ingredient = app.textFields["tonight.recipe.ingredient"]
         fill(servings, "2")
@@ -50,7 +58,7 @@ import XCTest
         tap(cancel)
         alert.buttons["Discard recipe"].tap()
         XCTAssertTrue(editor.waitForNonExistence(timeout: 8))
-        tap(open)
+        openDinnerRecipeSource()
         XCTAssertTrue(servings.waitForExistence(timeout: 8))
         XCTAssertEqual(servings.value as? String ?? "", "")
         reveal(ingredient)
@@ -63,7 +71,7 @@ import XCTest
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         tap(app.tabBars.buttons["Dinners"])
-        tap(app.buttons["dinner.saveFirstRecipe"])
+        openDinnerRecipeSource()
         fill(app.textFields["tonight.recipe.title"], "Corn and beans")
         fill(app.textFields["tonight.recipe.servings"], "2")
         fill(app.textFields["tonight.recipe.minutes"], "10")
@@ -115,7 +123,7 @@ import XCTest
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(es)", "-AppleLocale", "es_MX"]
         app.launch()
         tap(app.tabBars.buttons["Cenas"])
-        tap(app.buttons["dinner.pasteRecipe"])
+        openDinnerRecipeSource("Pegar ingredientes y pasos")
         fill(app.textViews["dinner.recipe.sourceText"], [
             "Pan con huevo", "Rinde 1 porción", "Ingredientes", "1 rebanada de pan integral", "1 huevo",
             "Preparación", "Tuesta el pan.", "Sirve el huevo."
@@ -163,7 +171,7 @@ import XCTest
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
         app.launch()
         tap(app.tabBars.buttons["Cenas"])
-        tap(app.buttons["dinner.saveFirstRecipe"])
+        openDinnerRecipeSource("Escribir una receta")
         XCTAssertTrue(app.navigationBars["Escribir una receta"].waitForExistence(timeout: 5))
         // The caption occupies the upper portion of the field’s advertised
         // accessibility frame on the small device at this text size.
@@ -343,7 +351,7 @@ import XCTest
         tap(app.buttons["pantry.confirm"])
         XCTAssertTrue(app.buttons["pantry.confirm"].waitForNonExistence(timeout: 8))
         tap(app.tabBars.buttons["Dinners"])
-        tap(app.buttons["dinner.saveFirstRecipe"])
+        openDinnerRecipeSource()
         fill(app.textFields["tonight.recipe.title"], recipe)
         fill(app.textFields["tonight.recipe.servings"], "2")
         fill(app.textFields["tonight.recipe.minutes"], "10")
@@ -483,7 +491,7 @@ import XCTest
         let amounts = app.textFields.matching(NSPredicate(format: "label == %@", spanish ? "Cantidad (obligatoria)" : "Amount (required)"))
         let ingredients = app.textFields.matching(identifier: "tonight.recipe.ingredient")
         tap(dinners)
-        tap(app.buttons["dinner.saveFirstRecipe"])
+        openDinnerRecipeSource(spanish ? "Escribir una receta" : "Write a recipe")
         fill(app.textFields["tonight.recipe.title"], spanish ? "Tacos de huevo" : "Egg tacos")
         fill(app.textFields["tonight.recipe.servings"], "2")
         fill(ingredients.firstMatch, staple)
@@ -560,7 +568,7 @@ import XCTest
         app.launch()
         let dinners = app.tabBars.buttons[spanish ? "Cenas" : "Dinners"]
         tap(dinners)
-        tap(app.buttons["dinner.pasteRecipe"])
+        openDinnerRecipeSource(spanish ? "Pegar ingredientes y pasos" : "Paste ingredients and steps")
         fill(app.textViews["dinner.recipe.sourceText"], source)
         tap(app.buttons["dinner.recipe.reviewPaste"])
         func choose(_ index: Int, _ use: String) {
@@ -627,7 +635,7 @@ import XCTest
         }
         app.launch()
         tap(app.tabBars.buttons["Dinners"])
-        tap(app.buttons["dinner.pasteRecipe"])
+        openDinnerRecipeSource("Paste ingredients and steps")
         let source = app.textViews["dinner.recipe.sourceText"]
         fill(source, "Family pita supper\nServes 4\nPrep time: 25 minutes\n2 sweet potatoes\n4 pitas\nRoast the potatoes.")
         tap(app.buttons["dinner.recipe.reviewPaste"])
@@ -740,7 +748,7 @@ import XCTest
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         tap(app.tabBars.buttons["Dinners"])
-        tap(app.buttons["dinner.saveFirstRecipe"])
+        openDinnerRecipeSource()
         fill(app.textFields["tonight.recipe.title"], "Lemon chickpeas")
         fill(app.textFields["tonight.recipe.servings"], "2")
         fill(app.textFields["tonight.recipe.ingredient"], "Lemon")
@@ -788,6 +796,16 @@ import XCTest
         tap(app.buttons["dinner.handoff.openList"])
         XCTAssertTrue(app.fullListCheck(labeled: "Check Lemon").waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertFalse(app.fullListCheck(labeled: "Check Chickpeas").exists)
+
+        tap(app.tabBars.buttons["Dinners"])
+        let replaceRecipe = app.buttons["dinner.saveFirstRecipe"]
+        reveal(replaceRecipe)
+        XCTAssertEqual(replaceRecipe.label, "Replace Free reusable dinner")
+        XCTAssertFalse(app.buttons["dinner.pasteRecipe"].exists)
+        openDinnerRecipeSource("Paste ingredients and steps")
+        XCTAssertTrue(app.navigationBars["Paste a recipe"].waitForExistence(timeout: 5))
+        tap(app.buttons["tonight.recipe.cancel"])
+        XCTAssertTrue(replaceRecipe.waitForExistence(timeout: 8))
     }
 
     func testExampleRecipeRecoversServingsAndReturnsToOnlyTheSelectedIngredient() {
@@ -1077,6 +1095,10 @@ import XCTest
             app.scrollForm(in: area, upward: !row.exists || row.frame.midY > area.midY, besideFields: true)
         }
         XCTFail("Expected the pantry row to be visible above the keyboard: " + row.debugDescription, file: file, line: line)
+    }
+    private func openDinnerRecipeSource(_ label: String = "Write a recipe") {
+        tap(app.buttons["dinner.saveFirstRecipe"])
+        tap(app.buttons[label])
     }
     private func fill(_ element: XCUIElement, _ value: String) {
         tap(element)

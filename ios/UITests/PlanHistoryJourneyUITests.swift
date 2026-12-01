@@ -3,6 +3,20 @@ import XCTest
 final class PlanHistoryJourneyUITests: XCTestCase {
     private let app = XCUIApplication()
 
+    override func tearDownWithError() throws {
+        if (testRun?.failureCount ?? 0) > 0 {
+            let hierarchy = XCTAttachment(string: app.debugDescription)
+            hierarchy.name = "Free sample accessibility hierarchy"
+            hierarchy.lifetime = .keepAlways
+            add(hierarchy)
+            let image = XCTAttachment(screenshot: app.screenshot())
+            image.name = "Free sample failure"
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        app.terminate()
+    }
+
     func testEnglishFreeBasketReturnsToTheSameTwoDinnerExample() {
         exerciseFreeBasket(spanish: false)
     }
@@ -22,9 +36,12 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         app.launch()
         tap(app.tabBars.buttons[spanish ? "Cenas" : "Dinners"])
         tap(app.buttons["dinnerStartPickup"])
-        let name = app.textFields["ledgerShopName"]
+        let name = app.descendants(matching: .any).matching(identifier: "ledgerShopName")
+            .matching(NSPredicate(format: "elementType IN %@", [XCUIElement.ElementType.textField.rawValue,
+                                                               XCUIElement.ElementType.textView.rawValue])).firstMatch
         tap(name)
         name.typeText("Mercado Sol")
+        tap(app.buttons["ledger.shopName.done"])
         tap(app.buttons["ledgerCreateShop"])
         tap(app.buttons["dinner.threeNightBasket"])
         tap(app.buttons["membership.sample"])
@@ -32,10 +49,14 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         let subtotal = app.descendants(matching: .any).matching(identifier: "membership.sample.subtotal").firstMatch
         reveal(subtotal)
         let tacos = subtotal.label + (subtotal.value as? String ?? "")
+        let soupChoice = app.buttons[spanish ? "Sopa de tortilla" : "Tortilla soup"]
         if spanish {
-            tap(app.buttons["membership.sample.dinners"])
+            let picker = app.buttons["membership.sample.dinners"]
+            reveal(picker, towardTop: true)
+            picker.tap()
         }
-        tap(app.buttons[spanish ? "Sopa de tortilla" : "Tortilla soup"])
+        reveal(soupChoice, towardTop: true)
+        soupChoice.tap()
         reveal(subtotal)
         let soup = subtotal.label + (subtotal.value as? String ?? "")
         XCTAssertNotEqual(soup, tacos)
@@ -47,7 +68,9 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         let returnToExample = app.buttons["membership.free"]
         reveal(returnToExample)
         XCTAssertTrue(app.windows.firstMatch.frame.contains(returnToExample.frame))
-        tap(returnToExample)
+        XCTAssertEqual(returnToExample.label, spanish ? "Volver al ejemplo" : "Back to the example")
+        returnToExample.tap()
+        XCTAssertTrue(returnToExample.waitForNonExistence(timeout: 5))
         reveal(subtotal, towardTop: true)
         XCTAssertEqual(subtotal.label + (subtotal.value as? String ?? ""), soup)
         XCTAssertFalse(app.buttons["membership.subscribe"].exists)

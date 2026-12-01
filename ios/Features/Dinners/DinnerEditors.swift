@@ -38,7 +38,7 @@ extension View {
 }
 
 /// The caption focuses its separately editable field. VoiceOver exposes one native input.
-private struct DinnerNamedInput<Field: View>: View {
+struct DinnerNamedInput<Field: View>: View {
     let title: String
     let activate: () -> Void
     @ViewBuilder let field: () -> Field
@@ -64,7 +64,7 @@ private struct DinnerNamedInput<Field: View>: View {
 
 /// Hosting focus with the Form keeps its fields and Done control in the same
 /// SwiftUI focus scope, including inside the periodic access check on iOS 17.
-private struct DinnerEditorFocus<Content: View>: View {
+struct DinnerEditorFocus<Content: View>: View {
     @FocusState private var field: String?
     @ViewBuilder let content: (FocusState<String?>.Binding) -> Content
     var body: some View { content($field) }
@@ -395,7 +395,7 @@ struct DinnerTemplateFields<Night: View>: View {
     var body: some View {
         Section(dinnerText("Dinner")) {
             DinnerNamedInput(title: dinnerText("Dinner name"), activate: { focus.wrappedValue = "title" }) {
-                TextField(dinnerText("Dinner name"), text: $draft.title, prompt: Text(verbatim: "—"))
+                TextField(dinnerText("Dinner name"), text: $draft.title, prompt: Text(dinnerText("For example, bean tacos")))
                     .focused(focus, equals: "title")
                     .submitLabel(.next)
                     .onSubmit { focus.wrappedValue = "servings" }
@@ -405,7 +405,7 @@ struct DinnerTemplateFields<Night: View>: View {
                 Text(dinnerText("Enter a dinner name.")).foregroundStyle(Theme.error).accessibilityIdentifier("dinner.manual.nameError")
             }
             DinnerNamedInput(title: dinnerText("Total servings"), activate: { focus.wrappedValue = "servings" }) {
-                TextField(dinnerText("Total servings"), text: $draft.servings, prompt: Text(verbatim: "—"))
+                TextField(dinnerText("Total servings"), text: $draft.servings, prompt: Text(dinnerText("For example, 2")))
                     .focused(focus, equals: "servings")
                     .accessibilityIdentifier("ledgerDinnerServings")
                     .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
