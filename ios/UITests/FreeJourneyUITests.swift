@@ -2608,25 +2608,7 @@ import XCTest
         let date = app.switches["receipt.purchaseDateConfirmation"]
         XCTAssertTrue(date.waitForExistence(timeout: 10), "The selected image should hand its lines to the receipt editor.")
         XCTAssertFalse(app.buttons["receipt.commit"].exists)
-        let calendar = Calendar.current
-        let today = Date()
-        let yesterday = try XCTUnwrap(calendar.date(byAdding: .day, value: -1, to: today))
-        let spoken = DateFormatter()
-        spoken.locale = Locale(identifier: "en_US")
-        spoken.calendar = calendar
-        spoken.dateFormat = "EEEE, MMMM d"
-        receiptTap(app.buttons["receipt.purchaseDate"])
-        let picker = app.datePickers["Purchase date"]
-        if !calendar.isDate(today, equalTo: yesterday, toGranularity: .month) {
-            receiptTap(picker.buttons["DatePicker.PreviousMonth"])
-        }
-        receiptTap(picker.buttons[spoken.string(from: yesterday)])
-        XCTAssertTrue(date.wait(for: \.isHittable, toEqual: true, timeout: 8))
-        let confirmation = date.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
-        XCTAssertTrue(scrollableArea().contains(confirmation.screenPoint), "Date confirmation must remain reachable without another scroll.")
-        XCTAssertEqual(date.value as? String, "0", "Changing the purchase date requires explicit confirmation.")
-        confirmation.tap()
-        XCTAssertEqual(date.value as? String, "1")
+        let purchaseDay = try confirmPreviousMonthPurchaseDate()
         receiptTap(app.buttons["receipt.action.0"])
         receiptTap(app.buttons["Put this food away"])
         enterReceiptField("Rolled oats", id: "receipt.name.0", replacing: true)
@@ -2644,6 +2626,68 @@ import XCTest
         let oatsLot = stock.matching(NSPredicate(format: "label CONTAINS %@", "Rolled oats")).firstMatch
         XCTAssertTrue(oatsLot.waitForExistence(timeout: 8))
         XCTAssertFalse(stock.matching(NSPredicate(format: "label CONTAINS[c] %@", "SERVICE FEE")).firstMatch.exists)
+
+        app.terminate()
+        launch(reset: false)
+        receiptTap(app.pantryTab)
+        receiptTap(app.pantryToolButton("pantry.receiptHistory"))
+        assertText("Room Market · " + purchaseDay)
+    }
+
+    func testLargestTypeCanChoosePreviousReceiptMonthAfterScrolling() throws {
+        openMixedTypedReceipt("Oats 3 count USD 4.20", contentSize: .accessibilityExtraExtraExtraLarge)
+        let selected = app.buttons["receipt.purchaseDate"]
+        let confirmed = app.switches["receipt.purchaseDateConfirmation"]
+        reveal(selected, initiallyUpward: false)
+        let original = selected.label
+        _ = try choosePreviousMonthPurchaseDate()
+        tap(app.buttons["receipt.purchaseDate.cancel"])
+        XCTAssertEqual(selected.label, original)
+        XCTAssertEqual(confirmed.value as? String, "1")
+        receiptTap(selected)
+        tap(app.buttons["receipt.purchaseDate.done"])
+        XCTAssertEqual(selected.label, original)
+        XCTAssertEqual(confirmed.value as? String, "1")
+
+        let day = try confirmPreviousMonthPurchaseDate()
+        reveal(selected, initiallyUpward: false)
+        XCTAssertTrue(selected.label.contains(day), selected.label)
+    }
+
+    private func choosePreviousMonthPurchaseDate() throws -> String {
+        let calendar = Calendar.current
+        let firstOfMonth = try XCTUnwrap(calendar.dateInterval(of: .month, for: Date())?.start)
+        let purchaseDay = try XCTUnwrap(calendar.date(byAdding: .day, value: -1, to: firstOfMonth))
+        let spoken = DateFormatter()
+        spoken.locale = Locale(identifier: "en_US")
+        spoken.calendar = calendar
+        spoken.dateFormat = "EEEE, MMMM d"
+        receiptTap(app.buttons["receipt.purchaseDate"])
+        let picker = app.datePickers["receipt.purchaseDate.calendar"]
+        let previous = picker.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@",
+                                                          "DatePicker.PreviousMonth", "Previous Month")).firstMatch
+        receiptTap(previous)
+        let dayButton = picker.buttons[spoken.string(from: purchaseDay)]
+        XCTAssertTrue(dayButton.waitForExistence(timeout: 5), "The previous month should open.")
+        // Moving the calendar must preserve the month the shopper is browsing.
+        scrollContent(upward: true)
+        XCTAssertTrue(dayButton.waitForExistence(timeout: 5), "Scrolling must preserve the displayed month.")
+        receiptTap(dayButton)
+        spoken.dateFormat = "MMMM d, yyyy"
+        return spoken.string(from: purchaseDay)
+    }
+
+    private func confirmPreviousMonthPurchaseDate() throws -> String {
+        let date = app.switches["receipt.purchaseDateConfirmation"]
+        let day = try choosePreviousMonthPurchaseDate()
+        tap(app.buttons["receipt.purchaseDate.done"])
+        XCTAssertTrue(date.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        let confirmation = date.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+        XCTAssertTrue(scrollableArea().contains(confirmation.screenPoint), "Date confirmation must remain reachable without another scroll.")
+        XCTAssertEqual(date.value as? String, "0", "Changing the purchase date requires explicit confirmation.")
+        confirmation.tap()
+        XCTAssertEqual(date.value as? String, "1")
+        return day
     }
 
     private func openShareExtension(from source: String) {
