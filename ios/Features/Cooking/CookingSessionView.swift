@@ -21,7 +21,7 @@ import SwiftUI
     @State private var alerts = false
     @State private var confirmEnd = false
     @State private var showingTimers = false
-    @State private var returningToTimerStep = false
+    @State private var returningToTimer: CookingTimer?
     @State private var readback: CookReadbackInstruction?
     @State private var noteExcerpt: String?
     private enum Input { case minutes, noteExcerpt }
@@ -189,10 +189,12 @@ import SwiftUI
             else { model.retire() }
         }
         .sheet(isPresented: $showingTimers, onDismiss: {
-            guard model.ready && model.context.authorize() else { returningToTimerStep = false; return }
-            if returningToTimerStep {
-                returningToTimerStep = false
-                revealInstruction(index, scroll: scroll)
+            let source = returningToTimer
+            returningToTimer = nil
+            guard scenePhase == .active, model.ready, model.context.authorize() else { return }
+            if let source {
+                guard index == source.step, model.session?.timers.contains(source) == true else { return }
+                revealInstruction(source.step, scroll: scroll)
             } else {
                 timersFocused = true
             }
@@ -400,7 +402,7 @@ import SwiftUI
         guard scenePhase == .active, model.returnToStep(of: timer) else { return }
         readback = nil
         suggestedMinutes()
-        returningToTimerStep = true
+        returningToTimer = timer
         showingTimers = false
     }
 

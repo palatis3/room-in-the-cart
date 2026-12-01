@@ -156,7 +156,7 @@ private struct WalkInReceiptReview: View {
         .workingSurface().privacySensitive().navigationTitle(receiptJourneyText("Compare this shop"))
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(pantryText("Done")) { dismiss() } } }
         .task {
-            await model.load()
+            await model.loadForReceiptComparison()
             if model.permitsReceiptSource { await loadHeaders() } else if authorize() { failed = true }
         }
     }
