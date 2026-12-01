@@ -3,14 +3,16 @@ import XCTest
 
 @MainActor final class GuardianEnrollmentUITests: XCTestCase {
     private let app = XCUIApplication(bundleIdentifier:"dev.roominthecart.app.debug")
-    override func setUpWithError() throws { continueAfterFailure = false }
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        // Keep the XCTest runtime-logging crash workaround limited to iOS 17.
+        if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
+    }
     override func tearDownWithError() throws {
         if (testRun?.failureCount ?? 0) > 0 { capture("Guardian failure " + name) }
         app.terminate()
     }
     private func launch(_ scenario: String? = nil, spanish: Bool = false, rootSynthetic: Bool = false, appleLocale: String? = nil) {
-        // Keep the XCTest runtime-logging crash workaround limited to iOS 17.
-        if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
         app.launchArguments = ["--ui-testing","--guardian-enrollment-fixture","-AppleLanguages",spanish ? "(es)" : "(en)","-AppleLocale",appleLocale ?? (spanish ? "es_US" : "en_US")]
         if spanish { app.launchArguments.append("--guardian-fixture-largest-text") }
         if let scenario { app.launchArguments.append(scenario) }
@@ -112,7 +114,9 @@ import XCTest
         if value.value as? String != "1" { value.coordinate(withNormalizedOffset:CGVector(dx:0.92,dy:0.5)).tap() }
     }
     private func type(_ field: XCUIElement, _ value: String) {
-        reveal(field)
+        // The editable field can already be on a presented sheet while the root fixture's
+        // footer is still in the accessibility tree. Let XCTest focus that specific field.
+        if !field.exists { reveal(field) }
         field.tap()
         // All callers edit single-line fields. Send Return to the focused field.
         // A software keyboard key can still exist after its hit target disappears.
@@ -298,6 +302,8 @@ import XCTest
 
     func testAdultInvitationShowsHouseholdAndOfferedRoleBeforeExplicitJoin() {
         signInFromPrivateSettings(hasHousehold: false, adultInvite: true)
+        let adult = app.switches["I confirm I am an adult"]
+        XCTAssertTrue(adult.waitForExistence(timeout: 10), app.debugDescription)
         toggle("I confirm I am an adult")
         let token = "10000000-0000-4000-8000-000000000001." + String(repeating: "a", count: 43)
         type(app.secureTextFields["household.invite.code"], token)
@@ -348,6 +354,11 @@ import XCTest
         app.buttons["Household requests"].tap()
         XCTAssertTrue(app.buttons["Unlock household access"].waitForExistence(timeout:5))
         XCTAssertFalse(family.exists)
+        let back = app.navigationBars["Household"].buttons.element(boundBy: 0)
+        XCTAssertTrue(back.isHittable)
+        back.tap()
+        XCTAssertTrue(unlock.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.tabBars.count, 0)
 
         app.terminate()
         app.launchArguments.removeAll { $0 == "--reset-guardian-root-fixture" }

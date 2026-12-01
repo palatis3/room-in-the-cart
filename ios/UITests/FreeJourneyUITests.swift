@@ -2785,13 +2785,32 @@ import XCTest
         let share = app.buttons[source]
         XCTAssertTrue(share.waitForExistence(timeout: 12)); share.tap()
         let name = "Room in the Cart"
-        let shortcut = app.cells.matching(NSPredicate(format: "identifier == %@ AND label == %@", "shareCell", name)).firstMatch
-        if shortcut.waitForExistence(timeout: 4) {
-            shortcut.tap()
-            return
+        let service = XCUIApplication(bundleIdentifier: "com.apple.SharingUIService")
+        let shortcut = NSPredicate(format: "identifier == %@ AND label == %@", "shareCell", name)
+        var activity: XCUIElement?
+        var opensAppsList = false
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            for scope in [self.app!, service] where scope.state != .notRunning {
+                let destination = scope.cells.matching(shortcut).firstMatch
+                if destination.exists && destination.isHittable {
+                    activity = destination
+                    return true
+                }
+                let more = scope.cells["More"].firstMatch
+                if more.exists && more.isHittable {
+                    activity = more
+                    opensAppsList = true
+                    return true
+                }
+            }
+            return false
+        }, object: nil)
+        guard XCTWaiter.wait(for: [ready], timeout: 90) == .completed, let activity else {
+            return XCTFail("The system share sheet did not load its destinations. " + self.app.debugDescription)
         }
-        let more = app.cells["More"].firstMatch
-        XCTAssertTrue(more.waitForExistence(timeout: 8), app.debugDescription); more.tap()
+        print("REPLAY ACTIVITY", activity.debugDescription)
+        activity.tap()
+        if !opensAppsList { return }
         let namedCells = app.cells.matching(NSPredicate(format: "label == %@", name))
         // In the iOS 17 Apps list the cell has no label. Its child text names the destination.
         let titledCells = app.tables.cells.containing(.staticText, identifier: name)
