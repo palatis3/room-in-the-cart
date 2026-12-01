@@ -5688,11 +5688,11 @@ import XCTest
         let title = app.textFields["ledgerDinnerTitle"]
         reveal(title, initiallyUpward: false)
         XCTAssertEqual(title.value as? String, "Rice supper")
-        XCTAssertFalse(app.staticTexts["dinner.manual.saved"].exists)
+        let saved = element("dinner.manual.saved")
+        XCTAssertFalse(saved.exists)
         openManualDinnerPreview()
         let applyDinner = app.buttons["dinnerApply"]
         tapVisibleFormRow(applyDinner, marker: "REPEAT_WEEK_CREATE_APPLY")
-        let saved = app.staticTexts["dinner.manual.saved"]
         XCTAssertTrue(saved.waitForExistence(timeout: 10) && saved.isHittable, app.debugDescription)
         XCTAssertTrue(app.staticTexts["Rice supper"].exists)
         XCTAssertFalse(app.buttons["ledgerReviewDinner"].exists)
@@ -5811,7 +5811,18 @@ import XCTest
             app.chooseCalendarDay(originalDay, from: Date(), in: app.datePickers.firstMatch, formatter: dateFormatter, tap: tap)
         }
         openManualDinnerPreview(spanish: spanish)
-        applyFrom(copy("Manual dinner", "Cena manual"), returningTo: tab)
+        let applyManual = app.buttons["dinnerApply"]
+        tapVisibleFormRow(applyManual)
+        XCTAssertTrue(applyManual.waitForNonExistence(timeout: 10), app.debugDescription)
+        if #available(iOS 18, *) {
+            let saved = element("dinner.manual.saved")
+            XCTAssertTrue(saved.waitForExistence(timeout: 10) && saved.isHittable, app.debugDescription)
+            XCTAssertTrue(app.staticTexts[dinner].exists)
+            XCTAssertFalse(app.buttons["ledgerReviewDinner"].exists)
+            tap(app.buttons["dinner.manual.done"])
+            XCTAssertTrue(saved.waitForNonExistence(timeout: 8), app.debugDescription)
+        }
+        XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 10), app.debugDescription)
         openMealWeek(title: weekTitle)
         app.chooseCalendarDay(originalDay, from: Date(), in: weekPicker, formatter: dateFormatter, tap: tap)
         if moveAcrossWeek {

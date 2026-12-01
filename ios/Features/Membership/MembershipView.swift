@@ -104,44 +104,23 @@ struct MembershipBenefits: View {
 }
 
 struct MembershipSampleLink: View {
-    var household: HouseholdModel?
-    var opensInSheet = false
-    @State private var showingSample = false
-    @AccessibilityFocusState private var sampleFocused: Bool
-
     var body: some View {
-        Group {
-            if opensInSheet {
-                Button { showingSample = true } label: { label }
-                    .accessibilityFocused($sampleFocused)
-                    .sheet(isPresented: $showingSample, onDismiss: { sampleFocused = true }) {
-                        NavigationStack {
-                            MembershipDinnerSampleView(household: household)
-                                .toolbar {
-                                    ToolbarItem(placement: .cancellationAction) {
-                                        Button(ht("Close")) { showingSample = false }
-                                    }
-                                }
-                        }
-                        .presentationDetents([.large])
-                    }
-            } else {
-                NavigationLink {
-                    MembershipDinnerSampleView(household: household)
-                } label: { label }
-            }
-        }
+        NavigationLink {
+            MembershipDinnerSampleView(household: nil)
+        } label: { MembershipSampleLabel() }
         .accessibilityIdentifier("membership.sample")
     }
+}
 
-    private var label: some View {
+struct MembershipSampleLabel: View {
+    var body: some View {
         WorkingRouteLabel(mtr("Compare two sample dinners"),
                           detail: mtr("Tacos or soup? See what each basket needs."),
                           systemImage: "basket")
     }
 }
 
-private struct MembershipDinnerSampleView: View {
+struct MembershipDinnerSampleView: View {
     let household: HouseholdModel?
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var soup = false

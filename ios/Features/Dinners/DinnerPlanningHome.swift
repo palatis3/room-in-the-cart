@@ -126,6 +126,8 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         let destination: Destination
     }
     @State private var plannerSheet: PlannerSheet?
+    private enum PlanningTool: Hashable { case rotations, ideas, reservation }
+
     var body: some View {
         List {
             Group {
@@ -258,6 +260,13 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             case .cooked(let id): DinnerCookedPortionsView(model: model, id: id)
             }
         }
+        .navigationDestination(for: PlanningTool.self) { tool in
+            switch tool {
+            case .rotations: DinnerRotationsView(model: model, weekStart: weekStart)
+            case .ideas: DinnerIdeasView(model: model)
+            case .reservation: DinnerReservationView(model: model)
+            }
+        }
         .onChange(of: model.shop?.id) { _, _ in tonightSelection = nil }
         .sheet(item: $plannerSheet) { sheet in
             switch sheet.destination {
@@ -312,16 +321,16 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
 
     private var planningTools: some View {
         Section(dinnerText("Plan another night")) {
-            NavigationLink { DinnerRotationsView(model: model, weekStart: weekStart) } label: {
+            NavigationLink(value: PlanningTool.rotations) {
                 WorkingRouteLabel(dinnerText("Dinner rotations"), detail: dinnerText("Repeat a set of dinners on chosen nights."), systemImage: "arrow.triangle.2.circlepath")
             }.accessibilityIdentifier("dinner.rotations")
             DinnerDecisionButton(model: model, title: dinnerText("Repeat last week"), identifier: "dinner.repeatWeek", systemImage: "calendar.badge.clock") {
                 DinnerRepeatWeekView(model: model, initialDate: weekStart)
             }
-            NavigationLink { DinnerIdeasView(model: model) } label: {
+            NavigationLink(value: PlanningTool.ideas) {
                 WorkingRouteLabel(dinnerText("Review a dinner idea"), systemImage: "fork.knife")
             }
-            NavigationLink { DinnerReservationView(model: model) } label: {
+            NavigationLink(value: PlanningTool.reservation) {
                 WorkingRouteLabel(dinnerText("Protect a lunch or side"), systemImage: "takeoutbag.and.cup.and.straw")
             }
         }.disabled(!model.editable)
