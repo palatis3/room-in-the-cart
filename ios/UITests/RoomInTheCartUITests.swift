@@ -141,18 +141,37 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(setup.isEnabled && !setupFrame.isEmpty &&
                       setupFrame.midY > contentTop && setupFrame.midY < contentBottom)
         // iOS 17 can report the visible list row as non-hittable after switching tabs.
-        let origin = app.frame.origin
-        app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: setupFrame.midX - origin.x, dy: setupFrame.midY - origin.y)).tap()
+        tapScreenCenter(of: setupFrame)
         let directory = app.collectionViews["pantry.tools"]
-        XCTAssertTrue(directory.waitForExistence(timeout: 20), app.debugDescription)
+        let toolsBar = app.navigationBars["Pantry tools"]
+        XCTAssertTrue(toolsBar.waitForExistence(timeout: 20), app.debugDescription)
+        let directoryTop = toolsBar.frame.maxY
+        let directoryBottom = tabBar.exists ? tabBar.frame.minY : app.frame.maxY
+        let visibleTools = CGRect(x: app.frame.minX + 12, y: directoryTop,
+                                  width: app.frame.width - 24, height: directoryBottom - directoryTop)
+        let findPack = directory.buttons["pantry.findPack"]
+        let toolsVisible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard findPack.exists else { return false }
+            let row = findPack.frame
+            return !row.isEmpty && visibleTools.contains(CGPoint(x: row.midX, y: row.midY))
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [toolsVisible], timeout: 15), .completed, app.debugDescription)
+
         let tonight = directory.buttons["pantry.tonight"]
-        reveal(tonight, in: directory)
-        tonight.tap()
+        for _ in 0..<12 {
+            if tonight.exists {
+                let row = tonight.frame
+                if !row.isEmpty && visibleTools.contains(CGPoint(x: row.midX, y: row.midY)) { break }
+            }
+            app.scrollForm(in: visibleTools, upward: true, besideFields: true)
+        }
+        XCTAssertTrue(tonight.exists && tonight.isEnabled, app.debugDescription)
+        let tonightFrame = tonight.frame
+        XCTAssertTrue(!tonightFrame.isEmpty && visibleTools.contains(CGPoint(x: tonightFrame.midX, y: tonightFrame.midY)))
+        tapScreenCenter(of: tonightFrame)
         let chooser = app.navigationBars["Tonight"]
         XCTAssertTrue(chooser.waitForExistence(timeout: 8))
         tap(chooser.buttons.firstMatch)
-        let toolsBar = app.navigationBars["Pantry tools"]
         XCTAssertTrue(toolsBar.waitForExistence(timeout: 8))
         tap(toolsBar.buttons.firstMatch)
         XCTAssertTrue(app.buttons["pantry.moreTools"].waitForExistence(timeout: 8))
@@ -2683,14 +2702,18 @@ final class RoomInTheCartUITests: XCTestCase {
         target.tap()
     }
 
+    private func tapScreenCenter(of frame: CGRect) {
+        let origin = app.frame.origin
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX - origin.x, dy: frame.midY - origin.y)).tap()
+    }
+
     /// Query by stable identifiers and scroll the native container. No screen
     /// coordinates, content seeding, or hardcoded screen-size assumptions.
-    private func reveal(_ target: XCUIElement, in container: XCUIElement? = nil,
-                        file: StaticString = #filePath, line: UInt = #line) {
+    private func reveal(_ target: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         if target.exists && target.isHittable { return }
         let scroll: XCUIElement
-        if let container { scroll = container }
-        else if app.collectionViews.firstMatch.exists { scroll = app.collectionViews.firstMatch }
+        if app.collectionViews.firstMatch.exists { scroll = app.collectionViews.firstMatch }
         else if app.tables.firstMatch.exists { scroll = app.tables.firstMatch }
         else if app.scrollViews.firstMatch.exists { scroll = app.scrollViews.firstMatch }
         else { scroll = app }
