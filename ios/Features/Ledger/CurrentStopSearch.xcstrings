@@ -1,6 +1,108 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "From this dinner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From this dinner"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para esta cena"
+          }
+        }
+      }
+    },
+    "Show groceries for": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show groceries for"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar compras para"
+          }
+        }
+      }
+    },
+    "All dinners and groceries": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All dinners and groceries"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todas las cenas y compras"
+          }
+        }
+      }
+    },
+    "Amounts and subtotal are for your shopping list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amounts and subtotal are for your shopping list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las cantidades y el subtotal corresponden a tu lista de compras."
+          }
+        }
+      }
+    },
+    "No matching groceries. Show all dinners and groceries.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching groceries. Show all dinners and groceries."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay compras que coincidan. Mostrar todas las cenas y compras."
+          }
+        }
+      }
+    },
+    "Dinner no longer available": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dinner no longer available"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cena no disponible"
+          }
+        }
+      }
+    },
     "List department": {
       "localizations": {
         "en": {

@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "The list changed. Review the remaining selections.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list changed. Review the remaining selections."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La lista cambió. Revisa los elementos que siguen seleccionados."
+          }
+        }
+      }
+    },
     "Add dinner to Calendar": {
       "extractionState": "manual",
       "localizations": {

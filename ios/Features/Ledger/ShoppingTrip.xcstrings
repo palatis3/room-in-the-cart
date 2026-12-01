@@ -1320,6 +1320,40 @@
           }
         }
       }
+    },
+    "Send checklist copies by department": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send checklist copies by department"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar copias de la lista por departamento"
+          }
+        }
+      }
+    },
+    "Choose departments for each shopper. Each person gets a dated copy. Changes they make won’t update your list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose departments for each shopper. Each person gets a dated copy. Changes they make won’t update your list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige los departamentos para cada persona. Cada una recibirá una copia con fecha. Sus cambios no actualizarán tu lista."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -189,6 +189,7 @@ struct InStoreShoppingView: View {
     @State private var choosingList = false
     @State private var searching = false
     @State private var query = ""
+    @State private var dinnerFilterID: UUID?
     @State private var searchReturnTargets: [Focus] = []
     private struct AislePosition {
         let row: Focus
@@ -339,8 +340,12 @@ struct InStoreShoppingView: View {
         let dinner = dinnerPantry.status(in: shop, ledger: model)
         let groups = model.workspace.listLayout.groups(shop: shop, excluding: dinner.excludedFromBuying)
         let matches = filtering ? searchMatches(in: shop) : nil
+        let dinnerChoices = filtering ? AisleDinner.choices(in: shop) : []
+        let selectedDinner = dinnerChoices.first { $0.id == dinnerFilterID }
+        let combinedAmounts = selectedDinner?.combinedAmounts(in: shop) ?? [:]
         func included(_ line: ShoppingLine) -> Bool {
             guard filtering else { return true }
+            if dinnerFilterID != nil && selectedDinner?.lineIDs.contains(line.id) != true { return false }
             return line.eligibleForStop(named: shop.currentStop.name) && (matches == nil || matches?[line.id] != nil)
         }
         let pendingMatches = Set(dinner.pending.flatMap(\.lines).filter(included).map(\.id))
@@ -357,7 +362,26 @@ struct InStoreShoppingView: View {
         return ScrollViewReader { reader in
             JournalList {
                 if model.error != nil || model.hasPendingSave { LedgerSaveStatus(model: model) }
-                DinnerPantryReviewSection(shopID: shop.id, reviews: dinner.pending, matching: filtering ? pendingMatches : nil)
+                if filtering && (!dinnerChoices.isEmpty || dinnerFilterID != nil) {
+                    Section {
+                        Picker(currentStopSourceText("Show groceries for"), selection: $dinnerFilterID) {
+                            Text(currentStopSourceText("All dinners and groceries")).tag(UUID?.none)
+                            if let dinnerFilterID, selectedDinner == nil {
+                                Text(currentStopSourceText("Dinner no longer available")).tag(Optional(dinnerFilterID))
+                            }
+                            ForEach(dinnerChoices) { dinner in
+                                Text(verbatim: dinner.title).tag(Optional(dinner.id))
+                            }
+                        }.accessibilityIdentifier("inStore.dinnerFilter")
+                        if dinnerFilterID != nil {
+                            Text(currentStopSourceText("Amounts and subtotal are for your shopping list."))
+                                .font(.footnote).foregroundStyle(Theme.secondary)
+                        }
+                    }
+                }
+                DinnerPantryReviewSection(shopID: shop.id,
+                    reviews: filtering && dinnerFilterID != nil ? dinner.pending.filter { $0.id == dinnerFilterID } : dinner.pending,
+                    matching: filtering ? pendingMatches : nil)
                 if !filtering {
                     listAndStop(shop)
                     savedPlaceEntry(in: shop)
@@ -367,11 +391,13 @@ struct InStoreShoppingView: View {
                     Section(group.aisle.isEmpty ? shoppingText("To pick") : group.aisle) {
                         ForEach(group.lines) { line in
                             outstandingRow(line, shop: shop, visible: visible, exclusions: exclusions[line.id],
-                                           packages: packages[line.id] ?? [], hit: matches?[line.id])
+                                packages: packages[line.id] ?? [], hit: matches?[line.id], dinnerAmounts: combinedAmounts[line.id])
                         }
                     }
                 }
-                if let matches, visible.isEmpty && outstanding.isEmpty && picked.isEmpty && pendingMatches.isEmpty {
+                if filtering && dinnerFilterID != nil && visible.isEmpty && outstanding.isEmpty && picked.isEmpty && pendingMatches.isEmpty {
+                    Button(currentStopSourceText("No matching groceries. Show all dinners and groceries.")) { dinnerFilterID = nil }
+                } else if let matches, visible.isEmpty && outstanding.isEmpty && picked.isEmpty && pendingMatches.isEmpty {
                     emptySearch(in: shop, matches: matches, covered: dinner.covered)
                 } else if matches == nil && visible.isEmpty && pendingMatches.isEmpty {
                     Text(groups.allSatisfy { $0.lines.isEmpty } ? shoppingText("No items left to pick.") : tripText("Nothing else to pick at this stop."))
@@ -663,6 +689,7 @@ struct InStoreShoppingView: View {
         searchReturnTargets = []
         searchPosition = nil
         searching = false
+        dinnerFilterID = nil
         query = ""
     }
 
@@ -923,9 +950,11 @@ struct InStoreShoppingView: View {
     }
 
     private func outstandingRow(_ line: ShoppingLine, shop: ShoppingLedger, visible: [ShoppingLine], exclusions: String?,
-                                packages: [BasketPackage], hit: CurrentStopSearchHit?) -> some View {
+                                packages: [BasketPackage], hit: CurrentStopSearchHit?, dinnerAmounts: [String]?) -> some View {
         let measure = TripMeasure(shop, line: line, packages: packages)
         let amount = shop.tripAmountLabel(line, measure: measure)
+        let dinnerCaption = dinnerAmounts.map { currentStopSourceText("From this dinner") + " · " + $0.formatted(.list(type: .and)) }
+        let spokenAmount = [amount, dinnerCaption].compactMap { $0 }.joined(separator: ", ")
         let department = model.workspace.listLayout.department(for: line, in: shop)
         let showDepartment = !department.isEmpty && model.workspace.listLayout.layout(for: shop).mode != .aisle
         let photo = currentPhoto(for: line.id)
@@ -946,6 +975,9 @@ struct InStoreShoppingView: View {
                         GroceryNameAndAmount(name: line.name, amount: shop.groceryRowAmount(line, measure: measure))
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel([line.name, amount].compactMap { $0 }.joined(separator: ", "))
+                        if let dinnerCaption {
+                            Text(verbatim: dinnerCaption).font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
                         if hit?.contains(.department) == true {
                             CurrentStopSourceText(caption: hit?.departmentCaption ?? .department, literal: department)
                         } else if showDepartment {
@@ -970,7 +1002,7 @@ struct InStoreShoppingView: View {
             }
             .accessibilityLabel(ledgerFormat("Check %@", line.name))
             .accessibilityValue(rowSourceValue(line, department: showDepartment ? department : "",
-                                               amount: amount, exclusions: exclusions, photo: photo, hit: hit))
+                                               amount: spokenAmount.isEmpty ? nil : spokenAmount, exclusions: exclusions, photo: photo, hit: hit))
             .accessibilityFocused($focus, equals: .line(line.id))
             .accessibilityIdentifier("inStoreCheck-\(line.id)")
             Button { destination = .details(line.id) } label: {
@@ -979,7 +1011,7 @@ struct InStoreShoppingView: View {
             }
             .accessibilityLabel(ledgerFormat("Details for %@", line.name))
             .accessibilityValue(rowSourceValue(line, department: showDepartment ? department : "",
-                                               amount: amount, exclusions: exclusions, photo: photo, hit: hit))
+                                               amount: spokenAmount.isEmpty ? nil : spokenAmount, exclusions: exclusions, photo: photo, hit: hit))
             .accessibilityHint(tripText("Shows dinner, pick part and store options."))
             .accessibilityIdentifier("tripDetails-\(line.id)")
         }.buttonStyle(.borderless).disabled(model.saving || model.hasPendingSave)

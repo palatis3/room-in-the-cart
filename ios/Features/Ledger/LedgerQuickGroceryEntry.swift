@@ -214,6 +214,9 @@ private struct QuickGroceryField: View {
         guard let receipt, let shop = model.shop, shop.revisionID == receipt.revisionID else { return nil }
         return shop.importBatches.last { $0.id == receipt.batchID && $0.undoneAt == nil }
     }
+    private var populated: Bool { model.shop?.lines.contains(where: { !$0.isTrashed && !$0.isHandled }) == true }
+    private var inlineBatch: Bool { prominent && populated && !typeSize.isAccessibilitySize && openBatch != nil }
+
     private var listTitle: String {
         if householdMember { return quickGroceryText("Add to my private list") }
         if let shop = model.shop { return shop.title }
@@ -257,18 +260,18 @@ private struct QuickGroceryField: View {
             if prominent {
                 HStack(alignment: .center, spacing: 8) {
                     Text(listTitle)
-                        .marketJournalTitle(.largeTitle)
+                        .marketJournalTitle(populated ? .title : .largeTitle)
                         .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 0)
-                    if !typeSize.isAccessibilitySize {
+                    if inlineBatch {
+                        batchEntry(compact: true)
+                    } else if !typeSize.isAccessibilitySize && !populated {
                         Image(decorative: "MarketGroceries")
                             .resizable().scaledToFit().frame(width: 110, height: 68)
                             .allowsHitTesting(false)
                     }
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: listTitle))
-                .accessibilityAddTraits(.isHeader)
             } else if householdMember {
                 Text(quickGroceryText("Add to my private list"))
                     .font(.headline).accessibilityAddTraits(.isHeader)
@@ -283,6 +286,7 @@ private struct QuickGroceryField: View {
                 TextField("", text: groceryInput, axis: .vertical)
                     .textFieldStyle(.plain).font(.body)
                     .autocorrectionDisabled()
+                    .lineLimit(1...3)
                     .fixedSize(horizontal: false, vertical: !text.isEmpty)
                     .frame(height: emptyLineHeight)
                     .focused($editing)
@@ -376,23 +380,7 @@ private struct QuickGroceryField: View {
                 // add receipt. While shopping, keep it below the preview's tap targets.
                 if !editing { addReceipt }
             }
-            if let openBatch {
-                Button {
-                    guard let draft = currentDraft, authorize(), !busy else { return }
-                    editing = false
-                    Task {
-                        guard await draft.prepareToSubmit(draft.text, revision: model.revision), draft.failure == nil,
-                              currentDraft === draft, authorize(), !busy else { return }
-                        openBatch()
-                    }
-                } label: {
-                    Label(ledgerText("Type or paste a list"), systemImage: "text.badge.plus")
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless).disabled(currentDraft == nil || busy)
-                .accessibilityIdentifier("shop.addFirstList")
-            }
+            if openBatch != nil && !inlineBatch { batchEntry(compact: false) }
             Button {
                 guard authorize(), let draft = currentDraft, !busy else { return }
                 let selected = model.shop?.id, wording = draft.text
@@ -413,6 +401,24 @@ private struct QuickGroceryField: View {
             }
             .buttonStyle(.borderless).disabled(busy || currentDraft == nil)
             .accessibilityIdentifier("quickGrocery.dictate")
+        }
+        .toolbar {
+            if editing && typeSize.isAccessibilitySize {
+                ToolbarItemGroup(placement: .keyboard) {
+                    if openBatch != nil {
+                        Button(action: prepareBatch) {
+                            Image(systemName: "text.badge.plus")
+                        }
+                        .accessibilityLabel(ledgerText("Type or paste a list"))
+                        .accessibilityIdentifier("quickGrocery.keyboardPaste")
+                        .disabled(currentDraft == nil || busy)
+                    }
+                    Spacer()
+                    Button(quickGroceryText("Add grocery")) { submit() }
+                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
+                        .accessibilityIdentifier("quickGrocery.keyboardAdd")
+                }
+            }
         }
         .task(id: DraftQuery(shopID: model.shop?.id, store: available ? model.firstListStore.map(ObjectIdentifier.init) : nil, attempt: loadAttempt)) {
             await restoreDraft()
@@ -449,6 +455,29 @@ private struct QuickGroceryField: View {
             }
             .environment(\.directListDictation, original.startsDictation)
             .environment(\.reviewedQuickGroceryDraft, original.version)
+        }
+    }
+
+    private func batchEntry(compact: Bool) -> some View {
+        Button(action: prepareBatch) {
+            Label(compact ? quickGroceryText("Paste a list") : ledgerText("Type or paste a list"), systemImage: "text.badge.plus")
+                .font(compact ? .subheadline : .body)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: compact ? nil : .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless).disabled(currentDraft == nil || busy)
+        .accessibilityLabel(ledgerText("Type or paste a list"))
+        .accessibilityIdentifier("shop.addFirstList")
+    }
+
+    private func prepareBatch() {
+        guard let openBatch, let draft = currentDraft, authorize(), !busy else { return }
+        editing = false
+        Task {
+            guard await draft.prepareToSubmit(draft.text, revision: model.revision), draft.failure == nil,
+                  currentDraft === draft, authorize(), !busy else { return }
+            openBatch()
         }
     }
 

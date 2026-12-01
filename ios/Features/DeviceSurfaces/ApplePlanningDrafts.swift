@@ -21,6 +21,14 @@ struct ReminderCopyRow: Identifiable, Equatable, Sendable {
         }
     }
 
+    static func stillSelected(_ selected: [String: String], in freshRows: [Self]) -> [String: String] {
+        var result: [String: String] = [:]
+        for row in freshRows where selected[row.id] == row.title {
+            result[row.id] = row.title
+        }
+        return result
+    }
+
     static func selectedText(rows: [Self], selected: Set<String>, appendingTo draft: String) throws -> String {
         let titles = rows.filter { selected.contains($0.id) }.map(\.title)
         guard !titles.isEmpty else { throw LedgerError.invalid("reminderSelection") }

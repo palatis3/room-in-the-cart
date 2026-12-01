@@ -221,7 +221,7 @@ func ledgerSourceLabel(_ contribution: LedgerContribution, shop: ShoppingLedger,
     switch contribution.source {
     case .manual: return ledgerText("Manually added")
     case .imported(let id): return ledgerBatchSourceLabel(id, typedItemBatches: typedItemBatches ?? shop.typedItemBatchIDs)
-    case .meal(let id): return shop.mealOccurrences.first { $0.id == id }?.title ?? ledgerText("Dinner")
+    case .meal(let id): return shop.mealOccurrences.first { $0.id == id && !$0.isHidden && $0.removedAt == nil }?.title ?? ledgerText("Dinner")
     case .protectedNeed(let purpose): return ledgerFormat("Protected: %@", purpose)
     }
 }

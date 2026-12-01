@@ -87,3 +87,44 @@ struct CurrentStopSourceText: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+
+/// A private dinner is visible in the aisle only while its current occurrence
+/// still owns the contribution. A combined row keeps its whole shopping amount.
+struct AisleDinner: Identifiable {
+    let id: UUID
+    let title: String
+    let lineIDs: Set<UUID>
+
+    static func choices(in shop: ShoppingLedger) -> [Self] {
+        let rows = Set(shop.lines.lazy.filter { !$0.isTrashed && !$0.isHandled }.map(\.id))
+        let sources = Dictionary(grouping: shop.contributions.filter { $0.removedAt == nil && rows.contains($0.lineID) }, by: \.id)
+        return shop.mealOccurrences.compactMap { meal in
+            guard meal.removedAt == nil, !meal.isHidden, meal.carryover == nil else { return nil }
+            let ids = Set(meal.ingredientContributionIDs.compactMap { id -> UUID? in
+                guard let entries = sources[id], entries.count == 1, let source = entries.first,
+                      source.source == .meal(occurrenceID: meal.id) else { return nil }
+                return source.lineID
+            })
+            return ids.isEmpty ? nil : Self(id: meal.id, title: meal.title, lineIDs: ids)
+        }
+    }
+
+    func combinedAmounts(in shop: ShoppingLedger) -> [UUID: [String]] {
+        let active = shop.contributions.filter { $0.removedAt == nil && lineIDs.contains($0.lineID) }
+        return Dictionary(grouping: active, by: \.lineID).compactMapValues { members in
+            let selected = members.filter { $0.source == .meal(occurrenceID: id) }
+            guard !selected.isEmpty && selected.count < members.count else { return nil }
+            return selected.map(\.sourceQuantityLabel)
+        }
+    }
+
+    /// A whole row can include another dinner's demand. Show a row to check,
+    /// never assert how much of its unmet demand belongs to any one dinner.
+    func stillOnList(in shop: ShoppingLedger, excluding excluded: Set<UUID>) -> [ShoppingLine] {
+        shop.lines.filter {
+            lineIDs.contains($0.id) && !excluded.contains($0.id) && !$0.isTrashed && !$0.isHandled &&
+                !$0.isChecked && $0.dinnerAtHomeAt == nil && $0.eligibleForStop(named: shop.currentStop.name)
+        }
+    }
+}

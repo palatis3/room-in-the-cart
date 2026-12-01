@@ -53,6 +53,34 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(added.label.contains("huevos"))
     }
 
+    func testMultilineBananasCanEditAmountBesideNameWithoutCheckingOrChangingLimes() {
+        launch()
+        tap(app.buttons["shop.addFirstList"])
+        let editor = app.textViews["ledgerImportText"]
+        tap(editor)
+        editor.typeText("Bananas\nLimes")
+        tap(app.buttons["ledgerReviewImport"])
+        tap(app.buttons["ledgerCommitImport"])
+        let banana = app.fullListGrocery(labeled: "Inspect Bananas")
+        reveal(banana)
+        let id = String(banana.identifier.dropFirst("ledgerInspect-".count))
+        let edit = app.buttons["ledgerEditAmount-" + id]
+        tap(edit)
+        XCTAssertEqual(app.staticTexts["ledgerContributionName"].label, "Bananas")
+        let field = app.textFields["Quantity (optional)"]
+        tap(field)
+        field.typeText("6")
+        tap(app.buttons["ledgerSaveContributionChanges"])
+        reveal(edit)
+        XCTAssertTrue(edit.value as? String == "Bananas, 6 items", String(describing: edit.value))
+        XCTAssertTrue(app.buttons["ledgerCheck-" + id].exists)
+        XCTAssertTrue(app.fullListGrocery(labeled: "Inspect Limes").exists)
+        tap(edit)
+        tap(app.buttons["Cancel"])
+        reveal(edit)
+        XCTAssertEqual(edit.value as? String, "Bananas, 6 items")
+    }
+
     func testBatchShortcutPreservesUnsentGroceryAcrossFirstSaveAndPopulatedReturn() {
         launch()
         let field = element("quickGrocery.name")
