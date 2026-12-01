@@ -170,6 +170,13 @@ struct TripFinishButton: View {
     }
     @State private var dinnerReview: DinnerReview?
     @State private var inspectAfterDismiss: (line: UUID, workspace: UUID)?
+    init(model: LedgerModel, shopID: UUID, inspect: @escaping (UUID) -> Void, finish: @escaping () -> Void) {
+        self.model = model
+        self.shopID = shopID
+        self.inspect = inspect
+        self.finish = finish
+    }
+
     private func dinnerRows(_ shop: ShoppingLedger) -> [(dinner: AisleDinner, rows: [ShoppingLine])] {
         let excluded = dinnerPantry.status(in: shop, ledger: model).covered.union(shop.handCheckedOnlyLineIDs)
         return AisleDinner.choices(in: shop).compactMap { dinner in
