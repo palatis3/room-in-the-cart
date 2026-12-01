@@ -1261,12 +1261,14 @@ final class RoomInTheCartUITests: XCTestCase {
             let discard = app.buttons["sharedText.discard.42980000-0000-4000-8000-000000000001"]
             tap(discard)
             let alert = app.alerts.firstMatch
-            XCTAssertTrue(alert.buttons["sharedText.confirmDiscard"].waitForExistence(timeout: 5))
+            let confirm = alert.buttons.matching(identifier: "sharedText.confirmDiscard").firstMatch
+            XCTAssertTrue(confirm.waitForExistence(timeout: 5))
             screenshot("Shared grocery draft discard review - " + (spanish ? "es-MX" : "en-US"))
             alert.buttons[spanish ? "Cancelar" : "Cancel"].tap()
             XCTAssertTrue(source.exists)
             tap(discard)
-            alert.buttons["sharedText.confirmDiscard"].tap()
+            XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+            confirm.tap()
             XCTAssertTrue(discard.waitForNonExistence(timeout: 8))
             app.terminate()
         }
