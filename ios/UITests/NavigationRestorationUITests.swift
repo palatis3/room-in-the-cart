@@ -407,7 +407,7 @@ import XCTest
         search.typeText("rice")
         XCTAssertEqual(search.value as? String, "rice")
         tap(picker)
-        tap(app.buttons["Start another pickup"])
+        tap(app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ledger.createAnotherList", "Create another list")).firstMatch)
         let name = element("ledgerShopName")
         tap(name)
         name.typeText(secondName)
@@ -437,7 +437,7 @@ import XCTest
         tap(app.buttons["openPickupList"])
         let picker = app.buttons["ledgerShopPicker"]
         tap(picker)
-        tap(app.buttons["Start another pickup"])
+        tap(app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ledger.createAnotherList", "Create another list")).firstMatch)
         let title = element("ledgerShopName")
         tap(title)
         title.typeText("Friday market")
@@ -484,7 +484,7 @@ import XCTest
         let firstList = picker.label
         let secondList = "Weekend groceries"
         tap(picker)
-        tap(app.buttons["Start another pickup"])
+        tap(app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ledger.createAnotherList", "Create another list")).firstMatch)
         let name = element("ledgerShopName")
         tap(name)
         name.typeText(secondList)
@@ -834,7 +834,7 @@ extension XCUIApplication {
         let picker = buttons["ledgerShopPicker"]
         XCTAssertTrue(picker.waitForExistence(timeout: 8), file: file, line: line)
         picker.tap()
-        let rename = buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ledgerRenameShop", "Rename pickup")).firstMatch
+        let rename = buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ledgerRenameShop", "Rename list")).firstMatch
         XCTAssertTrue(rename.waitForExistence(timeout: 8), file: file, line: line)
         rename.tap()
 

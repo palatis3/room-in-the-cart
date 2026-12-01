@@ -6774,7 +6774,7 @@ import XCTest
         } else {
             tap(picker)
         }
-        tap(app.buttons["Start another pickup"])
+        tap(app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ledger.createAnotherList", "Create another list")).firstMatch)
     }
     private func back(to label: String) {
         returnToVisibleAnchor(app.buttons.matching(identifier: label).firstMatch)

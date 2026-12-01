@@ -260,9 +260,9 @@ struct LedgerHomeView: View {
     @ViewBuilder private func existingSheet(_ destination: LedgerHomeSheet) -> some View {
         switch destination {
         case .inStore, .shareItems, .shoppingCSV, .kits, .pastTrip, .standing: EmptyView()
-        case .newShop: LedgerNewShopView(model: model, onShopSelected: onShopSelected)
+        case .newShop: LedgerNewShopView(model: model, namingShoppingList: true, onShopSelected: onShopSelected)
         case let .renameShop(id, title):
-            LedgerNewShopView(model: model, shopID: id, title: title)
+            LedgerNewShopView(model: model, shopID: id, title: title, namingShoppingList: true)
         case let .editLine(workspaceID, shopID, lineID):
             if model.sourceWorkspaceID == workspaceID, let shop = model.shop, shop.id == shopID,
                let line = shop.lines.first(where: { $0.id == lineID && !$0.isChecked && !$0.isTrashed && !$0.isHandled }) {
@@ -323,9 +323,10 @@ struct LedgerHomeView: View {
             ForEach(model.workspace.shops.filter { $0.id != shop.id }, id: \.id) { item in
                 Button(item.title) { Task { await model.selectShop(item.id, onSelected: onShopSelected) } }
             }
-            Button(ledgerText("Rename pickup")) { sheet = .renameShop(id: shop.id, title: shop.title) }
+            Button(ledgerText("Rename list")) { sheet = .renameShop(id: shop.id, title: shop.title) }
                 .accessibilityIdentifier("ledgerRenameShop")
-            Button(ledgerText("Start another pickup")) { sheet = .newShop }
+            Button(ledgerText("Create another list")) { sheet = .newShop }
+                .accessibilityIdentifier("ledger.createAnotherList")
             Button(ledgerText("Cancel"), role: .cancel) {}
         }
     }
@@ -859,7 +860,7 @@ struct LedgerNewShopView: View {
         self.model = model
         self.currencyList = currencyList
         _currency = State(initialValue: currencyList?.currency ?? .groceryDefault())
-        self.namingShoppingList = namingShoppingList && shopID == nil
+        self.namingShoppingList = namingShoppingList
         self.onShopSelected = onShopSelected
         self.proposeList = proposeList
         self.authorize = authorize
@@ -904,7 +905,7 @@ struct LedgerNewShopView: View {
                 .accessibilityIdentifier(originalID == nil ? "ledgerCreateShop" : "ledgerSaveShopName")
         }.keyboardDoneAction(visible: editingName, title: ledgerText("Done"), identifier: "ledger.shopName.done") { editingName = false }
             .scrollDismissesKeyboard(.interactively).workingSurface()
-            .navigationTitle(originalID == nil ? createLabel : ledgerText("Rename pickup"))
+            .navigationTitle(originalID == nil ? createLabel : ledgerText(namingShoppingList ? "Rename list" : "Rename pickup"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(ledgerText("Cancel")) {

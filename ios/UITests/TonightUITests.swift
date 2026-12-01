@@ -701,7 +701,7 @@ import XCTest
         tap(app.buttons["openPickupList"])
         let picker = app.buttons["ledgerShopPicker"]
         tap(picker)
-        tap(app.buttons["Start another pickup"])
+        tap(app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ledger.createAnotherList", "Create another list")).firstMatch)
         let name = app.descendants(matching: .any)["ledgerShopName"]
         tap(name)
         name.typeText(active)
