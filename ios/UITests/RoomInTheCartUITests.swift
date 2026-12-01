@@ -776,10 +776,17 @@ final class RoomInTheCartUITests: XCTestCase {
             let change = app.buttons["ledgerImportEdit-4"]
             revealReviewAction(change, above: commit)
             change.tap()
-            let name = element("ledgerImportName-4")
+            let name = app.textFields["ledgerImportName-4"]
             tap(name)
+            name.press(forDuration: 1.2)
+            let selection = NSPredicate(format: "label IN %@", ["Select All", "Seleccionar todo"])
+            let item = app.menuItems.matching(selection).firstMatch
+            let selectAll = item.exists ? item : app.buttons.matching(selection).firstMatch
+            XCTAssertTrue(selectAll.waitForExistence(timeout: 5))
+            selectAll.tap()
             let corrected = spanish ? "Leche entera" : "Whole milk"
-            name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: words[3].count) + corrected)
+            name.typeText(corrected)
+            XCTAssertEqual(name.value as? String, corrected)
             tap(app.buttons["ledgerImportApplyLine"])
             let summary = app.buttons["ledgerImportSummary"]
             XCTAssertTrue(summary.waitForExistence(timeout: 8))
