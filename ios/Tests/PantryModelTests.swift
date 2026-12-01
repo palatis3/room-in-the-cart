@@ -712,6 +712,10 @@ extension PantryModelTests {
         try doc.set(lot: later, day: tomorrow)
         let beforeMidnight = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-03-14T04:30:00Z"))
         let checks = doc.earliestHomeChecks(lots: [later, second, first], now: beforeMidnight, zone: newYork)
+        let shelfChecks = doc.earliestHomeChecks(lots: [later, second, first], now: beforeMidnight, zone: newYork, location: .fridge)
+        XCTAssertEqual(shelfChecks.map(\.lot.id), [second.id])
+        XCTAssertTrue(doc.earliestHomeChecks(lots: [first, second], now: beforeMidnight, zone: newYork, location: .freezer).isEmpty)
+
         XCTAssertEqual(Set(checks.map(\.lot.id)), [first.id, second.id])
         XCTAssertEqual(Set(checks.map(\.lot.location)), [.fridge, .cupboard])
         XCTAssertEqual(Set(checks.map(\.sourceTitle)), [pantryText("Your check date")])
@@ -920,6 +924,107 @@ extension PantryModelTests {
         }
         try await otherDB.close()
         try await db.close()
+    }
+
+    func testOpenShelfSaveSurvivesItsOwnSnapshotRefreshAndRejectsAChangedOwner() async throws {
+        let (directory, store) = try await database()
+        let cleanup = SQLiteFixtureDirectory(directory, test: self)
+        cleanup.track(store)
+        let owner = CapturePrivateIdentity(actorID: UUID(), subject: nil, householdID: nil, memberID: nil, role: nil)
+        let scope = PantryDigestScope(origin: store.workspaceID, identity: owner)
+        var current = true, sameOwner = true
+        let opened = PantryDigestAccess(scope: scope, snapshotIsCurrent: { current }, authorized: { sameOwner })
+        weak var savingModel: PantryModel?
+        let model = PantryModel(repository: PantryRepository(store: store, authorize: { sameOwner }), clock: { self.now },
+            willMutateOrRecover: {
+                current = false
+                guard let savingModel else { return XCTFail("The shelf editor lost its model.") }
+                let retained = PantryShelfView.editorAccess(opened: opened, current: nil, scene: .active,
+                    workspace: savingModel.snapshot?.state.workspaceID, saving: savingModel.busy)
+                if retained == nil { savingModel.accessLost() }
+                XCTAssertEqual(retained?.scope, scope)
+                XCTAssertEqual(retained?.authorized(), false)
+            }, didSave: { current = true })
+        savingModel = model
+        await model.load()
+        let token = model.generation
+        var batch = PantryProductBatch(workspaceID: scope.origin)
+        XCTAssertTrue(try batch.addManual(name: "Milk", code: nil))
+        batch.candidates[0].onePackageUnknown = true
+        let review = try await model.reviewHomePacks(batch)
+        try await model.saveReceipt(review)
+        XCTAssertEqual(model.generation, token)
+        XCTAssertEqual(model.snapshot?.lots.map(\.id), [batch.candidates[0].id])
+        XCTAssertTrue(opened.authorized())
+        current = false
+        XCTAssertNil(PantryShelfView.editorAccess(opened: opened, current: nil, scene: .active, workspace: scope.origin, saving: false))
+        XCTAssertNil(PantryShelfView.editorAccess(opened: opened, current: nil, scene: .background, workspace: scope.origin, saving: true))
+        XCTAssertNil(PantryShelfView.editorAccess(opened: opened, current: nil, scene: .active, workspace: UUID(), saving: true))
+        sameOwner = false
+        XCTAssertNil(PantryShelfView.editorAccess(opened: opened, current: nil, scene: .active, workspace: scope.origin, saving: true))
+    }
+
+    func testShelfScanReconcilesDurableExactRowsAfterPhysicalCommitAndWriteFailure() async throws {
+        let (directory, db) = try await database()
+        let cleanup = SQLiteFixtureDirectory(directory, test: self)
+        cleanup.track(db)
+        let model = model(db)
+        await model.load()
+        let scope = PantryDigestScope(origin: db.workspaceID, identity: .init(actorID: UUID(), subject: nil,
+                                                                             householdID: nil, memberID: nil, role: nil))
+        let access = PantryDigestAccess(scope: scope, authorized: { true })
+        let folder = directory.appendingPathComponent("checks")
+        var failWrite = false
+        let originalStore = PantryDigestStore(folder: folder, scheduler: DigestSchedulerSpy(), invalidateHome: { _, _, _ in
+            if failWrite { throw CocoaError(.fileWriteUnknown) }
+        })
+        let shelf = PantryShelfCount(id: UUID(), name: "Top shelf", location: .fridge, batches: [])
+        try originalStore.updateShelf(nil, next: shelf, access: access)
+        var intake = PantryProductBatch(workspaceID: db.workspaceID, sourceShelf: shelf)
+        let firstCode = CapturedBarcode(symbology: "manual", value: "(01)04006381333931(10)A12(17)261202")
+        let secondCode = CapturedBarcode(symbology: "manual", value: "(01)04006381333931(10)A19(17)261206")
+        XCTAssertTrue(try intake.addScan(firstCode))
+        intake.candidates[0].name = "Oat milk"
+        try intake.separate(intake.candidates[0].id, scanned: secondCode)
+        for index in intake.candidates.indices {
+            intake.candidates[index].location = index == 0 ? .fridge : .freezer
+            intake.candidates[index].onePackageUnknown = true
+        }
+        let review = try await model.reviewHomePacks(intake)
+        let exact = try XCTUnwrap(try ReviewedPackSave(review: review, intake: intake, scope: scope, atHome: true))
+        try originalStore.packMemory.stage(exact, scope: scope, authorized: access.authorized)
+        try await model.saveReceipt(review)
+        let lots = try XCTUnwrap(model.snapshot?.lots)
+        XCTAssertEqual(Set(lots.map(\.id)), exact.newLotIDs)
+        failWrite = true
+        XCTAssertThrowsError(try exact.reconcileShelf(in: originalStore, lots: lots, access: access))
+        XCTAssertEqual(try originalStore.document(scope).shelf, shelf)
+        let reopened = PantryDigestStore(folder: folder, scheduler: DigestSchedulerSpy())
+        let pending = try XCTUnwrap(reopened.packMemory.pending(scope))
+        XCTAssertEqual(pending, exact)
+        XCTAssertEqual(pending.rows.map(\.ordinal), [0, 1])
+        XCTAssertEqual(pending.rows.map(\.barcode), [firstCode, secondCode])
+        let applied = try await model.packSaveAlreadyApplied(pending)
+        XCTAssertTrue(applied)
+        let denied = PantryDigestAccess(scope: scope, authorized: { false })
+        XCTAssertThrowsError(try pending.reconcileShelf(in: reopened, lots: lots, access: denied))
+        let other = PantryDigestScope(origin: db.workspaceID, identity: .init(actorID: UUID(), subject: nil,
+                                                                             householdID: nil, memberID: nil, role: nil))
+        XCTAssertThrowsError(try pending.reconcileShelf(in: reopened, lots: lots, access: .init(scope: other, authorized: { true })))
+        XCTAssertEqual(try pending.reconcileShelf(in: reopened, lots: [], access: access), .changed)
+        guard case .update(let next) = try pending.reconcileShelf(in: reopened, lots: lots, access: access) else {
+            return XCTFail("Expected the original fridge count to record only the fridge lot.")
+        }
+        XCTAssertEqual(next.batches.map(\.id), [intake.candidates[0].id])
+        let replay = PantryDigestStore(folder: folder, scheduler: DigestSchedulerSpy())
+        XCTAssertEqual(try pending.reconcileShelf(in: replay, lots: lots, access: access), .alreadyMarked)
+        XCTAssertEqual(try replay.document(scope).shelf, next)
+        try replay.updateShelf(next, next: nil, access: access)
+        XCTAssertEqual(try pending.reconcileShelf(in: replay, lots: lots, access: access), .changed)
+        try replay.packMemory.clear(pending, scope: scope, authorized: access.authorized)
+        XCTAssertNil(try replay.packMemory.pending(scope))
+        await model.load()
+        XCTAssertEqual(Set(model.snapshot?.lots.map(\.id) ?? []), exact.newLotIDs)
     }
 
     func testShelfAndMinimumReopenUnderOriginalOwnerAndEraseWithOrigin() async throws {

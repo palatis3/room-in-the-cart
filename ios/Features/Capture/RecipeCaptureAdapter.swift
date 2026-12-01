@@ -2,6 +2,52 @@ import Foundation
 import CoreDomain
 import RecordArchive
 
+/// Positions belong to the immutable captured text, so two identical lines remain separate choices.
+struct FamilyRecipeLine: Equatable, Sendable, Identifiable {
+    enum Use: String, CaseIterable, Sendable { case ingredient, step, note }
+    let id: Int
+    let wording: String
+    let suggestedUse: Use?
+    var use: Use?
+    var instruction: String
+
+    init(id: Int, wording: String, suggestedUse: Use?) {
+        self.id = id
+        self.wording = wording
+        self.suggestedUse = suggestedUse
+        self.use = suggestedUse
+        self.instruction = wording
+    }
+}
+
+struct FamilyRecipeLineReview: Equatable, Sendable {
+    var rows: [FamilyRecipeLine] = []
+    private struct Change: Equatable, Sendable {
+        let id: Int
+        let previous: FamilyRecipeLine.Use?
+    }
+    private var history: [Change] = []
+    init(_ rows: [FamilyRecipeLine] = []) { self.rows = rows }
+    var lastChangedID: Int? { history.last?.id }
+    var undecided: [FamilyRecipeLine] { rows.filter { $0.use == nil } }
+    var notes: String { rows.filter { $0.use == .note }.map(\.wording).joined(separator: "\n") }
+    var instructions: [String] { rows.filter { $0.use == .step }.map(\.instruction) }
+
+    mutating func choose(_ use: FamilyRecipeLine.Use?, for id: Int) {
+        guard let index = rows.firstIndex(where: { $0.id == id }),
+              rows[index].suggestedUse == nil, rows[index].use != use else { return }
+        history.append(Change(id: id, previous: rows[index].use))
+        rows[index].use = use
+    }
+
+    @discardableResult mutating func undo() -> Int? {
+        guard let change = history.popLast(),
+              let index = rows.firstIndex(where: { $0.id == change.id }) else { return nil }
+        rows[index].use = change.previous
+        return change.id
+    }
+}
+
 struct RecipeCaptureDraft: Equatable, Sendable {
     var prepMinutes: Int?
     var title = "" { didSet { confirmed = false } }
@@ -17,6 +63,7 @@ struct RecipeCaptureDraft: Equatable, Sendable {
         ingredientText.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
     var ingredientText = "" { didSet { confirmed = false } }
+    var familyLines: [FamilyRecipeLine] = []
     var unclassifiedText = ""
     var confirmed = false
 
@@ -55,14 +102,19 @@ struct RecipeCaptureDraft: Equatable, Sendable {
 enum RecipeOCRParser {
     static func draft(_ original: String, familyNote: Bool = false) throws -> RecipeCaptureDraft {
         try ScanLimits.text(original)
-        let lines = original.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let sourceLines = original.components(separatedBy: .newlines)
+        let lines = sourceLines.indices.filter { !sourceLines[$0].trimmingCharacters(in: .whitespaces).isEmpty }
         var value = RecipeCaptureDraft()
         var section = 0
         var ingredients: [String] = [], instructions: [String] = []
-        var unclassified: [(text: String, yield: Bool)] = []
+        var unclassified: [(index: Int, yield: Bool)] = []
         var yields: [(literal: String, amount: Rational)] = []
-        var times: [(line: String, minutes: Int)] = []
-        for (index, line) in lines.enumerated() {
+        var times: [(index: Int, minutes: Int)] = []
+        func sourceLine(_ index: Int, _ use: FamilyRecipeLine.Use?) {
+            if familyNote { value.familyLines.append(.init(id: index, wording: sourceLines[index], suggestedUse: use)) }
+        }
+        for (index, sourceIndex) in lines.enumerated() {
+            let line = sourceLines[sourceIndex].trimmingCharacters(in: .whitespaces)
             let key = line.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ": "))
             if ["ingredients", "ingredientes"].contains(key) { section = 1; continue }
             if ["instructions", "directions", "method", "preparation", "preparación", "preparacion", "elaboración", "elaboracion", "instrucciones"].contains(key) { section = 2; continue }
@@ -71,29 +123,29 @@ enum RecipeOCRParser {
                 let literal = String(line[range])
                 if let count = try? CaptureNumber.parse(literal), count > .zero {
                     yields.append((literal, count))
-                    unclassified.append((line, true))
+                    unclassified.append((sourceIndex, true))
                     continue
                 }
                 if index != 0 {
-                    unclassified.append((line, true))
+                    unclassified.append((sourceIndex, true))
                     continue
                 }
             }
             if index == 0 { value.title = line; continue }
-            if section == 1 { ingredients.append(line) }
-            else if section == 2 { instructions.append(line) }
+            if section == 1 { ingredients.append(line); sourceLine(sourceIndex, .ingredient) }
+            else if section == 2 { instructions.append(line); sourceLine(sourceIndex, .step) }
             else if familyNote, let match = prepTime.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
                     let range = Range(match.range(at: 1), in: line), let minutes = Int(line[range]), minutes > 0 {
-                times.append((line, minutes))
+                times.append((sourceIndex, minutes))
             } else if familyNote, let word = key.split(whereSeparator: { !$0.isLetter }).first,
                       cookingVerbs.contains(String(word)) {
-                instructions.append(line)
+                instructions.append(line); sourceLine(sourceIndex, .step)
             } else if familyNote, line.first?.isNumber == true, ImportedRecipe.ingredientDraft(line).quantity != nil {
-                ingredients.append(line)
-            } else { unclassified.append((line, false)) }
+                ingredients.append(line); sourceLine(sourceIndex, .ingredient)
+            } else { unclassified.append((sourceIndex, false)) }
         }
         if times.count == 1 { value.prepMinutes = times[0].minutes }
-        else { unclassified += times.map { ($0.line, false) } }
+        else { unclassified += times.map { ($0.index, false) } }
         value.ingredientText = ingredients.joined(separator: "\n")
         value.notes = instructions.joined(separator: "\n")
         value.useInstructionLines = !instructions.isEmpty
@@ -102,7 +154,10 @@ enum RecipeOCRParser {
             value.servings = first.literal
             unclassified.removeAll(where: \.yield)
         }
-        value.unclassifiedText = unclassified.map(\.text).joined(separator: "\n")
+        unclassified.sort { $0.index < $1.index }
+        for line in unclassified { sourceLine(line.index, nil) }
+        value.familyLines.sort { $0.id < $1.id }
+        value.unclassifiedText = unclassified.map { sourceLines[$0.index].trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")
         value.confirmed = false
         return value
     }

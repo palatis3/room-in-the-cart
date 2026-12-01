@@ -174,13 +174,23 @@ import XCTest
             app.navigationBars.buttons.firstMatch.tap()
             XCTAssertTrue(app.navigationBars["Mi despensa"].waitForExistence(timeout: 8))
         }
+        reveal(app.buttons["pantry.digest"])
+        capture("Pantry - lotes y cantidades por ubicación")
         app.terminate()
         openPantry(reset: false, spanish: true, accessibilityText: true, locale: "es_MX", readyButton: "pantry.add")
         let card = app.buttons["pantry.digest"]
-        reveal(card)
-        let heading = formatter.calendar.isDateInToday(day) ? "Revisar hoy" : "Revisión del"
-        XCTAssertTrue(card.label.contains(heading), card.label)
-        XCTAssertTrue(card.label.contains("2 lotes"), card.label)
+        let heading = element("pantry.digest.heading")
+        reveal(heading, needsTap: false)
+        let expectedDay = formatter.calendar.isDateInToday(day) ? "Revisar hoy" : "Revisión del"
+        XCTAssertTrue(heading.label.contains(expectedDay) && heading.label.contains(name), heading.label)
+        XCTAssertTrue(heading.label.contains("2 lotes"), heading.label)
+        for (id, location, amount) in [(first, "Alacena", "2 unidades"), (second, "Refrigerador", "7 unidades")] {
+            let preview = element(id.replacingOccurrences(of: "pantry.lot.", with: "pantry.digest.preview."))
+            reveal(preview)
+            XCTAssertTrue(preview.label.contains(location) && preview.label.contains(amount), preview.label)
+            XCTAssertTrue(preview.label.contains("Tu fecha de revisión"), preview.label)
+        }
+        capture("Pantry - cantidades de ambos lotes en la portada AX5")
         let add = app.buttons["pantry.add"]
         let receipt = app.buttons["pantry.receipt"]
         reveal(add)
@@ -188,10 +198,8 @@ import XCTest
         XCTAssertTrue(receipt.exists)
         capture("Pantry - acciones de alimento y recibo AX5")
         reveal(card)
-        for _ in 0..<3 where card.frame.minY > app.frame.minY + 180 {
-            app.scrollForm(in: app.frame.insetBy(dx: 16, dy: 115), upward: true, besideFields: true)
-        }
-        capture("Pantry - dos lotes para revisar hoy AX5")
+        XCTAssertEqual(card.label, "Elige un lote")
+        XCTAssertGreaterThanOrEqual(card.frame.height, 44)
         tap(card)
         let shelf = app.buttons["pantry.digest.batch." + first.replacingOccurrences(of: "pantry.lot.", with: "")]
         reveal(shelf, needsTap: false)
@@ -1081,13 +1089,12 @@ import XCTest
 extension XCUIApplication {
     /// Pantry management stays reachable from the toolbar at any scroll position.
     func pantryToolButton(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
-        let disclosure = buttons["pantry.moreTools"]
-        XCTAssertTrue(disclosure.waitForExistence(timeout: 8), file: file, line: line)
         let target = buttons[identifier]
-        // The native toolbar can omit its accessibility value. Package lookup is
-        // always in the expanded tools section, including in a newly opened pantry.
+        // Setup loads asynchronously. Expanded tools can appear while the localized toolbar action is in overflow.
+        let ready = buttons.matching(NSPredicate(format: "identifier IN %@", [identifier, "pantry.findPack", "pantry.moreTools"])).firstMatch
+        XCTAssertTrue(ready.waitForExistence(timeout: 8), file: file, line: line)
         if !target.exists && !buttons["pantry.findPack"].exists {
-            disclosure.tap()
+            buttons["pantry.moreTools"].tap()
         }
         return target
     }

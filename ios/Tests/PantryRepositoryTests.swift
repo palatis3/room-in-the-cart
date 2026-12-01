@@ -37,6 +37,50 @@ final class PantryRepositoryTests: XCTestCase {
             expectedRevision: revision, occurredAt: now, change: change)
     }
 
+    func testInitialPlacementAndEstimateUseOnlyRecordedEvidence() async throws {
+        let (folder, store) = try database()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try await activate(store)
+        let repo = PantryRepository(store: store, authorize: { true })
+        let id = UUID(), firstObservation = UUID()
+        let seed = InventoryLotSeed(foodID: UUID(), name: "Oats", source: .manual(originID: store.workspaceID, sourceID: id),
+                                    location: .fridge, unit: .count, count: .unknown)
+        let create = InventoryCommand(id: UUID(), originID: store.workspaceID, lotID: id, eventID: UUID(),
+                                      expectedRevision: nil, occurredAt: now, change: .create(seed, observationID: firstObservation))
+        var current = try await repo.apply(create, reviewedInventoryRevision: 1, at: now).current
+        let shelf = PantryShelfCount(id: UUID(), name: "", location: .fridge, batches: [])
+        guard case .update(let marked) = shelf.scanProgress(for: current.lots, current: shelf) else { return XCTFail("Missing shelf update") }
+        XCTAssertEqual(shelf.scanProgress(for: current.lots, current: marked), .alreadyMarked)
+        XCTAssertEqual(shelf.scanProgress(for: current.lots, current: nil), .changed)
+        current = try await repo.apply(change(create, revision: 1, .move(.freezer)), reviewedInventoryRevision: current.state.revision, at: now).current
+        let moved = try XCTUnwrap(current.lots.first)
+        let initial = try await repo.initialPlacement(of: moved, basis: current.state)
+        XCTAssertEqual(initial?.location, .fridge)
+        XCTAssertEqual(initial?.addedAt, now)
+        let observed = InventoryCountRevision(count: .someLeft, observationID: UUID(), observedAt: now, countWording: "about half")
+        current = try await repo.apply(change(create, revision: 2, .revise(.init(observation: observed))),
+                                       reviewedInventoryRevision: current.state.revision, at: now).current
+        XCTAssertNil(current.lots.first?.count.quantity)
+        XCTAssertEqual(current.latestEstimates[id]?.countWording, "about half")
+        current = try await repo.apply(change(create, revision: 3, .count(.exact(try quantity(2)), observationID: UUID())),
+                                       reviewedInventoryRevision: current.state.revision, at: now).current
+        let reopened = try await repo.load(at: now)
+        XCTAssertEqual(reopened.lots.first?.count.quantity, try quantity(2))
+        XCTAssertEqual(reopened.latestEstimates[id]?.observedAt, now)
+        XCTAssertEqual(reopened.latestEstimates[id]?.countWording, "about half")
+        let afterCount = try await repo.initialPlacement(of: try XCTUnwrap(reopened.lots.first), basis: reopened.state)
+        XCTAssertNil(afterCount)
+        let afterUse = InventoryCountRevision(count: .unknown, observationID: UUID(), observedAt: now)
+        _ = try await repo.apply(change(create, revision: 4, .revise(.init(observation: afterUse,
+            usage: [.init(id: UUID(), kind: .some)]))), reviewedInventoryRevision: current.state.revision, at: now)
+        let afterReopen = try await repo.load(at: now)
+        XCTAssertNil(afterReopen.lots.first?.count.quantity)
+        XCTAssertEqual(afterReopen.latestEstimates[id]?.countWording, "about half")
+        let afterUsePlacement = try await repo.initialPlacement(of: try XCTUnwrap(afterReopen.lots.first), basis: afterReopen.state)
+        XCTAssertNil(afterUsePlacement)
+        try await store.close()
+    }
+
     func testSplitReplaysAtomicallyWithOriginalDatesAndOneSourceAcquisition() async throws {
         let (directory, store) = try database()
         defer { try? FileManager.default.removeItem(at: directory) }

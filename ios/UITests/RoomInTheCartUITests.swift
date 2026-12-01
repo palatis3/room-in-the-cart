@@ -914,6 +914,13 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(help.waitForExistence(timeout: 8))
         XCTAssertEqual(search.value as? String, "ticket")
         XCTAssertTrue(pantry.exists)
+        let draft = app.buttons["help.topic.receiptDraft"]
+        reveal(draft)
+        tap(draft)
+        let draftArticle = app.navigationBars["Cómo continuar un borrador de recibo"]
+        XCTAssertTrue(draftArticle.waitForExistence(timeout: 8))
+        tap(draftArticle.buttons.firstMatch)
+        XCTAssertEqual(search.value as? String, "ticket")
         tap(app.buttons["help.search.clear"])
         tap(search)
         search.typeText("zzqq\n")

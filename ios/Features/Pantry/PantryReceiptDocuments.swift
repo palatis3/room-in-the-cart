@@ -131,9 +131,10 @@ struct PantryReceiptDocuments: View {
                        context.model.permitsPrivateReceiptDraft {
                         let snapshot = sourceDraft(document)
                         PrivateReceiptDraftSave(session: context.session, model: context.model, id: snapshot.receiptID,
-                                                isLineSelection: true) { .lines(snapshot) }
+                                                isLineSelection: true, originalUnavailable: resumedDraft != nil) { .lines(snapshot) }
                     } else {
                         UnsavedReceiptReviewNotice()
+                        if resumedDraft != nil { ReceiptDraftOriginalUnavailable() }
                     }
                     let name = captureText("Store or receipt name (required)")
                     WorkingField(name) {
@@ -178,10 +179,6 @@ struct PantryReceiptDocuments: View {
                             .disabled(!authorize() || !selection.contains(position) && included.count >= 200)
                             .accessibilityIdentifier("receipt.document.usePrintedDate")
                         }
-                    }
-                    if resumedDraft != nil {
-                        Text(pantryText("The original photo or file is unavailable in a saved draft."))
-                            .font(.footnote).foregroundStyle(Theme.secondary)
                     }
                     if let changePhoto {
                         Menu {
@@ -469,11 +466,11 @@ struct PantryReceiptDocuments: View {
            let index = page.lines.firstIndex(where: { $0.id == position.line }) {
             NavigationStack {
                 ReceiptPrintedLineInspector(lines: page.lines, pageNumber: page.id, index: index, originalPage: {
-                    guard authorize(), inspectedLine == position else { return nil }
+                    guard authorize(), inspectedLine == position, self.document?.digest == document.digest else { return nil }
                     if sectionPreviews.indices.contains(page.id - 1) { return sectionPreviews[page.id - 1] }
                     guard let fileBytes else { return nil }
                     let image = await ReceiptDocumentReader.originalPage(fileBytes, pageNumber: page.id)
-                    return authorize() && inspectedLine == position ? image : nil
+                    return authorize() && inspectedLine == position && self.document?.digest == document.digest ? image : nil
                 }, reviewed: reviewedWording[position] ?? page.lines[index].text, apply: { wording in
                     guard authorize(), scenePhase != .background, inspectedLine == position,
                           self.document?.digest == document.digest else { return }
@@ -683,12 +680,16 @@ struct ReceiptPrintedLineInspector: View {
     var queue: ReceiptUnclearLineQueue? = nil
     var skip: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
-    @State private var pageImage: UIImage?
-    @State private var showSource = false
+    private typealias SourceOpener = ReceiptInspectionPages.Destination
+    @State private var pages: ReceiptInspectionPages?
+    @State private var displayedSource: SourceOpener?
+    @State private var openedFrom: SourceOpener?
+    @State private var returnToSource: SourceOpener?
+    @AccessibilityFocusState private var sourceFocus: SourceOpener?
     @State private var edited: String?
-    @State private var sourceRegion: ReceiptLineSourceRegion?
-    @State private var cropPage: CGImage?
     @State private var sourceLoaded = false
+
+    private var showSource: Bool { displayedSource != nil }
 
     private var selected: ReceiptDocumentPage.Line { lines[index] }
     private var canReviewWording: Bool { reviewed != nil && apply != nil }
@@ -718,11 +719,23 @@ struct ReceiptPrintedLineInspector: View {
 
     var body: some View {
         Group {
-            if showSource, let pageImage {
-                ReceiptPageViewer(image: pageImage)
+            if let displayedSource, let pages, let page = pages[displayedSource] {
+                ReceiptPageViewer(image: page.image, lineRect: page.region?.pageHighlight,
+                                  coordinates: coordinates, wording: selected.text, locateOnOpen: displayedSource == .locator,
+                                  openLocator: displayedSource == .original && pages.locator != nil ? { self.displayedSource = .locator } : nil)
+                    .id(displayedSource)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                lineDetails
+                ScrollViewReader { proxy in
+                    lineDetails.task(id: returnToSource) {
+                        guard let opener = returnToSource else { return }
+                        proxy.scrollTo(opener, anchor: .center)
+                        await Task.yield()
+                        guard !Task.isCancelled, !showSource else { return }
+                        sourceFocus = opener
+                        returnToSource = nil
+                    }
+                }
             }
         }
         .navigationTitle(showSource ? pantryText("Original page") : pantryText("Printed line"))
@@ -737,7 +750,8 @@ struct ReceiptPrintedLineInspector: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button(pantryText(queue != nil && !showSource ? "All receipt lines" : "Done")) {
                     if showSource {
-                        showSource = false
+                        displayedSource = nil
+                        returnToSource = openedFrom
                     } else if queue != nil {
                         dismiss()
                     } else if let pendingWording, let apply {
@@ -758,12 +772,27 @@ struct ReceiptPrintedLineInspector: View {
             let bytes = await originalPage()
             guard !Task.isCancelled else { return }
             sourceLoaded = true
-            pageImage = bytes.flatMap { UIImage(data: $0) }
-            let upright = uprightPreview.flatMap { UIImage(data: $0)?.cgImage } ?? pageImage?.cgImage
-            if let source = upright, let bounds = selected.bounds {
-                cropPage = source
-                sourceRegion = ReceiptLineSourceRegion(page: source, bounds: bounds)
+            guard let bytes, let original = UIImage(data: bytes) else { return }
+            pages = ReceiptInspectionPages(original: original, reference: uprightPreview, bounds: selected.bounds)
+        }
+    }
+
+    private func queueProgress(_ queue: ReceiptUnclearLineQueue) -> String {
+        pantryFormat("Unclear line %@ of %@", (queue.index + 1).formatted(), queue.positions.count.formatted())
+    }
+
+    @ViewBuilder private var locatorButton: some View {
+        if pages?.locator != nil {
+            Button {
+                openedFrom = .locator
+                displayedSource = .locator
+            } label: {
+                JournalActionLabel(captureText("Locate printed line"), systemImage: "viewfinder")
             }
+            .accessibilityValue(coordinates)
+            .id(SourceOpener.locator)
+            .accessibilityFocused($sourceFocus, equals: .locator)
+            .accessibilityIdentifier("receipt.original.locate")
         }
     }
 
@@ -771,7 +800,7 @@ struct ReceiptPrintedLineInspector: View {
         WorkingForm {
             Section {
                 if let queue {
-                    Text(pantryFormat("Unclear line %@ of %@", (queue.index + 1).formatted(), queue.positions.count.formatted()))
+                    Text(queueProgress(queue))
                         .font(.headline).accessibilityAddTraits(.isHeader).accessibilityIdentifier("receipt.unclear.progress")
                 }
                 ReceiptPaperLine(wording: selected.text, provenance: coordinates, title: pantryText("Selected printed line"))
@@ -781,20 +810,34 @@ struct ReceiptPrintedLineInspector: View {
                 }
             }
             if canReviewWording {
-                ReceiptReadingEditor(line: selected, region: sourceRegion, pageImage: cropPage, draft: wording)
+                ReceiptReadingEditor(line: selected, region: pages?.locator?.region, pageImage: pages?.locator?.image.cgImage, draft: wording)
             }
             if let queue, let apply, let skip {
                 Section {
-                    if sourceLoaded && pageImage == nil {
-                        Text(pantryText("The original image is unavailable. You can review the saved text."))
+                    if sourceLoaded && pages == nil {
+                        Text(captureText("Source image unavailable. You can still review the wording."))
                             .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: selected.text).font(.headline)
+                        Text(verbatim: coordinates + " · " + queueProgress(queue)).font(.subheadline)
+                        if wording.wrappedValue != selected.text {
+                            Text(String(format: captureText("Use wording “%@”"), wording.wrappedValue))
+                                .font(.subheadline)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("receipt.unclear.decisionSource")
+                    locatorButton
                     Button(pantryText(queue.isLast ? "Apply wording and finish" : "Apply wording and next")) { apply(wording.wrappedValue) }
                         .buttonStyle(PrimaryAction()).disabled(invalidWording)
+                        .accessibilityValue(selected.text + ", " + coordinates + ", " + queueProgress(queue))
                         .accessibilityIdentifier("receipt.unclear.apply")
                     Button(action: skip) {
                         JournalActionLabel(pantryText("Skip without changes"), systemImage: "arrow.forward")
-                    }.accessibilityIdentifier("receipt.unclear.skip")
+                    }
+                    .accessibilityValue(selected.text + ", " + coordinates + ", " + queueProgress(queue))
+                    .accessibilityIdentifier("receipt.unclear.skip")
                 }
             }
             Section(pantryText("Original lines")) {
@@ -812,10 +855,22 @@ struct ReceiptPrintedLineInspector: View {
                 }
                 .padding(.vertical, 4)
             }
-            if pageImage != nil {
-                Button { showSource = true } label: {
+            if queue == nil {
+                if sourceLoaded && pages == nil {
+                    Text(captureText("Source image unavailable. You can still review the wording."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+                locatorButton
+            }
+            if pages != nil {
+                Button {
+                    openedFrom = .original
+                    displayedSource = .original
+                } label: {
                     Label(pantryText("Original page"), systemImage: "photo")
                 }
+                .id(SourceOpener.original)
+                .accessibilityFocused($sourceFocus, equals: .original)
                 .accessibilityIdentifier("receipt.original.open")
             }
         }
@@ -824,10 +879,16 @@ struct ReceiptPrintedLineInspector: View {
 
 private struct ReceiptPageViewer: UIViewRepresentable {
     let image: UIImage
+    let lineRect: CGRect?
+    let coordinates: String
+    let wording: String
+    let locateOnOpen: Bool
+    let openLocator: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     func makeUIView(context: Context) -> UIStackView {
-        let canvas = ReceiptPageCanvas(image: image)
+        let canvas = ReceiptPageCanvas(image: image, lineRect: lineRect, coordinates: coordinates,
+                                       wording: wording, locateOnOpen: locateOnOpen)
         let zoomIn = UIButton(configuration: .tinted(), primaryAction: UIAction(title: pantryText("Zoom in"),
             image: UIImage(systemName: "plus.magnifyingglass")) { [weak canvas] _ in
             guard let canvas else { return }
@@ -840,7 +901,19 @@ private struct ReceiptPageViewer: UIViewRepresentable {
         })
         zoomIn.accessibilityIdentifier = "receipt.original.zoomIn"
         fit.accessibilityIdentifier = "receipt.original.fit"
-        for button in [zoomIn, fit] {
+        var buttons = [zoomIn, fit]
+        if lineRect != nil || openLocator != nil {
+            let locate = UIButton(configuration: .tinted(), primaryAction: UIAction(title: captureText("Locate printed line"),
+                image: UIImage(systemName: "viewfinder")) { [weak canvas, openLocator] _ in
+                    if let openLocator { openLocator() }
+                    else { canvas?.locate(animated: !UIAccessibility.isReduceMotionEnabled) }
+                })
+            locate.accessibilityIdentifier = "receipt.original.relocate"
+            buttons.insert(locate, at: 0)
+        }
+        for button in buttons {
+            button.configuration?.titleLineBreakMode = .byWordWrapping
+            button.titleLabel?.numberOfLines = 0
             button.configuration?.imagePadding = 6
             button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         }
@@ -848,14 +921,25 @@ private struct ReceiptPageViewer: UIViewRepresentable {
             zoomIn?.isEnabled = scale < maximum - 0.01
             fit?.isEnabled = scale > 1.01
         }
-        let controls = UIStackView(arrangedSubviews: [zoomIn, fit])
+        let controls = UIStackView(arrangedSubviews: buttons)
         controls.distribution = .fillEqually
         controls.spacing = 8
         controls.isLayoutMarginsRelativeArrangement = true
         controls.directionalLayoutMargins = .init(top: 8, leading: 16, bottom: 8, trailing: 16)
         controls.setContentHuggingPriority(.required, for: .vertical)
 
-        let stack = UIStackView(arrangedSubviews: [canvas, controls])
+        var rows: [UIView] = [canvas, controls]
+        if lineRect != nil {
+            let label = UILabel()
+            label.text = coordinates
+            label.font = .preferredFont(forTextStyle: .subheadline)
+            label.adjustsFontForContentSizeCategory = true
+            label.textAlignment = .center
+            label.numberOfLines = 0
+            label.isAccessibilityElement = false
+            rows.insert(label, at: 0)
+        }
+        let stack = UIStackView(arrangedSubviews: rows)
         stack.axis = .vertical
         return stack
     }
@@ -870,7 +954,18 @@ private final class ReceiptPageCanvas: UIScrollView, UIScrollViewDelegate {
     private var viewport = CGSize.zero
     var zoomChanged: ((CGFloat, CGFloat) -> Void)?
 
-    init(image: UIImage) {
+    private let lineRect: CGRect?
+    private let coordinates: String
+    private let wording: String
+    private var locateOnOpen: Bool
+    private let halo = CAShapeLayer()
+    private let outline = CAShapeLayer()
+
+    init(image: UIImage, lineRect: CGRect?, coordinates: String, wording: String, locateOnOpen: Bool) {
+        self.lineRect = lineRect.map { $0.applying(CGAffineTransform(scaleX: image.size.width, y: image.size.height)) }
+        self.coordinates = coordinates
+        self.wording = wording
+        self.locateOnOpen = locateOnOpen
         page = UIImageView(image: image)
         super.init(frame: .zero)
         delegate = self
@@ -878,6 +973,16 @@ private final class ReceiptPageCanvas: UIScrollView, UIScrollViewDelegate {
         contentInsetAdjustmentBehavior = .never
         contentSize = image.size
         addSubview(page)
+        if let lineRect = self.lineRect {
+            for layer in [halo, outline] {
+                layer.path = UIBezierPath(rect: lineRect).cgPath
+                layer.fillColor = nil
+                layer.isHidden = true
+                page.layer.addSublayer(layer)
+            }
+            halo.strokeColor = UIColor.white.cgColor
+            outline.strokeColor = UIColor.black.cgColor
+        }
         isAccessibilityElement = true
         accessibilityTraits = .image
         accessibilityLabel = pantryText("Original page")
@@ -900,6 +1005,22 @@ private final class ReceiptPageCanvas: UIScrollView, UIScrollViewDelegate {
         }
         centerPage()
         reportZoom()
+        if locateOnOpen {
+            locateOnOpen = false
+            locate(animated: false)
+        }
+    }
+
+    func locate(animated: Bool) {
+        guard let lineRect, let image = page.image else { return }
+        let context = lineRect.insetBy(dx: -max(lineRect.width * 0.10, lineRect.height),
+                                       dy: -lineRect.height * 2).intersection(CGRect(origin: .zero, size: image.size))
+        halo.isHidden = false
+        outline.isHidden = false
+        accessibilityLabel = coordinates + ", " + wording
+        zoom(to: context, animated: animated)
+        reportZoom()
+        UIAccessibility.post(notification: .layoutChanged, argument: self)
     }
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { page }
@@ -915,6 +1036,8 @@ private final class ReceiptPageCanvas: UIScrollView, UIScrollViewDelegate {
     }
 
     private func reportZoom() {
+        halo.lineWidth = 5 / zoomScale
+        outline.lineWidth = 2 / zoomScale
         let magnification = zoomScale / minimumZoomScale
         accessibilityValue = Double(magnification).formatted(.percent.precision(.fractionLength(0)))
         zoomChanged?(magnification, maximumZoomScale / minimumZoomScale)

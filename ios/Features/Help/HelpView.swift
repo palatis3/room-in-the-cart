@@ -133,7 +133,7 @@ struct HelpCenterView: View {
 enum OfflineHelpEntry: Hashable {
     case article(HelpTopic), storage, permissions, privacy, support, about
 
-    static let shopping: [Self] = [.article(.list), .article(.pantry), .storage, .article(.dinners), .article(.comparison), .article(.handoff)]
+    static let shopping: [Self] = [.article(.list), .article(.pantry), .article(.receiptDraft), .storage, .article(.dinners), .article(.comparison), .article(.handoff)]
     static let household: [Self] = [.article(.household), .permissions, .article(.membership)]
     static let device: [Self] = [.article(.appearanceAndLanguage), .article(.shortcuts), .article(.records), .privacy]
     static let more: [Self] = [.support, .about]
@@ -154,6 +154,7 @@ enum OfflineHelpEntry: Hashable {
         switch self {
         case .article(.list): "shopping groceries list budget price paste duplicate lista compras súper despensa presupuesto precios pegar duplicados"
         case .article(.pantry): "pantry inventory purchases receipts tickets scan storage price stock groceries fridge despensa inventario compras recibos tickets escanear guardar precios existencias refrigerador"
+        case .article(.receiptDraft): "receipt receipts screenshot screenshots photo draft drafts lock locked resume saved ticket tickets recibo recibos captura foto borrador borradores bloqueo bloqueado retomar continuar guardado guardar"
         case .storage: "foodkeeper food storage fridge freezer quality check date alimento conservación refrigerar congelar refrigerador congelador fecha revisar"
         case .article(.dinners): "meals dinners lunch recipe ingredients servings week cena comida almuerzo receta ingredientes porciones semana"
         case .article(.comparison): "compare package prices cost units currency comparar paquetes precio costo unidades moneda pesos dólares"
@@ -192,7 +193,7 @@ enum OfflineHelpEntry: Hashable {
 }
 
 enum HelpTopic: String, CaseIterable, Identifiable {
-    case list, pantry, dinners, records, comparison, handoff, household, shortcuts, membership, appearanceAndLanguage
+    case list, pantry, receiptDraft, dinners, records, comparison, handoff, household, shortcuts, membership, appearanceAndLanguage
     var id: String { rawValue }
     var navigationTitle: String {
         switch self {
@@ -205,6 +206,7 @@ enum HelpTopic: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .comparison: return helpText("Compare two packs")
+        case .receiptDraft: return helpText("How to resume a receipt draft")
         case .pantry: return helpText("Track food in Pantry")
         case .list: return helpText("Build a list and check the budget")
         case .dinners: return helpText("Plan dinners and protect lunches")
@@ -215,6 +217,13 @@ enum HelpTopic: String, CaseIterable, Identifiable {
         case .shortcuts: return helpText("Capture, reminders and device shortcuts")
         case .membership: return helpText("Free tools and Household membership")
         }
+    }
+}
+
+struct ReceiptDraftHelpLink: View {
+    var body: some View {
+        NavigationLink(HelpTopic.receiptDraft.title) { HelpArticleView(topic: .receiptDraft) }
+            .accessibilityIdentifier("help.receiptDraft.context")
     }
 }
 
@@ -233,14 +242,23 @@ private struct HelpArticleView: View {
                 paragraph(helpText("Open Pantry to see the food you have and where you keep it. Add food by hand or review the lines from a receipt. Check each amount before saving."))
                 paragraph(helpText("When you review a receipt, check its currency before recording the amount you paid. If you cannot tell which currency the store used, you can still save the groceries and leave the price blank."))
                 paragraph(helpText("Choose a date to check food quality or look up a food in the offline storage guide. A reminder can ask you to open My Pantry."))
+                ReceiptDraftHelpLink()
                 NavigationLink(helpText("Food storage guide")) { FoodKeeperLookupView() }
+            case .receiptDraft:
+                Section(helpText("Before your iPhone locks")) {
+                    paragraph(helpText("Choose Save draft on this iPhone while reviewing the receipt. After editing a saved draft, choose Update saved draft to keep your latest changes."))
+                }
+                Section(helpText("When you return")) {
+                    paragraph(helpText("In History, open Receipts and drafts. Open the saved draft and check your lines before confirming what goes into Pantry."))
+                    paragraph(helpText("The draft keeps your saved text and choices. If you left without saving a draft, start a receipt and choose the screenshot from Photos again."))
+                }
             case .list:
                 paragraph(helpText("In Shop, choose Add a grocery. Enter the item and any amount you know. You can also review pasted text and check possible duplicates before adding them."))
                 paragraph(helpText("Set a spending cap and review the expected checkout with known fees, taxes and discounts. Missing prices remain visible. A payment hold and a posted charge are separate amounts."))
                 paragraph(helpText("To compare stores, enter two quotes for the same needs. Include fees, extra travel cost and time, and check when each quote was observed. This is a manual comparison, not live retailer pricing."))
             case .dinners:
                 paragraph(helpText("In Dinners, save a familiar meal with its portions, ingredients, source, exclusions and any known prep lead time. Review an idea before choosing it for this shop. Choosing an idea and assigning a night are separate steps."))
-                paragraph(helpText("In Dinners, choose Paste a recipe to review and save a note. Under Import and use recipes, you can also type a recipe or choose a Recipe JSON-LD file. When you have a pickup, open a saved recipe to choose which ingredients to add."))
+                paragraph(helpText("You can type or paste a recipe in Dinners. When a pasted line needs your help, choose whether it is an ingredient, a cooking step or a note. Review the recipe before saving it. When planning a shop, choose the ingredients you still need."))
                 paragraph(helpText("Open a planned dinner to change its day or servings. Review the ingredient amounts before saving. Your original recipe keeps its servings. Use the meal week for guests, nights away and lunches to set aside."))
                 paragraph(helpText("Count pantry or freezer food only after confirming its usable quantity and matching it to the need. If food falls short, protect lunch reservations and review each affected dinner. Leave an unresolved need open until you choose a repair."))
             case .handoff:

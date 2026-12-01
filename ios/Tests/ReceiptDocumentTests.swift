@@ -969,6 +969,78 @@ import XCTest
         XCTAssertNil(document([amount, paid], extraPages: [.init(id: 2, method: .pdfOCR, lines: [])]).printedPaidTotal(selected: both))
     }
 
+    func testLocatorUsesMeasuredUprightPixelsAndRejectsUnverifiedCoordinates() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 200, height: 400, bitsPerComponent: 8,
+            bytesPerRow: 200, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        let pixels = try XCTUnwrap(context.makeImage())
+        let upright = UIImage(cgImage: pixels)
+        let rotated = UIImage(cgImage: pixels, scale: 1, orientation: .right)
+        XCTAssertNil(ReceiptLineSourceRegion.uprightPage(original: rotated, reference: nil))
+        XCTAssertNil(ReceiptLineSourceRegion.uprightPage(original: upright, reference: Data([0x00])))
+        let reference = try XCTUnwrap(upright.pngData())
+        let aligned = try XCTUnwrap(ReceiptLineSourceRegion.uprightPage(original: rotated, reference: reference)?.cgImage)
+        let bounds = CGRect(x: 0.25, y: 0.75, width: 0.5, height: 0.125)
+        let region = try XCTUnwrap(ReceiptLineSourceRegion(page: aligned, bounds: bounds))
+        XCTAssertEqual(region.pageHighlight, CGRect(x: 0.25, y: 0.125, width: 0.5, height: 0.125))
+        XCTAssertEqual(region.highlight.width * CGFloat(region.image.width), 100, accuracy: 0.001)
+        XCTAssertEqual(region.highlight.height * CGFloat(region.image.height), 50, accuracy: 0.001)
+        XCTAssertNil(ReceiptLineSourceRegion(page: aligned, bounds: bounds.offsetBy(dx: -0.4, dy: 0)))
+    }
+
+    func testOriginalFitZoomKeepsFullResolutionWhileLocatorUsesUprightOCRReference() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let input = UIGraphicsImageRenderer(size: CGSize(width: 640, height: 480), format: format).image { context in
+            context.fill(CGRect(x: 40, y: 60, width: 150, height: 16))
+        }
+        let original = UIImage(cgImage: try XCTUnwrap(input.cgImage), scale: 1, orientation: .right)
+        let reference = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 160), format: format).image { _ in
+            original.draw(in: CGRect(x: 0, y: 0, width: 120, height: 160))
+        }
+        let bounds = CGRect(x: 0.25, y: 0.5, width: 0.5, height: 0.125)
+        let pages = ReceiptInspectionPages(original: original, reference: try XCTUnwrap(reference.pngData()), bounds: bounds)
+        let fit = try XCTUnwrap(pages[.original])
+        XCTAssertTrue(fit.image === original)
+        XCTAssertEqual(fit.image.cgImage?.width, 640)
+        XCTAssertEqual(fit.image.cgImage?.height, 480)
+        XCTAssertEqual(fit.image.imageOrientation, .right)
+        XCTAssertNil(fit.region, "The OCR outline must never use raw camera pixels.")
+
+        let located = try XCTUnwrap(pages[.locator])
+        XCTAssertEqual(located.image.cgImage?.width, 120)
+        XCTAssertEqual(located.image.cgImage?.height, 160)
+        XCTAssertEqual(located.image.imageOrientation, .up)
+        XCTAssertEqual(located.region?.pageHighlight, CGRect(x: 0.25, y: 0.375, width: 0.5, height: 0.125))
+
+        let missingReference = ReceiptInspectionPages(original: original, reference: Data(), bounds: bounds)
+        XCTAssertNil(missingReference[.locator])
+        XCTAssertTrue(missingReference[.original]?.image === original)
+    }
+
+    func testLocatorOpensTheExactCroppedRotatedPDFPageThatOCRRead() async throws {
+        let bounds = CGRect(x: 0, y: 0, width: 300, height: 420)
+        let pdf = UIGraphicsPDFRenderer(bounds: bounds).pdfData { renderer in
+            for index in 1...2 {
+                renderer.beginPage()
+                renderer.cgContext.fill(CGRect(x: 35 * index, y: 65 * index, width: 70, height: 15))
+            }
+        }
+        let edited = try XCTUnwrap(PDFDocument(data: pdf))
+        let rotated = try XCTUnwrap(edited.page(at: 1))
+        rotated.rotation = 90
+        rotated.setBounds(CGRect(x: 20, y: 40, width: 250, height: 340), for: .cropBox)
+        let input = ReceiptDocumentBytes(data: try XCTUnwrap(edited.dataRepresentation()), kind: .pdf)
+        let reader = ReceiptDocumentReader(recognize: { bytes in
+            Data(SHA256.hash(data: bytes)).base64EncodedString()
+        })
+        let document = try await reader.extract(input)
+        let original = await ReceiptDocumentReader.originalPage(input, pageNumber: 2)
+        let fingerprint = Data(SHA256.hash(data: try XCTUnwrap(original))).base64EncodedString()
+        XCTAssertEqual(document.pages.map(\.id), [1, 2])
+        XCTAssertEqual(document.pages[1].lines.first?.text, fingerprint)
+        XCTAssertNotEqual(document.pages[0].lines.first?.text, fingerprint)
+    }
+
     func testSourceInspectorReturnsOnlyAnAvailableImagePage() async throws {
         let text = ReceiptDocumentBytes(data: Data("YOGURT $1.50".utf8), kind: .text)
         let typedImage = await ReceiptDocumentReader.originalPage(text, pageNumber: 1)

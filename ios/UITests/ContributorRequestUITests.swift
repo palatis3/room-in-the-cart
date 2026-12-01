@@ -514,7 +514,11 @@ import XCTest
         tap(app.buttons["Block sender"])
         XCTAssertFalse(element("safety.excerpt").exists)
         tap(send)
-        XCTAssertTrue(app.staticTexts["Sender blocked."].waitForExistence(timeout: 10))
+        let blocked = element("safety.status")
+        let expected = "This sender’s shared messages are blocked from your view."
+        let confirmation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", expected),
+                                                     object: blocked)
+        XCTAssertEqual(XCTWaiter.wait(for: [confirmation], timeout: 10), .completed)
         tap(app.buttons["Close"])
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format:"exists == false"),
             object: app.buttons["safety.open"])], timeout: 10), .completed)

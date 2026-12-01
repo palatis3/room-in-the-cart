@@ -216,6 +216,11 @@ struct PreviousGroceryTrips: View {
     @EnvironmentObject private var pickup: PickupModel
     @Environment(\.shoppingListAuthorization) private var authorize
     @Environment(\.dismiss) private var dismiss
+    private struct SelectedTrip {
+        let source: ShoppingLedger
+        let destination: ShoppingLedger
+    }
+    @State private var selected: SelectedTrip?
 
     private var editable: Bool {
         guard authorize(), model.shop?.id == destinationID, pickup.ready, !pickup.saving, !pickup.hasPendingSave else { return false }
@@ -224,21 +229,39 @@ struct PreviousGroceryTrips: View {
     }
 
     var body: some View {
+        if let selected {
+            PreviousGroceriesReview(model: model, source: selected.source, destination: selected.destination,
+                                    editable: { editable }, finish: { dismiss() })
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button { self.selected = nil } label: {
+                            Label(shoppingText("Previous trips"), systemImage: "chevron.backward")
+                        }
+                    }
+                }
+        } else {
+            tripList
+        }
+    }
+
+    private var tripList: some View {
         JournalList {
             if !pickup.ready { ProgressView() }
             else if editable, let destination = model.shop {
                 Section(shoppingFormat("Add to %@", destination.title)) {
                     ForEach(model.workspace.shops.reversed().filter { $0.id != destinationID && $0.lines.contains { !$0.isTrashed } }) { source in
-                        NavigationLink {
-                            PreviousGroceriesReview(model: model, source: source, destination: destination,
-                                                    editable: { editable }, finish: { dismiss() })
-                        } label: {
-                            VStack(alignment: .leading) {
-                                Text(verbatim: source.title)
-                                if !source.basis.branch.isEmpty { Text(verbatim: source.basis.branch) }
-                                if let date = source.basis.slot ?? source.revisions.last?.createdAt { Text(date, style: .date) }
-                            }
-                        }.accessibilityIdentifier("previousGroceries.trip-\(source.id)")
+                        if #available(iOS 18, *) {
+                            NavigationLink {
+                                PreviousGroceriesReview(model: model, source: source, destination: destination,
+                                                        editable: { editable }, finish: { dismiss() })
+                            } label: { tripLabel(source) }
+                                .accessibilityIdentifier("previousGroceries.trip-\(source.id)")
+                        } else {
+                            // iOS 17 can loop resolving a view-based push from the private list sheet.
+                            Button { selected = SelectedTrip(source: source, destination: destination) } label: {
+                                tripLabel(source)
+                            }.accessibilityIdentifier("previousGroceries.trip-\(source.id)")
+                        }
                     }
                     if !model.workspace.shops.contains(where: { $0.id != destinationID && $0.lines.contains { !$0.isTrashed } }) {
                         Text(shoppingText("No other trips contain groceries."))
@@ -249,6 +272,14 @@ struct PreviousGroceryTrips: View {
         .navigationTitle(shoppingText("Previous trips"))
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Close")) { dismiss() } } }
         .task { await pickup.load() }
+    }
+
+    private func tripLabel(_ source: ShoppingLedger) -> some View {
+        VStack(alignment: .leading) {
+            Text(verbatim: source.title)
+            if !source.basis.branch.isEmpty { Text(verbatim: source.basis.branch) }
+            if let date = source.basis.slot ?? source.revisions.last?.createdAt { Text(date, style: .date) }
+        }
     }
 }
 

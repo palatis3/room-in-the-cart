@@ -63,6 +63,35 @@ import LocalStore
         return result.current
     }
 
+    func testTripStockRequiresReviewedIdentityAndPreservesUnknownIncompatibleAndReservedAmounts() async throws {
+        let (first, second, food, _) = manualJourneys()
+        let fixture = try await activate([first, second])
+        let snapshot = try await fixture.repository.load(at: now)
+        let projection = try PantryLiveStockProjection.buildGlobal(snapshot: snapshot, mapping: fixture.mapping, at: now)
+        let name = try XCTUnwrap(projection.lots.first?.current.name)
+        let exact = TripStockMatch(lineID: food, name: name, aliases: [], projection: projection)
+        let lot = try XCTUnwrap(exact.lots.first)
+        XCTAssertEqual(exact.lots.count, 1)
+        XCTAssertEqual(TripStockMatch.balance(lot, for: q(4)), .available(q(3)))
+        let pounds = Quantity(amount: .one, unit: .pound, originalLiteral: "1 lb")
+        XCTAssertEqual(TripStockMatch.balance(lot, for: pounds), .incompatible(q(3)))
+        let unreviewed = TripStockMatch(lineID: UUID(), name: name, aliases: [], projection: projection)
+        XCTAssertTrue(unreviewed.lots.isEmpty)
+        XCTAssertTrue(unreviewed.needsChoice)
+        XCTAssertEqual(unreviewed.suggested.map(\.id), [lot.id])
+        let miss = TripStockMatch(lineID: UUID(), name: "Coffee", aliases: [], projection: projection)
+        XCTAssertTrue(miss.lots.isEmpty)
+        XCTAssertFalse(miss.needsChoice)
+        XCTAssertEqual(TripStockMatch(lineID: UUID(), name: "Reviewed alias", aliases: [food], projection: projection).lots.map(\.id), [lot.id])
+        let afterRead = try await fixture.repository.load(at: now)
+        XCTAssertEqual(afterRead.state.revision, snapshot.state.revision)
+        for (count, expected) in [(InventoryCount.exact(q(0)), TripStockMatch.Balance.available(q(0))), (.unknown, .unknown)] {
+            let updated = try await change(lot.id, .count(count, observationID: UUID()), fixture: fixture)
+            let current = try PantryLiveStockProjection.buildGlobal(snapshot: updated, mapping: fixture.mapping, at: now)
+            XCTAssertEqual(TripStockMatch.balance(try XCTUnwrap(current.lots.first), for: q(1)), expected)
+        }
+    }
+
     func testIndependentPantryCountAndOtherShopClaimReplaceCopiedEightCount() async throws {
         let (first, second, food, _) = manualJourneys()
         let fixture = try await activate([first, second])

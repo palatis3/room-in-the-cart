@@ -198,6 +198,92 @@ import XCTest
         capture("Notes-only recipe with selected instruction ready and playback stopped")
     }
 
+    func testInlineStepAmountsScaleReviewedShareAndKeepPausedTimerInBothLanguages() {
+        let fixture = ["--recipe-full-screen", "--recipe-amount-steps"]
+        launch("--recipe-library-fixture", arguments: fixture)
+        func openCooking() {
+            tap(button("records.recovered.Beans for two meals"))
+            tap(button("records.openSavedRecipe"))
+            tap(button("cooking.openRecipe"))
+        }
+        openCooking()
+        let disclosure = button("cooking.stepAmounts")
+        let originals = button("cooking.stepAmounts.originals")
+        tap(disclosure)
+        XCTAssertEqual(disclosure.label, "Amounts for this step")
+        XCTAssertEqual(disclosure.value as? String, "Expanded")
+        XCTAssertEqual(element("cooking.stepAmounts.unreviewed").label, "No amount has been reviewed for this step.")
+        tap(originals)
+        XCTAssertEqual(element("cooking.originalIngredient.2").label, "Tortillas")
+        tap(disclosure, upward: true)
+
+        tap(button("cooking.reviewAmounts"))
+        tap(button("cooking.reviewIngredient.0"))
+        for (field, input) in [("Source servings", "4"), ("Cooking servings", "8"),
+                               ("Total in the original recipe", "1"), ("Amount for step 1", "3/4"),
+                               ("Amount for step 2", "1/4")] {
+            let editor = app.textFields[field]
+            tap(editor)
+            editor.typeText(input)
+            XCTAssertEqual(editor.value as? String, input)
+            dismissRecipeKeyboard("cooking.amountsDone")
+        }
+        let unit = button("cooking.amountUnit")
+        reveal(unit, upward: true)
+        unit.staticTexts["Choose a unit"].tap()
+        let tablespoons = app.buttons["tbsp"]
+        XCTAssertTrue(tablespoons.waitForExistence(timeout: 5))
+        tablespoons.tap()
+        tap(button("cooking.saveReviewedAmounts"))
+        back(to: "Cooking mode")
+        tap(disclosure, upward: true)
+        let value = element("cooking.scaledAmount.0")
+        reveal(value, requiresHitTarget: false)
+        XCTAssertTrue(value.label.contains("Beans") && value.label.contains("Reviewed step amount: ¾ tbsp") && value.label.contains("Use 1½ tbsp in this step"), value.debugDescription)
+        capture("Reviewed ingredient and scaled amount in the current step")
+        XCTAssertEqual(element("cooking.instruction").label, "Rinse the beans.")
+        tap(button("cooking.start"))
+        tap(button("cooking.pause.0"), upward: true)
+        app.terminate()
+
+        app.launchArguments = ["--ui-testing", "--recipe-library-fixture", "-AppleLanguages", "(es)",
+                               "-AppleLocale", "es_MX", "-UIPreferredContentSizeCategoryName",
+                               "UICTContentSizeCategoryAccessibilityXXXL"] + fixture
+        app.launch()
+        openCooking()
+        reveal(disclosure)
+        XCTAssertEqual(disclosure.label, "Cantidades para este paso")
+        XCTAssertEqual(disclosure.value as? String, "Contraído")
+        tap(disclosure)
+        reveal(value, requiresHitTarget: false)
+        XCTAssertTrue(value.label.contains("Usa 1½ cda. en este paso"), value.debugDescription)
+        capture("Cantidad revisada y ajustada en el paso actual")
+        tap(button("cooking.timersShortcut"), upward: true)
+        XCTAssertEqual(element("cooking.overview.status.0").label, "En pausa")
+        tap(button("cooking.overview.done"))
+        reveal(disclosure)
+        XCTAssertEqual(disclosure.value as? String, "Expandido")
+        tap(app.buttons["Paso siguiente"])
+        assertResultVisible("cooking.instruction", "Simmer the beans until tender.")
+        reveal(disclosure, upward: true)
+        XCTAssertEqual(disclosure.value as? String, "Contraído")
+        tap(disclosure)
+        reveal(value, requiresHitTarget: false)
+        XCTAssertTrue(value.label.contains("Usa ½ cda. en este paso"), value.debugDescription)
+        tap(app.buttons["Paso siguiente"])
+        assertResultVisible("cooking.instruction", "Add the reserved beans.")
+        tap(disclosure, upward: true)
+        let unreviewed = element("cooking.stepAmounts.unreviewed")
+        reveal(unreviewed, requiresHitTarget: false)
+        XCTAssertEqual(unreviewed.label, "Aún no se ha revisado ninguna cantidad para este paso.")
+        tap(originals)
+        reveal(element("cooking.originalIngredient.1"), requiresHitTarget: false)
+        XCTAssertEqual(element("cooking.originalIngredient.1").label, "Beans for topping")
+        capture("Cantidad sin revisar e ingredientes originales en el mismo paso")
+        tap(app.buttons["Paso anterior"])
+        assertResultVisible("cooking.instruction", "Simmer the beans until tender.")
+    }
+
     func testTimerOverviewReturnsToStepFourAfterReadingStepTwoAtLargestText() throws {
         let fixture = ["--recipe-full-screen", "--recipe-timer-steps"]
         launch("--recipe-library-fixture", arguments: fixture)

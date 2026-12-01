@@ -634,6 +634,33 @@ import XCTest
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "inStoreUncheck-", "Nectarines")).firstMatch.exists)
     }
 
+    func testSpanishLargeSearchCanDismissKeyboardAndReviewEitherNoMatchOutcome() {
+        continueAfterFailure = false
+        openLongCurrentStop(largeSpanish: true)
+        app.buttons["inStoreSearch"].tap()
+        let query = app.textFields["inStoreSearchQuery"]
+        enter("Mamey", in: query)
+        let hide = app.buttons["inStoreSearch.dismissKeyboard"]
+        XCTAssertTrue(hide.waitForExistence(timeout: 5))
+        XCTAssertTrue(hide.isHittable)
+        captureSearchEvidence("No match — Spanish AX5 with keyboard")
+        hide.tap()
+        XCTAssertEqual(query.value as? String, "Mamey")
+        captureSearchEvidence("No match — Spanish AX5 showing both outcomes")
+        let needed = app.buttons["inStoreSearch.needed"]
+        let picked = app.buttons["inStoreSearch.picked"]
+        for outcome in [needed, picked] {
+            XCTAssertTrue(outcome.waitForExistence(timeout: 5))
+            XCTAssertTrue(outcome.isHittable, outcome.debugDescription)
+            outcome.tap()
+            let name = app.textFields["tripFindName"]
+            XCTAssertTrue(name.waitForExistence(timeout: 8))
+            XCTAssertEqual(name.value as? String, "Mamey")
+            app.buttons["inStoreSearch.cancelEntry"].tap()
+            XCTAssertEqual(query.value as? String, "Mamey")
+        }
+    }
+
     func testStoreSearchRecoveryShowsOtherStopBeforeSeparateGroceryAtSpanishLargestText() {
         continueAfterFailure = false
         openLongCurrentStop(largeSpanish: true)
@@ -877,6 +904,13 @@ import XCTest
         row.tap()
         app.buttons["inStoreLastPrice"].tap()
         let amount = app.textFields["inStoreAmount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 8))
+        XCTAssertTrue(amount.label.contains("MXN"))
+        app.buttons["inStorePrice.otherCurrency"].tap()
+        let alternate = app.staticTexts["ledger.fixedCurrency"]
+        XCTAssertTrue(alternate.waitForExistence(timeout: 8))
+        XCTAssertTrue(alternate.label.contains("USD"))
+        app.navigationBars["Create shopping list"].buttons["Cancel"].tap()
         amount.tap()
         let save = app.buttons["inStoreSaveLineTotal"]
         XCTAssertFalse(save.exists)
@@ -889,6 +923,82 @@ import XCTest
         let subtotal = app.staticTexts["inStoreSubtotal"]
         let saved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "24.50"), object: subtotal)
         XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 8), .completed)
+    }
+
+    func testStartPesoListFromDollarPriceAndSaveOnlyInTheNewList() {
+        continueAfterFailure = false
+        launch(fresh: true, shelfBudget: true)
+        let inStore = app.buttons["ledgerInStore"]
+        show(inStore)
+        inStore.tap()
+        let apples = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+                                                      "inStoreCheck-", "Check Apples")).firstMatch
+        XCTAssertTrue(apples.waitForExistence(timeout: 8))
+        apples.tap()
+        app.buttons["inStoreLastPrice"].tap()
+        let amount = app.textFields["inStoreAmount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 8))
+        XCTAssertTrue(amount.label.contains("USD"))
+        enter("28", in: amount)
+        app.buttons["inStoreAmountDone"].tap()
+
+        let otherCurrency = app.buttons["inStorePrice.otherCurrency"]
+        otherCurrency.tap()
+        let name = app.descendants(matching: .any)["ledgerShopName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["ledger.fixedCurrency"].label.contains("MXN"))
+        captureSearchEvidence("New peso list from a dollar trip")
+        app.navigationBars["Create shopping list"].buttons["Cancel"].tap()
+        XCTAssertTrue(amount.waitForExistence(timeout: 8))
+        XCTAssertEqual(amount.value as? String, "28")
+        otherCurrency.tap()
+        enter("Mercado", in: name)
+        app.buttons["ledger.shopName.done"].tap()
+        app.buttons["ledgerCreateShop"].tap()
+
+        let picker = app.buttons.matching(identifier: "ledgerShopPicker")
+            .matching(NSPredicate(format: "label == %@", "Mercado")).firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        let options = app.buttons["ledgerListOptions"]
+        let returned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: options)
+        XCTAssertEqual(XCTWaiter.wait(for: [returned], timeout: 8), .completed, options.debugDescription)
+        options.tap()
+        app.buttons["Choose groceries from a previous trip"].tap()
+        let source = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                       "previousGroceries.trip-", "This trip")).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 8))
+        source.tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                    "previousGroceries.row-", "Apples")).firstMatch
+        row.tap()
+        app.buttons["previousGroceries.add"].tap()
+        XCTAssertTrue(inStore.waitForExistence(timeout: 8))
+        show(inStore)
+        inStore.tap()
+        XCTAssertTrue(apples.waitForExistence(timeout: 8))
+        apples.tap()
+        app.buttons["inStoreLastPrice"].tap()
+        XCTAssertTrue(amount.waitForExistence(timeout: 8))
+        XCTAssertTrue(amount.label.contains("MXN"))
+        XCTAssertNotEqual(amount.value as? String, "28")
+        enter("28", in: amount)
+        app.buttons["inStoreSaveLineTotal"].tap()
+        XCTAssertTrue(amount.waitForNonExistence(timeout: 8))
+        app.buttons["inStoreLastPrice"].tap()
+        XCTAssertTrue(amount.waitForExistence(timeout: 8))
+        XCTAssertTrue(amount.label.contains("MXN"))
+        XCTAssertEqual(amount.value as? String, "28")
+        app.navigationBars["Picked item price"].buttons["Cancel"].tap()
+
+        app.buttons["inStoreListPicker"].tap()
+        app.buttons["This trip"].tap()
+        XCTAssertTrue(inStore.waitForExistence(timeout: 8))
+        show(inStore)
+        inStore.tap()
+        app.buttons["inStoreLastPrice"].tap()
+        XCTAssertTrue(amount.waitForExistence(timeout: 8))
+        XCTAssertTrue(amount.label.contains("USD"))
+        XCTAssertNotEqual(amount.value as? String, "28")
     }
 
     private func openLongCurrentStop(largeSpanish: Bool = false, fixture: String = "--long-current-stop-fixture") {

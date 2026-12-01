@@ -842,6 +842,26 @@ struct PickupPersistenceLocation {
         return try pantryReviewContext()
     }
 
+    func groceryStockGeneration(ledgerWorkspaceID: UUID) -> UUID? {
+        guard ready, pantryIsActive, !hasPendingSave, !saving,
+              let configuration = pantryConfiguration, configuration.ledger.workspaceID == ledgerWorkspaceID,
+              configuration.authorize() else { return nil }
+        return privatePantryGeneration
+    }
+
+    /// Inspect physical stock without restoring pending changes, selecting a pickup or rebinding the ledger.
+    func groceryStock(ledgerWorkspaceID: UUID, generation: UUID) async throws -> PantryLiveStockProjection {
+        guard groceryStockGeneration(ledgerWorkspaceID: ledgerWorkspaceID) == generation,
+              let configuration = pantryConfiguration, let store else { throw PickupModelError.missing }
+        let current = try await pantryPort(configuration: configuration, store: store).loadCurrent(waitForShelf: true)
+        guard !Task.isCancelled, groceryStockGeneration(ledgerWorkspaceID: ledgerWorkspaceID) == generation,
+              current.inventory.state.workspaceID == sourceWorkspaceID else { throw PickupModelError.missing }
+        let now = clock()
+        let mapping = try PantryLegacyMigration.map(originID: current.inventory.state.workspaceID,
+            heads: current.sources, ledger: .unavailable, at: now)
+        return try PantryLiveStockProjection.buildGlobal(snapshot: current.inventory, mapping: mapping, at: now)
+    }
+
     func quickGroceryAliases(merchant: String, language: String, origin: UUID) async throws -> [InventoryReceiptAlias] {
         guard !merchant.isEmpty, let persona = receiptAliasPersona, let configuration = pantryConfiguration,
               configuration.authorize(), let store, store.workspaceID == origin else { return [] }

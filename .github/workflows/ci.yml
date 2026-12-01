@@ -370,7 +370,7 @@ jobs:
     # https://github.blog/changelog/2026-10-19-codeql-changes-for-macos-27-xcode-27-and-swift-6-4/
     needs: source-checks
     runs-on: macos-15-intel
-    timeout-minutes: 85
+    timeout-minutes: 110
     permissions:
       contents: read
       security-events: write
@@ -499,9 +499,9 @@ jobs:
           build-mode: manual
           debug: true
       - name: Compile Release Swift sources for CodeQL
-        # The uncached Swift trace reached the previous 50-minute cutoff while
-        # compiling the app. Leave time after compilation for analysis and cleanup.
-        timeout-minutes: 70
+        # The Intel runner reached the 70-minute limit after linking the app.
+        # Allow the full trace to finish and reserve time for CodeQL analysis.
+        timeout-minutes: 90
         shell: bash
         run: |
           source .build/SwiftCodeQLBuildArgs.sh

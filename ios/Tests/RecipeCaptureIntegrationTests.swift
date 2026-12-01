@@ -25,6 +25,43 @@ final class RecipeCaptureIntegrationTests: XCTestCase {
         XCTAssertEqual(spanish.instructionLines, ["Hierve los camotes."])
     }
 
+    func testFamilyLineChoicesKeepDuplicateSourcePositionsAndEditsThroughUndo() throws {
+        let source = "Bowl\r\nServes 2\r\n 1 banana \r\n1 cup yogurt\r\n1 banana\r\nSlice thinly.\r\nServe cold.\r\nFor 2 tomorrow"
+        let draft = try RecipeOCRParser.draft(source, familyNote: true)
+        var review = FamilyRecipeLineReview(draft.familyLines)
+        let unknown = review.undecided
+        XCTAssertEqual(unknown.map(\.wording), [" 1 banana ", "1 banana", "Slice thinly.", "For 2 tomorrow"])
+        review.choose(.note, for: unknown[1].id)
+        review.choose(.ingredient, for: unknown[0].id)
+        review.choose(.step, for: unknown[2].id)
+        review.choose(.note, for: unknown[3].id)
+        XCTAssertEqual(review.notes, "1 banana\nFor 2 tomorrow")
+        XCTAssertEqual(review.instructions, ["Slice thinly.", "Serve cold."])
+        let index = try XCTUnwrap(review.rows.firstIndex { $0.id == unknown[2].id })
+        review.rows[index].instruction = "Slice very thinly."
+        review.choose(.note, for: unknown[2].id)
+        XCTAssertEqual(review.undo(), unknown[2].id)
+        XCTAssertEqual(review.instructions, ["Slice very thinly.", "Serve cold."])
+        XCTAssertEqual(review.rows[index].wording, "Slice thinly.")
+        let evidence = try RecipeSourceEvidence(captureID: UUID(), originalText: source, kind: .pasted)
+        XCTAssertEqual(try JSONDecoder().decode(RecipeSourceEvidence.self, from: JSONEncoder().encode(evidence)).originalText, source)
+        XCTAssertTrue(review.undecided.isEmpty)
+    }
+
+    func testExplicitProduceCountKeepsPackagesAndUncertainAmountsForReviewInBothLanguages() throws {
+        for (line, name) in [("1 banana", "banana"), ("1 plátano", "plátano")] {
+            XCTAssertNil(ImportedRecipe.ingredientDraft(line).quantity)
+            let ingredient = ImportedRecipe.ingredientDraft(line, classifiedAsIngredient: true)
+            XCTAssertEqual(ingredient.name, name)
+            XCTAssertEqual(ingredient.quantity?.amount, .one)
+            XCTAssertEqual(ingredient.quantity?.unit, .count)
+            XCTAssertEqual(ingredient.originalWording, line)
+        }
+        for raw in ["1 banana bunch", "2–3 plátanos", "2 mystery bags"] {
+            XCTAssertNil(ImportedRecipe.ingredientDraft(raw, classifiedAsIngredient: true).quantity)
+        }
+    }
+
     func testEditingRecipePreservesOriginalEvidenceAndRevisionRules() throws {
         let evidence = try RecipeSourceEvidence(captureID: UUID(), originalText: "Original recipe\nServes 2", kind: .pasted)
         let original = MealTemplate(title: "Reviewed recipe", servings: try Rational(2),

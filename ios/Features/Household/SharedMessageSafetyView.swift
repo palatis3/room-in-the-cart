@@ -109,9 +109,26 @@ struct SharedMessageField: Hashable {
 }
 
 @MainActor final class SharedSafetyReview: ObservableObject, Identifiable {
-    enum Status { case ready, sending, retry, reported, blocked, stale, unavailable, unattributed }
+    enum Status: Hashable { case ready, sending, retry, reported, blocked, stale, unavailable, unattributed }
     @Published private(set) var status = Status.ready
     private(set) var pending: SharedContentAction?
+
+    var statusMessage: String? {
+        switch status {
+        case .ready: return nil
+        case .sending:
+            return pending?.action == .block ? ht("Requesting a block on this sender’s shared messages…")
+                : ht("Sending your private report to the safety team…")
+        case .retry:
+            return pending?.action == .block ? ht("The block is unconfirmed. Retry to check whether this sender’s shared messages are blocked from your view.")
+                : ht("Your private report is unconfirmed. Retry to check whether the safety team received it.")
+        case .reported: return ht("Your private report was received.")
+        case .blocked: return ht("This sender’s shared messages are blocked from your view.")
+        case .stale: return ht("This message changed or is no longer available. Refresh before reviewing it again.")
+        case .unavailable: return ht("This action is unavailable for the current household access.")
+        case .unattributed: return ht("The sender of this message could not be verified for blocking.")
+        }
+    }
 
     func submit(_ action: SharedContentAction, through channel: SharedSafetyChannel) async {
         guard channel.scoped(), (status == .ready && pending == nil) || (status == .retry && pending == action) else { return }
@@ -178,9 +195,22 @@ private struct SharedSafetyEditor: View {
     @State private var include = false
     @State private var selected = 0
     @Environment(\.dismiss) private var dismiss
+    @AccessibilityFocusState private var focusedStatus: SharedSafetyReview.Status?
     var body: some View {
         WorkingForm {
             if channel.scoped() {
+                if let message = review.statusMessage {
+                    Group {
+                        switch review.status {
+                        case .sending: ProgressView(message)
+                        case .reported: Label(message, systemImage: "checkmark.circle").font(.headline)
+                        case .blocked: Label(message, systemImage: "person.crop.circle.badge.minus").font(.headline)
+                        default: Text(message)
+                        }
+                    }
+                    .accessibilityIdentifier("safety.status")
+                    .accessibilityFocused($focusedStatus, equals: review.status)
+                }
                 switch review.status {
                 case .ready:
                     Picker(ht("Action"), selection: $action) {
@@ -225,9 +255,7 @@ private struct SharedSafetyEditor: View {
                         .buttonStyle(PrimaryAction())
                         .disabled(action == .report && reason == nil).accessibilityIdentifier("safety.confirm")
                     }
-                case .sending: ProgressView(ht("Sending…"))
                 case .retry:
-                    Text(ht("Delivery is unconfirmed. Retry the same action to check its result."))
                     if let pending = review.pending {
                         LabeledContent(ht("Action"), value: pending.action == .report ? ht("Report privately") : ht("Block sender"))
                         if let reason = pending.reason {
@@ -237,17 +265,19 @@ private struct SharedSafetyEditor: View {
                         Button(ht("Retry the same action")) { Task { await submit(pending) } }
                     }
                 case .reported:
-                    Label(ht("Your private report was received."), systemImage: "checkmark.circle").font(.headline)
                     Button(ht("Block sender")) { review.chooseAnotherAction(); action = .block; include = false }
-                case .blocked:
-                    Label(ht("Sender blocked."), systemImage: "person.crop.circle.badge.minus").font(.headline)
-                case .stale: Text(ht("This message changed or is no longer available. Refresh before reviewing it again."))
-                case .unavailable: Text(ht("This action is unavailable for the current household access."))
+                case .sending, .blocked, .stale, .unavailable: EmptyView()
                 case .unattributed:
-                    Text(ht("The sender of this message could not be verified for blocking."))
                     Button(ht("Report privately")) { review.chooseAnotherAction(); action = .report; include = false }
                 }
-            } else { Text(ht("This action is unavailable for the current household access.")) }
+            } else {
+                Text(ht("This action is unavailable for the current household access."))
+                    .accessibilityFocused($focusedStatus, equals: .unavailable)
+            }
+        }
+        .onChange(of: review.status) { _, status in
+            if status == .ready { focusedStatus = nil }
+            else if status != .sending { focusedStatus = channel.scoped() ? status : .unavailable }
         }
         .navigationTitle(ht("Report or block"))
         .toolbar {

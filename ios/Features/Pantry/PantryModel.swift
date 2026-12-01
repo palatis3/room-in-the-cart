@@ -128,6 +128,15 @@ final class PantryModel: ObservableObject, PantryErasureObserver {
         return result
     }
 
+    func initialPlacement(of lot: InventoryLot, basis: InventoryState) async throws -> PantryRepository.InitialPlacement? {
+        try repository.requireAccess()
+        guard snapshot?.state == basis else { return nil }
+        let token = generation
+        let value = try await repository.initialPlacement(of: lot, basis: basis)
+        try repository.requireAccess()
+        return token == generation && snapshot?.state == basis ? value : nil
+    }
+
     func usageHistory(lotID: UUID, basis: InventoryState) async throws -> [PantryUsageHistoryRow] {
         guard canEdit, snapshot?.state == basis else { throw PantryConsumptionFailure.stale }
         let token = generation

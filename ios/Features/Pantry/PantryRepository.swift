@@ -30,6 +30,7 @@ final class PantryRepository {
             lot.splitFromLotID != nil || (lot.discardedTimes ?? 0) > 0 || lots.contains { $0.splitFromLotID == lot.id }
         }
         var receiptAcquiredLots: Set<UUID> = []
+        var latestEstimates: [UUID: InventoryObservation] = [:]
         let singlePackageIntakes: Set<UUID>
         let loadedPayloadBytes: Int
         fileprivate let observationCount: Int
@@ -126,6 +127,7 @@ final class PantryRepository {
         let lotIDs = Set(lots.map(\.id))
         guard Set(sources.keys) == lotIDs, Set(histories.keys) == lotIDs else { throw Failure.invalidProvenance }
         var singlePackageIntakes = Set<UUID>()
+        var latestEstimates: [UUID: InventoryObservation] = [:]
         for lot in lots {
             let history = (histories[lot.id] ?? []).sorted { $0.revision < $1.revision }
             var predecessor: InventoryObservation?
@@ -140,6 +142,9 @@ final class PantryRepository {
             guard let latest = predecessor, latest.id == lot.observationID,
                   latest.count == lot.count, latest.countWording == lot.countWording, latest.observedAt == lot.confirmedAt,
                   sources[lot.id]?.source == lot.source else { throw Failure.invalidProvenance }
+            if let estimate = history.last(where: { $0.count == .someLeft && $0.countWording != nil }) {
+                latestEstimates[lot.id] = estimate
+            }
             // This operation writes an unknown first observation only after the shopper
             // explicitly confirms one physical package with unknown usable contents.
             if let intake = history.first, intake.revision == 1, intake.count == .unknown,
@@ -150,7 +155,7 @@ final class PantryRepository {
         }
         return Snapshot(state: final, lots: lots, reservations: claims,
             availability: try InventoryProjection.build(originID: final.workspaceID, lots: lots, reservations: claims, at: now),
-            receiptAcquiredLots: acquiredLots.ids, singlePackageIntakes: singlePackageIntakes,
+            receiptAcquiredLots: acquiredLots.ids, latestEstimates: latestEstimates, singlePackageIntakes: singlePackageIntakes,
             loadedPayloadBytes: limits.payloadBytes - remainingBytes,
             observationCount: observationRows.count,
             lotPayloadBytes: Dictionary(uniqueKeysWithValues: lotRows.map { ($0.key.id, $0.payload.count) }),
@@ -481,6 +486,30 @@ final class PantryRepository {
             guard page.count == InventoryPersistenceLimits.pageItems else { break }
             cursor = page.last?.key.id
         }
+    }
+
+    struct InitialPlacement: Equatable {
+        let location: InventoryLocation
+        let addedAt: Date
+        let observationID: UUID
+    }
+
+    /// A migrated unknown baseline has an observation but may have no physical
+    /// create event. A later move must not provide the original location.
+    func initialPlacement(of lot: InventoryLot, basis: InventoryState) async throws -> InitialPlacement? {
+        try requireAccess()
+        guard lot.count == .unknown, basis.workspaceID == originID, basis.active,
+              lot.source.originID == originID, try await store.inventoryState() == basis else { return nil }
+        var bytes = 0, count = 0
+        var placement: InitialPlacement?
+        try await visitEvents(lot, bytes: &bytes, count: &count) { event in
+            guard event.revision == 1, case .create(let seed, let observationID) = event.change,
+                  observationID == lot.observationID, seed.count == .unknown, seed.source == lot.source else { return }
+            placement = InitialPlacement(location: seed.location, addedAt: event.occurredAt, observationID: observationID)
+        }
+        let final = try await store.inventoryState()
+        try requireAccess()
+        return final == basis ? placement : nil
     }
 
     func discardHistory(foodID: UUID, basis: InventoryState, at now: Date) async throws -> [PantryDiscardRow] {

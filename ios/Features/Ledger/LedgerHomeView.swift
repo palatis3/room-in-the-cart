@@ -821,10 +821,17 @@ struct LedgerSaveStatus: View {
 }
 
 struct LedgerNewShopView: View {
+    struct CurrencyList {
+        let currency: Currency
+        let cancel: () -> Void
+        let submit: (String, Currency) -> Void
+    }
+
     @ObservedObject var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     private let originalID: UUID?
-    @State private var currency: Currency = .groceryDefault()
+    @State private var currency: Currency
+    private let currencyList: CurrencyList?
     private let namingShoppingList: Bool
     private let originalTitle: String
     private let onShopSelected: ((UUID) -> Void)?
@@ -832,8 +839,11 @@ struct LedgerNewShopView: View {
     @FocusState private var editingName: Bool
     @State private var title: String
 
-    init(model: LedgerModel, shopID: UUID? = nil, title: String = "", namingShoppingList: Bool = false, authorize: (@MainActor () -> Bool)? = nil, onShopSelected: ((UUID) -> Void)? = nil) {
+    init(model: LedgerModel, shopID: UUID? = nil, title: String = "", namingShoppingList: Bool = false,
+         currencyList: CurrencyList? = nil, authorize: (@MainActor () -> Bool)? = nil, onShopSelected: ((UUID) -> Void)? = nil) {
         self.model = model
+        self.currencyList = currencyList
+        _currency = State(initialValue: currencyList?.currency ?? .groceryDefault())
         self.namingShoppingList = namingShoppingList && shopID == nil
         self.onShopSelected = onShopSelected
         self.authorize = authorize
@@ -854,7 +864,12 @@ struct LedgerNewShopView: View {
             }.contentShape(Rectangle())
                 .simultaneousGesture(TapGesture().onEnded { editingName = true })
                 .disabled(model.saving || model.hasPendingSave)
-            if originalID == nil {
+            if let currencyList {
+                Text(shelfFormat("List currency · %@", currencyList.currency.rawValue))
+                    .accessibilityIdentifier("ledger.fixedCurrency")
+                Text(shelfText("After creating this list, open List options to choose groceries from a previous trip. Set quantities and prices on the new list."))
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+            } else if originalID == nil {
                 GroceryCurrencyPicker(selection: $currency)
                     .accessibilityIdentifier("ledgerShopCurrency")
                     .disabled(model.saving || model.hasPendingSave)
@@ -870,7 +885,13 @@ struct LedgerNewShopView: View {
         }.keyboardDoneAction(visible: editingName, title: ledgerText("Done"), identifier: "ledger.shopName.done") { editingName = false }
             .scrollDismissesKeyboard(.interactively).workingSurface()
             .navigationTitle(originalID == nil ? createLabel : ledgerText("Rename pickup"))
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Cancel")) { dismiss() }.disabled(model.saving) } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(ledgerText("Cancel")) {
+                        if let currencyList { currencyList.cancel() } else { dismiss() }
+                    }.disabled(model.saving)
+                }
+            }
             .interactiveDismissDisabled(model.saving)
     }
 
@@ -878,12 +899,19 @@ struct LedgerNewShopView: View {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, authorize?() != false else { return }
         editingName = false
+        if let currencyList {
+            currencyList.submit(name, currencyList.currency)
+            return
+        }
         if let id = originalID {
             if await model.editShop(key: "rename-\(id)", shopID: id, { shop in
                 guard model.workspace.selectedShopID == id, shop.title == originalTitle else { throw LedgerError.stalePreview }
                 shop.title = name
             }) { dismiss() }
-        } else if await model.startShop(title: name, currency: currency, authorize: authorize, onSelected: onShopSelected) { dismiss() }
+        } else if await model.startShop(title: name, currency: currency,
+                                        authorize: authorize, onSelected: onShopSelected) {
+            dismiss()
+        }
     }
 }
 

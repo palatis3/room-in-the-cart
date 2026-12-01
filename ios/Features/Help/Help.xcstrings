@@ -1297,19 +1297,19 @@
         }
       }
     },
-    "In Dinners, choose Paste a recipe to review and save a note. Under Import and use recipes, you can also type a recipe or choose a Recipe JSON-LD file. When you have a pickup, open a saved recipe to choose which ingredients to add.": {
+    "You can type or paste a recipe in Dinners. When a pasted line needs your help, choose whether it is an ingredient, a cooking step or a note. Review the recipe before saving it. When planning a shop, choose the ingredients you still need.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Dinners, choose Paste a recipe to review and save a note. Under Import and use recipes, you can also type a recipe or choose a Recipe JSON-LD file. When you have a pickup, open a saved recipe to choose which ingredients to add."
+            "value": "You can type or paste a recipe in Dinners. When a pasted line needs your help, choose whether it is an ingredient, a cooking step or a note. Review the recipe before saving it. When planning a shop, choose the ingredients you still need."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En Cenas, elige Pegar una receta para revisar y guardar una nota. En Importar y usar recetas también puedes escribir una receta o elegir un archivo Recipe JSON-LD. Cuando tengas una recogida, abre una receta guardada y elige qué ingredientes agregar."
+            "value": "En Cenas puedes escribir o pegar una receta. Si hay un renglón por revisar, indica si es un ingrediente, un paso de preparación o una nota. Revisa la receta antes de guardarla. Al planear la compra, elige los ingredientes que te faltan."
           }
         }
       }
@@ -3261,6 +3261,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abre Membresía del hogar para ver el precio anual cuando esté disponible en el App Store."
+          }
+        }
+      }
+    },
+    "How to resume a receipt draft": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to resume a receipt draft"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo continuar un borrador de recibo"
+          }
+        }
+      }
+    },
+    "Before your iPhone locks": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before your iPhone locks"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antes de que se bloquee tu iPhone"
+          }
+        }
+      }
+    },
+    "Choose Save draft on this iPhone while reviewing the receipt. After editing a saved draft, choose Update saved draft to keep your latest changes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Save draft on this iPhone while reviewing the receipt. After editing a saved draft, choose Update saved draft to keep your latest changes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mientras revisas el recibo, elige Guardar borrador en este iPhone. Si cambias algo, elige Actualizar el borrador guardado para conservar tus cambios."
+          }
+        }
+      }
+    },
+    "When you return": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you return"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando vuelvas"
+          }
+        }
+      }
+    },
+    "In History, open Receipts and drafts. Open the saved draft and check your lines before confirming what goes into Pantry.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In History, open Receipts and drafts. Open the saved draft and check your lines before confirming what goes into Pantry."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En Historial, abre Recibos y borradores. Abre el borrador guardado y revisa los renglones antes de confirmar qué alimentos van a la despensa."
+          }
+        }
+      }
+    },
+    "The draft keeps your saved text and choices. If you left without saving a draft, start a receipt and choose the screenshot from Photos again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The draft keeps your saved text and choices. If you left without saving a draft, start a receipt and choose the screenshot from Photos again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El borrador conserva el texto y las opciones que guardaste. Si saliste sin guardar un borrador, inicia un recibo y vuelve a elegir la captura en Fotos."
           }
         }
       }

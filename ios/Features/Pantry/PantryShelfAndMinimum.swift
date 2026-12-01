@@ -29,6 +29,26 @@ struct PantryShelfCount: Codable, Equatable {
         return true
     }
 
+    enum ScanProgress: Equatable {
+        case noneNeeded, alreadyMarked, changed, update(PantryShelfCount)
+    }
+
+    /// Compare the protected original shelf with its current record before
+    /// applying progress. A replay after a successful write needs no mutation.
+    func scanProgress(for created: [InventoryLot], current: Self?) -> ScanProgress {
+        let eligible = created.filter { $0.location == location }
+        guard !eligible.isEmpty else { return .noneNeeded }
+        guard let current, current.id == id, current.location == location,
+              eligible.allSatisfy({ lot in !batches.contains { $0.id == lot.id } }) else { return .changed }
+        if eligible.allSatisfy({ current.answer(for: $0) == .recounted }) { return .alreadyMarked }
+        guard current == self else { return .changed }
+        var next = self
+        for lot in eligible {
+            guard next.markSaved(lot, from: self, adding: true) else { return .changed }
+        }
+        return .update(next)
+    }
+
     func answer(for lot: InventoryLot) -> Answer? {
         batches.first { $0.id == lot.id && $0.revision == lot.revision && location == lot.location }?.answer
     }

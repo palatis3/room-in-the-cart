@@ -488,6 +488,78 @@ import XCTest
         assertQuantities([4, 2, 6])
     }
 
+    func testClassifiedFamilyRecipeReachesShopAndCookAfterRelaunchInEnglish() {
+        checkClassifiedFamilyRecipe(spanish: false)
+    }
+
+    func testClassifiedFamilyRecipeReachesShopAndCookAfterRelaunchInSpanish() {
+        checkClassifiedFamilyRecipe(spanish: true)
+    }
+
+    private func checkClassifiedFamilyRecipe(spanish: Bool) {
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", spanish ? "(es)" : "(en)",
+                               "-AppleLocale", spanish ? "es_MX" : "en_US"]
+        let title = spanish ? "Tazón de yogur" : "Yogurt bowl"
+        let fruit = spanish ? "plátano" : "banana"
+        let step = spanish ? "Rebana el plátano y sírvelo con el yogur." : "Slice the banana and serve with yogurt."
+        let note = spanish ? "Para 2 personas mañana." : "For 2 guests tomorrow."
+        let source = [title, spanish ? "Rinde 2 porciones" : "Serves 2", spanish ? "1 taza de yogur griego" : "1 cup Greek yogurt",
+                      "1 " + fruit, step, note].joined(separator: "\n")
+        app.launch()
+        let dinners = app.tabBars.buttons[spanish ? "Cenas" : "Dinners"]
+        tap(dinners)
+        tap(app.buttons["dinner.pasteRecipe"])
+        fill(app.textViews["dinner.recipe.sourceText"], source)
+        tap(app.buttons["dinner.recipe.reviewPaste"])
+        func choose(_ index: Int, _ use: String) {
+            tap(app.buttons["dinner.recipe.sourceLine.\(index)"])
+            tap(app.buttons["dinner.recipe.use." + use])
+        }
+        choose(3, "note")
+        tap(app.buttons["dinner.recipe.undoLine"])
+        XCTAssertEqual(app.buttons["dinner.recipe.sourceLine.3"].value as? String,
+                       spanish ? "Dejar solo en el original" : "Leave in original only")
+        choose(3, "ingredient")
+        choose(4, "step")
+        choose(5, "note")
+        tap(app.buttons["tonight.recipe.cancel"])
+        let keep = app.alerts.firstMatch.buttons[spanish ? "Seguir editando" : "Keep editing"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        keep.tap()
+        tap(app.buttons["tonight.recipe.review"])
+        let kept = app.staticTexts["dinner.recipe.keptNotes"]
+        reveal(kept)
+        XCTAssertEqual(kept.label, note)
+        attachRecipeReadback("Reviewed source lines", spanish: spanish)
+        tap(app.buttons["tonight.recipe.save"])
+        tap(app.buttons["dinner.shopSaved"].firstMatch)
+        tap(app.buttons["dinner.handoff.startPickup"])
+        tap(app.buttons["ledgerCreateShop"])
+        let choices = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinner.handoff.ingredient."))
+        let banana = choices.matching(NSPredicate(format: "label CONTAINS %@", fruit)).firstMatch
+        XCTAssertTrue(banana.waitForExistence(timeout: 6))
+        XCTAssertEqual(choices.count, 2)
+        attachRecipeReadback("Shop reads yogurt and banana", spanish: spanish)
+        XCTAssertEqual(banana.value as? String, "0")
+        XCTAssertFalse(app.buttons["dinner.handoff.review"].isEnabled)
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "--reset-test-workspace" }
+        app.launch()
+        tap(dinners)
+        tap(app.buttons["cooking.openReusableDinner"])
+        let instruction = app.staticTexts["cooking.instruction"]
+        XCTAssertTrue(instruction.waitForExistence(timeout: 6))
+        XCTAssertEqual(instruction.label, step)
+        attachRecipeReadback("Cook reads the classified step after relaunch", spanish: spanish)
+    }
+
+    private func attachRecipeReadback(_ name: String, spanish: Bool) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name + (spanish ? " · es-MX" : " · en-US")
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     func testPastedFamilyNotePlansTomorrowAndChangesOccurrenceBeforeColdReturn() {
         checkFamilyPlanEdit(maximumText: false)
     }
@@ -618,6 +690,19 @@ import XCTest
         XCTAssertFalse(app.fullListCheck(labeled: "Check Chickpeas").exists)
     }
 
+    func testTonightOffersTypeAndPasteBeforePantrySetup() {
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(es)", "-AppleLocale", "es_MX"]
+        app.launch()
+        tap(app.tabBars.buttons["Cenas"])
+        tap(app.buttons["dinner.tonight"])
+        XCTAssertTrue(app.buttons["tonight.addRecipe"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.textFields["dinner.recipeSearch"].exists)
+        tap(app.buttons["tonight.pasteRecipe"])
+        XCTAssertTrue(app.navigationBars["Pegar una receta"].waitForExistence(timeout: 5))
+        tap(app.buttons["tonight.recipe.cancel"])
+        XCTAssertTrue(app.buttons["tonight.addRecipe"].waitForExistence(timeout: 5))
+    }
+
     func testBothPrivateTonightEntriesWorkWithoutShopAndCancelCreatesNothing() throws {
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
@@ -628,6 +713,12 @@ import XCTest
         XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 12))
         let empty = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Save a recipe you cook.")).firstMatch
         XCTAssertTrue(empty.waitForExistence(timeout: 12))
+        XCTAssertFalse(app.textFields["dinner.recipeSearch"].exists)
+        XCTAssertFalse(app.buttons["tonight.clearFilters"].exists)
+        tap(app.buttons["tonight.pasteRecipe"])
+        XCTAssertTrue(app.navigationBars["Paste a recipe"].waitForExistence(timeout: 5))
+        tap(app.buttons["tonight.recipe.cancel"])
+        XCTAssertTrue(empty.waitForExistence(timeout: 8))
         tap(app.buttons["tonight.addRecipe"])
         XCTAssertTrue(app.navigationBars["Enter a recipe"].waitForExistence(timeout: 8))
         tap(app.buttons["Cancel"])
@@ -657,8 +748,7 @@ import XCTest
         tap(app.tabBars.buttons["Dinners"])
         tap(app.buttons["dinner.tonight"])
         XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 8))
-        // This tab starts at the top of its own list. The saved recipe is below
-        // the preferences and optional-help sections when it needs a pantry match.
+        // This tab starts at the top of its own list; the same saved recipe is available here.
         revealInList(recipe)
         XCTAssertTrue(recipe.isHittable, recipe.debugDescription)
         tap(app.navigationBars["Tonight"].buttons.firstMatch)
@@ -674,15 +764,23 @@ import XCTest
             tap(app.buttons["pantry.setup.apply"])
             let products = ["Red lentils", "Green lentils"]
             for product in products {
-                tap(app.buttons["pantry.add"])
+                let add = app.buttons["pantry.add"]
+                revealInList(add, towardEnd: false)
+                // The empty pantry can report Add food as hittable behind the navigation bar.
+                add.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
                 let name = app.textFields["pantry.foodName"], amount = app.textFields["pantry.amount"]
                 tap(name)
                 name.typeText(product)
-                XCTAssertEqual(name.value as? String, product)
+                let enteredName = NSPredicate(format: "value == %@", product)
+                XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: enteredName, object: name)], timeout: 5), .completed)
+                name.typeText("\n")
+                XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
                 let stockAmount = product == products[0] ? "2" : "1/2"
-                tapPantryRowBelowName(amount)
+                tap(amount, at: CGVector(dx: 0.5, dy: 0.72))
+                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
                 amount.typeText(stockAmount)
-                XCTAssertEqual(amount.value as? String, stockAmount)
+                let enteredAmount = NSPredicate(format: "value == %@", stockAmount)
+                XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: enteredAmount, object: amount)], timeout: 5), .completed)
                 amount.typeText("\n")
                 XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
                 let unit = app.buttons["pantry.foodUnit"], cups = spanish ? "tazas" : "cups"
@@ -704,7 +802,10 @@ import XCTest
             let noMatch = app.staticTexts["tonight.recipeNoMatch"]
             XCTAssertTrue(noMatch.waitForExistence(timeout: 5))
             XCTAssertEqual(app.staticTexts.matching(identifier: "tonight.recipeNoMatch").count, 1)
-            search.typeText(XCUIKeyboardKey.delete.rawValue + "\n")
+            tap(app.buttons["tonight.clearFilters"])
+            XCTAssertTrue(noMatch.waitForNonExistence(timeout: 5))
+            tap(search)
+            search.typeText("cilantro\n")
             let source = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                 "tonight.source.", "Sopa de lentejas")).firstMatch
             XCTAssertTrue(source.waitForExistence(timeout: 5))
@@ -794,6 +895,8 @@ import XCTest
             tap(app.pantryTab)
             tap(app.buttons["pantry.setup.apply"])
             tap(app.pantryToolButton("pantry.tonight"))
+            let about = spanish ? "Acerca de las coincidencias con la despensa" : "About pantry matches"
+            tap(app.buttons[about])
             let text = spanish ? "La ayuda en línea requiere una cuenta de adulto autorizada. Puedes seguir revisando coincidencias locales sin iniciar sesión." : "Online help requires an authorized adult account. Keep reviewing local matches without signing in."
             let fallback = app.staticTexts[text]
             revealInList(fallback)

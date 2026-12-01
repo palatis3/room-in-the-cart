@@ -33,7 +33,11 @@ import XCTest
         XCTAssertTrue(app.staticTexts["Your private report was received."].waitForExistence(timeout: 10))
         tap(app.buttons["Block sender"])
         tap(send)
-        XCTAssertTrue(app.staticTexts["Sender blocked."].waitForExistence(timeout: 10))
+        let blocked = element("safety.status")
+        let expected = "This sender’s shared messages are blocked from your view."
+        let confirmation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", expected),
+                                                     object: blocked)
+        XCTAssertEqual(XCTWaiter.wait(for: [confirmation], timeout: 10), .completed)
         tap(app.buttons["Close"])
         XCTAssertTrue(sam.waitForNonExistence(timeout: 10))
         reveal(own)

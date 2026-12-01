@@ -192,6 +192,7 @@ struct PantryProductBatch: Codable, Equatable {
 
     private(set) var id = UUID()
     let workspaceID: UUID
+    let sourceShelf: PantryShelfCount?
     private(set) var nextOrdinal = 0
     struct CountIncrement: Codable, Equatable {
         let interaction: UUID
@@ -251,7 +252,15 @@ struct PantryProductBatch: Codable, Equatable {
 
     mutating func forgetIncrement() { lastIncrement = nil }
 
-    init(workspaceID: UUID) { self.workspaceID = workspaceID }
+    init(workspaceID: UUID, sourceShelf: PantryShelfCount? = nil) {
+        self.workspaceID = workspaceID
+        self.sourceShelf = sourceShelf
+    }
+
+    mutating func locateNewRows(from start: Int, on shelf: PantryShelfCount?) {
+        guard let shelf, shelf == sourceShelf else { return }
+        for index in candidates.indices.dropFirst(start) { candidates[index].location = shelf.location }
+    }
 
     /// A Find result starts a fresh intake. Only the shopper's entered name and barcode evidence carry over.
     init?(workspaceID: UUID, lookupCode: CapturedBarcode, retailer: String, productName: String, typed: Bool) {

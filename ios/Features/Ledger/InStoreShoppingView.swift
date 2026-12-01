@@ -173,6 +173,12 @@ struct InStoreShoppingView: View {
 
     @State private var displayOwner = UUID()
     @State private var editingPrice: ShoppingLine?
+    private struct NewList {
+        let name: String
+        let currency: Currency
+        let workspace: UUID
+    }
+    @State private var newList: NewList?
     private typealias Focus = InStoreFocus
     private enum Destination: Hashable, Identifiable {
         case details(UUID), savedDetails(UUID, UUID), options, find, nextStore, checklist
@@ -292,8 +298,14 @@ struct InStoreShoppingView: View {
                         reachableUndo(last, in: shop)
                     }
                 }
-                    .sheet(item: $editingPrice) { line in
-                        NavigationStack { InStorePriceEditor(model: model, shop: shop, line: line) }
+                    .sheet(item: $editingPrice, onDismiss: createReviewedList) { line in
+                        NavigationStack {
+                            InStorePriceEditor(model: model, shop: shop, line: line) { name, currency in
+                                guard authorize(), model.shop?.id == shopID, let workspace = model.sourceWorkspaceID else { return }
+                                newList = NewList(name: name, currency: currency, workspace: workspace)
+                                editingPrice = nil
+                            }
+                        }
                     }
                     .sheet(item: $destination, onDismiss: {
                         if let completedDetailRow {
@@ -309,6 +321,22 @@ struct InStoreShoppingView: View {
                         }
                     }
             }
+        }
+    }
+
+    // Selecting a new trip removes the original in-store screen. Finish dismissing its price
+    // sheet first so UIKit can return touch and accessibility focus to the destination list.
+    private func createReviewedList() {
+        guard let request = newList else { return }
+        newList = nil
+        Task {
+            _ = await model.startShop(title: request.name, currency: request.currency, authorize: {
+                authorize() && model.sourceWorkspaceID == request.workspace && model.shop?.id == shopID
+            }, onSelected: { id in
+                if authorize(), model.sourceWorkspaceID == request.workspace, model.shop?.id == id {
+                    openSelectedList(id)
+                }
+            })
         }
     }
 
@@ -513,11 +541,18 @@ struct InStoreShoppingView: View {
     @ViewBuilder private func emptySearch(in shop: ShoppingLedger, matches: [UUID: CurrentStopSearchHit],
                                            covered: Set<UUID>) -> some View {
         let existing = shop.lines.filter { !$0.isTrashed && matches[$0.id] != nil }
-        Section {
-            Text(shelfText("No matching groceries at this stop."))
-            StoreSearchScope(shop: shop)
-        }
-        if !existing.isEmpty {
+        if existing.isEmpty {
+            Section {
+                recoveryActions
+                StoreSearchScope(shop: shop)
+            } header: {
+                Text(shelfText("No matching groceries at this stop.")).textCase(nil)
+            }
+        } else {
+            Section {
+                Text(shelfText("No matching groceries at this stop."))
+                StoreSearchScope(shop: shop)
+            }
             Section(tripText("Already on this list")) {
                 ForEach(existing) { line in
                     VStack(alignment: .leading, spacing: 4) {
@@ -539,8 +574,6 @@ struct InStoreShoppingView: View {
                 recoveryActions
             }
             .disclosureGroupStyle(LabeledFormDisclosureStyle(label: addSeparate, identifier: "inStoreSearch.addSeparate"))
-        } else {
-            recoveryActions
         }
     }
 
@@ -573,6 +606,13 @@ struct InStoreShoppingView: View {
                         separateGrocery = false
                         if !previous.isEmpty && current.isEmpty && searching { endSearch() }
                     }
+                if editingSearch {
+                    Button { editingSearch = false } label: {
+                        Image(systemName: "keyboard.chevron.compact.down").frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel(quickGroceryText("Dismiss keyboard"))
+                    .accessibilityIdentifier("inStoreSearch.dismissKeyboard")
+                }
                 if !query.isEmpty {
                     Button(action: endSearch) {
                         Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
@@ -706,6 +746,7 @@ struct InStoreShoppingView: View {
                 .accessibilityIdentifier("inStoreCompareThisGrocery")
             }
         }
+        .onAppear { if authorize() { completedDetailRow = id } }
         .toolbar { closeSheet }
     }
 

@@ -1,6 +1,54 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "After creating this list, open List options to choose groceries from a previous trip. Set quantities and prices on the new list.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After creating this list, open List options to choose groceries from a previous trip. Set quantities and prices on the new list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después de crear la lista, abre Opciones de la lista para elegir productos de una compra anterior. Anota las cantidades y los precios en la lista nueva."
+          }
+        }
+      }
+    },
+    "List currency · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List currency · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moneda de la lista · %@"
+          }
+        }
+      }
+    },
+    "Start a list in %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start a list in %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear una lista en %@"
+          }
+        }
+      }
+    },
     "Actual pack count": {
       "localizations": {
         "en": {

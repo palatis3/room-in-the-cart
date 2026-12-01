@@ -14,6 +14,33 @@ private actor CatalogTestTransport {
 }
 
 final class PantryProductCatalogTests: XCTestCase {
+    func testShelfDefaultsRespectSeparateLotsAndPersistedOverrides() throws {
+        let shelf = PantryShelfCount(id: UUID(), name: "Top", location: .fridge, batches: [])
+        let other = PantryShelfCount(id: UUID(), name: "Other", location: .cupboard, batches: [])
+        var batch = PantryProductBatch(workspaceID: UUID(), sourceShelf: shelf)
+        let first = CapturedBarcode(symbology: "GS1", value: "(01)04006381333931(10)A(17)270401")
+        let second = CapturedBarcode(symbology: "GS1", value: "(01)04006381333931(10)B(17)270501")
+        XCTAssertTrue(try batch.addScan(first))
+        batch.locateNewRows(from: 0, on: shelf)
+        XCTAssertEqual(batch.candidates[0].location, .fridge)
+        batch.candidates[0].location = .freezer
+        XCTAssertFalse(try batch.addScan(second))
+        try batch.separate(batch.candidates[0].id, scanned: second, splitExistingCount: false)
+        batch.locateNewRows(from: 1, on: shelf)
+        XCTAssertEqual(batch.candidates.map(\.location), [.freezer, .fridge])
+        XCTAssertEqual(batch.candidates.map { $0.barcode?.gs1?.lot }, ["A", "B"])
+        XCTAssertNotEqual(batch.candidates[0].id, batch.candidates[1].id)
+        let persisted = try JSONEncoder().encode(batch)
+        var restored = try JSONDecoder().decode(PantryProductBatch.self, from: persisted)
+        restored.locateNewRows(from: 0, on: other)
+        XCTAssertEqual(restored, batch)
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: persisted) as? [String: Any])
+        legacy.removeValue(forKey: "sourceShelf")
+        let old = try JSONDecoder().decode(PantryProductBatch.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertNil(old.sourceShelf)
+        XCTAssertEqual(old.candidates, batch.candidates)
+    }
+
     func testSecondLabelPhotoProposesDetailsForTheScannedRowWithoutStashingStockOrADate() throws {
         let barcode = CapturedBarcode(symbology: "EAN-13", value: "3017620422003")
         var batch = PantryProductBatch(workspaceID: UUID())

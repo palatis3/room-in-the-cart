@@ -393,6 +393,38 @@ import SQLite3
         XCTAssertEqual(pickup.journey?.notes.last?.text, "Current checkout")
     }
 
+    func testExistingGroceryReadRequiresCurrentPrivateScopeAndNeverChangesTheTrip() async throws {
+        let f = try await fixture(), instant = now
+        let permission = CleanupFault()
+        let pickup = PickupModel(store: f.inventory, clock: { instant }, pantry: .init(ledger: f.ledger,
+            pendingStore: f.pendingStore, gate: f.gate, authorize: { !permission.fail }))
+        f.cleanup.track(pickup)
+        await pickup.load()
+        let workspace = f.ledger.workspaceID
+        let generation = try XCTUnwrap(pickup.groceryStockGeneration(ledgerWorkspaceID: workspace))
+        XCTAssertNil(pickup.groceryStockGeneration(ledgerWorkspaceID: UUID()))
+        let selected = pickup.selectedID, before = try await f.inventory.inventoryState()
+        let sources = try await f.inventory.list()
+        let read = try await pickup.groceryStock(ledgerWorkspaceID: workspace, generation: generation)
+        XCTAssertEqual(read.basis.originID, f.inventory.workspaceID)
+        XCTAssertFalse(read.lots.isEmpty)
+        let gate = try f.gate.beginExclusiveWrite()
+        let interrupted = Task { try await pickup.groceryStock(ledgerWorkspaceID: workspace, generation: generation) }
+        await Task.yield()
+        permission.fail = true
+        f.gate.endExclusiveWrite(gate)
+        XCTAssertNil(pickup.groceryStockGeneration(ledgerWorkspaceID: workspace))
+        do {
+            _ = try await interrupted.value
+            XCTFail("A private stock read must clear when its authority closes.")
+        } catch {}
+        let after = try await f.inventory.inventoryState(), remainingSources = try await f.inventory.list()
+        XCTAssertEqual(after, before)
+        XCTAssertEqual(remainingSources, sources)
+        XCTAssertEqual(pickup.selectedID, selected)
+        XCTAssertNil(try f.pendingStore.read())
+    }
+
     func testTonightPreferenceRefreshWaitsForShelfAndPublishesOnlyTheNewReview() async throws {
         let f = try await fixture(), pickup = await model(f), meals = TonightMealModel()
         let recipe = MealTemplate(title: "Tortilla bowls", ingredients: [MealIngredient(name: "Wraps", quantity: try q(2))])

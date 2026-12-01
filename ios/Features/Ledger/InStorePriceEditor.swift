@@ -37,6 +37,7 @@ struct InStorePriceEditor: View {
     @ObservedObject var model: LedgerModel
     let shop: ShoppingLedger
     let line: ShoppingLine
+    let createList: (String, Currency) -> Void
     private let originalShelf: PickedShelfPrice?
     @Environment(\.shoppingListAuthorization) private var authorize
     @Environment(\.dismiss) private var dismiss
@@ -50,12 +51,14 @@ struct InStorePriceEditor: View {
     @State private var membership: Bool
     @State private var weighted: Bool
     @State private var confirmed: Bool
+    @State private var showingNewList = false
     @State private var revision: UUID
 
-    init(model: LedgerModel, shop: ShoppingLedger, line: ShoppingLine) {
+    init(model: LedgerModel, shop: ShoppingLedger, line: ShoppingLine, createList: @escaping (String, Currency) -> Void) {
         self.model = model
         self.shop = shop
         self.line = line
+        self.createList = createList
         _revision = State(initialValue: shop.revisionID)
         let price = shop.priceForCurrentPick(lineID: line.id)
         let shelf = price?.shelf
@@ -92,8 +95,31 @@ struct InStorePriceEditor: View {
     }
 
     var body: some View {
+        if showingNewList {
+            LedgerNewShopView(model: model, namingShoppingList: true,
+                              currencyList: .init(currency: alternateCurrency,
+                                                  cancel: { showingNewList = false }, submit: createList),
+                              authorize: { authorize() && model.shop?.id == shop.id })
+        } else {
+            priceForm
+        }
+    }
+
+    private var priceForm: some View {
         WorkingForm {
             Section {
+                Button {
+                    field = nil
+                    showingNewList = true
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(shelfFormat("List currency · %@", shop.basis.currency.rawValue))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                        Text(shelfFormat("Start a list in %@", alternateCurrency.rawValue))
+                    }.frame(minHeight: 44, alignment: .leading)
+                }
+                .accessibilityIdentifier("inStorePrice.otherCurrency")
+                .disabled(model.saving || model.hasPendingSave)
                 if let summary = shop.packagePickSummary(line) {
                     Text(summary)
                 } else if let quantity = try? shop.quantity(forLineID: line.id) {
@@ -195,13 +221,15 @@ struct InStorePriceEditor: View {
         let conditionsConfirmed = confirmed || mode == .weight && !membership && value.total != nil
         Task {
             if await model.editShop(key: "picked-price-\(line.id)", shopID: shop.id, authorize: authorize, { current in
-                guard model.workspace.selectedShopID == shop.id else { throw LedgerError.stalePreview }
+                guard model.workspace.selectedShopID == shop.id, current.basis.currency == shop.basis.currency else { throw LedgerError.stalePreview }
                 try current.recordPickedPrice(lineID: line.id, expectedRevision: revision, total: value.total,
                     membership: membership, weighted: isWeighted, conditionsConfirmed: conditionsConfirmed,
                     shelf: value.shelf, discount: value.discount)
             }) { dismiss() }
         }
     }
+
+    private var alternateCurrency: Currency { shop.basis.currency == .usd ? .mxn : .usd }
 
     private var amountLabel: String {
         switch mode {

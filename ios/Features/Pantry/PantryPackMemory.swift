@@ -157,8 +157,11 @@ struct ReviewedPackSave: Codable, Equatable {
         let name: String
         let description: String
         var reviewedDateWording: String? = nil
+        var barcode: CapturedBarcode?
+        var ordinal: Int?
     }
     let owner: String
+    let sourceShelf: PantryShelfCount?
     let intakeID: UUID?
     let batch: InventoryBatch
     let rows: [Row]
@@ -169,14 +172,38 @@ struct ReviewedPackSave: Codable, Equatable {
         guard let batch = review.batch else { return nil }
         guard scope.origin == intake.workspaceID, scope.origin == review.workspaceID, review.id == batch.operationID else { throw ProductBatchError.invalid }
         self.batch = batch; owner = scope.owner; intakeID = intake.id
+        sourceShelf = atHome ? intake.sourceShelf : nil
         rows = try intake.candidates.filter(\.included).map { candidate in
             let lot = atHome ? candidate.id : review.facts.first { $0.ordinal == candidate.ordinal }?.lotID
             guard let lot else { throw ProductBatchError.invalid }
             return Row(id: candidate.id, lotID: lot, name: candidate.name, description: candidate.reviewEvidenceLine,
-                       reviewedDateWording: candidate.reviewedDateWording)
+                       reviewedDateWording: candidate.reviewedDateWording, barcode: candidate.barcode, ordinal: candidate.ordinal)
         }
         try validate(scope)
     }
+    var newLotIDs: Set<UUID> {
+        Set(batch.writes.filter { $0.record.key.kind == .lot && $0.expectedRevision == 0 }.map { $0.record.key.id })
+    }
+
+    /// The caller keeps this exact journal until both the physical operation and
+    /// shelf reconciliation finish. I/O failure leaves the same IDs available on retry.
+    @MainActor func reconcileShelf(in store: PantryDigestStore, lots: [InventoryLot], access: PantryDigestAccess) throws -> PantryShelfCount.ScanProgress {
+        guard access.authorized() else { throw PantryDigestFailure.changed }
+        try validate(access.scope)
+        guard let sourceShelf else { return .noneNeeded }
+        let writes = batch.writes.filter { $0.record.key.kind == .lot && $0.expectedRevision == 0 }
+        let results = Set(rows.map(\.lotID))
+        let created = writes.compactMap { write in
+            lots.first { $0.id == write.record.key.id && $0.revision == write.record.revision &&
+                $0.source.originID == access.scope.origin && results.contains($0.id) }
+        }
+        guard created.count == writes.count else { return .changed }
+        let current = try store.document(access.scope).shelf
+        let progress = sourceShelf.scanProgress(for: created, current: current)
+        if case .update(let next) = progress { try store.updateShelf(current, next: next, access: access) }
+        return progress
+    }
+
     func validate(_ scope: PantryDigestScope) throws {
         guard batch.workspaceID == scope.origin, owner == scope.owner, batch.mode == .mutate, batch.expectedRevision >= 0,
               batch.erasures.isEmpty, batch.comparisons.isEmpty, batch.aliasEdit == nil, batch.price == nil,

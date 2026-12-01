@@ -51,7 +51,16 @@ struct PantryReceiptEntry: View {
     @State private var correctionRequest: UUID?
     @State private var storeFocusRequest: UUID?
     @State private var receiptViewport = CGRect.null
-    @State private var savedLotIDs: [UUID]?
+    private struct SavedLot: Identifiable {
+        let id: UUID
+        let ordinal: Int
+        let existing: Bool
+        let stock: ReceiptAcquisition.Stock
+    }
+    @Environment(\.pantryDigestAccess) private var digestAccess
+    @State private var savedScope: PantryDigestScope?
+    @State private var savedGeneration: UUID?
+    @State private var savedLots: [SavedLot]?
     @State private var savedCounts: (stock: Int, other: Int)?
     @State private var savedHeader: ReviewedReceiptHeader?
     @State private var savedPickupID: UUID?
@@ -59,7 +68,6 @@ struct PantryReceiptEntry: View {
     @State private var targetID = UUID()
     @AccessibilityFocusState private var resultFocused: Bool
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var typeSize
     private(set) var dates = ReceiptDateDisplay()
 
     private var captureGuidance: some View {
@@ -88,14 +96,14 @@ struct PantryReceiptEntry: View {
     }
 
     private var receiptTitle: String {
-        if savedLotIDs != nil { return pantryText("Receipt saved") }
+        if savedLots != nil { return pantryText("Receipt saved") }
         if review != nil { return pantryText("Review receipt changes") }
         if draft != nil { return pantryText("Check receipt items") }
         return pantryText("Add a receipt")
     }
 
     private var showsFailureAtPreview: Bool {
-        previewFailureRequest != nil && draft != nil && overlap == nil && rescan == nil && review == nil && savedLotIDs == nil
+        previewFailureRequest != nil && draft != nil && overlap == nil && rescan == nil && review == nil && savedLots == nil
     }
 
     private var canInspectPreviewHistory: Bool {
@@ -128,9 +136,9 @@ struct PantryReceiptEntry: View {
     private func form(_ proxy: ScrollViewProxy) -> some View {
         WorkingForm {
             if let message, !showsFailureAtPreview { status(message) }
-            if let savedLotIDs {
+            if let savedLots {
                 let byID = Dictionary(uniqueKeysWithValues: (model.snapshot?.lots ?? []).map { ($0.id, $0) })
-                let lots = savedLotIDs.compactMap { byID[$0] }
+                let lots = savedLots.compactMap { byID[$0.id] }
                 if let savedHeader {
                     Section {
                         ReviewedReceiptHeading(header: savedHeader)
@@ -147,6 +155,12 @@ struct PantryReceiptEntry: View {
                 Button(pantryText("Done")) {
                     if model.permitsReceiptSource, let lot = lots.first { didFinishWithLot(lot.id) }
                     dismiss()
+                }
+                if model.permitsReceiptSource, model.generation == savedGeneration,
+                   let savedScope, digestAccess?.scope == savedScope, digestAccess?.authorized() == true {
+                    ForEach(savedLots) { row in
+                        savedLotSection(row, lot: byID[row.id], scope: savedScope)
+                    }
                 }
                 if model.permitsReceiptSource, !lots.isEmpty {
                     Section {
@@ -368,14 +382,7 @@ struct PantryReceiptEntry: View {
                         Button(pantryText("Try again")) { Task { await draftSession.load(model) } }
                     }
                 }
-                Section {
-                    if !typeSize.isAccessibilitySize {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(pantryText("Capture your receipt")).marketJournalTitle()
-                            captureGuidance
-                        }
-                        .padding(.vertical, 4)
-                    }
+                Section(captureText("Photo or screenshot")) {
                     if let state = model.snapshot?.state {
                         ReceiptPhotoShortcuts(target: .init(workspaceID: state.workspaceID, containerID: targetID, objectID: targetID,
                             revision: state.revision, kind: .receiptEvidence), authorize: {
@@ -384,16 +391,21 @@ struct PantryReceiptEntry: View {
                                 accept(source, printedPaidTotal: printedTotal)
                             }
                     }
-                    if typeSize.isAccessibilitySize { captureGuidance }
                 }
                 Section {
-                    Button { scan = true } label: {
-                        JournalActionLabel(captureText("Type or paste receipt lines"), systemImage: "text.cursor")
-                    }.accessibilityIdentifier("receipt.scan")
                     Button { fileSource = true } label: {
                         JournalActionLabel(pantryText("Read a receipt file"), systemImage: "doc")
                     }.accessibilityIdentifier("receipt.document")
-                    if model.supportsReceiptAliases {
+                    Button { scan = true } label: {
+                        JournalActionLabel(captureText("Type or paste receipt lines"), systemImage: "text.cursor")
+                    }.accessibilityIdentifier("receipt.scan")
+                } header: {
+                    Text(captureText("File or text"))
+                } footer: {
+                    captureGuidance
+                }
+                if model.supportsReceiptAliases {
+                    Section(captureText("Delivery receipts")) {
                         Button(pantryText("My delivery receipts")) { deliveryPurchases = true }
                             .accessibilityIdentifier("receipt.deliveryPurchases")
                     }
@@ -465,7 +477,7 @@ struct PantryReceiptEntry: View {
         .interactiveDismissDisabled(working || draft != nil)
         .task {
             if model.snapshot == nil { await model.load() }
-            if draft == nil, savedLotIDs == nil, let initialSource {
+            if draft == nil, savedLots == nil, let initialSource {
                 do {
                     try await verifySource()
                     accept(initialSource, fromSavedPickup: true)
@@ -473,7 +485,7 @@ struct PantryReceiptEntry: View {
             }
         }
         .onChange(of: model.snapshot?.state.workspaceID) { _, origin in
-            if origin != draft?.workspaceID || origin == nil { reviewedSourceImage = nil; assistance = nil; draft = nil; review = nil; rescan = nil; overlap = nil; scan = false; fileSource = false; sharedSource = nil; savedLotIDs = nil; savedCounts = nil; savedHeader = nil; savedPickupID = nil }
+            if origin != draft?.workspaceID || origin == nil { reviewedSourceImage = nil; assistance = nil; draft = nil; review = nil; rescan = nil; overlap = nil; scan = false; fileSource = false; sharedSource = nil; savedLots = nil; savedCounts = nil; savedHeader = nil; savedPickupID = nil }
         }
         .onChange(of: draft?.draftID) { _, _ in
             receiptTripReview = .init()
@@ -810,8 +822,30 @@ struct PantryReceiptEntry: View {
         }
         catch { message = receiptError(error) }
     }
+    @ViewBuilder private func savedLotSection(_ row: SavedLot, lot: InventoryLot?, scope: PantryDigestScope) -> some View {
+        Section {
+            if let lot {
+                PantryBatchHeading(lot: lot)
+                let amount = pantryCount(lot.count, estimate: lot.countWording)
+                if lot.intakeOrdinal == nil { Text(amount) }
+                if row.existing { Text(pantryText("Already in your pantry")) }
+                else {
+                    switch row.stock {
+                    case .added(let location): Text(pantryFormat("Added to %@", pantryLocationName(location)))
+                    case .linked: Text(pantryText("Evidence linked to an existing batch."))
+                    }
+                }
+                let label = [lot.name, pantryPlacePath(lot.location, lot.namedPlace), lot.packageBatchLabel].joined(separator: " · ")
+                PantrySavedLotLink(model: model, lotID: row.id, scope: scope, label: label,
+                                   identifier: "receipt.openLot." + String(row.ordinal))
+            } else { Text(pantryText("This saved batch is no longer available.")) }
+        }
+    }
+
     private func commit(_ value: PantryReceiptReview) {
         guard !working, !draftSession.busy, model.canEdit else { return }
+        let generation = model.generation
+        let scope = digestAccess?.scope
         working = true
         Task {
             defer { working = false }
@@ -823,13 +857,19 @@ struct PantryReceiptEntry: View {
                 } else {
                     try await model.saveReceipt(value)
                 }
+                guard model.generation == generation, model.snapshot?.state.workspaceID == value.workspaceID else { return }
+                savedGeneration = generation
+                savedScope = scope
                 didSaveReceipt()
                 savedCounts = value.putaway.map { (value.newStockLineCount, $0.decisions.count - value.newStockLineCount) }
                 savedHeader = value.putaway?.header
                 savedPickupID = draft?.savedPickup?.id
                 review = nil; draft = nil; reviewedSourceImage = nil
                 var seen = Set<UUID>()
-                savedLotIDs = value.facts.map(\.lotID).filter { seen.insert($0).inserted }
+                savedLots = value.facts.compactMap { fact in
+                    guard seen.insert(fact.lotID).inserted else { return nil }
+                    return SavedLot(id: fact.lotID, ordinal: fact.ordinal, existing: value.existing.contains(fact.lineID), stock: fact.stock)
+                }
                 message = value.batch == nil ? pantryText("These lines were already saved.") : pantryText("Reviewed receipt lines saved.")
                 if let sharedSource {
                     do { try await model.finishSharedReceipt(sharedSource, committed: true) }
@@ -1407,6 +1447,9 @@ struct PantryReceiptHistory: View {
             if facts.isEmpty && !hasPutaway && !loading && !hasMore && model.phase == .ready {
                 Section {
                     Text(pantryText("No confirmed receipt lines yet.")).font(.headline)
+                    if !isReadOnly, receiptID == nil, permittedLines == nil, model.permitsPrivateReceiptDraft {
+                        ReceiptDraftHelpLink()
+                    }
                 }
             }
             ForEach(facts) { row in
