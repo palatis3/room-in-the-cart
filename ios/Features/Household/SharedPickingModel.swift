@@ -111,7 +111,7 @@ struct ScopedSharedPick: PendingShopWrite {
             // After a dropped response the revision can already have advanced. Only the exact original operation resolves it.
             for write in pending {
                 guard current(token), write.intent.matches(session) else { return }
-                try await submit(write, service: service, session: session, token: token)
+                try await submit(write, service: service, session: session, token: token, reconciling: true)
             }
         } catch { await failed(error, token: token) }
     }
@@ -131,34 +131,35 @@ struct ScopedSharedPick: PendingShopWrite {
             try await store.save(write, expectedEpoch: epoch)
             guard current(token) else { return }
             pending.append(write)
-            try await submit(write, service: service, session: session, token: token)
+            try await submit(write, service: service, session: session, token: token, reconciling: false)
         } catch { await failed(error, token: token) }
     }
 
-    private func submit(_ write: ScopedSharedPick, service: HouseholdService, session: AdultShopRequestSession, token: UUID) async throws {
+    private func submit(_ write: ScopedSharedPick, service: HouseholdService, session: AdultShopRequestSession, token: UUID, reconciling: Bool) async throws {
         guard let store = household?.pickingPendingStore, current(token) else { throw ClientError.cancelled }
         let epoch = await store.epoch()
         guard current(token), write.intent.matches(session) else { throw ClientError.cancelled }
+        let rejected: Bool
         do {
             _ = try await service.applySharedPick(write.intent, in: session)
-            guard current(token) else { throw ClientError.cancelled }
-            // Keep the row disabled until its current server projection is visible.
-            let next = try await service.sharedPicking(in: session)
-            guard current(token) else { throw ClientError.cancelled }
-            try await store.complete(write, expectedEpoch: epoch)
-            try await accept(next, session: session, token: token)
-            notice = householdTripText("Confirmed by the household.")
+            rejected = false
         } catch ClientError.service(let status, _, _, _) where status == 409 {
-            // Read current quantities and names before retiring a stale pick, including after an uncertain response.
-            let next = try await service.sharedPicking(in: session)
-            guard current(token) else { throw ClientError.cancelled }
-            try await store.complete(write, expectedEpoch: epoch)
-            try await accept(next, session: session, token: token)
-            if write.intent.operation.action == .release {
-                notice = householdTripText("The claim changed. Review who is picking the remaining packs.")
-            } else if let row = next.rows.first(where: { $0.id == write.intent.operation.rowId }), row.picked > 0 {
-                notice = householdTripText("The row changed. The picked count already includes the other shopper’s work. Your pending change was not added.")
-            } else { notice = householdTripText("The row changed. Review the current row before trying again.") }
+            rejected = true
+        }
+        guard current(token) else { throw ClientError.cancelled }
+        let next = try await service.sharedPicking(in: session)
+        guard current(token) else { throw ClientError.cancelled }
+        try await store.complete(write, expectedEpoch: epoch)
+        try await accept(next, session: session, token: token)
+        guard current(token), next.permissionId == write.intent.operation.permissionId,
+              next.expiry.map({ $0 > Date() }) == true,
+              next.rows.contains(where: { $0.id == write.intent.operation.rowId }) else { return }
+        if rejected {
+            notice = reconciling
+                ? householdTripText("The row changed. Check the current count before making another change.")
+                : householdTripText("The row changed. This change wasn’t applied. Check the current count.")
+        } else {
+            notice = householdTripText("Confirmed by the household.")
         }
     }
 

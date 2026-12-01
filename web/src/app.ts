@@ -952,6 +952,16 @@ export class WebApp {
       const enabled=this.session!.queueConsent;
       form.append(this.button(enabled?'Turn off and clear pending requests':'Allow pending requests on this browser for up to 24 hours',()=>void this.run(async()=>{
         const fresh=await this.reauthenticate();
+        if (scopeFor(fresh) !== scopeFor(session) || fresh.queueConsent !== enabled) {
+          await this.load();
+          return;
+        }
+        if (enabled) {
+          const count = await this.outbox.list(scopeFor(fresh)).then(rows => rows.length, () => null);
+          const warning = count === null ? this.t('The pending copies could not be counted. Turning this off clears this account’s retries on this browser. Requests already received stay with the shopper.') : this.t('Pending copies for this account: {count}. Turning this off clears its retries on this browser. Requests already received stay with the shopper.').replace('{count}', String(count));
+          if (count !== 0 && !this.root.ownerDocument.defaultView?.confirm(warning)) return;
+          if (this.historySuspended || this.signOutPending || this.session !== fresh) return;
+        }
         await this.api.setRequestQueue(fresh,!enabled);
         if(enabled){
           this.pending=[];this.confirmedOperations.clear();this.consent=false;
@@ -974,9 +984,12 @@ export class WebApp {
       const section=this.el('section');section.append(this.el('h2',this.t('Pending requests')));
       for(const p of this.pending) {
         const card=this.el('article');card.className='card';
-        card.append(this.el('p',String(p.command.body.originalItem??'')),this.el('p',this.t('Saved on this browser')+' · '+this.date(p.createdAt)));
+        const item = String(p.command.body.originalItem ?? '').trim();
+        const amount = String(p.command.body.ownQuantity ?? '').trim();
+        const summary = this.el('p', [item, amount].filter(Boolean).join(' · '));
+        summary.id = 'pending-summary-' + p.id;
+        card.append(summary, this.el('p',this.t('Saved on this browser')+' · '+this.date(p.createdAt)));
         if(p.needsReview) {
-          if(p.command.body.ownQuantity)card.append(this.el('p',String(p.command.body.ownQuantity)));
           card.append(this.el('p',this.t(p.needsReview==='wording'?'Edit the wording before sharing it with the household.':'The original request changed. Review your correction before sending it again.')));
           const move=this.button(p.needsReview==='wording'?'Edit this request':'Move correction to draft',()=>void this.run(()=>this.reviewQueuedRequest(p)));
           card.append(move);
@@ -985,13 +998,44 @@ export class WebApp {
           card.append(this.el('p',this.t(this.confirmedOperations.has(p.id)?'Received; local cleanup pending':'Receipt unconfirmed')),
             this.button('Retry',()=>void this.run(()=>this.retry(p))));
         }
-        card.append(this.button('Remove pending request',()=>void this.run(async()=>{
-          await this.outbox.remove(p.id,p.scope);this.pending=this.pending.filter(x=>x.id!==p.id);
-        })));section.append(card);
+        const remove = this.button('Remove from this browser', () => {
+          if (!this.root.contains(remove) || !this.session || scopeFor(this.session) !== p.scope) return;
+          const warning = [this.t('Remove this local retry?'), [item, amount].filter(Boolean).join(' · '),
+            this.t('Check Your requests to see what the shopper received. Removing the local copy does not withdraw a request.')].join('\n\n');
+          if (!this.root.ownerDocument.defaultView?.confirm(warning)) {
+            remove.focus();
+            return;
+          }
+          const index = this.pending.findIndex(row => row.id === p.id);
+          const generation = this.historyGeneration;
+          const current = () => !this.signOutPending && !this.historySuspended && generation === this.historyGeneration &&
+            this.session?.queueConsent === true && scopeFor(this.session) === p.scope &&
+            (!this.session.requestQueueUntil || Date.parse(this.session.requestQueueUntil) > Date.now());
+          void this.run(async () => {
+            if (!current()) return;
+            const removed = await this.outbox.removeReviewed(p, current);
+            if (!current()) return;
+            const remaining = await this.outbox.list(p.scope);
+            if (!current()) return;
+            this.pending = remaining;
+            if (removed) this.confirmedOperations.delete(p.id);
+            this.notice = removed ? 'Local retry removed from this browser.' : 'The local copy changed. Check its current status.';
+          }, 'mutation', false, () => {
+            if (!current()) return null;
+            const next = this.pending[Math.min(index, this.pending.length - 1)];
+            return this.root.ownerDocument.getElementById(next ? 'remove-local-' + next.id : 'own-requests-heading');
+          });
+        });
+        remove.id = 'remove-local-' + p.id;
+        remove.setAttribute('aria-describedby', summary.id);
+        card.append(remove);
+        section.append(card);
       }
       main.append(section);
     }
-    const own=this.el('section');own.append(this.el('h2',this.t('Your requests')));
+    const own=this.el('section');
+    const ownHeading=this.el('h2',this.t('Your requests'));
+    ownHeading.id='own-requests-heading';ownHeading.tabIndex=-1;own.append(ownHeading);
     if(!this.requests.length) {
       own.append(this.el('p',this.t('No requests yet.')));
       if(this.firstRequestPageAsOf)own.append(this.el('p',this.t('Checked on server')+' · '+this.date(this.firstRequestPageAsOf,'medium')));

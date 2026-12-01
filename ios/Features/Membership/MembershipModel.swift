@@ -22,6 +22,9 @@ import SwiftUI
     @Published private(set) var callbackRejections: [MembershipFailure] = []
     let configuration: MembershipConfiguration
     @Published private(set) var context: MembershipContext?
+    enum CandidateStatus { case idle, loading, loaded, unavailable }
+    @Published private(set) var candidateStatus: CandidateStatus = .idle
+    private var candidateRequest = 0
     @Published private(set) var eligibleAdults: [MembershipSeat]
     private let service: any MembershipEntitlementService
     private let storefront: any MembershipStorefront
@@ -343,6 +346,8 @@ import SwiftUI
         renewalContactFailed = false
         contactRequest += 1
         eligibleAdults = []
+        candidateStatus = .idle
+        candidateRequest += 1
         notice = nil
         purchaseRejection = nil
         purchaseReport = nil; deliveryOutcomes = [:]; callbackRejections = []
@@ -416,7 +421,9 @@ import SwiftUI
                 verificationFailed = true
                 let issue = failure(error)
                 state.fail(issue)
-                if issue == .signInRequired || issue == .membershipInactive { eligibleAdults = [] }
+                candidateRequest += 1
+                eligibleAdults = []
+                candidateStatus = .unavailable
             }
         }
         verificationTask = task
@@ -427,11 +434,27 @@ import SwiftUI
         let snapshot = try await service.fetch(context: context)
         guard session == generation, self.context == context else { return }
         try state.accept(snapshot, context: context, now: clock())
-        if canManageSeats {
+        try await readSeatCandidates(context: context, session: session)
+    }
+
+    private func readSeatCandidates(context: MembershipContext, session: Int) async throws {
+        candidateRequest += 1
+        let request = candidateRequest
+        eligibleAdults = []
+        guard canManageSeats else { candidateStatus = .idle; return }
+        candidateStatus = .loading
+        do {
             let adults = try await service.seatCandidates(context: context)
-            guard session == generation, self.context == context else { return }
+            guard request == candidateRequest, session == generation, self.context == context else { return }
+            guard canManageSeats else { candidateStatus = .idle; return }
             eligibleAdults = adults.filter { $0.isAdult }
-        } else { eligibleAdults = [] }
+            candidateStatus = .loaded
+        } catch {
+            guard request == candidateRequest, session == generation, self.context == context else { return }
+            candidateStatus = .unavailable
+            let issue = failure(error)
+            if issue == .signInRequired || issue == .membershipInactive { throw issue }
+        }
     }
 
     func purchase(fromPresentedOffer: Bool = false) async {
@@ -550,7 +573,8 @@ import SwiftUI
     /// Named seats are service mutations. They never grant the current-shop role or budget scope.
     func replaceSeat(userID: String?, replacingUserID: String?, reviewedRevision: Int) async {
         guard !isBusy, canManageSeats, let context, let snapshot = state.snapshot else { return }
-        guard reviewedRevision == snapshot.revision else {
+        guard reviewedRevision == snapshot.revision,
+              userID.map({ id in candidateStatus == .loaded && eligibleAdults.contains(where: { $0.userID == id }) }) ?? true else {
             _ = reject(.refreshRequired)
             return
         }
@@ -635,8 +659,11 @@ import SwiftUI
             guard session == generation else { return nil }
             deliveryOutcomes[transaction.transactionID] = .delivered
             notice = .delivered
-            if canManageSeats, let adults = try? await service.seatCandidates(context: context), session == generation {
-                eligibleAdults = adults.filter { $0.isAdult }
+            do { try await readSeatCandidates(context: context, session: session) }
+            catch {
+                // Delivery is durable. A later access denial still retires the account projection.
+                verificationFailed = true
+                _ = reject(failure(error))
             }
             return nil
         } catch {

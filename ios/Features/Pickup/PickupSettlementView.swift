@@ -15,20 +15,26 @@ struct PickupSettlementView: View {
     @State private var creditID = ""
     @State private var charge = ""
     @State private var holdKey = ""
+    private enum EvidenceChange {
+        case kind(SettlementKind), charge(String), hold(String), credit(String)
+        case outcome(SettlementEntry, SettlementKind)
+    }
+    @State private var pendingChange: EvidenceChange?
     private enum Field { case amount, evidence, creditID }
     @FocusState private var field: Field?
     @State private var date = Date()
     @State private var entryID = UUID()
     @State private var saveError: String?
     private var isCredit: Bool { [.pendingCredit, .postedCredit, .includedCredit].contains(kind) }
-    private var pendingCredits: [SettlementEntry] {
+    private var unsettledCredits: [SettlementEntry] {
         let entries = model.journey?.settlement.entries ?? []
         let settled = Set(entries.filter { [.postedCredit, .includedCredit].contains($0.kind) }.compactMap(\.creditID))
         return entries.filter { entry in
-            entry.kind == .pendingCredit && entry.occurredAt <= model.stockReviewDate && entry.chargeEvidenceKey == charge &&
+            entry.kind == .pendingCredit && entry.occurredAt <= model.stockReviewDate &&
                 entry.creditID.map { !settled.contains($0) } == true
         }
     }
+    private var pendingCredits: [SettlementEntry] { unsettledCredits.filter { $0.chargeEvidenceKey == charge } }
     private var openHolds: [SettlementEntry] {
         let entries = model.journey?.settlement.entries ?? []
         let released = Set(entries.compactMap(\.holdEvidenceKey))
@@ -64,7 +70,7 @@ struct PickupSettlementView: View {
                 }.accessibilityIdentifier("pickup.scanReceipt")
             }
             Section(pTr("Record evidence")) {
-                Picker(pTr("Record type"), selection: $kind) {
+                Picker(pTr("Record type"), selection: Binding(get: { kind }, set: { request(.kind($0)) })) {
                     Text(pTr("Posted charge")).tag(SettlementKind.postedCharge)
                     Text(pTr("Posted top-up purchase")).tag(SettlementKind.postedTopUp)
                     Text(pTr("Payment hold")).tag(SettlementKind.paymentHold)
@@ -72,12 +78,15 @@ struct PickupSettlementView: View {
                     Text(pTr("Pending credit")).tag(SettlementKind.pendingCredit)
                     Text(pTr("Posted credit")).tag(SettlementKind.postedCredit)
                     Text(pTr("Credit already included in net charge")).tag(SettlementKind.includedCredit)
+                }.accessibilityIdentifier("pickup.settlement.kind")
+                if let context = model.journey?.context {
+                    settlementFact(pTr("Store"), value: context.storeID + " · " + context.branchID)
                 }
                 if kind == .holdRelease {
-                    Picker(pTr("Original payment hold"), selection: $holdKey) {
+                    Picker(pTr("Original payment hold"), selection: Binding(get: { holdKey }, set: { request(.hold($0)) })) {
                         Text(pTr("Choose a hold")).tag("")
                         ForEach(openHolds) { entry in
-                            Text("\(entry.evidenceKey) · \(pMoney(entry.amount))").tag(entry.evidenceKey)
+                            Text(verbatim: evidenceLabel(entry)).tag(entry.evidenceKey)
                         }
                     }
                     if let selectedHold { settlementFact(pTr("Amount"), value: pMoney(selectedHold.amount)) }
@@ -87,30 +96,36 @@ struct PickupSettlementView: View {
                 TextField(pTr("Unique receipt or transaction evidence ID"), text: $evidence)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().focused($field, equals: .evidence)
                 if isCredit {
-                    Picker(pTr("Original posted charge"), selection: $charge) {
+                    Picker(pTr("Original posted charge"), selection: Binding(get: { charge }, set: { request(.charge($0)) })) {
                         Text(pTr("Choose a charge")).tag("")
-                        ForEach(model.journey?.settlement.entries.filter { [.postedCharge, .postedTopUp].contains($0.kind) && $0.occurredAt <= model.stockReviewDate } ?? []) { entry in Text("\(entry.evidenceKey) · \(pMoney(entry.amount))").tag(entry.evidenceKey) }
+                        ForEach(model.journey?.settlement.entries.filter { [.postedCharge, .postedTopUp].contains($0.kind) && $0.occurredAt <= model.stockReviewDate } ?? []) { entry in Text(verbatim: evidenceLabel(entry)).tag(entry.evidenceKey) }
                     }
                     if [.postedCredit, .includedCredit].contains(kind), !pendingCredits.isEmpty {
                         Picker(financialText("Credit being settled"), selection: Binding(
                             get: { pendingCredits.contains { $0.creditID == creditID } ? creditID : "" },
-                            set: { creditID = $0 }
+                            set: { request(.credit($0)) }
                         )) {
                             Text(financialText("A separate credit")).tag("")
                             ForEach(pendingCredits) { pending in
                                 if let id = pending.creditID {
-                                    Text("\(id) · \(pending.evidenceKey) · \(pMoney(pending.amount))").tag(id)
+                                    Text(verbatim: evidenceLabel(pending) + " · " + id).tag(id)
                                 }
                             }
                         }
                     }
-                    TextField(pTr("Credit identity (same for pending and posted)"), text: $creditID)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled().focused($field, equals: .creditID)
+                    if [.postedCredit, .includedCredit].contains(kind),
+                       let selected = pendingCredits.first(where: { $0.creditID == creditID }) {
+                        settlementFact(financialText("Credit being settled"), value: evidenceLabel(selected))
+                    } else {
+                        TextField(pTr("Credit identity (same for pending and posted)"), text: $creditID)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled().focused($field, equals: .creditID)
+                    }
                 }
                 DatePicker(pTr("Evidence date"), selection: $date, in: ...model.stockReviewDate)
                 Button(pTr("Save financial evidence")) { save() }
                     .disabled(model.hasPendingSave || (kind == .holdRelease && selectedHold == nil))
             }
+            .id("pickup.evidenceEditor")
             Section(pTr("Saved financial records")) {
                 ForEach(model.journey?.settlement.entries ?? []) { entry in
                     VStack(alignment: .leading) {
@@ -124,6 +139,12 @@ struct PickupSettlementView: View {
                         }
                         if let id = entry.creditID {
                             settlementFact(pTr("Credit ID"), value: id)
+                        }
+                        if unsettledCredits.contains(where: { $0.id == entry.id }) {
+                            Menu(pTr("Record credit outcome")) {
+                                Button(pTr("Posted credit")) { request(.outcome(entry, .postedCredit)); proxy.scrollTo("pickup.evidenceEditor", anchor: .top) }
+                                Button(pTr("Credit already included in net charge")) { request(.outcome(entry, .includedCredit)); proxy.scrollTo("pickup.evidenceEditor", anchor: .top) }
+                            }
                         }
                         if let original = entry.chargeEvidenceKey {
                             settlementFact(pTr("Original posted charge"), value: original)
@@ -160,17 +181,66 @@ struct PickupSettlementView: View {
         } message: {
             Text(saveError ?? "")
         }
-        .onChange(of: kind) { _, _ in
-            holdKey = ""
-            charge = ""
-            creditID = ""
-        }
-        .onChange(of: charge) { previous, _ in
-            if !previous.isEmpty { creditID = "" }
+        .confirmationDialog(pTr("Replace this evidence draft?"), isPresented: Binding(
+            get: { pendingChange != nil }, set: { if !$0 { pendingChange = nil } }
+        ), presenting: pendingChange) { change in
+            Button(pTr("Start fresh evidence")) { apply(change) }
+            Button(pTr("Cancel"), role: .cancel) {}
+        } message: { _ in
+            Text(pTr("The entered amount and evidence ID will be cleared. Check the linked record and enter the evidence for the new selection."))
         }
         .modifier(PickupNextShopRoute(model: model, requested: $nextShopRequested) { nextShopFocused = true })
             .disabled(model.saving)
     }
+    private func evidenceLabel(_ entry: SettlementEntry) -> String {
+        [pMoney(entry.amount), entry.occurredAt.formatted(date: .abbreviated, time: .shortened), entry.evidenceKey]
+            .joined(separator: " · ")
+    }
+
+    private func request(_ change: EvidenceChange) {
+        // Choosing an initial link adds context. Replacing that link starts a different record.
+        let replacesRecord: Bool
+        switch change {
+        case .kind(let value): guard value != kind else { return }; replacesRecord = true
+        case .charge(let value): guard value != charge else { return }; replacesRecord = !charge.isEmpty
+        case .hold(let value): guard value != holdKey else { return }; replacesRecord = !holdKey.isEmpty
+        case .credit(let value): guard value != creditID else { return }; replacesRecord = !creditID.isEmpty
+        case .outcome: replacesRecord = true
+        }
+        if replacesRecord && (!amount.isEmpty || !evidence.isEmpty || !creditID.isEmpty) {
+            pendingChange = change
+        } else { apply(change, clearEntry: replacesRecord) }
+    }
+
+    private func apply(_ change: EvidenceChange, clearEntry: Bool = true) {
+        if case .outcome(let entry, _) = change, !unsettledCredits.contains(entry) {
+            saveError = pTr("This credit changed. Review the current financial records.")
+            return
+        }
+        if clearEntry {
+            amount = ""
+            evidence = ""
+            date = model.stockReviewDate
+            entryID = UUID()
+        }
+        switch change {
+        case .kind(let next):
+            kind = next
+            charge = ""; holdKey = ""; creditID = ""
+        case .charge(let next):
+            if !charge.isEmpty { creditID = "" }
+            charge = next
+        case .hold(let next): holdKey = next
+        case .credit(let next): creditID = next
+        case .outcome(let entry, let outcome):
+            guard let original = entry.chargeEvidenceKey, let pending = entry.creditID else { return }
+            kind = outcome
+            charge = original
+            creditID = pending
+            holdKey = ""
+        }
+    }
+
     private func save() {
         do {
             guard let journey = model.journey else { return }

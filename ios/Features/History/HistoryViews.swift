@@ -147,7 +147,8 @@ struct HistoryEntryView: View {
             Section(HistoryCopy.text("Saved observation")) { HistoryObservationDetails(observation: observation) }
         }
         Section(HistoryCopy.text("Price history · Household")) {
-            Button(HistoryCopy.text("Load price history")) { Task { await model.loadPriceHistory(permitsResults: { permitsPaidResults }) } }
+            let matchingPrices = permitsPaidResults ? model.filteredObservations : []
+            Button(HistoryCopy.text(model.priceLoad == .failed ? "Retry price history" : "Load price history")) { Task { await model.loadPriceHistory(permitsResults: { permitsPaidResults }) } }
                 .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.loadPrices")
             Text(HistoryCopy.text("History requires active membership and current access. Saved individual records remain available with Free access."))
                 .font(.footnote)
@@ -168,11 +169,30 @@ struct HistoryEntryView: View {
                               defaultDate: Date(), date: $model.filter.through, lastSelection: $model.filter.lastEndDate)
             Text(HistoryCopy.text("Filters apply only to loaded, authorized records. Load more to continue searching."))
                 .font(.footnote)
-            if permitsPaidResults, !model.filteredObservations.isEmpty {
+            if permitsPaidResults, model.priceLoad == .failed {
+                Text(HistoryCopy.text("Price history could not be loaded."))
+            } else if permitsPaidResults, model.priceLoad == .loaded, matchingPrices.isEmpty {
+                if let from = model.filter.from, let through = model.filter.through, from > through {
+                    Text(HistoryCopy.text("The end date is earlier than the start date. Adjust the dates or clear the filters."))
+                } else {
+                    Text(HistoryCopy.text(model.observations.isEmpty && model.observationCursor == nil
+                                          ? "No price records are available for this household."
+                                          : "No matches in the loaded price records."))
+                }
+                if model.filter.isActive {
+                    Button(HistoryCopy.text("Clear price filters")) { model.filter = HistoryPriceFilter() }
+                        .accessibilityIdentifier("history.clearFilters")
+                }
+            }
+            if permitsPaidResults, model.priceLoad == .loaded, !matchingPrices.isEmpty {
+                Text(String(format: HistoryCopy.text("Matching loaded price records: %lld"), Int64(matchingPrices.count)))
+                    .accessibilityIdentifier("history.matchCount")
+            }
+            if permitsPaidResults, !matchingPrices.isEmpty {
                 Button(HistoryCopy.text("Compare the same basket")) { basketGeneration = model.currentGeneration }
                     .accessibilityIdentifier("history.compareBasket")
             }
-            ForEach(permitsPaidResults ? model.filteredObservations : [], id: \.id) { observation in
+            ForEach(matchingPrices, id: \.id) { observation in
                 DisclosureGroup {
                     HistoryObservationDetails(observation: observation)
                     Button(HistoryCopy.text("Open this saved observation")) { Task { await model.openObservation(observation.id) } }

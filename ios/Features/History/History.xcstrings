@@ -1,6 +1,125 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "The end date is earlier than the start date. Adjust the dates or clear the filters.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The end date is earlier than the start date. Adjust the dates or clear the filters."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La fecha final es anterior a la inicial. Ajusta las fechas o quita los filtros."
+          }
+        }
+      }
+    },
+    "Matching loaded price records: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matching loaded price records: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registros de precios cargados que coinciden: %lld"
+          }
+        }
+      }
+    },
+    "Retry price history": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry price history"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a cargar el historial de precios"
+          }
+        }
+      }
+    },
+    "Price history could not be loaded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price history could not be loaded."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo cargar el historial de precios."
+          }
+        }
+      }
+    },
+    "No price records are available for this household.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No price records are available for this household."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay registros de precios disponibles para este hogar."
+          }
+        }
+      }
+    },
+    "No matches in the loaded price records.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matches in the loaded price records."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay coincidencias en los registros de precios cargados."
+          }
+        }
+      }
+    },
+    "Clear price filters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear price filters"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar filtros de precios"
+          }
+        }
+      }
+    },
     "Shop reference": {
       "extractionState": "manual",
       "localizations": {

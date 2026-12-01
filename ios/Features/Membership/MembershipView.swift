@@ -66,6 +66,7 @@ struct MembershipFreeTools: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(mtr("Included with Free")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("membership.freeInclusions")
             Text(mtr("Make a private shopping list, plan dinners by hand, save one dinner to use again and compare two store quotes you enter."))
             Text(mtr("You can keep and export your own records."))
                 .foregroundStyle(Theme.secondary)
@@ -102,10 +103,9 @@ struct MembershipBenefits: View {
 }
 
 struct MembershipSampleLink: View {
-    var offer: MembershipOffer? = nil
     var body: some View {
         NavigationLink {
-            MembershipDinnerSampleView(presentedOffer: offer)
+            MembershipDinnerSampleView()
         } label: {
             Label(mtr("Compare two sample dinners"), systemImage: "basket")
                 .frame(minHeight: 44)
@@ -115,9 +115,7 @@ struct MembershipSampleLink: View {
 }
 
 private struct MembershipDinnerSampleView: View {
-    let presentedOffer: MembershipOffer?
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var catalogOffer: MembershipOffer?
     @State private var soup = false
     @State private var currency = Currency.groceryDefault()
     var body: some View {
@@ -153,6 +151,9 @@ private struct MembershipDinnerSampleView: View {
                 }
             }
             Section {
+                Text(mtr("Household Annual includes up to two named adult planners."))
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+                    .accessibilityIdentifier("membership.sample.annualTerms")
                 NavigationLink {
                     MembershipWeekSample(currency: currency)
                 } label: {
@@ -168,21 +169,6 @@ private struct MembershipDinnerSampleView: View {
                     }.navigationTitle(dinnerText("Compare a chosen two-store split"))
                 }
             }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Group {
-                if let offer = catalogOffer ?? presentedOffer {
-                    Text(String(format: mtr("Household · %@ per year for up to two named adult planners"), offer.displayPrice))
-                } else {
-                    Text(mtr("Household Annual includes up to two named adult planners."))
-                }
-            }
-            .font(.footnote).frame(maxWidth: .infinity).padding().background(.bar)
-            .accessibilityIdentifier("membership.sample.annualTerms")
-        }
-        .task {
-            guard let productID = MembershipConfiguration.fromBundle().productID else { return }
-            catalogOffer = try? await StoreKitMembershipStorefront().load(productID: productID)
         }
         .navigationTitle(mtr("Dinner comparison example"))
         .navigationBarTitleDisplayMode(.inline)
@@ -268,6 +254,7 @@ struct MembershipView: View {
                         operationUpdates
                         if model.presentsAnnualOffer { Divider(); annualOffer }
                     }
+                    MembershipFreeTools()
                     if !typeSize.isAccessibilitySize { returnButton }
                     Divider()
                     if isPurchaserContext {
@@ -288,7 +275,6 @@ struct MembershipView: View {
                             .accessibilityIdentifier("membership.seat.refresh")
                     }
                     Divider()
-                    MembershipFreeTools()
                     householdRoles
                     Divider()
                     MembershipLegalLinks(configuration: model.configuration)
@@ -372,7 +358,7 @@ struct MembershipView: View {
             }
             .buttonStyle(PrimaryAction()).disabled(!model.canPurchase)
             .accessibilityIdentifier("membership.subscribe")
-            MembershipSampleLink(offer: offer)
+            MembershipSampleLink()
         } else if model.isLoadingOffer {
             ProgressView(mtr("Loading the subscription offer…"))
         } else if model.configuration.isReady {
@@ -610,8 +596,16 @@ struct MembershipView: View {
                         }
                     }
                 }.disabled(model.isBusy || model.verificationFailed)
-            } else if seats.count < 2, !model.verificationFailed {
+            } else if seats.count < 2, model.candidateStatus == .loaded, !model.verificationFailed {
                 Text(mtr("No other eligible adults are available to assign.")).foregroundStyle(Theme.secondary)
+            }
+            if model.candidateStatus == .loading {
+                ProgressView(mtr("Checking eligible adults…"))
+            } else if model.candidateStatus == .unavailable {
+                Text(mtr("The list of eligible adults could not be loaded."))
+                Button(mtr("Refresh eligible adults")) { Task { await model.verifyMembership() } }
+                    .disabled(model.isBusy || model.isVerifyingMembership)
+                    .accessibilityIdentifier("membership.seats.refresh")
             }
         }
     }

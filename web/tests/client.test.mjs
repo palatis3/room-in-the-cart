@@ -1954,3 +1954,70 @@ for(const language of ['en','es']){
   assert.match(root.querySelector('[role=status]').textContent,language==='en'?/You joined Casa Rosa/:/Te uniste a Casa Rosa/);
  });
 }
+
+for (const [language, label, explanation] of [
+  ['en', 'Remove from this browser', /does not withdraw/],
+  ['es', 'Eliminar de este navegador', /no retira/]
+]) {
+  test(`reviewing local retry removal identifies the quantity and preserves the other request (${language})`, async t => {
+    const active = {...session(), queueConsent:true};
+    const outbox = new Outbox(new IDBFactory());
+    const rows = ['2 cans', '5 cans'].map((quantity, i) => {
+      const queued = command();
+      queued.clientKey += i;
+      queued.body.ownQuantity = quantity;
+      return {id:queued.clientKey, scope:scopeFor(active), command:queued, createdAt:new Date().toISOString()};
+    });
+    for (const row of rows) await outbox.put(row, active, true);
+    let sends = 0;
+    const {root, dom} = await setup(fakeAPI({session:async()=>active, command:async()=>{sends++;}}), language, outbox);
+    t.after(() => dom.window.close());
+    const firstRemove = root.querySelector('#remove-local-' + rows[0].id);
+    assert.equal(dom.window.document.getElementById(firstRemove.getAttribute('aria-describedby')).textContent, 'Beans · 2 cans');
+    let accepted = false;
+    dom.window.confirm = warning => {
+      assert.match(warning, /Beans · 2 cans/);
+      assert.match(warning, explanation);
+      return accepted;
+    };
+    click(root, label);
+    assert.equal(dom.window.document.activeElement.id, 'remove-local-' + rows[0].id);
+    assert.deepEqual(await outbox.list(scopeFor(active)), rows);
+    accepted = true;
+    click(root, label);
+    await waitForIdle(root);
+    assert.deepEqual(await outbox.list(scopeFor(active)), [rows[1]]);
+    assert.equal(dom.window.document.activeElement.id, 'remove-local-' + rows[1].id);
+    assert.equal(sends, 0);
+  });
+}
+
+test('a change in another tab protects the exact retry under review', async () => {
+  const active = {...session(), queueConsent:true}, outbox = new Outbox(new IDBFactory());
+  const cmd = command();
+  const saved = {id:cmd.clientKey, scope:scopeFor(active), command:cmd, createdAt:new Date().toISOString()};
+  await outbox.put(saved, active, true);
+  const changed = await outbox.reviewPending(saved.id, saved.scope, 'wording');
+  assert.equal(await outbox.removeReviewed(saved, () => true), false);
+  assert.equal(await outbox.removeReviewed(changed, () => false), false);
+  assert.deepEqual(await outbox.list(saved.scope), [changed]);
+});
+
+test('turning off this browser’s queue asks about the current account’s pending copies', async t => {
+  let active = {...session(), queueConsent:true, canSetRequestQueue:true};
+  const outbox = new Outbox(new IDBFactory());
+  const cmd = command(), row = {id:cmd.clientKey, scope:scopeFor(active), command:cmd, createdAt:new Date().toISOString()};
+  await outbox.put(row, active, true);
+  let writes = 0;
+  const {root, dom} = await setup(fakeAPI({session:async()=>active, setRequestQueue:async(_s,on)=>{
+    writes++;active={...active,queueConsent:on};
+  }}), 'en', outbox);
+  t.after(()=>dom.window.close());
+  let accepted = false;
+  dom.window.confirm = message => { assert.match(message, /Pending copies for this account: 1/); return accepted; };
+  click(root, 'Turn off and clear pending requests');await waitForIdle(root);
+  assert.equal(writes,0);assert.deepEqual(await outbox.list(row.scope), [row]);
+  accepted=true;
+  click(root, 'Turn off and clear pending requests');await waitForIdle(root);
+  assert.equal(writes,1);assert.deepEqual(await outbox.list(row.scope), []);
+});

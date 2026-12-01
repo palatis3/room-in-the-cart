@@ -101,7 +101,16 @@ import XCTest
             let access = app.staticTexts["membership.seatAccess"]
             XCTAssertTrue(access.exists)
             XCTAssertTrue(access.label.contains("presupuestos"))
+            let inclusions = app.staticTexts["membership.freeInclusions"]
+            XCTAssertTrue(inclusions.exists)
             XCTAssertFalse(app.buttons["membership.subscribe"].exists)
+            if app.buttons["membership.retryCatalogPrice"].exists {
+                let retry = app.buttons["membership.retryCatalogPrice"]
+                reveal(retry)
+                tap(retry)
+                XCTAssertTrue(app.navigationBars["Membresía del hogar"].exists)
+                XCTAssertFalse(app.buttons["membership.subscribe"].exists)
+            }
             tap(app.buttons["membership.free"])
             XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 8))
         }
@@ -149,11 +158,10 @@ import XCTest
             let subtotal = element("membership.sample.subtotal")
             let annualTerms = element("membership.sample.annualTerms")
             XCTAssertTrue(subtotal.waitForExistence(timeout: 8))
-            XCTAssertTrue(annualTerms.waitForExistence(timeout: 8))
             XCTAssertFalse(subtotal.frame.isEmpty)
             XCTAssertTrue(app.windows.firstMatch.frame.contains(subtotal.frame))
-            XCTAssertLessThanOrEqual(subtotal.frame.maxY, annualTerms.frame.minY,
-                "Show the whole known subtotal above the annual offer before the shopper scrolls.")
+            reveal(annualTerms)
+            XCTAssertTrue(annualTerms.isHittable, "Membership terms must be reachable in the sample's scrolling content.")
             reveal(subtotal)
             let tacos = subtotal.label + (subtotal.value as? String ?? "")
             tap(app.buttons[spanish ? "Sopa de tortilla" : "Tortilla soup"])
@@ -2278,7 +2286,7 @@ import XCTest
         let resume = app.buttons["pantry.receipt.resume"]
         reveal(resume)
         XCTAssertTrue(resume.label.contains("Select printed lines"), resume.label)
-        XCTAssertTrue(resume.label.contains("1 of 2 lines selected"), resume.label)
+        XCTAssertTrue(resume.label.contains("Printed lines selected: 1 of 2"), resume.label)
         XCTAssertTrue(resume.label.contains("Harbor Market"), resume.label)
         capture("Private saved receipt stage and selected progress")
         receiptTap(resume)
@@ -2292,7 +2300,7 @@ import XCTest
         receiptTap(close)
         tapReceiptAlertAction("receipt.exit.discard", named: "Discard unsaved changes", in: leave)
         reveal(resume)
-        XCTAssertTrue(resume.label.contains("1 of 2 lines selected"), "Discarding edits must retain the previously saved revision")
+        XCTAssertTrue(resume.label.contains("Printed lines selected: 1 of 2"), "Discarding edits must retain the previously saved revision")
         XCTAssertFalse(app.buttons["receipt.commit"].exists)
     }
 
@@ -2457,14 +2465,14 @@ import XCTest
         let resume = app.buttons["receipt.history.start.resume"]
         XCTAssertTrue(resume.waitForExistence(timeout: 8))
         XCTAssertTrue(resume.label.contains("Park Market"))
-        XCTAssertTrue(resume.label.contains("1 of 2 lines selected"), resume.label)
+        XCTAssertTrue(resume.label.contains("Printed lines selected: 1 of 2"), resume.label)
         capture("Protected two-line receipt draft in Receipt history")
         receiptTap(resume)
         XCTAssertTrue(store.waitForExistence(timeout: 8))
         XCTAssertEqual(store.value as? String, "Park Market")
         let restored = app.staticTexts["receipt.draft.savedProgress"]
         reveal(restored, initiallyUpward: false)
-        XCTAssertEqual(restored.label, "1 of 2 lines selected")
+        XCTAssertEqual(restored.label, "Printed lines selected: 1 of 2")
         XCTAssertTrue(app.staticTexts["receipt.draft.originalUnavailable"].exists)
         let oats = app.switches["receipt.document.line.1.1"]
         let fee = app.switches["receipt.document.line.1.2"]
@@ -2963,6 +2971,16 @@ import XCTest
         if app.buttons["scan.sourceDone"].exists { app.buttons["scan.sourceDone"].tap() }
         receiptTap(app.buttons["Review printed lines"])
         let checked = app.switches["I checked the printed lines."]
+        let missingCheck = app.buttons["scan.receipt.review"]
+        reveal(missingCheck)
+        XCTAssertEqual(missingCheck.label, "Check printed lines to continue")
+        tapReceiptFormCenter(missingCheck)
+        let revealedCheck = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            checked.exists && checked.isHittable
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [revealedCheck], timeout: 5), .completed,
+                       "The action must reveal the outstanding acknowledgement.")
+        XCTAssertFalse(app.textFields["receipt.transactionReference"].exists)
         let labelSide = CGVector(dx: 0.25, dy: 0.5)
         reveal(checked, requiredHit: labelSide)
         XCTAssertEqual(checked.value as? String, "0")
@@ -3302,6 +3320,42 @@ import XCTest
         reveal(app.staticTexts["Oats 3 count USD 4.20"])
         reveal(app.staticTexts["Usable 2 units"])
         capture("First confirmed receipt in history")
+    }
+
+    func testDatedReceiptRestocksOnlyAfterReviewAndRecognizesTheSavedShoppingNeed() {
+        launch(reset: true)
+        tap(app.tabBars.buttons["History"])
+        receiptTap(app.buttons["records.privateReceipts"])
+        receiptTap(app.buttons["pantry.setup.apply"])
+        reviewManualOatsAtMarket(correctedName: "Rolled oats")
+        receiptTap(app.buttons["receipt.commit"])
+        XCTAssertTrue(app.staticTexts["receipt.status"].waitForExistence(timeout: 8))
+        receiptTap(app.buttons["Done"])
+        receiptTap(app.buttons["receipt.putawayHistory"])
+        receiptTap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Market")).firstMatch)
+
+        let open = app.buttons["receipt.restock.open"]
+        let review = app.buttons["receipt.restock.review"]
+        let apply = app.buttons["receipt.restock.apply"]
+        receiptTap(open)
+        XCTAssertTrue(review.waitForExistence(timeout: 8))
+        XCTAssertFalse(review.isEnabled)
+        checkReceiptSwitch("receipt.restock.food.0")
+        receiptTap(review)
+        XCTAssertTrue(apply.waitForExistence(timeout: 8))
+        receiptTap(app.navigationBars["Shop again"].buttons["Cancel"])
+
+        receiptTap(open)
+        checkReceiptSwitch("receipt.restock.food.0")
+        receiptTap(review)
+        receiptTap(apply)
+        XCTAssertTrue(app.navigationBars["Shop again"].buttons["Done"].waitForExistence(timeout: 8))
+        receiptTap(app.navigationBars["Shop again"].buttons["Done"])
+        receiptTap(open)
+        checkReceiptSwitch("receipt.restock.food.0")
+        receiptTap(review)
+        XCTAssertTrue(app.staticTexts["No new items to add."].waitForExistence(timeout: 8))
+        XCTAssertFalse(apply.exists)
     }
 
     func testSpanishReviewedReceiptCopyPreviewsOnlyChosenDetailsAndCancels() {
@@ -4630,6 +4684,11 @@ import XCTest
         XCTAssertTrue(missingReceipt.waitForExistence(timeout: 5))
         XCTAssertTrue(missingReceipt.staticTexts["Enter a valid amount and evidence ID. Credits must link to an original posted charge."].exists)
         missingReceipt.buttons["Done"].tap()
+        tap(app.buttons["pickup.settlement.kind"])
+        tap(app.buttons["Payment hold"])
+        XCTAssertTrue(app.buttons["Start fresh evidence"].waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+        XCTAssertEqual(app.textFields["Amount (USD)"].value as? String, "2.00")
         try fillReviewedFields([("Unique receipt or transaction evidence ID", "net-receipt-2")],
                                doneIdentifier: "pickup.settlement.doneTyping")
         tap(app.buttons["Save financial evidence"])

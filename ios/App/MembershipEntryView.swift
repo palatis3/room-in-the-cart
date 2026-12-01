@@ -64,6 +64,7 @@ struct MembershipEntryView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var catalogOffer: MembershipOffer?
     @State private var checkingCatalog = true
+    @State private var catalogRevision = UUID()
 
     @Environment(\.guardianChildCoordinator) private var child
 
@@ -89,21 +90,25 @@ struct MembershipEntryView: View {
                     if household.membershipSession == nil {
                         householdEntry
                             .task(id: scenePhase) {
-                                catalogOffer = nil
-                                checkingCatalog = true
+                                guard scenePhase == .active else { return }
+                                for await _ in Storefront.updates {
+                                    guard !Task.isCancelled else { return }
+                                    requestCatalogRefresh()
+                                }
+                            }
+                            .task(id: catalogRevision) {
+                                let revision = catalogRevision
                                 guard scenePhase == .active else { return }
                                 guard let productID = MembershipConfiguration.fromBundle().productID else {
                                     checkingCatalog = false
                                     return
                                 }
-                                await refreshCatalogOffer(productID)
-                                for await _ in Storefront.updates {
-                                    guard !Task.isCancelled else { return }
-                                    catalogOffer = nil
-                                    checkingCatalog = true
-                                    await refreshCatalogOffer(productID)
-                                }
+                                let offer = try? await StoreKitMembershipStorefront().load(productID: productID)
+                                guard !Task.isCancelled, scenePhase == .active, revision == catalogRevision else { return }
+                                catalogOffer = offer
+                                checkingCatalog = false
                             }
+                            .onChange(of: scenePhase) { _, _ in requestCatalogRefresh() }
                     } else if membership.failure {
                         MembershipHeading(title: mtr("Membership needs verification"), symbol: "arrow.clockwise")
                         Text(tr("Membership could not be verified. Your Free work is still available."))
@@ -115,9 +120,9 @@ struct MembershipEntryView: View {
                         ProgressView(mtr("Checking your household access…"))
                         freeButton.buttonStyle(MembershipReturnButtonStyle())
                     }
-                    Divider()
-                    MembershipFreeTools()
                     if household.membershipSession != nil {
+                        Divider()
+                        MembershipFreeTools()
                         MembershipBenefits()
                         MembershipSampleLink()
                     }
@@ -151,7 +156,7 @@ struct MembershipEntryView: View {
         VStack(alignment: .leading, spacing: 14) {
             MembershipHeading(title: mtr("Plan dinners together"), symbol: "person.2")
             MembershipPlanPanel {
-                if let catalogOffer {
+                if scenePhase == .active, let catalogOffer {
                     Text(String(format: mtr("Household · %@ per year for up to two named adult planners"), catalogOffer.displayPrice))
                         .font(.headline).accessibilityIdentifier("membership.catalogPrice")
                 } else {
@@ -165,13 +170,19 @@ struct MembershipEntryView: View {
                     Text(household.membershipEntryRoute.priceGuidance)
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                         .accessibilityIdentifier("membership.priceGuidance")
+                    if MembershipConfiguration.fromBundle().productID != nil {
+                        Button(mtr("Check App Store price again"), action: requestCatalogRefresh)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("membership.retryCatalogPrice")
+                    }
                 }
                 MembershipAccessNotes()
             }
+            MembershipFreeTools()
             if !typeSize.isAccessibilitySize {
                 freeButton.buttonStyle(MembershipReturnButtonStyle())
             }
-            MembershipSampleLink(offer: catalogOffer)
+            MembershipSampleLink()
             switch household.membershipEntryRoute {
             case .signIn, .chooseHousehold:
                 householdSetup(mtr("Open adult household setup")).buttonStyle(PrimaryAction())
@@ -187,11 +198,10 @@ struct MembershipEntryView: View {
         }
     }
 
-    private func refreshCatalogOffer(_ productID: String) async {
-        let offer = try? await StoreKitMembershipStorefront().load(productID: productID)
-        guard !Task.isCancelled else { return }
-        catalogOffer = offer
-        checkingCatalog = false
+    private func requestCatalogRefresh() {
+        catalogOffer = nil
+        checkingCatalog = true
+        catalogRevision = UUID()
     }
 
     private func householdSetup(_ title: String) -> some View {

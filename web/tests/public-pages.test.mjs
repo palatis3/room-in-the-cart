@@ -325,3 +325,26 @@ test('invitation recovery keeps a bilingual search when switching language witho
     dom.window.close();
   }
 });
+
+test('receipt support and pack currency guidance survive a language change without carrying private URL data', () => {
+  for (const [language, other] of [['en', 'es'], ['es', 'en']]) {
+    const support = setup('/support?lang=' + language + '&token=example-private');
+    const link = support.root.querySelector('a[href$="#receipt-draft"]');
+    assert.equal(link.getAttribute('href'), '/help?lang=' + language + '#receipt-draft');
+    const {dom, root} = setup(link.getAttribute('href'));
+    const article = root.querySelector('#receipt-draft');
+    assert.equal(root.ownerDocument.activeElement, article);
+    assert.match(article.textContent, language === 'en' ? /Receipts and drafts/ : /Recibos y borradores/);
+    assert.match(root.querySelector('#public-section-1').textContent, /USD.*MXN/);
+    assert.equal(root.querySelector('#history a').getAttribute('href'), '#receipt-draft');
+    const select = root.querySelector('#public-language');
+    select.value = other;
+    select.dispatchEvent(new dom.window.Event('change'));
+    assert.equal(dom.window.location.hash, '#receipt-draft');
+    assert.equal(root.ownerDocument.activeElement, root.querySelector('#receipt-draft'));
+    const guide = root.querySelector('#receipt-draft a');
+    assert.equal(guide.href, 'https://roominthecart.com' + (other === 'en' ? '/guides/receipt-to-pantry/' : '/es/guias/del-ticket-a-la-despensa/'));
+    assert.equal(guide.rel, 'noreferrer');
+    support.dom.window.close(); dom.window.close();
+  }
+});
