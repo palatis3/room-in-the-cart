@@ -15,7 +15,7 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         continueAfterFailure = false
         app.launchArguments = ["--ui-testing", "--reset-test-workspace",
                                "-AppleLanguages", spanish ? "(es-MX)" : "(en)",
-                               "-AppleLocale", spanish ? "es_US" : "en_US"]
+                               "-AppleLocale", spanish ? "es_MX" : "en_US"]
         if spanish {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }

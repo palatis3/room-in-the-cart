@@ -109,7 +109,14 @@ private struct WalkInReceiptReview: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(verbatim: picked.name).font(.headline)
                                 if let quantity = picked.tripPick?.amount { Text(verbatim: pantryQuantity(quantity)) }
-                                if let amount = picked.pickedPrice?.includedTotal { LabeledContent(receiptJourneyText("Picked price on your list"), value: receiptMoney(amount)) }
+                                if let shelf = picked.pickedPrice?.shelf {
+                                    let label = shelf.unit == .count ? shelfText("Price per pack")
+                                        : shelfFormat("Shelf price per %@", shelf.unit.comparisonLabel(for: .one))
+                                    LabeledContent(label, value: receiptMoney(shelf.rate))
+                                }
+                                if let amount = picked.pickedPrice?.includedTotal {
+                                    LabeledContent(receiptJourneyText("Picked price on your list"), value: receiptMoney(amount))
+                                }
                                 Picker(receiptJourneyText("Receipt line to compare"), selection: Binding<UUID?>(
                                     get: { comparisons[picked.id] }, set: { comparisons[picked.id] = $0 })) {
                                     Text(receiptJourneyText("No confirmed match")).tag(UUID?.none)

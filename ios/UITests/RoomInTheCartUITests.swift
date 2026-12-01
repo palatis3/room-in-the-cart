@@ -1026,6 +1026,15 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertEqual(search.value as? String, "ticket")
         tap(app.buttons["help.search.clear"])
         tap(search)
+        search.typeText("celular perdido\n")
+        tap(app.buttons["help.topic.lostDevice"])
+        let lostDevice = app.navigationBars["Dispositivo perdido"]
+        XCTAssertTrue(lostDevice.waitForExistence(timeout: 8))
+        tap(lostDevice.buttons.firstMatch)
+        XCTAssertTrue(help.waitForExistence(timeout: 8))
+        XCTAssertEqual(search.value as? String, "celular perdido")
+        tap(app.buttons["help.search.clear"])
+        tap(search)
         search.typeText("zzqq\n")
         let noMatch = app.staticTexts["help.search.empty"]
         XCTAssertTrue(noMatch.waitForExistence(timeout: 8))

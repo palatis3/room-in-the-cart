@@ -1,6 +1,74 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Edit source text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit source text"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar el texto de origen"
+          }
+        }
+      }
+    },
+    "Replacing the text removes the source photo and previous line edits. Your store name will stay.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replacing the text removes the source photo and previous line edits. Your store name will stay."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al reemplazar el texto se quitarán la foto de origen y las correcciones de los renglones. Se conservará el nombre de la tienda."
+          }
+        }
+      }
+    },
+    "Replacing the text clears previous line edits. Your store name will stay.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replacing the text clears previous line edits. Your store name will stay."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al reemplazar el texto se borrarán las correcciones de los renglones. Se conservará el nombre de la tienda."
+          }
+        }
+      }
+    },
+    "Close this editor and check the current receipt before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close this editor and check the current receipt before trying again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cierra este editor y revisa el recibo actual antes de volver a intentarlo."
+          }
+        }
+      }
+    },
     "Example: Black beans 2.40": {
       "extractionState": "manual",
       "localizations": {

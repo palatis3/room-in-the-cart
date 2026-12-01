@@ -72,7 +72,7 @@ final class ThreeDinnerBasketAndPrepTests: XCTestCase {
     func testUnpricedLineNeverBecomesBudgetAssuranceForPartialPesoBasket() throws {
         var shop = ShoppingLedger(basis: ShopBasis(timeZoneIdentifier: zone, currency: .mxn))
         let pricedLine = try shop.addManualLine(name: "Salt", quantity: count(1), at: now)
-        let priced = ThreeDinnerBasket.Food(name: "Salt", existingLine: pricedLine, existingQuantity: try count(1),
+        let priced = ThreeDinnerBasket.Food(name: "Salt", existingLine: pricedLine, existingQuantity: try shop.quantity(forLineID: pricedLine),
             members: [], offer: .init(id: "p", label: "1 pack", usableQuantity: try count(1), price: Money(minorUnits: 2750, currency: .mxn)),
             source: "Dated store label", observedAt: now)
         var state = DinnerPlanningState()

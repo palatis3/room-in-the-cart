@@ -18,6 +18,12 @@ import LocalStore
     }
 
     func testPrivateQuickGroceryFirstShopRetryReopenAndAuthorityChange() async throws {
+        XCTAssertEqual(LedgerQuickGroceryEntry.destinationTitle(list: "Friday market", householdMember: true),
+                       ledgerFormat("Private list · %@", "Friday market"))
+        XCTAssertEqual(LedgerQuickGroceryEntry.destinationTitle(list: "Friday market", householdMember: false), "Friday market")
+        XCTAssertEqual(LedgerQuickGroceryEntry.destinationTitle(list: nil, householdMember: true),
+                       quickGroceryText("Add to my private list"))
+
         let directory = try directory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("ledger.sqlite")

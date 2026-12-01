@@ -83,7 +83,17 @@ struct PantryHomeView: View {
         return DigestBasis(scope: digestAccess.scope, generation: digestStore.generation)
     }
 
-    @State private var toolsOrigin: UUID?
+    private struct ToolsScope: Hashable {
+        let origin: UUID
+        let model: ObjectIdentifier
+        let generation: UUID
+    }
+    private var toolsScope: ToolsScope? {
+        guard accessAllowed, model.phase == .ready, let origin = model.snapshot?.state.workspaceID,
+              recoveredHistoryAccess?() ?? true else { return nil }
+        return ToolsScope(origin: origin, model: ObjectIdentifier(model), generation: model.generation)
+    }
+    @State private var openToolsScope: ToolsScope?
     @State private var toolResult: UUID?
     @State private var choosingLocation = false
     @State private var selectedDigest: DigestSelection?
@@ -109,14 +119,14 @@ struct PantryHomeView: View {
                         revealLot(id, reader: reader)
                     }
                 }
-                .navigationDestination(item: $toolsOrigin) { origin in
-                    PantryToolsDirectory(model: model, origin: origin, accessAllowed: accessAllowed,
+                .navigationDestination(item: $openToolsScope) { opened in
+                    PantryToolsDirectory(model: model, origin: opened.origin, accessAllowed: toolsScope == opened,
                         offersTonight: offersTonight, offersStaplePrompts: offersStaplePrompts,
                         allowsPackageReview: allowsPackageReview, recoveredAccess: recoveredHistoryAccess,
                         household: household) { id in
-                            guard toolsOrigin == origin, model.snapshot?.state.workspaceID == origin else { return }
+                            guard openToolsScope == opened, toolsScope == opened else { return }
                             toolResult = id
-                            toolsOrigin = nil
+                            openToolsScope = nil
                         }
                 }
         }
@@ -148,7 +158,11 @@ struct PantryHomeView: View {
 
     var body: some View {
         shelf
-            .onChange(of: model.snapshot?.state.workspaceID) { _, _ in toolsOrigin = nil; toolResult = nil; selectedLocation = nil }
+            .onChange(of: toolsScope) { _, scope in
+                if openToolsScope != scope { openToolsScope = nil }
+                toolResult = nil
+                selectedLocation = nil
+            }
             .task(id: digestBasis) {
                 digest = nil
                 clock = Date()
@@ -165,10 +179,10 @@ struct PantryHomeView: View {
             .navigationTitle(pantryText("My Pantry"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if accessAllowed && model.phase == .ready && toolsOrigin == nil {
+                if accessAllowed && model.phase == .ready && openToolsScope == nil {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
-                            toolsOrigin = model.snapshot?.state.workspaceID
+                            openToolsScope = toolsScope
                         } label: {
                             Label(pantryText("Pantry tools"), systemImage: "slider.horizontal.3")
                                 .labelStyle(.titleOnly)
@@ -182,7 +196,7 @@ struct PantryHomeView: View {
             .onChange(of: model.canEdit, initial: true) { _, ready in
                 if ready, accessAllowed, let openTools, openTools.wrappedValue {
                     openTools.wrappedValue = false
-                    toolsOrigin = model.snapshot?.state.workspaceID
+                    openToolsScope = toolsScope
                 }
                 if ready, accessAllowed, let initialSheet, let requested = initialSheet.wrappedValue {
                     initialSheet.wrappedValue = nil

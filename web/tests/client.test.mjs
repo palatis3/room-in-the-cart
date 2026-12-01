@@ -1239,7 +1239,11 @@ test('typed field limits match the service request contract',async()=>{
 test('unknown and adult routes do not fetch or display household data',async()=>{
  const dom=new JSDOM('<div id="app"></div>',{url:'https://food.example/admin'}),root=dom.window.document.getElementById('app');
  let calls=0;const app=new WebApp(root,fakeAPI({session:async()=>{calls++;return session();}}),new Outbox(new IDBFactory()));
- await app.start();assert.equal(calls,0);assert.match(root.textContent,/This page is not available/);assert.equal(root.querySelector('a').getAttribute('href'),'/requests');
+ await app.start();assert.equal(calls,0);assert.match(root.textContent,/This page is not available/);assert.equal(root.querySelector('a').getAttribute('href'),'/requests?lang=en');
+ const language = root.querySelector('#language');
+ language.value = 'es'; language.dispatchEvent(new dom.window.Event('change'));
+ assert.equal(root.querySelector('a').getAttribute('href'), '/requests?lang=es');
+ assert.equal(calls, 0); dom.window.close();
 });
 
 test('invitation requires explicit adult review and validates the redemption receipt',async()=>{
