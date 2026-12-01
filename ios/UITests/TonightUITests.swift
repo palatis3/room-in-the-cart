@@ -23,12 +23,37 @@ import XCTest
         let cancel = editor.buttons["tonight.recipe.cancel"]
         XCTAssertTrue(open.waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["dinner.pasteRecipe"].exists)
+        let dinnersBar = app.navigationBars["Dinners"]
+        let outsidePoint = CGPoint(x: dinnersBar.frame.midX, y: dinnersBar.frame.midY)
         tap(open)
+        let write = app.buttons["Write a recipe"]
         let paste = app.buttons["Paste ingredients and steps"]
+        XCTAssertTrue(write.waitForExistence(timeout: 5))
         XCTAssertTrue(paste.waitForExistence(timeout: 5))
-        tap(app.buttons["Cancel"])
+        let cancelSource = app.buttons["Cancel"]
+        if cancelSource.exists && cancelSource.isHittable {
+            cancelSource.tap()
+        } else {
+            // The anchor-style chooser dismisses when tapped outside. The title
+            // bar is a neutral target, clear of the chooser and its anchor.
+            let popover = app.popovers.firstMatch
+            let menu = app.menus.firstMatch
+            let sourceBounds = write.frame.union(paste.frame).insetBy(dx: -24, dy: -44)
+            let window = app.frame
+            guard !write.frame.isEmpty, !paste.frame.isEmpty, window.contains(outsidePoint),
+                  !open.frame.contains(outsidePoint), !sourceBounds.contains(outsidePoint),
+                  !(popover.exists && popover.frame.contains(outsidePoint)),
+                  !(menu.exists && menu.frame.contains(outsidePoint)) else {
+                return XCTFail("Expected the Dinners title bar to be outside the recipe source chooser.\n\(app.debugDescription)")
+            }
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: outsidePoint.x - window.minX, dy: outsidePoint.y - window.minY)).tap()
+        }
+        XCTAssertTrue(write.waitForNonExistence(timeout: 5))
         XCTAssertTrue(paste.waitForNonExistence(timeout: 5))
         XCTAssertFalse(editor.exists)
+        XCTAssertFalse(app.navigationBars["Paste a recipe"].exists)
+        XCTAssertTrue(open.isHittable)
         openDinnerRecipeSource()
         let notice = app.staticTexts["tonight.recipe.saveNotice"]
         XCTAssertTrue(notice.waitForExistence(timeout: 8))
