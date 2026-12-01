@@ -778,12 +778,7 @@ final class RoomInTheCartUITests: XCTestCase {
             change.tap()
             let name = app.textFields["ledgerImportName-4"]
             tap(name)
-            name.press(forDuration: 1.2)
-            let selection = NSPredicate(format: "label IN %@", ["Select All", "Seleccionar todo"])
-            let item = app.menuItems.matching(selection).firstMatch
-            let selectAll = item.exists ? item : app.buttons.matching(selection).firstMatch
-            XCTAssertTrue(selectAll.waitForExistence(timeout: 5))
-            selectAll.tap()
+            name.typeKey("a", modifierFlags: .command)
             let corrected = spanish ? "Leche entera" : "Whole milk"
             name.typeText(corrected)
             XCTAssertEqual(name.value as? String, corrected)

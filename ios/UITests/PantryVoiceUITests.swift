@@ -932,7 +932,11 @@ import XCTest
     }
 
     private func enterCommand(_ wording: String, fromShelf: Bool = false) {
-        tapPantryEntry(fromShelf ? app.buttons["pantry.recordFoodUse"] : app.pantryToolButton("pantry.voiceEntry"))
+        if fromShelf {
+            tap(app.buttons["pantry.recordFoodUse"])
+        } else {
+            tapPantryEntry(app.pantryToolButton("pantry.voiceEntry"))
+        }
         assertDictationIdle()
         let field = element("pantry.voiceText")
         reveal(field)
