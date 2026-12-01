@@ -105,16 +105,39 @@ struct MembershipBenefits: View {
 
 struct MembershipSampleLink: View {
     var household: HouseholdModel?
+    var opensInSheet = false
+    @State private var showingSample = false
+    @AccessibilityFocusState private var sampleFocused: Bool
 
     var body: some View {
-        NavigationLink {
-            MembershipDinnerSampleView(household: household)
-        } label: {
-            WorkingRouteLabel(mtr("Compare two sample dinners"),
-                              detail: mtr("Tacos or soup? See what each basket needs."),
-                              systemImage: "basket")
+        Group {
+            if opensInSheet {
+                Button { showingSample = true } label: { label }
+                    .accessibilityFocused($sampleFocused)
+                    .sheet(isPresented: $showingSample, onDismiss: { sampleFocused = true }) {
+                        NavigationStack {
+                            MembershipDinnerSampleView(household: household)
+                                .toolbar {
+                                    ToolbarItem(placement: .cancellationAction) {
+                                        Button(ht("Close")) { showingSample = false }
+                                    }
+                                }
+                        }
+                        .presentationDetents([.large])
+                    }
+            } else {
+                NavigationLink {
+                    MembershipDinnerSampleView(household: household)
+                } label: { label }
+            }
         }
         .accessibilityIdentifier("membership.sample")
+    }
+
+    private var label: some View {
+        WorkingRouteLabel(mtr("Compare two sample dinners"),
+                          detail: mtr("Tacos or soup? See what each basket needs."),
+                          systemImage: "basket")
     }
 }
 

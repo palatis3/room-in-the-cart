@@ -91,6 +91,11 @@ private struct DinnerPickupOpeningStatus: View {
     }
 }
 
+private enum TonightSelection: Hashable {
+    case planned(UUID)
+    case cooked(UUID)
+}
+
 struct DinnerWorkspaceView<SaveStatus: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject var model: DinnerFeatureModel
@@ -102,6 +107,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     @ViewBuilder let saveStatus: () -> SaveStatus
     @State private var weekStart = Date()
     @State private var showWeekGrid = false
+    @State private var tonightSelection: TonightSelection?
     @State private var choosingRecipeSource = false
     private struct RecipeEditor: Identifiable {
         let id = UUID()
@@ -173,7 +179,8 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                     Section { Text(dinnerText("Planning access changed or expired. Reconnect and review again.")) }
                 } else if let shop = model.shop {
                     Section {
-                        DinnerTonightPlan(model: model, shop: shop)
+                        DinnerTonightPlan(model: model, shop: shop) { tonightSelection = $0 }
+                        addManualDinner
                         availableTonightLink
                     }
                     Section(dinnerText("My dinner plan")) {
@@ -245,6 +252,13 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 Section { saveStatus() }
             }.listRowBackground(Theme.surface)
         }.workingSurface().navigationTitle(dinnerText("Dinners")).navigationBarTitleDisplayMode(.inline).listStyle(.insetGrouped)
+        .navigationDestination(item: $tonightSelection) { selection in
+            switch selection {
+            case .planned(let id): DinnerOccurrenceView(model: model, occurrenceID: id)
+            case .cooked(let id): DinnerCookedPortionsView(model: model, id: id)
+            }
+        }
+        .onChange(of: model.shop?.id) { _, _ in tonightSelection = nil }
         .sheet(item: $plannerSheet) { sheet in
             switch sheet.destination {
             case .tonight:
@@ -271,6 +285,21 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             }
         }
         .sheet(item: $handoff) { recipe in NavigationStack { SavedDinnerHandoffView(recipe: recipe) } }
+    }
+
+    private var addManualDinner: some View {
+        Group {
+            if #available(iOS 18, *) {
+                NavigationLink { DinnerTemplateEditor(model: model, purpose: .manual) } label: {
+                    Label(dinnerText("Add a manual dinner"), systemImage: "plus")
+                }.accessibilityIdentifier("dinnerManual")
+            } else {
+                // Pushing the editor from the live Tonight row stalls layout on iOS 17.
+                DinnerDecisionButton(model: model, title: dinnerText("Add a manual dinner"), identifier: "dinnerManual") {
+                    DinnerTemplateEditor(model: model, purpose: .manual, isDecisionRoot: true)
+                }
+            }
+        }.buttonStyle(PrimaryAction()).disabled(!model.editable)
     }
 
     private var libraryLabel: some View {
@@ -900,55 +929,42 @@ struct DinnerAllMealsView: View {
 private struct DinnerTonightPlan: View {
     @ObservedObject var model: DinnerFeatureModel
     let shop: ShoppingLedger
+    let open: (TonightSelection) -> Void
     @EnvironmentObject private var pickup: PickupModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            TimelineView(.everyMinute) { timeline in
-                if let day = try? MealDay(date: timeline.date, timeZoneIdentifier: shop.basis.timeZoneIdentifier),
-                   let current = try? model.currentMeals(pickup: pickup) {
-                    let away = model.state.weekNotes.contains { $0.shopID == shop.id && $0.kind == .away && $0.day.hasSameCivilDate(as: day) }
-                    let meals = current.on(day).filter { meal in
-                        guard !meal.isHidden else { return false }
-                        if case .original(let original) = meal { return original.carryover == nil }
-                        return true
-                    }
-                    let cooked = current.cooked(on: day)
-                    DinnerTonightHeading(title: away ? dinnerText("Night away") :
-                        meals.isEmpty && cooked.isEmpty ? dinnerText("No dinner planned") : nil, detail: shop.title, date: timeline.date) {
-                        if !away {
-                            ForEach(cooked) { claim in
-                                NavigationLink { DinnerCookedPortionsView(model: model, id: claim.id) } label: {
-                                    DinnerCookedPortionsLabel(claim: claim)
-                                }.buttonStyle(.borderless)
-                            }
-                            ForEach(meals) { meal in
-                                NavigationLink { DinnerOccurrenceView(model: model, occurrenceID: meal.id) } label: {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(verbatim: meal.title).font(.system(.title2, design: .serif, weight: .semibold))
-                                        Text(dinnerFormat("Servings: %@", meal.servings.description))
-                                            .font(.body).foregroundStyle(Theme.secondary)
-                                    }.frame(minHeight: 44, alignment: .leading)
-                                }.buttonStyle(.borderless)
-                            }
+        TimelineView(.everyMinute) { timeline in
+            if let day = try? MealDay(date: timeline.date, timeZoneIdentifier: shop.basis.timeZoneIdentifier),
+               let current = try? model.currentMeals(pickup: pickup) {
+                let away = model.state.weekNotes.contains { $0.shopID == shop.id && $0.kind == .away && $0.day.hasSameCivilDate(as: day) }
+                let meals = current.on(day).filter { meal in
+                    guard !meal.isHidden else { return false }
+                    if case .original(let original) = meal { return original.carryover == nil }
+                    return true
+                }
+                let cooked = current.cooked(on: day)
+                DinnerTonightHeading(title: away ? dinnerText("Night away") :
+                    meals.isEmpty && cooked.isEmpty ? dinnerText("No dinner planned") : nil, detail: shop.title, date: timeline.date) {
+                    if !away {
+                        ForEach(cooked) { claim in
+                            Button { open(.cooked(claim.id)) } label: {
+                                DinnerCookedPortionsLabel(claim: claim)
+                            }.buttonStyle(.borderless)
+                        }
+                        ForEach(meals) { meal in
+                            Button { open(.planned(meal.id)) } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(verbatim: meal.title).font(.system(.title2, design: .serif, weight: .semibold))
+                                    Text(dinnerFormat("Servings: %@", meal.servings.description))
+                                        .font(.body).foregroundStyle(Theme.secondary)
+                                }.frame(minHeight: 44, alignment: .leading)
+                            }.buttonStyle(.borderless)
                         }
                     }
-                } else {
-                    Text(currentDinnerText("Current dinners could not be verified. Reopen the same pickup and review its saved changes."))
                 }
+            } else {
+                Text(currentDinnerText("Current dinners could not be verified. Reopen the same pickup and review its saved changes."))
             }
-            Group {
-                if #available(iOS 18, *) {
-                    NavigationLink { DinnerTemplateEditor(model: model, purpose: .manual) } label: {
-                        Label(dinnerText("Add a manual dinner"), systemImage: "plus")
-                    }.accessibilityIdentifier("dinnerManual")
-                } else {
-                    // Pushing the editor from the live Tonight row stalls layout on iOS 17.
-                    DinnerDecisionButton(model: model, title: dinnerText("Add a manual dinner"), identifier: "dinnerManual") {
-                        DinnerTemplateEditor(model: model, purpose: .manual, isDecisionRoot: true)
-                    }
-                }
-            }.buttonStyle(PrimaryAction()).disabled(!model.editable)
         }.padding(.vertical, 6)
     }
 }

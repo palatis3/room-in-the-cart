@@ -5676,18 +5676,36 @@ import XCTest
         let createPickup = app.buttons["ledgerCreateShop"]
         tap(createPickup)
         XCTAssertTrue(createPickup.waitForNonExistence(timeout: 10), "Saving the pickup must dismiss its sheet.")
-        let manualDinner = app.buttons["dinnerManual"]
-        reveal(manualDinner, initiallyUpward: false)
-        manualDinner.tap()
+        tap(app.buttons["dinner.rotations"])
+        tap(app.buttons["dinner.rotation.manual"])
         fill("Rice supper", into: "ledgerDinnerTitle")
         fill("2", into: "ledgerDinnerServings", replacing: true)
         fill("Rice", into: "Ingredient name")
         fill("1", into: "Amount, optional")
         enableSwitch("Assign a date")
         openManualDinnerPreview()
+        tap(app.buttons["dinnerCancelPreview"])
+        let title = app.textFields["ledgerDinnerTitle"]
+        reveal(title, initiallyUpward: false)
+        XCTAssertEqual(title.value as? String, "Rice supper")
+        XCTAssertFalse(app.staticTexts["dinner.manual.saved"].exists)
+        openManualDinnerPreview()
         let applyDinner = app.buttons["dinnerApply"]
         tapVisibleFormRow(applyDinner, marker: "REPEAT_WEEK_CREATE_APPLY")
-        XCTAssertTrue(applyDinner.waitForNonExistence(timeout: 10), app.debugDescription)
+        let saved = app.staticTexts["dinner.manual.saved"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 10) && saved.isHittable, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Rice supper"].exists)
+        XCTAssertFalse(app.buttons["ledgerReviewDinner"].exists)
+        XCTAssertFalse(title.exists)
+        tap(app.buttons["dinner.manual.done"])
+        let rotations = app.navigationBars["Rotations"]
+        XCTAssertTrue(rotations.waitForExistence(timeout: 8))
+        tap(rotations.buttons.firstMatch)
+        let tonight = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Rice supper")).firstMatch
+        tap(tonight)
+        XCTAssertTrue(app.navigationBars["Chosen dinner"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Rice supper"].exists)
+        XCTAssertFalse(title.exists)
         app.terminate()
         launch(reset: false)
         let dinners = app.tabBars.buttons["Dinners"]

@@ -75,10 +75,17 @@ struct DinnerTemplateEditor: View {
     @ObservedObject var model: DinnerFeatureModel
     let purpose: DinnerEditorPurpose
     let isDecisionRoot: Bool
+    private struct ManualReview {
+        let proposal: DinnerProposal
+        let occurrence: MealOccurrence
+    }
+    private enum ManualSaveResult {
+        case saved(MealOccurrence), changed
+    }
     @State private var initialDraft: DinnerTemplateDraft
     @State private var initialScheduled: Bool
     @State private var initialDate: Date
-    @State private var reviewedOccurrence: UUID?
+    @State private var manualReview: ManualReview?
     @State private var confirmDiscard = false
     @State private var showFieldErrors = false
     @State private var originalIdea: DinnerIdeaDraft?
@@ -105,6 +112,7 @@ struct DinnerTemplateEditor: View {
     @AccessibilityFocusState private var savedResultFocused: Bool
     @Environment(\.scenePhase) private var scene
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     init(model: DinnerFeatureModel, purpose: DinnerEditorPurpose, initial: MealTemplate? = nil, idea: DinnerIdeaDraft? = nil, servingsUnknown: Bool = false, planForDay: Bool = false, initialDay: MealDay? = nil, isDecisionRoot: Bool = false) {
         self.model = model; self.purpose = purpose
@@ -134,9 +142,19 @@ struct DinnerTemplateEditor: View {
             Text(dinnerText("Planning access changed or expired. Reconnect and review again.")).padding()
         }
     }
+    private var manualSaveResult: ManualSaveResult? {
+        guard let manualReview, let originalIdentity, model.editorIdentity == originalIdentity,
+              let shop = model.shop, shop.id == manualReview.proposal.shopID else { return nil }
+        let occurrence = shop.mealOccurrences.first { $0.id == manualReview.occurrence.id }
+        let hasReceipt = model.state.applyReceipts.contains {
+            $0.proposal == manualReview.proposal && $0.appliedBy == originalIdentity.actorID
+        }
+        guard hasReceipt || occurrence != nil else { return nil }
+        guard hasReceipt, let occurrence, occurrence == manualReview.occurrence else { return .changed }
+        return .saved(occurrence)
+    }
     private var hasManualEdits: Bool {
-        guard purpose == .manual else { return false }
-        if let reviewedOccurrence, model.shop?.mealOccurrences.contains(where: { $0.id == reviewedOccurrence }) == true { return false }
+        guard purpose == .manual, manualSaveResult == nil else { return false }
         return draft != initialDraft || scheduled != initialScheduled || (scheduled && date != initialDate) || !atHome.isEmpty
     }
 
@@ -188,8 +206,11 @@ struct DinnerTemplateEditor: View {
         }
     }
     private func editorForm(_ inputFocus: FocusState<String?>.Binding) -> some View {
-        WorkingForm {
-            if completed {
+        let manualResult = showPreview ? nil : manualSaveResult
+        return WorkingForm {
+            if let manualResult {
+                manualSaveConfirmation(manualResult)
+            } else if completed {
                 let showsFirstSaveMark = firstSaveCue != nil && model.milestoneAccess() && !typeSize.isAccessibilitySize
                 Section {
                     HStack(alignment: .center, spacing: 14) {
@@ -314,7 +335,26 @@ struct DinnerTemplateEditor: View {
                 }
                 Section { Button(dinnerText("Review")) { review(inputFocus) }.buttonStyle(PrimaryAction()).disabled(!model.editable).accessibilityIdentifier("ledgerReviewDinner") }
             }
-            if !completed { DinnerFeedback(model: model) }
+            if !completed, manualResult == nil { DinnerFeedback(model: model) }
+        }.id(manualResult != nil)
+    }
+
+    private func manualSaveConfirmation(_ result: ManualSaveResult) -> some View {
+        Section {
+            switch result {
+            case .saved(let occurrence):
+                Label(dinnerText("Dinner changes saved."), systemImage: "checkmark.circle.fill")
+                    .font(.headline).accessibilityIdentifier("dinner.manual.saved")
+                    .accessibilityFocused($savedResultFocused)
+                    .onAppear { savedResultFocused = true }
+                Text(verbatim: occurrence.title).font(.system(.title2, design: .serif, weight: .semibold))
+                Text(occurrence.scheduledDay.map { DinnerWeekDate.label($0, locale: locale) } ?? dinnerText("Unscheduled"))
+                Text(dinnerFormat("Servings: %@", occurrence.servings.description))
+            case .changed:
+                Text(dinnerText("This dinner changed. Review the current dinner plan."))
+            }
+            Button(dinnerText("Done")) { dismiss() }
+                .buttonStyle(PrimaryAction()).accessibilityIdentifier("dinner.manual.done")
         }
     }
 
@@ -342,6 +382,7 @@ struct DinnerTemplateEditor: View {
     }
 
     private func review(_ inputFocus: FocusState<String?>.Binding) {
+        guard model.editable, manualSaveResult == nil, !showPreview else { return }
         do {
             if purpose == .manual {
                 showFieldErrors = true
@@ -361,8 +402,11 @@ struct DinnerTemplateEditor: View {
                 let day = try DinnerEntry.date(date, zone: shop.basis.timeZoneIdentifier, scheduled: scheduled)
                 let confirmed = Set(draft.ingredients.filter { $0.checkedWithoutAmount && atHome[$0.id] == $0.name }.map(\.id))
                 let meal = PlannedDinner(template: template, day: day, confirmedAtHome: confirmed)
-                showPreview = model.prepare([.choose(meal)])
-                if showPreview { reviewedOccurrence = meal.occurrenceID }
+                if model.prepare([.choose(meal)]), let preview = model.preview,
+                   let occurrence = preview.projectedMeals.first(where: { $0.id == meal.occurrenceID }) {
+                    manualReview = ManualReview(proposal: preview.proposal, occurrence: occurrence)
+                    showPreview = true
+                }
             } else if purpose == .idea {
                 var idea = try originalIdea ?? model.newIdea(seed: 0, exclusions: DinnerEntry.list(draft.exclusions), manual: template)
                 idea.preferenceRevision = model.mealPreferences?.revision

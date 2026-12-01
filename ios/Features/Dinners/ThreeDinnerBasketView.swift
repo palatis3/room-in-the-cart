@@ -79,7 +79,12 @@ struct ThreeDinnerBasketView: View {
             } else if eligibleSource && !model.paid && !opening.paid {
                 Section {
                     Text(dinnerPlanText("See how two dinners use the same groceries. The example uses fictional prices and leaves your list and week unchanged."))
-                    MembershipSampleLink(household: household)
+                    if #available(iOS 18, *) {
+                        MembershipSampleLink(household: household)
+                    } else {
+                        // Pushing from this observed form can stall during layout on iOS 17.
+                        MembershipSampleLink(household: household, opensInSheet: true)
+                    }
                 } header: { Text(dinnerPlanText("Try a sample basket")) }
                 Section { manualDinner }
             } else {
