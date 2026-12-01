@@ -175,7 +175,7 @@ struct PantryReceiptEntry: View {
                     })
                 }
                 Button(pantryText("Done")) {
-                    if model.permitsReceiptSource, let lot = lots.first { didFinishWithLot(lot.id) }
+                    if savedGeneration == model.generation, model.permitsReceiptSource, let lot = lots.first { didFinishWithLot(lot.id) }
                     dismiss()
                 }
                 if model.permitsReceiptSource, model.generation == savedGeneration,
@@ -184,7 +184,7 @@ struct PantryReceiptEntry: View {
                         savedLotSection(row, lot: byID[row.id], scope: savedScope)
                     }
                 }
-                if model.permitsReceiptSource, !lots.isEmpty {
+                if savedGeneration == model.generation, model.permitsReceiptSource, !lots.isEmpty {
                     Section {
                         if lots.count == 1 {
                             storageGuideLinks(lots)
