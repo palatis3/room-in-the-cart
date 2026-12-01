@@ -24,6 +24,7 @@ struct ThreeDinnerBasketView: View {
     @State private var page = 0
     @State private var message: String?
     @State private var searching = false
+    @State private var editingFreeDinner = false
     init(model: DinnerFeatureModel, shop: ShoppingLedger) {
         self.model = model
         _opening = State(initialValue: Opening(editor: model.editorIdentity, shopID: shop.id,
@@ -66,6 +67,14 @@ struct ThreeDinnerBasketView: View {
     private var selectedCount: Int { Set(recipes.map(\.template.id)).count }
     private var recipes: [AcceptedDinner] { model.state.acceptedDinners.filter { selected.contains($0.id) } }
     var body: some View {
+        if editingFreeDinner {
+            DinnerTemplateEditor(model: model, purpose: .manual, planForDay: true, isDecisionRoot: true,
+                                 reviewPresentation: .inPlaceClosingDecisionOnSave)
+                .dinnerAccess(model, budget: true, keepsOrigin: true)
+        } else { basket }
+    }
+
+    private var basket: some View {
         WorkingForm {
             Text(dinnerPlanText("Three dinners, one basket"))
                 .marketJournalTitle(.title).accessibilityAddTraits(.isHeader)
@@ -93,7 +102,19 @@ struct ThreeDinnerBasketView: View {
                         }
                     }
                 } header: { Text(dinnerPlanText("Try a sample basket")) }
-                Section { manualDinner }
+                Section {
+                    if #available(iOS 18, *) {
+                        manualDinner
+                    } else {
+                        // Reuse the decision sheet. Pushing the editor from this live Form stalls on iOS 17.
+                        Button(dinnerPlanText("Plan one dinner")) {
+                            guard model.editable, eligibleSource, !model.paid, !opening.paid else { return }
+                            editingFreeDinner = true
+                        }
+                        .disabled(!model.editable)
+                        .accessibilityIdentifier("dinner.basket.manual")
+                    }
+                }
             } else {
                 Text(dinnerText("The pickup or dinner plan changed. Make a new preview before applying."))
                 if let close { Button(dinnerPlanText("Return to Dinners"), action: close) }
