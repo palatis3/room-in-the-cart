@@ -137,7 +137,7 @@ struct MembershipDinnerSampleView: View {
                 }
             }
             Section {
-                if typeSize.isAccessibilitySize { dinnerPicker.pickerStyle(.menu) }
+                if typeSize.isAccessibilitySize { dinnerChoices }
                 else { dinnerPicker.pickerStyle(.segmented) }
                 if let options = try? DinnerBasketSample.compare(currency: currency) {
                     let basket = soup ? options.soup : options.tacos
@@ -192,6 +192,38 @@ struct MembershipDinnerSampleView: View {
             Text(mtr("Tortilla soup")).tag(true)
         }
         .accessibilityIdentifier("membership.sample.dinners")
+    }
+
+    private var dinnerChoices: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(mtr("Dinner")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
+                .padding(.bottom, 4)
+                .accessibilityHidden(true)
+            dinnerChoice(mtr("Tacos"), selectsSoup: false)
+            Divider()
+            dinnerChoice(mtr("Tortilla soup"), selectsSoup: true)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(mtr("Dinner"))
+        .accessibilityIdentifier("membership.sample.dinners")
+    }
+
+    private func dinnerChoice(_ title: String, selectsSoup: Bool) -> some View {
+        let selected = soup == selectsSoup
+        return Button { soup = selectsSoup } label: {
+            HStack(spacing: 12) {
+                Text(verbatim: title).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "checkmark").foregroundStyle(Theme.action)
+                    .opacity(selected ? 1 : 0).accessibilityHidden(true)
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func resultLine(_ label: String, value: String) -> some View {

@@ -49,26 +49,19 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         let subtotal = app.descendants(matching: .any).matching(identifier: "membership.sample.subtotal").firstMatch
         reveal(subtotal)
         let tacos = subtotal.label + (subtotal.value as? String ?? "")
+        let soupChoice = app.buttons[spanish ? "Sopa de tortilla" : "Tortilla soup"]
         if spanish {
-            let picker = app.buttons["membership.sample.dinners"]
             let bar = app.navigationBars["Ejemplo de comparación de cenas"]
             XCTAssertTrue(bar.exists)
             let window = app.windows.firstMatch.frame
             let contentTop = bar.frame.maxY
             let content = CGRect(x: window.minX, y: contentTop, width: window.width, height: window.maxY - contentTop)
-            // At AX5, XCTest can report the picker as hittable while the navigation bar covers it.
-            reveal(picker, towardTop: true, within: content)
-            picker.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
-            let option = app.descendants(matching: .any).matching(identifier: "Sopa de tortilla")
-                .matching(NSPredicate(format: "elementType IN %@", [XCUIElement.ElementType.button.rawValue,
-                                                                   XCUIElement.ElementType.menuItem.rawValue])).firstMatch
-            XCTAssertTrue(option.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
-            option.tap()
+            reveal(soupChoice, towardTop: true, within: content)
         } else {
-            let soupChoice = app.buttons["Tortilla soup"]
             reveal(soupChoice, towardTop: true)
-            soupChoice.tap()
         }
+        soupChoice.tap()
+        XCTAssertTrue(soupChoice.isSelected)
         reveal(subtotal)
         let soup = subtotal.label + (subtotal.value as? String ?? "")
         XCTAssertNotEqual(soup, tacos)
@@ -96,13 +89,18 @@ final class PlanHistoryJourneyUITests: XCTestCase {
                         file: StaticString = #filePath, line: UInt = #line) {
         let window = app.windows.firstMatch.frame
         for step in 0..<24 {
-            if element.exists && element.isHittable {
-                let frame = element.frame
-                if let content {
-                    if content.contains(frame) { return }
-                } else if window.contains(CGPoint(x: frame.midX, y: frame.midY)) { return }
+            let frame = element.exists ? element.frame : .zero
+            if let content {
+                if !frame.isEmpty, content.contains(frame), element.isHittable { return }
+                let pullDown = frame.isEmpty ? (step < 16) == towardTop : frame.midY < content.midY
+                let center = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                let offset = content.height * (pullDown ? 0.22 : -0.22)
+                center.press(forDuration: 0.1, thenDragTo: center.withOffset(CGVector(dx: 0, dy: offset)),
+                             withVelocity: .slow, thenHoldForDuration: 0)
+            } else {
+                if !frame.isEmpty, window.contains(CGPoint(x: frame.midX, y: frame.midY)), element.isHittable { return }
+                if (step < 16) == towardTop { app.swipeDown() } else { app.swipeUp() }
             }
-            if (step < 16) == towardTop { app.swipeDown() } else { app.swipeUp() }
         }
         XCTFail("Could not reach \(element)", file: file, line: line)
     }
