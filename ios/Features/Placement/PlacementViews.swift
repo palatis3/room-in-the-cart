@@ -183,7 +183,7 @@ struct PlacementEntryView: View {
                 Text(PlacementCopy.phase(page.phase))
                 LabeledContent(PlacementCopy.text("Current frozen revision"), value: page.frozenRevision?.formatted() ?? PlacementCopy.text("No frozen revision"))
                 ForEach(model.reports, id: \.reportId) { report in
-                    let matchesFrozenShop = page.phase == "frozen" && page.frozenRevision == report.reportedRevision
+                    let matchesFrozenShop = page.matchesFrozenBasket(report)
                     DisclosureGroup {
                         PlacementReportedFacts(report: report)
                         if !matchesFrozenShop {

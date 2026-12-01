@@ -168,7 +168,7 @@ enum PlacementDate {
         guard canManage, !busy, pendingReview == nil, let page = reportPage, let currentShop,
               page.reports.contains(report), report.state == "pending_reconciliation",
               currentShop.shopRevision == page.shopRevision, currentShop.authorityEpoch == page.authorityEpoch else { return }
-        if choice == .apply && (page.phase != "frozen" || page.frozenRevision != report.reportedRevision) {
+        if choice == .apply && !page.matchesFrozenBasket(report) {
             notice = PlacementCopy.text("This report does not match the current frozen basket. Preserve both records and review the difference; it cannot be applied here."); return
         }
         reviewed = .reconcile(page: page, report: report, choice: choice); approved = false; notice = nil

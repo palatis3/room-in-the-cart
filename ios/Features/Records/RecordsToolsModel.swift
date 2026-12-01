@@ -248,7 +248,7 @@ struct RecordsImportSourceVersion: Identifiable, Equatable {
     }
     func selectAll() { selectedIDs = Set(currentRecords.map(Self.selectionID)) }
     func prepareCookCopy(of record: ArchiveRecord) async {
-        guard !busy, currentRecords.contains(record) else { return }
+        guard !busy, record.kind.supportsCookCopy, currentRecords.contains(record) else { return }
         selectedIDs = [Self.selectionID(record)]
         await prepareExport(.helperText)
     }

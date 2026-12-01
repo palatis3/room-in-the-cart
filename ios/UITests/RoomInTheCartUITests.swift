@@ -1265,6 +1265,36 @@ final class RoomInTheCartUITests: XCTestCase {
         }
     }
 
+    func testBulkSelectionProducesOnlyTheChosenSpanishCookCopy() {
+        let chosen = "Arroz para hoy", other = "Arroz para mañana"
+        launch(language: "es", region: "MX")
+        for title in [chosen, other] {
+            openEmptyComparison()
+            enterComparison(item: title, firstQuantity: "8", cap: "30")
+            compare()
+            saveAndAssertDurableStatus(savedLabel: "Guardado en este iPhone")
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+        tap(tabButton("Historial", symbol: "clock.arrow.circlepath"))
+        tap(app.buttons["records.recovery"])
+        let selectAll = app.buttons["Seleccionar todos los registros legibles"]
+        tap(selectAll)
+        let source = app.switches.matching(NSPredicate(format: "label == %@ AND identifier BEGINSWITH 'records.source.'", chosen)).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 8))
+        let recordID = String(source.identifier.dropFirst("records.source.".count))
+        tap(app.buttons["records.onlyCookCopy." + recordID])
+        tap(app.buttons["records.readablePreview"])
+        let preview = element("records.readableText")
+        XCTAssertTrue(preview.waitForExistence(timeout: 8))
+        XCTAssertTrue(preview.label.contains(chosen))
+        XCTAssertFalse(preview.label.contains(other))
+        XCTAssertFalse(preview.label.contains("$"))
+        screenshot("Solo un registro en la copia para cocinar")
+        tap(app.buttons["records.discardFile"])
+        tap(app.buttons["records.clearSelection"])
+        XCTAssertFalse(app.buttons["records.saveFile"].exists)
+    }
+
     func testOwnerExportReviewAndCancelledDeletionPreserveComparisonAfterRestart() throws {
         let title = "Fictional recovery rice"
         launch()

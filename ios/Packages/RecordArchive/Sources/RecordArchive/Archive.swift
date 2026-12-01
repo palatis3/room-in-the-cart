@@ -9,7 +9,16 @@ public enum ArchiveError: Error, Equatable, Sendable {
 }
 
 public enum ArchiveKind: String, Codable, Sendable { case personalRecovery, helperShop }
-public enum ArchiveRecordKind: String, Codable, Sendable { case comparison, ledger, pickup, recipe, sharedShop, sharedHistory }
+public enum ArchiveRecordKind: String, Codable, Sendable {
+    case comparison, ledger, pickup, recipe, sharedShop, sharedHistory
+
+    public var supportsCookCopy: Bool {
+        switch self {
+        case .comparison, .ledger, .pickup, .recipe: return true
+        case .sharedShop, .sharedHistory: return false
+        }
+    }
+}
 
 /// The helper representation is an allowlist, not a filtered native model.
 public struct HelperLine: Codable, Equatable, Sendable {
@@ -114,7 +123,7 @@ public enum ArchiveCodec {
     }
     public static func make(records: [ArchiveRecord], kind: ArchiveKind, origin: String, revision: String, parent: String? = nil, shopID: String? = nil, producerBuild: String = "1", exportedAt: Date = Date()) throws -> ArchiveEnvelope {
         guard records.count <= maximumRecords else { throw ArchiveError.tooLarge }
-        guard kind != .helperShop || !records.contains(where: { $0.kind == .sharedShop || $0.kind == .sharedHistory }) else { throw ArchiveError.unsupportedProjection }
+        guard kind != .helperShop || records.allSatisfy({ $0.kind.supportsCookCopy }) else { throw ArchiveError.unsupportedProjection }
         let projected = records.map { record -> ArchiveRecord in
             var copy = record
             if kind == .helperShop { copy.nativePayload = nil; copy.media = nil }

@@ -121,6 +121,9 @@ public struct PlacementReportPage: Codable, Equatable, Sendable {
     public init(shopId: String, shopRevision: Int, authorityEpoch: Int, phase: String, frozenRevision: Int?, reports: [PlacementPendingReport], nextCursor: String?) {
         self.shopId = shopId; self.shopRevision = shopRevision; self.authorityEpoch = authorityEpoch; self.phase = phase; self.frozenRevision = frozenRevision; self.reports = reports; self.nextCursor = nextCursor
     }
+    public func matchesFrozenBasket(_ report: PlacementPendingReport) -> Bool {
+        phase == "frozen" && frozenRevision == report.reportedRevision
+    }
     public var base: CommandBase { .init(shopRevision: shopRevision, authorityEpoch: authorityEpoch) }
 }
 public struct PlacementReportDetail: Codable, Equatable, Sendable {
@@ -140,7 +143,7 @@ public struct PlacementReviewIntent: Codable, Equatable, Identifiable, Sendable 
                 page: PlacementReportPage, report: PlacementPendingReport, choice: PlacementReviewChoice, replayWindow: ReplayWindow) throws {
         self.id = id; self.subject = subject; self.householdID = householdID; self.memberID = memberID; self.deviceID = deviceID
         shopID = page.shopId; self.report = report; base = page.base; self.choice = choice; self.replayWindow = replayWindow
-        guard choice != .apply || (page.phase == "frozen" && page.frozenRevision == report.reportedRevision) else { throw ClientError.configuration }
+        guard choice != .apply || page.matchesFrozenBasket(report) else { throw ClientError.configuration }
         bytes = try Self.payload(id: id, shopID: shopID, reportID: report.reportId, base: base, choice: choice, window: replayWindow.id); try validate()
     }
     private static func payload(id: String, shopID: String, reportID: String, base: CommandBase, choice: PlacementReviewChoice, window: String) throws -> Data {

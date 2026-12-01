@@ -18,6 +18,23 @@
         }
       }
     },
+    "The shared text draft expired and was removed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The shared text draft expired and was removed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El borrador de texto compartido venció y se eliminó."
+          }
+        }
+      }
+    },
     "Discard this shared text draft?": {
       "extractionState": "manual",
       "localizations": {

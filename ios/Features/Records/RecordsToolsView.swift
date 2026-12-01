@@ -251,7 +251,7 @@ struct RecordsToolsView: View {
                             if selected { model.selectedIDs.insert(key) } else { model.selectedIDs.remove(key) }
                         })) { Text(recordsTitle(record)) }
                             .accessibilityIdentifier("records.source." + record.id)
-                        if model.selectedCount > 1 {
+                        if model.selectedCount > 1, record.kind.supportsCookCopy {
                             Button(recordsText("Prepare a cook copy of only this record")) {
                                 Task { await model.prepareCookCopy(of: record) }
                             }

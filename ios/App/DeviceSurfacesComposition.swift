@@ -7,16 +7,16 @@ import CoreDomain
 import DeviceSurfaces
 
 @MainActor final class DeviceSurfacesComposition: ObservableObject {
-    @Published private(set) var entries: [SelectedTextEntry] = []
+    @Published private(set) var entries: [SelectedTextEntry] = [] { didSet { scheduleSharedTextExpiry() } }
     @Published var draft: SurfaceImportDraft? {
-        didSet { if draft == nil { reviewBaseline = nil } }
+        didSet { if draft == nil { reviewBaseline = nil }; scheduleSharedTextExpiry() }
     }
     struct DestinationChange {
         let entry: SelectedTextEntry
         let shopID: UUID
         let previous: SurfaceImportDraft
     }
-    @Published var destinationChange: DestinationChange?
+    @Published var destinationChange: DestinationChange? { didSet { scheduleSharedTextExpiry() } }
     private var reviewBaseline: SurfaceImportDraft?
     var hasUnsavedReviewChanges: Bool { draft != reviewBaseline }
     @Published var destination: SurfacePresentedDestination?
@@ -53,6 +53,8 @@ import DeviceSurfaces
     private var pendingShortcut: Shortcut?
     private var resumeShoppingBinding: ShoppingIntentBinding?
     private var shoppingExpiry: Task<Void, Never>?
+    private var sharedTextExpiry: Task<Void, Never>?
+    private var scheduledSharedTextExpiry: Date?
     private var pendingHandle: RouteHandle?
     private var pendingReminderTap: RouteHandle?
     private let directory: URL
@@ -115,6 +117,15 @@ import DeviceSurfaces
         for publisher in [ledgerChanges, pickup.objectWillChange.eraseToAnyPublisher(), household.objectWillChange.eraseToAnyPublisher(), access.objectWillChange.eraseToAnyPublisher()] {
             publisher.receive(on: RunLoop.main).sink { [weak self] in Task { @MainActor in await self?.sourceDidChange() } }.store(in: &subscriptions)
         }
+        NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
+            .receive(on: RunLoop.main).sink { [weak self] _ in
+                guard let self else { return }
+                self.sharedTextExpiry?.cancel()
+                self.scheduledSharedTextExpiry = nil
+                self.removeExpiredSharedText()
+                self.scheduleSharedTextExpiry()
+                Task { await self.sourceDidChange() }
+            }.store(in: &subscriptions)
         captureRequests.now = clock
         captureRequests.binding = { [weak self] in self?.shoppingIntentBinding ?? self?.resumeShoppingBinding }
         captureRequests.waitingOwner = { [weak self] in self?.ownerAwaitingUnlock }
@@ -200,7 +211,48 @@ import DeviceSurfaces
             ledgerHasPendingDeletion: ledger?.hasPendingLedgerDeletion ?? true, ledgerWorkspaceID: ledger?.sourceWorkspaceID,
             ledgerRevision: ledger?.revision ?? -1, pickupRevisions: Dictionary(uniqueKeysWithValues: (pickup?.journeys ?? []).map { ($0.id, $0.revision) }))
     }
+    struct SharedTextReference {
+        let id: UUID
+        let digest: String
+        let generation: UUID
+    }
+    func pendingEntry(_ reference: SharedTextReference) -> SelectedTextEntry? {
+        guard generation == reference.generation else { return nil }
+        return entries.first { $0.id == reference.id && $0.receipt.digest == reference.digest && $0.receipt.expiresAt > clock() }
+    }
+    private func scheduleSharedTextExpiry() {
+        let earliest = [entries.map(\.receipt.expiresAt).min(), draft?.expiresAt, destinationChange?.entry.receipt.expiresAt]
+            .compactMap { $0 }.min()
+        guard earliest != scheduledSharedTextExpiry else { return }
+        sharedTextExpiry?.cancel()
+        scheduledSharedTextExpiry = earliest
+        guard let earliest else { sharedTextExpiry = nil; return }
+        let delay = max(0, earliest.timeIntervalSince(clock()))
+        sharedTextExpiry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            self.sharedTextExpiry = nil
+            self.scheduledSharedTextExpiry = nil
+            if self.removeExpiredSharedText() {
+                await self.sourceDidChange()
+            }
+            self.scheduleSharedTextExpiry()
+        }
+    }
+    @discardableResult private func removeExpiredSharedText() -> Bool {
+        let now = clock()
+        let expired = entries.contains { $0.receipt.expiresAt <= now }
+        let expiredReview = draft.map { $0.expiresAt <= now } ?? false
+        let expiredChange = destinationChange.map { $0.entry.receipt.expiresAt <= now } ?? false
+        guard expired || expiredReview || expiredChange else { return false }
+        if expired { entries.removeAll { $0.receipt.expiresAt <= now } }
+        if expiredReview { draft = nil }
+        if expiredChange { destinationChange = nil }
+        message = SurfaceCopy.text("The shared text draft expired and was removed.")
+        return true
+    }
     func sourceDidChange() async {
+        removeExpiredSharedText()
         if reconciling { reconcileAgain = true; return }
         reconciling = true
         defer { reconciling = false; if reconcileAgain { reconcileAgain = false; Task { await sourceDidChange() } } }
@@ -286,7 +338,8 @@ import DeviceSurfaces
             let pending = try await inbox?.pending(now: clock()) ?? []
             try requireCurrent()
             if inbox != nil { try journal?.prune(pendingIDs: Set(pending.map(\.id)), now: clock()) }
-            entries = pending; message = nil
+            entries = pending.filter { $0.receipt.expiresAt > clock() }
+            if message != SurfaceCopy.text("The shared text draft expired and was removed.") { message = nil }
             if let handle = pendingReminderTap {
                 let resolved = try? await resolve(handle, reminderOnly: true)
                 try requireCurrent()
@@ -394,8 +447,14 @@ import DeviceSurfaces
         } catch { message = SurfaceCopy.text("This list changed. Reopen the saved list before reviewing again.") }
     }
     func discard(_ entry: SelectedTextEntry, reviewedGeneration: UUID) async {
-        guard !busy, generation == reviewedGeneration, entries.contains(entry),
-              entry.receipt.expiresAt > clock(), let inbox else { return }
+        guard generation == reviewedGeneration else { return }
+        if entry.receipt.expiresAt <= clock() {
+            removeExpiredSharedText()
+            message = SurfaceCopy.text("The shared text draft expired and was removed.")
+            await sourceDidChange()
+            return
+        }
+        guard !busy, entries.contains(entry), let inbox else { return }
         busy = true
         defer { busy = false }
         do {

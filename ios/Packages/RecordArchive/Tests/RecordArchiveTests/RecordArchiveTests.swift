@@ -140,6 +140,16 @@ final class RecordArchiveTests: XCTestCase {
         XCTAssertThrowsError(try ArchiveCodec.decode(Data(repeating: 32, count: ArchiveCodec.maximumFileBytes + 1))) { XCTAssertEqual($0 as? ArchiveError, .tooLarge) }
         XCTAssertEqual(try Data(contentsOf: url), original)
     }
+    func testSharedOwnerRecordsHaveNoCookCopyProjection() throws {
+        for kind in [ArchiveRecordKind.sharedShop, .sharedHistory] {
+            var shared = record()
+            shared.kind = kind
+            XCTAssertFalse(kind.supportsCookCopy)
+            XCTAssertThrowsError(try envelope([shared], kind: .helperShop)) {
+                XCTAssertEqual($0 as? ArchiveError, .unsupportedProjection)
+            }
+        }
+    }
     func testProjectionRedactsPrivateNativePayloadInJSONAndReadableText() throws {
         let projected = try envelope([record()], kind: .helperShop)
         let data = try ArchiveCodec.encode(projected)

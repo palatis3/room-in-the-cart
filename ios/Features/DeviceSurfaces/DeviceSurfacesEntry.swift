@@ -8,13 +8,9 @@ struct DeviceSurfacesEntry: View {
     @State private var selectedShop: UUID?
     var sharedTextOnly = false
     @State private var startingPickup = false
-    @State private var discardReview: DiscardReview?
+    @State private var discardReview: DeviceSurfacesComposition.SharedTextReference?
 
-    private struct DiscardReview: Identifiable {
-        let entry: SelectedTextEntry
-        let generation: UUID
-        var id: UUID { entry.id }
-    }
+    private var discardEntry: SelectedTextEntry? { discardReview.flatMap(composition.pendingEntry) }
     var body: some View {
         Group {
             if composition.privateAuthorized {
@@ -50,7 +46,7 @@ struct DeviceSurfacesEntry: View {
                             }
                             .buttonStyle(PrimaryAction()).disabled(selectedShop == nil)
                             Button(SurfaceCopy.text("Discard selected text"), role: .destructive) {
-                                if let generation = composition.generation { discardReview = DiscardReview(entry: entry, generation: generation) }
+                                if let generation = composition.generation { discardReview = .init(id: entry.id, digest: entry.receipt.digest, generation: generation) }
                             }
                             .accessibilityIdentifier("sharedText.discard." + entry.id.uuidString)
                         }
@@ -79,18 +75,20 @@ struct DeviceSurfacesEntry: View {
                     Text(SurfaceCopy.text("Your original shared text will be kept. Choices saved for the other pickup will be cleared."))
                 }
                 .alert(SurfaceCopy.text("Discard this shared text draft?"), isPresented: Binding(
-                    get: { discardReview != nil && discardReview?.generation == composition.generation },
+                    get: { discardEntry != nil },
                     set: { if !$0 { discardReview = nil } }
-                ), presenting: discardReview) { review in
+                ), presenting: discardReview) { reference in
                     Button(SurfaceCopy.text("Discard selected text"), role: .destructive) {
-                        Task { await composition.discard(review.entry, reviewedGeneration: review.generation) }
+                        if let entry = composition.pendingEntry(reference) {
+                            Task { await composition.discard(entry, reviewedGeneration: reference.generation) }
+                        }
                     }
                     .accessibilityIdentifier("sharedText.confirmDiscard")
                     Button(SurfaceCopy.text("Cancel"), role: .cancel) { }
-                } message: { review in
-                    Text(verbatim: String(review.entry.textForReview.prefix(100)) + "\n" +
-                        SurfaceCopy.text("The draft and its review choices will be removed from this iPhone. Your shopping lists will stay as they are."))
+                } message: { _ in
+                    Text(SurfaceCopy.text("The draft and its review choices will be removed from this iPhone. Your shopping lists will stay as they are."))
                 }
+                .onChange(of: composition.entries.map(\.id)) { _, _ in if discardEntry == nil { discardReview = nil } }
                 .onChange(of: composition.generation) { _, _ in discardReview = nil; selectedShop = nil }
                 .sheet(isPresented: $startingPickup, onDismiss: {
                     if composition.privateAuthorized, let shop = ledger.shop { selectedShop = shop.id }
