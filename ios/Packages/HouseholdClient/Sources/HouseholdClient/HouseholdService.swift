@@ -1460,6 +1460,10 @@ extension HouseholdService {
         return record
     }
 
+    /// The explicit shop restriction sent with history requests. An account's
+    /// default projected shop may exist even when this header is absent.
+    public var decisionSearchShopID: UUID? { selectedShopID }
+
     public func familyDecisions(dish: String?, product: String?, occasion: String?, cursor: UUID?) async throws -> FamilyDecisionPage {
         var query: [URLQueryItem] = []
         for (name, value) in [("dish",dish),("product",product),("occasion",occasion)] {

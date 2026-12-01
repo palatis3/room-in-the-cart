@@ -6,7 +6,7 @@ import LocalStore
 /// Only the resumable text and choices are archived. A preview, approval or attachment
 /// is never sufficient authority to write stock after the editor has been reopened.
 struct SavedReceiptDraft: Codable {
-    enum Payload {
+    enum Payload: Equatable {
         case lines(ReceiptLineDraft)
         case putaway(ReceiptImportDraft)
 
@@ -112,6 +112,7 @@ private struct ReceiptPutawayDraftRecord: Codable {
     let printedDate: ReceiptPrintedDate?
     let purchaseDate: Date
     let zone: String?
+    let hasOpenedComparison: Bool?
     let lines: [Row]
 
     init(_ draft: ReceiptImportDraft) {
@@ -121,6 +122,7 @@ private struct ReceiptPutawayDraftRecord: Codable {
         language = draft.language; currency = draft.currency; tracksPutaway = draft.tracksPutaway
         receiptTotal = draft.receiptTotal; purchaseDate = draft.purchaseDate
         printedPaidTotal = draft.printedPaidTotal; printedDate = draft.printedDate
+        hasOpenedComparison = draft.hasOpenedComparison ? true : nil
         zone = draft.purchaseTimeZone?.identifier
         lines = draft.lines.map { line in
             let needsChoice: Bool
@@ -162,6 +164,7 @@ extension ReceiptImportDraft {
         receiptTotal = record.receiptTotal; purchaseDate = record.purchaseDate
         printedPaidTotal = record.printedPaidTotal; printedDate = record.printedDate
         purchaseTimeZone = record.zone.flatMap(TimeZone.init(identifier:)); dateConfirmed = false
+        hasOpenedComparison = record.hasOpenedComparison == true
         lines = record.lines.map { row in
             Line(id: row.id, ordinal: row.ordinal, original: row.original, documentLine: row.document,
                  printed: row.printed, sourceName: row.printed?.name, name: row.name,

@@ -69,6 +69,14 @@ final class ApplePlanningTests: XCTestCase {
     }
 
     #if os(iOS)
+    func testRefreshKeepsOnlySelectedTitlesWithTheSameIdentityAndWording() throws {
+        let selected = ["a": "Rice", "b": "Beans", "c": "Apples", "d": "Bread"]
+        let fresh = [("a", "Rice", false), ("b", "Pinto beans", false), ("c", "Apples", true),
+                     ("other", "Bread", false)].compactMap { ReminderCopyRow(id: $0.0, title: $0.1, completed: $0.2) }
+        XCTAssertEqual(ReminderCopyRow.stillSelected(selected, in: fresh), ["a": "Rice"])
+        XCTAssertTrue(ReminderCopyRow.stillSelected(selected, in: []).isEmpty)
+    }
+
     @MainActor func testDeniedRemindersAccessLeavesNoListsAndOffersPasteFallback() async throws {
         let reader = GroceryReminderReader(requestAccess: { _ in false })
         await reader.loadSources()

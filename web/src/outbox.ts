@@ -63,6 +63,19 @@ export class Outbox {
       tx.oncomplete=()=>resolve(matched);tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);
     }); } finally {db.close();}
   }
+  async removeReviewed(expected: Pending, stillAuthorized: () => boolean): Promise<boolean> {
+    let removed = false;
+    await this.mutate(store => {
+      const read = store.get(expected.id);
+      read.onsuccess = () => {
+        const current = read.result as Pending | undefined;
+        if (!stillAuthorized() || !current || current.scope !== expected.scope || JSON.stringify(current) !== JSON.stringify(expected)) return;
+        store.delete(expected.id);
+        removed = true;
+      };
+    });
+    return removed;
+  }
   async remove(id: string, scope: string): Promise<void> {
     await this.mutate(store => {
       const read=store.get(id);

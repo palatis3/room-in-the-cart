@@ -37,7 +37,7 @@ public struct ReviewedReceiptHeader: Equatable, Codable, Identifiable, Sendable 
 }
 
 public struct ReviewedReceiptDecision: Equatable, Codable, Identifiable, Sendable {
-    public enum Kind: String, Codable, Sendable { case stored, keptSome, eaten, missing, chargeOrReturn, linked }
+    public enum Kind: String, Codable, Sendable { case stored, keptSome, eaten, missing, chargeOrReturn, linked, receiptOnly }
     public let id: UUID
     public let ordinal: Int
     public let original: String

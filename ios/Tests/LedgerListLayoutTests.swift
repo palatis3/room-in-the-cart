@@ -6,6 +6,53 @@ import CoreDomain
 @testable import RoomInTheCart
 
 @MainActor final class LedgerListLayoutTests: XCTestCase {
+    func testPastedGroceryHasDirectAmountEditorUntilAPickOrSecondContribution() throws {
+        var shop = ShoppingLedger()
+        try shop.commitImport(shop.stageImport(text: "Bananas\nLimes", source: .paste))
+        let id = try XCTUnwrap(shop.lines.first?.id)
+        let source = try XCTUnwrap(shop.contributions(forLineID: id).first)
+        func direct(_ value: ShoppingLedger) -> LedgerContribution? {
+            guard let line = value.lines.first(where: { $0.id == id }) else { return nil }
+            return value.ordinaryQuantitySource(for: line, contributions: value.contributions(forLineID: id),
+                                                typedItemBatches: value.directEntryBatchIDs)
+        }
+        XCTAssertEqual(direct(shop)?.id, source.id)
+        let six = Quantity(amount: try Rational(6), unit: .count, originalLiteral: "6")
+        try shop.updateContribution(contributionID: source.id, quantity: six, notes: "")
+        try shop.pickPart(lineID: id, amount: .one, expectedRevision: shop.revisionID)
+        XCTAssertNil(direct(shop))
+        try shop.undoTripChange(lineID: id, expectedRevision: shop.revisionID)
+        XCTAssertEqual(direct(shop)?.quantity, six)
+        try shop.addProtectedNeed(name: "Bananas", quantity: Quantity(amount: .one, unit: .count, originalLiteral: "1"),
+                                  purpose: "Lunch", within: source.id)
+        XCTAssertNil(direct(shop))
+        XCTAssertFalse(shop.lines.first(where: { $0.id == id })?.isChecked ?? true)
+    }
+
+    func testDinnerAisleAndFinishSummaryRespectHiddenRemovedCoveredAndPickedRows() throws {
+        var shop = ShoppingLedger()
+        let dinner = try shop.chooseMeal(MealTemplate(title: "Tomato pasta", ingredients: [
+            .init(name: "Tomatoes", quantity: nil), .init(name: "Pasta", quantity: nil)
+        ]))
+        let choice = try XCTUnwrap(AisleDinner.choices(in: shop).first)
+        let tomatoes = try XCTUnwrap(shop.lines.first(where: { $0.name == "Tomatoes" })).id
+        let pasta = try XCTUnwrap(shop.lines.first(where: { $0.name == "Pasta" })).id
+        XCTAssertEqual(choice.id, dinner)
+        XCTAssertEqual(choice.lineIDs, [tomatoes, pasta])
+        XCTAssertEqual(choice.stillOnList(in: shop, excluding: [pasta]).map(\.id), [tomatoes])
+        try shop.setChecked(lineID: tomatoes, checked: true)
+        XCTAssertTrue(choice.stillOnList(in: shop, excluding: [pasta]).isEmpty)
+        try shop.trash(lineID: tomatoes)
+        XCTAssertEqual(AisleDinner.choices(in: shop).first?.lineIDs, [pasta])
+        try shop.setMealHidden(occurrenceID: dinner, hidden: true)
+        XCTAssertTrue(AisleDinner.choices(in: shop).isEmpty)
+        let source = try XCTUnwrap(shop.contributions(forLineID: pasta).first)
+        XCTAssertEqual(ledgerSourceLabel(source, shop: shop), ledgerText("Dinner"))
+        try shop.setMealHidden(occurrenceID: dinner, hidden: false)
+        try shop.removeMeal(occurrenceID: dinner)
+        XCTAssertTrue(AisleDinner.choices(in: shop).isEmpty)
+    }
+
     func testJournalSourceMarksRespectRoomForTheSourceWords() throws {
         func render(_ title: String, kind: JournalSourceKind?, width: CGFloat,
                     size: DynamicTypeSize, scheme: ColorScheme) throws -> Data {

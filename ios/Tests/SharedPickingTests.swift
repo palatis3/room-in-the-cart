@@ -76,9 +76,28 @@ import XCTest
         XCTAssertEqual(reopened.page?.rows.first?.lastActorLabel, "Jo")
         XCTAssertEqual(reopened.page?.rows.first?.picked, 1)
         XCTAssertTrue(reopened.pending.isEmpty)
-        XCTAssertTrue(reopened.notice == householdTripText("The row changed. The picked count already includes the other shopper’s work. Your pending change was not added."))
+        XCTAssertEqual(reopened.notice, householdTripText("The row changed. Check the current count before making another change."))
         let retired = try await household.pickingPendingStore.read()
         XCTAssertEqual(retired, [otherTrip])
+    }
+
+    func testFirstConflictWithPreviouslyPickedPacksDoesNotAttributeThemToAnotherAdult() async throws {
+        let fixture = SharedPickingTestFixture()
+        let server = S24FixtureServer()
+        defer { server.close() }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let household = try await account(server, fixture, directory.appendingPathComponent("queue.json"))
+        let scope = try XCTUnwrap(household.adultRequestScope(shop: fixture.shop, capability: "shared_picking"))
+        let picker = SharedPickingModel(household: household, scope: scope)
+        fixture.set(.claimed)
+        await picker.refresh()
+        await picker.pick(.pick, row: try XCTUnwrap(picker.page?.rows.first), packs: 1)
+        XCTAssertEqual(fixture.operationRequests, 1)
+        XCTAssertEqual(picker.page?.rows.first?.picked, 1)
+        XCTAssertNil(picker.page?.rows.first?.lastActorLabel)
+        XCTAssertTrue(picker.pending.isEmpty)
+        XCTAssertEqual(picker.notice, householdTripText("The row changed. This change wasn’t applied. Check the current count."))
     }
 
     func testRevokedDeviceHidesRowsAndRetiresItsRetryBeforeAnotherWrite() async throws {

@@ -348,13 +348,19 @@ import XCTest
         capture("El temporizador del paso cuatro terminó")
         done.tap()
         XCTAssertTrue(shortcut.waitForExistence(timeout: 5))
-        XCTAssertEqual(shortcut.value as? String, "2")
+        XCTAssertEqual(shortcut.value as? String, "Finalizados: 1 de 2")
+        XCTAssertEqual(shortcut.frame.midY, originalY, accuracy: 2)
         XCTAssertEqual(element("cooking.instruction").label, "Toast the tortillas.")
-        shortcut.tap()
+        tap(app.buttons["Paso anterior"])
+        XCTAssertNotEqual(element("cooking.instruction").label, "Toast the tortillas.")
+        tap(shortcut, upward: true)
+        tap(button("cooking.overview.returnFinished.1"))
+        assertResultVisible("cooking.instruction", "Toast the tortillas.")
+        tap(shortcut, upward: true)
         tap(button("cooking.overview.read.0"))
         tap(button("cooking.overview.returnToStep"))
         assertResultVisible("cooking.instruction", "Simmer the beans until tender.")
-        XCTAssertEqual(shortcut.value as? String, "2")
+        XCTAssertEqual(shortcut.value as? String, "Finalizados: 1 de 2")
     }
 
     func testCookingTimersRestoreInSpanishAtLargestTextAndEndOnRequest() throws {

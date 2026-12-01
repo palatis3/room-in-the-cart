@@ -1,6 +1,57 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "End household access on a lost device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End household access on a lost device"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirar el acceso al hogar de un dispositivo perdido"
+          }
+        }
+      }
+    },
+    "If you lost your phone, ask the household organizer or an authorized guardian to review the enrolled devices. Match the enrollment date and reference before choosing a device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you lost your phone, ask the household organizer or an authorized guardian to review the enrolled devices. Match the enrollment date and reference before choosing a device."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si perdiste tu teléfono, pide a quien organiza el hogar o a un tutor autorizado que revise los dispositivos registrados. Comprueba la fecha y la referencia del registro antes de elegir uno."
+          }
+        }
+      }
+    },
+    "Ending an enrollment stops its online household access. It does not erase the phone, delete an account or remove a copy already shared.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ending an enrollment stops its online household access. It does not erase the phone, delete an account or remove a copy already shared."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al retirar el registro, el dispositivo pierde el acceso en línea al hogar. El teléfono, la cuenta y las copias que ya se compartieron se conservan."
+          }
+        }
+      }
+    },
     "Change appearance or language": {
       "extractionState": "manual",
       "localizations": {

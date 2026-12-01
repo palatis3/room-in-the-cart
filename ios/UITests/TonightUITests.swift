@@ -790,6 +790,44 @@ import XCTest
         XCTAssertFalse(app.fullListCheck(labeled: "Check Chickpeas").exists)
     }
 
+    func testExampleRecipeRecoversServingsAndReturnsToOnlyTheSelectedIngredient() {
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        tap(app.pantryTab)
+        tap(app.buttons["pantry.setup.apply"])
+        tap(app.pantryToolButton("pantry.tonight"))
+        tap(app.buttons["tonight.exampleRecipe"])
+        XCTAssertEqual(app.textFields["tonight.recipe.title"].value as? String, "Tomato pasta")
+        tap(app.buttons["tonight.recipe.review"])
+        let error = app.descendants(matching: .any)["tonight.recipe.servingsError"]
+        XCTAssertTrue(error.waitForExistence(timeout: 5))
+        let servings = app.textFields["tonight.recipe.servings"]
+        XCTAssertTrue(servings.isHittable)
+        servings.typeText("2")
+        dismissRecipeKeyboard()
+        for name in ["Pasta", "Tomatoes"] {
+            let toggle = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                "tonight.recipe.manual.", name)).firstMatch
+            tap(toggle, at: CGVector(dx: 0.92, dy: 0.5))
+        }
+        tap(app.buttons["tonight.recipe.review"])
+        tap(app.buttons["tonight.recipe.save"])
+        tap(app.buttons["tonight.recipe.returnToMatches"])
+        let choose = app.buttons["Choose Tomatoes for shopping list"]
+        tap(choose)
+        tap(app.buttons["dinner.handoff.startPickup"])
+        tap(app.buttons["ledgerCreateShop"])
+        let targets = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinner.handoff.ingredient."))
+        XCTAssertEqual(targets.matching(NSPredicate(format: "label CONTAINS %@", "Tomatoes")).firstMatch.value as? String, "1")
+        XCTAssertEqual(targets.matching(NSPredicate(format: "label CONTAINS %@", "Pasta")).firstMatch.value as? String, "0")
+        tap(app.buttons["dinner.handoff.review"])
+        tap(app.buttons["dinner.handoff.confirm"])
+        XCTAssertTrue(app.descendants(matching: .any)["dinner.handoff.saved"].waitForExistence(timeout: 8))
+        tap(app.buttons["dinner.handoff.done"])
+        XCTAssertTrue(choose.waitForExistence(timeout: 8))
+        XCTAssertTrue(choose.isHittable)
+    }
+
     func testTonightOffersTypeAndPasteBeforePantrySetup() {
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(es)", "-AppleLocale", "es_MX"]
         app.launch()
@@ -937,7 +975,7 @@ import XCTest
             XCTAssertTrue(reviewed.waitForExistence(timeout: 5))
             tap(app.buttons["tonight.recipe.save"])
             tap(app.buttons["tonight.recipe.done"])
-            // iOS 17 exposes the label and disclosure chevron separately. Both are inside this row's frame.
+            // The trailing chevron also activates the full-row disclosure in either language.
             let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                 "tonight.result.", "Sopa de lentejas")).firstMatch
             let chevron = CGVector(dx: 0.94, dy: 0.5)

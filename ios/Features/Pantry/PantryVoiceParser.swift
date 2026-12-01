@@ -7,6 +7,7 @@ enum PantryVoiceIntent: Equatable, Sendable {
     case balanceQuery(String)
     case observation(PantryVoiceObservation)
     case askRemaining(food: String?, original: String)
+    case askAboutBatchAfterContainerUse(food: String?, original: String)
     case needsReview(String)
 }
 
@@ -100,7 +101,10 @@ enum PantryVoiceParser {
             source = item
         } else { return review }
 
-        if let fraction = fractionAndFood(source) {
+        if let fraction = fractionAndFood(source, forUse: true) {
+            if fraction.namesContainer {
+                return .askAboutBatchAfterContainerUse(food: fraction.food, original: text)
+            }
             return .askRemaining(food: fraction.food, original: text)
         }
 
@@ -297,10 +301,11 @@ enum PantryVoiceParser {
     }
 
     /// Separate the verbal qualifier before reading the fraction. An estimate never acquires an exact value.
-    private static func fractionAndFood(_ phrase: String) -> (remaining: PantryVoiceRemaining, food: String?, wording: String)? {
+    private static func fractionAndFood(_ phrase: String, forUse: Bool = false) -> (remaining: PantryVoiceRemaining, food: String?, wording: String, namesContainer: Bool)? {
         let qualifier = #"(?:(less than|under|menos de|more than|over|más de|about|around|roughly|like|como|aproximadamente|más o menos) )?"#
         let fraction = #"(half|a half|(?:la )?mitad|medi[oa]|(?:a |one |un )?quarter|(?:un )?cuarto|1/2|1/4)"#
-        let vessel = #"(?: (?:(?:(?:of |de )?(?:a |an |the |una? |la |el )|del ))?("# + container + #"))?"#
+        let article = forUse ? #"a |an |the |one |una? |la |el "# : #"a |an |the |una? |la |el "#
+        let vessel = #"(?: (?:(?:(?:of |de )?(?:"# + article + #")|del ))?("# + container + #"))?"#
         let name = #"(?: (?:of|de) (.+))?"#
         guard let parts = groups("^" + qualifier + fraction + vessel + name + "$", phrase),
               let value = try? Rational(1, matches(#"quarter|cuarto|1/4"#, parts[1]) ? 4 : 2)
@@ -310,12 +315,13 @@ enum PantryVoiceParser {
         let package = parts[2].isEmpty ? nil : parts[2]
         let wording = parts[3].isEmpty ? phrase : String(phrase.dropLast(parts[3].count))
             .replacingOccurrences(of: #" (?:of|de) $"#, with: "", options: [.regularExpression, .caseInsensitive])
-        switch parts[0].lowercased() {
-        case "": return (.fraction(value, container: package), food, wording)
-        case "less than", "under", "menos de": return (.lessThanFraction(value, container: package), food, wording)
-        case "more than", "over", "más de": return (.moreThanFraction(value, container: package), food, wording)
-        default: return (.aboutFraction(value, container: package), food, wording)
+        let remaining: PantryVoiceRemaining = switch parts[0].lowercased() {
+        case "": .fraction(value, container: package)
+        case "less than", "under", "menos de": .lessThanFraction(value, container: package)
+        case "more than", "over", "más de": .moreThanFraction(value, container: package)
+        default: .aboutFraction(value, container: package)
         }
+        return (remaining, food, wording, package != nil)
     }
 
     private static func consumedItem(_ wording: String, spanish: Bool) -> PantryVoiceItem? {

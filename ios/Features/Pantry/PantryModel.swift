@@ -521,7 +521,12 @@ final class PantryModel: ObservableObject, PantryErasureObserver {
         await didSave?()
     }
 
-    func load() async {
+    func load() async { await load(recoverPending: true) }
+
+    /// A read-only comparison must never reconcile or acknowledge a separate pending food change.
+    func loadForReceiptComparison() async { await load(recoverPending: false) }
+
+    private func load(recoverPending: Bool) async {
         guard !busy else { return }
         let token = generation
         busy = true
@@ -533,6 +538,7 @@ final class PantryModel: ObservableObject, PantryErasureObserver {
             if repository.pendingStore != nil {
                 let stored = try repository.readPending()
                 if let original = pending ?? stored {
+                    guard recoverPending else { throw PantryPendingStore.Failure.occupied }
                     pending = original
                     willMutateOrRecover?()
                     let recovery = try await repository.recoverPending(original, at: clock())

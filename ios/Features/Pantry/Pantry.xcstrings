@@ -1,6 +1,91 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Last saved: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last saved: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Última versión guardada: %@"
+          }
+        }
+      }
+    },
+    "You used part of one container": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You used part of one container"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usaste parte de un envase"
+          }
+        }
+      }
+    },
+    "Other containers may still be full. You can record one use and leave the total amount unknown.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other containers may still be full. You can record one use and leave the total amount unknown."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puede que los otros envases sigan llenos. Puedes registrar un uso y dejar sin especificar cuánto queda en total."
+          }
+        }
+      }
+    },
+    "Preview one use with the total unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview one use with the total unknown"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar un uso sin indicar cuánto queda"
+          }
+        }
+      }
+    },
+    "Estimate what’s left in the whole batch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimate what’s left in the whole batch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimar cuánto queda en todo el lote"
+          }
+        }
+      }
+    },
     "The paid amount for this purchase is unknown.": {
       "extractionState": "manual",
       "localizations": {

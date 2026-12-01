@@ -25,6 +25,11 @@ import RecordArchive
         var productUnit: UnitOfMeasure?
         var packIdentity: [String] = []
         var packLabel: String?
+        var recordedNames: Set<String> = []
+        func hasRecordedName(_ candidate: String) -> Bool {
+            let names = recordedNames.isEmpty ? [name] : Array(recordedNames)
+            return names.contains { $0.localizedCaseInsensitiveCompare(candidate) == .orderedSame }
+        }
         var productDigest: String? {
             guard let productUnit else { return nil }
             return try? ArchiveCodec.digest(ArchiveCodec.canonical([productUnit.rawValue, name] + packIdentity))
@@ -304,7 +309,7 @@ import RecordArchive
             let canRemember = distinctNames.count == 1 && units.count == 1 && confirmedPacks != nil && variants.count <= 1
             let identity = pack.map { [$0.key ?? "", $0.name, $0.size.amount.description, $0.size.unit.rawValue] } ?? []
             foods.append(Food(id: foodID, name: name, detail: details.joined(separator: "\n"),
-                              productUnit: canRemember ? units.first : nil, packIdentity: identity, packLabel: pack?.label))
+                              productUnit: canRemember ? units.first : nil, packIdentity: identity, packLabel: pack?.label, recordedNames: distinctNames))
         }
         foods.sort { left, right in
             if left.name == right.name { return left.id.uuidString < right.id.uuidString }

@@ -90,6 +90,24 @@ import CoreDomain
         catch { try projected.clear(); reload(kind); throw error }
         reload(kind)
     }
+    /// Identifies only the kind of a known tap. A current private session and its
+    /// consent are checked separately before either the summary or a new visit opens.
+    func recognizedKind(for handle: RouteHandle) -> AdultFoodSummaryKind? {
+        guard UIApplication.shared.isProtectedDataAvailable else { return nil }
+        return AdultFoodSummaryKind.allCases.first { kind in
+            guard let receipt = try? consent(kind), let projection = receipt.projection else { return false }
+            return projection.route == handle && projection.scope == receipt.token
+        }
+    }
+
+    func freshVisitToken(for handle: RouteHandle, kind: AdultFoodSummaryKind, access: PantryDigestAccess) -> UUID? {
+        guard UIApplication.shared.isProtectedDataAvailable, access.authorized(),
+              let receipt = try? consent(kind), receipt.belongs(to: access.scope),
+              let projection = receipt.projection, projection.route == handle, projection.scope == receipt.token
+        else { return nil }
+        return receipt.token
+    }
+
     func publishedKind(for handle: RouteHandle, now: Date, zone: TimeZone = .current) -> AdultFoodSummaryKind? {
         guard UIApplication.shared.isProtectedDataAvailable else { return nil }
         return AdultFoodSummaryKind.allCases.first { kind in
@@ -250,6 +268,7 @@ struct AdultHomeSummaryDestination: View {
     @ObservedObject private var home = AdultHomeSummaryStore.shared
     @State private var model: PantryModel?
     @State private var openedTonight: TonightSession?
+    @State private var newPantryVisit: UUID?
     @ObservedObject private var digest = PantryDigestStore.shared
 
     private struct TonightSession: Equatable {
@@ -276,7 +295,10 @@ struct AdultHomeSummaryDestination: View {
                 if openedTonight == tonightSession { TonightEntry() }
                 else { SurfaceUnavailableView(showsClose: true) }
             } else if let child, let current = PantryDigestAccess.current(pickup: pickup, access: access, household: household, child: child) {
-                if kind == .tonight, home.permitsTonight(handle, access: current,
+                if let newPantryVisit, kind == .useSoon, let model,
+                   newPantryVisit == home.freshVisitToken(for: handle, kind: kind, access: current) {
+                    PantryDigestList(model: model, access: current)
+                } else if kind == .tonight, home.permitsTonight(handle, access: current,
                             basis: try? TonightHomeBasis.current(ledger: ledger, pickup: pickup)) {
                     ProgressView().task {
                         guard current.authorized(), let session = tonightSession, session.scope == current.scope,
@@ -288,8 +310,16 @@ struct AdultHomeSummaryDestination: View {
                           home.permitsUseSoon(handle, access: current, lots: snapshot.lots, digest: digest) {
                     if let model { PantryDigestList(model: model, access: current) }
                     else { ProgressView().task { model = pickup.makePantryModel() } }
-                } else { SurfaceUnavailableView(showsClose: true) }
-            } else { SurfaceUnavailableView(showsClose: true) }
+                } else if let token = home.freshVisitToken(for: handle, kind: kind, access: current),
+                          kind == .useSoon || tonightSession?.consent == token {
+                    SurfaceUnavailableView(showsClose: true, summaryFallback: true,
+                        freshTitle: SurfaceCopy.text(kind == .tonight ? "Open current dinner plans" : "Open current pantry checks")) {
+                        guard current.authorized(), token == home.freshVisitToken(for: handle, kind: kind, access: current) else { return }
+                        if kind == .tonight, let session = tonightSession, session.consent == token { openedTonight = session }
+                        else if kind == .useSoon { model = pickup.makePantryModel(); newPantryVisit = token }
+                    }
+                } else { SurfaceUnavailableView(showsClose: true, summaryFallback: true) }
+            } else { SurfaceUnavailableView(showsClose: true, summaryFallback: true) }
         }.privacySensitive()
     }
 }

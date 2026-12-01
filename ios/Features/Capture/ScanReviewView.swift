@@ -69,6 +69,7 @@ import CoreDomain
     @FocusState private var focusedField: InputField?
     @AccessibilityFocusState private var capturedWordingFocused: Bool
     @AccessibilityFocusState private var printedReviewFocused: Bool
+    @AccessibilityFocusState private var printedCheckFocused: Bool
     @FocusState private var structuredFieldFocus: StructuredCaptureField?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -451,6 +452,8 @@ import CoreDomain
                 }
                 Toggle(captureText("I checked the printed lines."), isOn: $model.confirmed)
                     .toggleStyle(LabeledRowToggleStyle())
+                    .accessibilityFocused($printedCheckFocused)
+                    .id("scan.receipt.printedCheck")
                 if let storeIssue {
                     Button {
                         storeFocusRequest = UUID()
@@ -464,9 +467,21 @@ import CoreDomain
                     Text(captureText("Mark the printed lines as reviewed to continue."))
                         .foregroundStyle(Theme.secondary)
                 }
-                Button(captureText("Review receipt details")) { finishEvidence() }
+                Button(captureText(model.confirmed ? "Review receipt details" : "Check printed lines to continue")) {
+                    guard canReview, storeIssue == nil else { return }
+                    if model.confirmed {
+                        finishEvidence()
+                    } else {
+                        focusedField = nil
+                        scroll.scrollTo("scan.receipt.printedCheck", anchor: .center)
+                        Task { @MainActor in
+                            await Task.yield()
+                            if canReview, !model.confirmed, receiptLines != nil { printedCheckFocused = true }
+                        }
+                    }
+                }
                     .buttonStyle(PrimaryAction())
-                    .disabled(!canReview || !model.confirmed || receiptLines?.isEmpty != false || storeIssue != nil)
+                    .disabled(!canReview || receiptLines?.isEmpty != false || storeIssue != nil)
                     .accessibilityIdentifier("scan.receipt.review")
             }
         }
@@ -818,6 +833,7 @@ private struct ReceiptSectionCapture: View {
         WorkingForm {
             nextPhotoControls
             if !draft.sections.isEmpty {
+                if start == .sections { captureCoverage }
                 Button { beginReview() } label: {
                     JournalActionLabel(captureText("Review receipt lines"), systemImage: "checklist")
                 }.disabled(draft.hasUnresolvedOverlap).accessibilityIdentifier("receipt.sections.review")
@@ -847,6 +863,23 @@ private struct ReceiptSectionCapture: View {
         .disabled(job != nil || !authorize())
         .navigationTitle(captureText(start == .sections ? "Scan receipt sections" : "Receipt photo"))
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(captureText("Cancel")) { clear(); dismiss() } } }
+    }
+
+    private var captureCoverage: some View {
+        let pages = draft.sections.map(\.page)
+        let document = ExtractedReceiptDocument(digest: Data(), pages: pages)
+        return Section(captureText("Before putting the receipt away")) {
+            coverageRow(captureText("Store wording"), found: document.possiblePrintedStore != nil)
+            coverageRow(captureText("Purchase date wording"), found: document.purchaseDateEvidence(at: Date()) != nil)
+            coverageRow(captureText("Final total wording"), found: document.showsPossibleFinalTotal)
+            Text(captureText("Add a section or retake one if the print is missing. You can review with unknowns. Only you confirm payment."))
+                .font(.footnote).foregroundStyle(Theme.secondary)
+        }
+        .accessibilityIdentifier("receipt.sections.coverage")
+    }
+
+    private func coverageRow(_ title: String, found: Bool) -> some View {
+        LabeledContent(title, value: captureText(found ? "Possible match" : "Not identified"))
     }
 
     private func photoSection(at position: Int) -> some View {

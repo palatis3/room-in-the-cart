@@ -47,6 +47,10 @@ export const publicPages = {
             "es": "En Compras, toca Comparar precios por tamaño. En versiones anteriores se llama Comparar paquetes. Ingresa la cantidad que necesitas, la cantidad aprovechable de cada paquete y su precio. Si el paquete usa otro tipo de unidad, ingresa dos cantidades equivalentes de la etiqueta o de una medición propia, por ejemplo, 120 gramos de esa harina por 1 taza. Si no tienes ese dato, deja la conversión en blanco."
           },
           {
+            "en": "Choose US dollars (USD) or Mexican pesos (MXN) before entering either price. Use the same currency for both packs. A saved comparison keeps its original currency.",
+            "es": "Elige dólares estadounidenses (USD) o pesos mexicanos (MXN) antes de ingresar los precios. Usa la misma moneda para ambos paquetes. Una comparación guardada conserva su moneda original."
+          },
+          {
             "en": "Review the whole packs needed, the usable food and the cost. An unknown usable amount or missing price stays unresolved. Save the comparison to reopen it in History (Records in earlier versions).",
             "es": "Revisa los paquetes completos necesarios, la comida aprovechable y el costo. Si la cantidad aprovechable es desconocida o falta un precio, el resultado sigue sin resolverse. Guarda la comparación para volver a abrirla en Historial."
           },
@@ -278,6 +282,24 @@ export const publicPages = {
           {
             "en": "An adult contributor can send grocery requests. A cook can read the shared pickup instructions and may suggest changes if the invitation allows it. If sign-in is unavailable, contact the person who invited you directly. Your private list and pantry stay on your iPhone.",
             "es": "Un adulto que colabora puede enviar solicitudes de productos. Quien cocina puede leer las instrucciones para esa compra y proponer cambios si la invitación lo permite. Si no puedes iniciar sesión, habla con quien te invitó. Tu lista y tu despensa privadas siguen en tu iPhone."
+          }
+        ]
+      },
+      {
+        "id": "receipt-draft",
+        "title": {
+          "en": "Resume a saved receipt draft",
+          "es": "Retomar un borrador de recibo guardado"
+        },
+        "keywords": "ticket captura screenshot",
+        "paragraphs": [
+          {
+            "en": "During receipt review, choose Save draft on this iPhone before leaving. Choose Update saved draft after editing an existing draft.",
+            "es": "Antes de salir de la revisión del recibo, elige Guardar borrador en este iPhone. Si editas un borrador existente, elige Actualizar borrador guardado."
+          },
+          {
+            "en": "On the same iPhone, open History, then Receipts and drafts. Open your draft and check the lines before confirming what goes into Pantry. If you left without saving, start a receipt and select the original image again.",
+            "es": "En el mismo iPhone, abre Historial y luego Recibos y borradores. Abre el borrador y revisa los renglones antes de confirmar qué alimentos van a la despensa. Si saliste sin guardar, inicia un recibo y vuelve a seleccionar la imagen original."
           }
         ]
       }

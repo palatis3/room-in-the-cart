@@ -53,6 +53,34 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(added.label.contains("huevos"))
     }
 
+    func testMultilineBananasCanEditAmountBesideNameWithoutCheckingOrChangingLimes() {
+        launch()
+        tap(app.buttons["shop.addFirstList"])
+        let editor = app.textViews["ledgerImportText"]
+        tap(editor)
+        editor.typeText("Bananas\nLimes")
+        tap(app.buttons["ledgerReviewImport"])
+        tap(app.buttons["ledgerCommitImport"])
+        let banana = app.fullListGrocery(labeled: "Inspect Bananas")
+        reveal(banana)
+        let id = String(banana.identifier.dropFirst("ledgerInspect-".count))
+        let edit = app.buttons["ledgerEditAmount-" + id]
+        tap(edit)
+        XCTAssertEqual(app.staticTexts["ledgerContributionName"].label, "Bananas")
+        let field = app.textFields["Quantity (optional)"]
+        tap(field)
+        field.typeText("6")
+        tap(app.buttons["ledgerSaveContributionChanges"])
+        reveal(edit)
+        XCTAssertTrue(edit.value as? String == "Bananas, 6 items", String(describing: edit.value))
+        XCTAssertTrue(app.buttons["ledgerCheck-" + id].exists)
+        XCTAssertTrue(app.fullListGrocery(labeled: "Inspect Limes").exists)
+        tap(edit)
+        tap(app.buttons["Cancel"])
+        reveal(edit)
+        XCTAssertEqual(edit.value as? String, "Bananas, 6 items")
+    }
+
     func testBatchShortcutPreservesUnsentGroceryAcrossFirstSaveAndPopulatedReturn() {
         launch()
         let field = element("quickGrocery.name")
@@ -427,9 +455,20 @@ final class RoomInTheCartUITests: XCTestCase {
         let note = "Sin sal"
         let field = element("quickGrocery.name")
         tap(field)
-        field.typeText(name + "\n")
+        let add = app.buttons["quickGrocery.keyboardAdd"]
+        let paste = app.buttons["quickGrocery.keyboardPaste"]
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: "quickGrocery.keyboardAdd"))
+        XCTAssertTrue(paste.isHittable)
+        XCTAssertFalse(add.isEnabled)
+        field.typeText(name)
+        XCTAssertTrue(add.isEnabled && add.isHittable)
+        XCTAssertGreaterThanOrEqual(add.frame.height, 44)
+        add.tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "quickGrocery.keyboardAdd"))
         XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 10))
-        openListAfterQuickEntry()
+        let openList = app.buttons["openPickupList"]
+        revealFullyInShop(openList)
+        openList.tap()
 
         let list = app.navigationBars["Lista de compras"]
         let item = app.fullListGrocery(labeled: "Ver detalles de " + name)
@@ -2094,6 +2133,17 @@ final class RoomInTheCartUITests: XCTestCase {
         let disclosure = app.buttons["shop.moreTools"]
         XCTAssertTrue(disclosure.waitForExistence(timeout: 5))
         XCTAssertTrue(grocery.waitForExistence(timeout: 5))
+        let shop = app.scrollViews["shopContentScroll"]
+        let heading = shop.staticTexts["Shopping list"].firstMatch
+        XCTAssertTrue(heading.exists)
+        XCTAssertTrue(shop.buttons["shop.addFirstList"].exists)
+        if heading.exists {
+            let headingFrame = heading.frame
+            let headerImages = shop.images.allElementsBoundByIndex.filter {
+                $0.frame.minY < headingFrame.maxY && $0.frame.maxY > headingFrame.minY
+            }
+            XCTAssertTrue(headerImages.isEmpty, "The empty list heading's decorative artwork must not add a VoiceOver stop.")
+        }
         let groceryBefore = grocery.frame
         let disclosureBefore = disclosure.frame
         captureShopFrames("Initial-Shop-before-audit")

@@ -86,6 +86,15 @@ private struct LocalDecisionList: View {
 }
 
 private struct FamilyDecisionServiceView: View {
+    @EnvironmentObject private var membership: MembershipCoordinator
+    @Environment(\.scenePhase) private var scene
+    private var permitsResults: Bool {
+        guard scene == .active, model.access == household.decisionAccess,
+              let member = membership.model, let context = member.context,
+              context.householdID == model.access.householdID, context.purchaserID == model.access.memberID,
+              !member.verificationFailed else { return false }
+        return member.hasPaidAccess
+    }
     @ObservedObject var household: HouseholdModel
     let localShopID: UUID?
     @StateObject private var model: FamilyDecisionModel
@@ -169,26 +178,40 @@ private struct FamilyDecisionServiceView: View {
                 }
             }
             Section(fd("Search household decisions")) {
+                if let shop = model.searchShopID {
+                    LabeledContent(fd("Searching shared shop"), value: String(shop.uuidString.suffix(8)))
+                } else {
+                    Text(fd("Search covers the shops you can currently search. The shop for a saved reference does not filter these results."))
+                }
                 TextField(fd("Filter by dish"), text: $dish)
                 TextField(fd("Filter by product"), text: $product)
                 TextField(fd("Filter by occasion"), text: $occasion)
-                Button(fd("Search decisions")) { search() }
-                ForEach(model.results) { result in
+                Button(fd("Search decisions")) { search() }.disabled(!permitsResults)
+                if !permitsResults {
+                    Text(HistoryCopy.text("History search and lasting preferences require an active adult planning seat. Saved decisions can still be opened."))
+                }
+                ForEach(permitsResults ? model.results : []) { result in
                     Button { Task { await model.open(shopID: result.shopId, id: result.id) } } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(verbatim: result.decision).font(.headline).foregroundStyle(Theme.ink)
                             if let context = result.dish ?? result.product ?? result.occasion {
                                 Text(verbatim: context).font(.subheadline).foregroundStyle(Theme.secondary)
                             }
+                            Text(result.scope == .lasting ? fd("Retained for future review") : fd("Applies to this pickup"))
+                            if let date = serviceDate(result.recordedAt) {
+                                Text(verbatim: date.formatted(date: .abbreviated, time: .shortened))
+                            }
+                            LabeledContent(fd("Shared shop"), value: String(result.shopId.uuidString.suffix(8)))
                         }
                     }
                 }
-                if model.searched && model.results.isEmpty { Text(fd("No matching decisions.")) }
-                if model.cursor != nil { Button(fd("More decisions")) { search(more: true) } }
+                if permitsResults && model.searched && model.results.isEmpty { Text(fd("No matching decisions.")) }
+                if permitsResults && model.cursor != nil { Button(fd("More decisions")) { search(more: true) } }
             }
             if let record = model.record { detail(record) }
         }
         .disabled(model.busy)
+        .onChange(of: permitsResults) { _, allowed in if !allowed { model.forgetSearch() } }
         .onChange(of: [dish,product,occasion]) { _,_ in model.forgetSearch() }
         .onChange(of: chosenShop) { _,_ in
             recordID = ""; observation = ""; model.closeRecord()
@@ -258,6 +281,6 @@ private struct FamilyDecisionServiceView: View {
         Binding(get: { draft[keyPath:key] ?? "" }, set: { draft[keyPath:key] = $0.isEmpty ? nil : $0 })
     }
     private func search(more: Bool = false) {
-        Task { await model.search(dish:cleanDecisionField(dish), product:cleanDecisionField(product), occasion:cleanDecisionField(occasion),more:more) }
+        Task { await model.search(dish:cleanDecisionField(dish), product:cleanDecisionField(product), occasion:cleanDecisionField(occasion),more:more, permitsResults: { permitsResults }) }
     }
 }

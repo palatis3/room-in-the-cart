@@ -19,6 +19,8 @@ const labels = {
   policy: { en: 'Read the privacy policy', es: 'Leer la política de privacidad' },
   license: { en: 'Read Apple’s standard license agreement', es: 'Leer el contrato de licencia estándar de Apple' },
   supportSite: { en: 'Visit the support website', es: 'Visitar el sitio de soporte' },
+  receiptHelp: { en: 'Resume a saved receipt draft', es: 'Retomar un borrador de recibo guardado' },
+  receiptGuide: { en: 'Read the receipt-to-pantry guide', es: 'Leer la guía del ticket a la despensa' },
   membershipHelp: { en: 'Get help with renewal, cancellation or restoring a purchase', es: 'Obtener ayuda para renovar, cancelar o restaurar una compra' },
   fallback: { en: 'If the page does not open, contact support.', es: 'Si la página no se abre, contacta a soporte.' },
   support: { en: 'Contact support', es: 'Contactar con soporte' },
@@ -178,6 +180,7 @@ export function mountPublicPage(root: HTMLElement, configuration: PublicSiteConf
     }
     if (key === 'support') {
       introduction.append(resourceLink(labels.supportSite[language], 'https://help.roominthecart.com/support?lang=' + language));
+      introduction.append(resourceLink(labels.receiptHelp[language], '/help?lang=' + language + '#receipt-draft'));
     }
     const contents = element('nav'); contents.className = 'public-contents'; contents.setAttribute('aria-label', labels.contents[language]);
     const contentsTitle = element('h2', labels.contents[language]); const contentsList = element('ul');
@@ -244,6 +247,12 @@ export function mountPublicPage(root: HTMLElement, configuration: PublicSiteConf
       const article = element('section'); article.className = 'public-article'; article.id = sectionIds[index]!; article.tabIndex = -1;
       const title = element('h2', section.title[language]); title.id = article.id + '-title'; article.setAttribute('aria-labelledby', title.id);
       article.append(title); for (const paragraph of section.paragraphs) article.append(element('p', paragraph[language]));
+      if (key === 'help' && article.id === 'history') {
+        article.append(resourceLink(labels.receiptHelp[language], '#receipt-draft'));
+      } else if (key === 'help' && article.id === 'receipt-draft') {
+        const path = language === 'en' ? '/guides/receipt-to-pantry/' : '/es/guias/del-ticket-a-la-despensa/';
+        article.append(resourceLink(labels.receiptGuide[language], 'https://roominthecart.com' + path));
+      }
       articles.push(article);
       sections.append(article);
     });

@@ -1156,6 +1156,74 @@
           }
         }
       }
+    },
+    "Live shared list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live shared list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista compartida en tiempo real"
+          }
+        }
+      }
+    },
+    "Both adults can mark the shared items as picked. The assigned shopper handles checkout.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both adults can mark the shared items as picked. The assigned shopper handles checkout."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ambas personas pueden marcar los artículos compartidos que ya llevan. Quien tiene asignada la compra se encarga de pagar."
+          }
+        }
+      }
+    },
+    "The row changed. Check the current count before making another change.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The row changed. Check the current count before making another change."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El artículo cambió. Revisa la cantidad actual antes de hacer otro cambio."
+          }
+        }
+      }
+    },
+    "The row changed. This change wasn’t applied. Check the current count.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The row changed. This change wasn’t applied. Check the current count."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El artículo cambió. Este cambio no se aplicó. Revisa la cantidad actual."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

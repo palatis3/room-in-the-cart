@@ -17,7 +17,9 @@ import HouseholdClient
     @Published private(set) var results: [FamilyDecisionRecord] = []
     @Published private(set) var cursor: UUID?
     @Published private(set) var searched = false
+    @Published private(set) var searchShopID: UUID?
     @Published private(set) var lastWrite: UUID?
+    private var searchGeneration = UUID()
     private var filters: [String?] = [nil,nil,nil]
     init(access: FamilyDecisionAccess, service: HouseholdService, store: HistoryPendingStore,
          currentAccess: @escaping () -> FamilyDecisionAccess?) {
@@ -32,7 +34,9 @@ import HouseholdClient
             self.forgetSearch()
             let epoch = await self.store.epoch()
             let page = try await self.service.historyOwnedShops()
+            let shopScope = await self.service.decisionSearchShopID
             guard self.live else { return }
+            self.searchShopID = shopScope
             self.shops = page.shops; self.shopCursor = page.nextCursor; self.epoch = epoch
             try await self.readReferences()
         }
@@ -62,22 +66,36 @@ import HouseholdClient
             if self.live { self.record = record }
         }
     }
-    func search(dish: String?, product: String?, occasion: String?, more: Bool = false) async {
+    func search(dish: String?, product: String?, occasion: String?, more: Bool = false,
+                permitsResults: () -> Bool = { true }) async {
+        guard permitsResults() else { forgetSearch(); return }
         if more && (cursor == nil || filters != [dish,product,occasion]) { return }
         await run {
             if !more {
                 self.results = []; self.record = nil; self.cursor = nil; self.searched = false
                 self.filters = [dish,product,occasion]
             }
-            let page = try await self.service.familyDecisions(dish: dish, product: product, occasion: occasion, cursor: more ? self.cursor : nil)
-            guard self.live else { return }
+            let generation = self.searchGeneration
+            let shopScope = await self.service.decisionSearchShopID
+            if more && self.searchShopID != shopScope { self.forgetSearch(); return }
+            let page: FamilyDecisionPage
+            do {
+                page = try await self.service.familyDecisions(dish: dish, product: product, occasion: occasion, cursor: more ? self.cursor : nil)
+            } catch {
+                self.forgetSearch()
+                throw error
+            }
+            let currentShop = await self.service.decisionSearchShopID
+            guard self.live, self.searchGeneration == generation else { return }
+            guard shopScope == currentShop, permitsResults() else { self.forgetSearch(); return }
+            self.searchShopID = currentShop
             let previous = Set(self.results.map(\.id))
             guard !page.decisions.contains(where: { previous.contains($0.id) }) else { throw ClientError.invalidResponse }
             self.results += page.decisions; self.cursor = page.nextCursor; self.searched = true
         }
     }
     func closeRecord() { record = nil }
-    func forgetSearch() { results = []; cursor = nil; searched = false }
+    func forgetSearch() { searchGeneration = UUID(); results = []; cursor = nil; searched = false }
     func save(shopID: UUID, recordID: UUID?, action: FamilyDecisionAction) async {
         guard canWrite, let epoch else { return }
         await run {

@@ -464,6 +464,22 @@ import LocalStore
         XCTAssertEqual(events.count, 1)
     }
 
+    func testReadOnlyReceiptComparisonCannotReconcileAnUnrelatedPendingChange() async throws {
+        let f = try await fixture(), original = try await stagedAdd(f)
+        let before = try await f.store.inventoryState()
+        let reader = editor(f)
+        await reader.loadForReceiptComparison()
+        XCTAssertNil(reader.snapshot)
+        XCTAssertFalse(reader.canEdit)
+        XCTAssertFalse(reader.permitsReceiptSource)
+        XCTAssertNil(reader.pending)
+        XCTAssertEqual(try f.journal.read(), original)
+        let after = try await f.store.inventoryState()
+        XCTAssertEqual(before, after)
+        let events = try await f.store.inventoryRecords(kind: .event)
+        XCTAssertTrue(events.isEmpty)
+    }
+
     func testStaleDiscardProvesNoReceiptAndAnotherCachedEditorNeverRestagesIt() async throws {
         let f = try await fixture(), add = try await stagedAdd(f)
         let first = editor(f)

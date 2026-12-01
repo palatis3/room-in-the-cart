@@ -3,14 +3,22 @@ import CryptoKit
 import Foundation
 import LocalStore
 
-struct ReceiptImportDraft {
+struct ReceiptImportDraft: Equatable {
     enum Treatment: Hashable, Codable {
-        case skip, add, keptSome, eaten, missing, chargeOrReturn, link(UUID)
+        case skip, receiptOnly, add, keptSome, eaten, missing, chargeOrReturn, link(UUID)
+
+        var receiptEffect: String {
+            switch self {
+            case .skip: "Left out of this save. No pantry stock is added."
+            case .add, .keptSome: "Keeps the line on the receipt and adds the usable amount to Pantry."
+            case .receiptOnly, .eaten, .missing, .chargeOrReturn, .link: "Keeps the line on the receipt without adding pantry stock."
+            }
+        }
 
         var recordsStock: Bool {
             switch self {
             case .add, .keptSome, .link: true
-            case .skip, .eaten, .missing, .chargeOrReturn: false
+            case .skip, .receiptOnly, .eaten, .missing, .chargeOrReturn: false
             }
         }
     }
@@ -106,6 +114,7 @@ struct ReceiptImportDraft {
     }
     var printedDate: ReceiptPrintedDate?
     var dateConfirmed = false
+    var hasOpenedComparison = false
     var lines: [Line]
 
     init(source: SourceMediaRecord, fromSavedPickup: Bool = false, lots: [InventoryLot] = [], now: Date = Date(), timeZone: TimeZone = .current, locale: Locale = .current) throws {
@@ -188,7 +197,7 @@ struct ReceiptImportDraft {
             let lineID = ReceiptAcquisition.lineID(receiptID: receiptID, ordinal: row.ordinal, document: lineDocumentID)
             let lotID: UUID, foodID: UUID, stock: ReceiptAcquisition.Stock
             switch row.treatment {
-            case .skip, .eaten, .missing, .chargeOrReturn: throw PantryReceiptError.invalid
+            case .skip, .receiptOnly, .eaten, .missing, .chargeOrReturn: throw PantryReceiptError.invalid
             case .add, .keptSome:
                 if tracksPutaway {
                     guard usable.amount > .zero, row.treatment != .keptSome || usable.amount < received.amount else {

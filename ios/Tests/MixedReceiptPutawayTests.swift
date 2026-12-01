@@ -161,6 +161,55 @@ import XCTest
         XCTAssertNotNil(session.problem)
     }
 
+    func testDelayedSaveAndPauseLeavesOnlyTheUnchangedPresentedReceipt() async throws {
+        let workspace = UUID()
+        let document = ExtractedReceiptDocument(digest: Data(repeating: 7, count: 32),
+            pages: [.init(id: 1, method: .imageOCR, lines: [.init(id: 1, text: "Bread")])])
+        let line = ReceiptLineDraft.Position(page: 1, line: 1)
+        func lines(selected: Bool) -> SavedReceiptDraft.Payload {
+            .lines(.init(workspaceID: workspace, document: document, merchant: "Mercado", stage: .receipt,
+                         selection: selected ? [line] : [], linkedAmountItems: [], reviewedWording: [:], omittedLines: []))
+        }
+
+        func replay(_ original: SavedReceiptDraft.Payload, duringWrite next: SavedReceiptDraft.Payload?,
+                    shouldLeave: Bool) async {
+            let started = AsyncStream<Void>.makeStream()
+            let resume = AsyncStream<Void>.makeStream()
+            var visible: SavedReceiptDraft.Payload? = original
+            var saved: SavedReceiptDraft.Payload?
+            var closed = false
+            let pause = ReceiptDraftPause(id: original.sourceID, current: { visible }, save: { snapshot in
+                started.continuation.yield()
+                var iterator = resume.stream.makeAsyncIterator()
+                _ = await iterator.next()
+                saved = snapshot
+                return true
+            }, leave: { closed = true })
+            let task = Task { await pause.perform() }
+            var iterator = started.stream.makeAsyncIterator()
+            _ = await iterator.next()
+            visible = next
+            resume.continuation.yield()
+            await task.value
+            XCTAssertEqual(saved, original)
+            XCTAssertEqual(visible, next)
+            XCTAssertEqual(closed, shouldLeave)
+        }
+
+        await replay(lines(selected: false), duringWrite: lines(selected: true), shouldLeave: false)
+        await replay(lines(selected: true), duringWrite: nil, shouldLeave: false)
+        await replay(lines(selected: true), duringWrite: lines(selected: true), shouldLeave: true)
+
+        let source = SourceMediaRecord(id: UUID(), target: .init(workspaceID: workspace, containerID: UUID(),
+            objectID: UUID(), revision: 1, kind: .receiptEvidence), originalText: "Bread", reviewedLabel: "Mercado",
+            imageJPEG: nil, barcode: nil, receiptLines: [.init(originalText: "Bread")], capturedAt: now)
+        let original = try ReceiptImportDraft(source: source, now: now)
+        var revised = original
+        revised.lines[0].name = "Pan integral"
+        await replay(.putaway(original), duringWrite: .putaway(revised), shouldLeave: false)
+        await replay(.putaway(revised), duringWrite: .putaway(revised), shouldLeave: true)
+    }
+
     func testUnclearQueueUsesOnlyFlaggedVisibleSourcePositions() throws {
         typealias Position = ExtractedReceiptDocument.Selection
         let document = ExtractedReceiptDocument(digest: Data(repeating: 4, count: 32), pages: [
@@ -203,6 +252,19 @@ import XCTest
         }
         XCTAssertEqual(decoded.lines.map(\.original), [original, cheese])
         XCTAssertEqual(decoded.lines.compactMap { $0.printed?.reviewedRateLine }, [correction, cheese])
+
+        XCTAssertFalse(decoded.hasOpenedComparison)
+        var previouslyCompared = draft
+        previouslyCompared.hasOpenedComparison = true
+        previouslyCompared.dateConfirmed = true
+        let resumedBytes = try JSONEncoder().encode(SavedReceiptDraft(payload: .putaway(previouslyCompared)))
+        guard case .putaway(let resumed) = try JSONDecoder().decode(SavedReceiptDraft.self, from: resumedBytes).payload else {
+            return XCTFail("Expected resumable purchase decisions")
+        }
+        XCTAssertTrue(resumed.hasOpenedComparison)
+        XCTAssertFalse(resumed.dateConfirmed)
+        XCTAssertNil(resumed.savedPickup)
+        XCTAssertTrue(resumed.lines.allSatisfy { $0.comparedPickup == nil && $0.comparedOrderLine == nil })
 
         let printed = try XCTUnwrap(draft.lines.last?.printed)
         var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(printed)) as? [String: Any])
@@ -635,7 +697,8 @@ import XCTest
         cleanup.track(repo)
         let before = try await repo.load(at: now)
         let words = ["Jars 2 ct USD 4.00", "Cracked eggs 12 ct USD 2.75", "Missing bag 1 ct USD 2.00",
-                     "Sandwich 1 ct USD 6.00", "Sandwich 1 ct USD 6.00", "Service fee USD 1.00", "Milk 1 ct USD 2.50"]
+                     "Sandwich 1 ct USD 6.00", "Sandwich 1 ct USD 6.00", "Service fee USD 1.00", "Milk 1 ct USD 2.50",
+                     "Bag for a friend", "Private line to omit"]
         var draft = try receipt(store: store, lines: words)
         XCTAssertTrue(draft.selectedLines.isEmpty)
         draft.receiptTotal = "24.25"
@@ -658,9 +721,12 @@ import XCTest
         draft.lines[6].treatment = .link(delivery)
         draft.lines[6].received = "1"
         draft.lines[6].usable = "1"
+        draft.lines[7].treatment = .receiptOnly
+        XCTAssertEqual(draft.lines[8].treatment, .skip)
+        let keptWords = Array(words.dropLast())
         let review = try await repo.reviewReceipt(draft, expected: before.state, at: now)
         XCTAssertEqual(review.newStockLineCount, 3)
-        XCTAssertEqual(review.putaway?.decisions.map(\.original), words)
+        XCTAssertEqual(review.putaway?.decisions.map(\.original), keptWords)
         XCTAssertEqual(review.facts.count, 4)
         try await repo.applyReceipt(review, at: now)
         let reopenedStore = try ComparisonStore(url: url, inventoryEnabled: true)
@@ -679,10 +745,13 @@ import XCTest
         let headers = try await reopened.putawayHeaders(after: nil)
         XCTAssertEqual(headers.map(\.totalMinor), [2425])
         let saved = try await reopened.putawayDecisions(receiptID: draft.receiptID, after: nil).sorted { $0.ordinal < $1.ordinal }
-        XCTAssertEqual(saved.map(\.original), words)
-        XCTAssertEqual(saved.map(\.kind), [.stored, .stored, .missing, .eaten, .keptSome, .chargeOrReturn, .linked])
-        XCTAssertEqual(saved.filter { $0.lotID == nil }.count, 3)
-        XCTAssertEqual(saved.last?.lotID, delivery)
+        XCTAssertEqual(saved.map(\.original), keptWords)
+        XCTAssertEqual(saved.map(\.kind), [.stored, .stored, .missing, .eaten, .keptSome, .chargeOrReturn, .linked, .receiptOnly])
+        XCTAssertEqual(saved.filter { $0.lotID == nil }.count, 4)
+        XCTAssertEqual(saved[6].lotID, delivery)
+        XCTAssertNil(saved.last?.lotID)
+        XCTAssertNil(byName["Bag for a friend"])
+        XCTAssertNil(byName["Private line to omit"])
         let repeatReview = try await reopened.reviewReceipt(draft, expected: after.state, at: now)
         XCTAssertEqual(repeatReview.newStockLineCount, 0)
         XCTAssertNil(repeatReview.batch)

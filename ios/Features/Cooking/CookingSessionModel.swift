@@ -66,7 +66,10 @@ import UserNotifications
 }
 
 @MainActor final class CookingSessionModel: ObservableObject {
-    @Published private(set) var session: CookingSession?
+    @Published private(set) var session: CookingSession? {
+        didSet { refreshTimerStatus() }
+    }
+    @Published private(set) var finishedTimerCount = 0
     @Published private(set) var stepNotes: [CookingStepNote] = []
     @Published private(set) var notesLoaded = false
     @Published private(set) var ready = false
@@ -90,6 +93,16 @@ import UserNotifications
             guard !test else { return false }
             return await CookingSessionAlerts.schedule(timer, ask: ask, current: current)
         }, removeAlerts: { if !test { CookingSessionAlerts.remove($0) } })
+    }
+
+    /// The shortcut and its accessibility value share one deadline-derived state.
+    /// Refreshing it never advances or persists the cook's current instruction.
+    @discardableResult func refreshTimerStatus() -> TimeInterval? {
+        let now = clock()
+        let timers = session?.timers ?? []
+        let finished = timers.filter { $0.remaining(at: now) == 0 }.count
+        if finishedTimerCount != finished { finishedTimerCount = finished }
+        return timers.compactMap(\.deadline).filter { $0 > now }.min()?.timeIntervalSince(now)
     }
 
     func load() {
@@ -159,7 +172,7 @@ import UserNotifications
             session.stepAmounts = amounts
         }
     }
-    func choose(_ index: Int) { _ = edit { $0.step = index } }
+    @discardableResult func choose(_ index: Int) -> Bool { edit { $0.step = index } }
     func returnToStep(of timer: CookingTimer) -> Bool {
         edit { session in
             guard session.timers.contains(timer), (0..<count).contains(timer.step) else { throw CookingSessionError.stale }

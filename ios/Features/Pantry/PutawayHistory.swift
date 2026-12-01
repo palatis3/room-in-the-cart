@@ -94,6 +94,7 @@ struct ReceiptIntactToggle: View {
             return pantryText("Printed quantity") + " · " + pantryPrintedQuantity(quantity, unit: unit)
         case .add: return putawayText("Put this food away")
         case .keptSome: return putawayText("Kept some")
+        case .receiptOnly: return putawayText("Keep on receipt only")
         case .eaten: return putawayText("Ate this")
         case .missing: return putawayText("Missing or unusable")
         case .chargeOrReturn: return putawayText("Fee, adjustment or return")
@@ -129,6 +130,7 @@ struct PutawayDecisionLabel: View {
     let currencyCode: String
     private var label: String {
         switch row.kind {
+        case .receiptOnly: putawayText("Kept on receipt only")
         case .eaten: putawayText("Ate this")
         case .missing: putawayText("Missing or unusable")
         case .chargeOrReturn: putawayText("Fee, adjustment or return")
@@ -280,6 +282,10 @@ struct PutawayHistoryDetail: View {
                         Label(putawayText("Choose receipt details to share"), systemImage: "square.and.arrow.up")
                     }
                     .accessibilityIdentifier("receipt.copy.choose")
+                }
+                if !isReadOnly, pageState == state, header.purchaseDay != nil,
+                   rows.contains(where: { ReceiptRestockPreview.foodName($0) != nil }) {
+                    ReceiptRestockLink(model: model, header: header)
                 }
                 if !isReadOnly {
                     let token = model.generation

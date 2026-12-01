@@ -1,6 +1,91 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "This credit changed. Review the current financial records.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This credit changed. Review the current financial records."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este crédito cambió. Revisa los registros financieros actuales."
+          }
+        }
+      }
+    },
+    "Record credit outcome": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record credit outcome"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrar el resultado del crédito"
+          }
+        }
+      }
+    },
+    "Replace this evidence draft?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace this evidence draft?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Reemplazar este borrador de comprobante?"
+          }
+        }
+      }
+    },
+    "Start fresh evidence": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start fresh evidence"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empezar un comprobante nuevo"
+          }
+        }
+      }
+    },
+    "The entered amount and evidence ID will be cleared. Check the linked record and enter the evidence for the new selection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The entered amount and evidence ID will be cleared. Check the linked record and enter the evidence for the new selection."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se borrarán el monto y el identificador del comprobante ingresados. Revisa el registro vinculado e ingresa el comprobante de la nueva selección."
+          }
+        }
+      }
+    },
     "Order review": {
       "localizations": {
         "en": {

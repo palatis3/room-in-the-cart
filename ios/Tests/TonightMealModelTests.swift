@@ -18,6 +18,14 @@ import RecordArchive
             freeLots: [.init(id: food, foodID: food, name: "Wraps", usable: q(3), confirmedAt: now, source: .pantry)],
             unresolvedFoods: [], sources: [])
     }
+    func testRecordedIngredientNameCanBeFoundWithoutClaimingTheLotHasEnoughFood() {
+        let food = TonightMealModel.Food(id: UUID(), name: "Pasta / Spaghetti", detail: "Amount unknown",
+            recordedNames: ["Pasta", "Spaghetti"])
+        XCTAssertTrue(food.hasRecordedName("pasta"))
+        XCTAssertFalse(food.hasRecordedName("Tomatoes"))
+        XCTAssertFalse(food.hasRecordedName("Spaghettini"))
+    }
+
     func testRememberedIdentityRechecksStockRestrictionsRecipeAndOwnerOnReopen() async throws {
         let foodID = UUID(), ingredient = MealIngredient(name: "Wrap", quantity: q(2))
         let recipe = MealTemplate(title: "Taco plate", ingredients: [ingredient])

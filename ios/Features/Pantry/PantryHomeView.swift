@@ -118,7 +118,7 @@ struct PantryHomeView: View {
             if showsActionBar {
                 HStack(alignment: .center, spacing: 14) {
                     addFood
-                    VStack(alignment: .leading, spacing: 4) { receiptEntry }
+                    ReceiptAddButton(model: model, identifier: "pantry.receipt") { sheet = .receipt }
                         .buttonStyle(.plain)
                         .lineLimit(2)
                 }
@@ -383,7 +383,7 @@ struct PantryHomeView: View {
 
     private var receiptEntry: some View {
         ReceiptStartButton(model: model, presentingReceipt: sheet?.id == "receipt", identifier: "pantry.receipt",
-                           resume: { sheet = .resumeReceipt($0) }) {
+                           includesAdd: !showsActionBar, resume: { sheet = .resumeReceipt($0) }) {
             sheet = .receipt
         }
     }
@@ -483,10 +483,10 @@ struct PantryHomeView: View {
                                 }
                                 if !showsActionBar { addFood }
                                 else { Rectangle().fill(Theme.action.opacity(0.65)).frame(height: 1).accessibilityHidden(true) }
+                                receiptEntry
                             }
                             .padding(.vertical, 4)
                             .listRowBackground(Theme.canvas)
-                            if !showsActionBar { receiptEntry }
                         }
                         if let digestAccess, let basis = digestBasis, let digest, digest.basis == basis {
                             let checks = digest.document.earliestHomeChecks(lots: snapshot.lots, now: clock, zone: .current, location: selectedLocation)

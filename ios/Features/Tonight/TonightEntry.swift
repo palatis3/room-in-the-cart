@@ -39,12 +39,21 @@ struct TonightEntry: View {
     }
     @State private var openRecipe: OpenRecipe?
     @State private var requestedIngredient: IngredientAnchor?
+    @AccessibilityFocusState private var focusedIngredient: IngredientAnchor?
+    private struct GroceryRoute: Identifiable {
+        let recipe: MealTemplate
+        let ingredient: UUID
+        let scope: Scope
+        var id: UUID { ingredient }
+    }
+    @State private var groceryRoute: GroceryRoute?
+    @State private var groceryReturn: GroceryRoute?
     @State private var requestedSection: ChoiceSection?
     @AccessibilityFocusState private var focusedSection: ChoiceSection?
     @State private var choosing: MealTemplate?
     @State private var sourceToReview: TonightMealModel.Source?
     private enum RecipeEntry: String, Identifiable {
-        case type, paste
+        case type, paste, example
         var id: Self { self }
     }
     @State private var recipeEntry: RecipeEntry?
@@ -106,6 +115,18 @@ struct TonightEntry: View {
 
     var body: some View {
         pantryUpdates
+            .sheet(item: $groceryRoute, onDismiss: returnFromGroceries) { route in
+                if scope == route.scope, isCurrentRecipe(route.recipe) {
+                    NavigationStack {
+                        SavedDinnerHandoffView(recipe: route.recipe, selectingGroceries: true, initialIngredientID: route.ingredient)
+                    }
+                } else {
+                    VStack(spacing: 16) {
+                        Text(tonightText("Refresh before reviewing this match."))
+                        Button(ledgerText("Done")) { groceryRoute = nil }
+                    }
+                }
+            }
             .sheet(item: $foodToReview) { food in
                 if let original = model.input, let originalScope = scope {
                     NavigationStack {
@@ -122,7 +143,7 @@ struct TonightEntry: View {
                 Task { await refresh(); revealSavedRecipe() }
             }) { entry in
                 NavigationStack {
-                    TonightRecipeReview(ledger: ledger, source: nil, pasteEntry: entry == .paste, currentIdentity: { recipeAuthor },
+                    TonightRecipeReview(ledger: ledger, source: nil, pasteEntry: entry == .paste, startsWithExample: entry == .example, currentIdentity: { recipeAuthor },
                         matchSavedRecipe: canLoadRecipes ? { recipeToMatch = $0 } : nil)
                 }
             }
@@ -187,6 +208,7 @@ struct TonightEntry: View {
             .task(id: scope) {
                 closeRecipe()
                 recipeToMatch = nil
+                groceryRoute = nil; groceryReturn = nil
                 localProductGeneration = nil
                 linkedReceipt = nil
                 model.invalidate(); preview = nil; choosing = nil; sourceToReview = nil; foodToReview = nil; recipeToReview = nil
@@ -247,6 +269,7 @@ struct TonightEntry: View {
                 await Task.yield()
                 guard !Task.isCancelled, openRecipe?.id == anchor.recipe, choosing == nil else { return }
                 scroll.scrollTo(anchor, anchor: .center)
+                if UIAccessibility.isVoiceOverRunning { focusedIngredient = anchor }
                 requestedIngredient = nil
             }
         }
@@ -499,6 +522,8 @@ struct TonightEntry: View {
         addRecipeButton.buttonStyle(PrimaryAction())
         Button(dinnerText("Paste a recipe")) { recipeEntry = .paste }
             .accessibilityIdentifier("tonight.pasteRecipe")
+        Button(tonightText("Explore an editable example")) { recipeEntry = .example }
+            .accessibilityIdentifier("tonight.exampleRecipe")
     }
 
     private var addRecipeButton: some View {
@@ -570,6 +595,31 @@ struct TonightEntry: View {
         }
     }
 
+    private func isCurrentRecipe(_ recipe: MealTemplate) -> Bool {
+        ledger.workspace.mealTemplates.contains(recipe) ||
+            ledger.workspace.dinnerPlanning.acceptedDinners.contains { $0.template == recipe }
+    }
+
+    private func returnFromGroceries() {
+        guard let route = groceryReturn else { return }
+        groceryReturn = nil
+        guard scope == route.scope else { return }
+        guard isCurrentRecipe(route.recipe), let review = model.reviews.first(where: { $0.recipe == route.recipe }),
+              review.ingredients.contains(where: { $0.id == route.ingredient }) else {
+            closeRecipe()
+            message = tonightText("The recipe changed. Choose an ingredient again.")
+            requestedSection = .saved
+            return
+        }
+        if openRecipe?.id != route.recipe.id {
+            let section: RecipeSection = model.suggestions.contains(review) ? .matches : .needsReview
+            let rows = section == .matches ? visibleSuggestions : visibleReview
+            guard let index = rows.firstIndex(where: { $0.id == review.id }) else { return }
+            openRecipe = OpenRecipe(id: review.id, section: section, index: index)
+        }
+        requestedIngredient = IngredientAnchor(recipe: review.id, ingredient: route.ingredient)
+    }
+
     private func closeRecipe() {
         requestedIngredient = nil
         openRecipe = nil
@@ -601,6 +651,7 @@ struct TonightEntry: View {
                 let foodID = model.matches[review.id]?[ingredient.id]
                 VStack(alignment: .leading, spacing: 5) {
                     Text(ingredient.name).font(.headline)
+                        .accessibilityFocused($focusedIngredient, equals: IngredientAnchor(recipe: review.id, ingredient: ingredient.id))
                     Text(ingredient.reviewedAmountLabel)
                     if ingredient.checkedWithoutAmount != true {
                         ingredientMatchPicker(review, ingredient: ingredient, foodID: foodID)
@@ -611,6 +662,25 @@ struct TonightEntry: View {
                         productMemory(review.recipe, ingredient: ingredient)
                         Text(tonightText(row?.hasUnresolvedStock == true ? "Stock count or reservation needs review." :
                             row?.covered == true ? "Covered by currently free pantry food." : "Missing or unresolved quantity — review before choosing."))
+                    } else if let foods = model.input?.foods {
+                        let namedInPantry = foods.contains { $0.hasRecordedName(ingredient.name) }
+                        Text(tonightText(namedInPantry
+                            ? "A pantry entry has this name. Check how much you have."
+                            : "No matching name in this pantry review. Check what you have."))
+                            .foregroundStyle(Theme.secondary)
+                    }
+                    if let scope, review.eligibility.eligible {
+                        Button {
+                            let route = GroceryRoute(recipe: review.recipe, ingredient: ingredient.id, scope: scope)
+                            groceryReturn = route
+                            groceryRoute = route
+                        } label: {
+                            Label(tonightText("Choose for shopping list"), systemImage: "cart.badge.plus")
+                                .frame(minHeight: 44, alignment: .leading)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(Text(verbatim: String(format: tonightText("Choose %@ for shopping list"), ingredient.name)))
+                        .accessibilityIdentifier("tonight.grocery." + ingredient.id.uuidString)
                     }
                 }.id(IngredientAnchor(recipe: review.id, ingredient: ingredient.id))
             }
@@ -676,8 +746,8 @@ struct TonightEntry: View {
                 }
             }.padding(.vertical, 4)
             .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("tonight.result." + review.id.uuidString)
         }
+        .disclosureGroupStyle(LabeledFormDisclosureStyle(identifier: "tonight.result." + review.id.uuidString))
     }
     @ViewBuilder private func ingredientMatchPicker(_ review: PantryMealMatcher.Review, ingredient: MealIngredient, foodID: UUID?) -> some View {
         let title = tonightText("Reviewed pantry match")

@@ -39,19 +39,31 @@ struct LedgerIngredientView: View {
         shop?.contributions(forLineID: lineID).contains(where: { $0.source.isMeal }) == true
             ? ledgerText("Inspect ingredient") : tripText("Item details")
     }
-    private enum Focus: Hashable { case status }
+    private enum Focus: Hashable { case status, sources }
     @AccessibilityFocusState private var focus: Focus?
     var body: some View {
+        ScrollViewReader { reader in
+            content(reader)
+        }
+    }
+
+    private func content(_ reader: ScrollViewProxy) -> some View {
         JournalList {
             if let shop, let line {
                 let contributions = shop.contributions(forLineID: lineID)
                 let typedItemBatches = shop.typedItemBatchIDs
                 let primaryQuantitySource = shop.ordinaryQuantitySource(for: line, contributions: contributions,
-                                                                   typedItemBatches: typedItemBatches)
+                                                                   typedItemBatches: shop.directEntryBatchIDs)
                 Section {
                     Text(line.name).font(.title2.bold())
                     if let amount = shop.shoppingRowQuantity(for: line) {
                         Text(amount).font(.headline).accessibilityIdentifier("ledgerIngredientTotal")
+                    }
+                    if contributions.count > 1 {
+                        Button(quickGroceryText("See where this amount comes from")) {
+                            reader.scrollTo("ledger.sourceBreakdown", anchor: .top)
+                            if UIAccessibility.isVoiceOverRunning { focus = .sources }
+                        }.accessibilityIdentifier("ledgerIngredientSources")
                     }
                     if let primaryQuantitySource {
                         Button { sheet = .contribution(primaryQuantitySource.id) } label: { editQuantityLabel }
@@ -96,7 +108,7 @@ struct LedgerIngredientView: View {
                 }
                 PrivatePackagePhotoLink(model: model, shop: shop, line: line)
                 TripItemSettingsLink(model: model, shop: shop, line: line)
-                Section(ledgerText("Where this need came from")) {
+                Section {
                     if contributions.contains(where: { $0.source.isProtected }) {
                         Toggle(ledgerText("Show protected needs"), isOn: $showProtectedNeeds)
                             .accessibilityIdentifier("ledgerShowProtectedNeeds")
@@ -136,6 +148,10 @@ struct LedgerIngredientView: View {
                             }
                         }.padding(.vertical, 6).disabled(model.saving || model.hasPendingSave)
                     }
+                } header: {
+                    Text(ledgerText("Where this need came from"))
+                        .accessibilityFocused($focus, equals: .sources)
+                        .id("ledger.sourceBreakdown")
                 }
                 Section {
                     Button(ledgerText("Protect an amount for lunch or another need")) { sheet = .protectedNeed }
@@ -164,7 +180,7 @@ struct LedgerIngredientView: View {
                         case .link(let id): LedgerLinkView(model: model, shop: shop, contributionID: id)
                         case .protectedNeed: LedgerProtectedNeedView(model: model, shop: shop, line: line)
                         case .handle: LedgerHandleView(model: model, shopID: shopID, lineID: lineID)
-                        case .trash: LedgerTrashView(model: model, shop: shop, line: line)
+                        case .trash: LedgerTrashView(model: model, shop: shop, line: line, showsProtected: showProtectedNeeds)
                         case .packs: LedgerPackChoiceView(model: model, shopID: shopID, lineID: lineID)
                         }
                     }
@@ -196,10 +212,17 @@ struct LedgerIngredientView: View {
 }
 
 extension ShoppingLedger {
+    /// Plain private list entry, including more than one line pasted into a typed field.
+    var directEntryBatchIDs: Set<UUID> {
+        Set(importBatches.lazy.filter {
+            $0.undoneAt == nil && ($0.source == .typed || $0.source == .paste)
+        }.map(\.id))
+    }
+
     func ordinaryQuantitySource(for line: ShoppingLine,
                                 contributions: [LedgerContribution], typedItemBatches: Set<UUID>) -> LedgerContribution? {
         guard !line.isTrashed, !line.isHandled, !line.isChecked, contributions.count == 1,
-              let source = contributions.first,
+              line.tripPick == nil, line.packagePick == nil, let source = contributions.first, source.capture == nil,
               !allocations.contains(where: { $0.supplyContributionID == source.id || $0.demandContributionID == source.id })
         else { return nil }
         switch source.source {
@@ -377,6 +400,11 @@ struct LedgerContributionEditor: View {
     @State private var notes: String
     @State private var validation: String?
     @State private var confirmingRemoval = false
+    @State private var reviewedRevision: UUID?
+    @State private var reviewedWorkspace: UUID?
+    private var currentShop: ShoppingLedger? { model.shop.flatMap { $0.id == shopID ? $0 : nil } }
+    private var sourceLabel: String? { currentShop.map { ledgerSourceLabel(contribution, shop: $0) } }
+
     @FocusState private var focusedField: String?
     private var hasEdits: Bool {
         amount != contribution.editableAmount || unit != GroceryEntryUnit(contribution) || notes != ledgerEditableNote(contribution)
@@ -387,6 +415,8 @@ struct LedgerContributionEditor: View {
         self.onFinish = onFinish
         self.authorize = authorize
         self.model = model; self.shopID = shopID; self.contribution = contribution
+        _reviewedRevision = State(initialValue: model.shop?.revisionID)
+        _reviewedWorkspace = State(initialValue: model.sourceWorkspaceID)
         _amount = State(initialValue: contribution.editableAmount)
         _unit = State(initialValue: GroceryEntryUnit(contribution))
         _notes = State(initialValue: ledgerEditableNote(contribution))
@@ -398,6 +428,10 @@ struct LedgerContributionEditor: View {
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("ledgerContributionName")
+                if let sourceLabel {
+                    Text(verbatim: sourceLabel + " · " + contribution.sourceQuantityLabel)
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
                 if contribution.originalText != contribution.productName {
                     Text(verbatim: ledgerFormat("Original wording: %@", contribution.originalText))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -445,9 +479,25 @@ struct LedgerContributionEditor: View {
             .interactiveDismissDisabled(model.saving)
             .confirmationDialog(ledgerText("Remove only this contribution?"), isPresented: $confirmingRemoval, titleVisibility: .visible) {
                 Button(ledgerText("Remove contribution"), role: .destructive) {
-                    Task { if await model.editShop(key: "remove-source-\(contribution.id)", shopID: shopID, authorize: authorize, { try $0.removeContribution(contributionID: contribution.id) }) { finish() } }
+                    Task {
+                        if await model.editShop(key: "remove-source-\(contribution.id)", shopID: shopID, authorize: authorize, { current in
+                            try checkReview(current)
+                            try current.removeContribution(contributionID: contribution.id)
+                        }) { finish() }
+                    }
                 }
-            } message: { Text(ledgerText("Other sources remain saved. Needs linked to this quantity may require another source.")) }
+            } message: {
+                Text(verbatim: [sourceLabel, contribution.sourceQuantityLabel,
+                    ledgerText("Other sources remain saved. Needs linked to this quantity may require another source.")]
+                    .compactMap { $0 }.joined(separator: " · "))
+            }
+    }
+
+    private func checkReview(_ current: ShoppingLedger) throws {
+        guard let reviewedWorkspace, model.sourceWorkspaceID == reviewedWorkspace,
+              model.shop?.id == shopID, current.revisionID == reviewedRevision,
+              current.contributions(forLineID: contribution.lineID).contains(contribution)
+        else { throw LedgerError.stalePreview }
     }
 
     private func finish() {
@@ -467,6 +517,7 @@ struct LedgerContributionEditor: View {
         focusedField = nil
         Task {
             let saved = await model.editShop(key: "contribution-\(contribution.id)", shopID: shopID, authorize: authorize) { current in
+                try checkReview(current)
                 try current.updateContribution(contributionID: contribution.id, quantity: quantity, notes: savedNotes, reviewedPackages: packages)
             }
             if saved { finish() }
@@ -614,32 +665,66 @@ private struct LedgerTrashView: View {
     @ObservedObject var model: LedgerModel
     let shop: ShoppingLedger
     let line: ShoppingLine
+    let showsProtected: Bool
+    @State private var reviewedRevision: UUID
+    @State private var reviewedWorkspace: UUID?
     @Environment(\.dismiss) private var dismiss
+
+    init(model: LedgerModel, shop: ShoppingLedger, line: ShoppingLine, showsProtected: Bool) {
+        self.model = model
+        self.shop = shop
+        self.line = line
+        self.showsProtected = showsProtected
+        _reviewedRevision = State(initialValue: shop.revisionID)
+        _reviewedWorkspace = State(initialValue: model.sourceWorkspaceID)
+    }
+
     var body: some View {
         List {
-            Section {
-                Text(line.name).font(.headline)
-                Text(ledgerText("This item will leave the active list. Its sources remain saved, and you can restore it from Trash in its original position."))
-            }
-            Section(ledgerText("Active needs affected")) {
-                let affected = (try? shop.trashImpact(lineID: line.id)) ?? []
-                if affected.isEmpty { Text(ledgerText("No active meal or protected need is linked to this item.")) }
-                ForEach(affected, id: \.id) { need in
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(need.productName)
-                        Text(ledgerQuantity(need.quantity))
-                        Text(ledgerText("This need will remain unresolved until you restore or replace the item."))
-                    }
-                }
-            }
-            Section {
-                Button(ledgerText("Move item to Trash"), role: .destructive) {
-                    Task { if await model.editShop(key: "trash-\(line.id)", shopID: shop.id, { try $0.trash(lineID: line.id) }) { dismiss() } }
-                }.disabled(model.saving).frame(minHeight: 44)
+            if model.sourceWorkspaceID == reviewedWorkspace, reviewedWorkspace != nil,
+               let live = model.shop, live.id == shop.id, live.revisionID == reviewedRevision {
+                reviewSections
+            } else if model.hasPendingSave || model.saving {
                 LedgerSaveStatus(model: model, onRetried: { dismiss() })
+            } else {
+                Text(ledgerText("This pickup changed. Close these edits and reopen the current pickup details."))
             }
         }.scrollDismissesKeyboard(.interactively).workingSurface().navigationTitle(ledgerText("Review item removal"))
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Cancel")) { dismiss() }.disabled(model.saving) } }
             .interactiveDismissDisabled(model.saving)
+    }
+
+    @ViewBuilder private var reviewSections: some View {
+        Section {
+            Text(line.name).font(.headline)
+            Text(ledgerText("This item will leave the active list. Its sources remain saved, and you can restore it from Trash in its original position."))
+        }
+        Section(ledgerText("Active needs affected")) {
+            let affected = shop.contributions(forLineID: line.id)
+            if !showsProtected && affected.contains(where: { $0.source.isProtected }) {
+                Text(ledgerText("Hidden protected needs still count toward the total and whole packs."))
+            }
+            ForEach(affected.filter { showsProtected || !$0.source.isProtected }, id: \.id) { need in
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(verbatim: ledgerSourceLabel(need, shop: shop)).font(.headline)
+                    Text(verbatim: need.productName)
+                    Text(verbatim: need.sourceQuantityLabel)
+                    Text(ledgerText("This need will remain unresolved until you restore or replace the item."))
+                }
+            }
+        }
+        Section {
+            Button(ledgerText("Move item to Trash"), role: .destructive) {
+                Task {
+                    if await model.editShop(key: "trash-\(line.id)", shopID: shop.id, { current in
+                        guard let reviewedWorkspace, model.sourceWorkspaceID == reviewedWorkspace,
+                              model.shop?.id == shop.id, current.revisionID == reviewedRevision
+                        else { throw LedgerError.stalePreview }
+                        try current.trash(lineID: line.id)
+                    }) { dismiss() }
+                }
+            }.disabled(model.saving).frame(minHeight: 44)
+            LedgerSaveStatus(model: model, onRetried: { dismiss() })
+        }
     }
 }

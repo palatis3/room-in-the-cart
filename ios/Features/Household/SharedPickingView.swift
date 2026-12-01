@@ -12,7 +12,7 @@ struct SharedPickingLink: View {
                     SharedPickingView(household: household, scope: scope)
                 }
             } label: {
-                Label(householdTripText("Split this trip"), systemImage: "person.2")
+                Label(householdTripText("Live shared list"), systemImage: "person.2")
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
             }.accessibilityIdentifier("household.sharedPicking")
         }
@@ -58,7 +58,7 @@ private struct SharedPickingView: View {
                 if let until = page.expiry {
                     Section {
                         LabeledContent(householdTripText("Shared until"), value: until.formatted(date: .abbreviated, time: .shortened))
-                        Text(householdTripText("The assigned shopper handles checkout."))
+                        Text(householdTripText("Both adults can mark the shared items as picked. The assigned shopper handles checkout."))
                     }
                     let pendingIDs = Set(model.pending.filter { $0.intent.operation.permissionId == page.permissionId }.map { $0.intent.operation.rowId })
                     let projection = SharedPickingDepartments(page: page, selection: department, pending: pendingIDs)
@@ -87,7 +87,7 @@ private struct SharedPickingView: View {
             if model.busy { ProgressView(ht("Checking service…")) }
         }
         .disabled(model.busy)
-        .navigationTitle(householdTripText("Split this trip"))
+        .navigationTitle(householdTripText("Live shared list"))
         .confirmationDialog(householdTripText("End sharing for this trip?"), isPresented: $confirmEnd, titleVisibility: .visible) {
             Button(householdTripText("End sharing"), role: .destructive) {
                 Task { await model.setPermission(recipient: nil, rowIDs: [], until: nil) }

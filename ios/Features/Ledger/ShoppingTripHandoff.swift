@@ -82,7 +82,7 @@ struct TripHandoffEntry: View {
                     }
                 } else {
                     DinnerPantryReviewSection(shopID: shop.id, reviews: status.pending)
-                    NavigationLink(tripText("Split by department")) { DepartmentHandoffView(model: model, shopID: shopID) }
+                    NavigationLink(tripText("Send checklist copies by department")) { DepartmentHandoffView(model: model, shopID: shopID) }
                     Section(tripText("Select outstanding items")) {
                         if rows.isEmpty && status.pending.isEmpty { Text(shoppingText("No items left to pick.")) }
                         ForEach(rows) { row in
@@ -407,7 +407,7 @@ private struct DepartmentHandoffView: View {
                     } else {
                         DinnerPantryReviewSection(shopID: shop.id, reviews: status.pending)
                         Text(verbatim: shop.title).font(.headline)
-                        Text(tripText("Choose a shopper for each department you want to send. Review both copies before sharing."))
+                        Text(tripText("Choose departments for each shopper. Each person gets a dated copy. Changes they make won’t update your list."))
                         if sections.isEmpty && status.pending.isEmpty { Text(shoppingText("No items left to pick.")) }
                         ForEach(sections) { section in
                             Section(section.title) {
@@ -440,7 +440,7 @@ private struct DepartmentHandoffView: View {
                     }
                 }
             }
-        }.navigationTitle(tripText("Split by department"))
+        }.navigationTitle(tripText("Send checklist copies by department"))
     }
 
     private func ids(_ slot: Int) -> Set<UUID> { Set(assignments.compactMap { $0.value == slot ? $0.key : nil }) }

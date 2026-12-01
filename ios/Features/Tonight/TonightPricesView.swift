@@ -23,6 +23,9 @@ struct TonightPricesView: View {
                     Text(tonightText("Based on observed package prices. Check current prices, fees and taxes at checkout."))
                 }
             }
+            if estimate?.subtotal == nil {
+                Text(tonightText("No cost estimate yet")).font(.headline)
+            }
             if let omissions = estimate?.omissions, !omissions.isEmpty {
                 ForEach(omissions) { omission in
                     Text(verbatim: String(format: tonightText(omission.reason.displayKey), omission.ingredient))
@@ -46,6 +49,7 @@ private extension TonightPurchaseEstimate.OmissionReason {
         case .conflictingOffers: "The reviewed pack offers for %@ differ."
         case .eligibility: "Check whether the reviewed pack fits the recipe for %@."
         case .currency: "Check the price currency for %@."
+        case .unmeasured: "%@ has no measured recipe amount."
         case .firstMeal: "Check the first meal’s pack estimate for %@."
         }
     }

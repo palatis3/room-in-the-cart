@@ -142,6 +142,9 @@ struct HistoryPriceFilter: Equatable {
     var store = "", branch = "", channel = "", mode = ""
     var from: Date?, through: Date?
     var lastStartDate: Date?, lastEndDate: Date?
+    var isActive: Bool {
+        paidOnly || !store.isEmpty || !branch.isEmpty || !channel.isEmpty || !mode.isEmpty || from != nil || through != nil
+    }
     func matches(_ value: HistoryPriceObservation) -> Bool {
         guard !paidOnly || value.evidenceKind?.isPaid == true,
               store.isEmpty || value.store.localizedCaseInsensitiveContains(store),

@@ -173,6 +173,11 @@ import XCTest
         XCTAssertFalse(app.buttons[spanish ? "Restaurar compras" : "Restore Purchases"].exists)
     }
 
+    // Free can move outside the scroll view into a bottom inset at accessibility sizes.
+    private var signedOutMembershipContent: XCUIElement {
+        app.scrollViews.containing(.staticText, identifier: "membership.freeInclusions").firstMatch
+    }
+
     func testSignedOutAdultSeesHowToStartSharingAndFindSubscriptionPrice() {
         for language in ["en", "es"] {
             app.launchArguments = ["--ui-testing", "--guardian-enrollment-fixture", "--guardian-fixture-root",
@@ -183,7 +188,7 @@ import XCTest
             let title = language == "en" ? "Household membership" : "Membresía del hogar"
             tap(title)
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 8))
-            let membership = app.scrollViews.containing(.button, identifier: "membership.free").firstMatch
+            let membership = signedOutMembershipContent
             XCTAssertTrue(membership.waitForExistence(timeout: 8))
 
             let listOptions = language == "en" ? "List options" : "Opciones de la lista"
@@ -227,7 +232,11 @@ import XCTest
         app.launch()
         tap("settings")
         tap(spanish ? "Membresía del hogar" : "Household membership")
-        tap("membership.accountOptions")
+        let membership = signedOutMembershipContent
+        XCTAssertTrue(membership.waitForExistence(timeout: 8))
+        let account = membership.buttons["membership.accountOptions"]
+        reveal(account, in: membership)
+        account.tap()
         let email = spanish ? "Correo electrónico" : "Email"
         let send = spanish ? "Enviarme un código por correo" : "Email me a code"
         let address = "shopper@example.invalid"

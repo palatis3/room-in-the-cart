@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "These dinner groceries are still on your list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These dinner groceries are still on your list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estas compras para tus cenas siguen en la lista."
+          }
+        }
+      }
+    },
+    "Before you leave": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before you leave"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antes de salir"
+          }
+        }
+      }
+    },
     "%@ is still on your list.": {
       "localizations": {
         "en": {

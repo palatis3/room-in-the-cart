@@ -1,6 +1,176 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Only the printed lines you choose are brought into the next review. Choose there which items to keep on the receipt or add to Pantry.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the printed lines you choose are brought into the next review. Choose there which items to keep on the receipt or add to Pantry."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo las líneas impresas que elijas pasarán a la siguiente revisión. Ahí podrás decidir qué guardar en el recibo y qué agregar a la despensa."
+          }
+        }
+      }
+    },
+    "Save draft and pause": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save draft and pause"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar borrador y salir"
+          }
+        }
+      }
+    },
+    "Printed lines selected: %@ of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Printed lines selected: %@ of %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Líneas impresas seleccionadas: %@ de %@"
+          }
+        }
+      }
+    },
+    "Review rows included: %@ of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review rows included: %@ of %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renglones incluidos en la revisión: %@ de %@"
+          }
+        }
+      }
+    },
+    "Review rows left out of this save": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review rows left out of this save"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renglones que se omiten al guardar"
+          }
+        }
+      }
+    },
+    "Keep on receipt only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep on receipt only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar solo en el recibo"
+          }
+        }
+      }
+    },
+    "Kept on receipt only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept on receipt only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardado solo en el recibo"
+          }
+        }
+      }
+    },
+    "Left out of this save. No pantry stock is added.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left out of this save. No pantry stock is added."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omite al guardar. No se agrega nada a la despensa."
+          }
+        }
+      }
+    },
+    "Keeps the line on the receipt and adds the usable amount to Pantry.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps the line on the receipt and adds the usable amount to Pantry."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda el renglón en el recibo y agrega la cantidad aprovechable a la despensa."
+          }
+        }
+      }
+    },
+    "Keeps the line on the receipt without adding pantry stock.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps the line on the receipt without adding pantry stock."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda el renglón en el recibo sin agregar existencias a la despensa."
+          }
+        }
+      }
+    },
     "Original verified for this review.": {
       "extractionState": "manual",
       "localizations": {

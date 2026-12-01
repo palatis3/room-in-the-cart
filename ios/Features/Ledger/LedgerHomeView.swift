@@ -36,6 +36,7 @@ struct LedgerHomeView: View {
 
     var body: some View {
         ledgerContent
+            .modifier(QuickGroceryKeyboardInset())
             .background(Theme.canvas)
             .toolbar {
                 if model.ready, model.shop != nil, !model.search.isEmpty {
@@ -213,7 +214,7 @@ struct LedgerHomeView: View {
                                             hasCheckedItems: Bool) -> some View {
         let exclusions = shop.listExclusions
         let packages = shop.itemPackages
-        let typedBatches = shop.typedItemBatchIDs
+        let typedBatches = shop.directEntryBatchIDs
         let departmentChoices = model.workspace.listLayout.departmentChoices(in: shop)
         DinnerPantryReviewSection(shopID: shop.id, reviews: dinner.pending,
             matching: model.search.isEmpty || dinner.pending.isEmpty ? nil : Set(shop.search(model.search).map(\.id)))
@@ -269,7 +270,7 @@ struct LedgerHomeView: View {
             if model.sourceWorkspaceID == workspace, let shop = model.shop, shop.id == shopID,
                let line = shop.lines.first(where: { $0.id == lineID }),
                let source = shop.ordinaryQuantitySource(for: line, contributions: shop.contributions(forLineID: lineID),
-                                                        typedItemBatches: shop.typedItemBatchIDs), source.id == sourceID {
+                                                        typedItemBatches: shop.directEntryBatchIDs), source.id == sourceID {
                 LedgerContributionEditor(model: model, shopID: shopID, contribution: source)
             } else {
                 Text(ledgerText("This pickup changed. Close these edits and reopen the current pickup details."))
@@ -555,9 +556,7 @@ private struct GroceryAmountEditButton: View {
     var body: some View {
         Button(action: edit) {
             HStack(spacing: 6) {
-                if let amount {
-                    Text(verbatim: amount).monospacedDigit().foregroundStyle(Theme.ink)
-                }
+                Text(verbatim: amount ?? quickGroceryText("Set amount")).monospacedDigit().foregroundStyle(Theme.ink)
                 Image(systemName: "pencil").font(.footnote).foregroundStyle(Theme.action)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -651,7 +650,7 @@ struct ShopGroceryPreview: View {
         let rows = model.workspace.listLayout.groups(shop: shop, excluding: excluded).flatMap(\.lines)
         let visible = previewRows(active: rows).filter { !excluded.contains($0.id) }
         let packages = shop.itemPackages
-        let typedItemBatches = shop.typedItemBatchIDs
+        let typedItemBatches = shop.directEntryBatchIDs
         VStack(alignment: .leading, spacing: 0) {
             if model.error != nil || model.hasPendingSave {
                 LedgerSaveStatus(model: model, showsLastSave: false)
@@ -775,7 +774,7 @@ struct ShopGroceryPreview: View {
                     case let .amount(lineID, sourceID):
                         if let line = current.lines.first(where: { $0.id == lineID }),
                            let source = current.ordinaryQuantitySource(for: line, contributions: current.contributions(forLineID: lineID),
-                                                                       typedItemBatches: current.typedItemBatchIDs), source.id == sourceID {
+                                                                       typedItemBatches: current.directEntryBatchIDs), source.id == sourceID {
                             LedgerContributionEditor(model: model, shopID: current.id, contribution: source)
                         } else {
                             Text(ledgerText("This pickup changed. Close these edits and reopen the current pickup details."))

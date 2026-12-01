@@ -1,6 +1,57 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Checking eligible adults…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking eligible adults…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consultando adultos elegibles…"
+          }
+        }
+      }
+    },
+    "The list of eligible adults could not be loaded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list of eligible adults could not be loaded."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo cargar la lista de adultos elegibles."
+          }
+        }
+      }
+    },
+    "Refresh eligible adults": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh eligible adults"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizar la lista de adultos elegibles"
+          }
+        }
+      }
+    },
     "Your pantry stays private when you join. You choose which groceries to share.": {
       "extractionState": "manual",
       "localizations": {
@@ -3090,6 +3141,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Consultando el precio del App Store…"
+          }
+        }
+      }
+    },
+    "Check App Store price again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check App Store price again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a consultar el precio en App Store"
           }
         }
       }

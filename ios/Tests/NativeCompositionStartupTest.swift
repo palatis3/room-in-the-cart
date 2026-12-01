@@ -177,6 +177,13 @@ import CoreDomain
         let other = PantryDigestAccess(scope: PantryDigestScope(origin: UUID(), identity: identity), authorized: { true })
         XCTAssertFalse(cold.permits(value.route, kind: .useSoon, access: other))
         XCTAssertNil(cold.publishedKind(for: value.route, now: value.expiresAt))
+        XCTAssertEqual(cold.recognizedKind(for: value.route), .useSoon)
+        XCTAssertNotNil(cold.freshVisitToken(for: value.route, kind: .useSoon, access: access))
+        XCTAssertNil(cold.freshVisitToken(for: value.route, kind: .useSoon, access: other))
+        XCTAssertNil(cold.freshVisitToken(for: .random(), kind: .useSoon, access: access))
+        unlocked = false
+        XCTAssertNil(cold.freshVisitToken(for: value.route, kind: .useSoon, access: access))
+        unlocked = true
         try cold.invalidate(.useSoon, origin: scope.origin, forget: false)
         XCTAssertThrowsError(try file.read())
         XCTAssertFalse(cold.permits(value.route, kind: .useSoon, access: access))

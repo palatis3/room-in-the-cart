@@ -5,6 +5,43 @@ import CoreDomain
 import UniformTypeIdentifiers
 import RecordArchive
 
+private struct RecordsRecoveryKeyField: View {
+    let title: String
+    let identifier: String
+    let revealTitle: String
+    let concealTitle: String
+    @Binding var key: String
+    @Environment(\.scenePhase) private var scene
+    @State private var revealed = false
+
+    var body: some View {
+        Group {
+            if revealed && scene == .active {
+                TextField(title, text: $key, axis: .vertical)
+                    .accessibilityIdentifier(identifier + ".visible")
+            } else {
+                SecureField(title, text: $key)
+                    .accessibilityIdentifier(identifier)
+            }
+        }
+        .font(.body.monospaced())
+        .privacySensitive()
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        Button {
+            revealed.toggle()
+        } label: {
+            Label(revealed ? concealTitle : revealTitle, systemImage: revealed ? "eye.slash" : "eye")
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier(identifier + ".reveal")
+        .onDisappear { revealed = false }
+        .onChange(of: scene) { _, phase in if phase != .active { revealed = false } }
+    }
+}
+
 struct RecordsToolsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.pickupLedger) private var liveLedger
@@ -316,10 +353,8 @@ struct RecordsToolsView: View {
                 Text(recordsText("A recovery file restores selected private records, saved history and the source references you choose below as separate copies. It excludes raw voice, credentials, membership, consent and live permissions."))
                 selectedMedia
                 Button(recordsText("Generate recovery key")) { model.generateRecoveryKey(); savedKey = false }.accessibilityIdentifier("records.generateKey")
-                TextField(recordsText("Recovery key"), text: $model.recoveryKey, axis: .vertical)
-                    .privacySensitive()
-                    .font(.caption.monospaced()).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .accessibilityIdentifier("records.recoveryKey")
+                RecordsRecoveryKeyField(title: recordsText("Recovery key"), identifier: "records.recoveryKey",
+                                        revealTitle: recordsText("Show key for export"), concealTitle: recordsText("Hide key for export"), key: $model.recoveryKey)
                 Text(recordsText("Save this key somewhere safe, separately from the file. If the key is lost, this app cannot recover the encrypted file."))
                     .font(.footnote)
                 Toggle(recordsText("I have saved my recovery key separately."), isOn: $savedKey).accessibilityIdentifier("records.savedKey")
@@ -421,8 +456,8 @@ struct RecordsToolsView: View {
         Section(recordsText("Bring records or recipes")) {
             Text(recordsText("Recovery saves a separate copy. A file never restores membership, consent, permissions or a retailer order."))
                 .font(.footnote).foregroundStyle(Theme.secondary)
-            TextField(recordsText("Key for an encrypted recovery file"), text: $model.recoveryKey)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
+            RecordsRecoveryKeyField(title: recordsText("Key for an encrypted recovery file"), identifier: "records.importRecoveryKey",
+                                    revealTitle: recordsText("Show key for import"), concealTitle: recordsText("Hide key for import"), key: $model.recoveryKey)
             Button(recordsText("Choose recovery or helper file…")) { chooseImportFile(recipes: false) }.accessibilityIdentifier("records.chooseFile")
             recipePageButton
             recipeFileButton

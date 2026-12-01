@@ -37,6 +37,7 @@ struct PantryReceiptEntry: View {
     @State private var receiptTripReview = ReceiptTripReviewState()
     @State private var scan = false
     @State private var draft: ReceiptImportDraft?
+    @State private var editorVisible = false
     @State private var overlap: PutawayOverlap?
     @State private var rescan: ReceiptRescanPrompt?
     @State private var review: PantryReceiptReview?
@@ -50,6 +51,7 @@ struct PantryReceiptEntry: View {
     @State private var amountCorrection: ReceiptAmountCorrection?
     @State private var correctionRequest: UUID?
     @State private var storeFocusRequest: UUID?
+    @State private var dateFocusRequest: UUID?
     @State private var receiptViewport = CGRect.null
     private struct SavedLot: Identifiable {
         let id: UUID
@@ -62,7 +64,7 @@ struct PantryReceiptEntry: View {
     @State private var savedGeneration: UUID?
     @State private var addedFood: [ReceiptAcquisition] = []
     @State private var savedLots: [SavedLot]?
-    @State private var savedCounts: (stock: Int, other: Int)?
+    @State private var savedCounts: (stock: Int, other: Int, leftOut: Int)?
     private struct CommittedReceiptReference: Identifiable {
         let id: UUID
         let generation: UUID
@@ -73,6 +75,7 @@ struct PantryReceiptEntry: View {
     @FocusState private var field: String?
     @State private var targetID = UUID()
     @AccessibilityFocusState private var resultFocused: Bool
+    @AccessibilityFocusState private var dateConfirmationFocused: Bool
     @Environment(\.dismiss) private var dismiss
     private(set) var dates = ReceiptDateDisplay()
 
@@ -86,6 +89,16 @@ struct PantryReceiptEntry: View {
             form(proxy).onChange(of: correctionRequest) { _, request in
                 guard request != nil, let issue = amountCorrection else { return }
                 proxy.scrollTo(issue.focusKey, anchor: .center)
+            }
+            .task(id: dateFocusRequest) {
+                guard let request = dateFocusRequest else { return }
+                await Task.yield()
+                guard !Task.isCancelled, request == dateFocusRequest, draft?.dateConfirmed == false else { return }
+                proxy.scrollTo(ReceiptPurchaseDateFields.confirmationID, anchor: .center)
+                await Task.yield()
+                guard !Task.isCancelled, request == dateFocusRequest, draft?.dateConfirmed == false else { return }
+                dateConfirmationFocused = true
+                dateFocusRequest = nil
             }
             .task(id: previewFailureRequest) {
                 guard let request = previewFailureRequest else { return }
@@ -130,13 +143,23 @@ struct PantryReceiptEntry: View {
     }
 
     private func previewButton(_ value: ReceiptImportDraft) -> some View {
-        Button(value.tracksPutaway ? putawayText("Preview receipt changes") : pantryText("Review selected food")) {
+        let title = value.tracksPutaway ? putawayText("Preview receipt changes") : pantryText("Review selected food")
+        return Button(value.dateConfirmed || value.selectedLines.isEmpty ? title : putawayText("Check purchase date")) {
             guard let current = draft, current.draftID == value.draftID, receiptStoreIssue(current.merchant) == nil else { return }
+            guard current.dateConfirmed else {
+                revealDate()
+                return
+            }
             prepare(current)
         }
         .buttonStyle(PrimaryAction())
-        .disabled(working || !model.canEdit || receiptStoreIssue(value.merchant) != nil || !value.dateConfirmed || value.selectedLines.isEmpty)
+        .disabled(working || !model.canEdit || receiptStoreIssue(value.merchant) != nil || value.selectedLines.isEmpty)
         .accessibilityIdentifier("receipt.review")
+    }
+
+    private func revealDate() {
+        field = nil
+        dateFocusRequest = UUID()
     }
 
     private func form(_ proxy: ScrollViewProxy) -> some View {
@@ -165,6 +188,10 @@ struct PantryReceiptEntry: View {
                         if let savedCounts {
                             LabeledContent(putawayText("Lines adding pantry stock"), value: savedCounts.stock.formatted())
                             LabeledContent(putawayText("Lines keeping stock unchanged"), value: savedCounts.other.formatted())
+                            if savedCounts.leftOut > 0 {
+                                LabeledContent(putawayText("Review rows left out of this save"), value: savedCounts.leftOut.formatted())
+                                    .accessibilityIdentifier("receipt.saved.leftOut")
+                            }
                         }
                     }
                     if model.permitsReceiptCopy(savedHeader), let savedGeneration {
@@ -241,7 +268,7 @@ struct PantryReceiptEntry: View {
                 // SwiftUI may read a field during removal of its form. Retain the
                 // displayed value for that transition and ignore stale setters.
                 let value = Binding(get: { draft ?? displayed }, set: { updated in
-                    guard draft?.draftID == displayed.draftID else { return }
+                    guard !draftSession.busy, draft?.draftID == displayed.draftID else { return }
                     if previewFailureRequest != nil {
                         previewFailureRequest = nil
                         message = nil
@@ -271,7 +298,7 @@ struct PantryReceiptEntry: View {
                         field = "merchant"
                         storeFocusRequest = nil
                     }
-                    ReceiptPurchaseDateFields(draft: value, scroll: proxy)
+                    ReceiptPurchaseDateFields(draft: value, scroll: proxy, requestedFocus: $dateConfirmationFocused)
                     ReceiptCurrencyPicker(draft: value, lockedByComparison: receiptTripReview.links.values.contains { $0.printedTotal != nil })
                     if model.supportsReceiptAliases {
                         ReceiptLanguagePicker(language: Binding(get: { value.wrappedValue.language }, set: {
@@ -326,8 +353,18 @@ struct PantryReceiptEntry: View {
                 if !model.receiptTrips.isEmpty {
                     NavigationLink {
                         ReceiptTripDifferenceReview(trips: model.receiptTrips, purchases: model.recentPurchases, aliases: aliases, draft: displayed, state: $receiptTripReview)
-                    } label: { Text(captureText("Compare receipt with a planned shop")) }
+                            .onAppear {
+                                if draft?.draftID == displayed.draftID { draft?.hasOpenedComparison = true }
+                            }
+                    } label: {
+                        Text(displayed.hasOpenedComparison && receiptTripReview.trip == nil
+                             ? receiptJourneyText("Review receipt comparisons again") : captureText("Compare receipt with a planned shop"))
+                    }
                     .accessibilityIdentifier("receipt.tripDifferences")
+                }
+                if displayed.hasOpenedComparison && receiptTripReview.trip == nil {
+                    Text(receiptJourneyText("Your draft remembers that you opened the comparison. Choose the trip and check matches again, or continue reviewing just the receipt."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 Text(displayed.tracksPutaway
                      ? putawayText("Select the groceries you brought home intact. Review other lines individually. Only selected lines are saved.")
@@ -363,10 +400,9 @@ struct PantryReceiptEntry: View {
                         JournalActionLabel(storeIssue, systemImage: "arrow.up.circle")
                     }.disabled(working || !model.canEdit)
                         .accessibilityIdentifier("receipt.storeIssue")
-                } else if !displayed.dateConfirmed {
+                } else if !displayed.dateConfirmed && displayed.selectedLines.isEmpty {
                     Button {
-                        field = nil
-                        proxy.scrollTo(ReceiptPurchaseDateFields.confirmationID, anchor: .center)
+                        revealDate()
                     } label: {
                         JournalActionLabel(putawayText("Check purchase date"), systemImage: "arrow.up.circle")
                     }.disabled(working || !model.canEdit)
@@ -383,6 +419,11 @@ struct PantryReceiptEntry: View {
                     }
                 }
                 if !usesPinnedPreview(displayed) { previewButton(displayed) }
+                if allowsPrivatePutawayDraft {
+                    ReceiptSaveAndPauseButton(session: draftSession, model: model, id: displayed.draftID,
+                                              payload: { currentPausePayload(in: .items) }, leave: { dismiss() })
+                    .disabled(working)
+                }
             } else {
                 if initialSource == nil, model.permitsPrivateReceiptDraft {
                     if let saved = draftSession.saved {
@@ -479,7 +520,8 @@ struct PantryReceiptEntry: View {
         .onChange(of: field) { _, focused in
             if focused != nil { correctionRequest = nil }
         }
-        .onDisappear { correctionRequest = nil; storeFocusRequest = nil }
+        .onAppear { editorVisible = true }
+        .onDisappear { editorVisible = false; correctionRequest = nil; storeFocusRequest = nil }
         .scrollDismissesKeyboard(.interactively)
         .keyboardDoneAction(visible: field != nil, title: pantryText("Done"), identifier: "receipt.keyboardDone") { field = nil }
         .navigationTitle(receiptTitle)
@@ -487,14 +529,17 @@ struct PantryReceiptEntry: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(pantryText("Close")) {
+                    guard !draftSession.busy else { return }
                     if draft == nil { dismiss() } else { discardDraft = true }
-                }.disabled(working)
+                }.disabled(working || draftSession.busy)
             }
         }
         .alert(pantryText("Leave receipt review?"), isPresented: $discardDraft) {
             if let draft, allowsPrivatePutawayDraft,
                draftSession.saved == nil || draftSession.activeRevision(for: draft.draftID) != nil {
-                PrivateReceiptExitActions(session: draftSession, model: model, id: draft.draftID, payload: .putaway(draft)) { dismiss() }
+                let stage = putawayStage
+                PrivateReceiptExitActions(session: draftSession, model: model, id: draft.draftID,
+                                          payload: { currentPausePayload(in: stage) }) { dismiss() }
             } else {
                 Button(pantryText("Discard unsaved changes"), role: .destructive) { dismiss() }
                 Button(pantryText("Keep editing"), role: .cancel) {}
@@ -584,6 +629,21 @@ struct PantryReceiptEntry: View {
         }
     }
 
+    private enum PutawayStage { case items, overlap, rescan, confirmation }
+
+    private var putawayStage: PutawayStage {
+        if review != nil { return .confirmation }
+        if overlap != nil { return .overlap }
+        if rescan != nil { return .rescan }
+        return .items
+    }
+
+    private func currentPausePayload(in stage: PutawayStage) -> SavedReceiptDraft.Payload? {
+        guard editorVisible, !working, allowsPrivatePutawayDraft, putawayStage == stage,
+              savedLots == nil, let draft else { return nil }
+        return .putaway(draft)
+    }
+
     private var allowsPrivatePutawayDraft: Bool {
         initialSource == nil && sharedSource == nil && !importedPrivateDelivery && model.permitsPrivateReceiptDraft
     }
@@ -608,6 +668,7 @@ struct PantryReceiptEntry: View {
         case .putaway(let source):
             guard model.snapshot?.state.workspaceID == source.workspaceID else { return }
             draft = source
+            if !source.dateConfirmed { dateFocusRequest = UUID() }
             review = nil
             message = nil
         }
@@ -648,6 +709,11 @@ struct PantryReceiptEntry: View {
         let other = putaway.decisions.filter { !additionIDs.contains($0.id) }.sorted { $0.ordinal < $1.ordinal }
 
         ReviewedReceiptHeading(header: putaway.header)
+        if let draft, draft.lines.count > draft.selectedLines.count {
+            LabeledContent(putawayText("Review rows left out of this save"),
+                           value: (draft.lines.count - draft.selectedLines.count).formatted())
+                .accessibilityIdentifier("receipt.preview.leftOut")
+        }
         if additions.isEmpty {
             Text(pantryText("Nothing will be added to Pantry."))
                 .accessibilityIdentifier("receipt.preview.noStock")
@@ -894,7 +960,8 @@ struct PantryReceiptEntry: View {
                 savedScope = scope
                 addedFood = value.newStockFacts
                 didSaveReceipt()
-                savedCounts = value.putaway.map { (value.newStockLineCount, $0.decisions.count - value.newStockLineCount) }
+                let leftOut = draft.map { $0.lines.count - $0.selectedLines.count } ?? 0
+                savedCounts = value.putaway.map { (value.newStockLineCount, $0.decisions.count - value.newStockLineCount, leftOut) }
                 savedHeader = value.putaway?.header
                 savedPickupID = draft?.savedPickup?.id
                 review = nil; draft = nil; reviewedSourceImage = nil
@@ -1081,6 +1148,8 @@ struct ReceiptPurchaseDateFields: View {
     static let confirmationID = "receipt.purchaseDateConfirmation"
     @Binding var draft: ReceiptImportDraft
     let scroll: ScrollViewProxy
+    var requestedFocus: AccessibilityFocusState<Bool>.Binding? = nil
+    @AccessibilityFocusState private var localFocus: Bool
 
     var body: some View {
         if let printed = draft.printedDate {
@@ -1096,6 +1165,7 @@ struct ReceiptPurchaseDateFields: View {
         Toggle(pantryText("I checked the purchase date."), isOn: $draft.dateConfirmed)
             .id(Self.confirmationID)
             .accessibilityIdentifier(Self.confirmationID)
+            .accessibilityFocused(requestedFocus ?? $localFocus)
     }
 }
 
@@ -1282,6 +1352,11 @@ struct PantryReceiptLineEditor: View {
                 line.needsDeliveryChoice = false
             }
         }
+        if permitsPutaway {
+            Text(putawayText(line.treatment.receiptEffect))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+                .accessibilityIdentifier("receipt.lineEffect.\(line.ordinal)")
+        }
         receiptActionPicker
         .onChange(of: line.treatment) { _, next in
             line.clearAlias()
@@ -1340,6 +1415,7 @@ struct PantryReceiptLineEditor: View {
                 choices.append((.missing, putawayText("Missing or unusable")))
             }
         }
+        if permitsPutaway { choices.append((.receiptOnly, putawayText("Keep on receipt only"))) }
         if permitsPutaway { choices.append((.chargeOrReturn, putawayText("Fee, adjustment or return"))) }
         for lot in lots where PantryReceiptDelivery.fragment(of: lot) != nil {
             choices.append((.link(lot.id), label(lot)))
@@ -1948,11 +2024,9 @@ private struct ReceiptTripAssignLine: View {
     let currency: Currency
     let accept: (ReceiptTripLink?) -> Void
     @State private var primary: UUID?
-    @State private var secondary: UUID?
-    @State private var split: Bool
+    @State private var others: [ReceiptAdditionalPortion]
     @State private var unit: UnitOfMeasure
     @State private var amount: String
-    @State private var secondAmount: String
     @State private var price: String
     @State private var checkedPacks: Bool
     @FocusState private var focus: String?
@@ -1963,30 +2037,27 @@ private struct ReceiptTripAssignLine: View {
         _checkedPacks = State(initialValue: existing != nil)
         let parts = trip.lines.compactMap { line in existing?.portions[line.id].map { (line.id, $0) } }
         _primary = State(initialValue: parts.first?.0 ?? suggestion)
-        _secondary = State(initialValue: parts.count == 2 ? parts[1].0 : nil)
-        _split = State(initialValue: parts.count == 2)
+        _others = State(initialValue: parts.dropFirst().map { .init(lineID: $0.0, amount: $0.1.amount.description) })
         _unit = State(initialValue: trip.countsPacks ? .count : parts.first?.1.unit ?? row.printed?.unit ?? .count)
         let sum = try? parts.reduce(Rational.zero) { try $0.adding($1.1.amount) }
         _amount = State(initialValue: !parts.isEmpty ? sum?.description ?? "" : trip.countsPacks ? "" : row.printed?.quantity ?? "")
-        _secondAmount = State(initialValue: parts.count == 2 ? parts[1].1.amount.description : "")
         if let money = existing?.printedTotal {
             _price = State(initialValue: NSDecimalNumber(decimal: Decimal(money.minorUnits) / 100).stringValue)
         } else { _price = State(initialValue: existing == nil && row.permitsPayment(in: currency) ? row.printed?.amount ?? "" : "") }
     }
 
     private var selectedPacks: [BasketLine] {
-        trip.lines.filter { line in (line.id == primary || (split && line.id == secondary)) && line.packages?.isEmpty == false }
+        trip.lines.filter { line in (line.id == primary || others.contains { $0.lineID == line.id }) && line.packages?.isEmpty == false }
     }
 
     private var proposed: ReceiptTripLink? {
         guard row.canComparePurchase, (selectedPacks.isEmpty && !trip.countsPacks) || checkedPacks else { return nil }
         guard let primary, let total = try? ComparisonModel.quantity(amount, unit), total.amount > .zero else { return nil }
-        var portions = [primary: total]
-        if split {
-            guard let secondary, secondary != primary, let other = try? ComparisonModel.quantity(secondAmount, unit),
-                  other.amount > .zero, let remaining = try? total.amount.subtracting(other.amount), remaining > .zero else { return nil }
-            portions[primary] = Quantity(amount: remaining, unit: unit, originalLiteral: remaining.description)
-            portions[secondary] = other
+        let portions: [UUID: Quantity]
+        if others.isEmpty { portions = [primary: total] }
+        else {
+            guard let split = ReceiptAdditionalPortion.allocations(total: total, primary: primary, others: others, planned: trip.lines) else { return nil }
+            portions = split
         }
         let entry = price.trimmingCharacters(in: .whitespacesAndNewlines)
         let money = row.permitsPayment(in: currency) ? try? Money(decimal: entry.replacingOccurrences(of: ",", with: "."), currency: currency) : nil
@@ -2006,13 +2077,27 @@ private struct ReceiptTripAssignLine: View {
     }
 
     @ViewBuilder private var splitControls: some View {
-        Toggle(captureText("Split the quantity between two planned lines"), isOn: $split)
-        if split {
-            Picker(captureText("Second planned product"), selection: $secondary) {
+        ForEach($others) { $part in
+            Picker(receiptJourneyText("Another planned line"), selection: $part.lineID) {
                 Text(captureText("Choose explicitly")).tag(nil as UUID?)
-                ForEach(trip.lines.filter { $0.id != primary }) { line in Text(line.name + " · " + pantryQuantity(line.quantity)).tag(Optional(line.id)) }
+                ForEach(trip.lines.filter { line in
+                    line.id != primary && !others.contains { $0.id != part.id && $0.lineID == line.id }
+                }) { line in Text(line.name + " · " + pantryQuantity(line.quantity)).tag(Optional(line.id)) }
             }
-            TextField(captureText("Quantity for the second line"), text: $secondAmount).focused($focus, equals: "split")
+            TextField(receiptJourneyText("Amount for this line"), text: $part.amount).focused($focus, equals: part.id.uuidString)
+            Button(receiptJourneyText("Remove this portion")) { others.removeAll { $0.id == part.id } }
+        }
+        if others.count + 1 < min(50, trip.lines.count) {
+            Button(receiptJourneyText("Add another planned line")) { others.append(.init(amount: "")) }
+                .disabled(primary == nil)
+        }
+        if !others.isEmpty {
+            if let primary, let total = try? ComparisonModel.quantity(amount, unit),
+               let part = ReceiptAdditionalPortion.allocations(total: total, primary: primary, others: others, planned: trip.lines)?[primary] {
+                LabeledContent(receiptJourneyText("Remaining for the first line"), value: pantryQuantity(part))
+            } else {
+                Text(receiptJourneyText("Choose distinct lines with compatible units and leave a positive amount for the first line."))
+            }
             Text(captureText("The rest goes to the first line. The price stays with the printed line."))
         }
     }
@@ -2044,8 +2129,7 @@ private struct ReceiptTripAssignLine: View {
             Button(captureText("Leave line unresolved")) { accept(nil) }
         }
         .onChange(of: primary) { _, _ in checkedPacks = false }
-        .onChange(of: secondary) { _, _ in checkedPacks = false }
-        .onChange(of: split) { _, _ in checkedPacks = false }
+        .onChange(of: others) { _, _ in checkedPacks = false }
         .onChange(of: unit) { _, _ in checkedPacks = false }
         .navigationTitle(captureText("Review product link"))
         .keyboardDoneAction(visible: focus != nil, title: captureText("Done"), identifier: "receipt.differenceDone") { focus = nil }

@@ -541,7 +541,17 @@ import HouseholdClient
         let second = try service.observation(channel: .retailerWebsite, mode: .delivery, branch: "South")
         service.pricePages[nilKey] = .init(observations: [first], nextCursor: first.id)
         service.pricePages[first.id] = .init(observations: [second], nextCursor: nil)
-        await model.loadPriceHistory(); await model.loadPriceHistory(more: true)
+        XCTAssertEqual(model.priceLoad, .idle)
+        model.filter.branch = "south"
+        await model.loadPriceHistory()
+        XCTAssertEqual(model.priceLoad, .loaded)
+        XCTAssertTrue(model.filteredObservations.isEmpty)
+        XCTAssertEqual(model.observationCursor, first.id)
+        XCTAssertTrue(model.filter.isActive)
+        await model.loadPriceHistory(more: true)
+        XCTAssertEqual(model.filteredObservations.map(\.id), [second.id])
+        model.filter = HistoryPriceFilter()
+        XCTAssertFalse(model.filter.isActive)
         XCTAssertEqual(model.observations.count, 2)
         model.filter.channel = "warehouse"; model.filter.mode = "pickup"; model.filter.branch = "north"
         XCTAssertEqual(model.filteredObservations.map(\.id), [first.id])

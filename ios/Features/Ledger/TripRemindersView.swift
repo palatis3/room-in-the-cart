@@ -157,24 +157,89 @@ struct TripDepartureLink: View {
 }
 
 struct TripFinishButton: View {
+    private var dinnerPantry = ShoppingDinnerPantry()
     @ObservedObject var model: LedgerModel
     let shopID: UUID
     let inspect: (UUID) -> Void
     let finish: () -> Void
     @Environment(\.shoppingListAuthorization) private var authorize
     @State private var review: ShoppingLedger?
+    private struct DinnerReview: Identifiable {
+        let id: UUID
+        let workspace: UUID
+    }
+    @State private var dinnerReview: DinnerReview?
+    @State private var inspectAfterDismiss: (line: UUID, workspace: UUID)?
+    init(model: LedgerModel, shopID: UUID, inspect: @escaping (UUID) -> Void, finish: @escaping () -> Void) {
+        self.model = model
+        self.shopID = shopID
+        self.inspect = inspect
+        self.finish = finish
+    }
+
+    private func dinnerRows(_ shop: ShoppingLedger) -> [(dinner: AisleDinner, rows: [ShoppingLine])] {
+        let excluded = dinnerPantry.status(in: shop, ledger: model).covered.union(shop.handCheckedOnlyLineIDs)
+        return AisleDinner.choices(in: shop).compactMap { dinner in
+            let lines = dinner.stillOnList(in: shop, excluding: excluded)
+            return lines.isEmpty ? nil : (dinner, lines)
+        }
+    }
+
 
     var body: some View {
         Button(ledgerText("Done")) {
             // A pending save can be retried from the list. Closing this presentation
             // must also remain available while that save is unresolved.
             guard !model.saving, !model.hasPendingSave, model.error == nil,
-                  let shop = model.shop, shop.id == shopID, authorize(), shop.mainTripReasonID != nil
+                  let shop = model.shop, shop.id == shopID, authorize()
             else { finish(); return }
-            if shop.outstandingMainTripReason != nil { review = shop }
-            else { finishReviewed(shop) }
+            if let workspace = model.sourceWorkspaceID, !dinnerRows(shop).isEmpty {
+                dinnerReview = DinnerReview(id: shop.revisionID, workspace: workspace)
+            } else if shop.outstandingMainTripReason != nil { review = shop }
+            else if shop.mainTripReasonID != nil { finishReviewed(shop) }
+            else { finish() }
         }
         .accessibilityIdentifier("tripReminders.finish")
+        .sheet(item: $dinnerReview, onDismiss: {
+            defer { inspectAfterDismiss = nil }
+            if let target = inspectAfterDismiss, authorize(), model.sourceWorkspaceID == target.workspace,
+               let shop = model.shop, shop.id == shopID, shop.lines.contains(where: { $0.id == target.line && !$0.isTrashed && !$0.isHandled }) { inspect(target.line) }
+        }) { target in
+            NavigationStack {
+                Group {
+                    if authorize(), model.sourceWorkspaceID == target.workspace, let shop = model.shop,
+                       shop.id == shopID, shop.revisionID == target.id {
+                        JournalList {
+                            Section {
+                                Text(verbatim: shop.currentStop.name.isEmpty ? shop.title : shop.currentStop.name)
+                                    .font(.headline)
+                                Text(tripReminderText("These dinner groceries are still on your list."))
+                            }
+                            if let reason = shop.outstandingMainTripReason {
+                                Section(tripReminderText("Main reason for this trip")) { reviewButton(reason) }
+                            }
+                            ForEach(dinnerRows(shop), id: \.dinner.id) { entry in
+                                Section(entry.dinner.title) { ForEach(entry.rows) { reviewButton($0) } }
+                            }
+                            Button(tripReminderText("Keep on list and finish")) {
+                                guard authorize(), model.sourceWorkspaceID == target.workspace,
+                                      model.shop?.revisionID == target.id else { return }
+                                dinnerReview = nil
+                                if shop.mainTripReasonID != nil { finishReviewed(shop) }
+                                else { finish() }
+                            }
+                            .accessibilityIdentifier("tripReminders.finishWithDinner")
+                        }.navigationTitle(tripReminderText("Before you leave"))
+                    } else {
+                        Text(ledgerText("This pickup changed. Close these edits and reopen the current pickup details."))
+                    }
+                }.toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(tripReminderText("Keep shopping")) { dinnerReview = nil }
+                    }
+                }
+            }
+        }
         .alert(tripReminderText("Main reason for this trip"), isPresented: Binding(
             get: { review != nil }, set: { if !$0 { review = nil } }), presenting: review) { shop in
                 if let line = shop.outstandingMainTripReason {
@@ -188,6 +253,18 @@ struct TripFinishButton: View {
             } message: { shop in
                 if let line = shop.outstandingMainTripReason { Text(tripReminderFormat("%@ is still on your list.", line.name)) }
             }
+    }
+
+    private func reviewButton(_ line: ShoppingLine) -> some View {
+        Button {
+            guard authorize(), let target = dinnerReview, model.sourceWorkspaceID == target.workspace,
+                  model.shop?.id == shopID, model.shop?.revisionID == target.id else { return }
+            inspectAfterDismiss = (line.id, target.workspace)
+            dinnerReview = nil
+        } label: {
+            Label(line.name, systemImage: "list.bullet")
+                .frame(minHeight: 44)
+        }
     }
 
     private func finishReviewed(_ shop: ShoppingLedger) {

@@ -1330,6 +1330,32 @@ import StoreKit
         XCTAssertNil(model.notice)
     }
 
+    func testFailedEligibleAdultReadKeepsVerifiedMembershipAndCanRetryToEmpty() async {
+        let service = FakeMembershipService(snapshot: snapshot())
+        let store = FakeMembershipStorefront()
+        let model = makeModel(service, store)
+        defer { model.stop() }
+        await model.verifyMembership()
+        XCTAssertEqual(model.candidateStatus, .loaded)
+        XCTAssertFalse(model.eligibleAdults.isEmpty)
+        service.candidateError = .unavailable
+        let purchased = transaction(id: "roster-after-delivery", token: context.appAccountToken)
+        await model.receive(.verified(purchased))
+        XCTAssertTrue(store.finished.contains(purchased.transactionID))
+        XCTAssertEqual(model.deliveryOutcomes[purchased.transactionID], .delivered)
+        XCTAssertTrue(model.hasPaidAccess)
+        XCTAssertFalse(model.verificationFailed)
+        XCTAssertTrue(model.eligibleAdults.isEmpty)
+        XCTAssertEqual(model.candidateStatus, .unavailable)
+        service.candidateError = nil
+        service.candidates = []
+        await model.verifyMembership()
+        XCTAssertTrue(model.eligibleAdults.isEmpty)
+        XCTAssertEqual(model.candidateStatus, .loaded)
+        XCTAssertEqual(store.purchaseCount, 0)
+        XCTAssertEqual(store.syncCount, 0)
+    }
+
     func testSeatConflictFollowedByAccessLossClearsRosterAndStopsChanges() async {
         let service = FakeMembershipService(snapshot: snapshot())
         let model = makeModel(service, FakeMembershipStorefront())
@@ -1965,7 +1991,12 @@ import StoreKit
         _ = try await fetchCredential?()
         if let error { throw error }; return snapshot
     }
-    func seatCandidates(context: MembershipContext) async throws -> [MembershipSeat] { snapshot.seats }
+    var candidateError: MembershipFailure?
+    var candidates: [MembershipSeat]?
+    func seatCandidates(context: MembershipContext) async throws -> [MembershipSeat] {
+        if let candidateError { throw candidateError }
+        return candidates ?? snapshot.seats
+    }
     var contact = RenewalNoticeContact(scope: .prospective, emailVerified: true, enabled: false, dispatchEnabled: true)
     var contactError: MembershipFailure?
     var contactRequests = 0

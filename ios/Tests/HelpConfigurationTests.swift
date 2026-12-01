@@ -18,6 +18,9 @@ final class HelpConfigurationTests: XCTestCase {
         for query in ["invitation", "expired invite", "lost invitation", "invitación vencida", "me invitaron", "codigo perdido"] {
             XCTAssertTrue(OfflineHelpEntry.matches(query).contains(.article(.invitations)), query)
         }
+        for query in ["I lost my phone", "remove device", "revoke access", "perdí mi teléfono", "quitar dispositivo", "revocar acceso"] {
+            XCTAssertTrue(OfflineHelpEntry.matches(query).contains(.article(.lostDevice)), query)
+        }
         XCTAssertTrue(OfflineHelpEntry.matches("xyz-unlisted").isEmpty)
         XCTAssertTrue(OfflineHelpEntry.matches("   ").isEmpty)
         XCTAssertTrue(OfflineHelpEntry.matches("¿?").isEmpty)

@@ -55,8 +55,7 @@ struct RecordsPantrySection: View {
                 if model.copies.isEmpty { Text(recordsText("No recovered pantry copies.")) }
                 ForEach(model.copies) { copy in
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(recordsText("Recovered pantry") + " · " + copy.id.uuidString.suffix(8)).font(.headline)
-                        Text(Date(timeIntervalSince1970: Double(copy.recoveredAtMilliseconds) / 1000), format: .dateTime.year().month().day().hour().minute())
+                        copyIdentity(copy)
                         Button(recordsText("Open recovered pantry")) { Task { await model.open(copy) } }
                             .disabled(!model.canStart).frame(minHeight: 44)
                         if case .ready = copy.materialization {
@@ -73,7 +72,7 @@ struct RecordsPantrySection: View {
             if let review = model.deletionReview {
                 Section(recordsText("Delete recovered pantry copy")) {
                     ForEach(review.copies) { copy in
-                        Text(recordsText("Recovered pantry") + " · " + copy.id.uuidString.suffix(8))
+                        copyIdentity(copy)
                     }
                     Text(recordsText("This permanently deletes the selected recovered copy from this iPhone. You’ll keep your current pantry and any files already exported."))
                     Toggle(recordsText("I reviewed this recovered copy for deletion."), isOn: $deleteConfirmed)
@@ -98,6 +97,15 @@ struct RecordsPantrySection: View {
             }
         }
     }
+    private func copyIdentity(_ copy: RecoveredPantryCopy) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(recordsText("Recovered pantry") + " · " + copy.id.uuidString.suffix(8)).font(.headline)
+            Text(Date(timeIntervalSince1970: Double(copy.recoveredAtMilliseconds) / 1000),
+                 format: .dateTime.year().month().day().hour().minute())
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     private var canExport: Bool { model.canStart && model.hasValidKey && privateAcknowledged && keySaved }
     private var message: String? {
         if let error = model.error {

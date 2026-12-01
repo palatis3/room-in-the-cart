@@ -135,7 +135,7 @@ enum OfflineHelpEntry: Hashable {
     case article(HelpTopic), storage, permissions, privacy, support, about
 
     static let shopping: [Self] = [.article(.list), .article(.pantry), .article(.receiptDraft), .storage, .article(.dinners), .article(.comparison), .article(.handoff)]
-    static let household: [Self] = [.article(.household), .article(.invitations), .permissions, .article(.membership)]
+    static let household: [Self] = [.article(.household), .article(.invitations), .article(.lostDevice), .permissions, .article(.membership)]
     static let device: [Self] = [.article(.appearanceAndLanguage), .article(.shortcuts), .article(.records), .privacy]
     static let more: [Self] = [.support, .about]
 
@@ -161,6 +161,7 @@ enum OfflineHelpEntry: Hashable {
         case .article(.comparison): "compare package prices cost units currency comparar paquetes precio costo unidades moneda pesos dólares"
         case .article(.handoff): "pickup handoff order substitutions refund recoger pedido entrega sustituciones reembolso"
         case .article(.household): "household family sharing requests invite invitation join list copy compartir familia hogar solicitudes invitar invitación unirse lista copia"
+        case .article(.lostDevice): "lost missing phone iphone device remove revoke access devices stolen offline lost access teléfono celular teléfono perdido perdí robaron quitar dispositivo dispositivos revocar acceso"
         case .article(.invitations): "invite invites invited invitation invitations link code lost missing expired revoked unavailable new adult organizer cook helper join invitar invitaron invitación invitaciones enlace código perdido perdida vencido vencida caducado caducada revocado revocada nueva adulto organizador cocina unirse"
         case .permissions: "child children guardian family permission account menor menores niña niño hijos familia tutor tutora permiso permisos cuenta"
         case .article(.membership): "membership subscription free annual purchase restore cancel membership membresía suscripción gratis anual compra restaurar cancelar"
@@ -195,7 +196,7 @@ enum OfflineHelpEntry: Hashable {
 }
 
 enum HelpTopic: String, CaseIterable, Identifiable {
-    case list, pantry, receiptDraft, dinners, records, comparison, handoff, household, invitations, shortcuts, membership, appearanceAndLanguage
+    case list, pantry, receiptDraft, dinners, records, comparison, handoff, household, invitations, lostDevice, shortcuts, membership, appearanceAndLanguage
     var id: String { rawValue }
     var navigationTitle: String {
         switch self {
@@ -214,6 +215,7 @@ enum HelpTopic: String, CaseIterable, Identifiable {
         case .dinners: return helpText("Plan dinners and protect lunches")
         case .handoff: return helpText("Hand off a pickup and record what arrived")
         case .household: return helpText("Requests, shared shops and cook views")
+        case .lostDevice: return helpText("End household access on a lost device")
         case .invitations: return helpText("Lost or expired household invitation")
         case .records: return helpText("Export, recover and delete records")
         case .appearanceAndLanguage: return helpText("Change appearance or language")
@@ -291,6 +293,15 @@ private struct HelpArticleView: View {
                 }
                 .disclosureGroupStyle(LabeledFormDisclosureStyle(label: helpText("Requests and permissions"),
                                                                  identifier: "help.householdPermissions"))
+            case .lostDevice:
+                paragraph(helpText("If you lost your phone, ask the household organizer or an authorized guardian to review the enrolled devices. Match the enrollment date and reference before choosing a device."))
+                paragraph(helpText("Ending an enrollment stops its online household access. It does not erase the phone, delete an account or remove a copy already shared."))
+                if !household.locked, household.accountAccess.allowsHousehold,
+                   let lifecycle = household.lifecycle, lifecycle.canReviewDevices {
+                    NavigationLink(DeviceManagementCopy.text("Household devices")) {
+                        if let devices = lifecycle.makeDevicesModel() { HouseholdDevicesView(model: devices) }
+                    }.accessibilityIdentifier("help.devices.manage")
+                }
             case .invitations:
                 paragraph(helpText("If an adult or cook invitation is missing, expired or no longer opens, ask the person who invited you for a new invitation. Use the new code or link on your own device. Keep the link and code out of support messages."))
                 paragraph(helpText("An adult contributor can send grocery requests. A cook can read the instructions shared for that pickup and may suggest changes if the invitation allows it."))
