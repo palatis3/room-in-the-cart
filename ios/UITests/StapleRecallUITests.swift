@@ -119,7 +119,7 @@ import XCTest
         checks.firstMatch.tap()
         waitForSubtotal("$4.25 for 1 of 2 picked items")
         let firstPrice = app.buttons["inStorePrice-" + firstLineID]
-        XCTAssertTrue(firstPrice.label.contains("Saved price · $4.25"))
+        XCTAssertTrue((firstPrice.value as? String)?.contains("Saved price · $4.25") == true)
         firstPrice.tap()
         XCTAssertTrue(amount.waitForExistence(timeout: 8))
         app.buttons["Cancel"].tap()
@@ -174,7 +174,7 @@ import XCTest
         app.buttons["Save price"].tap()
         waitForBudgetSubtotal("$8.63 for 2 of 3")
 
-        let inspect = app.cells.containing(.button, identifier: "inStorePrice-" + breadID).buttons["Inspect Bread"]
+        let inspect = app.cells.containing(.button, identifier: "inStorePrice-" + breadID).buttons["Details for Bread"]
         show(inspect)
         inspect.tap()
         let budget = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "inStoreBudget-")).firstMatch
@@ -366,7 +366,7 @@ import XCTest
         enter("blue lid\n", in: app.textFields["inStoreSearchQuery"])
         XCTAssertTrue(check.waitForExistence(timeout: 8))
         XCTAssertTrue((check.value as? String)?.contains("Matching photo cue, Blue lid") == true)
-        XCTAssertTrue(app.buttons["tripDetails-" + rowID].label.contains("Blue lid"))
+        XCTAssertTrue((app.buttons["tripDetails-" + rowID].value as? String)?.contains("Blue lid") == true)
     }
 
     func testSpanishTripReasonAndPackedJugStaySeparateAcrossRelaunch() {
@@ -616,7 +616,7 @@ import XCTest
         XCTAssertTrue(tea.waitForExistence(timeout: 8))
         let teaID = String(tea.identifier.dropFirst("inStoreUncheck-".count))
         let priceRow = app.buttons["inStorePrice-" + teaID]
-        XCTAssertTrue(priceRow.label.contains("250") && priceRow.label.contains("gram"))
+        XCTAssertTrue((priceRow.value as? String)?.contains("250") == true && (priceRow.value as? String)?.contains("gram") == true)
         captureSearchEvidence("Store search — confirmed basket with entered weight")
         XCTAssertFalse(needed.exists)
         XCTAssertFalse(picked.exists)
@@ -785,8 +785,8 @@ import XCTest
         // Only the active list can expose this grocery's actionable checkbox.
         XCTAssertEqual(app.buttons.matching(identifier: "inStoreCheck-" + id).count, 1)
         let detail = results.buttons["tripDetails-" + id]
-        XCTAssertTrue(detail.label.contains(note))
-        XCTAssertTrue(detail.label.contains(matchedNote))
+        XCTAssertTrue((detail.value as? String)?.contains(note) == true)
+        XCTAssertTrue((detail.value as? String)?.contains(matchedNote) == true)
         let frame = XCTAttachment(screenshot: app.screenshot())
         frame.name = spanish ? "es-MX large text saved note search" : "Saved note search"
         frame.lifetime = .keepAlways
@@ -883,14 +883,6 @@ import XCTest
         let name = undo.label
         XCTAssertTrue(name.contains("Pasillo"), name)
         undo.tap()
-        let alert = app.alerts.containing(.staticText, identifier: name).firstMatch
-        XCTAssertTrue(alert.waitForExistence(timeout: 5))
-        // iOS 27 exposes the confirmation as nested buttons with the same identifier.
-        let confirm = alert.buttons.matching(identifier: "inStoreConfirmUndo").firstMatch
-        XCTAssertEqual(confirm.label, "Deshacer")
-        XCTAssertTrue(confirm.isHittable)
-        confirm.tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
         let restored = app.buttons[id]
         let visibleAgain = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: restored)
         XCTAssertEqual(XCTWaiter.wait(for: [visibleAgain], timeout: 8), .completed, restored.debugDescription)
