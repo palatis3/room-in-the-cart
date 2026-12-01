@@ -268,22 +268,36 @@ import XCTest
         let check = app.buttons["inStoreCheck-" + id]
         let navigation = app.navigationBars["Shop in store"]
         let subtotal = app.staticTexts["inStoreSubtotal"]
-        let list = app.collectionViews.firstMatch
+        let list = app.collectionViews["inStoreAisle"]
+        let stop = list.staticTexts["East market"]
         XCTAssertTrue(navigation.waitForExistence(timeout: 8))
-        // Returning from Next store can leave Apples above the visible aisle. XCTest
-        // may report its check as hittable while its automatic tap falls in the toolbar.
-        for _ in 0..<4 {
-            if check.exists, check.isHittable, check.frame.minY >= navigation.frame.maxY { break }
-            list.swipeDown()
+        func revealCurrentStop() {
+            // The aisle restores its scroll position. Read the named stop at the
+            // top independently of where the next grocery happened to land.
+            for _ in 0..<6 {
+                if stop.exists, stop.isHittable, stop.frame.minY >= navigation.frame.maxY { break }
+                list.swipeDown()
+            }
+            XCTAssertTrue(stop.isHittable && stop.frame.minY >= navigation.frame.maxY, "Expected East market above this aisle.")
         }
-        XCTAssertTrue(app.staticTexts["East market"].exists)
+        func revealRemainingApples() {
+            for _ in 0..<6 {
+                if check.exists, check.isHittable, check.frame.minY >= navigation.frame.maxY,
+                   check.frame.maxY <= subtotal.frame.minY { break }
+                if check.exists && check.frame.minY < navigation.frame.maxY { list.swipeDown(velocity: .slow) }
+                else { list.swipeUp(velocity: .slow) }
+            }
+            XCTAssertTrue(check.isHittable)
+        }
+        revealCurrentStop()
+        revealRemainingApples()
         func footerUndo(_ title: String) -> XCUIElement {
             app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "inStoreUndo", title)).firstMatch
         }
         let limeUndo = footerUndo("Undo for Lime")
         XCTAssertTrue(limeUndo.waitForExistence(timeout: 6))
         let partial = "1 item of 4 items picked · 3 items still needed"
-        XCTAssertTrue(apple.label.contains(partial), apple.label)
+        XCTAssertTrue((check.value as? String)?.contains(partial) == true, check.debugDescription)
 
         var previous = CGRect.null
         let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
@@ -305,8 +319,8 @@ import XCTest
         appleUndo.tap()
 
         func assertRestoredPick() {
-            XCTAssertTrue(apple.waitForExistence(timeout: 8))
-            XCTAssertTrue(apple.label.contains(partial), apple.label)
+            revealRemainingApples()
+            XCTAssertTrue((check.value as? String)?.contains(partial) == true, check.debugDescription)
             XCTAssertTrue(limeUndo.waitForExistence(timeout: 8), "The separate Lime find must still be the latest pick.")
             XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@",
                 "inStoreUndo", "Apples")).firstMatch.exists)
@@ -315,6 +329,7 @@ import XCTest
         app.terminate()
         launch(fresh: false, shelfBudget: true)
         tapTrip(app.buttons["ledgerInStore"])
+        revealCurrentStop()
         assertRestoredPick()
     }
 
