@@ -2122,6 +2122,17 @@ final class RoomInTheCartUITests: XCTestCase {
         let disclosure = app.buttons["shop.moreTools"]
         XCTAssertTrue(disclosure.waitForExistence(timeout: 5))
         XCTAssertTrue(grocery.waitForExistence(timeout: 5))
+        let shop = app.scrollViews["shopContentScroll"]
+        let heading = shop.staticTexts["Shopping list"].firstMatch
+        XCTAssertTrue(heading.exists)
+        XCTAssertTrue(shop.buttons["shop.addFirstList"].exists)
+        if heading.exists {
+            let headingFrame = heading.frame
+            let headerImages = shop.images.allElementsBoundByIndex.filter {
+                $0.frame.minY < headingFrame.maxY && $0.frame.maxY > headingFrame.minY
+            }
+            XCTAssertTrue(headerImages.isEmpty, "The empty list heading's decorative artwork must not add a VoiceOver stop.")
+        }
         let groceryBefore = grocery.frame
         let disclosureBefore = disclosure.frame
         captureShopFrames("Initial-Shop-before-audit")

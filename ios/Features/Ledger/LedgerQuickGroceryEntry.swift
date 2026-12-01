@@ -269,6 +269,7 @@ private struct QuickGroceryField: View {
                     } else if !typeSize.isAccessibilitySize && !populated {
                         Image(decorative: "MarketGroceries")
                             .resizable().scaledToFit().frame(width: 110, height: 68)
+                            .accessibilityRepresentation { EmptyView() }
                             .allowsHitTesting(false)
                     }
                 }
