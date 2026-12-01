@@ -1730,10 +1730,36 @@ final class RoomInTheCartUITests: XCTestCase {
         type([("itemName", "Frozen shelled edamame"), ("needed", "300")])
         tap(app.buttons["neededUnit"])
         tap(app.buttons["grams"])
-        type([("aQuantity", "300"), ("aPrice", "3.45")])
+        type([("aQuantity", "300"), ("aPrice", "3.44")])
         tap(app.buttons["aUnit"])
         tap(app.buttons["grams"])
-        type([("bPrice", "5.76"), ("itemCap", "5.50")])
+        // The original failed first tap landed about ten points below the top price border.
+        let prices = app.textFields.matching(identifier: "bPrice")
+        let price = prices.element
+        revealComparisonInput(price, scrollUpToFind: true)
+        XCTAssertEqual(prices.count, 1)
+        XCTContext.runActivity(named: "Tap the original midpoint of the visible price row \(price.frame)") { _ in
+            price.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        XCTAssertTrue(app.buttons["comparison.done.bPrice"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        price.typeText("5.75")
+        XCTAssertEqual(price.value as? String, "5.75")
+        // Tap past the text to put the native caret at the end and correct its last digit.
+        price.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.75)).tap()
+        price.typeText(XCUIKeyboardKey.delete.rawValue + "6")
+        XCTAssertEqual(price.value as? String, "5.76")
+        dismissComparisonKeyboard("comparison.done.bPrice")
+
+        let firstPrice = app.textFields["aPrice"]
+        revealComparisonInput(firstPrice, scrollUpToFind: false)
+        firstPrice.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["comparison.done.aPrice"].waitForExistence(timeout: 5))
+        firstPrice.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.75)).tap()
+        firstPrice.typeText(XCUIKeyboardKey.delete.rawValue + "5")
+        XCTAssertEqual(firstPrice.value as? String, "3.45")
+        dismissComparisonKeyboard("comparison.done.aPrice")
+        type([("itemCap", "5.50")])
         compare()
 
         let addAmount = app.buttons["bAddAmount"]
@@ -2120,7 +2146,10 @@ final class RoomInTheCartUITests: XCTestCase {
     }
 
     private var shopViewport: CGRect {
-        let scroll = app.scrollViews["shopContentScroll"].frame
+        visibleFormArea(in: app.scrollViews["shopContentScroll"].frame)
+    }
+
+    private func visibleFormArea(in scroll: CGRect) -> CGRect {
         let window = app.windows.firstMatch.frame
         let navigation = app.navigationBars.firstMatch
         let tabs = app.tabBars.firstMatch
@@ -2437,6 +2466,19 @@ final class RoomInTheCartUITests: XCTestCase {
         return app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier == %@ AND elementType IN %@", id, editableTypes
         )).element
+    }
+
+    private func revealComparisonInput(_ field: XCUIElement, scrollUpToFind: Bool) {
+        let form = app.collectionViews.firstMatch
+        for _ in 0..<12 {
+            let viewport = visibleFormArea(in: form.exists ? form.frame : app.frame)
+            guard viewport.height > 44 else { break }
+            let frame = field.exists ? field.frame : .zero
+            if !frame.isEmpty, field.isHittable, viewport.contains(frame) { return }
+            app.scrollForm(in: viewport.insetBy(dx: 12, dy: 4),
+                           upward: frame.isEmpty ? scrollUpToFind : frame.midY > viewport.midY, besideFields: true)
+        }
+        XCTFail("The comparison input must be visible above the tab bar or keyboard: \(field)")
     }
 
     private func focusComparisonInput(_ field: XCUIElement, id: String) {

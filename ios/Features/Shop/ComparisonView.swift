@@ -58,6 +58,66 @@ private struct ComparisonAppearanceObserver: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: Controller, context: Context) {}
 }
 
+// The native editor occupies the whole bordered input, including its padding.
+private struct ComparisonPriceInput: UIViewRepresentable {
+    let id: String
+    let label: String
+    @Binding var text: String
+    @Binding var active: String?
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var input: ComparisonPriceInput
+        init(_ input: ComparisonPriceInput) { self.input = input }
+
+        @objc func edited(_ field: UITextField) { input.text = field.text ?? "" }
+
+        func textFieldDidBeginEditing(_ textField: UITextField) {
+            if input.active != input.id { input.active = input.id }
+        }
+
+        func textFieldDidEndEditing(_ textField: UITextField) {
+            if input.active == input.id { input.active = nil }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = UITextField()
+        field.delegate = context.coordinator
+        field.addTarget(context.coordinator, action: #selector(Coordinator.edited(_:)), for: .editingChanged)
+        field.font = .preferredFont(forTextStyle: .body)
+        field.adjustsFontForContentSizeCategory = true
+        field.textColor = UIColor(Theme.ink)
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 1))
+        field.rightView = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 1))
+        field.leftViewMode = .always
+        field.rightViewMode = .always
+        return field
+    }
+
+    func updateUIView(_ field: UITextField, context: Context) {
+        context.coordinator.input = self
+        field.accessibilityIdentifier = id
+        field.accessibilityLabel = label
+        field.keyboardType = .decimalPad
+        let placeholder = tr("Unknown if blank")
+        if field.placeholder != placeholder {
+            field.attributedPlaceholder = NSAttributedString(string: placeholder, attributes: [.foregroundColor: UIColor(Theme.secondary)])
+        }
+        // Preserve UIKit's selection and marked text on ordinary edits.
+        if field.text != text, field.markedTextRange == nil { field.text = text }
+        if active == id, !field.isFirstResponder { field.becomeFirstResponder() }
+        if active != id, field.isFirstResponder { field.resignFirstResponder() }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextField, context: Context) -> CGSize? {
+        guard let width = proposal.width else { return nil }
+        return CGSize(width: width, height: max(44, ceil(uiView.font?.lineHeight ?? 0) + 16))
+    }
+}
+
 struct ComparisonView: View {
     @Environment(\.pantryDigestAccess) private var priceAccess
     @Environment(\.scenePhase) private var scene
@@ -88,6 +148,7 @@ struct ComparisonView: View {
     private enum ResultFocus: Hashable { case summary, saved, toolbarSaved, error }
     @AccessibilityFocusState private var resultFocused: ResultFocus?
     @FocusState private var inputFocused: String?
+    @State private var focusedPrice: String?
 
     init(draft: ComparisonDraft = ComparisonDraft(), saved: SavedComparison? = nil, allowsPersonalPrices: Bool = true,
          applyEdits: ((ComparisonDraft) -> Void)? = nil) {
@@ -119,14 +180,17 @@ struct ComparisonView: View {
             } else {
                 editor
                     .toolbar {
-                        if let inputFocused {
+                        if let field = focusedPrice ?? inputFocused {
                             ToolbarItem(placement: .topBarTrailing) {
-                                Button { self.inputFocused = nil } label: {
+                                Button {
+                                    focusedPrice = nil
+                                    inputFocused = nil
+                                } label: {
                                     Text(tr("Done"))
                                         .frame(minWidth: 44, minHeight: 44)
                                         .contentShape(Rectangle())
                                 }
-                                .accessibilityIdentifier("comparison.done." + inputFocused)
+                                .accessibilityIdentifier("comparison.done." + field)
                             }
                         } else if applyEdits != nil {
                             ToolbarItem(placement: .topBarTrailing) {
@@ -209,6 +273,7 @@ struct ComparisonView: View {
     }
 
     private func updateResult() {
+        focusedPrice = nil
         inputFocused = nil
         missingInput = nil
         model.compare()
@@ -329,7 +394,15 @@ struct ComparisonView: View {
             unitPicker("Pack unit", selection: Binding(get: { unit.wrappedValue }, set: {
                 model.draft.setPackUnit($0, for: prefix == "a" ? .a : .b)
             }), id: prefix + "Unit")
-            entry(groceryCurrencyLabel("Price for one pack (%@)", model.draft.currency), text: price, id: prefix + "Price", keyboard: .decimalPad)
+            let priceID = prefix + "Price"
+            let priceLabel = groceryCurrencyLabel("Price for one pack (%@)", model.draft.currency)
+            WorkingField(priceLabel) {
+                ComparisonPriceInput(id: priceID, label: priceLabel, text: price, active: $focusedPrice)
+                    .modifier(WorkingInputBorder(isFocused: focusedPrice == priceID))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded { focusedPrice = priceID })
             WorkingField(tr("Pack name (optional)")) {
                 TextField(tr("Pack name (optional)"), text: label, prompt: Text(verbatim: ""), axis: .vertical)
                     .textFieldStyle(WorkingInputStyle())
