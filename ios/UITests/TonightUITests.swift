@@ -111,6 +111,32 @@ import XCTest
         XCTAssertFalse(app.textFields["tonight.recipe.title"].exists)
     }
 
+    func testPastedBreadRecipeTimerCanReturnToFirstStepWithoutRestarting() {
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(es)", "-AppleLocale", "es_MX"]
+        app.launch()
+        tap(app.tabBars.buttons["Cenas"])
+        tap(app.buttons["dinner.pasteRecipe"])
+        fill(app.textViews["dinner.recipe.sourceText"], [
+            "Pan con huevo", "Rinde 1 porción", "Ingredientes", "1 rebanada de pan integral", "1 huevo",
+            "Preparación", "Tuesta el pan.", "Sirve el huevo."
+        ].joined(separator: "\n"))
+        tap(app.buttons["dinner.recipe.reviewPaste"])
+        tap(app.buttons["tonight.recipe.save"])
+        tap(app.buttons["tonight.recipe.done"])
+        tap(app.buttons["cooking.openReusableDinner"])
+        let instruction = app.staticTexts["cooking.instruction"]
+        XCTAssertEqual(instruction.label, "Tuesta el pan.")
+        tap(app.buttons["cooking.start"])
+        tap(app.buttons["Paso siguiente"])
+        XCTAssertEqual(instruction.label, "Sirve el huevo.")
+        tap(app.buttons["cooking.timersShortcut"])
+        tap(app.buttons["cooking.overview.read.0"])
+        tap(app.buttons["cooking.overview.returnToStep"])
+        XCTAssertTrue(instruction.waitForExistence(timeout: 8))
+        XCTAssertEqual(instruction.label, "Tuesta el pan.")
+        XCTAssertEqual(app.buttons["cooking.timersShortcut"].value as? String, "1")
+    }
+
     func testSpanishDinnerEntryShowsEntireActionAtAccessibilityLarge() throws {
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(es)", "-AppleLocale", "es_MX",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]

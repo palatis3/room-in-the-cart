@@ -836,7 +836,7 @@ import XCTest
         XCTAssertTrue(element("pantry.voiceSaved").waitForExistence(timeout: 8))
         XCTAssertFalse(element("pantry.restock.review").exists)
         app.terminate()
-        openPantry(reset: false, spanish: true, expectEmptyShop: true)
+        openPantry(reset: false, spanish: true, expectEmptyShop: true, readyButton: "pantry.recordFoodUse")
         assertLot(id, contains: reply)
         assertLot(id, contains: "(estimación)")
     }
