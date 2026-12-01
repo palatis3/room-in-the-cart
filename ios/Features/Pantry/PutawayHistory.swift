@@ -236,15 +236,15 @@ struct CommittedReceiptDestination: View {
             if let basis, let loaded, loaded.0 == basis, model.permitsReceiptCopy(loaded.1) {
                 PutawayHistoryDetail(model: model, header: loaded.1, isReadOnly: true)
             } else if failed || basis == nil {
-                VStack {
-                    Text(putawayText("This receipt is unavailable."))
-                    Button(pantryText("Done"), action: closeReceipt)
-                }
+                Text(putawayText("This receipt is unavailable."))
             } else {
                 ProgressView(pantryText("Working…"))
             }
         }
         .privacySensitive()
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button(pantryText("Done"), action: closeReceipt) }
+        }
         .task(id: basis) {
             loaded = nil
             failed = false

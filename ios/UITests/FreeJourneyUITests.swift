@@ -2018,19 +2018,7 @@ import XCTest
         inspectPhoto(dated: captured, evidence: "Original dated shelf photo")
         tap(app.buttons["shelfPhotos.edit"])
         tap(element("shelfPhotos.choose"))
-        let picker = try SimulatorPhotosFixture(app: app).systemPhotoPicker()
-        // The remote Photos sheet and our editor both expose Cancel. XCTest can
-        // omit the remote button's hit point even while its frame is onscreen.
-        let photosBar = app.navigationBars["Photos"]
-        XCTAssertTrue(photosBar.waitForExistence(timeout: 10), app.debugDescription)
-        let bar = try photosBar.snapshot()
-        let cancel = try XCTUnwrap(bar.children.first { $0.elementType == .button && $0.label == "Cancel" })
-        let frame = cancel.frame
-        XCTAssertFalse(frame.isEmpty)
-        XCTAssertTrue(bar.frame.contains(frame) && app.frame.contains(frame), app.debugDescription)
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX - app.frame.minX,
-                                                                        dy: frame.midY - app.frame.minY)).tap()
-        XCTAssertTrue(picker.waitForNonExistence(timeout: 8))
+        try SimulatorPhotosFixture(app: app).cancelSelection()
         tap(app.buttons["Cancel"])
         reveal(stamp)
         XCTAssertEqual(stamp.label, captured)
@@ -2416,9 +2404,18 @@ import XCTest
         launch(reset: false)
         receiptTap(app.pantryTab)
         receiptTap(app.buttons["pantry.receipt.resume"])
+        let editor = app.navigationBars["Check receipt items"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        let chooser = app.buttons["receipt.original.choosePhoto"]
+        let photos = SimulatorPhotosFixture(app: app)
         capture("Resumed receipt with editable text and temporary original chooser")
-        receiptTap(app.buttons["receipt.original.choosePhoto"])
-        try SimulatorPhotosFixture(app: app).chooseNewestSourcePhoto()
+        tapReceiptFormCenter(chooser)
+        try photos.cancelSelection()
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        XCTAssertEqual(app.textFields["receipt.document.store"].value as? String, "Moonbeam Grocery")
+        XCTAssertFalse(element("receipt.original.verified").exists)
+        tapReceiptFormCenter(chooser)
+        try photos.chooseNewestSourcePhoto()
         XCTAssertTrue(element("receipt.original.verified").waitForExistence(timeout: 10))
         let selected = app.switches["receipt.document.line.1.1"]
         reveal(selected)
@@ -2438,7 +2435,7 @@ import XCTest
         XCTAssertTrue(app.navigationBars["Receipt decisions"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Moonbeam Grocery")).firstMatch.exists)
         capture("Exact saved purchase reached from receipt completion")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars["Receipt decisions"].buttons["Done"].tap()
         receiptTap(link)
         XCTAssertTrue(app.navigationBars["Receipt decisions"].waitForExistence(timeout: 8))
     }
@@ -6802,6 +6799,22 @@ extension FreeJourneyUITests {
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 60), .completed, app.debugDescription)
         if identifiedGrid.exists { return identifiedGrid }
         return try XCTUnwrap(photosBar.exists ? photosBar : nil, "The system photo picker did not open.")
+    }
+
+    func cancelSelection() throws {
+        let picker = try systemPhotoPicker()
+        // The remote Photos sheet and our editor both expose Cancel. XCTest can
+        // omit the remote button's hit point even while its frame is onscreen.
+        let photosBar = app.navigationBars["Photos"]
+        XCTAssertTrue(photosBar.waitForExistence(timeout: 10), app.debugDescription)
+        let bar = try photosBar.snapshot()
+        let cancel = try XCTUnwrap(bar.children.first { $0.elementType == .button && $0.label == "Cancel" })
+        let frame = cancel.frame
+        XCTAssertFalse(frame.isEmpty)
+        XCTAssertTrue(bar.frame.contains(frame) && app.frame.contains(frame), app.debugDescription)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX - app.frame.minX,
+                                                                        dy: frame.midY - app.frame.minY)).tap()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 8))
     }
 
     func chooseNewestSourcePhoto(dismissPrivacyBanner: Bool = false) throws {

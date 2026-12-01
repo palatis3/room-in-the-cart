@@ -63,6 +63,11 @@ struct PantryReceiptEntry: View {
     @State private var addedFood: [ReceiptAcquisition] = []
     @State private var savedLots: [SavedLot]?
     @State private var savedCounts: (stock: Int, other: Int)?
+    private struct CommittedReceiptReference: Identifiable {
+        let id: UUID
+        let generation: UUID
+    }
+    @State private var openedReceipt: CommittedReceiptReference?
     @State private var savedHeader: ReviewedReceiptHeader?
     @State private var savedPickupID: UUID?
     @FocusState private var field: String?
@@ -163,9 +168,8 @@ struct PantryReceiptEntry: View {
                         }
                     }
                     if model.permitsReceiptCopy(savedHeader), let savedGeneration {
-                        NavigationLink(putawayText("Open saved receipt")) {
-                            CommittedReceiptDestination(model: model, receiptID: savedHeader.id, generation: savedGeneration,
-                                                        closeReceipt: { dismiss() })
+                        Button(putawayText("Open saved receipt")) {
+                            openedReceipt = CommittedReceiptReference(id: savedHeader.id, generation: savedGeneration)
                         }
                         .accessibilityIdentifier("receipt.openCommitted")
                     }
@@ -523,6 +527,12 @@ struct PantryReceiptEntry: View {
         }
         .onChange(of: canInspectPreviewHistory) { _, permitted in
             if !permitted { inspectingHistory = false }
+        }
+        .sheet(item: $openedReceipt) { reference in
+            NavigationStack {
+                CommittedReceiptDestination(model: model, receiptID: reference.id, generation: reference.generation,
+                                            closeReceipt: { openedReceipt = nil })
+            }
         }
         .sheet(isPresented: $inspectingHistory) {
             if canInspectPreviewHistory {
