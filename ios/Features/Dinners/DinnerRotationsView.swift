@@ -5,7 +5,6 @@ struct DinnerRotationsView: View {
     @ObservedObject var model: DinnerFeatureModel
     let weekStart: Date
     @Environment(\.dinnerHousehold) private var household
-    private enum Destination: Hashable { case manualDinner }
 
     var body: some View {
         JournalList {
@@ -43,18 +42,25 @@ struct DinnerRotationsView: View {
                         .font(.body).foregroundStyle(Theme.secondary)
                 }
                 Section {
-                    NavigationLink(value: Destination.manualDinner) {
-                        WorkingRouteLabel(dinnerText("Plan one dinner"), detail: dinnerText("Choose a meal and night for free."), systemImage: "calendar.badge.plus")
-                    }.accessibilityIdentifier("dinner.rotation.manual")
+                    if #available(iOS 18, *) {
+                        NavigationLink { DinnerTemplateEditor(model: model, purpose: .manual) } label: { manualDinnerLabel }
+                            .accessibilityIdentifier("dinner.rotation.manual")
+                    } else {
+                        DinnerToolSheetButton(identifier: "dinner.rotation.manual") { manualDinnerLabel } tool: {
+                            DinnerTemplateEditor(model: model, purpose: .manual)
+                        }
+                    }
                     if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.rotation.membership", fromSample: true) }
                 }
             }
             DinnerFeedback(model: model)
         }
         .navigationTitle(dinnerText("Rotations")).dinnerAccess(model)
-        .navigationDestination(for: Destination.self) { _ in
-            DinnerTemplateEditor(model: model, purpose: .manual)
-        }
+    }
+
+    private var manualDinnerLabel: some View {
+        WorkingRouteLabel(dinnerText("Plan one dinner"), detail: dinnerText("Choose a meal and night for free."),
+                          systemImage: "calendar.badge.plus")
     }
 }
 

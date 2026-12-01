@@ -24,7 +24,6 @@ struct ThreeDinnerBasketView: View {
     @State private var page = 0
     @State private var message: String?
     @State private var searching = false
-    private enum Destination: Hashable { case sample, manualDinner, reusableDinner }
     init(model: DinnerFeatureModel, shop: ShoppingLedger) {
         self.model = model
         _opening = State(initialValue: Opening(editor: model.editorIdentity, shopID: shop.id,
@@ -86,8 +85,13 @@ struct ThreeDinnerBasketView: View {
             } else if eligibleSource && !model.paid && !opening.paid {
                 Section {
                     Text(dinnerPlanText("See how two dinners use the same groceries. The example uses fictional prices and leaves your list and week unchanged."))
-                    NavigationLink(value: Destination.sample) { MembershipSampleLabel() }
-                        .accessibilityIdentifier("membership.sample")
+                    if #available(iOS 18, *) {
+                        MembershipSampleLink(household: household)
+                    } else {
+                        DinnerToolSheetButton(identifier: "membership.sample") { MembershipSampleLabel() } tool: {
+                            MembershipDinnerSampleView(household: household)
+                        }
+                    }
                 } header: { Text(dinnerPlanText("Try a sample basket")) }
                 Section { manualDinner }
             } else {
@@ -97,17 +101,12 @@ struct ThreeDinnerBasketView: View {
         }.disabled(searching).overlay { if searching { ProgressView() } }
             .navigationTitle("").navigationBarTitleDisplayMode(.inline)
             .dinnerAccess(model, budget: true)
-            .navigationDestination(for: Destination.self) { destination in
-                switch destination {
-                case .sample: MembershipDinnerSampleView(household: household)
-                case .manualDinner: DinnerTemplateEditor(model: model, purpose: .manual, planForDay: true)
-                case .reusableDinner: DinnerTemplateEditor(model: model, purpose: .reusable)
-                }
-            }
             .onChange(of: days) { _, _ in message = nil }
     }
     private var manualDinner: some View {
-        NavigationLink(dinnerPlanText("Plan one dinner"), value: Destination.manualDinner)
+        NavigationLink(dinnerPlanText("Plan one dinner")) {
+            DinnerTemplateEditor(model: model, purpose: .manual, planForDay: true)
+        }
         .disabled(!model.editable)
         .accessibilityIdentifier("dinner.basket.manual")
     }
@@ -115,8 +114,9 @@ struct ThreeDinnerBasketView: View {
     private var insufficientRecipes: some View {
         Section {
             Text(dinnerPlanFormat("Eligible saved recipes: %lld of 3 needed.", Int64(eligibleCount)))
-            NavigationLink(dinnerPlanText("Save a reusable dinner"), value: Destination.reusableDinner)
-            .disabled(!model.editable)
+            NavigationLink(dinnerPlanText("Save a reusable dinner")) {
+                DinnerTemplateEditor(model: model, purpose: .reusable)
+            }.disabled(!model.editable)
             manualDinner
         } header: { Text(dinnerPlanText("Start with three saved recipes")) }
     }

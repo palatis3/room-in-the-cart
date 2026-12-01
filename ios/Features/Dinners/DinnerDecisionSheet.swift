@@ -106,6 +106,41 @@ struct DinnerDecisionButton<Decision: View>: View {
     }
 }
 
+/// Opens tools that own their own review flow without pushing from a live list on iOS 17.
+struct DinnerToolSheetButton<Label: View, Tool: View>: View {
+    let identifier: String
+    @ViewBuilder let label: () -> Label
+    @ViewBuilder let tool: () -> Tool
+    @State private var presented = false
+    @State private var hasManualEdits = false
+    @AccessibilityFocusState private var focused: Bool
+
+    var body: some View {
+        Button { presented = true } label: { label() }
+            .accessibilityIdentifier(identifier)
+            .accessibilityFocused($focused)
+            .sheet(isPresented: $presented, onDismiss: {
+                hasManualEdits = false
+                focused = true
+            }) {
+                NavigationStack {
+                    tool().toolbar {
+                        if !hasManualEdits {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(ledgerText("Close")) { presented = false }
+                            }
+                        }
+                    }
+                }
+                .onPreferenceChange(DinnerManualEditsVisible.self) { hasManualEdits = $0 }
+                .interactiveDismissDisabled(hasManualEdits)
+                .environment(\.advanceToDinnerApply, nil)
+                .environment(\.closeDinnerDecision, nil)
+                .presentationDetents([.large])
+            }
+    }
+}
+
 private struct DinnerApplyPresentation: ViewModifier {
     @ObservedObject var model: DinnerFeatureModel
     @Binding var presented: Bool

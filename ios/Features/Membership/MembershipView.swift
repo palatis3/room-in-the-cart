@@ -104,9 +104,11 @@ struct MembershipBenefits: View {
 }
 
 struct MembershipSampleLink: View {
+    var household: HouseholdModel?
+
     var body: some View {
         NavigationLink {
-            MembershipDinnerSampleView(household: nil)
+            MembershipDinnerSampleView(household: household)
         } label: { MembershipSampleLabel() }
         .accessibilityIdentifier("membership.sample")
     }
