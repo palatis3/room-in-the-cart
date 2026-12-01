@@ -20,6 +20,26 @@ import XCTest
     func testExpiredQuoteCancelApplyAndRelaunchRetryPreserveExactFoodAndMoney() { journey(spanish: false) }
     func testSpanishExpiredQuoteCancelApplyAndRelaunchRetryPreserveExactFoodAndMoney() { journey(spanish: true) }
 
+    func testSharedQuoteLineSummaryRestoresTheSamePackAndPriceInBothLanguages() {
+        for spanish in [false, true] {
+            app.launchArguments = ["--ui-testing", "--shared-food-editor-fixture", "-AppleLanguages", spanish ? "(es)" : "(en)",
+                                   "-AppleLocale", spanish ? "es_MX" : "en_US"]
+            app.launch()
+            waitForShop(spanish: spanish)
+            tap(app.buttons["sharedShop.edit"])
+            let key = "sharedShop.line." + line
+            let header = app.buttons[key + ".edit"]
+            tap(header)
+            XCTAssertFalse(app.textFields[key + ".price"].exists)
+            XCTAssertTrue(header.label.contains(spanish ? "Precio por paquete" : "Price per pack"))
+            capture("Shared quote collapsed pack - " + (spanish ? "es-MX" : "en-US"))
+            tap(header)
+            XCTAssertTrue(app.textFields[key + ".price"].waitForExistence(timeout: 5))
+            counts(previews: 0, posts: 0, writes: 0, retries: 0)
+            app.terminate()
+        }
+    }
+
     private func journey(spanish: Bool) {
         checkCalendarSelectorBoundaries()
         let language = spanish ? "es" : "en", locale = spanish ? "es_US" : "en_US"

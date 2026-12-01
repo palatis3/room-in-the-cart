@@ -183,22 +183,27 @@ struct PlacementEntryView: View {
                 Text(PlacementCopy.phase(page.phase))
                 LabeledContent(PlacementCopy.text("Current frozen revision"), value: page.frozenRevision?.formatted() ?? PlacementCopy.text("No frozen revision"))
                 ForEach(model.reports, id: \.reportId) { report in
+                    let matchesFrozenShop = page.phase == "frozen" && page.frozenRevision == report.reportedRevision
                     DisclosureGroup {
                         PlacementReportedFacts(report: report)
-                        if page.phase != "frozen" || page.frozenRevision != report.reportedRevision {
+                        if !matchesFrozenShop {
                             Text(PlacementCopy.text("This report does not match the current frozen revision. It cannot be applied to the current basket."))
                                 .font(.footnote)
                         }
                         Button(PlacementCopy.text("Review applying this report")) { model.reviewReconciliation(report, choice: .apply) }
-                            .disabled(model.busy || model.pendingReview != nil || page.phase != "frozen" || page.frozenRevision != report.reportedRevision)
+                            .disabled(model.busy || model.pendingReview != nil || !matchesFrozenShop)
                             .frame(minHeight: 44).accessibilityIdentifier("placement.reviewApply")
                         Button(PlacementCopy.text("Review rejecting this report")) { model.reviewReconciliation(report, choice: .reject) }
                             .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("placement.reviewReject").disabled(model.pendingReview != nil)
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(PlacementCopy.text("Pending placement report"))
-                            Text(PlacementCopy.date(report.occurredAt))
-                            Text(report.reportId).font(.caption)
+                            Text(PlacementCopy.text("Pending placement report")).font(.headline)
+                            Text(PlacementCopy.text(matchesFrozenShop ? "Matches the current frozen basket" : "Does not match a current frozen basket"))
+                                .accessibilityIdentifier("placement.reportMatch." + report.reportId)
+                            if let first = report.snapshot.lines.first {
+                                LabeledContent(PlacementCopy.text("First reported item"), value: first.originalItem)
+                            }
+                            Text(PlacementCopy.date(report.occurredAt)).foregroundStyle(Theme.secondary)
                         }
                     }
                 }

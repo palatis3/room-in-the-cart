@@ -332,6 +332,30 @@ final class RecordsAdapterTests: XCTestCase {
         XCTAssertEqual(deletedSources, [elsewhere.id])
     }
 
+    @MainActor func testNarrowingTwentyRecordsCreatesOnlyTheChosenCookCopyAndClearsTheOldPreview() async throws {
+        let records = try (1...20).map { number in
+            try comparison { $0.item = "Ingredient-\(number)-only" }
+        }
+        let registry = try RecoveryRegistry(url: temporaryDirectory().appendingPathComponent("registry.json"))
+        let model = RecordsToolsModel(registry: registry, snapshot: { .init(records: records) },
+                                      validateNativePayload: { _ in }, openRecovered: { _ in })
+        await model.refresh()
+        model.selectAll()
+        XCTAssertEqual(model.selectedCount, 20)
+        await model.prepareExport(.ownerText)
+        XCTAssertNotNil(model.preparedDocument)
+        await model.prepareCookCopy(of: records[4])
+        XCTAssertEqual(model.selectedIDs, [RecordsToolsModel.selectionID(records[4])])
+        XCTAssertFalse(model.preparedIsPrivate)
+        let text = try XCTUnwrap(String(data: XCTUnwrap(model.preparedDocument).data, encoding: .utf8))
+        XCTAssertTrue(text.contains(records[4].title))
+        for other in records where other.id != records[4].id { XCTAssertFalse(text.contains(other.title)) }
+        XCTAssertFalse(text.contains("3.49"))
+        model.selectedIDs.removeAll()
+        XCTAssertNil(model.preparedDocument)
+        XCTAssertEqual(model.selectedCount, 0)
+    }
+
     @MainActor func testChangingRecoveryKeyRetiresTheFileEncryptedWithThePreviousKey() async throws {
         let record = try comparison()
         let registry = try RecoveryRegistry(url: temporaryDirectory().appendingPathComponent("registry.json"))

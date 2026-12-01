@@ -274,6 +274,15 @@ import DeviceSurfaces
                 try requireCurrent(); try await reminders?.erase(reminder.intent.id)
             }
             try requireCurrent(); try await reminders?.reconcileAll()
+            #if DEBUG && targetEnvironment(simulator)
+            if runtime.shouldReset, runtime.isUITesting,
+               ProcessInfo.processInfo.arguments.contains("--shared-text-inbox-fixture"), let inbox {
+                let fixtureID = UUID(uuidString: "42980000-0000-4000-8000-000000000001")!
+                if try await inbox.receipt(fixtureID) == nil {
+                    _ = try await inbox.stage(operationID: fixtureID, originalText: "Arroz y frijoles", editedText: nil, now: clock())
+                }
+            }
+            #endif
             let pending = try await inbox?.pending(now: clock()) ?? []
             try requireCurrent()
             if inbox != nil { try journal?.prune(pendingIDs: Set(pending.map(\.id)), now: clock()) }
@@ -384,13 +393,23 @@ import DeviceSurfaces
             message = ledgerImportLimitMessage(limit)
         } catch { message = SurfaceCopy.text("This list changed. Reopen the saved list before reviewing again.") }
     }
-    func discard(_ entry: SelectedTextEntry) async {
-        guard !busy, generation != nil, let inbox else { return }; busy = true; defer { busy = false }
+    func discard(_ entry: SelectedTextEntry, reviewedGeneration: UUID) async {
+        guard !busy, generation == reviewedGeneration, entries.contains(entry),
+              entry.receipt.expiresAt > clock(), let inbox else { return }
+        busy = true
+        defer { busy = false }
         do {
             _ = try await inbox.discard(operationID: entry.id, digest: entry.receipt.digest, now: clock())
-            if let saved = try journal?.read(entry.id) { try journal?.remove(saved.id, expected: saved) }
+            guard generation == reviewedGeneration else { return }
+            if let saved = try journal?.read(entry.id), saved.scope == scope, saved.inboxDigest == entry.receipt.digest {
+                try journal?.remove(saved.id, expected: saved)
+            }
             await sourceDidChange()
-        } catch { message = SurfaceCopy.text("Selected text could not be removed. Try again.") }
+        } catch {
+            if generation == reviewedGeneration {
+                message = SurfaceCopy.text("Selected text could not be removed. Try again.")
+            }
+        }
     }
     func handle(url: URL) {
         do {

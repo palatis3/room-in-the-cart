@@ -1,6 +1,125 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Choose the shopping list for this draft. Adding groceries requires a separate review.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the shopping list for this draft. Adding groceries requires a separate review."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige la lista de compras para este borrador. Antes de agregar los productos, podrás revisarlos."
+          }
+        }
+      }
+    },
+    "Discard this shared text draft?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard this shared text draft?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Descartar este borrador de texto compartido?"
+          }
+        }
+      }
+    },
+    "The draft and its review choices will be removed from this iPhone. Your shopping lists will stay as they are.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The draft and its review choices will be removed from this iPhone. Your shopping lists will stay as they are."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se eliminarán este borrador y sus opciones de revisión de este iPhone. Tus listas de compras quedarán como están."
+          }
+        }
+      }
+    },
+    "Shared grocery drafts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared grocery drafts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borradores de compras compartidos"
+          }
+        }
+      }
+    },
+    "Draft expires": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draft expires"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vence el borrador"
+          }
+        }
+      }
+    },
+    "Open Shop, then Shared grocery drafts, within seven days. Choose a shopping list and review the text before adding groceries.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Shop, then Shared grocery drafts, within seven days. Choose a shopping list and review the text before adding groceries."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En los próximos siete días, abre Compras y entra en Borradores de compras compartidos. Elige una lista y revisa el texto antes de agregar los productos."
+          }
+        }
+      }
+    },
+    "The share inbox is full. Open Shared grocery drafts in Shop to review or discard a draft.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The share inbox is full. Open Shared grocery drafts in Shop to review or discard a draft."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La bandeja está llena. Abre Borradores de compras compartidos en Compras para revisar o descartar un borrador."
+          }
+        }
+      }
+    },
     "Shared text": {
       "extractionState": "manual",
       "localizations": {

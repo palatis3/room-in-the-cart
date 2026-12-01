@@ -722,6 +722,17 @@ struct ShopView: View {
 
     private var shopTools: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if surfaces.scope != nil, !surfaces.entries.isEmpty {
+                TimelineView(.explicit(surfaces.entries.map(\.receipt.expiresAt))) { _ in
+                    if surfaces.entries.contains(where: { $0.receipt.expiresAt > Date.now }) {
+                        NavigationLink { DeviceSurfacesEntry(composition: surfaces, sharedTextOnly: true) } label: {
+                            ShopToolLabel(SurfaceCopy.text("Shared grocery drafts"), "tray.and.arrow.down", chevron: true)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("shop.sharedGroceryDrafts")
+                    }
+                }
+            }
             VStack(alignment: .leading, spacing: 0) {
                 if ledger.shop == nil {
                     RestorableShoppingListLink {

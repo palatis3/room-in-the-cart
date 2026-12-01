@@ -228,7 +228,7 @@ final class ShareViewController: UIViewController {
             } catch SelectedTextInbox.ReviewLimit.receiptLimitReached {
                 self.saveError = SurfaceCopy.text("This device has reached its limit for shared lists. Open your shopping list in Room in the Cart and paste the text there.")
             } catch SurfaceError.capacity {
-                self.saveError = SurfaceCopy.text("The share inbox is full. In Room in the Cart, open Shop, then Device shortcuts. Review or discard saved text to make room.")
+                self.saveError = SurfaceCopy.text("The share inbox is full. Open Shared grocery drafts in Shop to review or discard a draft.")
             } catch { self.saveError = SurfaceCopy.text("Could not save for review. Try again or cancel; your shopping list is unchanged.") }
         }
     }
@@ -321,7 +321,7 @@ private struct ShareComposerView: View {
                 .background(Color("canvas"), in: RoundedRectangle(cornerRadius: 6))
             Text(SurfaceCopy.text("Open Import a recipe link in Room in the Cart to review this link within seven days."))
         } else {
-            Text(SurfaceCopy.text("Save selected text for review in Room in the Cart. Nothing is added to a shop yet."))
+            Text(SurfaceCopy.text("Open Shop, then Shared grocery drafts, within seven days. Choose a shopping list and review the text before adding groceries."))
         }
     }
 
