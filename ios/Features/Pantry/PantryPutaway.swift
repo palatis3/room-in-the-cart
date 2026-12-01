@@ -232,7 +232,12 @@ extension PantryRepository {
     func putawayReceipt(id: UUID) async throws -> ReviewedReceiptHeader? {
         try requireAccess()
         guard let owner = aliasPersonaID else { return nil }
-        let result = try await store.reviewedReceiptHeader(id, owner: owner)
+        let result: ReviewedReceiptHeader?
+        do { result = try await store.reviewedReceiptHeader(id, owner: owner) }
+        catch ComparisonStoreError.operationConflict {
+            // Looking up a saved destination must not reveal that another owner has this identity.
+            result = nil
+        }
         try requireAccess()
         return result
     }
