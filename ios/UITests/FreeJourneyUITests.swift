@@ -5699,10 +5699,18 @@ import XCTest
         let saved = element("dinner.manual.saved")
         XCTAssertFalse(saved.exists)
         openManualDinnerPreview()
+        let reviewedMeal = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinnerPreviewMeal-")).firstMatch
+        reveal(reviewedMeal)
+        let reviewedFacts = reviewedMeal.label
         let applyDinner = app.buttons["dinnerApply"]
         tapVisibleFormRow(applyDinner, marker: "REPEAT_WEEK_CREATE_APPLY")
         XCTAssertTrue(saved.waitForExistence(timeout: 10) && saved.isHittable, app.debugDescription)
         XCTAssertTrue(app.staticTexts["Rice supper"].exists)
+        XCTAssertTrue(app.staticTexts["Servings: 2"].exists)
+        let savedDay = app.staticTexts["dinner.manual.savedDate"].label
+        XCTAssertFalse(savedDay.isEmpty)
+        XCTAssertNotEqual(savedDay, "Unscheduled")
+        XCTAssertTrue(reviewedFacts.contains(savedDay), reviewedFacts)
         XCTAssertFalse(app.buttons["ledgerReviewDinner"].exists)
         XCTAssertFalse(title.exists)
         tap(app.buttons["dinner.manual.done"])

@@ -121,11 +121,14 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             case tonight
             case chosen(DinnerFeatureModel.ChosenMealsOrigin)
             case library(DinnerFeatureModel.ChosenMealsOrigin)
+            case rotations(DinnerFeatureModel.ChosenMealsOrigin)
         }
         let id = UUID()
         let destination: Destination
     }
     @State private var plannerSheet: PlannerSheet?
+    @AccessibilityFocusState private var rotationsFocused: Bool
+    @State private var returningToRotationsButton = false
     var body: some View {
         List {
             Group {
@@ -259,7 +262,12 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             }
         }
         .onChange(of: model.shop?.id) { _, _ in tonightSelection = nil }
-        .sheet(item: $plannerSheet) { sheet in
+        .sheet(item: $plannerSheet, onDismiss: {
+            if returningToRotationsButton {
+                returningToRotationsButton = false
+                rotationsFocused = true
+            }
+        }) { sheet in
             switch sheet.destination {
             case .tonight:
                 NavigationStack {
@@ -277,6 +285,14 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 DinnerScopedPlannerSheet(model: model, origin: origin, close: { plannerSheet = nil }) {
                     DinnerLibraryView(model: model)
                 }
+            case .rotations(let origin):
+                DinnerScopedPlannerSheet(model: model, origin: origin, protectsManualEdits: true,
+                                         close: { plannerSheet = nil }) {
+                    DinnerRotationsView(model: model, weekStart: weekStart)
+                }
+                .environment(\.advanceToDinnerApply, nil)
+                .environment(\.closeDinnerDecision, nil)
+                .presentationDetents([.large])
             }
         }
         .sheet(item: $editingRecipe) { editor in
@@ -296,7 +312,8 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             } else {
                 // Pushing the editor from the live Tonight row stalls layout on iOS 17.
                 DinnerDecisionButton(model: model, title: dinnerText("Add a manual dinner"), identifier: "dinnerManual") {
-                    DinnerTemplateEditor(model: model, purpose: .manual, isDecisionRoot: true, reviewsInPlace: true)
+                    DinnerTemplateEditor(model: model, purpose: .manual, isDecisionRoot: true,
+                                         reviewPresentation: .inPlaceClosingDecisionOnSave)
                 }
             }
         }.buttonStyle(PrimaryAction()).disabled(!model.editable)
@@ -316,9 +333,13 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 NavigationLink { DinnerRotationsView(model: model, weekStart: weekStart) } label: { rotationsLabel }
                     .accessibilityIdentifier("dinner.rotations")
             } else {
-                DinnerToolSheetButton(identifier: "dinner.rotations") { rotationsLabel } tool: {
-                    DinnerRotationsView(model: model, weekStart: weekStart)
-                }
+                Button {
+                    guard let origin = model.chosenMealsOrigin else { return }
+                    returningToRotationsButton = true
+                    plannerSheet = PlannerSheet(destination: .rotations(origin))
+                } label: { rotationsLabel }
+                .accessibilityIdentifier("dinner.rotations")
+                .accessibilityFocused($rotationsFocused)
             }
             DinnerDecisionButton(model: model, title: dinnerText("Repeat last week"), identifier: "dinner.repeatWeek", systemImage: "calendar.badge.clock") {
                 DinnerRepeatWeekView(model: model, initialDate: weekStart)
@@ -877,21 +898,26 @@ func dinnerNoteKind(_ kind: DinnerWeekNote.Kind) -> String {
     }
 }
 
-private struct DinnerScopedPlannerSheet<Content: View>: View {
+struct DinnerScopedPlannerSheet<Content: View>: View {
     @ObservedObject var model: DinnerFeatureModel
     @EnvironmentObject private var pickup: PickupModel
+    @State private var hasManualEdits = false
     let origin: DinnerFeatureModel.ChosenMealsOrigin
+    var protectsManualEdits = false
     let close: () -> Void
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        let access = model.chosenMealsAccess(for: origin, saving: pickup.saving || model.store.saving)
+        let saving = pickup.saving || model.store.saving || (protectsManualEdits && model.busy)
+        let access = model.chosenMealsAccess(for: origin, saving: saving)
         let allowed = access == .visible
         ZStack {
             NavigationStack {
                 content()
                     .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Close"), action: close) }
+                        if !protectsManualEdits || (!hasManualEdits && !model.busy) {
+                            ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Close"), action: close) }
+                        }
                     }
             }
             // Planning temporarily pauses during an authorized write. Keep the
@@ -906,6 +932,8 @@ private struct DinnerScopedPlannerSheet<Content: View>: View {
                 }.padding()
             }
         }
+        .onPreferenceChange(DinnerManualEditsVisible.self) { hasManualEdits = $0 }
+        .interactiveDismissDisabled(protectsManualEdits && (hasManualEdits || model.busy))
         .onChange(of: access, initial: true) { _, current in
             if current == .close { close() }
         }

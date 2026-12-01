@@ -75,7 +75,9 @@ struct DinnerTemplateEditor: View {
     @ObservedObject var model: DinnerFeatureModel
     let purpose: DinnerEditorPurpose
     let isDecisionRoot: Bool
-    private let reviewsInPlace: Bool
+    enum ReviewPresentation { case sheet, inPlace, inPlaceClosingDecisionOnSave }
+    private let reviewPresentation: ReviewPresentation
+    private var reviewsInPlace: Bool { reviewPresentation != .sheet }
     private struct ManualReview {
         let proposal: DinnerProposal
         let occurrence: MealOccurrence
@@ -116,10 +118,10 @@ struct DinnerTemplateEditor: View {
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @Environment(\.closeDinnerDecision) private var closeDecision
-    init(model: DinnerFeatureModel, purpose: DinnerEditorPurpose, initial: MealTemplate? = nil, idea: DinnerIdeaDraft? = nil, servingsUnknown: Bool = false, planForDay: Bool = false, initialDay: MealDay? = nil, isDecisionRoot: Bool = false, reviewsInPlace: Bool = false) {
+    init(model: DinnerFeatureModel, purpose: DinnerEditorPurpose, initial: MealTemplate? = nil, idea: DinnerIdeaDraft? = nil, servingsUnknown: Bool = false, planForDay: Bool = false, initialDay: MealDay? = nil, isDecisionRoot: Bool = false, reviewPresentation: ReviewPresentation = .sheet) {
         self.model = model; self.purpose = purpose
         self.isDecisionRoot = isDecisionRoot
-        self.reviewsInPlace = reviewsInPlace
+        self.reviewPresentation = reviewPresentation
         let startDate = initialDay?.date ?? Date()
         let assigned = planForDay || initialDay != nil
         _scheduled = State(initialValue: assigned)
@@ -179,7 +181,7 @@ struct DinnerTemplateEditor: View {
 
     private func finishManualPreview() {
         showPreview = false
-        if manualSaveResult != nil { closeDecision?() }
+        if reviewPresentation == .inPlaceClosingDecisionOnSave, manualSaveResult != nil { closeDecision?() }
     }
 
     private var focusedForm: some View {
@@ -370,6 +372,7 @@ struct DinnerTemplateEditor: View {
                     .onAppear { savedResultFocused = true }
                 Text(verbatim: occurrence.title).font(.system(.title2, design: .serif, weight: .semibold))
                 Text(occurrence.scheduledDay.map { DinnerWeekDate.label($0, locale: locale) } ?? dinnerText("Unscheduled"))
+                    .accessibilityIdentifier("dinner.manual.savedDate")
                 Text(dinnerFormat("Servings: %@", occurrence.servings.description))
             case .changed:
                 Text(dinnerText("This dinner changed. Review the current dinner plan."))

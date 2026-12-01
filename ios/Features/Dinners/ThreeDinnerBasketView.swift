@@ -105,7 +105,8 @@ struct ThreeDinnerBasketView: View {
     }
     private var manualDinner: some View {
         NavigationLink(dinnerPlanText("Plan one dinner")) {
-            DinnerTemplateEditor(model: model, purpose: .manual, planForDay: true, reviewsInPlace: true)
+            DinnerTemplateEditor(model: model, purpose: .manual, planForDay: true,
+                                 reviewPresentation: .inPlaceClosingDecisionOnSave)
         }
         .disabled(!model.editable)
         .accessibilityIdentifier("dinner.basket.manual")

@@ -5,6 +5,13 @@ struct DinnerRotationsView: View {
     @ObservedObject var model: DinnerFeatureModel
     let weekStart: Date
     @Environment(\.dinnerHousehold) private var household
+    @State private var manualDinner: ManualDinnerPresentation?
+    @AccessibilityFocusState private var manualDinnerFocused: Bool
+
+    private struct ManualDinnerPresentation: Identifiable {
+        let id = UUID()
+        let origin: DinnerFeatureModel.ChosenMealsOrigin
+    }
 
     var body: some View {
         JournalList {
@@ -46,9 +53,13 @@ struct DinnerRotationsView: View {
                         NavigationLink { DinnerTemplateEditor(model: model, purpose: .manual) } label: { manualDinnerLabel }
                             .accessibilityIdentifier("dinner.rotation.manual")
                     } else {
-                        DinnerToolSheetButton(identifier: "dinner.rotation.manual") { manualDinnerLabel } tool: {
-                            DinnerTemplateEditor(model: model, purpose: .manual, reviewsInPlace: true)
-                        }
+                        Button {
+                            guard model.editable, let origin = model.chosenMealsOrigin else { return }
+                            manualDinner = ManualDinnerPresentation(origin: origin)
+                        } label: { manualDinnerLabel }
+                        .accessibilityIdentifier("dinner.rotation.manual")
+                        .accessibilityFocused($manualDinnerFocused)
+                        .disabled(!model.editable)
                     }
                     if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.rotation.membership", fromSample: true) }
                 }
@@ -56,6 +67,15 @@ struct DinnerRotationsView: View {
             DinnerFeedback(model: model)
         }
         .navigationTitle(dinnerText("Rotations")).dinnerAccess(model)
+        .sheet(item: $manualDinner, onDismiss: { manualDinnerFocused = true }) { presentation in
+            DinnerScopedPlannerSheet(model: model, origin: presentation.origin, protectsManualEdits: true,
+                                     close: { manualDinner = nil }) {
+                DinnerTemplateEditor(model: model, purpose: .manual, reviewPresentation: .inPlace)
+            }
+            .environment(\.advanceToDinnerApply, nil)
+            .environment(\.closeDinnerDecision, nil)
+            .presentationDetents([.large])
+        }
     }
 
     private var manualDinnerLabel: some View {
