@@ -196,7 +196,7 @@ import CoreDomain
             lines.append(joined([ledgerMealDay(note.day), dinnerNoteKind(note.kind), note.text]))
         }
         for selection in workspace.packSelections where selection.shopID == shop.id {
-            let offer = selection.selectedOfferID == selection.request.offerA.id ? selection.request.offerA : selection.request.offerB
+            guard let offer = selection.selectedOffer else { continue }
             lines += ["", joined([selection.request.itemName, ledgerFormat("Reviewed pack choice: %@", offer.label)]),
                       joined([selection.source, stamp(selection.reviewedAt)])]
             if selection.isNoPurchase { lines.append(ledgerText("Use confirmed food at home · no purchase needed")) }

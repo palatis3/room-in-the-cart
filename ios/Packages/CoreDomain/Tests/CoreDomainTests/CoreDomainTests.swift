@@ -68,7 +68,7 @@ final class CoreDomainTests: XCTestCase {
             itemCap: Money(minorUnits: 500))
         let result = try PackComparison.evaluate(input)
         XCTAssertEqual(result.preferredOfferID, "b")
-        XCTAssertEqual(result.offerB.itemHeadroom?.minorUnits, -98)
+        XCTAssertEqual(result.offerB?.itemHeadroom?.minorUnits, -98)
         XCTAssertEqual(result.scope, .itemOnly)
         let tortillas = ComparisonRequest(itemName: "Tortillas", needed: try quantity(12),
             offerA: PackOffer(id: "a", label: "", usableQuantity: try quantity(12), price: Money(minorUnits: 360)),
@@ -79,7 +79,7 @@ final class CoreDomainTests: XCTestCase {
         XCTAssertEqual(rates.b, try Rational(25))
         let wholePacks = try PackComparison.evaluate(tortillas)
         XCTAssertEqual(wholePacks.preferredOfferID, "a")
-        XCTAssertEqual(wholePacks.offerB.itemHeadroom?.minorUnits, -50)
+        XCTAssertEqual(wholePacks.offerB?.itemHeadroom?.minorUnits, -50)
     }
 
     func testUnknownYieldAndMissingPriceAreUnresolved() throws {
@@ -160,7 +160,7 @@ final class CoreDomainTests: XCTestCase {
         XCTAssertEqual(rates.a, try Rational(5, 3))
         XCTAssertEqual(rates.b, try Rational(13, 20))
         XCTAssertTrue(known.offerA.isResolved)
-        XCTAssertFalse(known.offerB.isResolved)
+        XCTAssertEqual(known.offerB?.isResolved, false)
         XCTAssertNil(known.preferredOfferID)
         XCTAssertEqual(try quantity(60, unit: .gram).converted(to: .cup, using: basis), try Rational(1, 2))
         XCTAssertNil(try quantity(1, unit: .count).converted(to: .gram, using: basis))
@@ -274,7 +274,7 @@ final class CoreDomainTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(file.fixtures.count, 8)
         for vector in file.fixtures {
             let result = try PackComparison.evaluate(vector.request)
-            for (actual, expected) in [(result.offerA, vector.expectedA), (result.offerB, vector.expectedB)] {
+            for (actual, expected) in [(result.offerA, vector.expectedA), (try XCTUnwrap(result.offerB), vector.expectedB)] {
                 XCTAssertEqual(actual.packsToBuy, expected.packsToBuy, vector.name)
                 XCTAssertEqual(actual.totalCost?.minorUnits, expected.totalMinorUnits, vector.name)
                 XCTAssertEqual(actual.leftover, expected.leftover, vector.name)

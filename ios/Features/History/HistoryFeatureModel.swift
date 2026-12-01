@@ -61,6 +61,20 @@ enum HistoryReviewedWrite: Equatable {
     private var generation = UUID()
     private var storeEpoch: UUID?
     private var confirmedID: String?
+    struct OpenedSummary {
+        let shopID: String
+        let name: String
+        let packLabel: String
+        let store: String
+        let observedAt: String
+    }
+    private var openedSummaries: [String: OpenedSummary] = [:]
+    func openedSummary(for id: String) -> OpenedSummary? {
+        guard authorized, savedObservationIDs.contains(id), let summary = openedSummaries[id.lowercased()],
+              readableShopIDs.contains(summary.shopID),
+              references.contains(where: { $0.observationID == id && $0.shopID == summary.shopID }) else { return nil }
+        return summary
+    }
     private var references: [HistoryStoredReference] = []
     private var seenPriceCursors = Set<String>()
     private var seenPeriodCursors = Set<String>()
@@ -78,6 +92,10 @@ enum HistoryReviewedWrite: Equatable {
     var canReviewObservation: Bool { canEdit && ownedShop(observationDraft.shopID)?.currency == observationDraft.currency.rawValue }
     private func ownedShop(_ id: String?) -> HistoryOwnedShop? {
         ownedShops.first { $0.shopId.lowercased() == id?.lowercased() }
+    }
+    func periodShopLabel(_ id: String) -> String {
+        if authorized, let shop = ownedShop(id) { return HistoryCopy.shop(shop) }
+        return HistoryCopy.text("Shop reference") + " · " + id
     }
     func selectObservationShop(_ id: String?) {
         observationDraft.selectShop(ownedShop(id))
@@ -101,7 +119,7 @@ enum HistoryReviewedWrite: Equatable {
     func invalidate() {
         generation = UUID(); scope = nil; storeEpoch = nil
         ownedShops = []; ownedShopCursor = nil; readableShopIDs = []; readableShopCursor = nil; observations = []; observationCursor = nil; savedObservationIDs = []
-        selectedObservation = nil; periods = []; periodCursor = nil; selectedPeriod = nil; periodAnalysis = nil
+        openedSummaries = [:]; selectedObservation = nil; periods = []; periodCursor = nil; selectedPeriod = nil; periodAnalysis = nil
         observationDraft = .init(); periodDraft = nil; filter = .init(); pending = nil; hasUnresolvedWrite = false; confirmedID = nil; references = []
         cancelReview(); notice = nil; seenPriceCursors = []; seenPeriodCursors = []; seenShopCursors = []; seenReadableCursors = []
     }
@@ -167,7 +185,7 @@ enum HistoryReviewedWrite: Equatable {
     func loadReadableShops(more: Bool = false) async {
         guard authorized, !busy, !more || readableShopCursor != nil else { return }
         busy = true; defer { busy = false }; let start = generation; let cursor = more ? readableShopCursor : nil
-        if !more { readableShopIDs = []; readableShopCursor = nil; savedObservationIDs = []; seenReadableCursors = [] }
+        if !more { openedSummaries = [:]; readableShopIDs = []; readableShopCursor = nil; savedObservationIDs = []; seenReadableCursors = [] }
         do {
             let page = try await service.historyReadableShops(cursor: cursor)
             guard live(start) else { return }
@@ -205,10 +223,14 @@ enum HistoryReviewedWrite: Equatable {
     func openObservation(_ id: String) async {
         guard authorized, !busy else { return }
         busy = true; defer { busy = false }; let start = generation; selectedObservation = nil
+        openedSummaries.removeValue(forKey: id.lowercased())
         do {
             let value = try await service.priceObservation(observationID: id)
             guard live(start) else { return }
+            guard value.id.lowercased() == id.lowercased() else { throw ClientError.invalidResponse }
             selectedObservation = value; notice = nil
+            openedSummaries[value.id.lowercased()] = OpenedSummary(shopID: value.shopId, name: value.itemName, packLabel: value.packLabel,
+                store: value.store, observedAt: value.observedAt)
             if let scope, let epoch = storeEpoch {
                 let ref = HistoryStoredReference(subject: scope.subject, householdID: scope.householdID, memberID: scope.memberID, shopID: value.shopId, observationID: value.id)
                 try await store.remember(ref, expectedEpoch: epoch)

@@ -79,8 +79,7 @@ struct LedgerIngredientView: View {
                         if let workspaceID = model.sourceWorkspaceID,
                            let selection = currentSelection(shop: shop, workspaceID: workspaceID) {
                             if selection.isNoPurchase { Text(ledgerText("Use confirmed food at home · no purchase needed")) }
-                            else {
-                                let offer = selection.selectedOfferID == selection.request.offerA.id ? selection.request.offerA : selection.request.offerB
+                            else if let offer = selection.selectedOffer {
                                 Text(ledgerFormat("Reviewed pack choice: %@", offer.label))
                                 if let basis = offer.confirmedConversion {
                                     Text(ComparisonConversion.readableText(for: basis))

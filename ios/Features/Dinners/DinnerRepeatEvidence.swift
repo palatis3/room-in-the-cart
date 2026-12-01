@@ -173,8 +173,7 @@ struct DinnerRepeatEvidence {
                 return format(saved.isEmpty ? "%@: package price needs review." : "%@: previous package evidence is stale or conflicting; review the price again.", food.name)
             }
             // The package observation may be disclosed; prior stock credit and total are never reused.
-            let offer = selection.request.offerA.id == selection.selectedOfferID ? selection.request.offerA : selection.request.offerB
-            guard let price = offer.price else { return format("%@: package price needs review.", food.name) }
+            guard let price = selection.selectedOffer?.price else { return format("%@: package price needs review.", food.name) }
             return format("%@: previous package price %@, %@, reviewed %@. Confirm the price for this pickup.", food.name,
                 dinnerMoney(price), selection.source, selection.reviewedAt.formatted(date: .abbreviated, time: .omitted))
         }

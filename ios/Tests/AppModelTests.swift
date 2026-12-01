@@ -123,9 +123,9 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(result.offerA.packsToBuy, 2)
         XCTAssertEqual(result.offerA.totalCost?.minorUnits, 550)
         XCTAssertEqual(result.offerA.itemHeadroom?.minorUnits, 50)
-        XCTAssertEqual(result.offerB.totalCost?.minorUnits, 630)
-        let bought = try XCTUnwrap(result.offerB.purchasedAmount)
-        let leftover = try XCTUnwrap(result.offerB.leftover)
+        XCTAssertEqual(result.offerB?.totalCost?.minorUnits, 630)
+        let bought = try XCTUnwrap(result.offerB?.purchasedAmount)
+        let leftover = try XCTUnwrap(result.offerB?.leftover)
         XCTAssertEqual(bought, try Rational(45_359_237, 50_000))
         XCTAssertEqual(leftover, try Rational(15_359_237, 50_000))
         XCTAssertTrue(comparisonAmountText(bought, locale: Locale(identifier: "en_US")).contains("907.2"))
@@ -270,11 +270,11 @@ final class AppModelTests: XCTestCase {
         draft.bQuantity = ""
         let model = ComparisonModel(draft: draft)
         model.compare()
-        XCTAssertTrue(try XCTUnwrap(model.result).offerB.issues.contains(.usableQuantityUnknown))
+        XCTAssertEqual(try XCTUnwrap(model.result).offerB?.issues.contains(.usableQuantityUnknown), true)
 
         model.draft.setUsableAmount("0", unit: .cup, for: .b)
         model.compare()
-        let zero = try XCTUnwrap(model.result).offerB
+        let zero = try XCTUnwrap(model.result?.offerB)
         XCTAssertTrue(zero.issues.contains(.noUsableYield))
         XCTAssertFalse(zero.issues.contains(.usableQuantityUnknown))
         XCTAssertEqual(model.draft.bConversion, original.bConversion)
@@ -283,7 +283,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertNil(model.draft.bConversion)
         XCTAssertEqual(model.draft.aConversion, original.aConversion)
         model.compare()
-        XCTAssertEqual(try XCTUnwrap(model.result).offerB.totalCost?.minorUnits, 300)
+        XCTAssertEqual(try XCTUnwrap(model.result).offerB?.totalCost?.minorUnits, 300)
     }
 
     @MainActor
@@ -294,24 +294,24 @@ final class AppModelTests: XCTestCase {
         let one = ComparisonModel(draft: withoutSecondBasis)
         let oneRequest = try one.request()
         XCTAssertEqual(oneRequest.offerA.confirmedConversion, try draft.aConversion?.unitBasis())
-        XCTAssertNil(oneRequest.offerB.confirmedConversion)
+        XCTAssertNil(oneRequest.offerB?.confirmedConversion)
         one.compare()
         let partial = try XCTUnwrap(one.result)
         XCTAssertEqual(partial.offerA.packsToBuy, 2)
         XCTAssertEqual(partial.offerA.totalCost, Money(minorUnits: 698))
-        XCTAssertTrue(partial.offerB.issues.contains(.usableConversionUnknown))
-        XCTAssertNil(partial.offerB.totalCost)
+        XCTAssertEqual(partial.offerB?.issues.contains(.usableConversionUnknown), true)
+        XCTAssertNil(partial.offerB?.totalCost)
         XCTAssertNil(partial.preferredOfferID)
 
         let both = ComparisonModel(draft: draft)
         both.compare()
         let resolved = try XCTUnwrap(both.result)
         XCTAssertTrue(resolved.offerA.isResolved)
-        XCTAssertTrue(resolved.offerB.isResolved)
-        XCTAssertEqual(resolved.offerB.packsToBuy, 2)
-        XCTAssertEqual(resolved.offerB.totalCost, Money(minorUnits: 600))
+        XCTAssertEqual(resolved.offerB?.isResolved, true)
+        XCTAssertEqual(resolved.offerB?.packsToBuy, 2)
+        XCTAssertEqual(resolved.offerB?.totalCost, Money(minorUnits: 600))
         XCTAssertEqual(resolved.preferredOfferID, "b")
-        XCTAssertEqual(try both.request().offerB.confirmedConversion?.targetAmountPerSourceUnit, try Rational(80))
+        XCTAssertEqual(try both.request().offerB?.confirmedConversion?.targetAmountPerSourceUnit, try Rational(80))
     }
 
     @MainActor
@@ -467,7 +467,7 @@ final class AppModelTests: XCTestCase {
         let payload = try JSONDecoder().decode(SavedPayload.self, from: saved.payload)
         XCTAssertEqual(payload.draft, original)
         XCTAssertEqual(payload.normalizedRequest?.offerA.confirmedConversion, try original.aConversion?.unitBasis())
-        XCTAssertEqual(payload.normalizedRequest?.offerB.confirmedConversion, try original.bConversion?.unitBasis())
+        XCTAssertEqual(payload.normalizedRequest?.offerB?.confirmedConversion, try original.bConversion?.unitBasis())
         XCTAssertEqual(payload.answer, result)
         try await store.close()
 
@@ -795,13 +795,13 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(originalResult.offerA.packsToBuy, 2)
         XCTAssertEqual(originalResult.offerA.totalCost, Money(minorUnits: 698))
         if unknownSecondYield {
-            XCTAssertTrue(originalResult.offerB.issues.contains(.usableQuantityUnknown))
-            XCTAssertNil(originalResult.offerB.packsToBuy)
-            XCTAssertNil(originalResult.offerB.totalCost)
+            XCTAssertEqual(originalResult.offerB?.issues.contains(.usableQuantityUnknown), true)
+            XCTAssertNil(originalResult.offerB?.packsToBuy)
+            XCTAssertNil(originalResult.offerB?.totalCost)
             XCTAssertNil(originalResult.preferredOfferID)
         } else {
             XCTAssertTrue(originalResult.offerA.isResolved)
-            XCTAssertTrue(originalResult.offerB.isResolved)
+            XCTAssertEqual(originalResult.offerB?.isResolved, true)
             XCTAssertEqual(originalResult.preferredOfferID, "b")
         }
 
@@ -830,10 +830,10 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(normalized.protectedAmount?.amount, try Rational(2))
         XCTAssertEqual(normalized.offerA.usableQuantity?.amount, try Rational(8))
         XCTAssertEqual(normalized.offerA.price?.minorUnits, 349)
-        XCTAssertEqual(normalized.offerB.price?.minorUnits, 450)
+        XCTAssertEqual(normalized.offerB?.price?.minorUnits, 450)
         XCTAssertEqual(normalized.itemCap?.minorUnits, 3_000)
-        if unknownSecondYield { XCTAssertNil(normalized.offerB.usableQuantity) }
-        else { XCTAssertEqual(normalized.offerB.usableQuantity?.amount, try Rational(12)) }
+        if unknownSecondYield { XCTAssertNil(normalized.offerB?.usableQuantity) }
+        else { XCTAssertEqual(normalized.offerB?.usableQuantity?.amount, try Rational(12)) }
         try await store.close()
 
         let reopened = AppModel(databaseURL: databaseURL)

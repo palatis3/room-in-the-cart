@@ -116,10 +116,16 @@ struct HistoryEntryView: View {
             ForEach(model.savedObservationIDs, id: \.self) { id in
                 Button { Task { await model.openObservation(id) } } label: {
                     VStack(alignment: .leading) {
-                        Text(HistoryCopy.text("Saved observation"))
-                        Text(id).font(.caption).textSelection(.enabled)
+                        if let summary = model.openedSummary(for: id) {
+                            Text(verbatim: summary.name + " · " + summary.packLabel).font(.headline)
+                            Text(verbatim: summary.store + " · " + HistoryCopy.date(summary.observedAt)).font(.subheadline)
+                        } else {
+                            Text(HistoryCopy.text("Saved observation reference"))
+                        }
+                        Text(verbatim: id).font(.caption).textSelection(.enabled)
                     }
                 }.frame(minHeight: 44).disabled(model.busy)
+                    .accessibilityIdentifier("history.savedReference." + id)
             }
             if model.readableShopCursor != nil {
                 Button(HistoryCopy.text("Check access for more saved records")) { Task { await model.loadReadableShops(more: true) } }
@@ -294,7 +300,7 @@ struct HistoryEntryView: View {
                 }
             case .complete(let value):
                 Section(HistoryCopy.text("Period plan and entered evidence")) {
-                    HistoryPeriodDetails(period: value.period)
+                    HistoryPeriodDetails(period: value.period, shopLabel: model.periodShopLabel)
                     HistorySubtotalDetails(subtotal: value.permitted)
                     LabeledContent(HistoryCopy.text("Future plans still reserved"), value: HistoryCopy.money(value.futureReservedMinor, currency: value.period.currency)).monospacedDigit()
                     LabeledContent(HistoryCopy.text("Conditional minimum remaining"), value: value.remaining.minimumMinor.map { HistoryCopy.money($0, currency: value.period.currency) } ?? HistoryCopy.text("Unknown")).monospacedDigit()
@@ -308,7 +314,7 @@ struct HistoryEntryView: View {
             }
         } else if let selected = model.selectedPeriod {
             Section(HistoryCopy.text("Saved raw plan · no calculated balance")) {
-                HistoryPeriodDetails(period: selected.period)
+                HistoryPeriodDetails(period: selected.period, shopLabel: model.periodShopLabel)
                 Text(HistoryCopy.text("This raw record does not calculate a remaining balance or establish current membership."))
                     .font(.footnote)
                 if model.canEditSelectedPeriod {
@@ -349,7 +355,7 @@ struct HistoryEntryView: View {
             }.disabled(!model.canAssignPeriodShop(selectedShop)).frame(minHeight: 44)
             ForEach(model.periodDraft?.shopIDs ?? [], id: \.self) { id in
                 HStack {
-                    Text(id).font(.caption).textSelection(.enabled)
+                    Text(verbatim: model.periodShopLabel(id)).textSelection(.enabled)
                     Spacer()
                     Button(HistoryCopy.text("Remove"), role: .destructive) { model.periodDraft?.shopIDs.removeAll { $0 == id } }
                         .disabled(model.busy || (model.periodDraft?.reservations.contains { $0.state == "applied" && $0.shopID == id } ?? false))
@@ -365,7 +371,7 @@ struct HistoryEntryView: View {
                     Text(reservation.originalText)
                     Text(reservation.amount)
                     Text(HistoryCopy.reservationState(reservation.state))
-                    if !reservation.shopID.isEmpty { Text(reservation.shopID).font(.caption) }
+                    if !reservation.shopID.isEmpty { Text(verbatim: model.periodShopLabel(reservation.shopID)) }
                     Text(HistoryCopy.text("Applied and released evidence stays unchanged. Add a new reservation for a new plan."))
                         .font(.footnote)
                 } else {
@@ -381,7 +387,7 @@ struct HistoryEntryView: View {
                     if reservation.state == "applied" {
                         Picker(HistoryCopy.text("Apply to shop"), selection: reservationField(reservation.id, \.shopID)) {
                             Text(HistoryCopy.text("Choose a shop")).tag("")
-                            ForEach(model.periodDraft?.shopIDs ?? [], id: \.self) { id in Text(id).tag(id) }
+                            ForEach(model.periodDraft?.shopIDs ?? [], id: \.self) { id in Text(verbatim: model.periodShopLabel(id)).tag(id) }
                         }
                     }
                     Button(HistoryCopy.text("Remove this draft reservation"), role: .destructive) { model.periodDraft?.reservations.removeAll { $0.id == reservation.id } }
@@ -414,7 +420,7 @@ struct HistoryEntryView: View {
             case .observation(let observation): HistoryObservationDetails(observation: observation)
             case .period(let period, let revision):
                 LabeledContent(HistoryCopy.text("Base revision"), value: revision.formatted())
-                HistoryPeriodDetails(period: period)
+                HistoryPeriodDetails(period: period, shopLabel: model.periodShopLabel)
             }
             Toggle(HistoryCopy.text("I reviewed these exact fields and their source"), isOn: $model.approved).disabled(model.busy)
             Button(HistoryCopy.text("Save reviewed record")) {
@@ -437,7 +443,7 @@ struct HistoryEntryView: View {
                 case .observation(let intent): HistoryObservationDetails(observation: intent.observation)
                 case .period(let intent):
                     LabeledContent(HistoryCopy.text("Base revision"), value: intent.baseRevision.formatted())
-                    HistoryPeriodDetails(period: intent.period)
+                    HistoryPeriodDetails(period: intent.period, shopLabel: model.periodShopLabel)
                 }
             }
             Text(HistoryCopy.text("The exact reviewed record and action identity are saved for retry. A retry sends those same bytes; it does not create a second record."))
@@ -548,6 +554,7 @@ private struct HistoryObservationDetails: View {
 
 private struct HistoryPeriodDetails: View {
     let period: HistoryBudgetPeriod
+    let shopLabel: (String) -> String
     var body: some View {
         Group {
             Text(period.title).font(.headline)
@@ -558,7 +565,7 @@ private struct HistoryPeriodDetails: View {
             if let reserve = period.alreadyExcludedReserveMinor {
                 LabeledContent(HistoryCopy.text("Reserve already excluded"), value: HistoryCopy.money(reserve, currency: period.currency)).monospacedDigit()
             }
-            ForEach(period.shopIds, id: \.self) { id in LabeledContent(HistoryCopy.text("Assigned shop reference"), value: id).font(.caption) }
+            ForEach(period.shopIds, id: \.self) { id in Text(verbatim: shopLabel(id)).textSelection(.enabled) }
             ForEach(period.reservations, id: \.id) { reservation in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(reservation.originalText)
@@ -567,7 +574,7 @@ private struct HistoryPeriodDetails: View {
                     switch reservation.state {
                     case .reserved: Text(HistoryCopy.text("Reserved for a future shop"))
                     case .released: Text(HistoryCopy.text("Released from this plan"))
-                    case .applied(let shopID): Text(HistoryCopy.text("Applied to an assigned shop")); Text(shopID).font(.caption)
+                    case .applied(let shopID): Text(HistoryCopy.text("Applied to an assigned shop")); Text(verbatim: shopLabel(shopID))
                     }
                 }
             }

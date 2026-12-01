@@ -366,8 +366,7 @@ struct ComparisonView: View {
                         .accessibilityFocused($resultFocused, equals: .summary)
                     if let summary = result.purchaseSummary {
                         Text(summary).font(.headline).accessibilityIdentifier("comparisonPurchaseSummary")
-                    } else if let preferred = result.preferredOfferID {
-                        let offer = preferred == inputs.offerA.id ? inputs.offerA : inputs.offerB
+                    } else if let preferred = result.preferredOfferID, let offer = preferred == inputs.offerA.id ? inputs.offerA : inputs.offerB {
                         let name = offer.label.isEmpty ? tr(preferred == inputs.offerA.id ? "Pack A" : "Pack B") : offer.label
                         Label(message("%@ costs less for this need", name), systemImage: "checkmark.circle")
                             .font(.headline).accessibilityElement(children: .combine)
@@ -375,8 +374,7 @@ struct ComparisonView: View {
                     } else {
                         Label(tr("Cost unresolved"), systemImage: "questionmark.circle").font(.headline)
                     }
-                    if let preferred = result.preferredOfferID {
-                        let choice = preferred == inputs.offerA.id ? result.offerA : result.offerB
+                    if let preferred = result.preferredOfferID, let choice = preferred == inputs.offerA.id ? result.offerA : result.offerB {
                         if let count = choice.wholePacksText, let amount = choice.purchasedAmount, let unit = result.unit {
                             Text(verbatim: count + " · " + comparisonAmountText(amount, locale: locale) + " " + unit.comparisonLabel(for: amount))
                                 .font(.subheadline.weight(.semibold)).accessibilityIdentifier("comparisonPurchaseCount")
@@ -395,15 +393,17 @@ struct ComparisonView: View {
                     }
                     let rates = inputs.comparableUnitPrices
                     costLine(inputs.offerA, result: result.offerA, fallback: tr("Pack A"), unitPrice: rates?.a, unit: result.unit)
-                    costLine(inputs.offerB, result: result.offerB, fallback: tr("Pack B"), unitPrice: rates?.b, unit: result.unit)
+                    if let offer = inputs.offerB, let second = result.offerB {
+                        costLine(offer, result: second, fallback: tr("Pack B"), unitPrice: rates?.b, unit: result.unit)
+                    }
                 }
                 .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
                 .foregroundStyle(Theme.ink)
                 .listRowBackground(Theme.surface)
                 recoveryActions(for: .a, result: result.offerA)
-                recoveryActions(for: .b, result: result.offerB)
+                if let second = result.offerB { recoveryActions(for: .b, result: second) }
                 editRow
-                setAsidePicker(inputs)
+                if let second = inputs.offerB { setAsidePicker(inputs, second: second) }
             }
             Section {
                 Text(tr("Other groceries, fees and taxes are not included. This does not establish whether the whole pickup fits your budget."))
@@ -425,8 +425,10 @@ struct ComparisonView: View {
             }
             resultSection(result.offerA, offer: inputs.offerA, fallbackName: tr("Pack A"),
                           conversion: model.draft.aConversion, preferred: result.preferredOfferID == "a")
-            resultSection(result.offerB, offer: inputs.offerB, fallbackName: tr("Pack B"),
-                          conversion: model.draft.bConversion, preferred: result.preferredOfferID == "b")
+            if let offer = inputs.offerB, let second = result.offerB {
+                resultSection(second, offer: offer, fallbackName: tr("Pack B"),
+                              conversion: model.draft.bConversion, preferred: result.preferredOfferID == "b")
+            }
             Section {
                 ComparisonMetric(tr("Source: prices and usable amounts you entered. Estimates for this item only."), id: "comparisonSourceNote")
                 if let date = model.savedAt {
@@ -473,11 +475,11 @@ struct ComparisonView: View {
         .foregroundStyle(Theme.action).accessibilityIdentifier(id)
     }
 
-    private func setAsidePicker(_ inputs: ComparisonRequest) -> some View {
+    private func setAsidePicker(_ inputs: ComparisonRequest, second: PackOffer) -> some View {
         let title = tr("Set aside an option")
         let keep = tr("Keep both options")
         let packA = inputs.offerA.label.isEmpty ? tr("Pack A") : tr("Pack A") + " · " + inputs.offerA.label
-        let packB = inputs.offerB.label.isEmpty ? tr("Pack B") : tr("Pack B") + " · " + inputs.offerB.label
+        let packB = second.label.isEmpty ? tr("Pack B") : tr("Pack B") + " · " + second.label
         return ComparisonSetAsideMenu(title: title, keepBoth: keep, packA: packA, packB: packB,
                                       selected: model.draft.setAsidePack, select: model.setAside)
             .frame(minHeight: 44)

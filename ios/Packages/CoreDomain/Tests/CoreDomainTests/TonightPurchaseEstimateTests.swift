@@ -30,6 +30,8 @@ final class TonightPurchaseEstimateTests: XCTestCase {
         try workspace.dinnerPlanning.accept(AcceptedDinner(id: UUID(), template: recipe, acceptedAt: now, sourceIdeaID: idea.id),
                                            access: access, at: now)
         let estimate = try TonightPurchaseEstimate.estimate(match, workspace: workspace, workspaceID: origin, shopID: shop.id, at: now)
+        XCTAssertEqual(estimate.omissions.map(\.ingredient), ["Sauce"])
+        XCTAssertEqual(estimate.omissions.map(\.reason), [.productMatch])
         XCTAssertEqual(estimate.packages.map(\.count), [1])
         XCTAssertEqual(estimate.subtotal?.minorUnits, 285)
         XCTAssertEqual(estimate.packages.first?.source, "Shelf label")
@@ -66,6 +68,7 @@ final class TonightPurchaseEstimateTests: XCTestCase {
         let noWrapStock = try TonightPurchaseEstimate.estimate(sauceOnly, workspace: workspace,
             workspaceID: origin, shopID: shop.id, at: now)
         XCTAssertTrue(noWrapStock.complete)
+        XCTAssertTrue(noWrapStock.omissions.isEmpty)
         XCTAssertEqual(noWrapStock.packages.map(\.count), [2])
         XCTAssertEqual(noWrapStock.subtotal?.minorUnits, 570)
         for (workspaceID, shopID, date) in [(origin, UUID(), now), (UUID(), shop.id, now), (origin, shop.id, now.addingTimeInterval(-1))] {
@@ -141,9 +144,11 @@ final class TonightPurchaseEstimateTests: XCTestCase {
         XCTAssertEqual(partial.subtotal?.minorUnits, 400)
         let conflict = try paired(first, meal("Different offer", slices: 1,
             pack: PackOffer(id: "other", label: "Two cheese slices", usableQuantity: try quantity(2), price: Money(minorUnits: 350))))
+        XCTAssertEqual(conflict.omissions.map(\.reason), [.firstMeal])
         XCTAssertFalse(conflict.complete)
         XCTAssertNil(conflict.subtotal)
         let incomparable = try paired(first, meal("Unconverted weight", slices: 1, pack: offer, unit: .gram))
+        XCTAssertEqual(incomparable.omissions.map(\.reason), [.unitConversion])
         XCTAssertFalse(incomparable.complete)
         XCTAssertNil(incomparable.subtotal)
         let unverifiedOffer = try paired(first, meal("Separate observation", slices: 1, pack: offer, quoteSource: "Unrelated listing"))

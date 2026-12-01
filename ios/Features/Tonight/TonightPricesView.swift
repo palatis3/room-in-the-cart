@@ -17,17 +17,37 @@ struct TonightPricesView: View {
                 }
                 if hasHandCheckedIngredients {
                     Text(tonightText("This estimate includes measured ingredients only."))
-                } else if estimate.packages.isEmpty {
+                } else if estimate.complete && estimate.packages.isEmpty {
                     Text(tonightText(followsFirstMeal ? "No extra packages are needed for the second meal." : "Confirmed pantry food covers these recipe amounts."))
                 } else {
                     Text(tonightText("Based on observed package prices. Check current prices, fees and taxes at checkout."))
                 }
             }
-            if estimate?.complete != true {
+            if let omissions = estimate?.omissions, !omissions.isEmpty {
+                ForEach(omissions) { omission in
+                    Text(verbatim: String(format: tonightText(omission.reason.displayKey), omission.ingredient))
+                }
+            } else if estimate?.complete != true {
                 Text(tonightText("Some amounts or package prices still need review."))
             }
         }
         .accessibilityIdentifier("tonight.purchaseEstimate")
+    }
+}
+
+private extension TonightPurchaseEstimate.OmissionReason {
+    var displayKey: String {
+        switch self {
+        case .productMatch: "%@ needs a reviewed product match."
+        case .price: "%@ needs a reviewed pack price."
+        case .packageSize: "Check the usable pack size for %@."
+        case .usableStock: "Check the amount available for %@."
+        case .unitConversion: "Check the package units for %@."
+        case .conflictingOffers: "The reviewed pack offers for %@ differ."
+        case .eligibility: "Check whether the reviewed pack fits the recipe for %@."
+        case .currency: "Check the price currency for %@."
+        case .firstMeal: "Check the first meal’s pack estimate for %@."
+        }
     }
 }
 
