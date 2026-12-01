@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Timers · %1$lld/%2$lld done": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timers · %1$lld/%2$lld done"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporizadores · %1$lld/%2$lld listos"
+          }
+        }
+      }
+    },
+    "%1$lld of %2$lld finished": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld finished"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finalizados: %1$lld de %2$lld"
+          }
+        }
+      }
+    },
     "Used the listed ingredient outside My Pantry": {
       "extractionState": "manual",
       "localizations": {

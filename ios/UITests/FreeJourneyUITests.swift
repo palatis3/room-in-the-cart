@@ -2455,8 +2455,12 @@ import XCTest
         XCTAssertTrue(store.waitForExistence(timeout: 25))
         fill("Park Market", into: "receipt.document.store", control: store)
         enableSwitch("receipt.document.line.1.1")
-        tapReceiptFormCenter(app.buttons["receipt.draft.save"], initiallyUpward: false)
-        waitForReceiptDraftSave(spanish: false)
+        let pause = app.buttons["receipt.draft.pause"]
+        receiptTap(pause)
+        XCTAssertTrue(pause.waitForNonExistence(timeout: 8))
+        let homeResume = app.buttons["pantry.receipt.resume"]
+        reveal(homeResume)
+        XCTAssertTrue(homeResume.label.contains("Park Market"))
         XCUIDevice.shared.press(.home)
         app.terminate()
         launch(reset: false)

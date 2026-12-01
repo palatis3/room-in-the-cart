@@ -159,7 +159,7 @@ import UserNotifications
             session.stepAmounts = amounts
         }
     }
-    func choose(_ index: Int) { _ = edit { $0.step = index } }
+    @discardableResult func choose(_ index: Int) -> Bool { edit { $0.step = index } }
     func returnToStep(of timer: CookingTimer) -> Bool {
         edit { session in
             guard session.timers.contains(timer), (0..<count).contains(timer.step) else { throw CookingSessionError.stale }

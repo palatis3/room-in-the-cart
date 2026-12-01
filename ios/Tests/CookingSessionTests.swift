@@ -117,7 +117,7 @@ import CoreDomain
         var removed: [UUID] = []
         let context = CookingSessionContext(key: source, authorize: { true })
         func open() -> CookingSessionModel {
-            let model = CookingSessionModel(context: context, count: 2, store: disk, clock: { now },
+            let model = CookingSessionModel(context: context, count: 3, store: disk, clock: { now },
                 schedule: { timer, ask, current in
                     XCTAssertTrue(current())
                     if ask { attempted.append(timer.id) }
@@ -134,13 +134,15 @@ import CoreDomain
         first.choose(1)
         await first.start(minutes: 1, alert: false)
         let second = try XCTUnwrap(first.session?.timers.last)
+        XCTAssertTrue(first.choose(2))
         now = origin.addingTimeInterval(15)
         first.pause(running)
         XCTAssertEqual(removed, [running.id])
         first.retire()
         now = origin.addingTimeInterval(80)
         let restored = open()
-        XCTAssertEqual(restored.session?.step, 1)
+        // Neither timer belongs to the instruction the cook was reading before leaving.
+        XCTAssertEqual(restored.session?.step, 2)
         let paused = try XCTUnwrap(restored.session?.timers.first)
         XCTAssertEqual(paused.pausedSeconds, 105)
         XCTAssertEqual(second.remaining(at: now), 0)
