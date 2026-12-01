@@ -99,6 +99,7 @@ struct ReceiptRestockLink: View {
 }
 
 private struct ReceiptRestockEditor: View {
+    private(set) var dates = ReceiptDateDisplay()
     @ObservedObject var model: PantryModel
     let header: ReviewedReceiptHeader
     let state: InventoryState
@@ -132,7 +133,7 @@ private struct ReceiptRestockEditor: View {
             } else if authorized() {
                 Section {
                     Label(header.merchant, systemImage: "receipt")
-                    Text(ReceiptDateDisplay().storedPurchaseDay(header.purchaseDay, recordedAt: header.date))
+                    Text(dates.storedPurchaseDay(header.purchaseDay, recordedAt: header.date))
                     Text(restockText("Choose food names for a new shopping need. Set amounts on your list.")).foregroundStyle(Theme.secondary)
                 }
                 if loading {
