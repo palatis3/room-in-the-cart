@@ -897,6 +897,12 @@ struct ReceiptDateDisplay: DynamicProperty {
         Self.displayLocale(regionLocale: regionLocale, appLanguage: Bundle.main.preferredLocalizations.first)
     }
 
+    func isSameDay(_ first: Date, as second: Date) -> Bool {
+        var localCalendar = calendar
+        localCalendar.timeZone = timeZone
+        return localCalendar.isDate(first, inSameDayAs: second)
+    }
+
     func purchaseDay(_ date: Date, style: Date.FormatStyle.DateStyle = .long) -> String {
         date.formatted(Self.format(date: style, time: .omitted, locale: locale, calendar: calendar, timeZone: timeZone))
     }
@@ -971,34 +977,70 @@ struct ReceiptDatePicker: View {
     @Binding var date: Date
     var onDatePicked: (() -> Void)? = nil
     private(set) var dates = ReceiptDateDisplay()
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var latestSelectableDate = Date()
+    @State private var selectedDate = Date()
     @State private var choosingDate = false
     @State private var pickedDate = false
 
     var body: some View {
         let wording = dates.purchaseDay(date)
-        DisclosureGroup(isExpanded: $choosingDate) {
-            DatePicker(title, selection: $date, in: ...Date(), displayedComponents: .date)
-                .datePickerStyle(.graphical)
-                .environment(\.locale, dates.locale)
-                .onChange(of: date) { _, _ in
-                    pickedDate = onDatePicked != nil
-                    choosingDate = false
+        Button {
+            latestSelectableDate = Date()
+            selectedDate = date
+            choosingDate = true
+        } label: {
+            HStack {
+                LabeledContent(title, value: wording)
+                    .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: "chevron.forward")
+                    .font(.body.weight(.semibold)).foregroundStyle(.tint).accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title + ", " + wording)
+        .accessibilityIdentifier(identifier)
+        .sheet(isPresented: $choosingDate, onDismiss: {
+            if pickedDate { onDatePicked?() }
+            pickedDate = false
+        }) {
+            NavigationStack {
+                ScrollView {
+                    // Keep the browsed month independent of the receipt form's lazy rows.
+                    DatePicker(title, selection: $selectedDate, in: ...latestSelectableDate, displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .environment(\.locale, dates.locale)
+                        .accessibilityIdentifier(identifier + ".calendar")
+                        .padding(.horizontal)
                 }
-                .onDisappear {
-                    guard pickedDate, let onDatePicked else { return }
-                    Task { @MainActor in
-                        // Wait for the inline calendar row to leave the form before restoring its position.
-                        await Task.yield()
-                        guard pickedDate else { return }
-                        pickedDate = false
-                        onDatePicked()
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(pantryText("Cancel")) { choosingDate = false }
+                            .accessibilityIdentifier(identifier + ".cancel")
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(pantryText("Done")) {
+                            if !dates.isSameDay(selectedDate, as: date) {
+                                date = selectedDate
+                                pickedDate = true
+                            }
+                            choosingDate = false
+                        }
+                        .accessibilityIdentifier(identifier + ".done")
                     }
                 }
-        } label: {
-            LabeledContent(title, value: wording)
-                .fixedSize(horizontal: false, vertical: true)
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active && !dates.isSameDay(latestSelectableDate, as: Date()) { latestSelectableDate = Date() }
+            }
+            .onReceive(NotificationCenter.default.pantryClockChanges(for: .NSCalendarDayChanged)) { _ in
+                latestSelectableDate = Date()
+            }
         }
-        .disclosureGroupStyle(LabeledFormDisclosureStyle(label: title + ", " + wording, identifier: identifier))
     }
 }
 
