@@ -221,6 +221,15 @@ import XCTest
         XCTAssertTrue(release.isEnabled)
     }
 
+    private func openPopulatedPantryTonight() {
+        let tonight = app.pantryToolButton("pantry.tonight")
+        // The populated shelf pins Add food and Add a receipt over the list.
+        let addFood = app.buttons["pantry.add"]
+        XCTAssertTrue(addFood.waitForExistence(timeout: 8))
+        tapVisibleFormRow(tonight, above: addFood.frame.minY)
+        XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 8), app.debugDescription)
+    }
+
     func testFinishPackageReviewsTwoMealsAndKeepsLunchAndHomeConsentAfterCancel() {
         avoidIOS17SnapshotLoggingCrash()
         let lotName = "Corn tortillas"
@@ -228,14 +237,6 @@ import XCTest
         func row(_ title: String) -> XCUIElement {
             app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                 "tonight.result.", title)).firstMatch
-        }
-        func openPantryTonight() {
-            let tonight = app.pantryToolButton("pantry.tonight")
-            // The populated shelf pins Add food and Add a receipt over the list.
-            let addFood = app.buttons["pantry.add"]
-            XCTAssertTrue(addFood.waitForExistence(timeout: 8))
-            tapVisibleFormRow(tonight, above: addFood.frame.minY)
-            XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 8), app.debugDescription)
         }
         func saveFreeRecipe(_ title: String) {
             let manual = app.navigationBars["Tonight"].buttons["tonight.addRecipe"]
@@ -344,7 +345,7 @@ import XCTest
         XCTAssertEqual(backing.value as? String, "2 units")
         let backingID = backing.identifier
         tap(app.navigationBars.buttons.firstMatch)
-        openPantryTonight()
+        openPopulatedPantryTonight()
         tap(app.buttons["tonight.preferences"])
         enableSwitch("Limit recipes to available appliances")
         tap(app.buttons["preferences.review"])
@@ -414,7 +415,7 @@ import XCTest
         XCTAssertFalse(home.exists, app.debugDescription)
         tap(app.navigationBars["Tonight"].buttons.firstMatch)
         tap(app.navigationBars.buttons.firstMatch)
-        openPantryTonight()
+        openPopulatedPantryTonight()
         reveal(home)
         XCTAssertEqual(home.value as? String, "1")
     }
@@ -1473,7 +1474,7 @@ import XCTest
 
     func testOptedInTonightHomeWidgetShowsReviewedMealAndReopensItsPrivateWorkspace() {
         launchAndAddWidgetLentils()
-        tap(app.pantryToolButton("pantry.tonight"))
+        openPopulatedPantryTonight()
         tap(app.buttons["About pantry matches"])
         tap(app.buttons["tonight.preferences"])
         enableSwitch("Limit recipes to available appliances")
