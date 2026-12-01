@@ -815,7 +815,7 @@ import XCTest
     func testSpanishContextualRemainingAnswerKeepsTheSelectedCustomFoodWithoutOfferingRestock() {
         openPantry(reset: true, spanish: true)
         let id = addLot("Caldo de la casa", amount: "4")
-        enterCommand("Usé un poco de caldo de la casa")
+        enterCommand("Usé un poco de caldo de la casa", fromShelf: true)
         let lot = element("pantry.voiceLot.0")
         XCTAssertTrue(lot.label.localizedCaseInsensitiveContains("Caldo de la casa"), lot.label)
         let remaining = app.buttons["pantry.voiceRemaining.0"]
@@ -931,8 +931,8 @@ import XCTest
         if done.exists { tap(done) }
     }
 
-    private func enterCommand(_ wording: String) {
-        tapPantryEntry(app.pantryToolButton("pantry.voiceEntry"))
+    private func enterCommand(_ wording: String, fromShelf: Bool = false) {
+        tapPantryEntry(fromShelf ? app.buttons["pantry.recordFoodUse"] : app.pantryToolButton("pantry.voiceEntry"))
         assertDictationIdle()
         let field = element("pantry.voiceText")
         reveal(field)

@@ -139,6 +139,7 @@ private struct CookCompletionForm: View {
                         Picker(cookCompletionText("Actual use"), selection: $ingredient.use) {
                             Text(cookCompletionText("Choose what happened")).tag(CookCompletionEditorModel.IngredientUse.undecided)
                             Text(cookCompletionText("Not used")).tag(CookCompletionEditorModel.IngredientUse.notUsed)
+                            Text(cookCompletionText("Used the listed ingredient outside My Pantry")).tag(CookCompletionEditorModel.IngredientUse.plannedUntracked)
                             Text(cookCompletionText("Used")).tag(CookCompletionEditorModel.IngredientUse.used)
                         }.pickerStyle(.menu).accessibilityIdentifier("cook.ingredient.\(ingredient.id)")
                         if ingredient.use == .used {

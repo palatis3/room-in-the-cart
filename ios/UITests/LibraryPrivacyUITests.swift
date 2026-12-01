@@ -350,6 +350,11 @@ import XCTest
         XCTAssertTrue(shortcut.waitForExistence(timeout: 5))
         XCTAssertEqual(shortcut.value as? String, "2")
         XCTAssertEqual(element("cooking.instruction").label, "Toast the tortillas.")
+        shortcut.tap()
+        tap(button("cooking.overview.read.0"))
+        tap(button("cooking.overview.returnToStep"))
+        assertResultVisible("cooking.instruction", "Simmer the beans until tender.")
+        XCTAssertEqual(shortcut.value as? String, "2")
     }
 
     func testCookingTimersRestoreInSpanishAtLargestTextAndEndOnRequest() throws {

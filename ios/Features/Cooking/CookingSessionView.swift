@@ -21,6 +21,7 @@ import SwiftUI
     @State private var alerts = false
     @State private var confirmEnd = false
     @State private var showingTimers = false
+    @State private var returningToTimerStep = false
     @State private var readback: CookReadbackInstruction?
     @State private var noteExcerpt: String?
     private enum Input { case minutes, noteExcerpt }
@@ -188,7 +189,13 @@ import SwiftUI
             else { model.retire() }
         }
         .sheet(isPresented: $showingTimers, onDismiss: {
-            if model.ready && model.context.authorize() { timersFocused = true }
+            guard model.ready && model.context.authorize() else { returningToTimerStep = false; return }
+            if returningToTimerStep {
+                returningToTimerStep = false
+                revealInstruction(index, scroll: scroll)
+            } else {
+                timersFocused = true
+            }
         }) {
             NavigationStack {
                 if model.ready && model.context.authorize() {
@@ -274,6 +281,16 @@ import SwiftUI
                                     .accessibilityIdentifier("cooking.overview.instruction")
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding()
+                                Button(String(format: cookCompletionText("Continue cooking at step %lld"), Int64(timer.step + 1))) {
+                                    guard model.returnToStep(of: timer) else { return }
+                                    readback = nil
+                                    suggestedMinutes()
+                                    returningToTimerStep = true
+                                    showingTimers = false
+                                }
+                                .buttonStyle(PrimaryAction())
+                                .padding(.horizontal)
+                                .accessibilityIdentifier("cooking.overview.returnToStep")
                             }
                             .navigationTitle(stepTitle)
                             .navigationBarTitleDisplayMode(.inline)
@@ -363,6 +380,9 @@ import SwiftUI
     private func select(_ next: Int, scroll: ScrollViewProxy) {
         readback = nil; focusedInput = nil
         model.choose(next); suggestedMinutes()
+        revealInstruction(next, scroll: scroll)
+    }
+    private func revealInstruction(_ next: Int, scroll: ScrollViewProxy) {
         // A long expanded ingredient row can disappear when the step changes. Restore the instruction
         // after the form has applied that layout change, including at accessibility text sizes.
         DispatchQueue.main.async {

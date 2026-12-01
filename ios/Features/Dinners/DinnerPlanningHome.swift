@@ -92,6 +92,7 @@ private struct DinnerPickupOpeningStatus: View {
 }
 
 struct DinnerWorkspaceView<SaveStatus: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject var model: DinnerFeatureModel
     @Environment(\.pickupLedger) private var liveLedger
     @Environment(\.dinnerHousehold) private var household
@@ -308,7 +309,12 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             } else if let recipe {
                 Text(verbatim: recipe.title).font(.system(.title3, design: .serif, weight: .semibold))
             } else {
-                Label(dinnerText(ledger.workspace.mealTemplates.isEmpty ? "Add a recipe" : "Replace Free reusable dinner"), systemImage: "book")
+                let title = dinnerText(ledger.workspace.mealTemplates.isEmpty ? "Add a recipe" : "Replace Free reusable dinner")
+                if typeSize.isAccessibilitySize {
+                    Text(verbatim: title).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Label(title, systemImage: "book")
+                }
             }
         }.accessibilityIdentifier(recipe.map { "dinner.savedRecipe." + $0.id.uuidString } ?? "dinner.saveFirstRecipe")
     }

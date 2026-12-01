@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Used the listed ingredient outside My Pantry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used the listed ingredient outside My Pantry"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usé el ingrediente indicado sin registrarlo en Mi despensa"
+          }
+        }
+      }
+    },
+    "Continue cooking at step %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue cooking at step %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seguir cocinando en el paso %lld"
+          }
+        }
+      }
+    },
     "Reviewed step amount: %@": {
       "extractionState": "manual",
       "localizations": {
