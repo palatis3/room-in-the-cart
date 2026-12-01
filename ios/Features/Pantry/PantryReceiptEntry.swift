@@ -352,8 +352,18 @@ struct PantryReceiptEntry: View {
                 if !model.receiptTrips.isEmpty {
                     NavigationLink {
                         ReceiptTripDifferenceReview(trips: model.receiptTrips, purchases: model.recentPurchases, aliases: aliases, draft: displayed, state: $receiptTripReview)
-                    } label: { Text(captureText("Compare receipt with a planned shop")) }
+                            .onAppear {
+                                if draft?.draftID == displayed.draftID { draft?.hasOpenedComparison = true }
+                            }
+                    } label: {
+                        Text(displayed.hasOpenedComparison && receiptTripReview.trip == nil
+                             ? receiptJourneyText("Review receipt comparisons again") : captureText("Compare receipt with a planned shop"))
+                    }
                     .accessibilityIdentifier("receipt.tripDifferences")
+                }
+                if displayed.hasOpenedComparison && receiptTripReview.trip == nil {
+                    Text(receiptJourneyText("Your draft remembers that you opened the comparison. Choose the trip and check matches again, or continue reviewing just the receipt."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 Text(displayed.tracksPutaway
                      ? putawayText("Select the groceries you brought home intact. Review other lines individually. Only selected lines are saved.")
@@ -1994,11 +2004,9 @@ private struct ReceiptTripAssignLine: View {
     let currency: Currency
     let accept: (ReceiptTripLink?) -> Void
     @State private var primary: UUID?
-    @State private var secondary: UUID?
-    @State private var split: Bool
+    @State private var others: [ReceiptAdditionalPortion]
     @State private var unit: UnitOfMeasure
     @State private var amount: String
-    @State private var secondAmount: String
     @State private var price: String
     @State private var checkedPacks: Bool
     @FocusState private var focus: String?
@@ -2009,30 +2017,27 @@ private struct ReceiptTripAssignLine: View {
         _checkedPacks = State(initialValue: existing != nil)
         let parts = trip.lines.compactMap { line in existing?.portions[line.id].map { (line.id, $0) } }
         _primary = State(initialValue: parts.first?.0 ?? suggestion)
-        _secondary = State(initialValue: parts.count == 2 ? parts[1].0 : nil)
-        _split = State(initialValue: parts.count == 2)
+        _others = State(initialValue: parts.dropFirst().map { .init(lineID: $0.0, amount: $0.1.amount.description) })
         _unit = State(initialValue: trip.countsPacks ? .count : parts.first?.1.unit ?? row.printed?.unit ?? .count)
         let sum = try? parts.reduce(Rational.zero) { try $0.adding($1.1.amount) }
         _amount = State(initialValue: !parts.isEmpty ? sum?.description ?? "" : trip.countsPacks ? "" : row.printed?.quantity ?? "")
-        _secondAmount = State(initialValue: parts.count == 2 ? parts[1].1.amount.description : "")
         if let money = existing?.printedTotal {
             _price = State(initialValue: NSDecimalNumber(decimal: Decimal(money.minorUnits) / 100).stringValue)
         } else { _price = State(initialValue: existing == nil && row.permitsPayment(in: currency) ? row.printed?.amount ?? "" : "") }
     }
 
     private var selectedPacks: [BasketLine] {
-        trip.lines.filter { line in (line.id == primary || (split && line.id == secondary)) && line.packages?.isEmpty == false }
+        trip.lines.filter { line in (line.id == primary || others.contains { $0.lineID == line.id }) && line.packages?.isEmpty == false }
     }
 
     private var proposed: ReceiptTripLink? {
         guard row.canComparePurchase, (selectedPacks.isEmpty && !trip.countsPacks) || checkedPacks else { return nil }
         guard let primary, let total = try? ComparisonModel.quantity(amount, unit), total.amount > .zero else { return nil }
-        var portions = [primary: total]
-        if split {
-            guard let secondary, secondary != primary, let other = try? ComparisonModel.quantity(secondAmount, unit),
-                  other.amount > .zero, let remaining = try? total.amount.subtracting(other.amount), remaining > .zero else { return nil }
-            portions[primary] = Quantity(amount: remaining, unit: unit, originalLiteral: remaining.description)
-            portions[secondary] = other
+        let portions: [UUID: Quantity]
+        if others.isEmpty { portions = [primary: total] }
+        else {
+            guard let split = ReceiptAdditionalPortion.allocations(total: total, primary: primary, others: others, planned: trip.lines) else { return nil }
+            portions = split
         }
         let entry = price.trimmingCharacters(in: .whitespacesAndNewlines)
         let money = row.permitsPayment(in: currency) ? try? Money(decimal: entry.replacingOccurrences(of: ",", with: "."), currency: currency) : nil
@@ -2052,13 +2057,27 @@ private struct ReceiptTripAssignLine: View {
     }
 
     @ViewBuilder private var splitControls: some View {
-        Toggle(captureText("Split the quantity between two planned lines"), isOn: $split)
-        if split {
-            Picker(captureText("Second planned product"), selection: $secondary) {
+        ForEach($others) { $part in
+            Picker(receiptJourneyText("Another planned line"), selection: $part.lineID) {
                 Text(captureText("Choose explicitly")).tag(nil as UUID?)
-                ForEach(trip.lines.filter { $0.id != primary }) { line in Text(line.name + " · " + pantryQuantity(line.quantity)).tag(Optional(line.id)) }
+                ForEach(trip.lines.filter { line in
+                    line.id != primary && !others.contains { $0.id != part.id && $0.lineID == line.id }
+                }) { line in Text(line.name + " · " + pantryQuantity(line.quantity)).tag(Optional(line.id)) }
             }
-            TextField(captureText("Quantity for the second line"), text: $secondAmount).focused($focus, equals: "split")
+            TextField(receiptJourneyText("Amount for this line"), text: $part.amount).focused($focus, equals: part.id.uuidString)
+            Button(receiptJourneyText("Remove this portion")) { others.removeAll { $0.id == part.id } }
+        }
+        if others.count + 1 < min(50, trip.lines.count) {
+            Button(receiptJourneyText("Add another planned line")) { others.append(.init(amount: "")) }
+                .disabled(primary == nil)
+        }
+        if !others.isEmpty {
+            if let primary, let total = try? ComparisonModel.quantity(amount, unit),
+               let part = ReceiptAdditionalPortion.allocations(total: total, primary: primary, others: others, planned: trip.lines)?[primary] {
+                LabeledContent(receiptJourneyText("Remaining for the first line"), value: pantryQuantity(part))
+            } else {
+                Text(receiptJourneyText("Choose distinct lines with compatible units and leave a positive amount for the first line."))
+            }
             Text(captureText("The rest goes to the first line. The price stays with the printed line."))
         }
     }
@@ -2090,8 +2109,7 @@ private struct ReceiptTripAssignLine: View {
             Button(captureText("Leave line unresolved")) { accept(nil) }
         }
         .onChange(of: primary) { _, _ in checkedPacks = false }
-        .onChange(of: secondary) { _, _ in checkedPacks = false }
-        .onChange(of: split) { _, _ in checkedPacks = false }
+        .onChange(of: others) { _, _ in checkedPacks = false }
         .onChange(of: unit) { _, _ in checkedPacks = false }
         .navigationTitle(captureText("Review product link"))
         .keyboardDoneAction(visible: focus != nil, title: captureText("Done"), identifier: "receipt.differenceDone") { focus = nil }

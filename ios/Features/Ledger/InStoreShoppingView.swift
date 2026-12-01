@@ -115,6 +115,7 @@ struct InStoreShoppingView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var cue: GroceryCheckCue?
+    @State private var feedbackVisit = UUID()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scene
     @EnvironmentObject private var photoAccess: WorkspaceAccess
@@ -221,6 +222,13 @@ struct InStoreShoppingView: View {
 
     var body: some View {
         currentShopContent
+            .onChange(of: scene) { _, phase in
+                if phase != .active { retirePickFeedback() }
+            }
+            .onChange(of: reduceMotion) { _, reduced in
+                if reduced { cue = nil }
+            }
+            .onDisappear(perform: retirePickFeedback)
             .navigationTitle(typeSize.isAccessibilitySize ? shoppingText("In store") : shoppingText("Shop in store"))
             .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
             .toolbar {
@@ -421,6 +429,7 @@ struct InStoreShoppingView: View {
                     Section {
                         Button { destination = .nextStore } label: { Label(tripText("Next store"), systemImage: "storefront") }
                             .accessibilityIdentifier("tripNextStore")
+                        WalkInReceiptComparisonLink(ledger: model, shop: shop)
 
                     }.frame(minHeight: 44)
                     if typeSize.isAccessibilitySize {
@@ -484,7 +493,8 @@ struct InStoreShoppingView: View {
                 }
             }
             .onChange(of: pendingFocus) { _, target in
-                guard let target, filtering == searching else { return }
+                guard let target, filtering == searching, scene == .active, authorize(),
+                      model.shop?.id == shopID else { return }
                 if UIAccessibility.isVoiceOverRunning || scrollToReturn {
                     switch target {
                     case .line, .picked:
@@ -499,7 +509,9 @@ struct InStoreShoppingView: View {
                 Task { @MainActor in
                     await Task.yield()
                     guard pendingFocus == target else { return }
-                    focus = target
+                    if scene == .active && authorize() && model.shop?.id == shopID && filtering == searching {
+                        focus = target
+                    }
                     scrollToReturn = false
                     pendingFocus = nil
                 }
@@ -1224,6 +1236,13 @@ struct InStoreShoppingView: View {
             .frame(minHeight: 44).accessibilityIdentifier("inStoreUndo")
     }
 
+    private func retirePickFeedback() {
+        feedbackVisit = UUID()
+        cue = nil
+        pendingFocus = nil
+        scrollToReturn = false
+    }
+
     private func undo(_ line: ShoppingLine, in shop: ShoppingLedger, updateAisleFocus: Bool = true) {
         Task {
             guard !model.hasPendingSave,
@@ -1238,6 +1257,7 @@ struct InStoreShoppingView: View {
 
     private func changePick(_ line: ShoppingLine, in shop: ShoppingLedger, checked: Bool, next: UUID?, updateAisleFocus: Bool = true) {
         let originQuery = searching ? query : nil
+        let visit = feedbackVisit
         Task {
             guard !checked || !dinnerPantry.status(in: shop, ledger: model).excludedFromBuying.contains(line.id) else { return }
             guard !model.hasPendingSave, await model.change(key: "pick-\(line.id)", reviewedPantryBasis: nil, authorize: authorize, { workspace in
@@ -1248,7 +1268,8 @@ struct InStoreShoppingView: View {
                 try workspace.shops[index].setChecked(lineID: line.id, checked: checked)
                 if checked { workspace.listLayout.recordAislePick(for: line.id, in: workspace.shops[index]) }
             }) else { return }
-            cue = checked && !reduceMotion && scene == .active ? GroceryCheckCue(lineID: line.id) : nil
+            guard visit == feedbackVisit, scene == .active, authorize(), model.shop?.id == shopID else { return }
+            cue = checked && !reduceMotion ? GroceryCheckCue(lineID: line.id) : nil
             guard updateAisleFocus, originQuery == (searching ? query : nil) else { return }
             pendingFocus = next.map(Focus.line) ?? (searching && checked ? .picked(line.id) : .subtotal)
         }

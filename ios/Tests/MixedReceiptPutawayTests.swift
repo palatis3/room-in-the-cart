@@ -204,6 +204,19 @@ import XCTest
         XCTAssertEqual(decoded.lines.map(\.original), [original, cheese])
         XCTAssertEqual(decoded.lines.compactMap { $0.printed?.reviewedRateLine }, [correction, cheese])
 
+        XCTAssertFalse(decoded.hasOpenedComparison)
+        var previouslyCompared = draft
+        previouslyCompared.hasOpenedComparison = true
+        previouslyCompared.dateConfirmed = true
+        let resumedBytes = try JSONEncoder().encode(SavedReceiptDraft(payload: .putaway(previouslyCompared)))
+        guard case .putaway(let resumed) = try JSONDecoder().decode(SavedReceiptDraft.self, from: resumedBytes).payload else {
+            return XCTFail("Expected resumable purchase decisions")
+        }
+        XCTAssertTrue(resumed.hasOpenedComparison)
+        XCTAssertFalse(resumed.dateConfirmed)
+        XCTAssertNil(resumed.savedPickup)
+        XCTAssertTrue(resumed.lines.allSatisfy { $0.comparedPickup == nil && $0.comparedOrderLine == nil })
+
         let printed = try XCTUnwrap(draft.lines.last?.printed)
         var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(printed)) as? [String: Any])
         old.removeValue(forKey: "reviewedRateLine")

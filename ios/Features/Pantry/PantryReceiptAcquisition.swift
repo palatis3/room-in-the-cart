@@ -114,6 +114,7 @@ struct ReceiptImportDraft {
     }
     var printedDate: ReceiptPrintedDate?
     var dateConfirmed = false
+    var hasOpenedComparison = false
     var lines: [Line]
 
     init(source: SourceMediaRecord, fromSavedPickup: Bool = false, lots: [InventoryLot] = [], now: Date = Date(), timeZone: TimeZone = .current, locale: Locale = .current) throws {
