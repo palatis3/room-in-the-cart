@@ -5624,12 +5624,20 @@ import XCTest
         let makeFree = app.buttons["Use as Free reusable dinner"].firstMatch
         if makeFree.waitForExistence(timeout: 4) { tap(makeFree) }
         reopenDinners()
-        tap(app.buttons["dinnerManual"])
+        tap(app.buttons["dinner.threeNightBasket"])
+        tap(app.buttons["dinner.basket.manual"])
         fillDinner("Tuesday tacos", ingredient: "Tortillas")
         enableSwitch("Assign a date")
         openManualDinnerPreview()
+        tap(app.buttons["dinnerCancelPreview"])
+        let name = app.textFields["ledgerDinnerTitle"]
+        XCTAssertTrue(name.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(name.value as? String, "Tuesday tacos")
+        XCTAssertEqual(app.textFields["ledgerDinnerServings"].value as? String, "2")
+        openManualDinnerPreview()
         tapVisibleFormRow(app.buttons["dinnerApply"], marker: "SINGLE_SWAP_CREATE_APPLY")
         XCTAssertTrue(app.buttons["dinnerApply"].waitForNonExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.navigationBars["Dinners"].waitForExistence(timeout: 8), app.debugDescription)
         reopenDinners()
         let allDinners = app.buttons["All chosen dinners, including earlier dates"]
         tap(allDinners)

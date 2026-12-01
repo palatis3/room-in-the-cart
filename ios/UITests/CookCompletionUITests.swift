@@ -54,6 +54,16 @@ import XCTest
         tapVisibleFormControl(app.buttons["ledgerReviewDinner"], in: "Manual dinner", captureName: "Manual dinner Review above tab bar")
         XCTAssertTrue(app.navigationBars["Dinner preview"].waitForExistence(timeout: 4), app.debugDescription)
         captureScreen("Dinner preview opened from the visible Review button")
+        if #unavailable(iOS 18) {
+            let cancelPreview = app.navigationBars["Dinner preview"].buttons["dinner.preview.cancel"]
+            XCTAssertTrue(cancelPreview.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
+            cancelPreview.tap()
+            XCTAssertTrue(dinnerName.waitForExistence(timeout: 8), app.debugDescription)
+            XCTAssertEqual(dinnerName.value as? String, "Actual rice dinner")
+            XCTAssertEqual(app.textFields["ledgerDinnerServings"].value as? String, "2")
+            tapVisibleFormControl(app.buttons["ledgerReviewDinner"], in: "Manual dinner")
+            XCTAssertTrue(app.navigationBars["Dinner preview"].waitForExistence(timeout: 4), app.debugDescription)
+        }
         tap(app.buttons["dinnerApply"])
         let applied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.buttons["dinnerApply"])
         XCTAssertEqual(XCTWaiter.wait(for: [applied], timeout: 15), .completed, app.debugDescription)

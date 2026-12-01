@@ -115,6 +115,7 @@ struct DinnerTemplateEditor: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeDinnerDecision) private var closeDecision
     init(model: DinnerFeatureModel, purpose: DinnerEditorPurpose, initial: MealTemplate? = nil, idea: DinnerIdeaDraft? = nil, servingsUnknown: Bool = false, planForDay: Bool = false, initialDay: MealDay? = nil, isDecisionRoot: Bool = false, reviewsInPlace: Bool = false) {
         self.model = model; self.purpose = purpose
         self.isDecisionRoot = isDecisionRoot
@@ -164,21 +165,21 @@ struct DinnerTemplateEditor: View {
         Group {
             if reviewsInPlace {
                 if showPreview {
-                    DinnerPreviewView(model: model)
-                        .environment(\.closeDinnerDecision, { showPreview = false })
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button(dinnerText("Cancel")) {
-                                    model.cancelPreview()
-                                    showPreview = false
-                                }
-                            }
-                        }
+                    DinnerPreviewView(model: model, showsToolbarCancel: true)
+                        .environment(\.closeDinnerDecision, finishManualPreview)
+                        .navigationBarBackButtonHidden()
+                        .interactiveDismissDisabled(hasManualEdits || model.busy)
                 } else { focusedForm }
             } else {
                 focusedForm.dinnerApplyPresentation(model, presented: $showPreview)
             }
-        }.preference(key: DinnerManualEditsVisible.self, value: hasManualEdits)
+        }.preference(key: DinnerManualEditsVisible.self, value: hasManualEdits || (reviewsInPlace && showPreview && model.busy))
+            .preference(key: DinnerManualPreviewVisible.self, value: reviewsInPlace && showPreview)
+    }
+
+    private func finishManualPreview() {
+        showPreview = false
+        if manualSaveResult != nil { closeDecision?() }
     }
 
     private var focusedForm: some View {

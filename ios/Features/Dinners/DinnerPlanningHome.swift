@@ -296,7 +296,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             } else {
                 // Pushing the editor from the live Tonight row stalls layout on iOS 17.
                 DinnerDecisionButton(model: model, title: dinnerText("Add a manual dinner"), identifier: "dinnerManual") {
-                    DinnerTemplateEditor(model: model, purpose: .manual, isDecisionRoot: true)
+                    DinnerTemplateEditor(model: model, purpose: .manual, isDecisionRoot: true, reviewsInPlace: true)
                 }
             }
         }.buttonStyle(PrimaryAction()).disabled(!model.editable)
@@ -645,6 +645,7 @@ struct DinnerFeedback: View {
 }
 struct DinnerPreviewView: View {
     @ObservedObject var model: DinnerFeatureModel
+    var showsToolbarCancel = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.closeDinnerDecision) private var close
     @State private var detailedReviewID: UUID?
@@ -675,6 +676,11 @@ struct DinnerPreviewView: View {
     }
 
     private func finish() { if let close { close() } else { dismiss() } }
+    private func cancel() {
+        guard !model.busy else { return }
+        model.cancelPreview()
+        finish()
+    }
     var body: some View {
         List {
             Group {
@@ -710,8 +716,8 @@ struct DinnerPreviewView: View {
                     Section {
                         Button(dinnerText("Show full review")) { detailedReviewID = preview.proposal.id }
                             .accessibilityIdentifier("dinner.schedule.showFull")
-                        Button(dinnerText("Cancel preview"), role: .cancel) { model.cancelPreview(); finish() }
-                            .accessibilityIdentifier("dinnerCancelPreview")
+                        Button(dinnerText("Cancel preview"), role: .cancel, action: cancel)
+                            .disabled(model.busy).accessibilityIdentifier("dinnerCancelPreview")
                     }
                 } else if let preview = model.preview, model.canReviewPreview {
                     if let detail = model.currentSwapReview {
@@ -842,13 +848,22 @@ struct DinnerPreviewView: View {
                             .disabled(!model.canApply).accessibilityIdentifier("dinnerApply")
                         Button(dinnerText("Save proposal on this device")) { Task { _ = await model.savePreviewAsProposal() } }
                             .disabled(!model.editable || preview.proposal.isIsolatedPreview)
-                        Button(dinnerText("Cancel preview"), role: .cancel) { model.cancelPreview(); finish() }.accessibilityIdentifier("dinnerCancelPreview")
+                        Button(dinnerText("Cancel preview"), role: .cancel, action: cancel)
+                            .disabled(model.busy).accessibilityIdentifier("dinnerCancelPreview")
                     }
                 } else { Section { Text(dinnerText("No dinner changes are waiting for review.")) } }
                 DinnerFeedback(model: model)
             }.listRowBackground(Theme.surface)
         }.workingSurface()
             .navigationTitle(savedMeal == nil ? dinnerText("Dinner preview") : dinnerText("Dinner"))
+            .toolbar {
+                if showsToolbarCancel {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(dinnerText("Cancel"), action: cancel)
+                            .disabled(model.busy).accessibilityIdentifier("dinner.preview.cancel")
+                    }
+                }
+            }
             .preference(key: DinnerScheduleReceiptVisible.self, value: savedMeal != nil)
             .dinnerAccess(model)
     }

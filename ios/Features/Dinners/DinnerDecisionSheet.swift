@@ -24,6 +24,11 @@ struct DinnerManualEditsVisible: PreferenceKey {
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
+struct DinnerManualPreviewVisible: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 struct DinnerScheduleReceiptVisible: PreferenceKey {
     static let defaultValue = false
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
@@ -33,6 +38,7 @@ private struct DinnerDecisionContent<Decision: View>: View {
     @ObservedObject var model: DinnerFeatureModel
     @State private var finalReview = false
     @State private var showingReceipt = false
+    @State private var showingManualPreview = false
     @State private var hasManualEdits = false
     @State private var confirmDiscard = false
     let close: () -> Void
@@ -46,7 +52,8 @@ private struct DinnerDecisionContent<Decision: View>: View {
             }
         }
         .onPreferenceChange(DinnerManualEditsVisible.self) { hasManualEdits = $0 }
-        .interactiveDismissDisabled(hasManualEdits)
+        .onPreferenceChange(DinnerManualPreviewVisible.self) { showingManualPreview = $0 }
+        .interactiveDismissDisabled(hasManualEdits || model.busy)
         .confirmationDialog(dinnerText("Discard this dinner?"), isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button(dinnerText("Discard dinner"), role: .destructive, action: close)
             Button(dinnerText("Keep editing"), role: .cancel) {}
@@ -57,15 +64,16 @@ private struct DinnerDecisionContent<Decision: View>: View {
         .presentationDetents([.large])
     }
     @ToolbarContentBuilder private var dismissalControl: some ToolbarContent {
-        if showingReceipt {
+        if !showingManualPreview, showingReceipt {
             ToolbarItem(placement: .confirmationAction) {
                 Button(ledgerText("Done"), action: close).accessibilityIdentifier("dinner.schedule.closeReceipt")
             }
-        } else {
+        } else if !showingManualPreview {
             ToolbarItem(placement: .cancellationAction) {
                 Button(dinnerText("Cancel")) {
+                    guard !model.busy else { return }
                     if hasManualEdits { confirmDiscard = true } else { close() }
-                }.accessibilityIdentifier("dinnerDecisionCancel")
+                }.disabled(model.busy).accessibilityIdentifier("dinnerDecisionCancel")
             }
         }
     }
