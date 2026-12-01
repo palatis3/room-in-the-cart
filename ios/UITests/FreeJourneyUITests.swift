@@ -3459,10 +3459,10 @@ import XCTest
         XCTAssertTrue(app.staticTexts["receipt.status"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.staticTexts["receipt.status"].label, "Reviewed receipt lines saved.")
         let guide = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "receipt.storageGuide.")).firstMatch
-        XCTAssertTrue(guide.waitForExistence(timeout: 8))
+        reveal(guide)
         XCTAssertTrue(guide.label.contains("Oats"))
         XCTAssertTrue(guide.label.contains("Fridge") || (guide.value as? String) == "Fridge")
-        receiptTap(guide)
+        guide.tap()
         let guideBar = app.navigationBars["Food storage guide"]
         XCTAssertTrue(guideBar.waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["foodKeeper.product.585"].waitForExistence(timeout: 8))
