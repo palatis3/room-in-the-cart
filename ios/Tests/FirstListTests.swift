@@ -311,6 +311,20 @@ import CoreDomain
         XCTAssertEqual(groceries.importBatches.count, 1)
     }
 
+    func testPrintedPackSizeKeepsItsGrocerySelectedInBothLanguages() throws {
+        let shop = ShoppingLedger()
+        for label in ["2 cans of seltzer, 12 fl. oz. each", "2 latas de frijoles, 15 onzas cada una"] {
+            let preview = try shop.stageImport(text: label, source: .typed, reviewPackageCounts: true)
+            let row = try XCTUnwrap(preview.lines.first)
+            XCTAssertNotNil(row.originalPack?.total, label)
+            let review = LedgerImportReview.manualChoices(preview)
+            XCTAssertEqual(review.choices[row.id], .addNew, label)
+            XCTAssertNil(review.repair, label)
+        }
+        let multiple = try shop.stageImport(text: "2 cans of beans, corn, 15 oz each")
+        XCTAssertTrue(LedgerImportReview.offersSourceRepair(multiple))
+    }
+
     func testGroupRechecksUncertainAmountsMatchesAndVariantNamesInTheReceivingList() throws {
         var draft = FirstListContents()
         var shop = ShoppingLedger(id: draft.shopID)

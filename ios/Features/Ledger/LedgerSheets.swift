@@ -984,7 +984,9 @@ struct LedgerImportReview {
     static func offersSourceRepair(_ preview: StagedListImport) -> Bool {
         guard preview.lines.count == 1, let line = preview.lines.first, line.capture == nil,
               preview.source == .typed || preview.source == .paste else { return false }
-        let text = line.originalText
+        // A parsed pack can use a comma to introduce its printed size. Its
+        // product name keeps any punctuation that could still separate foods.
+        let text = line.originalPack == nil ? line.originalText : line.name
         return text.indices.contains { index in
             if text[index] == ";" { return true }
             guard text[index] == "," else { return false }
