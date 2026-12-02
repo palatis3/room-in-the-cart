@@ -575,6 +575,7 @@ private struct SharedWeekRepeatSection: View {
                                     Text(verbatim: sharedMealScheduleText(meal.meal.day, locale: locale)).font(.caption)
                                 }
                             }
+                            .accessibilityIdentifier("week.series.select." + meal.id.uuidString.lowercased())
                             if let chosen = selections[meal.id] {
                                 DatePicker(dinnerText("Dinner date"), selection: Binding(get: { chosen }, set: {
                                     selections[meal.id] = $0; requestID = UUID()
@@ -587,6 +588,7 @@ private struct SharedWeekRepeatSection: View {
                         Button(weekReviewText("Save shared review")) { Task { await stage() } }
                             .disabled(selections.isEmpty).accessibilityIdentifier("week.series.stage")
                     } label: { Text(dinnerText("Repeat last week")) }
+                    .disclosureGroupStyle(LabeledFormDisclosureStyle(label: dinnerText("Repeat last week"), identifier: "week.series.open"))
                 }
             }
             if failed && current {

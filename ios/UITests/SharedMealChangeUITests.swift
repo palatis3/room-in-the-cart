@@ -159,11 +159,19 @@ import XCTest
     }
 
     func testSharedRepeatReviewLoadsWhenOpenedForTheFirstTime() {
+        let lastWeek = Calendar.current.date(byAdding: .day, value: -7, to: Date())!
+        let sourceDate = lastWeek.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: Locale(identifier: "en_US")))
         launch(repeatWeek: true)
         tap(element("fixture.s17.switch"))
         tap(app.buttons["Shared meal dates"])
-        tap(app.buttons["Repeat last week"])
-        enableSwitch("Fixture shared soup")
+        tap(app.buttons["week.series.open"])
+        let sourceID = "week.series.select.55555555-5555-4555-8555-555555555555"
+        let source = app.switches[sourceID]
+        reveal(source, fullyVisible: true)
+        XCTAssertTrue(source.label.contains("Fixture shared soup"), source.label)
+        XCTAssertTrue(source.label.contains(sourceDate), source.label)
+        XCTAssertEqual(source.value as? String, "0")
+        enableSwitch(sourceID)
         let save = app.buttons["week.series.stage"]
         reveal(save)
         XCTAssertTrue(save.isEnabled)
