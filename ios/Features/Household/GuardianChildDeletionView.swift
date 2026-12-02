@@ -18,6 +18,7 @@ private struct GuardianChildDeletionView: View {
     @StateObject private var model: GuardianChildDeletionModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
+    @State private var showingManualReview = false
     @State private var selectedChild: GuardianDeletionChild?
     @State private var childEmail = ""
     @State private var confirming: GuardianDeletionReview?
@@ -86,9 +87,14 @@ private struct GuardianChildDeletionView: View {
                 }
                 if let scope = household.guardianRuntimeScope, let service = household.service {
                     Section {
-                        NavigationLink(GuardianCopy.text("Request or check a private guardian review")) {
-                            GuardianManualReviewView(household: household, scope: scope, service: service)
-                        }.accessibilityIdentifier("guardian.manualReviewEntry")
+                        if #available(iOS 18, *) {
+                            NavigationLink(GuardianCopy.text("Request or check a private guardian review")) {
+                                GuardianManualReviewView(household: household, scope: scope, service: service)
+                            }.accessibilityIdentifier("guardian.manualReviewEntry")
+                        } else {
+                            Button(GuardianCopy.text("Request or check a private guardian review")) { showingManualReview = true }
+                                .accessibilityIdentifier("guardian.manualReviewEntry")
+                        }
                     }
                 }
                 if let message = model.message { Text(message).accessibilityIdentifier("guardian.childDeletionResult") }
@@ -100,6 +106,24 @@ private struct GuardianChildDeletionView: View {
         }.disabled(model.busy)
         .privacySensitive()
         .navigationTitle(GuardianCopy.text("Delete a child’s account"))
+        .sheet(isPresented: $showingManualReview) {
+            NavigationStack {
+                Group {
+                    if model.live, let scope = household.guardianRuntimeScope, let service = household.service {
+                        GuardianManualReviewView(household: household, scope: scope, service: service)
+                    } else {
+                        Text(GuardianCopy.text("Guardian access must be checked again. Unlock your household account."))
+                    }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(ht("Done")) { showingManualReview = false }
+                            .accessibilityIdentifier("guardian.closeManualReview")
+                    }
+                }
+            }
+        }
+        .onChange(of: household.guardianRuntimeScope) { _, _ in showingManualReview = false }
         .task { await model.load() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.load() } }
@@ -275,6 +299,7 @@ private struct GuardianManualReviewView: View {
             } else { Text(GuardianCopy.text("Guardian access must be checked again. Unlock your household account.")) }
         }.disabled(model.busy)
         .privacySensitive()
+        .accessibilityIdentifier("guardian.manualReviewForm")
         .navigationTitle(GuardianCopy.text("Private guardian review"))
         .task { await model.refresh() }
         .onChange(of: scenePhase) { _, phase in

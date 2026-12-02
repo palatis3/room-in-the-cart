@@ -122,6 +122,7 @@ enum HistoryReviewedWrite: Equatable {
         if !observations.isEmpty { observations = [] }
         if observationCursor != nil { observationCursor = nil }
         seenPriceCursors.removeAll()
+        if filter != HistoryPriceFilter() { filter = .init() }
         if periodAnalysis != nil {
             periodAnalysis = nil
             selectedPeriod = nil

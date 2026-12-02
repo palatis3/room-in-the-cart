@@ -74,6 +74,8 @@ import XCTest
         back(to: "Prepare retailer handoff")
         tap(app.buttons["Prepare retailer handoff"])
         tap(app.buttons["Freeze reviewed basket"])
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "pickup.handoff.unconfirmed").firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Freeze reviewed basket"].exists)
     }
 
     func testArrivalSeparatesOriginalLinesAndSplitDeliveries() throws {

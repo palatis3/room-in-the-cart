@@ -131,21 +131,65 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
 
         tap(tabButton("Pantry", symbol: "cabinet"))
-        tap(app.buttons["pantry.setup.apply"])
-        tap(app.pantryToolButton("pantry.tonight"))
+        let setup = app.buttons["pantry.setup.apply"]
+        XCTAssertTrue(setup.waitForExistence(timeout: 8), app.debugDescription)
+        let setupFrame = setup.frame
+        let pantryBar = app.navigationBars["My Pantry"]
+        let tabBar = app.tabBars.firstMatch
+        let contentTop = pantryBar.exists ? pantryBar.frame.maxY : app.frame.minY
+        let contentBottom = tabBar.exists ? tabBar.frame.minY : app.frame.maxY
+        XCTAssertTrue(setup.isEnabled && !setupFrame.isEmpty &&
+                      setupFrame.midY > contentTop && setupFrame.midY < contentBottom)
+        // iOS 17 can report the visible list row as non-hittable after switching tabs.
+        tapScreenCenter(of: setupFrame)
+        let directory = app.collectionViews["pantry.tools"]
+        let toolsBar = app.navigationBars["Pantry tools"]
+        XCTAssertTrue(toolsBar.waitForExistence(timeout: 20), app.debugDescription)
+        let directoryTop = toolsBar.frame.maxY
+        let directoryBottom = tabBar.exists ? tabBar.frame.minY : app.frame.maxY
+        let visibleTools = CGRect(x: app.frame.minX + 12, y: directoryTop,
+                                  width: app.frame.width - 24, height: directoryBottom - directoryTop)
+        let findPack = directory.buttons["pantry.findPack"]
+        let toolsVisible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard findPack.exists else { return false }
+            let row = findPack.frame
+            return !row.isEmpty && visibleTools.contains(CGPoint(x: row.midX, y: row.midY))
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [toolsVisible], timeout: 15), .completed, app.debugDescription)
+
+        let tonight = directory.buttons["pantry.tonight"]
+        for _ in 0..<12 {
+            if tonight.exists {
+                let row = tonight.frame
+                if !row.isEmpty && visibleTools.contains(CGPoint(x: row.midX, y: row.midY)) { break }
+            }
+            app.scrollForm(in: visibleTools, upward: true, besideFields: true)
+        }
+        XCTAssertTrue(tonight.exists && tonight.isEnabled, app.debugDescription)
+        let tonightFrame = tonight.frame
+        XCTAssertTrue(!tonightFrame.isEmpty && visibleTools.contains(CGPoint(x: tonightFrame.midX, y: tonightFrame.midY)))
+        tapScreenCenter(of: tonightFrame)
         let chooser = app.navigationBars["Tonight"]
         XCTAssertTrue(chooser.waitForExistence(timeout: 8))
-        tap(chooser.buttons.firstMatch)
+        tapVisibleControl(chooser.buttons["Pantry tools"])
+        XCTAssertTrue(toolsBar.waitForExistence(timeout: 8))
+        tapVisibleControl(toolsBar.buttons["My Pantry"])
         XCTAssertTrue(app.buttons["pantry.moreTools"].waitForExistence(timeout: 8))
-        tap(tabButton("Dinners", symbol: "fork.knife"))
-        tap(app.buttons["dinner.tonight"])
-        XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 8))
-        tap(app.buttons["tonight.addRecipe"])
-        XCTAssertTrue(app.navigationBars["Enter a recipe"].waitForExistence(timeout: 8))
-        tap(app.buttons["Cancel"])
+        tapVisibleControl(tabButton("Dinners", symbol: "fork.knife"))
+        let dinners = app.navigationBars["Dinners"]
+        XCTAssertTrue(dinners.waitForExistence(timeout: 8))
+        tapVisibleControl(app.buttons["dinner.tonight"])
         XCTAssertTrue(chooser.waitForExistence(timeout: 8))
-        tap(chooser.buttons.firstMatch)
-        XCTAssertTrue(app.navigationBars["Dinners"].waitForExistence(timeout: 8))
+        tapVisibleControl(app.buttons["tonight.addRecipe"])
+        let editor = app.navigationBars["Enter a recipe"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        tapVisibleControl(editor.buttons["Cancel"])
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(chooser.waitForExistence(timeout: 8))
+        let returnToDinners = chooser.buttons.matching(NSPredicate(format: "label IN %@", ["Dinners", "Close"])).firstMatch
+        tapVisibleControl(returnToDinners)
+        XCTAssertTrue(chooser.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(dinners.waitForExistence(timeout: 8))
     }
 
     func testOpenProductScannerFromAddFoodAndEnterABarcode() {
@@ -829,9 +873,15 @@ final class RoomInTheCartUITests: XCTestCase {
             let change = app.buttons["ledgerImportEdit-4"]
             revealReviewAction(change, above: commit)
             change.tap()
-            let name = app.textFields["ledgerImportName-4"]
-            tap(name)
-            name.typeKey("a", modifierFlags: .command)
+            let name = element("ledgerImportName-4")
+            XCTAssertTrue(name.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            name.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            XCTAssertEqual(name.value as? String, words[3])
+            // Tap past the short name inside the input to place the caret at its end.
+            name.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.8)).tap()
+            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: words[3].count))
+            XCTAssertEqual(name.value as? String, "")
             let corrected = spanish ? "Leche entera" : "Whole milk"
             name.typeText(corrected)
             XCTAssertEqual(name.value as? String, corrected)
@@ -1022,6 +1072,15 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(draftArticle.waitForExistence(timeout: 8))
         tap(draftArticle.buttons.firstMatch)
         XCTAssertEqual(search.value as? String, "ticket")
+        tap(app.buttons["help.search.clear"])
+        tap(search)
+        search.typeText("celular perdido\n")
+        tap(app.buttons["help.topic.lostDevice"])
+        let lostDevice = app.navigationBars["Dispositivo perdido"]
+        XCTAssertTrue(lostDevice.waitForExistence(timeout: 8))
+        tap(lostDevice.buttons.firstMatch)
+        XCTAssertTrue(help.waitForExistence(timeout: 8))
+        XCTAssertEqual(search.value as? String, "celular perdido")
         tap(app.buttons["help.search.clear"])
         tap(search)
         search.typeText("zzqq\n")
@@ -1474,8 +1533,21 @@ final class RoomInTheCartUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 8))
             XCTAssertFalse(app.buttons["records.prepareOwnerText"].exists)
             screenshot(spanish ? "Kitchen 2 — Recovery — es-MX AX5" : "Kitchen 2 — Recovery — en-US")
+            tap(app.buttons["records.toolDirectory"])
+            let restore = app.descendants(matching: .any).matching(NSPredicate(
+                format: "label == %@ AND (elementType == %d OR elementType == %d)",
+                spanish ? "Recuperar registros de un archivo" : "Restore records from a file",
+                XCUIElement.ElementType.menuItem.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch
+            XCTAssertTrue(restore.waitForExistence(timeout: 5), app.debugDescription)
+            restore.tap()
+            let introduction = app.staticTexts["records.restoreIntroduction"]
+            let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: introduction)
+            XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 5), .completed, "Jump to the recovery instructions without selecting any file")
+            XCTAssertTrue(app.navigationBars[title].exists)
             tap(app.navigationBars[title].buttons.firstMatch)
             XCTAssertTrue(app.navigationBars[history].waitForExistence(timeout: 8))
+            tap(app.buttons["records.goToDinners"])
+            XCTAssertTrue(tabButton(spanish ? "Cenas" : "Dinners", symbol: "fork.knife").isSelected)
             app.terminate()
         }
     }
@@ -2640,6 +2712,21 @@ final class RoomInTheCartUITests: XCTestCase {
     private func tap(_ target: XCUIElement) {
         reveal(target)
         target.tap()
+    }
+
+    private func tapScreenCenter(of frame: CGRect) {
+        let origin = app.frame.origin
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX - origin.x, dy: frame.midY - origin.y)).tap()
+    }
+
+    private func tapVisibleControl(_ target: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(target.waitForExistence(timeout: 8) && target.isEnabled,
+                      "Could not find an enabled \(target)", file: file, line: line)
+        let frame = target.frame
+        XCTAssertTrue(!frame.isEmpty && app.frame.contains(CGPoint(x: frame.midX, y: frame.midY)),
+                      "Control is outside the screen \(target)", file: file, line: line)
+        tapScreenCenter(of: frame)
     }
 
     /// Query by stable identifiers and scroll the native container. No screen

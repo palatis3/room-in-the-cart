@@ -30,7 +30,7 @@ const inviteReviewWindowMs = 2 * 60_000;
 const endedAccessNotice = 'Access has ended. Ask your household for a new invitation.';
 const unavailableInvitationNotice = 'This invitation is unavailable. Ask your household for a new invitation.';
 const unavailableEditNotice = 'This edit is unavailable. Select Refresh to check Your requests before retrying.';
-const statuses:Record<string,string> = {pending:'Received',clarified:'Needs clarification',added:'Added to the pickup',deferred:'Saved for next shop',handled:'Handled',dismissed:'Dismissed',withdrawn:'Withdrawn'};
+const statuses:Record<string,string> = {pending:'Awaiting shopper review',clarified:'Needs clarification',added:'Added to the pickup',deferred:'Saved for next shop',handled:'Handled',dismissed:'Dismissed',withdrawn:'Withdrawn'};
 const proposalNotices:Record<OwnProposal['status'],string> = {
   pending:'Proposal received. The shopper must review it before anything changes.',
   reviewed:'Suggestion reviewed',
@@ -568,7 +568,7 @@ export class WebApp {
     // A mobile browser can retain this hidden page as its cold-start preview.
     if(this.historyAway)return;
     const status=this.el('p',this.busy?this.t('Loading…'):this.t(this.notice));status.className='notice';status.setAttribute('role','status');status.setAttribute('tabindex','-1');main.append(status);
-    if(!this.supportedRoute()){main.append(this.el('h1',this.t('This page is not available.')));const link=this.el('a',this.t('Open your requests'));link.href='/requests';main.append(link);return;}
+    if(!this.supportedRoute()){main.append(this.el('h1',this.t('This page is not available.')));const link=this.el('a',this.t('Open your requests'));link.href='/requests?lang='+this.language;main.append(link);return;}
     if(this.signOutPending){main.append(this.el('h1',this.t('Finish signing out')),this.button('Retry sign-out',()=>void this.run(()=>this.signOut(),'mutation',true),true));return;}
     if(this.historySuspended||this.pendingInvitation!==null){main.append(this.button('Refresh',()=>void this.start()));return;}
     if(this.invitation!==null || !this.session) {this.renderInvite(main,status);return;}
@@ -873,6 +873,12 @@ export class WebApp {
   private pickupLabel(pickup: RequestPickup, index: number): string {
     return this.t('Pickup') + ' ' + (index + 1) + ' · ' + this.t('Created') + ' ' + this.date(pickup.createdAt);
   }
+  private pickupDestination(shopId: string, originalRequest: boolean): string {
+    const index = this.pickups.findIndex(pickup => pickup.shopId === shopId);
+    const pickup = this.pickups[index];
+    return pickup ? this.pickupLabel(pickup, index) :
+      this.t(originalRequest ? 'The pickup from the original request' : 'The pickup shared with you');
+  }
   private appendDraftCopy(form: HTMLFormElement): void {
     const draftCopy = this.el('div');
     if (!this.retryCommand && !this.uncertainSend) {
@@ -915,11 +921,7 @@ export class WebApp {
     if(this.draft.followup)form.append(this.el('h2',this.t('Follow up')));
     if(this.review) {
       if (target) {
-        const index = this.pickups.findIndex(pickup => pickup.shopId === target);
-        const pickup = this.pickups[index];
-        const destination = pickup ? this.pickupLabel(pickup, index)
-          : this.draft.editing || this.draft.followup || this.retryCommand ? this.t('The pickup from the original request')
-          : this.t('The pickup shared with you');
+        const destination = this.pickupDestination(target, Boolean(this.draft.editing || this.draft.followup || this.retryCommand));
         form.append(this.el('p', this.t('Pickup for this request') + ' · ' + destination));
       }
       const heading = this.el('h2', this.t('Review before sending'));
@@ -988,7 +990,9 @@ export class WebApp {
         const amount = String(p.command.body.ownQuantity ?? '').trim();
         const summary = this.el('p', [item, amount].filter(Boolean).join(' · '));
         summary.id = 'pending-summary-' + p.id;
-        card.append(summary, this.el('p',this.t('Saved on this browser')+' · '+this.date(p.createdAt)));
+        const destination = [this.t('Pickup for this request'), this.pickupDestination(p.command.shopId, true)];
+        if (p.command.kind === 'request.send') destination.push(this.t(p.command.body.route === 'next' ? 'Next shop' : 'This pickup'));
+        card.append(summary, this.el('p', destination.join(' · ')), this.el('p',this.t('Saved on this browser')+' · '+this.date(p.createdAt)));
         if(p.needsReview) {
           card.append(this.el('p',this.t(p.needsReview==='wording'?'Edit the wording before sharing it with the household.':'The original request changed. Review your correction before sending it again.')));
           const move=this.button(p.needsReview==='wording'?'Edit this request':'Move correction to draft',()=>void this.run(()=>this.reviewQueuedRequest(p)));
@@ -1001,7 +1005,7 @@ export class WebApp {
         const remove = this.button('Remove from this browser', () => {
           if (!this.root.contains(remove) || !this.session || scopeFor(this.session) !== p.scope) return;
           const warning = [this.t('Remove this local retry?'), [item, amount].filter(Boolean).join(' · '),
-            this.t('Check Your requests to see what the shopper received. Removing the local copy does not withdraw a request.')].join('\n\n');
+            this.t('Check Your requests to see which requests the household received. Removing the local copy does not withdraw a request.')].join('\n\n');
           if (!this.root.ownerDocument.defaultView?.confirm(warning)) {
             remove.focus();
             return;
@@ -1234,7 +1238,7 @@ export class WebApp {
     await this.finishReceived(p,persisted,received);
   }
   private async finishReceived(p:Pending,persisted:boolean,received?:OwnRequest):Promise<void> {
-    this.notice=p.command.kind==='request.send' && received?.route==='next'?'Received for the next shop.':'Received by the shopper.';
+    this.notice=p.command.kind==='request.send' && received?.route==='next'?'Received by the household for the next shop.':'Received by the household.';
     if(persisted) {
       try {
         await this.outbox.remove(p.id,p.scope);
@@ -1242,7 +1246,7 @@ export class WebApp {
         this.confirmedOperations.delete(p.id);
       } catch {
         this.confirmedOperations.add(p.id);
-        this.notice='Received by the shopper. Retry to clear the copy on this browser.';
+        this.notice='Received by the household. Retry to clear the copy on this browser.';
       }
     }
     await this.refreshAfterReceipt(received);
@@ -1516,7 +1520,7 @@ export class WebApp {
     if(this.proposalIntent){
       const intent=this.proposalIntent,card=this.el('section');
       card.append(this.el('h2',this.t('Your reviewed suggestion')),this.el('p',intent.correction),this.el('p',`${this.t('Reviewed revision')}: ${intent.baseRevision}`));
-      card.append(this.el('p',this.t('This draft is only kept on this page. After reloading, only suggestions already received by the service can be recovered.')));
+      if (!this.proposalReceipt) card.append(this.el('p',this.t('This draft is only kept on this page. After reloading, only suggestions already received by the service can be recovered.')));
       if(this.proposalReceipt){
         card.append(this.el('p',this.t(this.proposalStatus?.status==='reviewed'?'Suggestion reviewed':this.proposalStatus?.status==='dismissed'?'Suggestion dismissed':'Suggestion received for shopper review')),
           this.button('Check suggestion status',()=>void this.run(()=>this.checkProposal())),
@@ -1536,7 +1540,7 @@ export class WebApp {
             else this.correction = intent.correction;
             this.notice = 'Review the current instructions before sending again.';
           })));
-      }else card.append(this.el('p',this.t('Receipt unconfirmed; the shopper may already have received this suggestion.')),
+      }else card.append(this.el('p',this.t('Receipt unconfirmed. The household may already have received this suggestion.')),
         this.button('Retry original suggestion',()=>void this.run(()=>this.sendProposal(view))));
       main.append(card);return;
     }

@@ -7,6 +7,18 @@ struct HouseholdSettingsView: View {
     var continuesAfterWorkspaceLock = false
     var showsMembershipDiscovery = false
     @State private var visibleEntry: UUID?
+    @State private var openedPantry: PantrySheet?
+    @State private var guardianSheet: GuardianSheet?
+
+    private struct GuardianSheet: Identifiable {
+        let id = UUID()
+        let scope: GuardianRuntimeScope?
+        let lifecycle: HouseholdLifecycleModel
+    }
+    private struct PantrySheet: Identifiable {
+        let id = UUID()
+        let scope: HouseholdPantryRuntime
+    }
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var workspace: WorkspaceAccess
     @Environment(\.scenePhase) private var scenePhase
@@ -41,6 +53,43 @@ struct HouseholdSettingsView: View {
                     ProgressView(ht("Checking service…"))
                 }
             } else { householdForm }
+        }
+        .sheet(item: $openedPantry) { opened in
+            NavigationStack {
+                if model.householdPantryScope == opened.scope, let service = model.service {
+                    HouseholdPantryView(household: model, scope: opened.scope, service: service)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(ht("Done")) { openedPantry = nil }
+                                    .accessibilityIdentifier("household.closePantry")
+                            }
+                        }
+                }
+            }
+        }
+        .onChange(of: model.householdPantryScope) { _, scope in
+            if let openedPantry, openedPantry.scope != scope { self.openedPantry = nil }
+        }
+        .sheet(item: $guardianSheet) { opened in
+            NavigationStack {
+                Group {
+                    if model.lifecycle === opened.lifecycle, model.guardianRuntimeScope == opened.scope, !model.locked,
+                       !opened.lifecycle.isHelper {
+                        GuardianControlsEntry(household: model, lifecycle: opened.lifecycle)
+                    } else {
+                        Text(GuardianCopy.text("Guardian access must be checked again. Unlock your household account."))
+                    }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(ht("Done")) { guardianSheet = nil }
+                            .accessibilityIdentifier("guardian.closeControls")
+                    }
+                }
+            }
+        }
+        .onChange(of: model.guardianRuntimeScope) { _, scope in
+            if let guardianSheet, guardianSheet.scope != scope { self.guardianSheet = nil }
         }
         .onChange(of: scenePhase) { _, value in if value == .background { model.lock() } }
     }
@@ -79,8 +128,12 @@ struct HouseholdSettingsView: View {
                             Text(ht("Sign in")).tag(false)
                             Text(ht("Create an account")).tag(true)
                         }.pickerStyle(.segmented)
-                        TextField(ht("Email"), text: $model.email).textContentType(.emailAddress)
-                            .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+                        WorkingField(ht("Email")) {
+                            TextField(ht("Email"), text: $model.email)
+                                .textFieldStyle(WorkingInputStyle())
+                                .textContentType(.emailAddress).keyboardType(.emailAddress)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+                        }
                         if model.creatingAdultAccount {
                             Toggle(ht("I confirm I am 18 or older"), isOn: $model.adultSignInConfirmed)
                                 .disabled(model.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -89,7 +142,11 @@ struct HouseholdSettingsView: View {
                         Button(ht("Email me a code")) { Task { await model.sendCode() } }
                             .disabled(!model.canRequestAdultCode || model.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         if model.codeSent {
-                            SecureField(ht("Email sign-in code"), text: $model.code).textContentType(.oneTimeCode).privacySensitive()
+                            WorkingField(ht("Email sign-in code")) {
+                                SecureField(ht("Email sign-in code"), text: $model.code)
+                                    .textFieldStyle(WorkingInputStyle())
+                                    .textContentType(.oneTimeCode).keyboardType(.numberPad).privacySensitive()
+                            }
                             Button(ht("Verify code")) {
                                 let entry = visibleEntry
                                 Task {
@@ -226,7 +283,13 @@ struct HouseholdSettingsView: View {
                     }
                     if let lifecycle = model.lifecycle { HouseholdInvitedDinnerEntry(model: lifecycle, scope: projection) }
                     Section(ht("Connected household")) {
-                        HouseholdPantryLink(household: model)
+                        if #available(iOS 18, *) {
+                            HouseholdPantryLink(household: model)
+                        } else if let scope = model.householdPantryScope, model.service != nil {
+                            // Pushing the pantry from this form can stall iOS 17 during layout.
+                            Button(householdPantryText("Household pantry")) { openedPantry = PantrySheet(scope: scope) }
+                                .accessibilityIdentifier("household.pantry")
+                        }
                         HouseholdMealPreferencesLink(household: model)
                         if model.membershipSession != nil {
                             NavigationLink(tr("Household membership")) { MembershipEntryView(household: model) }
@@ -251,7 +314,16 @@ struct HouseholdSettingsView: View {
                         Section(ht("Household access")) {
                             if lifecycle.canAdminister { NavigationLink(ht("People and invitations")) { HouseholdPeopleView(model: lifecycle) } }
                             if lifecycle.canShare || lifecycle.canAdminister { NavigationLink(ht("Manage shared views")) { HouseholdManagedViewsView(model: lifecycle) } }
-                            if !lifecycle.isHelper { NavigationLink(ht("Guardian controls")) { GuardianControlsEntry(household: model, lifecycle: lifecycle) } }
+                            if !lifecycle.isHelper {
+                                if #available(iOS 18, *) {
+                                    NavigationLink(ht("Guardian controls")) { GuardianControlsEntry(household: model, lifecycle: lifecycle) }
+                                } else {
+                                    // iOS 17 can stall when pushing this form from the protected household stack.
+                                    Button(ht("Guardian controls")) {
+                                        guardianSheet = GuardianSheet(scope: model.guardianRuntimeScope, lifecycle: lifecycle)
+                                    }
+                                }
+                            }
                             if lifecycle.canReviewDevices {
                                 NavigationLink(DeviceManagementCopy.text("Household devices")) {
                                     if let devices = lifecycle.makeDevicesModel() { HouseholdDevicesView(model: devices) }

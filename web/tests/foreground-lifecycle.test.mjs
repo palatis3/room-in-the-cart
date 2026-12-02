@@ -49,7 +49,7 @@ test('foreground during actual pending send conceals, never reposts, and defers 
  api.command=(_s,command)=>{commands.push(JSON.stringify(command));return new Promise(r=>releaseCommand=r);};
  click(root,'Review request');click(root,'Send request');await until(()=>commands.length===1);assert.equal(commands.length,1);
  let reads=0;const releases=[];api.session=()=>{reads++;return new Promise(r=>releases.push(()=>r(current())));};visibility(dom,'visible');visibility(dom,'visible');concealed(root);assert.equal(reads,0);
- releaseCommand();await until(()=>reads===1);assert.equal(reads,1);concealed(root);releases.shift()();await until(()=>reads===2);assert.equal(reads,2);concealed(root);releases.shift()();await idle(root);assert.equal(commands.length,1);assert.match(root.textContent,/Received by the shopper/);assert.equal(root.querySelector('#item').value,'');
+ releaseCommand();await until(()=>reads===1);assert.equal(reads,1);concealed(root);releases.shift()();await until(()=>reads===2);assert.equal(reads,2);concealed(root);releases.shift()();await idle(root);assert.equal(commands.length,1);assert.match(root.textContent,/Received by the household/);assert.equal(root.querySelector('#item').value,'');
 });
 test('signout barrier prevents foreground authority reads and stale rendering',async t=>{
  const {dom,root,api,ApiError}=await setup(t);draft(dom);let rejectLogout,reads=0;

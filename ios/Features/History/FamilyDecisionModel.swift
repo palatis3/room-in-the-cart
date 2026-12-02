@@ -120,11 +120,12 @@ import HouseholdClient
         record = saved; lastWrite = intent.id; forgetSearch()
         try await readReferences()
     }
-    func discardRetry() async {
-        guard let pending, let epoch else { return }
+    func discardRetry(_ original: FamilyDecisionIntent) async {
+        guard pending == original, access.matches(original), let epoch else { return }
         await run {
-            try await self.store.finishDecision(pending, confirmed: false, expectedEpoch: epoch)
+            try await self.store.finishDecision(original, confirmed: false, expectedEpoch: epoch)
             try await self.readReferences()
+            if self.live { self.notice = HistoryCopy.text("Retry removed from this iPhone. The result of the original change is still unconfirmed.") }
         }
     }
     private func run(_ operation: () async throws -> Void) async {

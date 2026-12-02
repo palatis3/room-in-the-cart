@@ -242,6 +242,22 @@ import DeviceSurfaces
         guard case .received(let receipt) = model.delivery else { return XCTFail("Missing receipt") }
         XCTAssertEqual(receipt.contributorDeliveryLabel, ht("Received for the next shop."))
     }
+    func testSelectingSharedShopOnlySucceedsForAConfirmedDestination() async throws {
+        let fixture = ContributorCaptureFixture(), queue = location()
+        defer { try? FileManager.default.removeItem(at: queue.deletingLastPathComponent()) }
+        fixture.canSelectShop = true
+        let model = try await model(fixture, queue: queue)
+        let selected = try XCTUnwrap(UUID(uuidString: fixture.shop))
+        let confirmed = await model.selectShop(selected)
+        XCTAssertTrue(confirmed)
+        XCTAssertEqual(model.projection?.shopId.flatMap(UUID.init(uuidString:)), selected)
+
+        // Simulate the server withdrawing access between the choice and its bootstrap.
+        fixture.enrollmentRevoked = true
+        let failed = await model.selectShop(nil)
+        XCTAssertFalse(failed)
+        XCTAssertNil(model.projection)
+    }
     func testChildChoosesAnOwnRequestPickupWithoutSelectingTheHouseholdShop() async throws {
         let fixture = ContributorCaptureFixture(), queue = location()
         defer { try? FileManager.default.removeItem(at: queue.deletingLastPathComponent()) }
@@ -251,7 +267,8 @@ import DeviceSurfaces
         XCTAssertTrue(model.requiresRequestPickupChoice)
         XCTAssertNil(model.projection?.shopId)
         XCTAssertNil(model.contributorRequestScope)
-        await model.selectShop(second)
+        let changedSharedShop = await model.selectShop(second)
+        XCTAssertFalse(changedSharedShop)
         model.selectRequestPickup(UUID())
         XCTAssertNil(model.selectedRequestPickupID)
         model.item = "Rice"
@@ -1149,6 +1166,7 @@ private final class ContributorCaptureFixture: @unchecked Sendable {
     var commands: [Data] = [], rows: [[String: Any]] = [], receipts: [String: [String: Any]] = [:]
     var receiptGrants: [String: UUID] = [:]
     var nextShopOnly = false
+    var canSelectShop = false
     var allowsMealProposals = false
     var allowsOwnRequests = true
     var loseReply = false, privateReads = 0
@@ -1178,6 +1196,7 @@ private final class ContributorCaptureFixture: @unchecked Sendable {
                 return try response(["error": ["code": "access_ended"]], 403)
             }
             var value: [String: Any] = ["nextShopOnly":nextShopOnly,"household":["id":household,"label":"Home"],"memberId":member,"role":"contributor","shopId":shop,"enrolled":true,"queueConsent":false,"capabilities":["own_requests"]]
+            if canSelectShop { value["canSelectShop"] = true }
             var capabilities = allowsOwnRequests ? ["own_requests"] : []
             if allowsMealProposals { capabilities.append("meal_proposals") }
             value["capabilities"] = capabilities

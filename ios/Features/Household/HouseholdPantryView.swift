@@ -13,7 +13,7 @@ struct HouseholdPantryLink: View {
     }
 }
 
-private struct HouseholdPantryView: View {
+struct HouseholdPantryView: View {
     @ObservedObject var household: HouseholdModel
     @StateObject private var model: HouseholdPantryModel
     @State private var sheet: Sheet?

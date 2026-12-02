@@ -8,6 +8,7 @@ func shelfPhotoText(_ key: String) -> String {
 
 struct PantryShelfPhotoLink: View {
     var expectedOrigin: UUID? = nil
+    var detail: String? = nil
     @Environment(\.pantryDigestAccess) private var access
     @Environment(\.pantryDigestPermissionPrompt) private var prompt
     @Environment(\.pantryVoicePrompt) private var window
@@ -25,7 +26,7 @@ struct PantryShelfPhotoLink: View {
                     }
                     .navigationTitle(shelfPhotoText("Shelf photos"))
                 } label: {
-                    Label(shelfPhotoText("Shelf photos"), systemImage: "photo.on.rectangle").frame(minHeight: 44)
+                    WorkingRouteLabel(shelfPhotoText("Shelf photos"), detail: detail, systemImage: "photo.on.rectangle")
                 }
                 .id(opened.scope.origin.uuidString + opened.scope.owner)
                 .accessibilityIdentifier("shelfPhotos.open")

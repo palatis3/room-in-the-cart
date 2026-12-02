@@ -1,6 +1,142 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Household · Save a dinner rotation and compare your own plans.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Household · Save a dinner rotation and compare your own plans."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hogar · Guarda un menú que puedas repetir y compara tus propios planes."
+          }
+        }
+      }
+    },
+    "Your adult planning seat is ready.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your adult planning seat is ready."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu lugar como adulto para planear cenas está listo."
+          }
+        }
+      }
+    },
+    "Back to dinners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a las cenas"
+          }
+        }
+      }
+    },
+    "Back to the example": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the example"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver al ejemplo"
+          }
+        }
+      }
+    },
+    "See Household membership": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See Household membership"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver la membresía del hogar"
+          }
+        }
+      }
+    },
+    "Repeat a menu you saved, then review what your own dinner plans would add to the list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeat a menu you saved, then review what your own dinner plans would add to the list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a usar un menú que guardaste y revisa qué agregarían tus planes de cena a la lista."
+          }
+        }
+      }
+    },
+    "Tacos or soup? See what each basket needs.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tacos or soup? See what each basket needs."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Tacos o sopa? Mira qué necesitarías comprar para cada cena."
+          }
+        }
+      }
+    },
+    "Open your household to check whether you can subscribe at this App Store price.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open your household to check whether you can subscribe at this App Store price."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre tu hogar para ver si puedes suscribirte a este precio del App Store."
+          }
+        }
+      }
+    },
     "Checking eligible adults…": {
       "extractionState": "manual",
       "localizations": {

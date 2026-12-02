@@ -3,14 +3,16 @@ import XCTest
 
 @MainActor final class GuardianEnrollmentUITests: XCTestCase {
     private let app = XCUIApplication(bundleIdentifier:"dev.roominthecart.app.debug")
-    override func setUpWithError() throws { continueAfterFailure = false }
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        // Keep the XCTest runtime-logging crash workaround limited to iOS 17.
+        if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
+    }
     override func tearDownWithError() throws {
         if (testRun?.failureCount ?? 0) > 0 { capture("Guardian failure " + name) }
         app.terminate()
     }
     private func launch(_ scenario: String? = nil, spanish: Bool = false, rootSynthetic: Bool = false, appleLocale: String? = nil) {
-        // Keep the XCTest runtime-logging crash workaround limited to iOS 17.
-        if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
         app.launchArguments = ["--ui-testing","--guardian-enrollment-fixture","-AppleLanguages",spanish ? "(es)" : "(en)","-AppleLocale",appleLocale ?? (spanish ? "es_US" : "en_US")]
         if spanish { app.launchArguments.append("--guardian-fixture-largest-text") }
         if let scenario { app.launchArguments.append(scenario) }
@@ -111,9 +113,10 @@ import XCTest
         let value=element(id); reveal(value, searchTowardStart: searchTowardStart)
         if value.value as? String != "1" { value.coordinate(withNormalizedOffset:CGVector(dx:0.92,dy:0.5)).tap() }
     }
-    private func type(_ id: String, _ value: String) {
-        let field = element(id)
-        reveal(field)
+    private func type(_ field: XCUIElement, _ value: String) {
+        // The editable field can already be on a presented sheet while the root fixture's
+        // footer is still in the accessibility tree. Let XCTest focus that specific field.
+        if !field.exists { reveal(field) }
         field.tap()
         // All callers edit single-line fields. Send Return to the focused field.
         // A software keyboard key can still exist after its hit target disappears.
@@ -140,10 +143,10 @@ import XCTest
         settings.tap()
         tap("Household requests")
         tap("Create an account")
-        type("Email", "shopper@example.invalid")
+        type(app.textFields["Email"], "shopper@example.invalid")
         toggle("household.adultEmailDeclaration")
         tap("Email me a code")
-        type("Email sign-in code", "123456")
+        type(app.secureTextFields["Email sign-in code"], "123456")
         tap("Verify code")
     }
 
@@ -159,6 +162,7 @@ import XCTest
                              (spanish ? "Historial" : "History", "records.planTogether")] {
             app.tabBars.buttons[tab].tap()
             XCTAssertFalse(app.buttons[entry].exists)
+            XCTAssertFalse(app.buttons["membership.sample.membership"].exists)
         }
         tap("settings")
         XCTAssertFalse(element(spanish ? "Membresía del hogar" : "Household membership").exists)
@@ -243,8 +247,8 @@ import XCTest
         tap(spanish ? "Crear una cuenta" : "Create an account")
         let field = app.textFields[email]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
-        field.tap()
-        field.typeText(address + "\n")
+        XCTAssertEqual(field.label, email)
+        type(field, address)
         XCTAssertFalse(app.buttons[send].isEnabled)
         toggle("household.adultEmailDeclaration")
         tap(send)
@@ -257,8 +261,10 @@ import XCTest
         XCTAssertEqual(field.value as? String, address)
         tap(send)
         let code = spanish ? "Código de acceso del correo" : "Email sign-in code"
-        XCTAssertTrue(app.secureTextFields[code].waitForExistence(timeout: 10))
-        type(code, "123456")
+        let codeField = app.secureTextFields[code]
+        XCTAssertTrue(codeField.waitForExistence(timeout: 10))
+        XCTAssertEqual(codeField.label, code)
+        type(codeField, "123456")
         tap(spanish ? "Verificar código" : "Verify code")
         XCTAssertTrue(app.buttons["Fixture family"].waitForExistence(timeout: 10))
     }
@@ -283,9 +289,9 @@ import XCTest
         let adult = app.switches["I confirm I am an adult"]
         XCTAssertTrue(adult.waitForExistence(timeout:10))
         XCTAssertFalse(app.switches["Keep my existing work private on this phone"].exists)
-        type("Your household alias", "First shopper")
+        type(app.textFields["Your household alias"], "First shopper")
         toggle("I confirm I am an adult")
-        type("Household name", "First household")
+        type(app.textFields["Household name"], "First household")
         let create = app.buttons["Create household"]
         reveal(create, hitTarget:false)
         XCTAssertFalse(create.isEnabled)
@@ -296,9 +302,11 @@ import XCTest
 
     func testAdultInvitationShowsHouseholdAndOfferedRoleBeforeExplicitJoin() {
         signInFromPrivateSettings(hasHousehold: false, adultInvite: true)
+        let adult = app.switches["I confirm I am an adult"]
+        XCTAssertTrue(adult.waitForExistence(timeout: 10), app.debugDescription)
         toggle("I confirm I am an adult")
         let token = "10000000-0000-4000-8000-000000000001." + String(repeating: "a", count: 43)
-        type("household.invite.code", token)
+        type(app.secureTextFields["household.invite.code"], token)
         let household = element("household.invite.household"), role = element("household.invite.role")
         reveal(household, hitTarget: false)
         XCTAssertEqual(household.label, "Fixture family")
@@ -346,6 +354,11 @@ import XCTest
         app.buttons["Household requests"].tap()
         XCTAssertTrue(app.buttons["Unlock household access"].waitForExistence(timeout:5))
         XCTAssertFalse(family.exists)
+        let back = app.navigationBars["Household"].buttons.element(boundBy: 0)
+        XCTAssertTrue(back.isHittable)
+        back.tap()
+        XCTAssertTrue(unlock.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.tabBars.count, 0)
 
         app.terminate()
         app.launchArguments.removeAll { $0 == "--reset-guardian-root-fixture" }
@@ -437,12 +450,19 @@ import XCTest
         toggle("Keep my existing work private on this phone")
         tap("Fixture family")
         tap("Guardian controls")
+        if #unavailable(iOS 18) {
+            let done = app.buttons["guardian.closeControls"]
+            XCTAssertTrue(done.waitForExistence(timeout: 10))
+            done.tap()
+            XCTAssertTrue(app.buttons["Refresh household"].waitForExistence(timeout: 10))
+            tap("Guardian controls")
+        }
         tap("guardian.childDeletionEntry")
         tap("guardian.reviewChildDeletion")
         let verify = element("guardian.verifyDeletionEmail")
         reveal(verify, hitTarget: false)
         XCTAssertFalse(verify.isEnabled)
-        type("guardian.childDeletionEmail", "child@example.invalid")
+        type(app.textFields["guardian.childDeletionEmail"], "child@example.invalid")
         tap("guardian.verifyDeletionEmail")
         tap("guardian.confirmChildDeletion")
         let alert = app.alerts.firstMatch
@@ -458,18 +478,36 @@ import XCTest
         XCTAssertFalse(app.buttons["Check deletion status"].exists)
         capture("Guardian cancelled permanent child account deletion after review")
 
-        tap("guardian.manualReviewEntry")
+        let reviewForm: XCUIElement?
+        if #available(iOS 18, *) {
+            tap("guardian.manualReviewEntry")
+            reviewForm = nil
+        } else {
+            let deletionForm = app.collectionViews.containing(.button, identifier: "guardian.confirmChildDeletion").firstMatch
+            let entry = deletionForm.buttons["guardian.manualReviewEntry"]
+            reveal(entry, in: deletionForm)
+            entry.tap()
+            let form = app.collectionViews["guardian.manualReviewForm"]
+            XCTAssertTrue(form.waitForExistence(timeout: 10))
+            reviewForm = form
+        }
         let closed = app.staticTexts["This review case is closed. Only a deletion receipt confirms that the account was erased."]
-        reveal(closed, hitTarget: false)
+        reveal(closed, hitTarget: false, in: reviewForm)
         let unmatched = element("guardian.manualReviewCandidate")
-        reveal(unmatched)
+        reveal(unmatched, in: reviewForm)
         XCTAssertTrue(unmatched.label.contains("account unconfirmed"))
         unmatched.tap()
         let investigationMessage = "A sign-in code was requested, but the child’s account has not been confirmed. Ask the review team to investigate the interrupted setup."
         let investigate = app.staticTexts.matching(NSPredicate(format: "label == %@", investigationMessage)).firstMatch
-        reveal(investigate, hitTarget: false)
-        XCTAssertFalse(element("guardian.confirmChildDeletion").exists)
+        reveal(investigate, hitTarget: false, in: reviewForm)
+        let destructiveAction = (reviewForm ?? app).buttons["guardian.confirmChildDeletion"]
+        XCTAssertFalse(destructiveAction.exists)
         capture("Private review for an interrupted setup with a separate closed case")
+        if #unavailable(iOS 18) {
+            app.buttons["guardian.closeManualReview"].tap()
+            XCTAssertTrue(app.buttons["guardian.confirmChildDeletion"].waitForExistence(timeout: 10))
+            XCTAssertFalse(app.buttons["Check deletion status"].exists)
+        }
     }
 
     func testSpanishChildInPartialSetupCanFindGuardianDeletionInstructions() {
@@ -534,15 +572,15 @@ import XCTest
     func testNoticeDeclarationVerificationPermissionPairingAndDialogCancellation() {
         launch()
         reveal(element("guardian.create")); XCTAssertFalse(element("guardian.create").isEnabled)
-        toggle("guardian.reviewedNotice", searchTowardStart: true); type("guardian.childLocation","US"); toggle("guardian.declaration")
+        toggle("guardian.reviewedNotice", searchTowardStart: true); type(app.textFields["guardian.childLocation"], "US"); toggle("guardian.declaration")
         tap("guardian.create"); state("Adulthood verification needed")
         XCTAssertFalse(element("guardian.grant").exists)
         tap("guardian.verify"); state("Waiting for verified adulthood result")
         XCTAssertFalse(element("guardian.grant").exists)
         tap("guardian.fixture.providerVerified", searchTowardStart: true); state("Adulthood verified; permission still needed")
         reveal(element("guardian.grant")); XCTAssertFalse(element("guardian.grant").isEnabled)
-        toggle("guardian.reviewedNotice", searchTowardStart: true); type("guardian.childAlias","Sam")
-        type("guardian.childSignInEmail","fictional-child@example.invalid"); toggle("guardian.grantReviewed")
+        toggle("guardian.reviewedNotice", searchTowardStart: true); type(app.textFields["guardian.childAlias"], "Sam")
+        type(app.textFields["guardian.childSignInEmail"], "fictional-child@example.invalid"); toggle("guardian.grantReviewed")
         tap("guardian.grant"); state("Permission recorded; child invitation needed")
         capture("Guardian separate permission recorded")
         tap("guardian.invite"); XCTAssertTrue(element("guardian.invitationToken").waitForExistence(timeout:10))
@@ -574,14 +612,14 @@ import XCTest
         let continueSharing=app.buttons["I finished sharing; continue to pairing"]; reveal(continueSharing); continueSharing.tap()
         tap("guardian.fixture.childClaimed", searchTowardStart: true); state("Child device is waiting for your confirmation")
         reveal(element("guardian.confirmChild")); XCTAssertFalse(element("guardian.confirmChild").isEnabled)
-        type("guardian.pairingCode","ABCD2345"); tap("guardian.confirmChild")
+        type(app.textFields["guardian.pairingCode"], "ABCD2345"); tap("guardian.confirmChild")
         state("Child device confirmed; finish on that device")
         XCTAssertFalse(app.staticTexts["Own-request access is active"].exists)
         capture("Guardian pairing confirmed without local activation")
     }
     func testChildForgetCancelAndForegroundKeepTheSamePairingWithoutActivation() {
         launch("--guardian-fixture-child")
-        type("guardian.childToken","fixture-invitation"); tap("guardian.childClaim")
+        type(app.secureTextFields["guardian.childToken"], "fixture-invitation"); tap("guardian.childClaim")
         XCTAssertTrue(element("guardian.childPairingCode").waitForExistence(timeout:10))
         let code=element("guardian.childPairingCode").label
         tap("guardian.childForget")

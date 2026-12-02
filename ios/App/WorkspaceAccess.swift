@@ -68,9 +68,15 @@ struct WorkspaceUnlockView: View {
     @ObservedObject var household: HouseholdModel
     var childExitNotice: String? = nil
     @AccessibilityFocusState private var errorFocused: Bool
+    private enum Route: Hashable { case verifiedHousehold }
 
     var body: some View {
-        NavigationStack {
+        // Verification locks the private workspace and creates this stack with the
+        // household already selected. Give the stack its initial route directly.
+        NavigationStack(path: Binding<[Route]>(
+            get: { household.showingVerifiedHousehold ? [.verifiedHousehold] : [] },
+            set: { if $0.isEmpty { household.dismissVerifiedHousehold() } }
+        )) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     Label {
@@ -117,10 +123,7 @@ struct WorkspaceUnlockView: View {
             }
             .workingSurface()
             .onChange(of: access.error) { _, error in errorFocused = error != nil }
-            .navigationDestination(isPresented: Binding(
-                get: { household.showingVerifiedHousehold },
-                set: { if !$0 { household.dismissVerifiedHousehold() } }
-            )) { HouseholdSettingsView(model: household) }
+            .navigationDestination(for: Route.self) { _ in HouseholdSettingsView(model: household) }
         }
     }
 }

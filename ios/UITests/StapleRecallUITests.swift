@@ -9,7 +9,7 @@ import XCTest
         continueAfterFailure = false
         launch(fresh: true)
         let start = ProcessInfo.processInfo.systemUptime
-        app.buttons["ledgerListOptions"].tap()
+        app.buttons["ledger.reuseList"].tap()
         app.buttons["Review prior staples"].tap()
         let coffee = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Coffee", "School lunches")).firstMatch
         XCTAssertTrue(coffee.waitForExistence(timeout: 8))
@@ -966,7 +966,7 @@ import XCTest
         let picker = app.buttons.matching(identifier: "ledgerShopPicker")
             .matching(NSPredicate(format: "label == %@", "Mercado")).firstMatch
         XCTAssertTrue(picker.waitForExistence(timeout: 10))
-        let options = app.buttons["ledgerListOptions"]
+        let options = app.buttons["ledger.reuseList"]
         let returned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: options)
         XCTAssertEqual(XCTWaiter.wait(for: [returned], timeout: 8), .completed, options.debugDescription)
         options.tap()

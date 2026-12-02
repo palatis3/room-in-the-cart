@@ -227,6 +227,11 @@ struct LedgerImportView: View {
                 } else {
                     Section {
                         Text(singleGroceryReview ? quickGroceryText("Check the grocery name and amount") : ledgerText("Type or paste your list")).marketJournalTitle(.title2)
+                        if let shop {
+                            Text(ledgerFormat("Adding to %@", shop.title))
+                                .font(.subheadline.weight(.semibold))
+                                .accessibilityIdentifier("ledger.importDestination")
+                        }
                         if editingOriginal, let preview {
                             Text(ledgerText("Changed or repeated lines need a new choice."))
                                 .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -296,7 +301,7 @@ struct LedgerImportView: View {
                                 reminderPicker = LedgerReminderPresentation(binding: binding)
                             }.accessibilityIdentifier("ledger.remindersCopy")
                         }
-                        Button(firstDraft == nil ? captureText("Capture and review fields") : ledgerText("Add by photo or voice")) { beginCapture() }
+                        Button(ledgerText("Add by photo or voice")) { beginCapture() }
                             .disabled(model.saving || model.hasPendingSave || liveCaptureBinding == nil)
                             .accessibilityIdentifier("ledger.capture")
                     } footer: {
@@ -318,7 +323,7 @@ struct LedgerImportView: View {
                 form
             }
                 .background(Theme.canvas)
-                .navigationTitle(singleGroceryReview ? quickGroceryText("Review grocery") : ledgerText("Bring the list"))
+                .navigationTitle(singleGroceryReview ? quickGroceryText("Review grocery") : ledgerText("Add groceries"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarBackground(Theme.canvas, for: .navigationBar)
                 .toolbarBackground(.visible, for: .navigationBar)
@@ -1182,14 +1187,14 @@ private struct LedgerImportFields: View {
             Text(captureText("Destination") + ": " + capture.destination)
             if !line.exclusions.isEmpty { Text(captureText("Exclusions") + ": " + line.exclusions.joined(separator: "; ")) }
         } else {
-            WorkingField(ledgerText("Item name")) {
+            WorkingField(ledgerText("Item name"), onTitleTap: { inputFocus.wrappedValue = .name(line.id) }) {
                 TextField(ledgerText("Item name"), text: $line.name, prompt: Text(""), axis: .vertical)
                     .focused(inputFocus, equals: .name(line.id))
                     .accessibilityIdentifier("ledgerImportName-\(number)")
                     .textFieldStyle(.roundedBorder)
                     .id(LedgerImportField.name(line.id))
             }
-            WorkingField(shoppingText("Quantity (optional)")) {
+            WorkingField(shoppingText("Quantity (optional)"), onTitleTap: { inputFocus.wrappedValue = .amount(line.id) }) {
                 TextField(shoppingText("Quantity (optional)"), text: $amount, prompt: Text(""))
                     .keyboardType(.numbersAndPunctuation)
                     .focused(inputFocus, equals: .amount(line.id))

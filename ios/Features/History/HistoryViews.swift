@@ -13,6 +13,7 @@ struct HistoryEntryView: View {
     @State private var editingObservation = false
     @State private var observationReference = ""
     @State private var selectedShop = ""
+    @State private var showingPriceFilters = false
     @State private var clearingRetry = false
     @State private var basketGeneration: UUID?
     private var permitsPaidResults: Bool {
@@ -101,6 +102,8 @@ struct HistoryEntryView: View {
         } message: {
             Text(HistoryCopy.text("Current access and saved status will be checked first. Clearing a retry does not undo a write already received. Exact retry is the way to recover the original receipt."))
         }
+        .onChange(of: model.currentGeneration) { _, _ in showingPriceFilters = false }
+        .onChange(of: permitsPaidResults) { _, allowed in if !allowed { showingPriceFilters = false } }
         .onChange(of: model.ownedShops) { _, shops in
             if !shops.contains(where: { $0.shopId == selectedShop }) { selectedShop = "" }
         }
@@ -152,23 +155,18 @@ struct HistoryEntryView: View {
                 .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.loadPrices")
             Text(HistoryCopy.text("History requires active membership and current access. Saved individual records remain available with Free access."))
                 .font(.footnote)
-            Toggle(pantryText("Show paid prices only"), isOn: $model.filter.paidOnly)
-            TextField(HistoryCopy.text("Filter by store"), text: $model.filter.store).accessibilityIdentifier("history.filterStore")
-            TextField(HistoryCopy.text("Filter by branch"), text: $model.filter.branch).accessibilityIdentifier("history.filterBranch")
-            Picker(HistoryCopy.text("Filter by channel"), selection: $model.filter.channel) {
-                Text(HistoryCopy.text("All channels")).tag("")
-                ForEach(HistoryPriceChannel.allCases, id: \.rawValue) { value in Text(HistoryCopy.channel(value.rawValue)).tag(value.rawValue) }
+            if permitsPaidResults, model.priceLoad == .loaded, !model.observations.isEmpty || model.filter.isActive || model.observationCursor != nil {
+                DisclosureGroup(HistoryCopy.text("Filter prices"), isExpanded: $showingPriceFilters) {
+                    priceFilterFields
+                }.disclosureGroupStyle(LabeledFormDisclosureStyle(label: HistoryCopy.text("Filter prices"), identifier: "history.priceFilters"))
+                if model.filter.isActive {
+                    Text(verbatim: activeFilterSummary)
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                        .accessibilityIdentifier("history.activeFilters")
+                    Button(HistoryCopy.text("Clear price filters")) { model.filter = HistoryPriceFilter() }
+                        .accessibilityIdentifier("history.clearFilters")
+                }
             }
-            Picker(HistoryCopy.text("Filter by fulfillment"), selection: $model.filter.mode) {
-                Text(HistoryCopy.text("All fulfillment modes")).tag("")
-                ForEach(HistoryFulfillmentMode.allCases, id: \.rawValue) { value in Text(HistoryCopy.mode(value.rawValue)).tag(value.rawValue) }
-            }
-            HistoryDateFilter(toggleTitle: HistoryCopy.text("Filter from an evidence date"), pickerTitle: HistoryCopy.text("Observed on or after"),
-                              defaultDate: Date().addingTimeInterval(-30 * 86400), date: $model.filter.from, lastSelection: $model.filter.lastStartDate)
-            HistoryDateFilter(toggleTitle: HistoryCopy.text("Filter through an evidence date"), pickerTitle: HistoryCopy.text("Observed on or before"),
-                              defaultDate: Date(), date: $model.filter.through, lastSelection: $model.filter.lastEndDate)
-            Text(HistoryCopy.text("Filters apply only to loaded, authorized records. Load more to continue searching."))
-                .font(.footnote)
             if permitsPaidResults, model.priceLoad == .failed {
                 Text(HistoryCopy.text("Price history could not be loaded."))
             } else if permitsPaidResults, model.priceLoad == .loaded, matchingPrices.isEmpty {
@@ -178,10 +176,6 @@ struct HistoryEntryView: View {
                     Text(HistoryCopy.text(model.observations.isEmpty && model.observationCursor == nil
                                           ? "No price records are available for this household."
                                           : "No matches in the loaded price records."))
-                }
-                if model.filter.isActive {
-                    Button(HistoryCopy.text("Clear price filters")) { model.filter = HistoryPriceFilter() }
-                        .accessibilityIdentifier("history.clearFilters")
                 }
             }
             if permitsPaidResults, model.priceLoad == .loaded, !matchingPrices.isEmpty {
@@ -210,7 +204,7 @@ struct HistoryEntryView: View {
                             }
                             VStack(alignment: .leading, spacing: 3) { name; amount }
                         }
-                        Text(HistoryCopy.priceKind(observation.evidenceKind))
+                        Text(HistoryCopy.priceKind(observation.evidenceKind) + " · " + HistoryCopy.date(observation.observedAt))
                         Text(observation.packLabel)
                         Text(observation.store + " · " + observation.branch)
                         Text(HistoryCopy.channel(observation.channel.rawValue) + " · " + HistoryCopy.mode(observation.mode.rawValue)).font(.caption)
@@ -223,6 +217,39 @@ struct HistoryEntryView: View {
                     .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.morePrices")
             }
         }
+    }
+
+    @ViewBuilder private var priceFilterFields: some View {
+        Toggle(pantryText("Show paid prices only"), isOn: $model.filter.paidOnly)
+        TextField(HistoryCopy.text("Filter by store"), text: $model.filter.store).accessibilityIdentifier("history.filterStore")
+        TextField(HistoryCopy.text("Filter by branch"), text: $model.filter.branch).accessibilityIdentifier("history.filterBranch")
+        Picker(HistoryCopy.text("Filter by channel"), selection: $model.filter.channel) {
+            Text(HistoryCopy.text("All channels")).tag("")
+            ForEach(HistoryPriceChannel.allCases, id: \.rawValue) { value in Text(HistoryCopy.channel(value.rawValue)).tag(value.rawValue) }
+        }
+        Picker(HistoryCopy.text("Filter by fulfillment"), selection: $model.filter.mode) {
+            Text(HistoryCopy.text("All fulfillment modes")).tag("")
+            ForEach(HistoryFulfillmentMode.allCases, id: \.rawValue) { value in Text(HistoryCopy.mode(value.rawValue)).tag(value.rawValue) }
+        }
+        HistoryDateFilter(toggleTitle: HistoryCopy.text("Filter from an evidence date"), pickerTitle: HistoryCopy.text("Observed on or after"),
+                          defaultDate: Date().addingTimeInterval(-30 * 86400), date: $model.filter.from, lastSelection: $model.filter.lastStartDate)
+        HistoryDateFilter(toggleTitle: HistoryCopy.text("Filter through an evidence date"), pickerTitle: HistoryCopy.text("Observed on or before"),
+                          defaultDate: Date(), date: $model.filter.through, lastSelection: $model.filter.lastEndDate)
+        Text(HistoryCopy.text("Filters apply only to loaded, authorized records. Load more to continue searching."))
+            .font(.footnote)
+    }
+
+    private var activeFilterSummary: String {
+        let filter = model.filter
+        var parts: [String] = []
+        if filter.paidOnly { parts.append(pantryText("Show paid prices only")) }
+        if !filter.store.isEmpty { parts.append(HistoryCopy.text("Store") + " · " + filter.store) }
+        if !filter.branch.isEmpty { parts.append(HistoryCopy.text("Branch") + " · " + filter.branch) }
+        if !filter.channel.isEmpty { parts.append(HistoryCopy.channel(filter.channel)) }
+        if !filter.mode.isEmpty { parts.append(HistoryCopy.mode(filter.mode)) }
+        if let from = filter.from { parts.append(HistoryCopy.text("Observed on or after") + " · " + from.formatted(date: .abbreviated, time: .shortened)) }
+        if let through = filter.through { parts.append(HistoryCopy.text("Observed on or before") + " · " + through.formatted(date: .abbreviated, time: .shortened)) }
+        return parts.joined(separator: " · ")
     }
 
     @ViewBuilder private var observationEditor: some View {

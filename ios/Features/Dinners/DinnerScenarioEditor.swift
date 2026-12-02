@@ -60,6 +60,15 @@ struct DinnerScenarioEditor: View {
         }
         return draft.leftoverPantryBasis == nil && draft.leftoverRevision == currentPickup?.revision
     }
+    @ViewBuilder private var availableBudget: some View {
+        if model.budgetVisible, let basis = model.shop?.basis {
+            Section(dinnerText("Available budget")) {
+                Text(dinnerFormat("Amount available for %@: %@", dinnerBudgetScope(basis.capScope), dinnerMoney(basis.cap)))
+                if let reserve = basis.fixedReserve { Text(dinnerFormat("Reserve recorded separately: %@", dinnerMoney(reserve))) }
+                Text(dinnerText("The entered cap is already the amount available for its scope. A recorded reserve is not subtracted again."))
+            }
+        }
+    }
     var body: some View {
         let canonical = canonicalSupply
         let lots = canonical.map { DinnerLibraryPairings.unreservedLots(canonical: $0) }
@@ -76,17 +85,11 @@ struct DinnerScenarioEditor: View {
                 Text(dinnerText("Manual dinner entry stays available without paid tools or price evidence."))
                 NavigationLink(dinnerText("Add a manual dinner")) { DinnerTemplateEditor(model: model, purpose: .manual) }
             }
-            if model.budgetVisible, let basis = model.shop?.basis {
-                Section(dinnerText("Available budget")) {
-                    Text(dinnerFormat("Amount available for %@: %@", dinnerBudgetScope(basis.capScope), dinnerMoney(basis.cap)))
-                    if let reserve = basis.fixedReserve { Text(dinnerFormat("Reserve recorded separately: %@", dinnerMoney(reserve))) }
-                    Text(dinnerText("The entered cap is already the amount available for its scope. A recorded reserve is not subtracted again."))
-                }
-            }
             if model.state.acceptedDinners.isEmpty {
                 Section { NavigationLink(dinnerText("Accept a dinner before comparing scenarios")) { DinnerTemplateEditor(model: model, purpose: .reusable) } }
+                availableBudget
             } else {
-                Section(dinnerText("Pair with the accepted library")) {
+                Section(dinnerText("Which dinner do you want to compare?")) {
                     Button(dinnerText("Load chosen dinners and protected serving groups")) {
                         guard let shop = model.shop else { return }
                         do {
@@ -127,6 +130,7 @@ struct DinnerScenarioEditor: View {
                             target = meals.first { !$0.protected && $0.currentDinnerID != nil }?.id
                         }
                     }
+                availableBudget
                 Section(dinnerText("Explicit recipe ingredient matches")) {
                     Text(dinnerText("Prepare matches after choosing recipes and portions. Then explicitly select the same food identity only where those ingredients really are interchangeable."))
                     Button(dinnerText("Prepare required ingredient matches")) {
@@ -223,7 +227,6 @@ struct DinnerScenarioEditor: View {
             DinnerFeedback(model: model)
         }.navigationTitle(dynamicTypeSize.isAccessibilitySize ? "" : dinnerText("Scenario evidence"))
             .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .automatic)
-            .dinnerAccess(model, budget: true)
              .toolbar {
                 if let library, !library.candidates.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
@@ -238,6 +241,7 @@ struct DinnerScenarioEditor: View {
                         selectedAcceptedDinnerIDs: DinnerLibraryPairings.chosen(in: shop, state: model.state).union(reviewed.current.acceptedDinnerIDs), cap: reviewed.cap, excludedByRules: conflicts, library: library, reviewedPantryBasis: draft.leftoverPantryBasis)
                 } else { Text(dinnerText("Planning access changed or expired. Reconnect and review again.")) }
             }
+            .dinnerAccess(model, budget: true, keepsOrigin: true)
     }
 }
 private struct DinnerScenarioMealFields: View {

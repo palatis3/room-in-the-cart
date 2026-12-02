@@ -331,6 +331,79 @@ final class RecipeCaptureAdapterTests: XCTestCase {
         XCTAssertFalse(model.confirmed)
         XCTAssertEqual(model.source, .paste)
     }
+    func testRepeatAndBlankReceiptPastesPreservePhotoSourceAndReviewedEdits() async throws {
+        let target = CaptureTarget(workspaceID: UUID(), containerID: UUID(), objectID: UUID(), revision: 1, kind: .receiptEvidence)
+        let data = try image()
+        let scanned = ScannedSource(originalText: "Frijoles 20", uncertainLines: [], originalImageData: data, referenceJPEG: data, barcodes: [])
+        let model = ScanModel(service: FixedScan(source: scanned))
+        model.stage(data)
+        let deadline = ContinuousClock.now + .seconds(2)
+        while model.candidate == nil, ContinuousClock.now < deadline { await Task.yield() }
+        _ = try XCTUnwrap(model.candidate)
+        model.acceptCandidate()
+        model.text = "Frijoles MXN 20"
+        model.confirmed = true
+        for copied in [scanned.originalText, model.text] {
+            XCTAssertEqual(model.reviewReceiptPaste([copied], target: target, hasReviewedLines: true), .unchanged)
+        }
+        XCTAssertEqual(model.reviewReceiptPaste([" ", "\n"], target: target, hasReviewedLines: true), .blank)
+        XCTAssertEqual(model.reviewReceiptPaste([String(repeating: "é", count: 10_001)], target: target, hasReviewedLines: true), .unavailable)
+        XCTAssertEqual(model.text, "Frijoles MXN 20")
+        XCTAssertEqual(model.accepted, scanned)
+        XCTAssertEqual(model.source, .photoOCR)
+        XCTAssertTrue(model.confirmed)
+        guard case .replace(let id) = model.reviewReceiptPaste(["Arroz"], target: target, hasReviewedLines: true) else {
+            return XCTFail("Replacing the photo must require a decision")
+        }
+        model.cancelReceiptReplacement()
+        XCTAssertFalse(model.replaceReceiptText(id, target: target))
+        XCTAssertEqual(model.accepted, scanned)
+        XCTAssertTrue(model.confirmed)
+        let edit = try XCTUnwrap(model.beginReceiptEdit(target: target))
+        XCTAssertEqual(model.finishReceiptEdit(edit, target: target, text: " "), .blank)
+        XCTAssertEqual(model.accepted, scanned)
+        model.cancelReceiptReplacement()
+        XCTAssertEqual(model.finishReceiptEdit(edit, target: target, text: "New oranges"), .unavailable)
+        XCTAssertTrue(model.confirmed)
+        let approved = try XCTUnwrap(model.beginReceiptEdit(target: target))
+        XCTAssertEqual(model.finishReceiptEdit(approved, target: target, text: "New oranges"), .applied)
+        XCTAssertNil(model.accepted)
+        XCTAssertEqual(model.originalText, "New oranges")
+        XCTAssertEqual(model.source, .typed)
+        XCTAssertFalse(model.confirmed)
+        XCTAssertEqual(model.finishReceiptEdit(approved, target: target, text: "Duplicate"), .unavailable)
+    }
+    func testReceiptPasteReplacementIsBoundToTheReviewedDraftAndCanApplyOnlyOnce() {
+        let target = CaptureTarget(workspaceID: UUID(), containerID: UUID(), objectID: UUID(), revision: 1, kind: .receiptEvidence)
+        let changed = CaptureTarget(workspaceID: target.workspaceID, containerID: target.containerID, objectID: target.objectID, revision: 2, kind: .receiptEvidence)
+        let model = ScanModel()
+        XCTAssertEqual(model.reviewReceiptPaste(["Kale", "Wine"], target: target, hasReviewedLines: false), .applied)
+        func proposal() -> UUID {
+            guard case .replace(let id) = model.reviewReceiptPaste(["Rice"], target: target, hasReviewedLines: true) else {
+                XCTFail("Existing lines should be preserved pending confirmation")
+                return UUID()
+            }
+            return id
+        }
+        let obsolete = proposal()
+        XCTAssertFalse(model.replaceReceiptText(obsolete, target: changed))
+        XCTAssertFalse(model.replaceReceiptText(obsolete, target: target))
+        XCTAssertEqual(model.text, "Kale\nWine")
+        let beforeEdit = proposal()
+        model.text = "Kale\nWine 3.20"
+        XCTAssertFalse(model.replaceReceiptText(beforeEdit, target: target))
+        let id = proposal()
+        XCTAssertTrue(model.replaceReceiptText(id, target: target))
+        XCTAssertFalse(model.replaceReceiptText(id, target: target))
+        XCTAssertEqual(model.originalText, "Rice")
+        XCTAssertEqual(model.source, .paste)
+        guard case .replace(let beforeClosing) = model.reviewReceiptPaste(["Beans"], target: target, hasReviewedLines: false) else {
+            return XCTFail("The current receipt must be preserved")
+        }
+        model.close()
+        XCTAssertFalse(model.replaceReceiptText(beforeClosing, target: target))
+        XCTAssertTrue(model.text.isEmpty)
+    }
     func testRevokingPhotoConsentRejectsLateResultAndKeepsTyping() async throws {
         let service = HeldScan(), model = ScanModel(text: "Keep typed", service: service)
         model.stage(try image())

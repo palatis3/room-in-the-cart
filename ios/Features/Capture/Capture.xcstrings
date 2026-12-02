@@ -1,6 +1,380 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Edit source text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit source text"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar el texto de origen"
+          }
+        }
+      }
+    },
+    "Replacing the text removes the source photo and previous line edits. Your store name will stay.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replacing the text removes the source photo and previous line edits. Your store name will stay."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al reemplazar el texto se quitarán la foto de origen y las correcciones de los renglones. Se conservará el nombre de la tienda."
+          }
+        }
+      }
+    },
+    "Replacing the text clears previous line edits. Your store name will stay.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replacing the text clears previous line edits. Your store name will stay."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al reemplazar el texto se borrarán las correcciones de los renglones. Se conservará el nombre de la tienda."
+          }
+        }
+      }
+    },
+    "Close this editor and check the current receipt before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close this editor and check the current receipt before trying again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cierra este editor y revisa el recibo actual antes de volver a intentarlo."
+          }
+        }
+      }
+    },
+    "Example: Black beans 2.40": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Example: Black beans 2.40"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ejemplo: Frijoles negros 2.40"
+          }
+        }
+      }
+    },
+    "Leaving the app clears this text screen. Leave unclear amounts blank.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leaving the app clears this text screen. Leave unclear amounts blank."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al salir de la app se borra el texto de esta pantalla. Deja en blanco los importes que no estén claros."
+          }
+        }
+      }
+    },
+    "Copy the item lines from your receipt or store email. Leave out your address and payment details.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy the item lines from your receipt or store email. Leave out your address and payment details."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia los renglones de los artículos del recibo o del correo de la tienda. Omite tu dirección y tus datos de pago."
+          }
+        }
+      }
+    },
+    "Use a photo or screenshot instead": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use a photo or screenshot instead"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar una foto o captura de pantalla"
+          }
+        }
+      }
+    },
+    "Receipt text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receipt text"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texto del recibo"
+          }
+        }
+      }
+    },
+    "Replace receipt text?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace receipt text?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Reemplazar el texto del recibo?"
+          }
+        }
+      }
+    },
+    "Replace text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace text"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reemplazar texto"
+          }
+        }
+      }
+    },
+    "Keep current text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep current text"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conservar el texto actual"
+          }
+        }
+      }
+    },
+    "The copied lines will replace this text and its line edits. Your store name will stay.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copied lines will replace this text and its line edits. Your store name will stay."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los renglones copiados reemplazarán este texto y sus correcciones. Se conservará el nombre de la tienda."
+          }
+        }
+      }
+    },
+    "The copied lines will replace this photo and its line edits. Your store name will stay.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copied lines will replace this photo and its line edits. Your store name will stay."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los renglones copiados reemplazarán esta foto y sus correcciones. Se conservará el nombre de la tienda."
+          }
+        }
+      }
+    },
+    "These lines are already here. Your edits are unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These lines are already here. Your edits are unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estos renglones ya están aquí. Se conservaron tus cambios."
+          }
+        }
+      }
+    },
+    "Copy at least one receipt line or type it above.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy at least one receipt line or type it above."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia al menos un renglón del recibo o escríbelo arriba."
+          }
+        }
+      }
+    },
+    "Paste receipt text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste receipt text"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pegar el texto del recibo"
+          }
+        }
+      }
+    },
+    "Purchase date and currency": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purchase date and currency"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fecha y moneda de la compra"
+          }
+        }
+      }
+    },
+    "Payment details (optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payment details (optional)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datos del pago (opcional)"
+          }
+        }
+      }
+    },
+    "Select food to put away. Use each line’s options to keep it only on the receipt or leave it out.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select food to put away. Use each line’s options to keep it only on the receipt or leave it out."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecciona los alimentos que vas a guardar. En las opciones de cada renglón puedes guardarlo solo en el recibo u omitirlo."
+          }
+        }
+      }
+    },
+    "Choose a PDF, image or text file from Files.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a PDF, image or text file from Files."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige un PDF, una imagen o un archivo de texto en Archivos."
+          }
+        }
+      }
+    },
+    "Use the item text you copied from a receipt or store email.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the item text you copied from a receipt or store email."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa los renglones que copiaste de un recibo o del correo de la tienda."
+          }
+        }
+      }
+    },
     "Check printed lines to continue": {
       "extractionState": "manual",
       "localizations": {

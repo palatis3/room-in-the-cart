@@ -619,26 +619,34 @@ struct DinnerReservationView: View {
 
     private var form: some View {
         WorkingForm {
-            Section {
-                TextField(dinnerText("Food name"), text: $name).focused($field, equals: .food)
-                TextField(dinnerText("Protected amount"), text: $amount).focused($field, equals: .amount)
-                    .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
-                DinnerUnitPicker(unit: $unit)
-                TextField(dinnerText("Purpose, such as lunch"), text: $purpose).focused($field, equals: .purpose)
-                Toggle(dinnerText("Assign a date"), isOn: $scheduled)
-                if scheduled {
-                    DatePicker(dinnerText("Needed date"), selection: $date, displayedComponents: .date)
-                        .environment(\.timeZone, TimeZone(identifier: calendarZone) ?? .current)
-                }
-            }
-            Section(dinnerText("Use existing quantity")) {
+            Section(dinnerText("Where will the food come from?")) {
                 Picker(dinnerText("Existing source"), selection: $parent) {
                     Text(dinnerText("Add a separate grocery need")).tag(UUID?.none)
                     ForEach((model.shop?.contributions ?? []).filter { $0.removedAt == nil && $0.source.canSupplyExistingQuantity }) { source in
                         Text(dinnerFormat("%@ · %@", source.productName, dinnerQuantity(source.quantity))).tag(Optional(source.id))
                     }
                 }
-                Text(dinnerText("Link only when this is the same food and the existing amount covers it. A linked reservation does not add the same quantity twice."))
+                Text(dinnerText(parent == nil ? "This adds the amount below to the grocery list." : "This sets aside part of the selected grocery amount. Check that it is the same food."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            Section {
+                WorkingField(dinnerText("Food name")) {
+                    TextField(dinnerText("Food name"), text: $name).focused($field, equals: .food).textFieldStyle(WorkingInputStyle())
+                }
+                WorkingField(dinnerText("Protected amount")) {
+                    TextField(dinnerText("Protected amount"), text: $amount).focused($field, equals: .amount)
+                        .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .textFieldStyle(WorkingInputStyle())
+                }
+                DinnerUnitPicker(unit: $unit)
+                WorkingField(dinnerText("Purpose, such as lunch")) {
+                    TextField(dinnerText("Purpose, such as lunch"), text: $purpose).focused($field, equals: .purpose).textFieldStyle(WorkingInputStyle())
+                }
+                Toggle(dinnerText("Assign a date"), isOn: $scheduled)
+                if scheduled {
+                    DatePicker(dinnerText("Needed date"), selection: $date, displayedComponents: .date)
+                        .environment(\.timeZone, TimeZone(identifier: calendarZone) ?? .current)
+                }
             }
             Section {
                 Button(dinnerText("Review protected need")) {

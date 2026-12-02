@@ -83,9 +83,19 @@ struct PantryHomeView: View {
         return DigestBasis(scope: digestAccess.scope, generation: digestStore.generation)
     }
 
-    @State private var showingTools = false
+    private struct ToolsScope: Hashable {
+        let origin: UUID
+        let model: ObjectIdentifier
+        let generation: UUID
+    }
+    private var toolsScope: ToolsScope? {
+        guard accessAllowed, model.phase == .ready, let origin = model.snapshot?.state.workspaceID,
+              recoveredHistoryAccess?() ?? true else { return nil }
+        return ToolsScope(origin: origin, model: ObjectIdentifier(model), generation: model.generation)
+    }
+    @State private var openToolsScope: ToolsScope?
+    @State private var toolResult: UUID?
     @State private var choosingLocation = false
-    @State private var countingShelf: PantryDigestAccess?
     @State private var selectedDigest: DigestSelection?
     private struct DigestSelection {
         let model: PantryModel
@@ -101,17 +111,23 @@ struct PantryHomeView: View {
         ScrollViewReader { reader in
             pantryList.modifier(PantryEntryPresentation(model: model, accessAllowed: accessAllowed, sheet: $sheet,
                 holdsLoadedReview: holdsLoadedReview, handlesReview: sheet != nil, revealSavedLot: { id in
-                    guard accessAllowed, model.phase == .ready, model.snapshot?.lots.contains(where: { $0.id == id }) == true else { return }
-                    selectedLocation = nil
-                    Task { @MainActor in
-                        await Task.yield()
-                        guard accessAllowed, model.phase == .ready, model.snapshot?.lots.contains(where: { $0.id == id }) == true else { return }
-                        reader.scrollTo(id, anchor: .center)
-                        focusedLot = id
-                    }
+                    revealLot(id, reader: reader)
                 }))
-                .onChange(of: showingTools) { _, expanded in
-                    if expanded { reader.scrollTo("pantry.toolStart", anchor: .top) }
+                .onAppear {
+                    if let id = toolResult {
+                        toolResult = nil
+                        revealLot(id, reader: reader)
+                    }
+                }
+                .navigationDestination(item: $openToolsScope) { opened in
+                    PantryToolsDirectory(model: model, origin: opened.origin, accessAllowed: toolsScope == opened,
+                        offersTonight: offersTonight, offersStaplePrompts: offersStaplePrompts,
+                        allowsPackageReview: allowsPackageReview, recoveredAccess: recoveredHistoryAccess,
+                        household: household) { id in
+                            guard openToolsScope == opened, toolsScope == opened else { return }
+                            toolResult = id
+                            openToolsScope = nil
+                        }
                 }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -129,9 +145,24 @@ struct PantryHomeView: View {
         }
     }
 
+    private func revealLot(_ id: UUID, reader: ScrollViewProxy) {
+        guard accessAllowed, model.phase == .ready, model.snapshot?.lots.contains(where: { $0.id == id }) == true else { return }
+        selectedLocation = nil
+        Task { @MainActor in
+            await Task.yield()
+            guard accessAllowed, model.phase == .ready, model.snapshot?.lots.contains(where: { $0.id == id }) == true else { return }
+            reader.scrollTo(id, anchor: .center)
+            focusedLot = id
+        }
+    }
+
     var body: some View {
         shelf
-            .onChange(of: model.snapshot?.state.workspaceID) { _, _ in showingTools = false; selectedLocation = nil }
+            .onChange(of: toolsScope) { _, scope in
+                if openToolsScope != scope { openToolsScope = nil }
+                toolResult = nil
+                selectedLocation = nil
+            }
             .task(id: digestBasis) {
                 digest = nil
                 clock = Date()
@@ -148,15 +179,18 @@ struct PantryHomeView: View {
             .navigationTitle(pantryText("My Pantry"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if accessAllowed && model.phase == .ready {
+                if accessAllowed && model.phase == .ready && openToolsScope == nil {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
-                            showingTools.toggle()
+                            openToolsScope = toolsScope
                         } label: {
-                            Label(pantryText("Pantry tools"), systemImage: "slider.horizontal.3")
-                                .labelStyle(.titleOnly)
+                            if typeSize.isAccessibilitySize {
+                                Image(systemName: "slider.horizontal.3")
+                            } else {
+                                Text(pantryText("Pantry tools"))
+                            }
                         }
-                        .accessibilityValue(tr(showingTools ? "Expanded" : "Collapsed"))
+                        .accessibilityLabel(pantryText("Pantry tools"))
                         .accessibilityIdentifier("pantry.moreTools")
                     }
                 }
@@ -166,17 +200,12 @@ struct PantryHomeView: View {
             .onChange(of: model.canEdit, initial: true) { _, ready in
                 if ready, accessAllowed, let openTools, openTools.wrappedValue {
                     openTools.wrappedValue = false
-                    showingTools = true
+                    openToolsScope = toolsScope
                 }
                 if ready, accessAllowed, let initialSheet, let requested = initialSheet.wrappedValue {
                     initialSheet.wrappedValue = nil
                     sheet = requested
                 }
-            }
-            .navigationDestination(isPresented: Binding(get: { countingShelf != nil }, set: { shown in
-                if !shown { countingShelf = nil }
-            })) {
-                if let countingShelf { PantryShelfView(model: model, openingAccess: countingShelf) }
             }
             .navigationDestination(isPresented: Binding(get: { selectedDigest != nil }, set: { presented in
                 if !presented {
@@ -265,101 +294,6 @@ struct PantryHomeView: View {
         }
         .accessibilityLabel(name)
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func toolsSection(_ snapshot: PantryRepository.Snapshot) -> some View {
-        Section {
-            if let household {
-                NavigationLink {
-                    PantryVoiceView(model: model, household: household, origin: snapshot.state.workspaceID)
-                } label: {
-                    Label(pantryText("Talk or type about pantry food"), systemImage: "waveform")
-                }
-                .disabled(!model.canEdit)
-                .accessibilityIdentifier("pantry.voiceEntry")
-            }
-            NavigationLink {
-                PantryPackFind(model: model, origin: snapshot.state.workspaceID,
-                               allowsPackageReview: accessAllowed && allowsPackageReview)
-            } label: {
-                Label(pantryText("Find a package in Pantry"), systemImage: "barcode.viewfinder")
-            }.accessibilityIdentifier("pantry.findPack")
-            if recoveredHistoryAccess == nil {
-                PantryShelfPhotoLink(expectedOrigin: snapshot.state.workspaceID)
-            }
-            if let digestAccess, digestAccess.scope.origin == snapshot.state.workspaceID, digestAccess.authorized() {
-                Button {
-                    countingShelf = digestAccess
-                } label: {
-                    HStack {
-                        Label(pantryText("Count one shelf"), systemImage: "checklist")
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
-                            .foregroundStyle(.tertiary).accessibilityHidden(true)
-                    }
-                }.accessibilityIdentifier("pantry.shelfCount")
-            }
-            if let digestAccess, digestAccess.scope.origin == snapshot.state.workspaceID, digestAccess.authorized() {
-                NavigationLink(pantryText("Standing stock checks")) {
-                    PantryStandingChecksView(scope: digestAccess.scope)
-                }.accessibilityIdentifier("pantry.standingChecks")
-                NavigationLink(pantryText("Staple minimums")) {
-                    PantryMinimumsView(model: model, scope: digestAccess.scope)
-                }
-            }
-            NavigationLink(pantryText("Named pantry places")) {
-                PantryNamedPlacesView(model: model, origin: snapshot.state.workspaceID)
-            }.accessibilityIdentifier("pantry.namedPlaces")
-            NavigationLink(pantryText("Import pantry CSV")) {
-                PantryCSVImportView(model: model, origin: snapshot.state.workspaceID)
-            }.disabled(!model.canEdit).accessibilityIdentifier("pantry.importCSV")
-            Button { sheet = .products } label: {
-                Label(pantryText("Scan products"), systemImage: "barcode.viewfinder")
-            }
-            .disabled(!model.canEdit).accessibilityIdentifier("pantry.productBatch")
-            if model.supportsReceiptAliases {
-                Button(pantryText("Saved receipt spellings")) { sheet = .aliases }
-            }
-            Button(pantryText("Receipt history")) { sheet = .prices }
-                .disabled(!model.canEdit).accessibilityIdentifier("pantry.receiptHistory")
-            if offersStaplePrompts && model.supportsReceiptAliases {
-                NavigationLink(pantryText("Running-low staples")) { PantryStaplesView(model: model) }
-                    .accessibilityIdentifier("pantry.staples")
-            }
-            if offersTonight {
-                NavigationLink(tonightText("Tonight")) { TonightEntry() }
-                    .accessibilityIdentifier("pantry.tonight")
-                if let household { HouseholdTonightLink(household: household) }
-            }
-            let purchases = model.recentPurchases
-            if !purchases.isEmpty {
-                DisclosureGroup(pantryText("Choose a recent purchase")) {
-                    ForEach(purchases) { row in
-                        Button {
-                            sheet = .purchase(row)
-                        } label: {
-                            VStack(alignment: .leading) {
-                                Text(row.reviewedFood.name)
-                                Text(pantryFormat("Received %@ on %@", pantryQuantity(row.received),
-                                    row.receivedAt.formatted(date: .abbreviated, time: .omitted)))
-                                Text(pantryFormat("Batch %@", String(row.id.uuidString.suffix(8))))
-                            }.accessibilityElement(children: .combine)
-                        }.disabled(!model.canEdit)
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("pantry.purchase.\(row.id)")
-                    }
-                }.accessibilityIdentifier("pantry.recentPurchases")
-            }
-            if let digestAccess, digestAccess.scope.origin == snapshot.state.workspaceID, digestAccess.authorized() {
-                Button(pantryText("My check dates")) {
-                    selectedDigest = DigestSelection(model: model, access: digestAccess)
-                }.accessibilityIdentifier("pantry.allCheckDates")
-            }
-            Button(pantryText("Refresh pantry")) { Task { await model.load() } }
-                .frame(minHeight: 44).disabled(model.busy).accessibilityIdentifier("pantry.refresh")
-        } header: {
-            Text(pantryText("Pantry tools")).id("pantry.toolStart")
-        }
     }
 
     private var showsActionBar: Bool {
@@ -494,19 +428,17 @@ struct PantryHomeView: View {
                                 Section { checkCard(first, checks: checks, access: digestAccess) }
                             }
                         }
-                        if !snapshot.lots.isEmpty || showingTools {
-                            Section {
-                                if !snapshot.lots.isEmpty, let household {
-                                    NavigationLink {
-                                        PantryVoiceView(model: model, household: household, origin: snapshot.state.workspaceID)
-                                    } label: {
-                                        Label(pantryText("Record food I used"), systemImage: "waveform")
-                                    }
-                                    .disabled(!model.canEdit)
-                                    .accessibilityIdentifier("pantry.recordFoodUse")
+                        Section {
+                            if !snapshot.lots.isEmpty, let household {
+                                NavigationLink {
+                                    PantryVoiceView(model: model, household: household, origin: snapshot.state.workspaceID)
+                                } label: {
+                                    Label(pantryText("Record food I used"), systemImage: "waveform")
                                 }
-                                locationFilter
+                                .disabled(!model.canEdit)
+                                .accessibilityIdentifier("pantry.recordFoodUse")
                             }
+                            locationFilter
                         }
                         ForEach(InventoryLocation.allCases, id: \.self) { location in
                             let lots = snapshot.lots.filter { $0.location == location }.sorted {
@@ -545,7 +477,6 @@ struct PantryHomeView: View {
                                 }
                             }
                         }
-                        if showingTools { toolsSection(snapshot) }
                     } else {
                         Section { Text(pantryPhase(model.phase)) }
                     }
@@ -558,6 +489,179 @@ struct PantryHomeView: View {
                     if model.busy { ProgressView(pantryText("Working…")) }
                 }
             } else { Text(pantryText("Unlock the authorized private workspace to view pantry food.")) }
+        }
+    }
+}
+
+/// Tool navigation retains the shelf and its selection. Only a successful "show saved batch"
+/// returns to a different shelf position, identified by the saved lot in this same workspace.
+private struct PantryToolsDirectory: View {
+    @ObservedObject var model: PantryModel
+    let origin: UUID
+    let accessAllowed: Bool
+    let offersTonight: Bool
+    let offersStaplePrompts: Bool
+    let allowsPackageReview: Bool
+    let recoveredAccess: (@MainActor () -> Bool)?
+    let household: HouseholdModel?
+    let revealSavedLot: (UUID) -> Void
+    @Environment(\.pantryDigestAccess) private var digestAccess
+    @State private var sheet: PantrySheet?
+    @State private var countingShelf: PantryDigestAccess?
+    @State private var checkingDates: PantryDigestAccess?
+
+    private var live: Bool {
+        accessAllowed && model.phase == .ready && model.snapshot?.state.workspaceID == origin && (recoveredAccess?() ?? true)
+    }
+
+    var body: some View {
+        Group {
+            if live {
+                JournalList {
+                    if let notice = model.notice {
+                        Section {
+                            PantryNoticeLabel(notice: notice, identifier: "pantry.tools.status")
+                                .foregroundStyle(notice.isSaved ? Theme.ink : Theme.warning)
+                        }
+                    }
+                    if model.pending != nil {
+                        Section {
+                            Button(pantryText("Review pending save")) { sheet = .review }
+                                .buttonStyle(PrimaryAction())
+                                .accessibilityIdentifier("pantry.tools.pending")
+                        }
+                    }
+                    food
+                    stock
+                    purchases
+                    if offersTonight {
+                        Section(pantryText("Dinner")) {
+                            NavigationLink { TonightEntry() } label: {
+                                WorkingRouteLabel(tonightText("Tonight"), systemImage: "fork.knife")
+                            }.accessibilityIdentifier("pantry.tonight")
+                            if let household { HouseholdTonightLink(household: household) }
+                        }
+                    }
+                    Section {
+                        Button { Task { await model.load() } } label: {
+                            WorkingRouteLabel(pantryText("Refresh pantry"), systemImage: "arrow.clockwise")
+                        }.disabled(model.busy).accessibilityIdentifier("pantry.refresh")
+                    }
+                }
+                .accessibilityIdentifier("pantry.tools")
+                .modifier(PantryEntryPresentation(model: model, accessAllowed: live, sheet: $sheet,
+                    loadsOnAppearance: false, handlesReview: sheet != nil, revealSavedLot: revealSavedLot))
+            } else {
+                Text(pantryText("Unlock the authorized private workspace to view pantry food."))
+            }
+        }
+        .navigationTitle(pantryText("Pantry tools"))
+        .navigationBarTitleDisplayMode(.inline)
+        // Keep the destination independent of its row while iOS asks for permission.
+        .navigationDestination(isPresented: Binding(get: { countingShelf != nil }, set: { if !$0 { countingShelf = nil } })) {
+            if let countingShelf, live { PantryShelfView(model: model, openingAccess: countingShelf) }
+        }
+        .navigationDestination(isPresented: Binding(get: { checkingDates != nil }, set: { if !$0 { checkingDates = nil } })) {
+            if let checkingDates, live { PantryDigestList(model: model, access: checkingDates) }
+        }
+        .onChange(of: live) { _, allowed in
+            if !allowed { sheet = nil; countingShelf = nil; checkingDates = nil }
+        }
+        .onDisappear { model.dismissConsumptionReceipt() }
+        .privacySensitive()
+    }
+
+    private var food: some View {
+        Section(pantryText("Find or update food")) {
+            if let household {
+                NavigationLink {
+                    PantryVoiceView(model: model, household: household, origin: origin)
+                } label: {
+                    WorkingRouteLabel(pantryText("Record food I used"), detail: pantryText("Talk or type about pantry food"), systemImage: "waveform")
+                }.disabled(!model.canEdit).accessibilityIdentifier("pantry.voiceEntry")
+            }
+            NavigationLink {
+                PantryPackFind(model: model, origin: origin, allowsPackageReview: allowsPackageReview)
+            } label: {
+                WorkingRouteLabel(pantryText("Find a package I already have"), detail: pantryText("Look up food by barcode or name."), systemImage: "magnifyingglass")
+            }.accessibilityIdentifier("pantry.findPack")
+            Button { sheet = .products } label: {
+                WorkingRouteLabel(pantryText("Scan products to add"), detail: pantryText("Review the packages before adding food."), systemImage: "barcode.viewfinder")
+            }.disabled(!model.canEdit).accessibilityIdentifier("pantry.productBatch")
+            NavigationLink {
+                PantryCSVImportView(model: model, origin: origin)
+            } label: {
+                WorkingRouteLabel(pantryText("Import from a spreadsheet"), detail: pantryText("Review food from a CSV file."), systemImage: "tablecells")
+            }.disabled(!model.canEdit).accessibilityIdentifier("pantry.importCSV")
+        }
+    }
+
+    private var stock: some View {
+        Section(pantryText("Shelves and stock checks")) {
+            if let digestAccess, digestAccess.scope.origin == origin, digestAccess.authorized() {
+                Button {
+                    countingShelf = digestAccess
+                } label: {
+                    WorkingRouteLabel(pantryText("Count one shelf"), systemImage: "checklist")
+                }.accessibilityIdentifier("pantry.shelfCount")
+                Button {
+                    checkingDates = digestAccess
+                } label: {
+                    WorkingRouteLabel(pantryText("My check dates"), systemImage: "calendar")
+                }.accessibilityIdentifier("pantry.allCheckDates")
+                NavigationLink {
+                    PantryStandingChecksView(scope: digestAccess.scope)
+                } label: {
+                    WorkingRouteLabel(pantryText("Schedule a stock check"), systemImage: "repeat")
+                }.accessibilityIdentifier("pantry.standingChecks")
+                NavigationLink {
+                    PantryMinimumsView(model: model, scope: digestAccess.scope)
+                } label: {
+                    WorkingRouteLabel(pantryText("Staple minimums"), systemImage: "slider.horizontal.3")
+                }
+            }
+            if offersStaplePrompts && model.supportsReceiptAliases {
+                NavigationLink { PantryStaplesView(model: model) } label: {
+                    WorkingRouteLabel(pantryText("Running-low staples"), systemImage: "basket")
+                }.accessibilityIdentifier("pantry.staples")
+            }
+            NavigationLink { PantryNamedPlacesView(model: model, origin: origin) } label: {
+                WorkingRouteLabel(pantryText("Named pantry places"), systemImage: "cabinet")
+            }.accessibilityIdentifier("pantry.namedPlaces")
+            if recoveredAccess == nil {
+                PantryShelfPhotoLink(expectedOrigin: origin, detail: pantryText("Keep a private photo for reference."))
+            }
+        }
+    }
+
+    private var purchases: some View {
+        Section(pantryText("Receipts and purchases")) {
+            Button { sheet = .prices } label: {
+                WorkingRouteLabel(pantryText("Receipt history"), systemImage: pantryReceiptSymbol)
+            }.disabled(!model.canEdit).accessibilityIdentifier("pantry.receiptHistory")
+            if model.supportsReceiptAliases {
+                Button { sheet = .aliases } label: {
+                    WorkingRouteLabel(pantryText("Saved receipt spellings"), systemImage: "textformat")
+                }
+            }
+            if !model.recentPurchases.isEmpty {
+                DisclosureGroup {
+                    ForEach(model.recentPurchases) { row in
+                        Button { sheet = .purchase(row) } label: {
+                            VStack(alignment: .leading) {
+                                Text(row.reviewedFood.name)
+                                Text(pantryFormat("Received %@ on %@", pantryQuantity(row.received),
+                                    row.receivedAt.formatted(date: .abbreviated, time: .omitted)))
+                                Text(pantryFormat("Batch %@", String(row.id.uuidString.suffix(8))))
+                            }.accessibilityElement(children: .combine)
+                        }.disabled(!model.canEdit)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("pantry.purchase.\(row.id)")
+                    }
+                } label: {
+                    WorkingRouteLabel(pantryText("Choose a recent purchase"), detail: pantryText("Review how much of a purchased batch is left."), systemImage: "bag")
+                }.accessibilityIdentifier("pantry.recentPurchases")
+            }
         }
     }
 }
@@ -760,6 +864,8 @@ struct PantryEntryPresentation: ViewModifier {
     let accessAllowed: Bool
     @Binding var sheet: PantrySheet?
     var holdsLoadedReview: () -> Bool = { false }
+    // A directory shares its already loaded shell model with the shelf.
+    var loadsOnAppearance = true
     // The list owns its add and purchase sheets. A pushed lot owns its own actions.
     var handlesReview = true
     var availabilityNeedsReview = false
@@ -771,7 +877,7 @@ struct PantryEntryPresentation: ViewModifier {
         content
         .task(id: accessAllowed) {
             if !accessAllowed { sheet = nil }
-            await model.loadOnAppearance(accessAllowed: accessAllowed, holdsLoadedReview: holdsLoadedReview())
+            if loadsOnAppearance { await model.loadOnAppearance(accessAllowed: accessAllowed, holdsLoadedReview: holdsLoadedReview()) }
         }
         .onChange(of: accessAllowed) { _, allowed in
             if !allowed { sheet = nil; model.accessLost() }

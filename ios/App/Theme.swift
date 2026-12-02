@@ -225,6 +225,46 @@ struct JournalActionLabel: View {
     }
 }
 
+/// The enclosing link or button owns the action and any navigation chevron.
+struct WorkingRouteLabel: View {
+    let title: String
+    let detail: String?
+    let systemImage: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(_ title: String, detail: String? = nil, systemImage: String) {
+        self.title = title
+        self.detail = detail
+        self.systemImage = systemImage
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: systemImage)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Theme.onSelection)
+                    .frame(width: 36, height: 36)
+                    .background(Theme.selection, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: title).font(.headline).foregroundStyle(Theme.ink)
+                if let detail {
+                    Text(verbatim: detail).font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: typeSize.isAccessibilitySize ? 0 : 36, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Give a menu label and its selected value separate lines at accessibility text sizes.
 func journalStackedMenu<Content: View>(_ title: String, value: String, id: String,
                                         @ViewBuilder content: () -> Content) -> some View {
@@ -249,18 +289,27 @@ func journalStackedMenu<Content: View>(_ title: String, value: String, id: Strin
 /// One input with a name that remains visible after a value has been entered.
 struct WorkingField<Content: View>: View {
     let title: String
+    let onTitleTap: (() -> Void)?
     @ViewBuilder let content: Content
 
-    init(_ title: String, @ViewBuilder content: () -> Content) {
+    init(_ title: String, onTitleTap: (() -> Void)? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.onTitleTap = onTitleTap
         self.content = content()
     }
 
     var body: some View {
+        let caption = Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
+            .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
-                .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-                .accessibilityHidden(true)
+            if let onTitleTap {
+                caption.frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onTitleTap)
+                    .accessibilityHidden(true)
+            } else {
+                caption.accessibilityHidden(true)
+            }
             content.accessibilityLabel(title)
         }
         .padding(.vertical, 3)

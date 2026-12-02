@@ -18,6 +18,7 @@ struct LedgerHomeView: View {
     @State private var sheet: LedgerHomeSheet?
     @State private var showingShopPicker = false
     @State private var showingListOptions = false
+    @State private var showingReuseOptions = false
     @State private var stapleRecallShopID: UUID?
     private enum Focus: Hashable { case result, error, undo, line(UUID), amount(UUID) }
     @State private var editedAmountID: UUID?
@@ -114,7 +115,10 @@ struct LedgerHomeView: View {
                         }
                         Section {
                             LedgerQuickGroceryEntry(model: model)
-                            if model.search.isEmpty { importButton(compact: false) }
+                            if model.search.isEmpty {
+                                importButton(compact: false)
+                                reuseOptions(shop)
+                            }
                         }
                         Section {
                             TripDepartureLink(model: model, shop: shop)
@@ -188,16 +192,16 @@ struct LedgerHomeView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        Text(ledgerText("Your pickup, one list")).font(.title2.bold())
-                        Text(ledgerText("Type or paste a list, keep each meal's needs, and pick up where you left off."))
+                        Text(ledgerText("Shopping list")).marketJournalTitle(.title2)
                         LedgerSaveStatus(model: model)
                         if model.ready {
+                            LedgerQuickGroceryEntry(model: model)
                             if !model.workspace.shoppingLists.kits.isEmpty {
                                 Button(shoppingText("Shopping kits")) { sheet = .kits(nil) }
                             }
                             Button(shoppingText("Standing list")) { sheet = .standing }
-                            Button(ledgerText("Start pickup")) { sheet = .newShop }
-                                .buttonStyle(PrimaryAction()).accessibilityIdentifier("ledgerStartShop")
+                            Button(ledgerText("Create a named list")) { sheet = .newShop }
+                                .buttonStyle(.bordered).accessibilityIdentifier("ledgerStartShop")
                                 .disabled(model.saving || model.hasPendingSave)
                         } else {
                             Button(ledgerText("Try opening again")) { Task { await model.open() } }
@@ -256,9 +260,9 @@ struct LedgerHomeView: View {
     @ViewBuilder private func existingSheet(_ destination: LedgerHomeSheet) -> some View {
         switch destination {
         case .inStore, .shareItems, .shoppingCSV, .kits, .pastTrip, .standing: EmptyView()
-        case .newShop: LedgerNewShopView(model: model, onShopSelected: onShopSelected)
+        case .newShop: LedgerNewShopView(model: model, namingShoppingList: true, onShopSelected: onShopSelected)
         case let .renameShop(id, title):
-            LedgerNewShopView(model: model, shopID: id, title: title)
+            LedgerNewShopView(model: model, shopID: id, title: title, namingShoppingList: true)
         case let .editLine(workspaceID, shopID, lineID):
             if model.sourceWorkspaceID == workspaceID, let shop = model.shop, shop.id == shopID,
                let line = shop.lines.first(where: { $0.id == lineID && !$0.isChecked && !$0.isTrashed && !$0.isHandled }) {
@@ -319,9 +323,10 @@ struct LedgerHomeView: View {
             ForEach(model.workspace.shops.filter { $0.id != shop.id }, id: \.id) { item in
                 Button(item.title) { Task { await model.selectShop(item.id, onSelected: onShopSelected) } }
             }
-            Button(ledgerText("Rename pickup")) { sheet = .renameShop(id: shop.id, title: shop.title) }
+            Button(ledgerText("Rename list")) { sheet = .renameShop(id: shop.id, title: shop.title) }
                 .accessibilityIdentifier("ledgerRenameShop")
-            Button(ledgerText("Start another pickup")) { sheet = .newShop }
+            Button(ledgerText("Create another list")) { sheet = .newShop }
+                .accessibilityIdentifier("ledger.createAnotherList")
             Button(ledgerText("Cancel"), role: .cancel) {}
         }
     }
@@ -342,15 +347,26 @@ struct LedgerHomeView: View {
             Button(tripText("Preview list copy")) { sheet = .shareItems(shop.id) }
                 .accessibilityIdentifier("tripShare.previewCopy")
             Button(GuardianCopy.text("Child permissions")) { sheet = .familyGuide }
+            Button(ledgerText("List order and aisles")) { sheet = .layout }
+            Button(ledgerText("List history")) { sheet = .history }
+            Button(ledgerText("Large-print list")) { sheet = .printList }
+            Button(ledgerText("Cancel"), role: .cancel) {}
+        }
+    }
+
+    private func reuseOptions(_ shop: ShoppingLedger) -> some View {
+        Button { showingReuseOptions = true } label: {
+            JournalActionLabel(ledgerText("Reuse a list"), systemImage: "list.bullet.rectangle")
+        }
+        .disabled(model.saving || model.hasPendingSave)
+        .accessibilityIdentifier("ledger.reuseList")
+        .confirmationDialog(ledgerFormat("Reuse groceries for %@", shop.title), isPresented: $showingReuseOptions, titleVisibility: .visible) {
             if model.workspace.shops.contains(where: { $0.id != shop.id }) {
                 Button(shoppingText("Choose groceries from a previous trip")) { sheet = .pastTrip(shop.id) }
             }
             Button(shoppingText("Shopping kits")) { sheet = .kits(shop.id) }
             Button(shoppingText("Standing list")) { sheet = .standing }
-            Button(ledgerText("List order and aisles")) { sheet = .layout }
-            Button(ledgerText("List history")) { sheet = .history }
             Button(ledgerText("Review prior staples")) { stapleRecallShopID = shop.id }
-            Button(ledgerText("Large-print list")) { sheet = .printList }
             Button(ledgerText("Cancel"), role: .cancel) {}
         }
     }
@@ -844,7 +860,7 @@ struct LedgerNewShopView: View {
         self.model = model
         self.currencyList = currencyList
         _currency = State(initialValue: currencyList?.currency ?? .groceryDefault())
-        self.namingShoppingList = namingShoppingList && shopID == nil
+        self.namingShoppingList = namingShoppingList
         self.onShopSelected = onShopSelected
         self.proposeList = proposeList
         self.authorize = authorize
@@ -868,7 +884,7 @@ struct LedgerNewShopView: View {
             if let currencyList {
                 Text(shelfFormat("List currency · %@", currencyList.currency.rawValue))
                     .accessibilityIdentifier("ledger.fixedCurrency")
-                Text(shelfText("After creating this list, open List options to choose groceries from a previous trip. Set quantities and prices on the new list."))
+                Text(ledgerText("After creating this list, choose Reuse a list to bring groceries from a previous trip. Set quantities and prices on the new list."))
                     .font(.footnote).foregroundStyle(Theme.secondary)
             } else if originalID == nil {
                 if proposeList != nil {
@@ -889,7 +905,7 @@ struct LedgerNewShopView: View {
                 .accessibilityIdentifier(originalID == nil ? "ledgerCreateShop" : "ledgerSaveShopName")
         }.keyboardDoneAction(visible: editingName, title: ledgerText("Done"), identifier: "ledger.shopName.done") { editingName = false }
             .scrollDismissesKeyboard(.interactively).workingSurface()
-            .navigationTitle(originalID == nil ? createLabel : ledgerText("Rename pickup"))
+            .navigationTitle(originalID == nil ? createLabel : ledgerText(namingShoppingList ? "Rename list" : "Rename pickup"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(ledgerText("Cancel")) {

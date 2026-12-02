@@ -14,7 +14,12 @@ struct HistoryRecordsEntryView: View {
                 if let model {
                     HistoryEntryView(model: model, chooseShop: scope.canSelectShop == true || scope.selectionRequired == true ? { choosingScope = true } : nil)
                 }
-                else { Text(HistoryCopy.text("Price records and period budgets are unavailable on this iPhone.")) }
+                else if household.service != nil {
+                    ProgressView(HistoryCopy.text("Checking current access and records…"))
+                } else {
+                    ContentUnavailableView(HistoryCopy.text("Prices and period budgets"), systemImage: "lock.doc",
+                        description: Text(HistoryCopy.text("Price records and period budgets are unavailable on this iPhone.")))
+                }
             } else {
                 JournalList {
                     Text(HistoryCopy.text("Connect your household to open saved price records and period plans."))

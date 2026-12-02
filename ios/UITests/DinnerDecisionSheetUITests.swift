@@ -9,6 +9,61 @@ final class DinnerDecisionSheetUITests: XCTestCase {
     func testEnglishGuestPackageBoundaryCheckoutAndCancel() { guestBoundary("en") }
     func testSpanishGuestPackageBoundaryCheckoutAndCancel() { guestBoundary("es") }
 
+    func testNamedPlannerCanDiscardUnfinishedRotationWithoutSavingIt() {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        tap(app.buttons["dinner.rotations"])
+        let create = app.buttons["dinner.rotation.create"]
+        tap(create)
+        let name = app.textFields["dinner.rotation.name"]
+        tap(name)
+        name.typeText("Unsaved week\n")
+        let save = app.buttons["dinner.rotation.save"]
+        reveal(save)
+        XCTAssertFalse(save.isEnabled, "A rotation needs a selected dinner.")
+        let editor = app.navigationBars["Create rotation"]
+        let cancel = editor.buttons["Cancel"]
+        let confirmation = app.alerts["Discard these rotation changes?"]
+        let keep = confirmation.buttons["Keep editing"]
+        let discard = confirmation.buttons["Discard changes"]
+        tap(cancel)
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        XCTAssertTrue(keep.isHittable)
+        XCTAssertTrue(discard.isHittable)
+        keep.tap()
+        XCTAssertTrue(confirmation.waitForNonExistence(timeout: 5))
+        reveal(name)
+        XCTAssertEqual(name.value as? String, "Unsaved week")
+        tap(cancel)
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        discard.tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Rotations"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Unsaved week"].exists)
+        tap(create)
+        reveal(name)
+        XCTAssertNotEqual(name.value as? String, "Unsaved week")
+        reveal(save)
+        XCTAssertFalse(save.isEnabled)
+    }
+
+    func testNamedPlanningSeatOpensRealThreeNightGroceryReview() {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "--ui-testing-three-dinner-seat", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        tap(app.buttons["dinner.threeNightBasket"])
+        XCTAssertFalse(app.buttons["membership.sample"].exists)
+        for number in 1...3 {
+            let night = app.staticTexts.matching(NSPredicate(format: "label =[c] %@", "Night \(number)")).firstMatch
+            reveal(night)
+        }
+        tap(app.buttons["Review groceries and prices"])
+        reveal(app.buttons["dinner.basket.search"])
+        XCTAssertFalse(app.buttons["membership.sample"].exists)
+        capture("Named adult · real three-night grocery review")
+    }
+
     func testCurrentDinnerCostSeparatesServingValueFromPackagesAndCheckout() {
         continueAfterFailure = false
         app.launchArguments = ["--ui-testing", "--ui-testing-dinner-cost", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]

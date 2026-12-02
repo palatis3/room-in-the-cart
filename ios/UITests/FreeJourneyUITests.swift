@@ -83,37 +83,42 @@ import XCTest
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
     }
 
-    func testHouseholdDiscoveryReturnsToDinnersAndRecordsInUSSpanish() {
+    func testHouseholdDiscoveryReturnsToDinnersAndStaysOutOfHistoryInUSSpanish() {
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(es-MX)", "-AppleLocale", "es_US",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
         app.launch()
-        for (tab, entry) in [("Cenas", "dinner.planTogether"), ("Historial", "records.planTogether")] {
-            tap(app.tabBars.buttons[tab])
-            tap(app.buttons[entry])
-            XCTAssertTrue(app.navigationBars["Membresía del hogar"].waitForExistence(timeout: 8))
-            let seats = app.staticTexts.matching(NSPredicate(format: "identifier IN %@", ["membership.annualSeats", "membership.catalogPrice"])).firstMatch
-            XCTAssertTrue(seats.waitForExistence(timeout: 8))
-            XCTAssertTrue(seats.label.contains("dos"))
-            XCTAssertTrue(app.windows.firstMatch.frame.contains(seats.frame))
-            let privacy = app.descendants(matching: .any).matching(identifier: "membership.pantryPrivacy").firstMatch
-            XCTAssertTrue(privacy.exists)
-            XCTAssertTrue(privacy.label.contains("despensa"))
-            let access = app.staticTexts["membership.seatAccess"]
-            XCTAssertTrue(access.exists)
-            XCTAssertTrue(access.label.contains("presupuestos"))
-            let inclusions = app.staticTexts["membership.freeInclusions"]
-            XCTAssertTrue(inclusions.exists)
+        tap(app.tabBars.buttons["Cenas"])
+        let entry = app.buttons["dinner.planTogether"]
+        reveal(entry)
+        tap(entry)
+        XCTAssertTrue(app.navigationBars["Membresía del hogar"].waitForExistence(timeout: 8))
+        let seats = app.staticTexts.matching(NSPredicate(format: "identifier IN %@", ["membership.annualSeats", "membership.catalogPrice"])).firstMatch
+        XCTAssertTrue(seats.waitForExistence(timeout: 8))
+        XCTAssertTrue(seats.label.contains("dos"))
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(seats.frame))
+        let privacy = app.descendants(matching: .any).matching(identifier: "membership.pantryPrivacy").firstMatch
+        XCTAssertTrue(privacy.exists)
+        XCTAssertTrue(privacy.label.contains("despensa"))
+        let access = app.staticTexts["membership.seatAccess"]
+        XCTAssertTrue(access.exists)
+        XCTAssertTrue(access.label.contains("presupuestos"))
+        let inclusions = app.staticTexts["membership.freeInclusions"]
+        XCTAssertTrue(inclusions.exists)
+        XCTAssertFalse(app.buttons["membership.subscribe"].exists)
+        if app.buttons["membership.retryCatalogPrice"].exists {
+            let retry = app.buttons["membership.retryCatalogPrice"]
+            reveal(retry)
+            tap(retry)
+            XCTAssertTrue(app.navigationBars["Membresía del hogar"].exists)
             XCTAssertFalse(app.buttons["membership.subscribe"].exists)
-            if app.buttons["membership.retryCatalogPrice"].exists {
-                let retry = app.buttons["membership.retryCatalogPrice"]
-                reveal(retry)
-                tap(retry)
-                XCTAssertTrue(app.navigationBars["Membresía del hogar"].exists)
-                XCTAssertFalse(app.buttons["membership.subscribe"].exists)
-            }
-            tap(app.buttons["membership.free"])
-            XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 8))
         }
+        let back = app.buttons["membership.free"]
+        XCTAssertEqual(back.label, "Volver a las cenas")
+        tap(back)
+        XCTAssertTrue(app.navigationBars["Cenas"].waitForExistence(timeout: 8))
+        tap(app.tabBars.buttons["Historial"])
+        XCTAssertTrue(app.navigationBars["Historial"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["records.planTogether"].exists)
     }
 
     private func openMembershipSample() {
@@ -176,7 +181,7 @@ import XCTest
     func testLunchHoldShowsBackingAndShortfallAfterRestartAndPartialRelease() throws {
         launch(reset: true)
         tap(app.pantryTab)
-        tap(app.buttons["pantry.setup.apply"])
+        app.completePantrySetupOnShelf()
         tap(app.buttons["pantry.add"])
         let name = app.textFields["pantry.foodName"]
         tap(name); name.typeText("Lunch portions")
@@ -231,10 +236,7 @@ import XCTest
 
     private func openPopulatedPantryTonight() {
         let tonight = app.pantryToolButton("pantry.tonight")
-        // The populated shelf pins Add food and Add a receipt over the list.
-        let addFood = app.buttons["pantry.add"]
-        XCTAssertTrue(addFood.waitForExistence(timeout: 8))
-        tapVisibleFormRow(tonight, above: addFood.frame.minY)
+        tapVisibleFormRow(tonight)
         XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 8), app.debugDescription)
     }
 
@@ -316,7 +318,7 @@ import XCTest
         tap(app.buttons["Done"])
         restart()
         tap(app.pantryTab)
-        tap(app.buttons["pantry.setup.apply"])
+        app.completePantrySetupOnShelf()
         let addFood = app.buttons["pantry.add"]
         reveal(addFood, initiallyUpward: false)
         addFood.tap()
@@ -367,6 +369,7 @@ import XCTest
         XCTAssertFalse(row(secondTitle).label.contains("Would use"), "The general Dinners tab has no selected batch.")
         optInToHomeSummary("adultHomeSummary.tonight")
         tap(app.navigationBars["Tonight"].buttons.firstMatch)
+        tap(app.pantryToolsNavigationBar.buttons.firstMatch)
         tap(app.buttons[lotID])
         tap(app.buttons["pantry.batch.meals"])
         checkAmount("tonight.batch.available", "4 items", initiallyUpward: false)
@@ -925,8 +928,9 @@ import XCTest
     func testConfirmedPackAtHomeFindsOnlyItsTwoPhysicalBatchesAfterRelaunch() {
         launch(reset: true)
         tap(app.tabBars.buttons["Pantry"])
-        tap(app.buttons["pantry.setup.apply"])
-        tap(app.pantryToolButton("pantry.productBatch"))
+        tapVisibleFormRow(app.buttons["pantry.setup.apply"])
+        XCTAssertTrue(app.pantryToolsNavigationBar.waitForExistence(timeout: 20))
+        tap(app.buttons["pantry.productBatch"])
         let code = app.textFields["productBatch.code"]
         addTypedProduct("012345000058", using: code)
         tap(app.buttons["productBatch.row.0"])
@@ -941,8 +945,13 @@ import XCTest
         closeReviewedProduct()
         tap(app.buttons["pack.separate.0"])
         closeReviewedProduct()
-        tap(app.buttons["pack.source"])
-        tap(app.buttons["Counted at home"])
+        let source = app.buttons["pack.source"]
+        let sourceValue = CGVector(dx: 0.8, dy: 0.5)
+        reveal(source, initiallyUpward: false, requiredHit: sourceValue)
+        source.coordinate(withNormalizedOffset: sourceValue).tap()
+        let countedAtHome = app.buttons["Counted at home"]
+        XCTAssertTrue(countedAtHome.waitForExistence(timeout: 5))
+        countedAtHome.tap()
         XCTAssertFalse(app.textFields["productBatch.merchant"].exists)
         enableSwitch("productBatch.received")
         tap(app.buttons["productBatch.review"])
@@ -1155,7 +1164,8 @@ import XCTest
         XCTAssertFalse(app.buttons["receipt.draft.resume"].exists)
         let openFile = app.buttons["receipt.document"]
         reveal(openFile)
-        XCTAssertEqual(openFile.label, "Abrir archivo")
+        XCTAssertTrue(openFile.label.hasPrefix("Abrir archivo"), openFile.label)
+        XCTAssertTrue(openFile.label.contains("Elige un PDF, una imagen o un archivo de texto en Archivos."), openFile.label)
         receiptTap(openFile)
         XCTAssertTrue(app.navigationBars["Abrir archivo"].waitForExistence(timeout: 8))
         receiptTap(app.buttons["receipt.document.close"])
@@ -1526,7 +1536,7 @@ import XCTest
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         tap(app.pantryTab)
-        tap(app.buttons["pantry.setup.apply"])
+        app.completePantrySetupOnShelf()
         tap(app.buttons["pantry.add"])
         tap(app.textFields["pantry.foodName"])
         app.textFields["pantry.foodName"].typeText("Widget lentils")
@@ -1602,7 +1612,7 @@ import XCTest
         app.launch()
         tap(app.pantryTab)
         let setup = app.buttons["pantry.setup.apply"]
-        if setup.waitForExistence(timeout: 3) { tap(setup) }
+        if setup.waitForExistence(timeout: 3) { app.completePantrySetupOnShelf() }
         tap(app.buttons["pantry.add"])
         tap(app.textFields["pantry.foodName"])
         app.textFields["pantry.foodName"].typeText(lotName)
@@ -1656,7 +1666,7 @@ import XCTest
     func testOptionalFoodKeeperMatchingKeepsTheSignedOutManualGuideAvailable() {
         launch(reset: true)
         tap(app.pantryTab)
-        tap(app.buttons["pantry.setup.apply"])
+        app.completePantrySetupOnShelf()
         tap(app.buttons["pantry.add"])
         fill("Canned chicken", into: "pantry.foodName")
         fill("2", into: "pantry.amount")
@@ -1693,7 +1703,7 @@ import XCTest
         let name = spanish ? "Pollo enlatado" : "Canned chicken"
         launch(reset: true, spanish: spanish)
         tap(app.pantryTab)
-        tap(app.buttons["pantry.setup.apply"])
+        app.completePantrySetupOnShelf()
         tap(app.buttons["pantry.add"])
         tap(app.textFields["pantry.foodName"])
         app.textFields["pantry.foodName"].typeText(name)
@@ -1902,9 +1912,12 @@ import XCTest
         app.terminate()
         launch(reset: true)
         tap(app.pantryTab)
-        tap(app.buttons["pantry.setup.apply"])
-        tap(app.buttons["pantry.receipt"])
-        tap(app.buttons["receipt.document"])
+        tap(app.buttons["pantry.setup.receipt"])
+        let openFile = app.buttons["receipt.document"]
+        reveal(openFile)
+        XCTAssertTrue(openFile.label.hasPrefix("Open receipt file"), openFile.label)
+        XCTAssertTrue(openFile.label.contains("Choose a PDF, image or text file from Files."), openFile.label)
+        receiptTap(openFile)
         tap(app.buttons["Choose a receipt from Files"])
         let browse = app.buttons["Browse"].firstMatch
         XCTAssertTrue(browse.waitForExistence(timeout: 12), app.debugDescription)
@@ -2775,14 +2788,47 @@ import XCTest
     private func openShareExtension(from source: String) {
         let share = app.buttons[source]
         XCTAssertTrue(share.waitForExistence(timeout: 12)); share.tap()
-        let destination = app.cells.matching(NSPredicate(format: "identifier == %@ AND label == %@", "shareCell", "Room in the Cart")).firstMatch
-        if !destination.waitForExistence(timeout: 4) {
-            let more = app.cells["More"].firstMatch
-            XCTAssertTrue(more.waitForExistence(timeout: 8), app.debugDescription); more.tap()
+        let name = "Room in the Cart"
+        let service = XCUIApplication(bundleIdentifier: "com.apple.SharingUIService")
+        let shortcut = NSPredicate(format: "identifier == %@ AND label == %@", "shareCell", name)
+        var activity: XCUIElement?
+        var opensAppsList = false
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            for scope in [self.app!, service] where scope.state != .notRunning {
+                let destination = scope.cells.matching(shortcut).firstMatch
+                if destination.exists && destination.isHittable {
+                    activity = destination
+                    return true
+                }
+                let more = scope.cells["More"].firstMatch
+                if more.exists && more.isHittable {
+                    activity = more
+                    opensAppsList = true
+                    return true
+                }
+            }
+            return false
+        }, object: nil)
+        guard XCTWaiter.wait(for: [ready], timeout: 90) == .completed, let activity else {
+            return XCTFail("The system share sheet did not load its destinations. " + self.app.debugDescription)
         }
-        let namedDestination = app.cells.matching(NSPredicate(format: "label == %@", "Room in the Cart")).firstMatch
-        XCTAssertTrue(namedDestination.waitForExistence(timeout: 10), app.debugDescription)
-        namedDestination.tap()
+        print("REPLAY ACTIVITY", activity.debugDescription)
+        activity.tap()
+        if !opensAppsList { return }
+        let namedCells = app.cells.matching(NSPredicate(format: "label == %@", name))
+        // In the iOS 17 Apps list the cell has no label. Its child text names the destination.
+        let titledCells = app.tables.cells.containing(.staticText, identifier: name)
+        let listed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            namedCells.firstMatch.exists || titledCells.firstMatch.exists
+        }, object: nil)
+        guard XCTWaiter.wait(for: [listed], timeout: 10) == .completed else {
+            return XCTFail("Share destination missing from Apps. " + self.app.debugDescription)
+        }
+        let destinations = namedCells.firstMatch.exists ? namedCells : titledCells
+        guard destinations.count == 1 else {
+            return XCTFail("Apps lists multiple Room in the Cart destinations. Run with only the tested app variant installed.")
+        }
+        destinations.firstMatch.tap()
     }
 
     private func tapSettledShareControl(_ control: XCUIElement) {
@@ -2831,11 +2877,14 @@ import XCTest
         openShareExtension(from: "Share sample receipt PDF")
         let stage = app.buttons["Save receipt file for review"]
         tapSettledShareControl(stage)
+        XCTAssertTrue(app.staticTexts["share.review.ready"].waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertEqual(app.staticTexts["share.review.ready"].label, "Receipt ready to review")
+        tapSettledShareControl(app.buttons["Done"])
         XCTAssertTrue(stage.waitForNonExistence(timeout: 12), app.debugDescription)
         app.terminate()
         launch(reset: true, sharedReceiptToken: token)
-        tap(app.pantryTab); tap(app.buttons["pantry.setup.apply"])
-        tap(app.buttons["pantry.receipt"]); tap(app.buttons["receipt.document"])
+        tap(app.pantryTab)
+        tap(app.buttons["pantry.setup.receipt"]); tap(app.buttons["receipt.document"])
         let open = app.buttons["Open shared receipt"].firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 12), app.debugDescription); open.tap()
         let oats = app.switches["receipt.document.line.1.1"]
@@ -3439,7 +3488,7 @@ import XCTest
         XCTAssertTrue(app.buttons["receipt.cameraRecovery.photo"].isHittable)
         receiptTap(app.buttons["receipt.cameraRecovery.type"])
         XCTAssertTrue(app.textViews["scan.sourceEditor"].waitForExistence(timeout: 8))
-        receiptTap(app.navigationBars["Review printed lines"].buttons["Cancel"])
+        receiptTap(app.navigationBars["Receipt text"].buttons["scan.cancel"])
         XCTAssertTrue(message.waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["receipt.cameraRecovery.photo"].isHittable)
     }
@@ -3451,8 +3500,10 @@ import XCTest
         receiptTap(app.buttons["pantry.setup.apply"])
         XCTAssertTrue(app.navigationBars["Add a receipt"].waitForExistence(timeout: 8))
         let scan = app.buttons["receipt.scan"]
+        XCTAssertTrue(app.buttons["receipt.chooseScreenshot"].exists)
         receiptTap(scan)
-        let cancel = app.navigationBars["Review printed lines"].buttons["Cancel"]
+        XCTAssertTrue(app.navigationBars["Receipt text"].waitForExistence(timeout: 8))
+        let cancel = app.navigationBars.buttons["scan.cancel"]
         let alert = app.alerts["Discard this receipt draft?"]
         let store = app.textFields["scan.receipt.store"]
         receiptTap(store)
@@ -3473,6 +3524,32 @@ import XCTest
         receiptTap(quantity)
         quantity.typeText("2 cans")
         receiptTap(app.buttons["scan.sourceDone"])
+        let editSource = app.buttons["scan.receipt.editSource"]
+        receiptTap(editSource, initiallyUpward: false)
+        let replacement = app.textViews["scan.receipt.replacementText"]
+        XCTAssertTrue(replacement.waitForExistence(timeout: 5))
+        receiptTap(replacement)
+        replacement.typeText(" additional text")
+        receiptTap(app.navigationBars["Edit source text"].buttons["Cancel"])
+        XCTAssertTrue(editSource.waitForExistence(timeout: 5))
+        XCTAssertFalse(source.isEnabled)
+        XCTAssertEqual(source.value as? String, lines)
+        let paste = app.buttons["Paste receipt text"]
+        func pasteReceipt(_ text: String) {
+            UIPasteboard.general.setItems([["public.utf8-plain-text": Data(text.utf8)]], options: [.localOnly: true])
+            revealScrollableContent(paste, initiallyUpward: false, entireRow: true)
+            XCTAssertTrue(paste.isEnabled)
+            paste.coordinate(withNormalizedOffset: CGVector(dx: 0.14, dy: 0.5)).tap()
+        }
+        pasteReceipt(lines)
+        XCTAssertTrue(app.staticTexts["scan.receipt.pasteNotice"].waitForExistence(timeout: 8))
+        pasteReceipt("Replacement cereal 2.00")
+        let replace = app.alerts["Replace receipt text?"]
+        XCTAssertTrue(replace.waitForExistence(timeout: 5))
+        replace.buttons["Keep current text"].tap()
+        XCTAssertTrue(app.navigationBars["Review printed lines"].exists)
+        reveal(quantity)
+        XCTAssertEqual(quantity.value as? String, "2 cans")
         cancel.tap()
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         alert.buttons["Keep editing"].tap()
@@ -5288,7 +5365,7 @@ import XCTest
         }
         func revealPreviewControl(_ control: XCUIElement, upward: Bool) {
             let form = app.collectionViews["ledgerImportForm"]
-            let top = app.navigationBars["Bring the list"].frame.maxY
+            let top = app.navigationBars["Add groceries"].frame.maxY
             for _ in 0..<8 {
                 let bottom = commit.frame.minY
                 if control.exists && control.isHittable && control.frame.midY > top + 8 && control.frame.midY < bottom - 8 { return }
@@ -5403,7 +5480,7 @@ import XCTest
         tap(element("ledgerImport"))
         fill("1 Wrap cancelled", into: "ledgerImportText", requireDone: true)
         tap(element("ledgerReviewImport"))
-        tap(app.navigationBars["Bring the list"].buttons["Cancel"])
+        tap(app.navigationBars["Add groceries"].buttons["Cancel"])
         XCTAssertTrue(search.waitForExistence(timeout: 8))
         XCTAssertEqual(search.value as? String, "Wrap")
         XCTAssertTrue(retainedRow.isHittable)
@@ -5589,12 +5666,20 @@ import XCTest
         let makeFree = app.buttons["Use as Free reusable dinner"].firstMatch
         if makeFree.waitForExistence(timeout: 4) { tap(makeFree) }
         reopenDinners()
-        tap(app.buttons["dinnerManual"])
+        tap(app.buttons["dinner.threeNightBasket"])
+        tap(app.buttons["dinner.basket.manual"])
         fillDinner("Tuesday tacos", ingredient: "Tortillas")
         enableSwitch("Assign a date")
         openManualDinnerPreview()
+        tap(app.buttons["dinnerCancelPreview"])
+        let name = app.textFields["ledgerDinnerTitle"]
+        XCTAssertTrue(name.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(name.value as? String, "Tuesday tacos")
+        XCTAssertEqual(app.textFields["ledgerDinnerServings"].value as? String, "2")
+        openManualDinnerPreview()
         tapVisibleFormRow(app.buttons["dinnerApply"], marker: "SINGLE_SWAP_CREATE_APPLY")
         XCTAssertTrue(app.buttons["dinnerApply"].waitForNonExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.navigationBars["Dinners"].waitForExistence(timeout: 8), app.debugDescription)
         reopenDinners()
         let allDinners = app.buttons["All chosen dinners, including earlier dates"]
         tap(allDinners)
@@ -5641,18 +5726,48 @@ import XCTest
         let createPickup = app.buttons["ledgerCreateShop"]
         tap(createPickup)
         XCTAssertTrue(createPickup.waitForNonExistence(timeout: 10), "Saving the pickup must dismiss its sheet.")
-        let manualDinner = app.buttons["dinnerManual"]
-        reveal(manualDinner, initiallyUpward: false)
-        manualDinner.tap()
+        tap(app.buttons["dinner.rotations"])
+        tap(app.buttons["dinner.rotation.manual"])
         fill("Rice supper", into: "ledgerDinnerTitle")
         fill("2", into: "ledgerDinnerServings", replacing: true)
         fill("Rice", into: "Ingredient name")
         fill("1", into: "Amount, optional")
         enableSwitch("Assign a date")
         openManualDinnerPreview()
+        tap(app.buttons["dinnerCancelPreview"])
+        let title = app.textFields["ledgerDinnerTitle"]
+        reveal(title, initiallyUpward: false)
+        XCTAssertEqual(title.value as? String, "Rice supper")
+        let saved = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ AND label == %@", "dinner.manual.saved", "Dinner changes saved.")).firstMatch
+        XCTAssertFalse(saved.exists)
+        openManualDinnerPreview()
+        let reviewedMeal = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinnerPreviewMeal-")).firstMatch
+        reveal(reviewedMeal)
+        let reviewedFacts = reviewedMeal.label
         let applyDinner = app.buttons["dinnerApply"]
         tapVisibleFormRow(applyDinner, marker: "REPEAT_WEEK_CREATE_APPLY")
-        XCTAssertTrue(applyDinner.waitForNonExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(saved.waitForExistence(timeout: 10), app.debugDescription)
+        let receiptHeader = saved.frame
+        XCTAssertFalse(receiptHeader.isEmpty)
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(receiptHeader))
+        XCTAssertTrue(app.staticTexts["Rice supper"].exists)
+        XCTAssertTrue(app.staticTexts["Servings: 2"].exists)
+        let savedDay = app.staticTexts["dinner.manual.savedDate"].label
+        XCTAssertFalse(savedDay.isEmpty)
+        XCTAssertNotEqual(savedDay, "Unscheduled")
+        XCTAssertTrue(reviewedFacts.contains(savedDay), reviewedFacts)
+        XCTAssertFalse(app.buttons["ledgerReviewDinner"].exists)
+        XCTAssertFalse(title.exists)
+        tap(app.buttons["dinner.manual.done"])
+        let rotations = app.navigationBars["Rotations"]
+        XCTAssertTrue(rotations.waitForExistence(timeout: 8))
+        tap(rotations.buttons.firstMatch)
+        let tonight = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Rice supper")).firstMatch
+        tap(tonight)
+        XCTAssertTrue(app.navigationBars["Chosen dinner"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Rice supper"].exists)
+        XCTAssertFalse(title.exists)
         app.terminate()
         launch(reset: false)
         let dinners = app.tabBars.buttons["Dinners"]
@@ -5758,7 +5873,18 @@ import XCTest
             app.chooseCalendarDay(originalDay, from: Date(), in: app.datePickers.firstMatch, formatter: dateFormatter, tap: tap)
         }
         openManualDinnerPreview(spanish: spanish)
-        applyFrom(copy("Manual dinner", "Cena manual"), returningTo: tab)
+        let applyManual = app.buttons["dinnerApply"]
+        tapVisibleFormRow(applyManual)
+        XCTAssertTrue(applyManual.waitForNonExistence(timeout: 10), app.debugDescription)
+        if #available(iOS 18, *) {
+            let saved = element("dinner.manual.saved")
+            XCTAssertTrue(saved.waitForExistence(timeout: 10) && saved.isHittable, app.debugDescription)
+            XCTAssertTrue(app.staticTexts[dinner].exists)
+            XCTAssertFalse(app.buttons["ledgerReviewDinner"].exists)
+            tap(app.buttons["dinner.manual.done"])
+            XCTAssertTrue(saved.waitForNonExistence(timeout: 8), app.debugDescription)
+        }
+        XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 10), app.debugDescription)
         openMealWeek(title: weekTitle)
         app.chooseCalendarDay(originalDay, from: Date(), in: weekPicker, formatter: dateFormatter, tap: tap)
         if moveAcrossWeek {
@@ -6739,7 +6865,7 @@ import XCTest
         } else {
             tap(picker)
         }
-        tap(app.buttons["Start another pickup"])
+        tap(app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ledger.createAnotherList", "Create another list")).firstMatch)
     }
     private func back(to label: String) {
         returnToVisibleAnchor(app.buttons.matching(identifier: label).firstMatch)

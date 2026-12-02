@@ -177,6 +177,14 @@ struct LedgerQuickGroceryEntry: View {
     @ObservedObject var model: LedgerModel
     var prominent = false
     var openBatch: (() -> Void)? = nil
+
+    static func destinationTitle(list: String?, householdMember: Bool) -> String {
+        if let list {
+            return householdMember ? ledgerFormat("Private list · %@", list) : list
+        }
+        return householdMember ? quickGroceryText("Add to my private list") : ledgerText("Shopping list")
+    }
+
     @EnvironmentObject private var access: WorkspaceAccess
     @EnvironmentObject private var household: HouseholdModel
     @Environment(\.guardianChildCoordinator) private var child
@@ -269,9 +277,7 @@ private struct QuickGroceryField: View {
     private var inlineBatch: Bool { prominent && populated && !typeSize.isAccessibilitySize && openBatch != nil }
 
     private var listTitle: String {
-        if householdMember { return quickGroceryText("Add to my private list") }
-        if let shop = model.shop { return shop.title }
-        return ledgerText("Shopping list")
+        LedgerQuickGroceryEntry.destinationTitle(list: model.shop?.title, householdMember: householdMember)
     }
     private var busy: Bool { submitting || model.saving || model.hasPendingSave }
     private var suggestions: [String] {
@@ -325,7 +331,7 @@ private struct QuickGroceryField: View {
                     }
                 }
             } else if householdMember {
-                Text(quickGroceryText("Add to my private list"))
+                Text(listTitle)
                     .font(.headline).accessibilityAddTraits(.isHeader)
             }
             if typeSize.isAccessibilitySize {

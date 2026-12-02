@@ -1,6 +1,108 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Filter prices": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtrar precios"
+          }
+        }
+      }
+    },
+    "Branch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sucursal"
+          }
+        }
+      }
+    },
+    "Remove this retry from this iPhone?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this retry from this iPhone?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar este reintento de este iPhone?"
+          }
+        }
+      }
+    },
+    "Remove this retry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this retry"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar este reintento"
+          }
+        }
+      }
+    },
+    "The household may already have this change. Removing the retry cannot undo a saved decision. To check the original result, cancel and retry the change.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The household may already have this change. Removing the retry cannot undo a saved decision. To check the original result, cancel and retry the change."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es posible que el cambio ya se haya guardado en el hogar. Eliminar el reintento no deshace una decisión guardada. Para comprobar el resultado original, cancela y vuelve a intentar el cambio."
+          }
+        }
+      }
+    },
+    "Retry removed from this iPhone. The result of the original change is still unconfirmed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry removed from this iPhone. The result of the original change is still unconfirmed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se eliminó el reintento de este iPhone. El resultado del cambio original sigue sin confirmarse."
+          }
+        }
+      }
+    },
     "Searching shared shop": {
       "extractionState": "manual",
       "localizations": {

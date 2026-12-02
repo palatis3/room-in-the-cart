@@ -21,14 +21,50 @@ import XCTest
         let open = app.buttons["dinner.saveFirstRecipe"]
         let editor = app.navigationBars["Enter a recipe"]
         let cancel = editor.buttons["tonight.recipe.cancel"]
+        XCTAssertTrue(open.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["dinner.pasteRecipe"].exists)
+        let dinnersBar = app.navigationBars["Dinners"].frame
+        let outsidePoint = CGPoint(x: dinnersBar.midX, y: dinnersBar.midY)
         tap(open)
+        let write = app.buttons["Write a recipe"]
+        let paste = app.buttons["Paste ingredients and steps"]
+        XCTAssertTrue(write.waitForExistence(timeout: 5))
+        XCTAssertTrue(paste.waitForExistence(timeout: 5))
+        let cancelSource = app.buttons["Cancel"]
+        if cancelSource.exists && cancelSource.isHittable {
+            cancelSource.tap()
+        } else {
+            // On the anchored presentation, UIKit exposes a backdrop behind
+            // the chooser. Tap it at the Dinners title without hitting a choice.
+            let backdrop = app.otherElements["PopoverDismissRegion"]
+            let popover = app.popovers.firstMatch
+            guard backdrop.exists, popover.exists else {
+                return XCTFail("Expected the recipe source chooser to offer Cancel or an outside dismissal area.\n\(app.debugDescription)")
+            }
+            let backdropFrame = backdrop.frame
+            let popoverFrame = popover.frame
+            let writeFrame = write.frame, pasteFrame = paste.frame
+            guard !dinnersBar.isEmpty, !writeFrame.isEmpty, !pasteFrame.isEmpty,
+                  popoverFrame.contains(writeFrame.union(pasteFrame)), backdropFrame.contains(outsidePoint),
+                  !popoverFrame.contains(outsidePoint), !open.frame.contains(outsidePoint) else {
+                return XCTFail("Expected the Dinners title bar to be outside the recipe source chooser.\n\(app.debugDescription)")
+            }
+            backdrop.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: outsidePoint.x - backdropFrame.minX, dy: outsidePoint.y - backdropFrame.minY)).tap()
+        }
+        XCTAssertTrue(write.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(paste.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(editor.exists)
+        XCTAssertFalse(app.navigationBars["Paste a recipe"].exists)
+        XCTAssertTrue(open.isHittable)
+        openDinnerRecipeSource()
         let notice = app.staticTexts["tonight.recipe.saveNotice"]
         XCTAssertTrue(notice.waitForExistence(timeout: 8))
         XCTAssertTrue(notice.label.contains("restarting the app clears unsaved entries"))
         tap(cancel)
         XCTAssertTrue(editor.waitForNonExistence(timeout: 8))
 
-        tap(open)
+        openDinnerRecipeSource()
         let servings = app.textFields["tonight.recipe.servings"]
         let ingredient = app.textFields["tonight.recipe.ingredient"]
         fill(servings, "2")
@@ -50,7 +86,7 @@ import XCTest
         tap(cancel)
         alert.buttons["Discard recipe"].tap()
         XCTAssertTrue(editor.waitForNonExistence(timeout: 8))
-        tap(open)
+        openDinnerRecipeSource()
         XCTAssertTrue(servings.waitForExistence(timeout: 8))
         XCTAssertEqual(servings.value as? String ?? "", "")
         reveal(ingredient)
@@ -63,7 +99,7 @@ import XCTest
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         tap(app.tabBars.buttons["Dinners"])
-        tap(app.buttons["dinner.saveFirstRecipe"])
+        openDinnerRecipeSource()
         fill(app.textFields["tonight.recipe.title"], "Corn and beans")
         fill(app.textFields["tonight.recipe.servings"], "2")
         fill(app.textFields["tonight.recipe.minutes"], "10")
@@ -115,7 +151,7 @@ import XCTest
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(es)", "-AppleLocale", "es_MX"]
         app.launch()
         tap(app.tabBars.buttons["Cenas"])
-        tap(app.buttons["dinner.pasteRecipe"])
+        openDinnerRecipeSource("Pegar ingredientes y pasos")
         fill(app.textViews["dinner.recipe.sourceText"], [
             "Pan con huevo", "Rinde 1 porción", "Ingredientes", "1 rebanada de pan integral", "1 huevo",
             "Preparación", "Tuesta el pan.", "Sirve el huevo."
@@ -163,7 +199,7 @@ import XCTest
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
         app.launch()
         tap(app.tabBars.buttons["Cenas"])
-        tap(app.buttons["dinner.saveFirstRecipe"])
+        openDinnerRecipeSource("Escribir una receta")
         XCTAssertTrue(app.navigationBars["Escribir una receta"].waitForExistence(timeout: 5))
         // The caption occupies the upper portion of the field’s advertised
         // accessibility frame on the small device at this text size.
@@ -331,7 +367,7 @@ import XCTest
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         tap(app.tabBars.buttons["Pantry"])
-        tap(app.buttons["pantry.setup.apply"])
+        app.completePantrySetupOnShelf()
         tap(app.buttons["pantry.add"])
         for (field, wording) in [("pantry.foodName", food), ("pantry.amount", "4")] {
             let input = app.textFields[field]
@@ -343,7 +379,7 @@ import XCTest
         tap(app.buttons["pantry.confirm"])
         XCTAssertTrue(app.buttons["pantry.confirm"].waitForNonExistence(timeout: 8))
         tap(app.tabBars.buttons["Dinners"])
-        tap(app.buttons["dinner.saveFirstRecipe"])
+        openDinnerRecipeSource()
         fill(app.textFields["tonight.recipe.title"], recipe)
         fill(app.textFields["tonight.recipe.servings"], "2")
         fill(app.textFields["tonight.recipe.minutes"], "10")
@@ -483,7 +519,7 @@ import XCTest
         let amounts = app.textFields.matching(NSPredicate(format: "label == %@", spanish ? "Cantidad (obligatoria)" : "Amount (required)"))
         let ingredients = app.textFields.matching(identifier: "tonight.recipe.ingredient")
         tap(dinners)
-        tap(app.buttons["dinner.saveFirstRecipe"])
+        openDinnerRecipeSource(spanish ? "Escribir una receta" : "Write a recipe")
         fill(app.textFields["tonight.recipe.title"], spanish ? "Tacos de huevo" : "Egg tacos")
         fill(app.textFields["tonight.recipe.servings"], "2")
         fill(ingredients.firstMatch, staple)
@@ -560,7 +596,7 @@ import XCTest
         app.launch()
         let dinners = app.tabBars.buttons[spanish ? "Cenas" : "Dinners"]
         tap(dinners)
-        tap(app.buttons["dinner.pasteRecipe"])
+        openDinnerRecipeSource(spanish ? "Pegar ingredientes y pasos" : "Paste ingredients and steps")
         fill(app.textViews["dinner.recipe.sourceText"], source)
         tap(app.buttons["dinner.recipe.reviewPaste"])
         func choose(_ index: Int, _ use: String) {
@@ -627,7 +663,7 @@ import XCTest
         }
         app.launch()
         tap(app.tabBars.buttons["Dinners"])
-        tap(app.buttons["dinner.pasteRecipe"])
+        openDinnerRecipeSource("Paste ingredients and steps")
         let source = app.textViews["dinner.recipe.sourceText"]
         fill(source, "Family pita supper\nServes 4\nPrep time: 25 minutes\n2 sweet potatoes\n4 pitas\nRoast the potatoes.")
         tap(app.buttons["dinner.recipe.reviewPaste"])
@@ -701,7 +737,7 @@ import XCTest
         tap(app.buttons["openPickupList"])
         let picker = app.buttons["ledgerShopPicker"]
         tap(picker)
-        tap(app.buttons["Start another pickup"])
+        tap(app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ledger.createAnotherList", "Create another list")).firstMatch)
         let name = app.descendants(matching: .any)["ledgerShopName"]
         tap(name)
         name.typeText(active)
@@ -740,7 +776,7 @@ import XCTest
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         tap(app.tabBars.buttons["Dinners"])
-        tap(app.buttons["dinner.saveFirstRecipe"])
+        openDinnerRecipeSource()
         fill(app.textFields["tonight.recipe.title"], "Lemon chickpeas")
         fill(app.textFields["tonight.recipe.servings"], "2")
         fill(app.textFields["tonight.recipe.ingredient"], "Lemon")
@@ -788,6 +824,18 @@ import XCTest
         tap(app.buttons["dinner.handoff.openList"])
         XCTAssertTrue(app.fullListCheck(labeled: "Check Lemon").waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertFalse(app.fullListCheck(labeled: "Check Chickpeas").exists)
+
+        tap(app.navigationBars["Shopping list"].buttons.firstMatch)
+        tap(app.buttons["dinner.handoff.done"])
+        tap(app.buttons["tonight.recipe.done"])
+        let replaceRecipe = app.buttons["dinner.saveFirstRecipe"]
+        reveal(replaceRecipe)
+        XCTAssertEqual(replaceRecipe.label, "Replace Free reusable dinner")
+        XCTAssertFalse(app.buttons["dinner.pasteRecipe"].exists)
+        openDinnerRecipeSource("Paste ingredients and steps")
+        XCTAssertTrue(app.navigationBars["Paste a recipe"].waitForExistence(timeout: 5))
+        tap(app.buttons["tonight.recipe.cancel"])
+        XCTAssertTrue(replaceRecipe.waitForExistence(timeout: 8))
     }
 
     func testExampleRecipeRecoversServingsAndReturnsToOnlyTheSelectedIngredient() {
@@ -881,7 +929,8 @@ import XCTest
         XCTAssertTrue(unresolvedPrice.exists, app.debugDescription)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tonight.choose.")).firstMatch.isEnabled,
                        "No stock match cannot be offered as a pantry-based dinner")
-        tap(app.navigationBars["Tonight"].buttons["My Pantry"])
+        tap(app.navigationBars["Tonight"].buttons["Pantry tools"])
+        tap(app.pantryToolsNavigationBar.buttons["My Pantry"])
         tap(app.tabBars.buttons["Dinners"])
         tap(app.buttons["dinner.tonight"])
         XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 8))
@@ -898,7 +947,7 @@ import XCTest
                                    "-AppleLanguages", spanish ? "(es)" : "(en)", "-AppleLocale", spanish ? "es_US" : "en_US"]
             app.launch()
             tap(app.tabBars.buttons[spanish ? "Despensa" : "Pantry"])
-            tap(app.buttons["pantry.setup.apply"])
+            app.completePantrySetupOnShelf()
             let products = ["Red lentils", "Green lentils"]
             for product in products {
                 let add = app.buttons["pantry.add"]
@@ -930,10 +979,7 @@ import XCTest
                 XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
             }
             let tonight = app.pantryToolButton("pantry.tonight")
-            let addFood = app.buttons["pantry.add"]
-            XCTAssertTrue(addFood.waitForExistence(timeout: 8))
-            // A populated pantry pins its Add food bar above the last visible rows.
-            revealInList(tonight, above: addFood.frame.minY - 8)
+            revealInList(tonight)
             XCTAssertTrue(tonight.isHittable)
             tonight.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             let search = app.textFields["dinner.recipeSearch"]
@@ -1050,10 +1096,10 @@ import XCTest
             app.terminate()
         }
     }
-    private func revealInList(_ element: XCUIElement, towardEnd: Bool = true, above footerTop: CGFloat? = nil) {
+    private func revealInList(_ element: XCUIElement, towardEnd: Bool = true) {
         for _ in 0..<12 {
             let top = app.navigationBars.firstMatch.frame.maxY
-            let bottom = footerTop ?? app.tabBars.firstMatch.frame.minY
+            let bottom = app.tabBars.firstMatch.frame.minY
             let area = CGRect(x: app.frame.minX + 12, y: top, width: app.frame.width - 24, height: bottom - top)
             if element.exists, area.contains(CGPoint(x: element.frame.midX, y: element.frame.midY)) { return }
             let upward = element.exists ? element.frame.midY > area.midY : towardEnd
@@ -1077,6 +1123,10 @@ import XCTest
             app.scrollForm(in: area, upward: !row.exists || row.frame.midY > area.midY, besideFields: true)
         }
         XCTFail("Expected the pantry row to be visible above the keyboard: " + row.debugDescription, file: file, line: line)
+    }
+    private func openDinnerRecipeSource(_ label: String = "Write a recipe") {
+        tap(app.buttons["dinner.saveFirstRecipe"])
+        tap(app.buttons[label])
     }
     private func fill(_ element: XCUIElement, _ value: String) {
         tap(element)

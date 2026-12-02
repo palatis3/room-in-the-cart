@@ -706,20 +706,22 @@ import StoreKitTest
     }
 
     func testRenewalKeepsOriginalPurchaseAndNoLocalUnlock() async throws {
+        let (storefront, model) = try await loadedModel()
+        defer { model.stop() }
+        // Let StoreKit renew on its own clock after completing the first term.
+        session.timeRate = .oneRenewalEveryTenSeconds
         let original = try await session.buyProduct(identifier: productID, options: [.appAccountToken(accountToken)])
         // Start with a completed prior term. The renewal itself must stay subject
         // to the app's normal service verification and delivery rules.
         await original.finish()
-        let (storefront, model) = try await loadedModel()
-        defer { model.stop() }
         try await eventually("The previous term is current and its purchase is complete") {
             let current = await storefront.currentTransactions()
             let unfinished = await storefront.unfinishedTransactions()
             return current.contains { self.id($0) == String(original.id) }
                 && !unfinished.contains { self.id($0) == String(original.id) }
         }
-        try session.forceRenewalOfSubscription(productIdentifier: productID)
-        try await eventually("The renewal is current with the original purchase identity and the prior term is no longer current") {
+        try await eventually("The renewal is current with the original purchase identity and the prior term is no longer current",
+                             timeout: .seconds(30)) {
             let current = await storefront.currentTransactions()
             // A visible renewal alone does not establish that StoreKit has retired
             // the prior entitlement. Check both facts in this same completed read.

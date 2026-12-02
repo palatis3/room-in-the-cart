@@ -131,7 +131,7 @@ import UIKit
         assertText("Packs on the original label: 2")
         let unresolved = "Amount per pack on the original label: Quantity unresolved"
         assertText(unresolved)
-        let amount = element("ledgerImportAmount-1")
+        let amount = app.textFields["ledgerImportAmount-1"]
         reveal(amount)
         let value = amount.value as? String
         XCTAssertTrue(value == "" || (value != nil && value == amount.placeholderValue))
@@ -140,18 +140,15 @@ import UIKit
         amount.tap()
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
-        func assertAmountAppears(_ value: String, line: UInt = #line) {
-            let updated = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: amount)
-            XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 3), .completed,
-                           "Expected \(value) after typing, saw \(String(describing: amount.value))", line: line)
-        }
+        let amountError = app.staticTexts["ledgerImportAmountError-1"]
         app.typeText("1/0")
-        assertAmountAppears("1/0")
+        XCTAssertTrue(amountError.waitForExistence(timeout: 8))
+        XCTAssertEqual(amount.value as? String, "1/0")
         XCTAssertFalse(element("ledgerCommitImport").exists)
-        XCTAssertTrue(element("ledgerImportAmountError-1").exists)
         app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
         app.typeText("14")
-        assertAmountAppears("14")
+        XCTAssertTrue(amountError.waitForNonExistence(timeout: 8))
+        XCTAssertEqual(amount.value as? String, "14")
         let commit = app.buttons["ledgerCommitImport"]
         XCTAssertFalse(commit.exists)
         tap(app.buttons["Done"])
@@ -338,7 +335,7 @@ import UIKit
         launch(reset: true, largestText: true)
         tap(element("openPickupList"))
         tap(element("ledgerImport"))
-        let navigation = app.navigationBars["Bring the list"]
+        let navigation = app.navigationBars["Add groceries"]
         XCTAssertTrue(navigation.waitForExistence(timeout: 8))
 
         let editor = app.textViews["ledgerImportText"]
@@ -373,7 +370,7 @@ import UIKit
             let form = app.collectionViews["ledgerImportForm"]
             for attempt in 0...3 {
                 guard navigation.exists, form.exists else {
-                    XCTFail("Bring the list must remain open while focusing the pasted editor")
+                    XCTFail("Add groceries must remain open while focusing the pasted editor")
                     return
                 }
                 let viewport = form.frame.intersection(app.windows.firstMatch.frame)
@@ -397,7 +394,7 @@ import UIKit
                 // native paste scrolls. Use the form margin to scroll back to it.
                 app.scrollForm(in: content, upward: false, besideFields: true)
             }
-            XCTFail("Pasted editor text must have an unobscured focus tap point in Bring the list")
+            XCTFail("Pasted editor text must have an unobscured focus tap point in Add groceries")
         }
         focusPastedEditor()
         if !keyboard.waitForExistence(timeout: 2) { focusPastedEditor() }
@@ -426,9 +423,12 @@ import UIKit
         origin.withOffset(CGVector(dx: point.x - app.frame.minX, dy: point.y - app.frame.minY)).tap()
         let editPrefix = "ledgerImportEdit-"
         let importForm = app.collectionViews["ledgerImportForm"]
-        let edit = importForm.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", editPrefix)).firstMatch
-        XCTAssertTrue(edit.waitForExistence(timeout: 8))
-        let rowNumber = try XCTUnwrap(Int(edit.identifier.dropFirst(editPrefix.count)))
+        let firstEdit = importForm.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", editPrefix)).firstMatch
+        XCTAssertTrue(firstEdit.waitForExistence(timeout: 8))
+        // Scrolling can change which preview row is first in the Form's accessibility tree.
+        let editID = firstEdit.identifier
+        let edit = importForm.buttons[editID]
+        let rowNumber = try XCTUnwrap(Int(editID.dropFirst(editPrefix.count)))
         XCTAssertTrue((1...sourceLines.count).contains(rowNumber))
         let originalLine = sourceLines[rowNumber - 1]
         let originalAmount = String(try XCTUnwrap(originalLine.split(separator: " ").first))
@@ -443,7 +443,7 @@ import UIKit
         XCTAssertGreaterThanOrEqual(commit.frame.height, 44)
         capture("S02-editable-staged-preview-at-largest-text")
         revealContent(edit, above: commit)
-        tap(edit)
+        edit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(app.navigationBars["Edit item"].waitForExistence(timeout: 8))
         let sourceWording = app.staticTexts["ledgerImportOriginal-\(rowNumber)"]
         revealContent(sourceWording)

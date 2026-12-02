@@ -407,7 +407,7 @@ import XCTest
         search.typeText("rice")
         XCTAssertEqual(search.value as? String, "rice")
         tap(picker)
-        tap(app.buttons["Start another pickup"])
+        tap(app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ledger.createAnotherList", "Create another list")).firstMatch)
         let name = element("ledgerShopName")
         tap(name)
         name.typeText(secondName)
@@ -437,13 +437,19 @@ import XCTest
         tap(app.buttons["openPickupList"])
         let picker = app.buttons["ledgerShopPicker"]
         tap(picker)
-        tap(app.buttons["Start another pickup"])
+        tap(app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ledger.createAnotherList", "Create another list")).firstMatch)
         let title = element("ledgerShopName")
         tap(title)
         title.typeText("Friday market")
         tap(app.buttons["ledgerCreateShop"])
         app.assertSelectedShoppingList(named: "Friday market")
-        tap(app.buttons["ledgerListOptions"])
+        tap(app.buttons["ledgerImport"])
+        let destination = element("ledger.importDestination")
+        XCTAssertTrue(destination.waitForExistence(timeout: 8))
+        XCTAssertEqual(destination.label, "Adding to Friday market")
+        tap(app.navigationBars["Add groceries"].buttons["Cancel"])
+        tap(app.buttons["ledger.reuseList"])
+        XCTAssertTrue(app.staticTexts["Reuse groceries for Friday market"].waitForExistence(timeout: 8))
         tap(app.buttons["Choose groceries from a previous trip"])
         tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "previousGroceries.trip-")).firstMatch)
         let add = app.buttons["previousGroceries.add"]
@@ -478,7 +484,7 @@ import XCTest
         let firstList = picker.label
         let secondList = "Weekend groceries"
         tap(picker)
-        tap(app.buttons["Start another pickup"])
+        tap(app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ledger.createAnotherList", "Create another list")).firstMatch)
         let name = element("ledgerShopName")
         tap(name)
         name.typeText(secondList)
@@ -828,7 +834,7 @@ extension XCUIApplication {
         let picker = buttons["ledgerShopPicker"]
         XCTAssertTrue(picker.waitForExistence(timeout: 8), file: file, line: line)
         picker.tap()
-        let rename = buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ledgerRenameShop", "Rename pickup")).firstMatch
+        let rename = buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ledgerRenameShop", "Rename list")).firstMatch
         XCTAssertTrue(rename.waitForExistence(timeout: 8), file: file, line: line)
         rename.tap()
 

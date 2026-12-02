@@ -395,20 +395,26 @@ private struct DeletionSessionVault: RefreshTokenVault {
             try await self.deviceRevocationStore.purge(householdID: scope.householdID, subject: scope.subject)
         }
     }
-    func selectShop(_ id: UUID?) async {
+    @discardableResult
+    func selectShop(_ id: UUID?) async -> Bool {
         guard !guardianChildOnly, let service, let scope = projection, scope.canSelectShop == true || scope.selectionRequired == true,
-              scope.grantId == nil, !busy, !locked else { return }
+              scope.grantId == nil, !busy, !locked else { return false }
         onScopeChange?()
         clearProjection()
         busy = true; defer { busy = false }
         let start = generation
         do {
             let value = try await service.selectShop(id)
-            guard start == generation else { return }
+            guard start == generation else { return false }
+            guard value.household.id == scope.household.id, value.memberId == scope.memberId, value.grantId == nil
+            else { throw ClientError.accessEnded }
             try await finishEnrollment(value, start: start)
+            return start == generation && !locked && projection == value
         } catch {
-            guard start == generation else { return }
+            guard start == generation else { return false }
+            clearProjection()
             await show(error, start: start)
+            return false
         }
     }
     func endTripDeviceAccess(_ error: ClientError, reviewed scope: AdultRequestViewScope) async {

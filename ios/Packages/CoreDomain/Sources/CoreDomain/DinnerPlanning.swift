@@ -71,6 +71,11 @@ public struct DinnerRotationEntry: Codable, Equatable, Sendable, Identifiable {
     public init(id: UUID = UUID(), acceptedDinnerID: UUID, dayOffset: Int?, pinned: Bool = false) {
         self.id = id; self.acceptedDinnerID = acceptedDinnerID; self.dayOffset = dayOffset; self.pinned = pinned
     }
+
+    /// The date shown when selecting a night is the date used in the grocery proposal.
+    public func scheduledDay(starting start: MealDay) throws -> MealDay? {
+        try dayOffset.map { try dinnerDay(start, adding: $0) }
+    }
 }
 public struct DinnerRotation: Codable, Equatable, Sendable, Identifiable {
     public let id: UUID
@@ -970,7 +975,7 @@ public enum DinnerPlanningEngine {
         guard !selectedEntryIDs.isEmpty, selectedEntryIDs.allSatisfy({ id in rotation.entries.contains(where: { $0.id == id }) }) else { throw DinnerPlanningError.invalid("rotationSelection") }
         let changes = try rotation.entries.filter { selectedEntryIDs.contains($0.id) }.map { entry -> DinnerLedgerChange in
             guard let meal = state.acceptedDinners.first(where: { $0.id == entry.acceptedDinnerID }) else { throw DinnerPlanningError.notFound(entry.acceptedDinnerID) }
-            let day = try entry.dayOffset.map { try dinnerDay(weekStart, adding: $0) }
+            let day = try entry.scheduledDay(starting: weekStart)
             return .choose(PlannedDinner(acceptedDinnerID: meal.id, template: meal.template, day: day))
         }
         return try preview(changes: changes, tool: .rotation, ledger: ledger, state: state, access: access, phase: phase, at: now)

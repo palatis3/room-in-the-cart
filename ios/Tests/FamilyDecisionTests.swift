@@ -106,6 +106,62 @@ final class FamilyDecisionTests: XCTestCase {
         XCTAssertEqual(erased.familyDecisions?.records, [])
     }
 
+    @MainActor
+    func testRemovingRetryRequiresItsOriginalIntentAndLiveAdultScope() async throws {
+        let server = S24FixtureServer()
+        defer { server.close() }
+        let transport = HTTPTransport(session: server.makeSession())
+        let auth = AdultAuth(configuration: try .init(projectURL: server.baseURL, publishableKey: "sb_publishable_fixture_only"),
+                             vault: S24FixtureVault(), transport: transport)
+        _ = try await auth.verifyEmailCode(email: "shopper@example.invalid", code: "123456")
+        let service = HouseholdService(configuration: try .init(baseURL: server.baseURL), auth: auth,
+                                       deviceVault: S24FixtureVault(), transport: transport)
+        _ = try await service.enroll(householdID: S24FixtureServer.household)
+        let shops = try JSONEncoder().encode(HistoryOwnedShopPage(shops: [], nextCursor: nil))
+        server.intercept = { task in
+            guard task.request.url!.path.hasSuffix("/shops") else { return false }
+            Self.respond(task, bytes: shops)
+            return true
+        }
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = HistoryPendingStore(url: directory.appendingPathComponent("history.json"))
+        let access = FamilyDecisionAccess(generation: UUID(), subject: "adult", householdID: S24FixtureServer.household,
+                                          memberID: S24FixtureServer.member, shopID: nil)
+        var current: FamilyDecisionAccess? = access
+        let model = FamilyDecisionModel(access: access, service: service, store: store, currentAccess: { current })
+        func intent() throws -> FamilyDecisionIntent {
+            let id = UUID().uuidString
+            let fields: [String: Any] = ["id": id, "recordID": id, "subject": access.subject,
+                "householdID": access.householdID, "memberID": access.memberID, "shopID": S24FixtureServer.shop,
+                "deviceID": "device", "action": ["create": ["_0": ["kind": "preference", "dish": "Tacos", "decision": "Corn tortillas"]]]]
+            return try JSONDecoder().decode(FamilyDecisionIntent.self, from: JSONSerialization.data(withJSONObject: fields))
+        }
+        let original = try intent(), replacement = try intent(), epoch = await store.epoch()
+        try await store.stageDecision(original, expectedEpoch: epoch)
+        await model.load()
+        XCTAssertEqual(model.pending, original)
+
+        current = nil
+        await model.discardRetry(original)
+        let afterLock = try await store.read()
+        XCTAssertEqual(afterLock.familyDecisions?.pending, [original])
+        current = access
+        try await store.finishDecision(original, confirmed: true, expectedEpoch: epoch)
+        try await store.stageDecision(replacement, expectedEpoch: epoch)
+        await model.load()
+        await model.discardRetry(original)
+        let afterStaleConfirmation = try await store.read()
+        XCTAssertEqual(afterStaleConfirmation.familyDecisions?.pending, [replacement])
+
+        await model.discardRetry(replacement)
+        let afterRemoval = try await store.read()
+        XCTAssertNil(model.pending)
+        XCTAssertEqual(afterRemoval.familyDecisions?.pending, [])
+        XCTAssertEqual(afterRemoval.familyDecisions?.records.map(\.id), [original.recordID])
+    }
+
     func testPrivateRepairInstructionNeverImpliesThatMealWasCookedOrCreatesSharedRecord() throws {
         let need = UUID(), shop = UUID()
         var journey = PickupJourney(id: shop, savedAt: Date())

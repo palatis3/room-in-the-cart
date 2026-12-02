@@ -2424,6 +2424,142 @@
           }
         }
       }
+    },
+    "Receipt ready to review": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receipt ready to review"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recibo listo para revisar"
+          }
+        }
+      }
+    },
+    "Recipe link ready to review": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recipe link ready to review"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlace de receta listo para revisar"
+          }
+        }
+      }
+    },
+    "Grocery draft ready to review": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grocery draft ready to review"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrador de compras listo para revisar"
+          }
+        }
+      }
+    },
+    "In Room in the Cart, open Shop → Shared grocery drafts and choose the list to receive these groceries.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Room in the Cart, open Shop → Shared grocery drafts and choose the list to receive these groceries."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En Room in the Cart, abre Compras → Borradores de compras compartidos y elige la lista a la que quieres agregar estos productos."
+          }
+        }
+      }
+    },
+    "In Room in the Cart, open My Pantry → Add a receipt → Read a receipt file → Shared receipt files. Review the lines before adding food to your pantry.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Room in the Cart, open My Pantry → Add a receipt → Read a receipt file → Shared receipt files. Review the lines before adding food to your pantry."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En Room in the Cart, abre Mi despensa → Añadir un recibo → Abrir archivo → Archivos de recibos compartidos. Revisa los renglones antes de agregar alimentos a la despensa."
+          }
+        }
+      }
+    },
+    "In Room in the Cart, open Import and use recipes in Dinners. Choose Import a recipe link, then Choose a shared recipe link. Review the recipe before saving it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Room in the Cart, open Import and use recipes in Dinners. Choose Import a recipe link, then Choose a shared recipe link. Review the recipe before saving it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En Room in the Cart, abre Importar y usar recetas en Cenas. Selecciona Importar una receta mediante un enlace y luego Elegir un enlace de receta compartido. Revisa la receta antes de guardarla."
+          }
+        }
+      }
+    },
+    "Available to review until": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available to review until"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disponible para revisar hasta"
+          }
+        }
+      }
+    },
+    "You can change the time or turn off this alert here on this iPhone. When it opens, the app checks your current access to the item.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can change the time or turn off this alert here on this iPhone. When it opens, the app checks your current access to the item."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En este iPhone puedes volver aquí para cambiar la hora o desactivar el aviso. Al abrirlo, la app comprueba si todavía tienes acceso al elemento."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

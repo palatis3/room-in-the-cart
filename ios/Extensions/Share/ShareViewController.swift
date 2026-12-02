@@ -51,7 +51,7 @@ final class ShareViewController: UIViewController {
             } else if let textProvider = companions.first {
                 SelectedTextInbox.loadPlainText(from: textProvider) { [weak self] result in
                     Task { @MainActor [weak self] in
-                        guard let self, self.generation == expected, case .success(let text) = result else { return }
+                        guard let self, self.generation == expected, self.model.completion == nil, case .success(let text) = result else { return }
                         self.model.alternativeText = text
                     }
                 }
@@ -88,6 +88,7 @@ final class ShareViewController: UIViewController {
         let type = requested == .plainText ? provider.registeredTypeIdentifiers.compactMap { UTType($0) }
             .first { $0.conforms(to: .plainText) } ?? .plainText : requested
         let kind: SharedReceiptDescriptor.Kind = type == .pdf ? .pdf : type.conforms(to: .plainText) ? .text : .image
+        let suppliedName = provider.suggestedName
         provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { [weak self] url, _ in
             let result = Result { () throws -> Data in
                 guard let url else { throw SurfaceError.unavailable }
@@ -95,7 +96,7 @@ final class ShareViewController: UIViewController {
             }
             Task { @MainActor [weak self] in
                 guard let self, self.generation == expected else { return }
-                self.model.acceptReceipt(result, kind: kind, type: type)
+                self.model.acceptReceipt(result, kind: kind, type: type, suggestedName: suppliedName)
             }
         }
     }
@@ -103,6 +104,14 @@ final class ShareViewController: UIViewController {
 }
 
 @MainActor private final class ShareComposerModel: ObservableObject {
+    struct Completion: Equatable {
+        let title: String
+        let instructions: String
+        let displayName: String?
+        let expiresAt: Date
+    }
+    @Published private(set) var completion: Completion?
+    private(set) var receiptName: String?
     @Published var receiptData: Data?
     private var receiptType: UTType?
     var receiptKind: SharedReceiptDescriptor.Kind = .text
@@ -134,10 +143,18 @@ final class ShareViewController: UIViewController {
         self.alternativeText = nil
         accept(alternativeText)
     }
-    func acceptReceipt(_ result: Result<Data, Error>, kind: SharedReceiptDescriptor.Kind, type: UTType? = nil) {
+    func acceptReceipt(_ result: Result<Data, Error>, kind: SharedReceiptDescriptor.Kind, type: UTType? = nil, suggestedName: String? = nil) {
         loading = false
         do {
             let bytes = try result.get()
+            if let suggestedName {
+                let name = (suggestedName as NSString).lastPathComponent
+                    .components(separatedBy: .controlCharacters).joined()
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !name.isEmpty && name != "." && name != ".." && name != "/" {
+                    receiptName = String(name.prefix(120))
+                }
+            }
             receiptData = bytes
             receiptKind = kind
             receiptType = type
@@ -150,7 +167,7 @@ final class ShareViewController: UIViewController {
     }
 
     func saveReceipt(_ data: Data, kind: SharedReceiptDescriptor.Kind) {
-        guard !saving else { return }
+        guard !saving, completion == nil else { return }
         saving = true
         Task {
             defer { saving = false }
@@ -163,14 +180,15 @@ final class ShareViewController: UIViewController {
                 #endif
                 let saved = try await inbox.stageReceipt(data, kind: kind, id: operationID, now: Date(), type: receiptType)
                 guard saved.disposition == .pending else { throw SurfaceError.stale }
-                onSaved?()
+                complete(title: SurfaceCopy.text("Receipt ready to review"), instructions: SurfaceCopy.text("In Room in the Cart, open My Pantry → Add a receipt → Read a receipt file → Shared receipt files. Review the lines before adding food to your pantry."),
+                         displayName: receiptName, receipt: saved)
             } catch {
                 saveError = SurfaceCopy.text("Could not stage this receipt. Open the private pantry to remove an older shared file, then try again.")
             }
         }
     }
     func saveLink() {
-        guard let link, !saving else { return }
+        guard let link, !saving, completion == nil else { return }
         saving = true
         Task {
             defer { saving = false }
@@ -178,11 +196,17 @@ final class ShareViewController: UIViewController {
                 let inbox = try IOSSurfaceContainers.sharedCaptures()
                 let receipt = try await inbox.stage(link, id: operationID, now: Date())
                 guard receipt.disposition == .pending else { throw SurfaceError.stale }
-                onSaved?()
+                complete(title: SurfaceCopy.text("Recipe link ready to review"), instructions: SurfaceCopy.text("In Room in the Cart, open Import and use recipes in Dinners. Choose Import a recipe link, then Choose a shared recipe link. Review the recipe before saving it."),
+                         displayName: URL(string: link.value)?.host, receipt: receipt)
             } catch {
                 saveError = SurfaceCopy.text("Could not save this link. In Import a recipe link, paste the address or remove an older shared link and try again.")
             }
         }
+    }
+    private func complete(title: String, instructions: String, displayName: String?, receipt: InboxReceipt) {
+        completion = Completion(title: title, instructions: instructions, displayName: displayName, expiresAt: receipt.expiresAt)
+        receiptData = nil; receiptName = nil; link = nil; alternativeText = nil
+        original = ""; edited = ""
     }
     func accept(_ text: String) {
         original = text; edited = text; loading = false
@@ -196,7 +220,7 @@ final class ShareViewController: UIViewController {
     }
     func reject() { loading = false; error = SurfaceCopy.text("Select a shorter plain-text list and try again.") }
     func cancel() {
-        guard !saving else { return }
+        guard !saving, completion == nil else { return }
         saving = true
         Task { try? await session.cancel(); onCancel?() }
     }
@@ -222,7 +246,8 @@ final class ShareViewController: UIViewController {
                 let inbox = try IOSSurfaceContainers.inbox()
                 let result = try await session.save(original: original, edited: reviewEdit, now: Date(), inbox: inbox)
                 guard result.disposition == .pending else { throw SurfaceError.stale }
-                onSaved?()
+                complete(title: SurfaceCopy.text("Grocery draft ready to review"), instructions: SurfaceCopy.text("In Room in the Cart, open Shop → Shared grocery drafts and choose the list to receive these groceries."),
+                         displayName: nil, receipt: result)
             } catch SelectedTextInbox.ReviewLimit.tooManyItems {
                 self.saveError = sizeMessage
             } catch SelectedTextInbox.ReviewLimit.receiptLimitReached {
@@ -236,12 +261,13 @@ final class ShareViewController: UIViewController {
 private struct ShareComposerView: View {
     @ObservedObject var model: ShareComposerModel
     @State private var showingOriginal = false
+    @AccessibilityFocusState private var completionFocused: Bool
     @FocusState private var editing: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var heightClass
 
     private var pinsSave: Bool {
-        !typeSize.isAccessibilitySize && heightClass != .compact && !editing && !model.loading && model.error == nil
+        !typeSize.isAccessibilitySize && heightClass != .compact && !editing && !model.loading && model.error == nil && model.completion == nil
     }
 
     private var title: String {
@@ -254,7 +280,20 @@ private struct ShareComposerView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if model.loading {
+                    if let saved = model.completion {
+                        Text(saved.title)
+                            .font(.title.bold()).accessibilityAddTraits(.isHeader)
+                            .accessibilityFocused($completionFocused)
+                            .accessibilityIdentifier("share.review.ready")
+                        if let name = saved.displayName {
+                            Text(verbatim: name).font(.headline).privacySensitive()
+                        }
+                        Text(saved.instructions)
+                        LabeledContent(SurfaceCopy.text("Available to review until")) {
+                            Text(saved.expiresAt, format: .dateTime.month().day().hour().minute())
+                        }
+                        saveButton("Done") { model.onSaved?() }
+                    } else if model.loading {
                         ProgressView().frame(maxWidth: .infinity)
                     } else {
                         Text(title)
@@ -291,7 +330,9 @@ private struct ShareComposerView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(SurfaceCopy.text("Cancel")) { model.cancel() }.disabled(model.saving)
+                    if model.completion == nil {
+                        Button(SurfaceCopy.text("Cancel")) { model.cancel() }.disabled(model.saving)
+                    }
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     if editing {
@@ -300,7 +341,10 @@ private struct ShareComposerView: View {
                     }
                 }
             }
-            .interactiveDismissDisabled(model.saving)
+            .onChange(of: model.completion) { _, saved in
+                if saved != nil { editing = false; completionFocused = true }
+            }
+            .interactiveDismissDisabled(model.saving || model.completion != nil)
         }
         .tint(Color("accent"))
     }
@@ -310,6 +354,7 @@ private struct ShareComposerView: View {
             Label(error, systemImage: "exclamationmark.circle")
                 .foregroundStyle(Color("error")).accessibilityAddTraits(.updatesFrequently)
         } else if model.fileForReceiptReview != nil {
+            if let name = model.receiptName { Text(verbatim: name).font(.headline).privacySensitive() }
             Text(SurfaceCopy.text("Open Read a receipt file in My Pantry to review within seven days. Sharing keeps the file on this device until review, discard or expiry."))
         } else if let link = model.link {
             Text(verbatim: link.value)

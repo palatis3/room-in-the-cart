@@ -165,7 +165,7 @@ test('confirmed receipt, posting suspension and lost access have distinct effect
 
   writeStatus = 200;
   await send('Keep these oats');
-  assert.equal(await status.innerText(), 'Received by the shopper.');
+  assert.equal(await status.innerText(), 'Received by the household.');
   assert.equal(await item.inputValue(), '');
   await page.getByRole('heading', { name: 'Keep these oats', exact: true }).waitFor();
   assert.deepEqual(await storedItems(), ['Queued rice']);

@@ -14,6 +14,34 @@ import HouseholdClient
         DinnerGroupDraft(ServingGroup(name: name, servings: .one, isProtected: protected))
     }
 
+    func testManualDinnerWithoutGroceriesIgnoresOnlyEmptyIngredientRows() throws {
+        var draft = DinnerTemplateDraft()
+        draft.title = "Soup from the freezer"
+        draft.servings = "2"
+        let meal = try draft.template(skipEmptyIngredients: true)
+        XCTAssertTrue(meal.ingredients.isEmpty)
+        XCTAssertThrowsError(try draft.template(), "The existing recipe review keeps its ingredient validation")
+        draft.ingredients[0].amount = "2"
+        XCTAssertThrowsError(try draft.template(skipEmptyIngredients: true), "A partially entered row requires correction")
+        draft.ingredients[0].name = "Beans"
+        draft.ingredients.append(DinnerIngredientDraft())
+        let corrected = try draft.template(skipEmptyIngredients: true)
+        XCTAssertEqual(corrected.ingredients.map(\.name), ["Beans"])
+        XCTAssertEqual(corrected.ingredients.first?.quantity?.amount, try Rational(2))
+    }
+
+    func testManualDinnerDraftDetectsPartialEditsEvenWhenTemplateIsInvalid() {
+        let original = DinnerTemplateDraft()
+        var draft = original
+        draft.ingredients[0].notes = "Ask how much is left"
+        XCTAssertNotEqual(original, draft)
+        XCTAssertFalse(draft.ingredients[0].isEmptyPlaceholder)
+        draft.ingredients[0].notes = ""
+        XCTAssertEqual(original, draft)
+        draft.ingredients[0].unit = .gram
+        XCTAssertFalse(draft.ingredients[0].isEmptyPlaceholder)
+    }
+
     func testRetainedProtectedToggleReadsFallbackAfterEditorCollectionIsCleared() {
         let lunch = group("Lunch", protected: true), box = Box([lunch])
         let row = dinnerDraftBinding(lunch, in: box.binding)

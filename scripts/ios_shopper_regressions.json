@@ -119,6 +119,13 @@
   ],
   "Return from the Household offer to the same free errand": [
     "RoomInTheCartUITests/FreeJourneyUITests/testMembershipFreeReturnsToRecordsAtLargestText",
-    "RoomInTheCartUITests/FreeJourneyUITests/testHouseholdDiscoveryReturnsToDinnersAndRecordsInUSSpanish"
+    "RoomInTheCartUITests/FreeJourneyUITests/testHouseholdDiscoveryReturnsToDinnersAndStaysOutOfHistoryInUSSpanish",
+    "RoomInTheCartUITests/PlanHistoryJourneyUITests/testEnglishFreeBasketReturnsToTheSameTwoDinnerExample",
+    "RoomInTheCartUITests/PlanHistoryJourneyUITests/testSpanishLargeTypeFreeBasketReturnsToTheSameTwoDinnerExample"
+  ],
+  "Review dinner basket prices after changing nights or ingredients": [
+    "RoomInTheCartTests/DinnerSwapReviewTests/testBasketKeepsDatedEditedEvidenceWhenOnlyNightsChangeAndRejectsOtherOrigins",
+    "RoomInTheCartTests/DinnerSwapReviewTests/testBasketSplitIgnoresHiddenUnfinishedSharedPackEvidence",
+    "RoomInTheCartTests/DinnerSwapReviewTests/testBasketDoesNotPriceRenamedOrEditedLineFromEarlierPackSelection"
   ]
 }

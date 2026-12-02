@@ -67,7 +67,7 @@ struct DinnerCalendarCopyView: View {
             }
             Section {
                 Text(applePlanningText("In the Calendar editor, review the title, time and destination calendar. People sharing that calendar may see the event."))
-                Text(applePlanningText("This is a one-time copy. Moving dinner in the meal plan will not move the calendar event."))
+                Text(applePlanningText("This is a one-time copy. Edit or remove the event in Calendar. Moving dinner in the meal plan will not move the calendar event."))
                 if saved {
                     Text(applePlanningText("Copy saved to Calendar."))
                 } else {
