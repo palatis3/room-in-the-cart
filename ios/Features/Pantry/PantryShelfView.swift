@@ -95,6 +95,7 @@ struct PantryShelfView: View {
         .navigationTitle(pantryText("Count one shelf"))
         .privacySensitive()
         .onChange(of: location) { _, _ in selected.removeAll() }
+        .accessibilityHidden(sheet != nil)
         .modifier(PantryEntryPresentation(model: model, accessAllowed: presentation != nil, sheet: $sheet, handlesReview: sheet != nil, didSave: {
             defer { editingSession = nil; editingLot = nil; adding = false }
             guard let access, let original = editingSession, let saved = model.savedLotID,

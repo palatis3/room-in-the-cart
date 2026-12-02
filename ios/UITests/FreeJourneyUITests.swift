@@ -796,13 +796,15 @@ import XCTest
         let location = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", locationPrefix)).firstMatch
         reveal(location)
         let freezerLotID = try XCTUnwrap(UUID(uuidString: String(location.identifier.dropFirst(locationPrefix.count))))
+        XCTAssertFalse(app.buttons["Finish shelf count"].exists, "The shelf behind the open batch must be hidden from accessibility.")
         tap(app.buttons["pantry.voiceUsedSome"])
         tap(app.buttons["pantry.recordOneUse"])
         tap(app.buttons["pantry.usageHistory"])
         let count = element("pantry.usageCount")
         XCTAssertTrue(count.waitForExistence(timeout: 8))
-        XCTAssertTrue(count.label.contains("1") || count.value as? String == "1", count.debugDescription)
-        tap(app.navigationBars.buttons.firstMatch)
+        XCTAssertTrue(count.label.hasSuffix(", 1") || count.value as? String == "1", count.debugDescription)
+        XCTAssertFalse(element("pantry.usageEvent.1").exists)
+        tap(app.navigationBars["Usage history"].buttons["BackButton"])
         let recount = app.buttons["pantry.recount"]
         reveal(recount)
         XCTAssertEqual(recount.label, "Record how much is left")
@@ -831,7 +833,8 @@ import XCTest
         tap(found.firstMatch)
         tap(app.buttons["pantry.usageHistory"])
         XCTAssertTrue(count.waitForExistence(timeout: 8))
-        XCTAssertTrue(count.label.contains("1") || count.value as? String == "1")
+        XCTAssertTrue(count.label.hasSuffix(", 1") || count.value as? String == "1", count.debugDescription)
+        XCTAssertFalse(element("pantry.usageEvent.1").exists)
 
     }
 

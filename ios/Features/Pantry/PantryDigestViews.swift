@@ -130,7 +130,10 @@ extension PantryDigestAccess {
     }
 
     private func scopeAware(_ content: Content, current: PantryDigestAccess?) -> some View {
+        // Saved-batch destinations can be pushed from a nested scan or receipt sheet.
+        // Keep their household across a save while the digest access rechecks the shelf.
         content.environment(\.pantryDigestAccess, current)
+            .environment(\.livePantryHousehold, household)
             .onChange(of: household.deviceReminderPersona) { _, _ in clearScope() }
             .onChange(of: child.presented, initial: true) { _, active in if active { clearScope() } }
             .onChange(of: household.projection?.grantId) { _, grant in if grant != nil { clearScope() } }
