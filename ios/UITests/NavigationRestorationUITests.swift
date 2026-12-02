@@ -388,10 +388,13 @@ import XCTest
         XCTAssertEqual(row.value as? String, "No lo encontré en esta tienda")
         capture("Spanish large text full list keeps the same visit")
         tap(row)
+        let detailTitle = "Detalles del artículo"
+        XCTAssertTrue(app.navigationBars[detailTitle].waitForExistence(timeout: 8))
         tap(app.buttons["Deshacer el cambio de Limes"])
-        reveal(row)
-        XCTAssertNotEqual(row.label, "Revisar la parada para Limes")
+        app.revealRestoredGrocery(row, afterDismissing: detailTitle)
+        XCTAssertEqual(row.label, "Marcar Limes")
         let details = app.buttons["ledgerInspect-" + id]
+        reveal(details)
         XCTAssertTrue((details.value as? String)?.contains("3") == true)
         XCTAssertTrue((details.value as? String)?.contains("Produce") == true)
     }
@@ -758,13 +761,15 @@ extension XCUIApplication {
         return buttons.matching(NSPredicate(format: "label IN %@ AND identifier == %@", labels, "cabinet")).firstMatch
     }
 
-    /// The history footer retains its scroll position while a restored grocery returns to the active section above.
-    func revealRestoredGrocery(_ grocery: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(navigationBars["List history"].waitForNonExistence(timeout: 8), file: file, line: line)
+    /// A restored grocery can be above the retained footer or below a refreshed list header.
+    func revealRestoredGrocery(_ grocery: XCUIElement, afterDismissing sheetTitle: String = "List history",
+                               file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(navigationBars[sheetTitle].waitForNonExistence(timeout: 8), file: file, line: line)
         let list = collectionViews.firstMatch
-        for _ in 0..<8 {
+        for attempt in 0..<16 {
             if grocery.exists && grocery.isHittable { return }
-            list.swipeDown()
+            if attempt < 8 { list.swipeDown(velocity: .slow) }
+            else { list.swipeUp(velocity: .slow) }
         }
         XCTAssertTrue(grocery.exists && grocery.isHittable, "The restored grocery must return to the active list.", file: file, line: line)
     }
