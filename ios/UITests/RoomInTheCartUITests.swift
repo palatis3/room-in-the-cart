@@ -903,7 +903,13 @@ final class RoomInTheCartUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts[corrected].waitForExistence(timeout: 8))
             tap(app.buttons[spanish ? "Volver a la revisión" : "Back to review"])
             tap(commit)
-            tap(app.buttons["ledgerInStore"])
+            // Closing the first-list sheet briefly exposes Shop before the saved list opens.
+            let destination = spanish ? "Lista de compras" : "Shopping list"
+            XCTAssertTrue(app.navigationBars[destination].waitForExistence(timeout: 10))
+            let selected = app.buttons["ledgerShopPicker"]
+            XCTAssertTrue(selected.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            XCTAssertEqual(selected.label, destination)
+            tap(app.collectionViews.buttons["ledgerInStore"])
             let check = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                                                        "inStoreCheck-", corrected)).firstMatch
             reveal(check)
