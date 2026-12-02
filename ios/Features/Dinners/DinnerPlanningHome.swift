@@ -96,6 +96,19 @@ private enum TonightSelection: Hashable {
     case cooked(UUID)
 }
 
+struct DinnerFirstListOrigin: Identifiable {
+    let id = UUID()
+    let workspace: UUID
+    let owner: CapturePrivateIdentity
+    let accessGeneration: UUID
+
+    @MainActor func matches(ledger: LedgerModel, access: WorkspaceAccess, household: HouseholdModel) -> Bool {
+        UIApplication.shared.isProtectedDataAvailable && ledger.ready && !ledger.hasPendingLedgerDeletion &&
+            ledger.sourceWorkspaceID == workspace && access.generation == accessGeneration &&
+            household.projection?.grantId == nil && CapturePrivateIdentity.current(access: access, household: household) == owner
+    }
+}
+
 struct DinnerWorkspaceView<SaveStatus: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject var model: DinnerFeatureModel
@@ -127,17 +140,12 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         let id = UUID()
         let destination: Destination
     }
-    private struct FirstList: Identifiable {
-        let id = UUID()
-        let workspace: UUID
-        let owner: CapturePrivateIdentity
-    }
     private struct FirstDinner {
-        let source: FirstList
+        let source: DinnerFirstListOrigin
         let shopID: UUID
     }
     @EnvironmentObject private var workspaceAccess: WorkspaceAccess
-    @State private var firstList: FirstList?
+    @State private var firstList: DinnerFirstListOrigin?
     @State private var firstDinner: FirstDinner?
     @State private var listSheetClosed = true
     @State private var plannerSheet: PlannerSheet?
@@ -288,12 +296,11 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             listSheetClosed = true
             openFirstDinnerIfReady()
         }) { source in
-            if let ledger = privateRecipeLibrary {
-                DinnerFirstListPicker(ledger: ledger, authorized: { firstList?.id == source.id && permitsFirstList(source) },
-                    selected: { id in
-                        guard firstList?.id == source.id, permitsFirstList(source) else { return }
-                        firstDinner = FirstDinner(source: source, shopID: id)
-                    })
+            if let ledger = privateRecipeLibrary, let household {
+                DinnerFirstListPicker(ledger: ledger, access: workspaceAccess, household: household,
+                                      source: source, permitsPlanning: model.basketPrepAccess) { id in
+                    firstDinner = FirstDinner(source: source, shopID: id)
+                }
             } else { Text(dinnerText("Planning access changed or expired. Reconnect and review again.")) }
         }
         .sheet(item: $plannerSheet, onDismiss: {
@@ -348,8 +355,9 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         return CapturePrivateIdentity.current(access: workspaceAccess, household: household)
     }
 
-    private func permitsFirstList(_ source: FirstList) -> Bool {
-        privateOwner == source.owner && privateRecipeLibrary?.sourceWorkspaceID == source.workspace
+    private func permitsFirstList(_ source: DinnerFirstListOrigin) -> Bool {
+        guard let ledger = privateRecipeLibrary, let household else { return false }
+        return source.matches(ledger: ledger, access: workspaceAccess, household: household)
     }
 
     private func openFirstDinnerIfReady() {
@@ -368,7 +376,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             Button {
                 firstDinner = nil
                 listSheetClosed = false
-                firstList = FirstList(workspace: workspace, owner: owner)
+                firstList = DinnerFirstListOrigin(workspace: workspace, owner: owner, accessGeneration: workspaceAccess.generation)
             } label: {
                 JournalActionLabel(dinnerText("Plan a dinner"), systemImage: "calendar.badge.plus")
             }
@@ -534,34 +542,53 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
 
 private struct DinnerFirstListPicker: View {
     @ObservedObject var ledger: LedgerModel
-    let authorized: @MainActor () -> Bool
+    @ObservedObject var access: WorkspaceAccess
+    @ObservedObject var household: HouseholdModel
+    let source: DinnerFirstListOrigin
+    let permitsPlanning: @MainActor () -> Bool
     let selected: (UUID) -> Void
     @State private var creating: Bool
+    @State private var presented = false
     @Environment(\.dismiss) private var dismiss
 
-    init(ledger: LedgerModel, authorized: @escaping @MainActor () -> Bool, selected: @escaping (UUID) -> Void) {
+    init(ledger: LedgerModel, access: WorkspaceAccess, household: HouseholdModel, source: DinnerFirstListOrigin,
+         permitsPlanning: @escaping @MainActor () -> Bool, selected: @escaping (UUID) -> Void) {
         self.ledger = ledger
-        self.authorized = authorized
+        self.access = access
+        self.household = household
+        self.source = source
+        self.permitsPlanning = permitsPlanning
         self.selected = selected
         _creating = State(initialValue: ledger.workspace.shops.isEmpty)
     }
 
+    private var authorized: Bool {
+        permitsPlanning() && source.matches(ledger: ledger, access: access, household: household)
+    }
+
+    private func canChooseList() -> Bool { presented && authorized && ledger.shop == nil }
+
+    private func continueWithList(_ id: UUID) {
+        guard presented, authorized, ledger.shop?.id == id else { return }
+        selected(id)
+    }
+
     var body: some View {
         NavigationStack {
-            if !authorized() {
+            if !authorized {
                 Text(dinnerText("Planning access changed or expired. Reconnect and review again."))
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Close")) { dismiss() } } }
             } else if creating {
                 LedgerNewShopView(model: ledger, namingShoppingList: true,
-                                  authorize: { authorized() && ledger.shop == nil }, onShopSelected: selected)
+                                  authorize: canChooseList, onShopSelected: continueWithList)
             } else {
                 WorkingForm {
                     Section {
                         ForEach(ledger.workspace.shops) { shop in
                             Button(shop.title) {
                                 Task {
-                                    await ledger.selectShop(shop.id, authorize: { authorized() && ledger.shop == nil },
-                                        onSelected: { id in selected(id); dismiss() })
+                                    await ledger.selectShop(shop.id, authorize: canChooseList,
+                                        onSelected: { id in continueWithList(id); dismiss() })
                                 }
                             }
                         }
@@ -574,6 +601,8 @@ private struct DinnerFirstListPicker: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Cancel")) { dismiss() } } }
             }
         }
+        .onAppear { presented = true }
+        .onDisappear { presented = false }
         .interactiveDismissDisabled(ledger.saving)
     }
 }

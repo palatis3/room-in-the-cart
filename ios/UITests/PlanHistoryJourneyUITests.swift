@@ -40,6 +40,7 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         if spanish {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
+        if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
         app.launch()
         tap(app.tabBars.buttons[spanish ? "Cenas" : "Dinners"])
         XCTAssertEqual(app.buttons["dinner.saveFirstRecipe"].label, spanish ? "Guardar una receta" : "Save a recipe")
