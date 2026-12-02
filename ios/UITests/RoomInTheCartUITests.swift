@@ -873,9 +873,15 @@ final class RoomInTheCartUITests: XCTestCase {
             let change = app.buttons["ledgerImportEdit-4"]
             revealReviewAction(change, above: commit)
             change.tap()
-            let name = app.textFields["ledgerImportName-4"]
-            tap(name)
-            name.typeKey("a", modifierFlags: .command)
+            let name = element("ledgerImportName-4")
+            XCTAssertTrue(name.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            name.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            XCTAssertEqual(name.value as? String, words[3])
+            // Tap past the short name inside the input to place the caret at its end.
+            name.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.8)).tap()
+            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: words[3].count))
+            XCTAssertEqual(name.value as? String, "")
             let corrected = spanish ? "Leche entera" : "Whole milk"
             name.typeText(corrected)
             XCTAssertEqual(name.value as? String, corrected)

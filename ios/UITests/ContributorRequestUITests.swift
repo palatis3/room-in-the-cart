@@ -81,16 +81,26 @@ import XCTest
         tap(app.buttons["householdStaple.purchase"])
         tap(element("householdStaple.delivery"))
         tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Oats")).firstMatch)
-        fill("Oats", into: "householdStaple.name")
+        let name = app.textFields["householdStaple.name"]
+        // Let the delivery menu close before revealing a field inside the sheet.
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: name)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed)
+        fill("Oats", into: "householdStaple.name", input: name)
         tap(app.buttons["householdStaple.review"])
         XCTAssertTrue(app.staticTexts["Received usable quantity"].waitForExistence(timeout: 10))
         tap(app.buttons["householdStaple.confirmPurchase"])
         XCTAssertTrue(app.staticTexts["1 reviewed purchase"].waitForExistence(timeout: 10))
-        tap(app.buttons["Done"])
+        let closeReminders = app.navigationBars["Staple reminders"].buttons["Done"]
+        tap(closeReminders)
         tap(entry)
         XCTAssertTrue(app.staticTexts["1 reviewed purchase"].waitForExistence(timeout: 10))
         XCTAssertFalse(have.exists)
         XCTAssertTrue(app.staticTexts["3 reviewed purchases"].exists)
+        tap(closeReminders)
+        let pantryBar = app.navigationBars["Household pantry"]
+        let closePantry = pantryBar.buttons["household.closePantry"]
+        tap(closePantry.exists ? closePantry : pantryBar.buttons["BackButton"])
+        XCTAssertTrue(app.navigationBars["Household"].waitForExistence(timeout: 8))
     }
 
     func testHouseholdTonightReviewsARecipeWithoutAShopAndCancelKeepsItUnscheduled() {

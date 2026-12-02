@@ -928,8 +928,9 @@ import XCTest
     func testConfirmedPackAtHomeFindsOnlyItsTwoPhysicalBatchesAfterRelaunch() {
         launch(reset: true)
         tap(app.tabBars.buttons["Pantry"])
-        tap(app.buttons["pantry.setup.apply"])
-        tap(app.pantryToolButton("pantry.productBatch"))
+        tapVisibleFormRow(app.buttons["pantry.setup.apply"])
+        XCTAssertTrue(app.pantryToolsNavigationBar.waitForExistence(timeout: 20))
+        tap(app.buttons["pantry.productBatch"])
         let code = app.textFields["productBatch.code"]
         addTypedProduct("012345000058", using: code)
         tap(app.buttons["productBatch.row.0"])
@@ -944,8 +945,13 @@ import XCTest
         closeReviewedProduct()
         tap(app.buttons["pack.separate.0"])
         closeReviewedProduct()
-        tap(app.buttons["pack.source"])
-        tap(app.buttons["Counted at home"])
+        let source = app.buttons["pack.source"]
+        let sourceValue = CGVector(dx: 0.8, dy: 0.5)
+        reveal(source, initiallyUpward: false, requiredHit: sourceValue)
+        source.coordinate(withNormalizedOffset: sourceValue).tap()
+        let countedAtHome = app.buttons["Counted at home"]
+        XCTAssertTrue(countedAtHome.waitForExistence(timeout: 5))
+        countedAtHome.tap()
         XCTAssertFalse(app.textFields["productBatch.merchant"].exists)
         enableSwitch("productBatch.received")
         tap(app.buttons["productBatch.review"])

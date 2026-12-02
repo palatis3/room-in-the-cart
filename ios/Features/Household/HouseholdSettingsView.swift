@@ -7,12 +7,17 @@ struct HouseholdSettingsView: View {
     var continuesAfterWorkspaceLock = false
     var showsMembershipDiscovery = false
     @State private var visibleEntry: UUID?
+    @State private var openedPantry: PantrySheet?
     @State private var guardianSheet: GuardianSheet?
 
     private struct GuardianSheet: Identifiable {
         let id = UUID()
         let scope: GuardianRuntimeScope?
         let lifecycle: HouseholdLifecycleModel
+    }
+    private struct PantrySheet: Identifiable {
+        let id = UUID()
+        let scope: HouseholdPantryRuntime
     }
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var workspace: WorkspaceAccess
@@ -48,6 +53,22 @@ struct HouseholdSettingsView: View {
                     ProgressView(ht("Checking service…"))
                 }
             } else { householdForm }
+        }
+        .sheet(item: $openedPantry) { opened in
+            NavigationStack {
+                if model.householdPantryScope == opened.scope, let service = model.service {
+                    HouseholdPantryView(household: model, scope: opened.scope, service: service)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(ht("Done")) { openedPantry = nil }
+                                    .accessibilityIdentifier("household.closePantry")
+                            }
+                        }
+                }
+            }
+        }
+        .onChange(of: model.householdPantryScope) { _, scope in
+            if let openedPantry, openedPantry.scope != scope { self.openedPantry = nil }
         }
         .sheet(item: $guardianSheet) { opened in
             NavigationStack {
@@ -262,7 +283,13 @@ struct HouseholdSettingsView: View {
                     }
                     if let lifecycle = model.lifecycle { HouseholdInvitedDinnerEntry(model: lifecycle, scope: projection) }
                     Section(ht("Connected household")) {
-                        HouseholdPantryLink(household: model)
+                        if #available(iOS 18, *) {
+                            HouseholdPantryLink(household: model)
+                        } else if let scope = model.householdPantryScope, model.service != nil {
+                            // Pushing the pantry from this form can stall iOS 17 during layout.
+                            Button(householdPantryText("Household pantry")) { openedPantry = PantrySheet(scope: scope) }
+                                .accessibilityIdentifier("household.pantry")
+                        }
                         HouseholdMealPreferencesLink(household: model)
                         if model.membershipSession != nil {
                             NavigationLink(tr("Household membership")) { MembershipEntryView(household: model) }
