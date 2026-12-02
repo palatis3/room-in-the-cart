@@ -817,6 +817,11 @@ private struct PantrySavedLotDestination: View {
     @State private var verified = false
     @State private var unavailable = false
 
+    private struct VerificationAccess: Equatable {
+        let holdsRoute: Bool
+        let authorized: Bool
+    }
+
     private var authorized: Bool {
         opening.authorized() && access?.scope == opening.scope && access?.authorized() == true && model.snapshot?.state.workspaceID == opening.scope.origin
     }
@@ -828,7 +833,7 @@ private struct PantrySavedLotDestination: View {
     }
 
     var body: some View {
-        Group {
+        ZStack {
             if !holdsRoute || unavailable {
                 Text(pantryText("This saved batch is no longer available."))
             } else if verified {
@@ -843,7 +848,9 @@ private struct PantrySavedLotDestination: View {
             }
         }
         .privacySensitive()
-        .task(id: holdsRoute) {
+        // A permission prompt can keep this destination mounted before its first read.
+        // Verify on authorization return even when the route stayed mounted throughout.
+        .task(id: VerificationAccess(holdsRoute: holdsRoute, authorized: authorized)) {
             guard holdsRoute else { verified = false; unavailable = true; return }
             guard !verified, authorized else { return }
             unavailable = false

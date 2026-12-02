@@ -1,6 +1,8 @@
 import XCTest
 import CryptoKit
 import UIKit
+import SwiftUI
+import Combine
 import CoreDomain
 import LocalStore
 import SQLite3
@@ -67,6 +69,70 @@ final class PantryModelTests: XCTestCase {
         allowed = true
         await model.loadDigestReview { true }
         XCTAssertEqual(model.snapshot?.lots.first?.id, lot.id)
+    }
+
+    func testSavedBatchStartsVerificationAfterAnInitialPermissionPause() async throws {
+        let (directory, store) = try await database()
+        let cleanup = SQLiteFixtureDirectory(directory, test: self)
+        cleanup.track(store)
+        let paused = expectation(description: "Saved batch destination mounted under the permission prompt")
+        let prematureRead = expectation(description: "The covered destination attempted to read the pantry")
+        prematureRead.isInverted = true
+        let detailLoaded = expectation(description: "The verified batch detail loaded its shelf on appearance")
+        var current = true
+        let model = PantryModel(repository: PantryRepository(store: store, authorize: {
+            if !current { prematureRead.fulfill() }
+            return current
+        }))
+        await model.load()
+        let lot = try await add(model)
+        let owner = CapturePrivateIdentity(actorID: UUID(), subject: nil, householdID: nil, memberID: nil, role: nil)
+        var mounted = false
+        let access = PantryDigestAccess(scope: .init(origin: store.workspaceID, identity: owner),
+            retainsPresentation: {
+                if !mounted { mounted = true; paused.fulfill() }
+                return !current
+            }, authorized: { current })
+        current = false
+        // Verification reads the repository without publishing a snapshot.
+        // The detail's normal appearance read publishes only after it opens.
+        let observed = model.$snapshot.dropFirst().first { snapshot in
+            snapshot?.lots.contains(where: { $0.id == lot.id }) == true
+        }.sink { _ in detailLoaded.fulfill() }
+        defer { observed.cancel() }
+
+        struct DestinationHost: View {
+            let model: PantryModel
+            let access: PantryDigestAccess
+            let phases: PassthroughSubject<ScenePhase, Never>
+            @State var selection: PantrySavedLotRoute?
+            @State var phase: ScenePhase = .inactive
+
+            var body: some View {
+                NavigationStack {
+                    Text(verbatim: "Saved batches")
+                        .pantrySavedLotNavigation(model: model, selection: $selection)
+                }
+                .environment(\.scenePhase, phase)
+                .environment(\.pantryDigestAccess, access)
+                .onReceive(phases) { phase = $0 }
+            }
+        }
+        let phases = PassthroughSubject<ScenePhase, Never>()
+        let controller = UIHostingController(rootView: DestinationHost(model: model, access: access, phases: phases,
+            selection: PantrySavedLotRoute(lotID: lot.id, opening: access)))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = .normal - 1
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        await fulfillment(of: [paused], timeout: 5)
+        await fulfillment(of: [prematureRead], timeout: 0.2)
+
+        current = true
+        phases.send(.active)
+        await fulfillment(of: [detailLoaded], timeout: 5)
     }
 
     private func reserve(_ lot: InventoryLot, store: ComparisonStore) async throws -> InventoryReservation {
