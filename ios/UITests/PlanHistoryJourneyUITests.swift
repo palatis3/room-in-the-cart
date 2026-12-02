@@ -25,6 +25,81 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         exerciseFreeBasket(spanish: true)
     }
 
+    func testEnglishPlanFirstDinnerCarriesThroughListCreationAndRestoresManualValues() {
+        exerciseFirstDinner(spanish: false)
+    }
+
+    func testSpanishPlanFirstDinnerCarriesThroughListCreationAndRestoresManualValues() {
+        exerciseFirstDinner(spanish: true)
+    }
+
+    private func exerciseFirstDinner(spanish: Bool) {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages",
+                               spanish ? "(es-MX)" : "(en)", "-AppleLocale", spanish ? "es_MX" : "en_US"]
+        if spanish {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
+        app.launch()
+        tap(app.tabBars.buttons[spanish ? "Cenas" : "Dinners"])
+        XCTAssertEqual(app.buttons["dinner.saveFirstRecipe"].label, spanish ? "Guardar una receta" : "Save a recipe")
+        let first = app.buttons["dinner.firstPlan"]
+        let shopName = app.descendants(matching: .any).matching(identifier: "ledgerShopName")
+            .matching(NSPredicate(format: "elementType IN %@", [XCUIElement.ElementType.textField.rawValue,
+                                                               XCUIElement.ElementType.textView.rawValue])).firstMatch
+        tap(first)
+        XCTAssertTrue(shopName.waitForExistence(timeout: 5))
+        tap(app.buttons[spanish ? "Cancelar" : "Cancel"])
+        tap(first)
+        tap(shopName)
+        shopName.typeText("Mercado")
+        tap(app.buttons["ledger.shopName.done"])
+        tap(app.buttons["ledgerCreateShop"])
+        let name = app.textFields["ledgerDinnerTitle"]
+        let servings = app.textFields["ledgerDinnerServings"]
+        let done = app.buttons[spanish ? "Listo" : "Done"]
+        let meal = spanish ? "Tacos de frijoles" : "Bean tacos"
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        tap(name)
+        name.typeText(meal)
+        tap(done)
+        tap(servings)
+        servings.typeText("2")
+        tap(done)
+        let date = app.datePickers["dinner.manual.date"]
+        reveal(date)
+        let chosenDay = date.buttons.firstMatch.label
+        XCTAssertFalse(chosenDay.isEmpty)
+        let review = app.buttons["ledgerReviewDinner"]
+        tap(review)
+        let previewMeal = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'dinnerPreviewMeal-'"))
+        XCTAssertTrue(previewMeal.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(previewMeal.count, 1)
+        XCTAssertTrue(previewMeal.firstMatch.label.contains(meal))
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'dinnerPreviewNeed-'")).firstMatch.exists)
+        tap(app.buttons["dinner.preview.cancel"])
+        reveal(name, towardTop: true)
+        XCTAssertEqual(name.value as? String, meal)
+        reveal(servings)
+        XCTAssertEqual(servings.value as? String, "2")
+        reveal(date)
+        XCTAssertEqual(date.buttons.firstMatch.label, chosenDay)
+        tap(review)
+        tap(app.buttons["dinnerApply"])
+        let receipt = app.descendants(matching: .any).matching(identifier: "dinner.manual.saved").firstMatch
+        XCTAssertTrue(receipt.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["dinner.manual.savedDate"].exists)
+        tap(app.buttons["dinner.manual.done"])
+        tap(app.buttons["dinner.earlier"])
+        let finder = app.searchFields.firstMatch
+        tap(finder)
+        finder.typeText("Tacos\n")
+        let found = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dinnerOccurrence-'"))
+        XCTAssertTrue(found.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(found.count, 1)
+        XCTAssertTrue(found.firstMatch.label.contains(meal))
+    }
+
     private func exerciseFreeBasket(spanish: Bool) {
         continueAfterFailure = false
         app.launchArguments = ["--ui-testing", "--reset-test-workspace",

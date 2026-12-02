@@ -49,6 +49,10 @@ struct DinnerRotationsView: View {
                         .font(.body).foregroundStyle(Theme.secondary)
                 }
                 Section {
+                    DinnerDecisionButton(model: model, title: dinnerText("Choose dinners from last week"),
+                                         identifier: "dinner.rotation.repeatLastWeek", systemImage: "calendar.badge.clock") {
+                        DinnerRepeatWeekView(model: model, initialDate: weekStart)
+                    }
                     if #available(iOS 18, *) {
                         NavigationLink { DinnerTemplateEditor(model: model, purpose: .manual) } label: { manualDinnerLabel }
                             .accessibilityIdentifier("dinner.rotation.manual")

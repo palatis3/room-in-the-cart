@@ -51,6 +51,12 @@ struct DinnerBasketGroceryDraft: Identifiable {
     var observed = Date()
     var selectedOffer: PackOffer?
 
+    var reviewPriority: Int {
+        if needsPriceReview { return 0 }
+        if price.isEmpty || amount.isEmpty { return 1 }
+        return 2
+    }
+
     static func prepare(recipes: [AcceptedDinner], shop: ShoppingLedger, history: [LedgerPackSelection],
                         workspace: UUID, preserving previous: [Self] = []) throws -> [Self] {
         let origin = Source(workspace: workspace, shop: shop.id, revision: shop.revisionID,
