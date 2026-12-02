@@ -782,7 +782,8 @@ import XCTest
         XCTAssertTrue(freezer.label.contains("A19") && freezer.label.contains("Freezer") && freezer.label.contains("261206"), freezer.label)
         capture("Kitchen 4 - saved physical lots")
         tap(freezer)
-        XCTAssertTrue(app.navigationBars["Oat milk"].waitForExistence(timeout: 8),
+        let lotBar = app.navigationBars["Oat milk"]
+        XCTAssertTrue(lotBar.waitForExistence(timeout: 8),
                       "Opening the second saved batch must show its detail.")
         let amount = element("pantry.lotSummary")
         reveal(amount)
@@ -808,11 +809,14 @@ import XCTest
         XCTAssertTrue(count.waitForExistence(timeout: 8))
         XCTAssertTrue(count.label.hasSuffix(", 1") || count.value as? String == "1", count.debugDescription)
         XCTAssertFalse(element("pantry.usageEvent.1").exists)
-        tap(app.navigationBars["Usage history"].buttons["BackButton"])
+        tap(app.navigationBars["Usage history"].buttons.element(boundBy: 0))
+        XCTAssertTrue(lotBar.waitForExistence(timeout: 8))
+        reveal(location)
+        XCTAssertEqual(location.identifier, locationPrefix + freezerLotID.uuidString)
         let recount = app.buttons["pantry.recount"]
         reveal(recount)
         XCTAssertEqual(recount.label, "Record how much is left")
-        tap(app.navigationBars["Oat milk"].buttons["BackButton"])
+        tap(lotBar.buttons.element(boundBy: 0))
         XCTAssertTrue(app.navigationBars["Scan products"].waitForExistence(timeout: 8))
         let fridge = app.buttons["productBatch.openLot.0"]
         reveal(fridge)
