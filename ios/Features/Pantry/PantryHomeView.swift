@@ -760,27 +760,33 @@ extension EnvironmentValues {
 }
 
 /// Resolves a result by immutable lot ID every time it opens, within its original private scope.
-struct PantrySavedLotLink: View {
+struct PantrySavedLotLink<Label: View>: View {
     @ObservedObject var model: PantryModel
     let lotID: UUID
     let scope: PantryDigestScope
-    let label: String
-    let identifier: String
+    @Binding var selection: PantrySavedLotRoute?
+    @ViewBuilder var label: () -> Label
     @Environment(\.pantryDigestAccess) private var access
 
     var body: some View {
         if let access, access.scope == scope, access.authorized(),
            model.snapshot?.state.workspaceID == scope.origin {
-            NavigationLink(value: PantrySavedLotRoute(lotID: lotID, opening: access)) {
-                Text(pantryText("Open saved batch"))
+            Button {
+                guard access.authorized(), model.snapshot?.state.workspaceID == scope.origin else { return }
+                selection = PantrySavedLotRoute(lotID: lotID, opening: access)
+            } label: {
+                HStack {
+                    label()
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                }.contentShape(Rectangle())
             }
-            .accessibilityLabel(pantryText("Open saved batch") + " · " + label)
-            .accessibilityIdentifier(identifier)
+            .buttonStyle(.plain)
         }
     }
 }
 
-/// Value navigation keeps the destination alive when an in-flight use temporarily hides the source row.
 struct PantrySavedLotRoute: Hashable {
     let lotID: UUID
     let opening: PantryDigestAccess
@@ -793,8 +799,9 @@ struct PantrySavedLotRoute: Hashable {
 }
 
 extension View {
-    func pantrySavedLotNavigation(model: PantryModel) -> some View {
-        navigationDestination(for: PantrySavedLotRoute.self) { route in
+    // Present from the source screen so nested scans keep their place and a refreshing row can disappear.
+    func pantrySavedLotNavigation(model: PantryModel, selection: Binding<PantrySavedLotRoute?>) -> some View {
+        navigationDestination(item: selection) { route in
             PantrySavedLotDestination(model: model, lotID: route.lotID, opening: route.opening)
         }
     }
@@ -1164,6 +1171,7 @@ private struct PantryLotView: View {
                         }
                     }
                     PantryStorageReadout(value: pantryPlacePath(lot.location, lot.namedPlace))
+                        .accessibilityIdentifier("pantry.lotLocation." + lot.id.uuidString)
                     if let source = lot.spreadsheetRow { PantrySpreadsheetEvidenceView(evidence: source) }
                     if let opened = lot.openedAt {
                         LabeledContent(pantryText("Opened"), value: opened.formatted(date: .abbreviated, time: .shortened))

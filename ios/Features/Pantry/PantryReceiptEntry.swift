@@ -75,6 +75,7 @@ struct PantryReceiptEntry: View {
     @State private var savedGeneration: UUID?
     @State private var addedFood: [ReceiptAcquisition] = []
     @State private var savedLots: [SavedLot]?
+    @State private var selectedSavedLot: PantrySavedLotRoute?
     @State private var savedCounts: (stock: Int, other: Int, leftOut: Int)?
     private struct CommittedReceiptReference: Identifiable {
         let id: UUID
@@ -123,7 +124,7 @@ struct PantryReceiptEntry: View {
             .environment(\.privateReceiptDraft, initialSource == nil && model.permitsPrivateReceiptDraft
                          ? PrivateReceiptDraftContext(model: model, session: draftSession, closeReceipt: { dismiss() }) : nil)
         }
-        .pantrySavedLotNavigation(model: model)
+        .pantrySavedLotNavigation(model: model, selection: $selectedSavedLot)
         .task(id: inboxScope) {
             waitingFiles = []
             waitingScope = nil
@@ -983,8 +984,11 @@ struct PantryReceiptEntry: View {
                     }
                 }
                 let label = [lot.name, pantryPlacePath(lot.location, lot.namedPlace), lot.packageBatchLabel].joined(separator: " · ")
-                PantrySavedLotLink(model: model, lotID: row.id, scope: scope, label: label,
-                                   identifier: "receipt.openLot." + String(row.ordinal))
+                PantrySavedLotLink(model: model, lotID: row.id, scope: scope, selection: $selectedSavedLot) {
+                    Text(pantryText("Open saved batch"))
+                }
+                .accessibilityLabel(pantryText("Open saved batch") + " · " + label)
+                .accessibilityIdentifier("receipt.openLot." + String(row.ordinal))
             } else { Text(pantryText("This saved batch is no longer available.")) }
         }
     }

@@ -168,6 +168,7 @@ struct PantryPackFind: View {
     @State private var lookupScope: PantryDigestAccess?
     @State private var readCode: CapturedBarcode?
     @State private var review: PackageReview?
+    @State private var selectedSavedLot: PantrySavedLotRoute?
     @State private var returnToReview: UUID?
     private var canReview: Bool { allowsPackageReview && model.canEdit && scene == .active && scoped != nil }
     private var authorized: Bool { model.phase == .ready && model.snapshot?.state.workspaceID == origin }
@@ -200,7 +201,7 @@ struct PantryPackFind: View {
                                             .environment(\.pantryDigestAccess, nil)
                                     } label: { PackLotLabel(lot: lot, access: nil) }
                                 } else if let scoped {
-                                    NavigationLink(value: PantrySavedLotRoute(lotID: lot.id, opening: scoped)) {
+                                    PantrySavedLotLink(model: model, lotID: lot.id, scope: scoped.scope, selection: $selectedSavedLot) {
                                         PackLotLabel(lot: lot, access: scoped)
                                     }
                                 }
@@ -210,7 +211,7 @@ struct PantryPackFind: View {
                 }
             }
         }.privacySensitive().navigationTitle(pantryText("Find a package in Pantry"))
-        .pantrySavedLotNavigation(model: model)
+        .pantrySavedLotNavigation(model: model, selection: $selectedSavedLot)
         .sheet(item: $review, onDismiss: {
             if canReview, unmatched != nil, recordedBarcodeBatches.isEmpty { returnToReview = UUID() }
         }) { review in

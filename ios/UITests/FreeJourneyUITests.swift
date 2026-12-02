@@ -747,7 +747,7 @@ import XCTest
         XCTAssertFalse(app.buttons["productBatch.cameraReject"].exists)
     }
 
-    func testShelfScanKeepsSecondLocationAndOpensExactSavedBatch() {
+    func testShelfScanKeepsSecondLocationAndOpensExactSavedBatch() throws {
         launch(reset: true)
         tap(app.pantryTab)
         tap(app.buttons["pantry.setup.apply"])
@@ -782,6 +782,8 @@ import XCTest
         XCTAssertTrue(freezer.label.contains("A19") && freezer.label.contains("Freezer") && freezer.label.contains("261206"), freezer.label)
         capture("Kitchen 4 - saved physical lots")
         tap(freezer)
+        XCTAssertTrue(app.navigationBars["Oat milk"].waitForExistence(timeout: 8),
+                      "Opening the second saved batch must show its detail.")
         let amount = element("pantry.lotSummary")
         reveal(amount)
         XCTAssertTrue(amount.label.contains("Oat milk"), amount.label)
@@ -790,6 +792,10 @@ import XCTest
         XCTAssertFalse(observation.label.isEmpty)
         let placement = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Added to Freezer")).firstMatch
         XCTAssertTrue(placement.waitForExistence(timeout: 8), observation.debugDescription)
+        let locationPrefix = "pantry.lotLocation."
+        let location = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", locationPrefix)).firstMatch
+        reveal(location)
+        let freezerLotID = try XCTUnwrap(UUID(uuidString: String(location.identifier.dropFirst(locationPrefix.count))))
         tap(app.buttons["pantry.voiceUsedSome"])
         tap(app.buttons["pantry.recordOneUse"])
         tap(app.buttons["pantry.usageHistory"])
@@ -801,6 +807,7 @@ import XCTest
         reveal(recount)
         XCTAssertEqual(recount.label, "Record how much is left")
         tap(app.navigationBars["Oat milk"].buttons["BackButton"])
+        XCTAssertTrue(app.navigationBars["Scan products"].waitForExistence(timeout: 8))
         let fridge = app.buttons["productBatch.openLot.0"]
         reveal(fridge)
         XCTAssertTrue(fridge.label.contains("A12") && fridge.label.contains("Fridge") && fridge.label.contains("261202"), fridge.label)
@@ -818,6 +825,8 @@ import XCTest
         let found = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pack.find.lot."))
         reveal(found.firstMatch)
         XCTAssertEqual(found.count, 2)
+        XCTAssertEqual(found.firstMatch.identifier, "pack.find.lot." + freezerLotID.uuidString,
+                       "The GS1 lot must reopen the same physical batch after relaunch.")
         XCTAssertTrue(found.firstMatch.label.contains("Freezer") && found.firstMatch.label.contains("A19"))
         tap(found.firstMatch)
         tap(app.buttons["pantry.usageHistory"])
