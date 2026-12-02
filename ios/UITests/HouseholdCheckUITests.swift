@@ -58,9 +58,14 @@ import XCTest
         switchTo("dani")
         openPage()
         tap(app.buttons["adultChecks.correct"])
-        XCTAssertFalse(app.buttons["Send updated reply"].isEnabled)
-        tap(contains("Eating elsewhere"))
-        tap(app.buttons["Send updated reply"])
+        let savedAnswer = app.buttons["Save me a plate"]
+        let updatedAnswer = app.buttons["Eating elsewhere"]
+        let sendUpdate = app.buttons["Send updated reply"]
+        XCTAssertTrue(savedAnswer.waitForExistence(timeout: 5) && savedAnswer.isSelected)
+        XCTAssertFalse(sendUpdate.isEnabled)
+        tap(updatedAnswer)
+        XCTAssertTrue(updatedAnswer.isSelected && sendUpdate.isEnabled)
+        tap(sendUpdate)
         counts("1/1/4/0")
         switchTo("shopper")
         openPage()
@@ -194,8 +199,8 @@ import XCTest
     }
     private func openPage() {
         tap(app.buttons["household.adultChecks"])
-        let refresh = app.buttons.matching(NSPredicate(format: "label IN %@", ["Refresh questions", "Actualizar preguntas"])).firstMatch
-        XCTAssertTrue(refresh.waitForExistence(timeout: 12), app.debugDescription)
+        let questions = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["Questions for this trip", "Preguntas para esta compra"])).firstMatch
+        XCTAssertTrue(questions.waitForExistence(timeout: 12), app.debugDescription)
     }
     private func contains(_ label: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
