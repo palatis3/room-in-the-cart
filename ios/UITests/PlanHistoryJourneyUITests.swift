@@ -189,7 +189,8 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         tap(app.buttons["ledger.reuseList"])
         tap(app.buttons[spanish ? "Revisar productos habituales" : "Review prior staples"])
         let grocery = app.descendants(matching: .any).matching(identifier: "quickGrocery.name").firstMatch
-        tap(grocery)
+        XCTAssertTrue(grocery.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        grocery.tap()
         grocery.typeText("Arroz")
         let add = app.buttons[accessibilitySize ? "quickGrocery.keyboardAdd" : "quickGrocery.add"]
         tap(add)

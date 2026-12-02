@@ -69,24 +69,35 @@ struct StapleRecallView: View {
     private var privatePlanningOnly: Bool {
         household.accountAccess == .privatePlanning && household.identity == nil && household.projection == nil
     }
-    var body: some View {
-        JournalList {
-            if !access.unlocked || household.locked || child?.presented == true || household.guardianChildOnly ||
-                !(household.canOpenMembership || privatePlanningOnly) {
-                Text(mtr("This view is unavailable."))
-            } else if !permitted {
-                Text(ledgerText("Assisted staple recall requires an active adult planning seat. You can still review open deferrals and enter items manually."))
+    private var manualEntry: some View {
+        ScrollView {
+            // Keep the editor mounted while the keyboard resizes the viewport at large text sizes.
+            VStack(alignment: .leading, spacing: 16) {
                 if editable, CapturePrivateIdentity.current(access: access, household: household) != nil {
                     LedgerQuickGroceryEntry(model: ledger)
                     if !ledger.workspace.shoppingLists.kits.isEmpty {
-                        Button(shoppingText("Shopping kits")) { showsKits = true }
+                        Button { showsKits = true } label: {
+                            JournalActionLabel(shoppingText("Shopping kits"), systemImage: "basket")
+                        }
                     }
                 }
+                Text(ledgerText("Assisted staple recall requires an active adult planning seat. You can still review open deferrals and enter items manually."))
                 if household.canOpenMembership {
-                    Button(ledgerText("Household membership")) { showsMembership = true }
-                        .accessibilityFocused($membershipFocused)
+                    Button { showsMembership = true } label: {
+                        JournalActionLabel(ledgerText("Household membership"), systemImage: "person.2")
+                    }
+                    .accessibilityFocused($membershipFocused)
                 }
-            } else if !editable {
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+        }
+        .workingSurface()
+        .modifier(QuickGroceryKeyboardInset())
+    }
+    private var recalledStaples: some View {
+        JournalList {
+            if !editable {
                 Text(ledgerText("Open a current draft pickup to review staples for it."))
             } else {
                 let items = ledger.workspace.priorStaples(for: targetID)
@@ -113,8 +124,19 @@ struct StapleRecallView: View {
                     }
                 }
             }
-        }.listStyle(.plain).navigationTitle(ledgerText("Review prior staples"))
-            .modifier(QuickGroceryKeyboardInset())
+        }.listStyle(.plain)
+    }
+    var body: some View {
+        Group {
+            if !access.unlocked || household.locked || child?.presented == true || household.guardianChildOnly ||
+                !(household.canOpenMembership || privatePlanningOnly) {
+                JournalList { Text(mtr("This view is unavailable.")) }.listStyle(.plain)
+            } else if permitted {
+                recalledStaples
+            } else {
+                manualEntry
+            }
+        }.navigationTitle(ledgerText("Review prior staples"))
             .onAppear { store = ledger.shop?.basis.branch.trimmingCharacters(in:.whitespacesAndNewlines) ?? "" }
             .task { await pickup.load() }
             .sheet(isPresented: $showsKits) {
