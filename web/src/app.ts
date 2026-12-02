@@ -23,6 +23,7 @@ interface SafetyReview {
   action:'report'|'block';
   intent?:SafetyAction;
 }
+type PickupDescription = {label:string; ambiguous:boolean};
 type Draft = {item:string; amount:string; route:'current'|'next'; editing:OwnRequest|null; followup:string|null};
 const blank = ():Draft => ({item:'',amount:'',route:'current',editing:null,followup:null});
 const invitationOfflineNotice = 'Couldn’t check this invitation. Reconnect and try again.';
@@ -91,7 +92,9 @@ export class WebApp {
   private pendingInvitation:string|null = null;
   // A live draft keeps its online receipt identity across changes to offline storage permission.
   private retryCommand:Command|null = null;
-  private uncertainSend = false;
+  private sendState:'ready'|'interrupted'|'unconfirmed' = 'ready';
+  private get uncertainSend():boolean { return this.sendState === 'unconfirmed'; }
+  private receivedRequestId:string|null = null;
   private proposalIntent:ProposalIntent|null = null;
   private proposalReceipt:ProposalReceipt|null = null;
   private proposalStatus:OwnProposal|null = null;
@@ -130,6 +133,7 @@ export class WebApp {
     const wasRequestingCode = this.codeRequested;
     const previousOffer=this.invitationOffer;
     this.joinedSession=null;
+    this.receivedRequestId=null;
     this.busy=true; this.render();
     const historyGeneration=this.historyGeneration;
     try {
@@ -205,8 +209,8 @@ export class WebApp {
   private clearPrivate():void {
     this.safety=null;this.clearInvitationDraft();this.browserAuth=null;
     this.joinedSession=null;
-    this.session=null;this.reviewedScope=null;this.pickups=[];this.chosenPickupId=null;this.requests=[];this.firstRequestPageAsOf=undefined;this.view=null;this.pending=[];this.queueState='ready';this.draft=blank();
-    this.retryCommand=null;this.uncertainSend=false;this.consent=false;this.review=false;this.correction='';this.cookingReport=null;
+    this.receivedRequestId=null;this.session=null;this.reviewedScope=null;this.pickups=[];this.chosenPickupId=null;this.requests=[];this.firstRequestPageAsOf=undefined;this.view=null;this.pending=[];this.queueState='ready';this.draft=blank();
+    this.retryCommand=null;this.sendState='ready';this.consent=false;this.review=false;this.correction='';this.cookingReport=null;
     this.receivedSuggestions=[];this.suggestionsCursor=null;this.suggestionsState='unchecked';
     this.proposalGeneration++;this.proposalIntent=null;this.proposalReceipt=null;this.proposalStatus=null;this.proposalConflict=false;this.withdrawn=null;this.withdrawalCommand=null;this.confirmedOperations.clear();
   }
@@ -334,7 +338,7 @@ export class WebApp {
     if (fresh.role !== 'helper' && fresh.role !== 'editor' && !isContributorSession(fresh)) throw new ApiError('access_ended',403);
     this.reviewedScope=reviewScope(fresh);
     if(fresh.role==='helper'||fresh.role==='editor') {
-      this.requests=[];this.firstRequestPageAsOf=undefined;this.view=null;this.pending=[];this.draft=blank();this.retryCommand=null;this.uncertainSend=false;this.consent=false;
+      this.requests=[];this.firstRequestPageAsOf=undefined;this.view=null;this.pending=[];this.draft=blank();this.retryCommand=null;this.sendState='ready';this.consent=false;
       this.receivedSuggestions=[];this.suggestionsCursor=null;this.suggestionsState='unchecked';
       const generation=this.proposalGeneration;
       await this.outbox.clear().catch(()=>{});const view=await this.api.view(fresh);
@@ -358,12 +362,23 @@ export class WebApp {
       this.view=null;
       const generation=this.proposalGeneration;
       let firstPageAsOf:string|undefined;
-      const rows=await this.api.requests(fresh, asOf=>{firstPageAsOf=asOf;});
+      this.pickups=[];
+      let rows:ReadRequest[];
+      try {
+        rows=await this.api.requests(fresh, asOf=>{firstPageAsOf=asOf;});
+      } catch(error) {
+        if(error instanceof ApiError && error.status===404 && this.session===fresh) {
+          this.requests=[];this.firstRequestPageAsOf=undefined;
+          this.reconcileRequestActions();
+        }
+        throw error;
+      }
       if(generation!==this.proposalGeneration || this.session!==fresh)return;
       this.requests=rows;
       this.firstRequestPageAsOf=firstPageAsOf;
       this.reconcileRequestActions();
-      const pickups=fresh.selectionRequired ? await this.api.requestPickups(fresh) : this.pickups.filter(p=>p.shopId===fresh.shopId);
+      // Keep legacy sessions that omit pickup selection metadata usable.
+      const pickups=fresh.selectionRequired!==undefined ? await this.api.requestPickups(fresh) : [];
       if(generation!==this.proposalGeneration || this.session!==fresh)return;
       this.pickups=pickups;
       if(this.chosenPickupId && !this.pickups.some(p=>p.shopId===this.chosenPickupId) && !this.retryCommand){
@@ -400,16 +415,22 @@ export class WebApp {
   private reconcileRequestActions():void {
     if(this.withdrawn) {
       const current=this.requests.find(row=>row.requestId===this.withdrawn?.requestId);
-      if(!current?.ownActionAllowed || current.revision!==this.withdrawn.revision) {
+      if(!current?.ownActionAllowed || current.shopId!==this.withdrawn.shopId || current.revision!==this.withdrawn.revision) {
         this.withdrawn=null;
         this.withdrawalCommand=null;
         this.notice='This request changed. Review its current status.';
       }
     }
     const editing=this.draft.editing;
-    if(!editing || this.retryCommand || this.uncertainSend)return;
-    const current=this.requests.find(row=>row.requestId===editing.requestId);
-    if(!current || (current.revision===editing.revision && current.ownActionAllowed))return;
+    const originalId=editing?.requestId ?? this.draft.followup;
+    if(!originalId)return;
+    const current=this.requests.find(row=>row.requestId===originalId);
+    if(!current || (editing && current.shopId!==editing.shopId)) {
+      this.draft=blank();this.review=false;this.retryCommand=null;this.sendState='ready';
+      this.notice='This request is no longer available for correction.';
+      return;
+    }
+    if(!editing || this.retryCommand || (current.revision===editing.revision && current.ownActionAllowed))return;
     this.review=false;
     if(current.ownActionAllowed) {
       this.draft.editing=current;
@@ -518,7 +539,7 @@ export class WebApp {
       await this.recoverBrowserIdentity(historyGeneration);
     }
     else if(e.code==='pickup_closed'){
-      this.retryCommand=null;this.uncertainSend=false;this.review=false;this.chosenPickupId=null;
+      this.retryCommand=null;this.sendState='ready';this.review=false;this.chosenPickupId=null;
       this.notice='Choose an open pickup to continue.';
       if(rejectedPending)await this.outbox.remove(rejectedPending.id,rejectedPending.scope).catch(()=>{});
       try {await this.load();} catch(failure) {await this.fail(failure,'load');}
@@ -868,16 +889,31 @@ export class WebApp {
   private usesProtectedPickup(session:Session):boolean {
     if(this.draft.editing)return false;
     const target=this.requestTarget(session);
-    return target===session.shopId ? session.nextShopOnly===true : this.pickups.find(p=>p.shopId===target)?.nextShopOnly===true;
+    return this.pickups.find(pickup => pickup.shopId === target)?.nextShopOnly ??
+      (target === session.shopId && session.nextShopOnly === true);
   }
-  private pickupLabel(pickup: RequestPickup, index: number): string {
-    return this.t('Pickup') + ' ' + (index + 1) + ' · ' + this.t('Created') + ' ' + this.date(pickup.createdAt);
+  private pickupDescriptions(): Map<string, PickupDescription> {
+    const descriptions = new Map<string, PickupDescription>();
+    const byLabel = new Map<string, PickupDescription>();
+    const createdDate = new Intl.DateTimeFormat(this.language === 'es' ? 'es-MX' : 'en-US', {dateStyle:'long', timeStyle:'short'});
+    for (const pickup of this.pickups) {
+      const eligibility = this.t(pickup.nextShopOnly ? 'Next shop only' : 'Accepting this pickup');
+      const label = eligibility + ' · ' + this.t('Created') + ' ' + createdDate.format(new Date(pickup.createdAt));
+      const description = byLabel.get(label) ?? {label, ambiguous:false};
+      description.ambiguous = byLabel.has(label);
+      byLabel.set(label, description);
+      descriptions.set(pickup.shopId, description);
+    }
+    return descriptions;
   }
-  private pickupDestination(shopId: string, originalRequest: boolean): string {
-    const index = this.pickups.findIndex(pickup => pickup.shopId === shopId);
-    const pickup = this.pickups[index];
-    return pickup ? this.pickupLabel(pickup, index) :
-      this.t(originalRequest ? 'The pickup from the original request' : 'The pickup shared with you');
+  private pickupContext(descriptions: Map<string, PickupDescription>, shopId: string, sharedDraft = false): string {
+    const match = descriptions.get(shopId);
+    const detail = match?.label ?? this.t(sharedDraft ? 'The pickup shared with you' : 'Specific pickup details are unavailable here.');
+    const ambiguity = match?.ambiguous ? ' ' + this.t('Other pickups show these same details.') : '';
+    return this.t('Pickup for this request') + ' · ' + detail + ambiguity;
+  }
+  private tripContext(route: unknown): string {
+    return this.t('Intended trip') + ' · ' + this.t(route === 'next' ? 'Next shop' : 'This pickup');
   }
   private appendDraftCopy(form: HTMLFormElement): void {
     const draftCopy = this.el('div');
@@ -905,36 +941,63 @@ export class WebApp {
     const form=this.el('form');form.className='card';
     const session=this.session!;
     const target=this.requestTarget(session);
+    const descriptions=this.pickupDescriptions();
+    const receipt=this.requests.find(row=>row.requestId===this.receivedRequestId);
+    if(receipt && !this.busy){
+      const status=main.querySelector('[role="status"]');
+      status?.append(this.el('br'), receipt.originalItem + ' · ' + (receipt.ownQuantity ?? this.t('Unknown amount')),
+        this.el('br'), this.pickupContext(descriptions, receipt.shopId));
+      if(this.notice!=='Received by the household for the next shop.')status?.append(this.el('br'),this.tripContext(receipt.route));
+    }
     if(session.selectionRequired && !this.draft.editing && !this.draft.followup && !this.review){
       const label=this.el('label',this.t('Pickup for this request'));label.htmlFor='request-pickup';
       const picker=this.el('select');picker.id='request-pickup';picker.disabled=this.busy||this.uncertainSend;
       const placeholder=this.el('option',this.t('Choose a pickup'));placeholder.value='';picker.append(placeholder);
       for (const [index, pickup] of this.pickups.entries()) {
-        const option = this.el('option', this.pickupLabel(pickup, index));
+        const {label,ambiguous}=descriptions.get(pickup.shopId)!;
+        const option = this.el('option', ambiguous ? this.t('Option {number}').replace('{number}',String(index+1))+' · '+label : label);
         option.value = pickup.shopId;
         picker.append(option);
       }
       picker.value=this.chosenPickupId??'';
       picker.addEventListener('change',()=>{this.chosenPickupId=picker.value||null;this.draft.route='current';this.retryCommand=null;this.render();this.root.querySelector<HTMLElement>('#request-pickup')?.focus();});
       main.append(label,picker);
+      if([...descriptions.values()].some(pickup=>pickup.ambiguous)) {
+        const hint=this.el('p',this.t('Some pickups have the same details. Check with the shopper if you are unsure which to choose.'));
+        hint.id='pickup-choice-hint';picker.setAttribute('aria-describedby',hint.id);main.append(hint);
+      }
     }
+    const sharedDraft = session.selectionRequired === undefined && target === session.shopId &&
+      !this.draft.editing && !this.draft.followup && !this.retryCommand;
+    const destination = target ? this.pickupContext(descriptions, target, sharedDraft) : null;
     if(this.draft.followup)form.append(this.el('h2',this.t('Follow up')));
     if(this.review) {
-      if (target) {
-        const destination = this.pickupDestination(target, Boolean(this.draft.editing || this.draft.followup || this.retryCommand));
-        form.append(this.el('p', this.t('Pickup for this request') + ' · ' + destination));
-      }
       const heading = this.el('h2', this.t('Review before sending'));
       heading.id = 'request-review-heading';
       heading.tabIndex = -1;
-      form.append(heading,this.el('p',this.draft.item),this.el('p',this.draft.amount||this.t('Unknown amount')),this.el('p',this.t(routeForReview==='next'?'Next shop':'This pickup')));
+      form.append(heading,this.el('p',this.draft.item),this.el('p',this.draft.amount||this.t('Unknown amount')));
+      if(destination)form.append(this.el('p',destination));
+      form.append(this.el('p',this.tripContext(routeForReview)));
       const back = this.button('Back to edit', () => this.showRequestReview(false));
       back.disabled = this.busy || this.uncertainSend;
       form.append(back);
-      const submit=this.button(this.draft.editing?'Save changes':this.draft.followup?'Send follow-up':'Send request',()=>{},true);submit.type='submit';form.append(submit);
+      const action = this.draft.editing ? 'Save changes' : this.draft.followup ? 'Send follow-up' : 'Send request';
+      const submit = this.button(this.sendState === 'ready' ? action : 'Retry send', () => {}, true);
+      submit.type = 'submit';
+      form.append(submit);
       this.appendDraftCopy(form);
-      form.addEventListener('submit',e=>{e.preventDefault();void this.run(()=>this.send());});
+      form.addEventListener('submit',event=>{
+        event.preventDefault();
+        void this.run(async()=>{
+          try { await this.send(); }
+          catch(error) {
+            if(!this.uncertainSend && error instanceof ApiError && (error.status===0 || error.status>=500))this.sendState='interrupted';
+            throw error;
+          }
+        });
+      });
     } else {
+      if(destination)form.append(this.el('p',destination));
       this.field(form,'Item','item',this.draft.item,v=>{this.draft.item=v;},true);
       form.append(this.el('p',this.t('Keep the food name and any restrictions as written.')));
       this.field(form,'Amount or pack count (optional)','amount',this.draft.amount,v=>{this.draft.amount=v;});
@@ -990,9 +1053,9 @@ export class WebApp {
         const amount = String(p.command.body.ownQuantity ?? '').trim();
         const summary = this.el('p', [item, amount].filter(Boolean).join(' · '));
         summary.id = 'pending-summary-' + p.id;
-        const destination = [this.t('Pickup for this request'), this.pickupDestination(p.command.shopId, true)];
-        if (p.command.kind === 'request.send') destination.push(this.t(p.command.body.route === 'next' ? 'Next shop' : 'This pickup'));
-        card.append(summary, this.el('p', destination.join(' · ')), this.el('p',this.t('Saved on this browser')+' · '+this.date(p.createdAt)));
+        card.append(summary,this.el('p',this.pickupContext(descriptions,p.command.shopId)));
+        if (p.command.kind === 'request.send') card.append(this.el('p',this.tripContext(p.command.body.route)));
+        card.append(this.el('p',this.t('Saved on this browser')+' · '+this.date(p.createdAt)));
         if(p.needsReview) {
           card.append(this.el('p',this.t(p.needsReview==='wording'?'Edit the wording before sharing it with the household.':'The original request changed. Review your correction before sending it again.')));
           const move=this.button(p.needsReview==='wording'?'Edit this request':'Move correction to draft',()=>void this.run(()=>this.reviewQueuedRequest(p)));
@@ -1060,7 +1123,8 @@ export class WebApp {
       if(r.status!=='withdrawn') {
         card.append(this.el('p',this.t(r.carriedForward?'Moved to a later pickup for review':statuses[r.status]??'Status unavailable')));
       }
-      card.append(this.el('p',this.t(r.route==='next'?'Next shop':'This pickup')),this.el('p',this.date(r.receivedAt)));
+      const pickup=this.pickupContext(descriptions,r.shopId), trip=this.tripContext(r.route);
+      card.append(this.el('p',pickup),this.el('p',trip),this.el('p',this.date(r.receivedAt)));
       if(r.serverReadAt)card.append(this.el('p',this.t('Checked on server')+' · '+this.date(r.serverReadAt,'medium')));
       const localEdit=this.pending.find(p=>p.command.kind==='request.edit'&&p.command.shopId===r.shopId&&p.command.body.requestId===r.requestId);
       const correction=localEdit?.command ?? (this.uncertainSend && this.retryCommand?.kind==='request.edit' &&
@@ -1094,11 +1158,11 @@ export class WebApp {
       } else if(r.status!=='withdrawn') {
         card.append(this.button('Follow up',()=>this.openRequestDraft(r)));
       }
-      if(this.withdrawn?.requestId===r.requestId) this.renderWithdrawal(card, r, title.id);
+      if(this.withdrawn?.requestId===r.requestId) this.renderWithdrawal(card, r, title.id, pickup, trip);
       own.append(card);
     }main.append(own);
   }
-  private renderWithdrawal(card: HTMLElement, request: OwnRequest, titleID: string): void {
+  private renderWithdrawal(card: HTMLElement, request: OwnRequest, titleID: string, pickup:string, trip:string): void {
     const group = this.el('section');
     group.id = 'withdraw-confirmation';
     group.tabIndex = -1;
@@ -1115,7 +1179,9 @@ export class WebApp {
     group.addEventListener('keydown', event => {
       if (event.key === 'Escape') { event.preventDefault(); cancel(); }
     });
-    group.append(question, this.button('Cancel', cancel), this.button('Confirm withdrawal', () => {
+    const details=this.el('p',[request.ownQuantity??this.t('Unknown amount'),pickup,trip].join(' · '));
+    details.id='withdraw-details';group.setAttribute('aria-describedby',details.id);
+    group.append(question, details, this.button('Cancel', cancel), this.button('Confirm withdrawal', () => {
       const scope = this.session && reviewScope(this.session);
       const generation = this.historyGeneration;
       let receipt: OwnRequest | undefined;
@@ -1143,7 +1209,7 @@ export class WebApp {
     card.append(group);
   }
   private showRequestReview(review: boolean): void {
-    this.review = review;
+    this.review = review;this.sendState='ready';
     this.render();
     this.root.querySelector<HTMLElement>(review ? '#request-review-heading' : '#item')?.focus();
   }
@@ -1182,16 +1248,17 @@ export class WebApp {
       await this.load(s);
       return;
     }
-    if(!offlineError && !this.retryCommand && !this.draft.editing && !this.draft.followup && s.selectionRequired){
+    if(!offlineError && !this.retryCommand && !this.draft.editing && !this.draft.followup && s.selectionRequired!==undefined){
+      const target=this.requestTarget(s);
       this.pickups=await this.api.requestPickups(s);
-      if(!this.pickups.some(p=>p.shopId===this.chosenPickupId)){
+      if(!this.pickups.some(p=>p.shopId===target)){
         this.chosenPickupId=null;this.review=false;
         this.notice='Choose an open pickup to continue.';return;
       }
     }
     if(!this.retryCommand && this.draft.route==='current' && this.usesProtectedPickup(s)){
       this.draft.route='next';
-      this.notice='This pickup closed to new requests. Review the next-shop destination before sending.';
+      this.notice='This pickup now accepts requests for the next shop only. Review the trip before sending.';
       return;
     }
     if(!this.retryCommand)this.retryCommand=this.draft.editing?
@@ -1209,7 +1276,7 @@ export class WebApp {
     }
     let received:OwnRequest;
     try{received=await this.api.command(s,command,persisted?s.requestQueueGrant:undefined);}catch(error){
-      this.uncertainSend=error instanceof ApiError && (error.status===0||error.status>=500);
+      this.sendState=error instanceof ApiError && (error.status===0||error.status>=500)?'unconfirmed':'ready';
 
       if(isPostingSuspended(error)||(error instanceof ApiError&&error.code==='content_review_required')){
         this.review=false;this.retryCommand=null;
@@ -1234,7 +1301,7 @@ export class WebApp {
       }
       throw error;
     }
-    this.draft=blank();this.retryCommand=null;this.uncertainSend=false;this.review=false;
+    this.draft=blank();this.retryCommand=null;this.sendState='ready';this.review=false;
     await this.finishReceived(p,persisted,received);
   }
   private async finishReceived(p:Pending,persisted:boolean,received?:OwnRequest):Promise<void> {
@@ -1249,9 +1316,11 @@ export class WebApp {
         this.notice='Received by the household. Retry to clear the copy on this browser.';
       }
     }
+    this.receivedRequestId=received?.requestId??null;
     await this.refreshAfterReceipt(received);
   }
   private async refreshAfterReceipt(received?:OwnRequest):Promise<void> {
+    this.pickups=[];
     if(received) {
       const previous=this.requests.find(row=>row.requestId===received.requestId);
       if(!previous)this.requests.unshift(received);
@@ -1268,7 +1337,7 @@ export class WebApp {
   private showQueued(pending:Pending):void {
     this.pending=[...this.pending.filter(item=>item.id!==pending.id),pending];
     this.notice='Saved on this browser. Receipt unconfirmed.';
-    this.draft=blank();this.retryCommand=null;this.uncertainSend=false;this.review=false;
+    this.draft=blank();this.retryCommand=null;this.sendState='ready';this.review=false;
   }
   private hasRequestDraft():boolean {
     return Boolean(this.draft.item || this.draft.amount || this.draft.route==='next' || this.draft.editing || this.draft.followup || this.retryCommand || this.review);

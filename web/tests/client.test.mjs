@@ -89,9 +89,9 @@ test('a queued request retains its original pickup and route when the contributo
  choose('request-pickup', 'first'); choose('language', 'es');
  const pending = root.querySelector('section article');
  assert.match(pending.textContent, /Arroz/);
- assert.match(pending.textContent, /Pedido 2/);
+ assert.match(pending.textContent, /Solo para la próxima compra/);
  assert.match(pending.textContent, /Próxima compra/i);
- assert.doesNotMatch(pending.textContent, /Pedido 1|Recibida por el hogar/);
+ assert.doesNotMatch(pending.textContent, /Acepta solicitudes para este pedido|Recibida por el hogar/);
  click(pending, 'Reintentar'); await waitForIdle(root);
  assert.deepEqual(attempts[1], attempts[0]); assert.equal(attempts.length, 2);
  assert.equal(attempts[1].shopId, 'second');
@@ -111,7 +111,7 @@ test('a scoped single-pickup review describes the shared destination without dis
  }
 });
 
-test('same-time pickups with matching identifier prefixes have distinct visible choices and the exact selected target is sent', async () => {
+test('same-time pickups explain identical details and send only to the exact selected option', async () => {
  const choices=['11111111-1111-4111-8111-111111111111','11111111-2222-4222-8222-222222222222']
   .map(shopId=>({shopId,createdAt:'2026-11-10T12:00:00Z',nextShopOnly:false}));
  const sent=[];
@@ -120,9 +120,11 @@ test('same-time pickups with matching identifier prefixes have distinct visible 
  const picker=root.querySelector('#request-pickup');
  const labels=[...picker.options].slice(1).map(option=>option.textContent);
  assert.equal(new Set(labels).size,2);assert.doesNotMatch(labels.join(' '),/11111111/);
+ assert.match(dom.window.document.getElementById(picker.getAttribute('aria-describedby')).textContent,/Some pickups have the same details/);
  picker.value=choices[1].shopId;picker.dispatchEvent(new dom.window.Event('change'));
  type(dom,'item','Apricots');submit(root,dom);
- assert.ok(root.querySelector('form').textContent.includes(labels[1]));
+ assert.match(root.querySelector('form').textContent,/Other pickups show these same details/);
+ assert.doesNotMatch(root.querySelector('form').textContent,/Option [12]|11111111/);
  submit(root,dom);await waitForIdle(root);
  assert.deepEqual(sent.map(command=>command.shopId),[choices[1].shopId]);
  dom.window.close();
@@ -133,7 +135,7 @@ test('a pickup closing during review keeps the draft and requires explicit revie
   let active={...session(),shopId:null,selectionRequired:true};
   const sent=[];
   const pickups=['first','second'].map(shopId=>({shopId,nextShopOnly:false,createdAt:'2026-11-10T12:00:00Z'}));
-  const {root,dom}=await setup(fakeAPI({session:async()=>active,requestPickups:async()=>pickups,
+  const {root,dom}=await setup(fakeAPI({session:async()=>active,requestPickups:async()=>pickups.filter(p=>active.selectionRequired || p.shopId===active.shopId),
    command:async(_,cmd)=>{sent.push(cmd);return {...own(),shopId:cmd.shopId};}}));
   const picker=root.querySelector('#request-pickup');
   picker.value='second';picker.dispatchEvent(new dom.window.Event('change'));
@@ -144,7 +146,7 @@ test('a pickup closing during review keeps the draft and requires explicit revie
   assert.equal(sent.length,0);
   assert.equal(root.querySelector('#item').value,'Brown rice');
   assert.match(root.textContent,/Available pickups changed/);
-  submit(root,dom);assert.match(root.querySelector('form').textContent,/Pickup 1 · Created.*November 10/);
+  submit(root,dom);assert.match(root.querySelector('form').textContent,/Accepting this pickup · Created.*November 10/);
   submit(root,dom);await waitForIdle(root);
   assert.deepEqual(sent.map(c=>c.shopId),['first']);dom.window.close();
  }
@@ -176,7 +178,7 @@ test('a second pickup opening during review preserves the draft and asks for a d
     assert.equal(root.querySelector('#item').value, 'Corn tortillas');
     assert.equal(root.querySelector('#amount').value, 'one pack');
     submit(root, dom);
-    assert.match(root.querySelector('form').textContent, /Pickup 2 · Created/);
+    assert.match(root.querySelector('form').textContent, /Accepting this pickup · Created/);
     submit(root, dom);
     await waitForIdle(root);
     assert.deepEqual(sent.map(command => command.shopId), ['second']);
@@ -311,7 +313,7 @@ test('a pickup choice change keeps an unconfirmed request bound to its reviewed 
       const attempts = [];
       const {root, dom} = await setup(fakeAPI({
         session: async () => active,
-        requestPickups: async () => pickups,
+        requestPickups: async () => pickups.filter(p=>active.selectionRequired || p.shopId===active.shopId),
         command: async (_, cmd) => {
           attempts.push(structuredClone(cmd));
           if (attempts.length === 1) throw new ApiError('network', 0);
@@ -330,7 +332,7 @@ test('a pickup choice change keeps an unconfirmed request bound to its reviewed 
       if (refresh) { click(root, 'Refresh'); await waitForIdle(root); }
       if (queued) click(root, 'Retry');
       else {
-        if (refresh) assert.match(root.querySelector('form').textContent, /original/);
+        if (refresh) assert.match(root.querySelector('form').textContent, /Specific pickup details are unavailable here/);
         submit(root, dom);
       }
       await waitForIdle(root);
