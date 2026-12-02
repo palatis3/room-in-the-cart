@@ -185,16 +185,15 @@ struct S27StoreQuotesFixtureRoot: View {
     @StateObject private var membership = MembershipCoordinator()
     @State private var shopperMode = false
     @State private var showsControls = false
-    @State private var sheetControlsVisible = false
 
     var body: some View {
         VStack(spacing: 2) {
-            controls.accessibilityHidden(sheetControlsVisible)
+            // iOS 17 presents quotes in a sheet with its own controls. UIKit also exposes
+            // the covered host to XCTest, so mount these identifiers only in the active route.
+            if #available(iOS 18, *) { controls }
             if let adult = state.adult, let shopper = state.shopper {
                 NavigationStack {
-                    HouseholdSettingsView(model: shopperMode ? shopper : adult, storeQuoteFixtureControls: AnyView(
-                        controls.onAppear { sheetControlsVisible = true }.onDisappear { sheetControlsVisible = false }
-                    ))
+                    HouseholdSettingsView(model: shopperMode ? shopper : adult, storeQuoteFixtureControls: AnyView(controls))
                 }.id(shopperMode)
                     .environmentObject(membership)
             } else if let failure = state.failure { Text(failure).accessibilityIdentifier("fixture.failure") }
