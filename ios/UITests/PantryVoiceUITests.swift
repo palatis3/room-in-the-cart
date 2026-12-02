@@ -68,6 +68,50 @@ import XCTest
         assertLot(wheat, contains: "5 units")
     }
 
+    func testHistoryFindsOneUnmeasuredUseAfterColdReturnEnglish() {
+        verifyUnmeasuredUseFromHistory(spanish: false)
+    }
+
+    func testHistoryFindsOneUnmeasuredUseAfterColdReturnMexicanSpanish() {
+        verifyUnmeasuredUseFromHistory(spanish: true)
+    }
+
+    private func verifyUnmeasuredUseFromHistory(spanish: Bool) {
+        openPantry(reset: true, spanish: spanish, locale: spanish ? "es_MX" : "en_US")
+        let name = spanish ? "Leche de avena" : "Oat milk"
+        _ = addLot(name, amount: "")
+        _ = addLot(spanish ? "Leche entera" : "Whole milk", amount: "")
+        enterCommand(spanish ? "Usé un poco de leche de avena" : "I used some oat milk")
+        tap(app.buttons["pantry.voicePreview"])
+        let summary = element("pantry.voiceSummary.0")
+        reveal(summary)
+        XCTAssertTrue(summary.label.contains(spanish ? "Se registrará un uso" : "One use will be recorded"), summary.label)
+        XCTAssertTrue(summary.label.contains(spanish ? "Se desconoce cuánto queda" : "Amount remaining unknown"), summary.label)
+        let locale = spanish ? "es-MX" : "en-US"
+        capture("Food used - unknown quantity preview - " + locale)
+        tap(app.buttons["pantry.voiceConfirm"])
+        XCTAssertTrue(element("pantry.voiceSaved").waitForExistence(timeout: 10))
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "--reset-test-workspace" }
+        app.launch()
+        tap(app.tabBars.buttons[spanish ? "Historial" : "History"])
+        let link = app.buttons["records.foodUsed"]
+        let expected = NSPredicate(format: "enabled == true AND label CONTAINS %@ AND label CONTAINS %@", name, spanish ? "Usé un poco" : "Used some")
+        expectation(for: expected, evaluatedWith: link)
+        waitForExpectations(timeout: 12)
+        reveal(link)
+        capture("Food used - History after cold return - " + locale)
+        tap(link)
+        let count = element("pantry.usageCount")
+        reveal(count)
+        XCTAssertTrue(count.label.hasSuffix(", 1") || count.value as? String == "1", count.debugDescription)
+        let event = element("pantry.usageEvent.0")
+        reveal(event)
+        XCTAssertTrue(event.label.contains(spanish ? "Usé un poco" : "Used some"), event.debugDescription)
+        XCTAssertFalse(element("pantry.usageEvent.1").exists)
+        capture("Food used - exact batch history - " + locale)
+    }
+
     func testSpanishBalanceHistoryClosesAndReopensWithoutRecordingAUse() {
         openPantry(reset: true, spanish: true)
         let lotID = addLot("Ajonjolí", amount: "2")
@@ -1118,11 +1162,13 @@ import XCTest
         XCTAssertEqual(nameField.value as? String, name)
         nameField.typeText("\n")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
-        tap(amountField)
-        amountField.typeText(amount)
-        XCTAssertEqual(amountField.value as? String, amount)
-        amountField.typeText("\n")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        if !amount.isEmpty {
+            tap(amountField)
+            amountField.typeText(amount)
+            XCTAssertEqual(amountField.value as? String, amount)
+            amountField.typeText("\n")
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        }
         let review = app.navigationBars.buttons["pantry.review"]
         if let location {
             let storage = app.buttons["pantry.foodLocation"]
