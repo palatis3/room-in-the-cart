@@ -51,6 +51,8 @@ struct PantryShelfView: View {
                                     shelfLot(lot, session: session, snapshot: snapshot, access: access)
                                 }
                             }
+                            .disclosureGroupStyle(LabeledFormDisclosureStyle(label: pantryText("Other batches to check"),
+                                                                            identifier: "pantry.shelf.otherBatches"))
                         }
                         if !answered.isEmpty {
                             DisclosureGroup(pantryText("Reviewed batches")) {
@@ -58,6 +60,8 @@ struct PantryShelfView: View {
                                     shelfLot(lot, session: session, snapshot: snapshot, access: access)
                                 }
                             }
+                            .disclosureGroupStyle(LabeledFormDisclosureStyle(label: pantryText("Reviewed batches"),
+                                                                            identifier: "pantry.shelf.reviewedBatches"))
                         }
                         Button(pantryText("Add a found item")) { editingSession = session; adding = true; editingLot = nil; sheet = .found(session) }
                     } header: {
