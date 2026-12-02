@@ -208,7 +208,8 @@ import XCTest
     }
     private func openPage() {
         tap(app.buttons["household.adultChecks"])
-        let questions = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["Questions for this trip", "Preguntas para esta compra"])).firstMatch
+        let questions = app.staticTexts.matching(NSPredicate(format: "label ==[c] %@ OR label ==[c] %@",
+                                                           "Questions for this trip", "Preguntas para esta compra")).firstMatch
         XCTAssertTrue(questions.waitForExistence(timeout: 12), app.debugDescription)
     }
     private func contains(_ label: String) -> XCUIElement {
