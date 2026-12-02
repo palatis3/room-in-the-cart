@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Swap %@": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Swap %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Cambiar %@"}}}},
     "Review the pack size, price and store for %@.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Review the pack size, price and store for %@."}}, "es": {"stringUnit": {"state": "translated", "value": "Revisa la cantidad por paquete, el precio y la tienda de %@."}}}},
     "%@ + %lld more": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ + %lld more"}}, "es": {"stringUnit": {"state": "translated", "value": "%@ y %lld más"}}}},
     "Dinner combinations": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Dinner combinations"}}, "es": {"stringUnit": {"state": "translated", "value": "Combinaciones de cenas"}}}},

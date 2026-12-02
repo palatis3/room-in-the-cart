@@ -844,7 +844,7 @@ struct DinnerPreviewView: View {
                             scheduleFacts(meal)
                             if meals.count == 3 {
                                 ForEach(meal.servingGroups.filter(\.isProtected)) { group in
-                                    Text(dinnerFormat("Protected: %@ · %@", group.name, group.servings.description))
+                                    Text(dinnerProtectedServings(group))
                                 }
                             }
                         }
@@ -905,7 +905,7 @@ struct DinnerPreviewView: View {
                                     Text(meal.scheduledDay.map(dinnerDay) ?? dinnerText("Unscheduled"))
                                 }
                                 ForEach(meal.servingGroups.filter(\.isProtected)) { group in
-                                    Text(dinnerFormat("Protected: %@ · %@", group.name, group.servings.description))
+                                    Text(dinnerProtectedServings(group))
                                 }
                             }.accessibilityElement(children: .combine).accessibilityIdentifier("dinnerPreviewMeal-\(meal.id)")
                         }

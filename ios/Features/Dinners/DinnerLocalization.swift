@@ -8,6 +8,11 @@ func dinnerQuantity(_ quantity: Quantity?) -> String {
     let unit = quantity.unit == .count && quantity.amount != .one ? dinnerText("units") : dinnerUnit(quantity.unit, singular: quantity.amount == .one)
     return "\(quantity.amount.description) \(unit)"
 }
+func dinnerProtectedServings(_ group: ServingGroup) -> String {
+    dinnerFormat(group.servings == .one ? "Protected: %@ · %@ serving" : "Protected: %@ · %@ servings",
+                 group.name, group.servings.description)
+}
+
 func dinnerUnit(_ unit: UnitOfMeasure, singular: Bool = false) -> String {
     switch unit {
     case .count: return singular ? dinnerText("unit") : dinnerText("count")

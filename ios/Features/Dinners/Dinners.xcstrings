@@ -1,6 +1,8 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Protected: %@ · %@ servings": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Protected: %@ · %@ servings"}}, "es": {"stringUnit": {"state": "translated", "value": "Protegido: %@ · %@ porciones"}}}},
+    "Protected: %@ · %@ serving": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Protected: %@ · %@ serving"}}, "es": {"stringUnit": {"state": "translated", "value": "Protegido: %@ · %@ porción"}}}},
     "Add 3 dinners": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Add 3 dinners"}}, "es": {"stringUnit": {"state": "translated", "value": "Agregar las 3 cenas"}}}},
     "Three dinners added": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Three dinners added"}}, "es": {"stringUnit": {"state": "translated", "value": "Se agregaron tres cenas"}}}},
     "Plan a dinner": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Plan a dinner"}}, "es": {"stringUnit": {"state": "translated", "value": "Planear una cena"}}}},

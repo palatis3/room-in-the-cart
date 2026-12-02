@@ -313,6 +313,7 @@ struct ThreeDinnerBasketView: View {
                 let multiple = row.members.count + (row.existingLine == nil ? 0 : 1) > 1
                 if multiple {
                     Toggle(dinnerPlanText("Use the same grocery for these needs"), isOn: $row.combine)
+                        .toggleStyle(LabeledRowToggleStyle())
                         .accessibilityIdentifier("dinner.basket.combine." + row.id.uuidString)
                 }
                 if !multiple || row.combine || row.existingLine != nil {
@@ -343,19 +344,24 @@ struct ThreeDinnerBasketView: View {
             Section(dinnerPlanFormat("Option %lld", Int64(offset + 1))) {
                 ForEach(Array(plan.meals.enumerated()), id: \.offset) { index, meal in
                     VStack(alignment: .leading) {
-                        Text(days[index], style: .date)
-                            .environment(\.timeZone, TimeZone(identifier: model.shop?.basis.timeZoneIdentifier ?? "") ?? .current)
-                        Text(meal.template.title).font(.headline)
-                        ForEach(meal.template.servingGroups.filter(\.isProtected)) { group in
-                            Text(dinnerFormat("Protected: %@ · %@", group.name, group.servings.description))
+                        VStack(alignment: .leading) {
+                            Text(days[index], style: .date)
+                                .environment(\.timeZone, TimeZone(identifier: model.shop?.basis.timeZoneIdentifier ?? "") ?? .current)
+                            Text(meal.template.title).font(.headline)
+                            ForEach(meal.template.servingGroups.filter(\.isProtected)) { group in
+                                Text(dinnerProtectedServings(group))
+                            }
                         }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("dinner.basket.meal." + meal.id.uuidString)
                         Button(dinnerPlanText("Swap this meal")) {
                             var pins: [Int: UUID] = [:]
                             for (i, keep) in plan.meals.enumerated() where i != index { pins[i] = keep.id }
                             search(pins: pins, exclude: [meal.id])
                         }.buttonStyle(.borderless)
+                            .accessibilityLabel(dinnerPlanFormat("Swap %@", meal.template.title))
                         if rejectedSwap == meal.id, let message { feedback(message) }
-                    }
+                    }.accessibilityElement(children: .contain)
                 }
                 if lunch > 0 { Text(dinnerPlanFormat("Additional lunch portions per dinner: %lld", Int64(lunch))) }
                 switch plan.priceCoverage {

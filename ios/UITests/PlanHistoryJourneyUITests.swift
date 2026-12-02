@@ -68,8 +68,14 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         tap(done)
         let date = app.datePickers["dinner.manual.date"]
         reveal(date)
-        let chosenDay = date.buttons.firstMatch.label
-        XCTAssertFalse(chosenDay.isEmpty)
+        func selectedDate() -> String {
+            if let value = date.value as? String, !value.isEmpty { return value }
+            let button = date.buttons.firstMatch
+            if let value = button.value as? String, !value.isEmpty { return value }
+            return button.label
+        }
+        let chosenDay = selectedDate()
+        XCTAssertTrue(chosenDay.contains(where: \.isNumber), chosenDay)
         let review = app.buttons["ledgerReviewDinner"]
         tap(review)
         let previewMeal = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'dinnerPreviewMeal-'"))
@@ -83,7 +89,7 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         reveal(servings)
         XCTAssertEqual(servings.value as? String, "2")
         reveal(date)
-        XCTAssertEqual(date.buttons.firstMatch.label, chosenDay)
+        XCTAssertEqual(selectedDate(), chosenDay)
         tap(review)
         tap(app.buttons["dinnerApply"])
         let receipt = app.descendants(matching: .any).matching(identifier: "dinner.manual.saved").firstMatch
