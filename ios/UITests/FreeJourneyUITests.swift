@@ -5336,6 +5336,7 @@ import XCTest
             XCTAssertTrue(singleRow.label.contains(original))
             XCTAssertTrue(repair.isHittable)
             XCTAssertEqual(repair.label, spanish ? "Editar texto original" : "Edit original text")
+            capture(spanish ? "Grocery repair - original sentence - es-MX" : "Grocery repair - original sentence - en-US")
             tap(repair)
             let field = app.textViews["ledgerImportText"]
             tap(field)
@@ -5357,6 +5358,7 @@ import XCTest
             let group = app.buttons["ledgerImportIncludeGroup"]
             reveal(group)
             XCTAssertEqual(group.label, spanish ? "Incluir estos 2 productos" : "Include these 2 groceries")
+            capture(spanish ? "Grocery repair - individual and group inclusion - es-MX" : "Grocery repair - individual and group inclusion - en-US")
             tap(group)
             XCTAssertTrue(commit.isEnabled)
             tap(app.buttons["ledgerOriginalDisclosure"])
