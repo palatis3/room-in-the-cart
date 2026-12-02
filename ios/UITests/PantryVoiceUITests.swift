@@ -81,7 +81,9 @@ import XCTest
         let name = spanish ? "Leche de avena" : "Oat milk"
         _ = addLot(name, amount: "")
         _ = addLot(spanish ? "Leche entera" : "Whole milk", amount: "")
-        enterCommand(spanish ? "Usé un poco de leche de avena" : "I used some oat milk")
+        let words = spanish ? "Usé un poco de leche de avena" : "I used some oat milk"
+        enterCommand(words)
+        assertTranscript(words)
         tap(app.buttons["pantry.voicePreview"])
         let summary = element("pantry.voiceSummary.0")
         reveal(summary)
@@ -105,6 +107,8 @@ import XCTest
         let count = element("pantry.usageCount")
         reveal(count)
         XCTAssertTrue(count.label.hasSuffix(", 1") || count.value as? String == "1", count.debugDescription)
+        let batchName = app.staticTexts.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ", ")).firstMatch
+        XCTAssertTrue(batchName.exists, app.debugDescription)
         let event = element("pantry.usageEvent.0")
         reveal(event)
         XCTAssertTrue(event.label.contains(spanish ? "Usé un poco" : "Used some"), event.debugDescription)

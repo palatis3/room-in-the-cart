@@ -1204,6 +1204,10 @@ struct PantryFoodUseHistoryLink: View {
         let generation: UUID
         let state: InventoryState
     }
+    private struct ReadRequest: Equatable {
+        let basis: Basis
+        let attempt: UUID
+    }
     private struct Read {
         let basis: Basis
         let model: PantryModel
@@ -1216,13 +1220,14 @@ struct PantryFoodUseHistoryLink: View {
 
     private var basis: Basis? {
         guard scene == .active, let access, access.authorized(), pickup.pantryReadIsCurrent,
+              !pickup.saving, !pickup.hasPendingSave,
               let state = pickup.pantrySnapshot?.state, state.active, state.workspaceID == access.scope.origin else { return nil }
         return .init(scope: access.scope, generation: pickup.privatePantryGeneration, state: state)
     }
 
     var body: some View {
         Group {
-            if let basis {
+            if let basis, let access {
                 if let loaded, loaded.basis == basis {
                     NavigationLink {
                         destination(loaded)
@@ -1238,12 +1243,15 @@ struct PantryFoodUseHistoryLink: View {
                     }
                     .disabled(failed != basis)
                     .accessibilityIdentifier("records.foodUsed")
+                    // The visible loading row owns the read. Replacing it with the
+                    // navigation link must not start another read and clear the result.
+                    .task(id: ReadRequest(basis: basis, attempt: attempt)) {
+                        await read(basis, access: access)
+                    }
                 }
             }
         }
         .privacySensitive()
-        .task(id: basis) { await read() }
-        .task(id: attempt) { if failed != nil { await read() } }
     }
 
     private func destination(_ opened: Read) -> some View {
@@ -1279,10 +1287,10 @@ struct PantryFoodUseHistoryLink: View {
                               authorized: { basis == read.basis && read.access.authorized() })
     }
 
-    private func read() async {
+    private func read(_ original: Basis, access: PantryDigestAccess) async {
+        guard !Task.isCancelled, basis == original, access.authorized() else { return }
         loaded = nil
         failed = nil
-        guard let original = basis, let access else { return }
         guard let model = pickup.makePantryModel() else { failed = original; return }
         await model.loadDigestReview(waitForShelfRead: true) { basis == original && access.authorized() }
         do {
