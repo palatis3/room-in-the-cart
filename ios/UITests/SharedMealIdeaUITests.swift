@@ -7,6 +7,8 @@ import XCTest
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication(bundleIdentifier: "dev.roominthecart.app.debug")
+        // XCTest's iOS 17 runtime logging can terminate the app during this long edit.
+        if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
     }
     override func tearDownWithError() throws {
         if testRun?.failureCount ?? 0 > 0 {

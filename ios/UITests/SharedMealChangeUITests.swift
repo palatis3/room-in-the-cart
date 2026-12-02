@@ -37,7 +37,14 @@ import XCTest
         reveal(proposal, fullyVisible: true)
         XCTAssertEqual(proposals.count, 1)
         XCTAssertTrue(proposal.label.contains("Fixture guest soup"), proposal.label)
+        let reference = String(proposal.identifier.dropFirst("meal-change-proposal.".count))
         tap(proposal)
+        let details = app.buttons["meal-change-details." + reference]
+        tap(details)
+        XCTAssertEqual(details.value as? String, "Expanded")
+        assertText("Original reviewed meal")
+        assertText("Fixture shared soup")
+        tap(details)
         tap(element("meal-change-shopper-review"))
     }
     private func openFoodReview() {
