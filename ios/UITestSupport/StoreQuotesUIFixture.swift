@@ -187,6 +187,29 @@ struct S27StoreQuotesFixtureRoot: View {
     @State private var showsControls = false
     var body: some View {
         VStack(spacing: 2) {
+            controls
+            if let adult = state.adult, let shopper = state.shopper {
+                NavigationStack {
+                    HouseholdSettingsView(model: shopperMode ? shopper : adult, storeQuoteFixtureControls: AnyView(controls))
+                }.id(shopperMode)
+                    .environmentObject(membership)
+            } else if let failure = state.failure { Text(failure).accessibilityIdentifier("fixture.failure") }
+            else { ProgressView("Opening isolated store quote fixture") }
+        }.tint(Theme.action).task { await state.start() }
+    }
+
+    private var controls: some View {
+        S27FixtureControls(state: state, shopperMode: $shopperMode, showsControls: $showsControls)
+    }
+}
+
+private struct S27FixtureControls: View {
+    @ObservedObject var state: S27FixtureState
+    @Binding var shopperMode: Bool
+    @Binding var showsControls: Bool
+
+    var body: some View {
+        VStack(spacing: 2) {
             HStack { Text("Saves: \(state.saves)").accessibilityIdentifier("fixture.s27.saves"); Text("Proposals: \(state.proposals)").accessibilityIdentifier("fixture.s27.proposals"); Text("Adoptions: \(state.adoptions)").accessibilityIdentifier("fixture.s27.adoptions"); Text("POSTs: \(state.posts)").accessibilityIdentifier("fixture.s27.posts") }.font(.caption).dynamicTypeSize(.large)
             HStack {
                 Button(shopperMode ? "Use budget adult":"Use shopper") { shopperMode.toggle() }.accessibilityIdentifier("fixture.s27.switch")
@@ -202,12 +225,7 @@ struct S27StoreQuotesFixtureRoot: View {
                     fixtureAction("Revoke adult budget access", action: state.revoke)
                 }.buttonStyle(.bordered).dynamicTypeSize(.large)
             }
-            if let adult = state.adult, let shopper = state.shopper {
-                NavigationStack { HouseholdSettingsView(model:shopperMode ? shopper:adult) }.id(shopperMode)
-                    .environmentObject(membership)
-            } else if let failure = state.failure { Text(failure).accessibilityIdentifier("fixture.failure") }
-            else { ProgressView("Opening isolated store quote fixture") }
-        }.tint(Theme.action).task { await state.start() }
+        }
     }
 
     private func fixtureAction(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {

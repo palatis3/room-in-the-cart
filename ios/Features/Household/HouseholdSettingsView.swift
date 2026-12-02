@@ -8,12 +8,20 @@ struct HouseholdSettingsView: View {
     var showsMembershipDiscovery = false
     @State private var visibleEntry: UUID?
     @State private var openedPantry: PantrySheet?
+    #if DEBUG && CONTRIBUTOR_CAPTURE_UI_FIXTURE
+    var storeQuoteFixtureControls: AnyView?
+    #endif
+    @State private var openedQuotes: QuoteSheet?
     @State private var guardianSheet: GuardianSheet?
 
     private struct GuardianSheet: Identifiable {
         let id = UUID()
         let scope: GuardianRuntimeScope?
         let lifecycle: HouseholdLifecycleModel
+    }
+    private struct QuoteSheet: Identifiable {
+        let scope: StoreQuoteScope
+        var id: StoreQuoteScope { scope }
     }
     private struct PantrySheet: Identifiable {
         let id = UUID()
@@ -53,6 +61,27 @@ struct HouseholdSettingsView: View {
                     ProgressView(ht("Checking service…"))
                 }
             } else { householdForm }
+        }
+        .sheet(item: $openedQuotes) { opened in
+            VStack(spacing: 0) {
+                #if DEBUG && CONTRIBUTOR_CAPTURE_UI_FIXTURE
+                storeQuoteFixtureControls
+                #endif
+                NavigationStack {
+                    if model.storeQuoteScope == opened.scope {
+                        SharedStoreQuotesView(household: model)
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button(ht("Close")) { openedQuotes = nil }
+                                        .accessibilityIdentifier("sharedQuotes.close")
+                                }
+                            }
+                    }
+                }
+            }
+        }
+        .onChange(of: model.storeQuoteScope) { _, scope in
+            if let openedQuotes, openedQuotes.scope != scope { self.openedQuotes = nil }
         }
         .sheet(item: $openedPantry) { opened in
             NavigationStack {
@@ -302,9 +331,15 @@ struct HouseholdSettingsView: View {
                         }
                         Button(ht("Refresh household")) { Task { await model.refresh() } }
                         if model.sharedShop != nil { NavigationLink(ht("Open shared household shop")) { HouseholdShopView(model: model) } }
-                        if model.storeQuoteScope != nil {
-                            NavigationLink(StoreQuoteCopy.text("Two entered store quotes")) { SharedStoreQuotesView(household: model) }
-                                .accessibilityIdentifier("sharedShop.storeQuotes")
+                        if let scope = model.storeQuoteScope {
+                            if #available(iOS 18, *) {
+                                NavigationLink(StoreQuoteCopy.text("Two entered store quotes")) { SharedStoreQuotesView(household: model) }
+                                    .accessibilityIdentifier("sharedShop.storeQuotes")
+                            } else {
+                                // The iOS 17 household Form can stall while pushing the quote Form.
+                                Button(StoreQuoteCopy.text("Two entered store quotes")) { openedQuotes = QuoteSheet(scope: scope) }
+                                    .accessibilityIdentifier("sharedShop.storeQuotes")
+                            }
                         }
                         if projection.capabilities.contains("meal_proposals") {
                             NavigationLink(ht("Propose a meal move")) { SharedMealMovesView(household: model) }
