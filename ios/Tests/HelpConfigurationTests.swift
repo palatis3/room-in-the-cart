@@ -21,6 +21,13 @@ final class HelpConfigurationTests: XCTestCase {
         for query in ["I lost my phone", "remove device", "revoke access", "perdí mi teléfono", "quitar dispositivo", "revocar acceso"] {
             XCTAssertTrue(OfflineHelpEntry.matches(query).contains(.article(.lostDevice)), query)
         }
+        for query in ["paste a recipe", "saved recipe", "pegar una receta", "receta guardada"] {
+            XCTAssertEqual(OfflineHelpEntry.matches(query), [.article(.dinners)], query)
+        }
+        for query in ["assign a planning seat", "asignar una plaza de planificación"] {
+            XCTAssertEqual(OfflineHelpEntry.matches(query), [.article(.membership)], query)
+        }
+        XCTAssertTrue(OfflineHelpEntry.matches("asignar receta").isEmpty)
         XCTAssertTrue(OfflineHelpEntry.matches("xyz-unlisted").isEmpty)
         XCTAssertTrue(OfflineHelpEntry.matches("   ").isEmpty)
         XCTAssertTrue(OfflineHelpEntry.matches("¿?").isEmpty)

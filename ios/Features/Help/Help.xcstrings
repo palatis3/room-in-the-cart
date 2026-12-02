@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "The adult who bought Household can open Household membership to assign planning seats to eligible adults in that household.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The adult who bought Household can open Household membership to assign planning seats to eligible adults in that household."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La persona adulta que compró el plan puede abrir la membresía del hogar para asignar accesos de planificación a otras personas adultas que cumplan los requisitos del hogar."
+          }
+        }
+      }
+    },
     "End household access on a lost device": {
       "extractionState": "manual",
       "localizations": {

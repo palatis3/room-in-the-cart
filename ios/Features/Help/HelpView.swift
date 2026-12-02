@@ -157,14 +157,14 @@ enum OfflineHelpEntry: Hashable {
         case .article(.pantry): "pantry inventory purchases receipts tickets scan storage price stock groceries fridge despensa inventario compras recibos tickets escanear guardar precios existencias refrigerador"
         case .article(.receiptDraft): "receipt receipts screenshot screenshots photo draft drafts lock locked resume saved ticket tickets recibo recibos captura foto borrador borradores bloqueo bloqueado retomar continuar guardado guardar"
         case .storage: "foodkeeper food storage fridge freezer quality check date alimento conservación refrigerar congelar refrigerador congelador fecha revisar"
-        case .article(.dinners): "meals dinners lunch recipe ingredients servings week cena comida almuerzo receta ingredientes porciones semana"
+        case .article(.dinners): "meals dinners lunch recipes paste saved ingredients servings week cena comida almuerzo recetas pegar guardada guardadas ingredientes porciones semana"
         case .article(.comparison): "compare package prices cost units currency comparar paquetes precio costo unidades moneda pesos dólares"
         case .article(.handoff): "pickup handoff order substitutions refund recoger pedido entrega sustituciones reembolso"
         case .article(.household): "household family sharing requests invite invitation join list copy compartir familia hogar solicitudes invitar invitación unirse lista copia"
         case .article(.lostDevice): "lost missing phone iphone device remove revoke access devices stolen offline lost access teléfono celular teléfono perdido perdí robaron quitar dispositivo dispositivos revocar acceso"
         case .article(.invitations): "invite invites invited invitation invitations link code lost missing expired revoked unavailable new adult organizer cook helper join invitar invitaron invitación invitaciones enlace código perdido perdida vencido vencida caducado caducada revocado revocada nueva adulto organizador cocina unirse"
         case .permissions: "child children guardian family permission account menor menores niña niño hijos familia tutor tutora permiso permisos cuenta"
-        case .article(.membership): "membership subscription free annual purchase restore cancel membership membresía suscripción gratis anual compra restaurar cancelar"
+        case .article(.membership): "membership subscription free annual purchase restore cancel assign planning seats planners membresía suscripción gratis anual compra restaurar cancelar asignar plaza plazas acceso planificación"
         case .article(.appearanceAndLanguage): "change settings appearance display language light dark system English Spanish cambiar ajustes configuración apariencia pantalla idioma claro oscuro sistema inglés español"
         case .article(.shortcuts): "capture photo camera reminders voice barcode widgets notifications permission shortcuts captura fotos cámara recordatorios voz código barras notificaciones permisos atajos"
         case .article(.records): "export recover backups delete restore files data history exportar recuperar respaldos copias seguridad datos borrar eliminar archivos historial registros"
@@ -344,6 +344,7 @@ private struct HelpArticleView: View {
                 }
                 Section(mtr("What Household adds")) {
                     paragraph(mtr("Save dinner rotations and compare what two plans put on your shopping list. Household includes up to two named adult planners."))
+                    paragraph(helpText("The adult who bought Household can open Household membership to assign planning seats to eligible adults in that household."))
                     MembershipHelpAccess()
                 }
             }

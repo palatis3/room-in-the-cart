@@ -27,6 +27,7 @@ import XCTest
         capture("Market Journal - Dinners")
         tap(tabs["History"])
         XCTAssertTrue(app.buttons["records.startComparison"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["records.findComparison"].exists)
         XCTAssertFalse(app.buttons["records.sharedPlacementReports"].exists)
         XCTAssertFalse(app.buttons["records.priceBudgetHistory"].exists)
         XCTAssertFalse(app.buttons["Family decision history"].exists)

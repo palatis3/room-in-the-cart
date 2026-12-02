@@ -948,10 +948,17 @@ struct RecordsView: View {
                     }.accessibilityIdentifier("records.privateReceipts")
                 }
                 if model.ready, model.hasLoadedRecords, model.error == nil, let workspace = model.store?.workspaceID {
-                    NavigationLink(value: RestorableDestination.savedComparisons(
-                        actorID: access.localActorID, workspaceID: workspace)) {
-                        WorkingRouteLabel(recordsText("Find a saved comparison"), detail: recordsText("Search by item name"), systemImage: "magnifyingglass")
-                    }.accessibilityIdentifier("records.findComparison")
+                    if !model.records.isEmpty {
+                        NavigationLink(value: RestorableDestination.savedComparisons(
+                            actorID: access.localActorID, workspaceID: workspace)) {
+                            WorkingRouteLabel(recordsText("Find a saved comparison"), detail: recordsText("Search by item name"), systemImage: "magnifyingglass")
+                        }.accessibilityIdentifier("records.findComparison")
+                    } else if model.unavailableRecords.isEmpty {
+                        NavigationLink {
+                            NewComparisonDestination()
+                        } label: { Label(tr("Compare pack prices"), systemImage: "plus") }
+                        .accessibilityIdentifier("records.startComparison")
+                    }
                 }
                 if pickup.pantryRouteAvailable {
                     NavigationLink {
@@ -995,8 +1002,10 @@ struct RecordsView: View {
                     .privacySensitive()
                 }
             }
-            if model.error == nil && (!model.hasLoadedRecords || (model.records.isEmpty && model.unavailableRecords.isEmpty)) {
-                comparisonHistory
+            if model.error == nil && !model.hasLoadedRecords {
+                Section(recordsText("Saved comparisons")) {
+                    ProgressView(recordsText("Loading saved comparisons…"))
+                }
             }
             if !model.unavailableRecords.isEmpty {
                 Section(tr("Comparisons that need attention")) {
@@ -1063,20 +1072,6 @@ struct RecordsView: View {
         }.navigationTitle(tr("History")).settingsButton().task { await model.refresh() }
     }
 
-    private var comparisonHistory: some View {
-        Section(recordsText("Saved comparisons")) {
-            if !model.hasLoadedRecords {
-                ProgressView(recordsText("Loading saved comparisons…"))
-            } else {
-                Text(recordsText("No saved comparisons yet."))
-                    .font(.subheadline).foregroundStyle(Theme.secondary)
-                NavigationLink {
-                    NewComparisonDestination()
-                } label: { Label(tr("Compare pack prices"), systemImage: "plus") }
-                .accessibilityIdentifier("records.startComparison")
-            }
-        }
-    }
 }
 
 enum SettingsEntry: Hashable, Identifiable {
