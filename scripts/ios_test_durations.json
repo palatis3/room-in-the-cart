@@ -204,7 +204,6 @@
     "RoomInTheCartUITests/RoomInTheCartUITests/testEmptyShopToolsRevealFamilySharingAndReturnToPrivateDraft": 46,
     "RoomInTheCartUITests/RoomInTheCartUITests/testFamilyPermissionGuideExplainsChildScopeAndGuardianStartOffline": 97,
     "RoomInTheCartUITests/RoomInTheCartUITests/testFindSavedComparisonByItemNameAndReturnToHistoryInSpanishAtLargestText": 89,
-    "RoomInTheCartUITests/RoomInTheCartUITests/testFirstListResumesAfterRelaunchAndCreatesOneUndoablePickupOnConfirmation": 409,
     "RoomInTheCartUITests/RoomInTheCartUITests/testFirstPesoRequestKeepsItsWordsAndUnknownQuantityAcrossRelaunch": 31,
     "RoomInTheCartUITests/RoomInTheCartUITests/testHistoryShowsPrivateSourcesAndFreeRecoveryInEnglishAndMexicanSpanish": 74,
     "RoomInTheCartUITests/RoomInTheCartUITests/testHouseholdHelpShowsPrivateSharingBeforeDetailedPermissions": 33,

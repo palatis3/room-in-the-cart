@@ -723,128 +723,138 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Review the quantity and unit."].exists)
     }
 
-    func testFirstListResumesAfterRelaunchAndCreatesOneUndoablePickupOnConfirmation() {
-        for language in ["en", "es"] {
-            launch(language: language, largeDark: language == "es")
-            let add = app.buttons["shop.addFirstList"]
-            let destination = language == "en" ? "Shopping list" : "Lista de compras"
-            let firstDestination = app.staticTexts["quickGrocery.firstDestination"]
-            XCTAssertTrue(firstDestination.waitForExistence(timeout: 10))
-            XCTAssertEqual(firstDestination.label, language == "en" ? "Works offline without an account." : "Funciona sin conexión y sin cuenta.")
-            XCTAssertLessThanOrEqual(firstDestination.frame.maxY, add.frame.minY,
-                                     "Show the list destination before optional entry methods.")
-            XCTAssertEqual(add.label, language == "en" ? "Type or paste a list" : "Escribir o pegar una lista")
-            tap(add)
-            let close = app.buttons[language == "en" ? "Close" : "Cerrar"]
-            tap(close)
-            XCTAssertTrue(add.waitForExistence(timeout: 5))
-            tap(add)
-            let field = app.textViews["ledgerImportText"]
-            let wording = language == "en" ? "2 apples\n2 apple" : "2 manzanas\n2 manzana"
-            tap(field)
-            field.typeText(wording)
-            let done = language == "en" ? "Done" : "Listo"
-            let doneButton = app.buttons[done]
-            XCTAssertTrue(doneButton.waitForExistence(timeout: 5) && doneButton.isHittable)
-            doneButton.tap()
-            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: done))
-            let saved = app.staticTexts["firstList.draftStatus"]
-            // At accessibility sizes the focused editor scrolls the status row
-            // above the visible part of the Form. Bring it back before reading it.
-            let form = app.collectionViews["ledgerImportForm"]
-            for _ in 0..<5 {
-                if saved.exists && saved.isHittable { break }
-                form.swipeDown(velocity: .slow)
-            }
-            XCTAssertTrue(saved.exists && saved.isHittable)
-            let label = language == "en" ? "Private draft saved on this device. It expires 7 days after your last edit." :
-                "Borrador privado guardado en este dispositivo. Caduca 7 días después del último cambio."
-            expectation(for: NSPredicate(format: "label == %@", label), evaluatedWith: saved)
-            waitForExpectations(timeout: 10)
-            tap(app.buttons["firstList.discard"])
-            let confirmation = app.alerts.firstMatch
-            let keepEditing = confirmation.buttons[language == "en" ? "Keep editing" : "Seguir editando"]
-            XCTAssertTrue(keepEditing.waitForExistence(timeout: 5))
-            XCTAssertTrue(confirmation.buttons[language == "en" ? "Discard draft" : "Descartar el borrador"].exists)
-            keepEditing.tap()
-            XCTAssertTrue(confirmation.waitForNonExistence(timeout: 5))
-            XCTAssertTrue(form.exists)
-            app.terminate()
-            launch(language: language, reset: false, largeDark: language == "es")
-            tap(app.buttons["shop.addFirstList"])
-            XCTAssertTrue(form.waitForExistence(timeout: 5))
-            reveal(field)
-            XCTAssertEqual(field.value as? String, wording)
-            tap(app.buttons["ledgerReviewImport"])
-            let compact = language == "es"
-            let summary = app.buttons["ledgerImportSummary"]
-            let confirm = app.buttons["ledgerCommitImport"]
-            func assertSummary(_ expected: String, line: UInt = #line) {
-                XCTAssertEqual(summary.value as? String, expected, line: line)
-            }
-            let both = language == "en" ? "Shopping list · Selected: 2 · Skipped: 0" : "Lista de compras · Incluidos: 2 · Omitidos: 0"
-            let onlyOne = language == "en" ? "Shopping list · Selected: 1 · Skipped: 1" : "Lista de compras · Incluidos: 1 · Omitidos: 1"
-            XCTAssertTrue(summary.waitForExistence(timeout: 10))
-            XCTAssertEqual(confirm.label, language == "en" ? "Add and open list" : "Añadir y abrir lista")
-            assertSummary(both)
-            let jump = app.buttons["ledgerReviewRepeat"]
-            tap(jump)
-            // The shortcut scrolls to the decision, without changing the selection.
-            assertSummary(both)
-            let skipSecond = app.buttons["ledgerImportSkip-2"]
-            revealReviewAction(skipSecond, above: compact ? confirm : summary)
-            let advisory = app.staticTexts["ledgerImportRepeat-2"]
-            XCTAssertTrue(advisory.waitForExistence(timeout: 5))
-            XCTAssertFalse(advisory.frame.isEmpty)
-            XCTAssertEqual(advisory.label, language == "en" ? "Similar to line 1: 2 apples" : "Se parece a la línea 1: 2 manzanas")
-            tap(skipSecond)
-            assertSummary(onlyOne)
-            XCTAssertFalse(app.textFields["ledgerImportAmount-2"].exists)
-            XCTAssertFalse(advisory.exists)
-            tap(app.buttons["ledgerImportInclude-2"])
-            assertSummary(both)
-            if compact { XCTAssertEqual(confirm.value as? String, both) }
-            XCTAssertTrue(confirm.isHittable && confirm.isEnabled)
-            let edit = app.buttons["ledgerImportEdit-2"]
-            if compact {
-                // Including the row can leave the large-type form below its groceries.
-                // Use the repeat shortcut to return to this row from the earlier section.
-                for _ in 0..<8 where !jump.exists || !jump.isHittable { form.swipeDown(velocity: .fast) }
-                tap(jump)
-            }
-            revealReviewAction(edit, above: confirm)
-            tap(edit)
-            let amount = app.textFields["ledgerImportAmount-2"]
-            XCTAssertEqual(amount.value as? String, "2")
-            tap(amount)
-            amount.typeText("..")
-            let apply = app.buttons["ledgerImportApplyLine"]
-            XCTAssertFalse(apply.isEnabled)
-            tap(app.buttons[language == "en" ? "Cancel" : "Cancelar"])
-            XCTAssertTrue(confirm.wait(for: \.isHittable, toEqual: true, timeout: 5))
-            assertSummary(both)
-            tap(edit)
-            XCTAssertEqual(amount.value as? String, "2", "Cancel must discard the invalid amount")
-            tap(apply)
-            XCTAssertTrue(confirm.wait(for: \.isHittable, toEqual: true, timeout: 5))
-            screenshot("Spanish largest text compact review and reachable confirmation")
-            tap(confirm)
-            // The first-list sheet returns through Shop before the new list
-            // mounts. Wait for its selected pickup before scrolling for Undo.
-            let listTitle = language == "en" ? "Shopping list" : "Lista de compras"
-            XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10))
-            let pickup = app.buttons["ledgerShopPicker"]
-            XCTAssertTrue(pickup.wait(for: \.isHittable, toEqual: true, timeout: 8))
-            XCTAssertEqual(pickup.label, destination)
-            let undo = app.buttons["ledgerUndoImport"]
-            reveal(undo)
-            XCTAssertEqual(undo.label, language == "en" ? "Undo last import · 2 entries" : "Deshacer la última importación · 2 entradas")
-            tap(undo)
-            XCTAssertTrue(undo.waitForNonExistence(timeout: 10))
-            reveal(app.staticTexts[language == "en" ? "Add your first grocery." :
-                "Añade tu primer producto."])
-            app.terminate()
+    func testEnglishFirstListSurvivesRelaunchAndUndoesItsImport() {
+        verifyFirstListRecovery(language: "en", region: "US")
+    }
+
+    func testMexicanSpanishFirstListSurvivesRelaunchAndUndoesItsImportAtLargestText() {
+        verifyFirstListRecovery(language: "es", region: "MX")
+    }
+
+    private func verifyFirstListRecovery(language: String, region: String) {
+        launch(language: language, region: region, largeDark: language == "es")
+        let add = app.buttons["shop.addFirstList"]
+        let destination = language == "en" ? "Shopping list" : "Lista de compras"
+        let firstDestination = app.staticTexts["quickGrocery.firstDestination"]
+        XCTAssertTrue(firstDestination.waitForExistence(timeout: 10))
+        XCTAssertEqual(firstDestination.label, language == "en" ? "Works offline without an account." : "Funciona sin conexión y sin cuenta.")
+        XCTAssertLessThanOrEqual(firstDestination.frame.maxY, add.frame.minY,
+                                 "Show the list destination before optional entry methods.")
+        XCTAssertEqual(add.label, language == "en" ? "Type or paste a list" : "Escribir o pegar una lista")
+        tap(add)
+        let close = app.buttons[language == "en" ? "Close" : "Cerrar"]
+        tap(close)
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        tap(add)
+        let field = app.textViews["ledgerImportText"]
+        let wording = language == "en" ? "2 apples\n2 apple" : "2 manzanas\n2 manzana"
+        tap(field)
+        field.typeText(wording)
+        XCTAssertEqual(field.value as? String, wording)
+        let done = app.buttons["ledgerImport.keyboardDone"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5) && done.isHittable)
+        XCTAssertEqual(done.label, language == "en" ? "Done" : "Listo")
+        done.tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "ledgerImport.keyboardDone"))
+        let form = app.collectionViews["ledgerImportForm"]
+        let saved = app.staticTexts["firstList.draftStatus"]
+        for _ in 0..<5 {
+            if saved.exists && saved.isHittable { break }
+            form.swipeDown(velocity: .fast)
         }
+        XCTAssertTrue(saved.exists && saved.isHittable)
+        let label = language == "en" ? "Private draft saved on this device. It expires 7 days after your last edit." :
+            "Borrador privado guardado en este dispositivo. Caduca 7 días después del último cambio."
+        expectation(for: NSPredicate(format: "label == %@", label), evaluatedWith: saved)
+        waitForExpectations(timeout: 10)
+        tap(app.buttons["firstList.discard"])
+        let confirmation = app.alerts.firstMatch
+        let keepEditing = confirmation.buttons[language == "en" ? "Keep editing" : "Seguir editando"]
+        XCTAssertTrue(keepEditing.waitForExistence(timeout: 5))
+        XCTAssertTrue(confirmation.buttons[language == "en" ? "Discard draft" : "Descartar el borrador"].exists)
+        keepEditing.tap()
+        XCTAssertTrue(confirmation.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(form.exists)
+        app.terminate()
+        launch(language: language, region: region, reset: false, largeDark: language == "es")
+        tap(add)
+        XCTAssertTrue(form.waitForExistence(timeout: 5))
+        reveal(field)
+        XCTAssertEqual(field.value as? String, wording)
+        tap(app.buttons["ledgerReviewImport"])
+        let compact = language == "es"
+        let summary = app.buttons["ledgerImportSummary"]
+        let confirm = app.buttons["ledgerCommitImport"]
+        func assertSummary(_ expected: String, line: UInt = #line) {
+            XCTAssertEqual(summary.value as? String, expected, line: line)
+        }
+        let both = language == "en" ? "Shopping list · Selected: 2 · Skipped: 0" : "Lista de compras · Incluidos: 2 · Omitidos: 0"
+        let onlyOne = language == "en" ? "Shopping list · Selected: 1 · Skipped: 1" : "Lista de compras · Incluidos: 1 · Omitidos: 1"
+        XCTAssertTrue(summary.waitForExistence(timeout: 10))
+        XCTAssertEqual(confirm.label, language == "en" ? "Add and open list" : "Añadir y abrir lista")
+        assertSummary(both)
+        let jump = app.buttons["ledgerReviewRepeat"]
+        tap(jump)
+        // The shortcut scrolls to the decision, without changing the selection.
+        assertSummary(both)
+        let skipSecond = app.buttons["ledgerImportSkip-2"]
+        revealReviewAction(skipSecond, above: compact ? confirm : summary)
+        let advisory = app.staticTexts["ledgerImportRepeat-2"]
+        XCTAssertTrue(advisory.waitForExistence(timeout: 5))
+        XCTAssertFalse(advisory.frame.isEmpty)
+        XCTAssertEqual(advisory.label, language == "en" ? "Similar to line 1: 2 apples" : "Se parece a la línea 1: 2 manzanas")
+        tap(skipSecond)
+        assertSummary(onlyOne)
+        XCTAssertFalse(app.textFields["ledgerImportAmount-2"].exists)
+        XCTAssertFalse(advisory.exists)
+        tap(app.buttons["ledgerImportInclude-2"])
+        assertSummary(both)
+        if compact { XCTAssertEqual(confirm.value as? String, both) }
+        XCTAssertTrue(confirm.isHittable && confirm.isEnabled)
+        let edit = app.buttons["ledgerImportEdit-2"]
+        if compact {
+            // Including the row can leave the large-type form below its groceries.
+            // Use the repeat shortcut to return to this row from the earlier section.
+            for _ in 0..<8 where !jump.exists || !jump.isHittable { form.swipeDown(velocity: .fast) }
+            tap(jump)
+        }
+        revealReviewAction(edit, above: confirm)
+        tap(edit)
+        let amount = app.textFields["ledgerImportAmount-2"]
+        XCTAssertEqual(amount.value as? String, "2")
+        tap(amount)
+        amount.typeText("..")
+        let apply = app.buttons["ledgerImportApplyLine"]
+        XCTAssertFalse(apply.isEnabled)
+        tap(app.buttons[language == "en" ? "Cancel" : "Cancelar"])
+        XCTAssertTrue(confirm.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        assertSummary(both)
+        tap(edit)
+        XCTAssertEqual(amount.value as? String, "2", "Cancel must discard the invalid amount")
+        tap(apply)
+        XCTAssertTrue(confirm.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        screenshot(language == "es" ? "Spanish largest text compact review and reachable confirmation" : "English review and reachable confirmation")
+        tap(confirm)
+        // The first-list sheet returns through Shop before the new list
+        // mounts. Wait for its selected pickup before scrolling for Undo.
+        let listTitle = language == "en" ? "Shopping list" : "Lista de compras"
+        XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10))
+        let pickup = app.buttons["ledgerShopPicker"]
+        XCTAssertTrue(pickup.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertEqual(pickup.label, destination)
+        let undo = app.buttons["ledgerUndoImport"]
+        reveal(undo)
+        XCTAssertEqual(undo.label, language == "en" ? "Undo last import · 2 entries" : "Deshacer la última importación · 2 entradas")
+        tap(undo)
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 10))
+        let empty = app.staticTexts[language == "en" ? "Add your first grocery." : "Añade tu primer producto."]
+        // Undo is in the footer below the shopping rows.
+        let list = app.collectionViews.firstMatch
+        for _ in 0..<8 {
+            if empty.exists && empty.isHittable { break }
+            list.swipeDown()
+        }
+        XCTAssertTrue(empty.exists && empty.isHittable)
     }
 
     func testCompactReviewRetainsBothSkipsAndInStoreDetailsDoesNotPick() {

@@ -21,7 +21,8 @@
     "RoomInTheCartTests/FirstListTests/testUntraceableSkippedWordingStaysIndividualAcrossLaterRewrites",
     "RoomInTheCartUITests/FreeJourneyUITests/testStagedListCanReturnToOriginalAndMergeADuplicateAfterRestart",
     "RoomInTheCartUITests/RoomInTheCartUITests/testSpanishLongListSkipKeepsTheMangoVisibleAndOriginalYogurtWordingSeparate",
-    "RoomInTheCartUITests/RoomInTheCartUITests/testFirstListResumesAfterRelaunchAndCreatesOneUndoablePickupOnConfirmation"
+    "RoomInTheCartUITests/RoomInTheCartUITests/testEnglishFirstListSurvivesRelaunchAndUndoesItsImport",
+    "RoomInTheCartUITests/RoomInTheCartUITests/testMexicanSpanishFirstListSurvivesRelaunchAndUndoesItsImportAtLargestText"
   ],
   "03 · Carry the missing recipe ingredient into a named pickup": [
     "RoomInTheCartUITests/TonightUITests/testFirstSavedDinnerCarriesIntoNewPickupAndAddsOnlySelectedIngredient",
