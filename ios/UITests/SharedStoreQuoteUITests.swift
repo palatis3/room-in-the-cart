@@ -9,6 +9,8 @@ import XCTest
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication(bundleIdentifier:"dev.roominthecart.app.debug")
+        // The iOS 17 XCTest activity logger can terminate the app during this two-store edit.
+        if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
         app.launchArguments = ["--ui-testing","--shared-store-quotes-fixture","-AppleLanguages","(en)","-AppleLocale","en_US","-UIPreferredContentSizeCategoryName","UICTContentSizeCategoryL"]
         app.launchEnvironment["RITC_QUOTES_FIXTURE_WORKSPACE"] = workspace
         app.launchEnvironment["RITC_QUOTES_FIXTURE_RESET"] = "1"
