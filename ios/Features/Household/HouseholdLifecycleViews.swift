@@ -195,38 +195,43 @@ struct HouseholdInvitedDinnerEntry: View {
         return Request(scope: scope, invite: invite, retry: retry)
     }
     var body: some View {
-        Group {
-            if (link != nil || model.joinedDinnerInvite != nil), scope == model.scope, scene == .active {
-                Section(ht("Dinner from your invitation")) {
-                    if let request, let dinner, checkedScope == request.scope,
-                       dinner.inviteId == request.invite, let expiry = serviceDate(dinner.expiresAt), expiry > Date() {
-                        SharedMealFacts(meal: dinner.occurrence.meal).privacySensitive()
-                            .accessibilityIdentifier("household.invite.dinner")
-                        if let current = household.sharedMealChangeScope, current.shopID == dinner.shopId {
-                            if hasPendingProposal {
-                                Label(ht("Pending shopper review."), systemImage: "clock")
-                            } else {
-                                Button(ht("Suggest a change")) { destination = .propose }
-                                    .buttonStyle(PrimaryAction()).accessibilityIdentifier("household.invite.propose")
-                            }
-                            if hasDecision {
-                                Button(dinnerDecisionTitle(day: dinner.occurrence.meal.day, locale: locale)) { destination = .decision }
-                                    .accessibilityIdentifier("household.invite.decision")
-                            }
-                        }
+        if (link != nil || model.joinedDinnerInvite != nil), scope == model.scope, scene == .active {
+            Section(ht("Dinner from your invitation")) { invitationRow }
+        }
+    }
+
+    private var invitationRow: some View {
+        // A form section distributes modifiers across its changing rows. Keep the
+        // authorization refresh and its editor sheet on one persistent view.
+        VStack(alignment: .leading, spacing: 12) {
+            if let request, let dinner, checkedScope == request.scope,
+               dinner.inviteId == request.invite, let expiry = serviceDate(dinner.expiresAt), expiry > Date() {
+                SharedMealFacts(meal: dinner.occurrence.meal).privacySensitive()
+                    .accessibilityIdentifier("household.invite.dinner")
+                if let current = household.sharedMealChangeScope, current.shopID == dinner.shopId {
+                    if hasPendingProposal {
+                        Label(ht("Pending shopper review."), systemImage: "clock")
                     } else {
-                        Text(ht("Use your free grocery requests while the shopper checks this dinner invitation and your meal access."))
-                        if scope.canSelectShop == true {
-                            Button(ht("Open the invited dinner’s shop")) { Task { await selectInvitedShop() } }
-                                .disabled(checkingShop)
-                            if shopUnavailable { Text(ht("The invited dinner is unavailable for this account.")) }
-                        } else {
-                            Button(ht("Check the invited dinner")) { retry += 1 }.disabled(request == nil)
-                        }
+                        Button(ht("Suggest a change")) { destination = .propose }
+                            .buttonStyle(PrimaryAction()).accessibilityIdentifier("household.invite.propose")
                     }
+                    if hasDecision {
+                        Button(dinnerDecisionTitle(day: dinner.occurrence.meal.day, locale: locale)) { destination = .decision }
+                            .accessibilityIdentifier("household.invite.decision")
+                    }
+                }
+            } else {
+                Text(ht("Use your free grocery requests while the shopper checks this dinner invitation and your meal access."))
+                if scope.canSelectShop == true {
+                    Button(ht("Open the invited dinner’s shop")) { Task { await selectInvitedShop() } }
+                        .disabled(checkingShop)
+                    if shopUnavailable { Text(ht("The invited dinner is unavailable for this account.")) }
+                } else {
+                    Button(ht("Check the invited dinner")) { retry += 1 }.disabled(request == nil)
                 }
             }
         }
+        .buttonStyle(.borderless)
         .task(id: request) {
             dinner = nil; checkedScope = nil
             guard let original = request else { return }
@@ -266,6 +271,7 @@ struct HouseholdInvitedDinnerEntry: View {
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button(ht("Back to invited dinner")) { destination = nil }
+                                .accessibilityIdentifier("household.invite.return")
                         }
                     }
                 }

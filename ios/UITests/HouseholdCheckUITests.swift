@@ -75,10 +75,17 @@ import XCTest
         app.launch()
         switchTo("dani")
         tap(app.buttons["household.invite.propose"])
+        let back = app.buttons["household.invite.return"]
+        XCTAssertTrue(back.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(contains("December 2, 2026").waitForExistence(timeout: 10))
         XCTAssertFalse(contains("December 9, 2026").exists)
         XCTAssertFalse(app.buttons["meal-change-occurrence"].exists)
-        tap(app.steppers.buttons["Increment"])
+        let portions = app.steppers.firstMatch
+        XCTAssertTrue(portions.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(portions.value as? String, "4")
+        let increment = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "Increment", "Portions")).firstMatch
+        tap(increment)
+        XCTAssertEqual(portions.value as? String, "5")
         let reason = app.descendants(matching: .any).matching(identifier: "meal-change-reason").firstMatch
         tap(reason)
         reason.typeText("One more serving")
@@ -96,9 +103,12 @@ import XCTest
         app.launch()
         switchTo("dani")
         tap(app.buttons["household.invite.propose"])
+        let back = app.buttons["household.invite.return"]
+        XCTAssertTrue(back.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(contains("2 de diciembre de 2026").waitForExistence(timeout: 10))
         XCTAssertFalse(contains("9 de diciembre de 2026").exists)
-        tap(app.buttons["Volver a la cena de la invitación"])
+        XCTAssertEqual(back.label, "Volver a la cena de la invitación")
+        tap(back)
         XCTAssertTrue(app.buttons["household.invite.propose"].waitForExistence(timeout: 10))
         XCTAssertTrue(contains("Tacos de frijoles").exists)
         XCTAssertFalse(contains("9 de diciembre de 2026").exists)
