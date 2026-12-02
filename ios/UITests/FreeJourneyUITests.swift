@@ -55,14 +55,22 @@ import XCTest
             tap(returnToMembership)
             if existingAccountsOnly {
                 XCTAssertEqual(account.label, "Saved adult account options")
-                let quote = app.staticTexts["membership.catalogPrice"]
-                if quote.exists {
-                    XCTAssertTrue(quote.label.contains("per year"))
-                } else {
-                    let guidance = app.staticTexts["membership.priceGuidance"]
-                    XCTAssertTrue(guidance.waitForExistence(timeout: 12))
-                    XCTAssertTrue(guidance.label.contains("saved adult account"))
-                    XCTAssertTrue(guidance.label.contains("App Store price is unavailable"))
+                let price = app.staticTexts.matching(NSPredicate(format: "identifier IN %@", [
+                    "membership.catalogPrice", "membership.priceGuidance", "membership.storefrontGuidance"
+                ])).firstMatch
+                XCTAssertTrue(price.waitForExistence(timeout: 12))
+                switch price.identifier {
+                case "membership.catalogPrice":
+                    XCTAssertTrue(price.label.contains("per year"))
+                case "membership.storefrontGuidance":
+                    XCTAssertTrue(["Free planning is available in Mexico. Open your household to check your planning access.",
+                                   "New annual subscriptions are unavailable on this storefront. You can keep planning for free."].contains(price.label))
+                    XCTAssertFalse(app.staticTexts["membership.catalogPrice"].exists)
+                    XCTAssertFalse(app.buttons["membership.subscribe"].exists)
+                default:
+                    XCTAssertEqual(price.identifier, "membership.priceGuidance")
+                    XCTAssertTrue(price.label.contains("saved adult account"))
+                    XCTAssertTrue(price.label.contains("App Store price is unavailable"))
                 }
             }
         }
@@ -4911,7 +4919,8 @@ import XCTest
                 target.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
             }
             target.typeText(value)
-            let done = app.buttons["Done"]
+            let doneBar = app.otherElements["dinnerFocusedKeyboardDoneBar"]
+            let done = doneBar.exists ? doneBar.buttons["Done"] : app.buttons["Done"]
             if done.exists && done.isHittable {
                 // Synthesized typing briefly hides the keyboard. Its Return key can
                 // occupy the former position of Done as the keyboard slides back.

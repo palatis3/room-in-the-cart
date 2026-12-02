@@ -868,7 +868,10 @@ extension XCUIApplication {
             var keyboard = CGRect.null
             var button = CGRect.null
             while let element = elements.popLast() {
-                if element.elementType == .keyboard { keyboard = element.frame }
+                if element.elementType == .keyboard {
+                    keyboard = element.frame
+                    continue // The keyboard's own Return key can also be identified as Done.
+                }
                 if element.elementType == .button && element.identifier == identifier { button = element.frame }
                 elements.append(contentsOf: element.children)
             }
