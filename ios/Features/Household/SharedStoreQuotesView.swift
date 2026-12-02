@@ -375,7 +375,7 @@ private struct SharedStoreQuoteFacts: View {
     private func summary(_ value: EnteredStoreQuote, result: StoreQuoteResult) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: value.store + " · " + value.branch).font(.headline)
-            if let date = serviceDate(value.slot) { Text(date.formatted(date: .complete, time: .shortened)) }
+            Text(verbatim: StoreQuoteCopy.fulfillmentWindow(value))
             Text(StoreQuoteCopy.format("Total with travel · %@", dinnerMoney(result.tripInclusive.total.exact)))
                 .font(.headline).monospacedDigit()
             Text(dinnerFormat("Checkout: %@", dinnerMoney(result.checkout.total.exact)))
@@ -416,11 +416,15 @@ enum StoreQuoteCopy {
     static func format(_ key: String, _ args: CVarArg...) -> String {
         String(format: text(key), locale: .current, arguments: args)
     }
+    static func fulfillmentWindow(_ option: EnteredStoreQuote) -> String {
+        let mode = dinnerText(option.mode == "inStore" ? "In store" : option.mode == "delivery" ? "Delivery" : "Pickup")
+        let date = serviceDate(option.slot)?.formatted(date: .abbreviated, time: .shortened) ?? option.slot
+        return mode + " · " + date
+    }
     static func optionSummary(_ option: EnteredStoreQuote, tripTotal: Int?) -> String {
-        let slot = serviceDate(option.slot)?.formatted(date: .abbreviated, time: .shortened) ?? option.slot
         let cost = tripTotal.map { format("Total with travel · %@", householdMoney($0, currency: option.currency)) }
             ?? text(option.tripMinor == nil ? "Trip cost unknown" : "Total with travel unknown")
-        return [option.branch, slot, cost].joined(separator: " · ")
+        return [option.branch, fulfillmentWindow(option), cost].joined(separator: " · ")
     }
     static func text(_ key: String) -> String { String(localized: String.LocalizationValue(key), table: "StoreQuotes") }
 }
