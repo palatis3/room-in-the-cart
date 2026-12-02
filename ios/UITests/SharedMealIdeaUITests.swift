@@ -30,7 +30,7 @@ import XCTest
 
         tap(button("fixture.s26.open"))
         useEditableTemplate()
-        enterValue("Fractional chickpea supper", into: "Meal name", replacing: true)
+        fill("Fractional chickpea supper", into: "Meal name", replacing: true)
         fill("Peanuts\nMilk", into: "Shared household exclusions, one per line")
         let savedTitle = app.textFields["Meal name"]
         reveal(savedTitle, searchTowardEndFirst: false)
@@ -464,9 +464,12 @@ import XCTest
         if keyboard.exists || done.exists {
             guard let top = presentedInputTop(keyboard: keyboard, done: done) else { return }
             reveal(field, fullyVisible: true, aboveInputTop: top)
-            XCTAssertTrue(field.isHittable)
-            field.tap()
-        } else { tap(field) }
+        } else { reveal(field, fullyVisible: true) }
+        XCTAssertTrue(field.isHittable)
+        if field.elementType == .textView {
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+        } else { field.tap() }
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "Focus the editable field " + id)
         if replacing, let old = field.value as? String, !old.isEmpty, old != field.placeholderValue {
             if id == "household-idea-evidence" {
                 // This multiline TextField initially places the caret at the
