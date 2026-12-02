@@ -192,11 +192,13 @@ struct InStorePriceEditor: View {
                 }.accessibilityIdentifier("inStorePrice.comparePurchase")
                 .sheet(isPresented: $comparing) {
                     NavigationStack {
-                        if authorize(), model.shop?.revisionID == revision, priceAccess?.authorized() == true {
-                            PickedPriceComparison(pickup: pickup, offer: offer, store: shop.currentStop.name, asOf: comparisonDate)
-                                .id(pickup.pantrySnapshot?.state.revision)
-                                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Done")) { comparing = false } } }
+                        Group {
+                            if authorize(), model.shop?.revisionID == revision, priceAccess?.authorized() == true {
+                                PickedPriceComparison(pickup: pickup, offer: offer, store: shop.currentStop.name, asOf: comparisonDate)
+                                    .id(pickup.pantrySnapshot?.state.revision)
+                            } else { Text(pantryText("Private price history is unavailable.")) }
                         }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Done")) { comparing = false } } }
                     }
                 }
             }
@@ -272,24 +274,43 @@ struct InStorePriceEditor: View {
 }
 
 
+enum PickedPriceReader {
+    case opening, unavailable, ready(PantryModel)
+
+    @MainActor mutating func open(authorized: Bool, makePantry: () -> PantryModel?) {
+        guard authorized, let pantry = makePantry() else { self = .unavailable; return }
+        self = .ready(pantry)
+    }
+}
+
 private struct PickedPriceComparison: View {
     @ObservedObject var pickup: PickupModel
     let offer: ShelfPriceOffer
     let store: String
     let asOf: Date
     @Environment(\.pantryDigestAccess) private var access
-    @State private var pantry: PantryModel?
+    @State private var reader = PickedPriceReader.opening
+
+    private func openReader() {
+        reader.open(authorized: access?.authorized() == true, makePantry: pickup.makePantryModel)
+    }
 
     var body: some View {
         WorkingForm {
             if access?.authorized() == true {
                 Text(verbatim: offer.product).font(.headline)
-                if let pantry {
+                switch reader {
+                case .opening: ProgressView(pantryText("Looking up paid prices"))
+                case .unavailable:
+                    Text(pantryText("Private price history is unavailable."))
+                    Button(pantryText("Try again"), action: openReader)
+                        .accessibilityIdentifier("inStorePrice.retryComparison")
+                case .ready(let pantry):
                     ShelfPaidPriceView(model: pantry, offer: offer, asOf: asOf, store: store)
-                } else { ProgressView(pantryText("Looking up paid prices")) }
+                }
             }
         }
-        .task { if access?.authorized() == true { pantry = pickup.makePantryModel() } }
+        .task { openReader() }
         .navigationTitle(pantryText("Compare with my last purchase"))
         .privacySensitive()
     }

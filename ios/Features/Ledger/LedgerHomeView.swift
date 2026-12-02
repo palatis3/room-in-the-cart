@@ -984,6 +984,19 @@ extension PickupModel {
     }
 }
 
+extension LedgerWorkspace {
+    /// Reading a restored list's history does not require selecting it for shopping.
+    var checkedGroceryHistorySource: (shop: ShoppingLedger, latest: ShoppingLine?)? {
+        let latest = shops.compactMap { shop in
+            shop.lines.lazy.filter { $0.isChecked && !$0.isHandled && !$0.isTrashed }
+                .max { ($0.checkedAt ?? .distantPast) < ($1.checkedAt ?? .distantPast) }
+                .map { (shop: shop, line: $0) }
+        }.max { ($0.line.checkedAt ?? .distantPast) < ($1.line.checkedAt ?? .distantPast) }
+        if let latest { return (latest.shop, latest.line) }
+        return (shops.first { $0.id == selectedShopID } ?? shops.first).map { ($0, nil) }
+    }
+}
+
 struct CheckedGroceriesHistoryLink: View {
     @ObservedObject var model: LedgerModel
     @EnvironmentObject private var access: WorkspaceAccess
@@ -999,30 +1012,22 @@ struct CheckedGroceriesHistoryLink: View {
     }
     private var target: Target? {
         guard scene == .active, model.firstListStore != nil, let workspace = model.sourceWorkspaceID,
-              model.shop != nil, UIApplication.shared.isProtectedDataAvailable,
+              !model.workspace.shops.isEmpty, UIApplication.shared.isProtectedDataAvailable,
               child?.presented != true, household.projection?.grantId == nil,
               let owner = CapturePrivateIdentity.current(access: access, household: household) else { return nil }
         return Target(id: workspace, generation: access.generation, owner: owner)
     }
 
-    private var latest: (shop: ShoppingLedger, line: ShoppingLine)? {
-        model.workspace.shops.compactMap { shop in
-            shop.lines.lazy.filter { $0.isChecked && !$0.isHandled && !$0.isTrashed }
-                .max { ($0.checkedAt ?? .distantPast) < ($1.checkedAt ?? .distantPast) }
-                .map { (shop: shop, line: $0) }
-        }.max { ($0.line.checkedAt ?? .distantPast) < ($1.line.checkedAt ?? .distantPast) }
-    }
-
     var body: some View {
         Group {
-            if let current = target {
+            if let current = target, let source = model.workspace.checkedGroceryHistorySource {
                 Button { opened = current } label: {
                     Label {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(quickGroceryText("Recently checked groceries")).font(.headline)
-                            if let latest, let checkedAt = latest.line.checkedAt {
-                                Text(verbatim: latest.line.name).foregroundStyle(Theme.ink)
-                                Text(verbatim: privateListLabel(latest.shop, among: model.workspace.shops))
+                            if let latest = source.latest, let checkedAt = latest.checkedAt {
+                                Text(verbatim: latest.name).foregroundStyle(Theme.ink)
+                                Text(verbatim: privateListLabel(source.shop, among: model.workspace.shops))
                                     .font(.footnote).foregroundStyle(Theme.secondary)
                                 Text(checkedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
                                     .font(.footnote).foregroundStyle(Theme.secondary)
@@ -1040,8 +1045,8 @@ struct CheckedGroceriesHistoryLink: View {
         }
         .sheet(item: $opened) { original in
             PrivateShoppingSheet(model: model) {
-                if target == original, let source = latest?.shop.id ?? model.shop?.id {
-                    LedgerHistoryView(model: model, shopID: source, chooseCheckedList: true, authorize: { target == original })
+                if target == original, let source = model.workspace.checkedGroceryHistorySource {
+                    LedgerHistoryView(model: model, shopID: source.shop.id, chooseCheckedList: true, authorize: { target == original })
                 } else {
                     Text(captureText("Unlock your private workspace to review this source."))
                 }

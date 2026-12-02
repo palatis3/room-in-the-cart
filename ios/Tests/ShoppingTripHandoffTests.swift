@@ -1,9 +1,45 @@
 import CoreDomain
+import LocalStore
 import SQLite3
 import XCTest
 @testable import RoomInTheCart
 
 @MainActor final class ShoppingTripHandoffTests: XCTestCase {
+    func testRestoredCheckedHistoryResolvesTheOriginalListWithoutSelectingOne() throws {
+        var source = ShoppingLedger(title: "Mercado")
+        let other = ShoppingLedger(title: "Mercado")
+        let milk = try source.addManualLine(name: "Leche", quantity: nil)
+        try source.setChecked(lineID: milk, checked: true)
+        let data = try JSONEncoder().encode(LedgerWorkspace(shops: [other, source], selectedShopID: nil))
+        let restored = try JSONDecoder().decode(LedgerWorkspace.self, from: data)
+        let history = try XCTUnwrap(restored.checkedGroceryHistorySource)
+        XCTAssertEqual(history.shop.id, source.id)
+        XCTAssertEqual(history.latest?.id, milk)
+        XCTAssertEqual(history.latest?.checkedAt, source.lines.first?.checkedAt)
+        XCTAssertNil(restored.selectedShopID)
+        let emptyHistory = try XCTUnwrap(LedgerWorkspace(shops: [other]).checkedGroceryHistorySource)
+        XCTAssertEqual(emptyHistory.shop.id, other.id)
+        XCTAssertNil(emptyHistory.latest)
+        XCTAssertNil(LedgerWorkspace().checkedGroceryHistorySource)
+    }
+
+    func testUnavailablePrivatePriceReaderCanRetryAndRevokedAccessSkipsFactory() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let fixture = SQLiteFixtureDirectory(directory, test: self)
+        let store = try ComparisonStore(url: directory.appendingPathComponent("pantry.sqlite"), inventoryEnabled: true)
+        fixture.track(store)
+        let pantry = PantryModel(repository: PantryRepository(store: store, authorize: { true }))
+        var reader = PickedPriceReader.opening
+        reader.open(authorized: true, makePantry: { nil })
+        guard case .unavailable = reader else { return XCTFail("An unavailable private store must finish the attempt.") }
+        reader.open(authorized: true, makePantry: { pantry })
+        guard case let .ready(recovered) = reader else { return XCTFail("A successful retry should open the comparison.") }
+        XCTAssertTrue(recovered === pantry)
+        reader.open(authorized: false) { XCTFail("Access changed before lookup"); return pantry }
+        guard case .unavailable = reader else { return XCTFail("Revoking access must clear the reader.") }
+    }
+
     func testShopCheckRejectsSavedOutcomeAndSameNameNewVisitReleasesOnlyUnavailability() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let cleanup = SQLiteFixtureDirectory(directory, test: self)
