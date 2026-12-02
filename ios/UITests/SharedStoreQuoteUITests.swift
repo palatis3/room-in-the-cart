@@ -26,9 +26,17 @@ import XCTest
         assertLabel("sharedQuotes.secondFacts",contains:"$39.00")
         assertLabel("sharedQuotes.cashDelta",contains:"$1.00")
         capture("S27-known-checkout-trip-and-time-review")
-        tap(app.buttons["Cancel"])
-        counter("saves",0); counter("proposals",0); counter("adoptions",0)
-        tap(element("sharedQuotes.reviewSave")); confirm()
+        cancelQuoteReview()
+        let reviewSave = app.buttons["sharedQuotes.reviewSave"]
+        let returned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: reviewSave)
+        XCTAssertEqual(XCTWaiter.wait(for: [returned], timeout: 8), .completed)
+        XCTAssertTrue(scrollableArea().contains(CGPoint(x: reviewSave.frame.midX, y: reviewSave.frame.midY)),
+                      "Cancel must return to the private review action in the populated editor")
+        counter("saves",0); counter("proposals",0); counter("adoptions",0); counter("posts",0)
+        reviewSave.tap()
+        assertLabel("sharedQuotes.firstFacts",contains:"$38.00")
+        assertLabel("sharedQuotes.secondFacts",contains:"$39.00")
+        confirm()
         counter("saves",1); counter("proposals",0); counter("adoptions",0)
 
         tap(element("sharedQuotes.enter"))
@@ -52,7 +60,7 @@ import XCTest
         XCTAssertEqual(proposeWest.label, "Review proposing West branch")
         XCTAssertTrue(proposeWest.isEnabled)
         proposeWest.tap()
-        tap(app.buttons["Cancel"])
+        cancelQuoteReview()
         counter("proposals",0); counter("adoptions",0)
         reveal(proposeWest, fullyVisible: true)
         proposeWest.tap()
@@ -237,6 +245,12 @@ import XCTest
         tap(element(prefix+"availability")); tap(app.buttons["Reviewed available"])
         enterValue(trip,into:prefix+"tripCash")
         fill(minutes,into:prefix+"extraMinutes",requireDone:true)
+    }
+    private func cancelQuoteReview() {
+        let cancel = app.buttons["sharedQuotes.cancelReview"]
+        reveal(cancel, fullyVisible: true)
+        XCTAssertEqual(cancel.label, "Cancel")
+        cancel.tap()
     }
     private func confirm() {
         let confirmID = "sharedQuotes.confirm"

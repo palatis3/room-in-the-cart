@@ -48,10 +48,12 @@ private struct SharedStoreQuotesContent: View {
     @State private var expandedPairs: Set<UUID> = []
     @State private var entering = false
     @State private var acknowledgedReviewID: UUID?
+    @State private var cancelledPrivateReviewID: UUID?
     @State private var clearing = false
     @State private var entryNotice: String?
     @FocusState private var inputFocus: String?
     @AccessibilityFocusState private var reviewFocused: Bool
+    @AccessibilityFocusState private var saveReviewFocused: Bool
     @AccessibilityFocusState private var resultFocused: Bool
     @AccessibilityFocusState private var pairFocus: UUID?
     private var displayedNotice: String? { (entering ? entryNotice : nil) ?? model.notice }
@@ -109,14 +111,15 @@ private struct SharedStoreQuotesContent: View {
                         }
                         .buttonStyle(PrimaryAction()).disabled(!acknowledged).accessibilityIdentifier("sharedQuotes.confirm")
                         Button(dinnerText("Cancel")) {
-                            let pairID = review.request.pairId
+                            if review.action == .pairs { cancelledPrivateReviewID = review.id }
                             model.cancelReview()
                             acknowledgedReviewID = nil
-                            if let pairID {
+                            if let pairID = review.request.pairId {
                                 proxy.scrollTo(pairID, anchor: .center)
                                 pairFocus = pairID
                             }
                         }
+                        .accessibilityIdentifier("sharedQuotes.cancelReview")
                     } header: {
                         Text(StoreQuoteCopy.text("Review exact action")).accessibilityFocused($reviewFocused)
                     }.id("store-quote-review")
@@ -224,14 +227,22 @@ private struct SharedStoreQuotesContent: View {
         .disabled(model.busy || !model.live)
         .workingSurface()
         .scrollDismissesKeyboard(.immediately)
-        .onChange(of: model.review?.id) { _, id in
+        .onChange(of: model.review?.id) { previous, id in
             reviewFocused = false
-            guard id != nil else { return }
+            let returnsToEditor = previous != nil && previous == cancelledPrivateReviewID
+            cancelledPrivateReviewID = nil
+            guard id != nil || returnsToEditor else { return }
             Task { @MainActor in
                 await Task.yield()
                 guard model.review?.id == id, model.live else { return }
-                proxy.scrollTo("store-quote-review", anchor: .top)
-                reviewFocused = true
+                if id != nil {
+                    proxy.scrollTo("store-quote-review", anchor: .top)
+                    reviewFocused = true
+                } else if entering && !model.hasPending {
+                    // Scroll after the long Form has replaced the review with the populated editor.
+                    proxy.scrollTo("sharedQuotes.reviewSave", anchor: .center)
+                    saveReviewFocused = true
+                }
             }
         }
         .onChange(of: model.pending?.id) { _, id in
@@ -275,7 +286,10 @@ private struct SharedStoreQuotesContent: View {
                 } catch let validation as DinnerDraftValidationError {
                     entryNotice = validation.errorDescription
                 } catch { entryNotice = StoreQuoteCopy.text("Enter both stores, branches, sources, dates and valid amounts. Blank costs and unreviewed availability remain unknown.") }
-            }.buttonStyle(PrimaryAction()).accessibilityIdentifier("sharedQuotes.reviewSave")
+            }.buttonStyle(PrimaryAction())
+                .accessibilityIdentifier("sharedQuotes.reviewSave")
+                .accessibilityFocused($saveReviewFocused)
+                .id("sharedQuotes.reviewSave")
             Button(dinnerText("Cancel")) { entering = false }
         }
     }
