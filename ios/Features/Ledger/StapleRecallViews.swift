@@ -114,6 +114,7 @@ struct StapleRecallView: View {
                 }
             }
         }.listStyle(.plain).navigationTitle(ledgerText("Review prior staples"))
+            .modifier(QuickGroceryKeyboardInset())
             .onAppear { store = ledger.shop?.basis.branch.trimmingCharacters(in:.whitespacesAndNewlines) ?? "" }
             .task { await pickup.load() }
             .sheet(isPresented: $showsKits) {
