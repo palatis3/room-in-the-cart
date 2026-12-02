@@ -240,8 +240,8 @@ import XCTest
         let manualID = soup.identifier
         if add.value as? String == "0" { add.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() }
         XCTAssertEqual(add.value as? String, "1")
-        enterTrackingText("Entered soup packs", field: app.textFields[manualID + ".name"])
-        enterTrackingText("Entered soup packs", field: app.textFields[manualID + ".original"])
+        enterTrackingText("Entered soup packs", field: editableField(manualID + ".name"))
+        enterTrackingText("Entered soup packs", field: editableField(manualID + ".original"))
         let unknown = soup.switches["Quantity unknown"]
         reveal(unknown, fullyVisible: true); XCTAssertEqual(unknown.value as? String, "1", "Whole packs do not establish a food amount")
         let matched = soup.switches["I confirm this source matches the selected food"]
@@ -396,7 +396,10 @@ import XCTest
         return nil
     }
     private func enterTrackingText(_ text: String, field: XCUIElement) {
-        reveal(field, fullyVisible: true); field.tap(); field.typeText(text)
+        reveal(field, fullyVisible: true)
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        field.typeText(text)
         XCTAssertEqual(field.value as? String, text)
     }
     private func assertProposalReady() {
