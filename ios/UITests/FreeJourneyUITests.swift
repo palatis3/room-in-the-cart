@@ -2854,8 +2854,7 @@ import XCTest
         guard XCTWaiter.wait(for: [ready], timeout: 90) == .completed, let activity else {
             return XCTFail("The system share sheet did not load its destinations. " + self.app.debugDescription)
         }
-        print("REPLAY ACTIVITY", activity.debugDescription)
-        activity.tap()
+        tapSettledShareControl(activity)
         if !opensAppsList { return }
         let namedCells = app.cells.matching(NSPredicate(format: "label == %@", name))
         // In the iOS 17 Apps list the cell has no label. Its child text names the destination.
@@ -2870,11 +2869,11 @@ import XCTest
         guard destinations.count == 1 else {
             return XCTFail("Apps lists multiple Room in the Cart destinations. Run with only the tested app variant installed.")
         }
-        destinations.firstMatch.tap()
+        tapSettledShareControl(destinations.firstMatch)
     }
 
     private func tapSettledShareControl(_ control: XCUIElement) {
-        // The remote extension publishes its button while the sheet is still sliding into place.
+        // Both the system activity grid and the extension expose controls during presentation.
         var previousFrame: CGRect?
         let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             guard control.exists, control.isEnabled, control.isHittable,
