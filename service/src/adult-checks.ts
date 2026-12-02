@@ -97,7 +97,7 @@ export async function adultChecksRoute(repo:HouseholdRepository,billing:BillingS
     AND kind IN ('attendance','cupboard') AND shop_revision=$5 AND authority_epoch=$6 AND pair_revision=$7 AND expires_at>$8
     AND (NOT withdrawn OR check_id=$9::uuid) ORDER BY created_at,check_id`,[...basis,input?.id??null])).rows:[];
   let rows=await readRows();
-  const {dinners,items}=pair?await choices(ctx,shop,shopper,rows.filter(r=>!r.withdrawn&&(versionedReplies||!r.correctable))):{dinners:[],items:[]};
+  const {dinners,items}=pair?await choices(ctx,shop,shopper,rows.filter(r=>!r.withdrawn&&(!shopper||versionedReplies||!r.correctable))):{dinners:[],items:[]};
   const source=(type:Kind,id:string)=>(type==='attendance'?dinners:items).find(c=>c.id===id);
   if(input){
     if(!pair)throw unavailable();
@@ -124,7 +124,7 @@ export async function adultChecksRoute(repo:HouseholdRepository,billing:BillingS
         if(!inserted.rowCount)throw refresh();
       }
     }else{
-      if(!row||(!versionedReplies&&row.correctable))throw unavailable();
+      if(!row||(shopper&&!versionedReplies&&row.correctable))throw unavailable();
       if(input.action==='withdraw'){
         await ctx.db.query('UPDATE ritc.adult_check SET withdrawn=true,answer=NULL,quantity=NULL,answered_at=NULL,reviewed=false WHERE household_id=$1 AND shop_id=$2 AND check_id=$3',key);
       }else{
@@ -142,7 +142,7 @@ export async function adultChecksRoute(repo:HouseholdRepository,billing:BillingS
               [...key,input.answer,quantity,ctx.now]);
           }
         }else if(input.action==='correct'){
-          if(shopper||!row.correctable||row.kind!=='attendance')throw unavailable();
+          if(shopper||!versionedReplies||!row.correctable||row.kind!=='attendance')throw unavailable();
           if(input.previous===input.answer)throw invalid();
           // The household transaction serializes corrections, reviews and shopper writes.
           const replay=row.reply_revision===input.revision+1 && row.previous_answer===input.previous && row.answer===input.answer;
@@ -165,9 +165,9 @@ export async function adultChecksRoute(repo:HouseholdRepository,billing:BillingS
   }
   const checks=rows.flatMap(row=>{
     const choice=source(row.kind,row.source_id);
-    return row.withdrawn||!choice||(!versionedReplies&&row.correctable)?[]:[{id:row.check_id,kind:row.kind,sourceId:row.source_id,label:choice.label,day:choice.day,
+    return row.withdrawn||!choice||(shopper&&!versionedReplies&&row.correctable)?[]:[{id:row.check_id,kind:row.kind,sourceId:row.source_id,label:choice.label,day:choice.day,
       shoppingPacks:choice.shoppingPacks,expiresAt:row.expires_at.toISOString(),answer:row.answer,quantity:row.quantity,
-      ...(row.correctable&&row.answer?{replyRevision:row.reply_revision,previousAnswer:row.previous_answer}:{}),
+      ...(versionedReplies&&row.correctable&&row.answer?{replyRevision:row.reply_revision,previousAnswer:row.previous_answer}:{}),
       answeredAt:row.answered_at?.toISOString()??null,reviewed:row.reviewed,canAnswer:!shopper&&row.answer===null}];
   });
   return {shopId,shopRevision:shop.revision,authorityEpoch:shop.authority_epoch,pairRevision,shopper,

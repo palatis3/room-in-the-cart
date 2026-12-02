@@ -130,10 +130,14 @@ export function adultCheckTests({fixture,request,ok,admin,runtime,subscriptions,
     const f=await prepared(true),ask=f.ask();
     const legacy=f.shopPath+'/adult-checks';
     ok(await f.post(f.owner,ask));
-    ok(await f.post(f.peer,{action:'answer',id:ask.id,answer:'home'}));
-    // A legacy shopper cannot start an unversioned grocery edit from this question.
+    // An addressed older client can still answer. Only a shopper can derive an unversioned grocery edit.
+    const oldRecipient=ok(await request(f.peer,legacy)).checks[0];
+    assert(oldRecipient.canAnswer);
+    const oldAnswer=ok(await request(f.peer,legacy,'POST',{action:'answer',id:ask.id,answer:'home'})).checks[0];
+    assert.equal(oldAnswer.replyRevision,undefined);
+    assert.equal(oldAnswer.answer,'home');
+    assert.equal((await request(f.peer,legacy,'POST',{action:'correct',id:ask.id,revision:1,previous:'home',answer:'out'})).status,404);
     assert.deepEqual(ok(await request(f.owner,legacy)).checks,[]);
-    assert.deepEqual(ok(await request(f.peer,legacy)).checks,[]);
     assert.equal((await request(f.owner,legacy,'POST',{action:'withdraw',id:ask.id})).status,404);
     const initial=ok(await f.read()).checks[0];
     assert.equal(initial.replyRevision,1);
