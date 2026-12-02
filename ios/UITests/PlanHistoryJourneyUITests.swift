@@ -18,11 +18,11 @@ final class PlanHistoryJourneyUITests: XCTestCase {
     }
 
     func testEnglishFreeBasketReturnsToTheSameTwoDinnerExample() {
-        exerciseFreeBasket(spanish: false)
+        exerciseFreeBasket(spanish: false, accessibilitySize: false)
     }
 
     func testSpanishLargeTypeFreeBasketReturnsToTheSameTwoDinnerExample() {
-        exerciseFreeBasket(spanish: true)
+        exerciseFreeBasket(spanish: true, accessibilitySize: true)
     }
 
     func testEnglishPlanFirstDinnerCarriesThroughListCreationAndRestoresManualValues() {
@@ -109,12 +109,12 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         XCTAssertTrue(found.firstMatch.label.contains(meal))
     }
 
-    private func exerciseFreeBasket(spanish: Bool) {
+    private func exerciseFreeBasket(spanish: Bool, accessibilitySize: Bool) {
         continueAfterFailure = false
         app.launchArguments = ["--ui-testing", "--reset-test-workspace",
                                "-AppleLanguages", spanish ? "(es-MX)" : "(en)",
                                "-AppleLocale", spanish ? "es_MX" : "en_US"]
-        if spanish {
+        if accessibilitySize {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
         app.launch()
@@ -191,8 +191,11 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         let grocery = app.descendants(matching: .any).matching(identifier: "quickGrocery.name").firstMatch
         tap(grocery)
         grocery.typeText("Arroz")
-        tap(app.buttons["quickGrocery.keyboardAdd"])
-        XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
+        let add = app.buttons[accessibilitySize ? "quickGrocery.keyboardAdd" : "quickGrocery.add"]
+        tap(add)
+        let receiptUndo = app.buttons["quickGrocery.undo"]
+        XCTAssertTrue(receiptUndo.waitForExistence(timeout: 8))
+        XCTAssertTrue(receiptUndo.label.contains("Arroz"))
         XCTAssertFalse(app.buttons["membership.subscribe"].exists)
     }
 
