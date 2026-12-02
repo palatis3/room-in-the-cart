@@ -3406,12 +3406,17 @@ import XCTest
         receiptTap(review)
         receiptTap(apply)
         XCTAssertTrue(app.navigationBars["Shop again"].buttons["Done"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.buttons["receipt.restock.destination"].label, "Open Shopping list")
         receiptTap(app.navigationBars["Shop again"].buttons["Done"])
         receiptTap(open)
         checkReceiptSwitch("receipt.restock.food.0")
         receiptTap(review)
         XCTAssertTrue(app.staticTexts["No new items to add."].waitForExistence(timeout: 8))
         XCTAssertFalse(apply.exists)
+        receiptTap(app.buttons["receipt.restock.destination"])
+        app.assertSelectedShoppingList(named: "Shopping list")
+        XCTAssertTrue(app.tabBars.buttons["Shop"].isSelected)
+        XCTAssertTrue(app.buttons["Check Rolled oats"].waitForExistence(timeout: 8))
     }
 
     func testSpanishReviewedReceiptCopyPreviewsOnlyChosenDetailsAndCancels() {
