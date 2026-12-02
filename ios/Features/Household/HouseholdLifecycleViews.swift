@@ -211,6 +211,8 @@ struct HouseholdInvitedDinnerEntry: View {
                 if let current = household.sharedMealChangeScope, current.shopID == dinner.shopId {
                     if hasPendingProposal {
                         Label(ht("Pending shopper review."), systemImage: "clock")
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(ht("Pending shopper review."))
                             .accessibilityIdentifier("household.invite.pending." + dinner.occurrence.id.uuidString.lowercased())
                     } else {
                         Button(ht("Suggest a change")) { destination = .propose }
