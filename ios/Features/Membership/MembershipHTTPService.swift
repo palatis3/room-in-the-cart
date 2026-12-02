@@ -7,6 +7,8 @@ import Foundation
     private let token: () async throws -> String
     private let deviceToken: () async throws -> String
     private let session: URLSession
+    private var legacyServer = false
+    private enum ContextVersion: Error { case legacy }
 
     init(baseURL: URL, session: URLSession? = nil, deviceToken: @escaping () async throws -> String,
          token: @escaping () async throws -> String) throws {
@@ -25,12 +27,66 @@ import Foundation
         }
     }
 
-    func purchaseContext(householdID: String, checkoutStorefront: String? = nil) async throws -> UUID {
-        struct Checkout: Encodable { let storefront: String? }
-        struct Response: Decodable { let appAccountToken: UUID }
-        let response: Response = try await request(path: "v1/households/\(try identifier(householdID))/billing/purchase-context", method: "POST",
-            body: JSONEncoder().encode(Checkout(storefront: checkoutStorefront)))
-        return response.appAccountToken
+    func purchaseContext(householdID: String) async throws -> MembershipBillingIdentity {
+        let path = "v1/households/\(try identifier(householdID))/billing/purchase-context"
+        do {
+            let identity: MembershipBillingIdentity = try await request(path: path, method: "POST",
+                body: JSONEncoder().encode(["purpose": "membership"]), negotiatingContext: true)
+            legacyServer = false
+            return identity
+        } catch ContextVersion.legacy {
+            // Earlier servers strictly rejected the new browse marker. Only this exact
+            // schema rejection selects their original contract; a lost claim never does.
+            let identity: MembershipBillingIdentity = try await request(path: path, method: "POST", body: Data("{}".utf8))
+            legacyServer = true
+            return identity
+        }
+    }
+
+    func claimCheckout(householdID: String, requestID: UUID, storefront: String) async throws -> MembershipCheckoutClaim {
+        if legacyServer {
+            let input = storefront == "MEX" ? ["storefront": "MEX"] : [:]
+            let identity: MembershipBillingIdentity = try await request(path: "v1/households/\(try identifier(householdID))/billing/purchase-context",
+                method: "POST", body: JSONEncoder().encode(input))
+            return .init(requestID: requestID, appAccountToken: identity.appAccountToken, purchaseToken: identity.appAccountToken)
+        }
+        struct Body: Encodable { let requestID: UUID; let storefront: String }
+        return try await request(path: "v1/households/\(try identifier(householdID))/billing/checkout-claim", method: "POST",
+            body: JSONEncoder().encode(Body(requestID: requestID, storefront: storefront)))
+    }
+
+    func admitSheet(householdID: String, requestID: UUID) async throws {
+        struct Permit: Decodable { let requestID: UUID }
+        let permit: Permit = try await request(path: "v1/households/\(try identifier(householdID))/billing/checkout-admit", method: "POST",
+            body: JSONEncoder().encode(["requestID": requestID]))
+        guard permit.requestID == requestID else { throw MembershipFailure.invalidReceipt }
+    }
+
+    // Only confirmed Apple cancellations from the private trial are queued. Caches
+    // are device-local, excluded from backup and removed by uninstall. Each file
+    // contains no payload and is removed after its exact cancellation is acknowledged.
+    private var cancellationDirectory: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("MembershipCancellation", isDirectory: true)
+    }
+
+    func cancelCheckout(householdID: String, requestID: UUID, unopenedOnly: Bool, confirmedFor: UUID?) async throws {
+        if legacyServer { return }
+        var queued: URL?
+        if let token = confirmedFor {
+            let directory = cancellationDirectory
+            let file = directory.appendingPathComponent(token.uuidString + "." + requestID.uuidString)
+            // A full or unavailable cache must not prevent sending a known cancellation.
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? Data().write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            queued = file
+        }
+        let key = unopenedOnly ? "unopenedToken" : "requestID"
+        struct Receipt: Decodable { let received: Bool }
+        let receipt: Receipt = try await request(path: "v1/households/\(try identifier(householdID))/billing/checkout-cancel", method: "POST",
+            body: JSONEncoder().encode([key: requestID]))
+        guard receipt.received else { throw MembershipFailure.invalidReceipt }
+        if let queued { try? FileManager.default.removeItem(at: queued) }
     }
 
     func renewalNoticeContact(householdID: String, settingEnabledTo enabled: Bool?) async throws -> RenewalNoticeContact {
@@ -49,7 +105,17 @@ import Foundation
     }
 
     func fetch(context: MembershipContext) async throws -> MembershipSnapshot {
-        try await request(path: "v1/households/\(try identifier(context.householdID))/entitlements", method: "GET")
+        if !legacyServer, let token = context.appAccountToken {
+            let prefix = token.uuidString + "."
+            for file in (try? FileManager.default.contentsOfDirectory(at: cancellationDirectory, includingPropertiesForKeys: nil)) ?? [] {
+                let name = file.lastPathComponent
+                guard name.hasPrefix(prefix), let requestID = UUID(uuidString: String(name.dropFirst(prefix.count))) else { continue }
+                if (try? await cancelCheckout(householdID: context.householdID, requestID: requestID, unopenedOnly: false, confirmedFor: nil)) != nil {
+                    try? FileManager.default.removeItem(at: file)
+                }
+            }
+        }
+        return try await request(path: "v1/households/\(try identifier(context.householdID))/entitlements", method: "GET")
     }
 
     func seatCandidates(context: MembershipContext) async throws -> [MembershipSeat] {
@@ -73,7 +139,7 @@ import Foundation
         return value
     }
 
-    private func request<Response: Decodable>(path: String, method: String, body: Data? = nil) async throws -> Response {
+    private func request<Response: Decodable>(path: String, method: String, body: Data? = nil, negotiatingContext: Bool = false) async throws -> Response {
         var request = URLRequest(url: baseURL.appendingPathComponent(path), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.httpMethod = method
         request.httpBody = body
@@ -90,8 +156,10 @@ import Foundation
         guard data.count <= 1_000_000 else { throw MembershipFailure.invalidSnapshot }
         guard (200...299).contains(response.statusCode) else {
             let code = (try? JSONDecoder().decode(MembershipErrorEnvelope.self, from: data))?.error.code
+            if negotiatingContext, response.statusCode == 422, code == "invalid_command" { throw ContextVersion.legacy }
             switch code {
             case "renewal_notice_unavailable": throw MembershipFailure.unavailable
+            case "household_checkout_pending": throw MembershipFailure.checkoutPending
             case "purchase_already_bound": throw MembershipFailure.wrongHousehold
             case "purchase_context_not_purchaser": throw MembershipFailure.notPurchaser
             case "session_needed", "access_ended": throw MembershipFailure.signInRequired

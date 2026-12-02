@@ -567,7 +567,17 @@ struct MembershipView: View {
             .disabled(retryingDelivery || model.isBusy)
             .accessibilityIdentifier("membership.delivery.retry")
         }
-        if model.verificationFailed || model.state.issue != nil {
+        if model.checkoutBeingChecked {
+            if model.notice != .failed(.checkoutPending) { Text(membershipNoticeText(.failed(.checkoutPending))) }
+            if model.state.snapshot?.unopenedCheckoutToken != nil {
+                Button(mtr("Cancel checkout before Apple confirmation")) { Task { await model.cancelUnopenedCheckout() } }
+                    .disabled(model.isBusy)
+            }
+            Button(mtr("Refresh household access")) { Task { await model.refresh() } }
+                .disabled(model.isBusy || model.isVerifyingMembership)
+                .accessibilityIdentifier("membership.checkout.refresh")
+        }
+        if model.checkoutBeingChecked || model.verificationFailed || model.state.issue != nil {
             NavigationLink(mtr("Get membership help")) { HelpSupportView() }
         }
     }
@@ -797,6 +807,7 @@ func membershipNoticeText(_ notice: MembershipModel.Notice) -> String {
         case .signInRequired: return mtr("Sign in to an adult account and select its household to restore or subscribe.")
         case .wrongHousehold, .accountMismatch: return mtr("An App Store transaction or membership response does not match this account or household. Use the purchasing account to restore it.")
         case .unverified, .invalidReceipt, .invalidSnapshot, .serverRejected: return mtr("An App Store transaction could not be verified. Use Restore Purchases or contact support. Current membership access is shown above.")
+        case .checkoutPending: return mtr("A household purchase is being checked. Refresh access or get membership help.")
         case .notConfigured: return mtr("Household subscription purchases are unavailable. You can keep using the free planning tools.")
         case .unavailable: return mtr("Your membership update could not be completed. Try again or restore purchases.")
         case .membershipInactive: return mtr("Household access is inactive. Your Free work remains available.")

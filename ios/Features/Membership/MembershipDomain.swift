@@ -8,6 +8,20 @@ struct MembershipContext: Equatable, Sendable {
     let householdName: String
     /// Nil for an authenticated non-purchaser reading a shared named seat.
     var appAccountToken: UUID?
+    var checkoutAccountToken: UUID? = nil
+}
+
+struct MembershipBillingIdentity: Decodable {
+    let appAccountToken: UUID
+    var checkoutAccountToken: UUID? = nil
+}
+
+struct MembershipCheckoutClaim: Decodable {
+    let requestID: UUID
+    let appAccountToken: UUID
+    let purchaseToken: UUID
+    var requiresPermit: Bool = false
+    var sandboxOnly: Bool? = nil
 }
 
 struct MembershipSeat: Codable, Equatable, Identifiable, Sendable {
@@ -33,6 +47,8 @@ struct MembershipSnapshot: Codable, Equatable, Sendable {
     let verifiedAt: Date
     let validUntil: Date
     let seats: [MembershipSeat]
+    var checkoutPending: Bool? = nil
+    var unopenedCheckoutToken: UUID? = nil
 
     func hasPaidAccess(for userID: String, now: Date) -> Bool {
         guard now >= verifiedAt, now < validUntil,
@@ -61,6 +77,7 @@ struct MembershipDeliveryReceipt: Codable, Sendable {
 
 enum MembershipFailure: Error, Equatable {
     case notConfigured, signInRequired, unavailable, unverified, wrongHousehold
+    case checkoutPending
     case invalidSnapshot, invalidReceipt, deliveryPending, serverRejected, accountMismatch, refreshRequired, notPurchaser, membershipInactive
 }
 
@@ -83,7 +100,10 @@ struct RenewalNoticeContact: Decodable, Equatable {
 /// The service must authenticate the caller and recheck household membership and seat authority.
 @MainActor protocol MembershipEntitlementService {
     func renewalNoticeContact(householdID: String, settingEnabledTo enabled: Bool?) async throws -> RenewalNoticeContact
-    func purchaseContext(householdID: String, checkoutStorefront: String?) async throws -> UUID
+    func purchaseContext(householdID: String) async throws -> MembershipBillingIdentity
+    func claimCheckout(householdID: String, requestID: UUID, storefront: String) async throws -> MembershipCheckoutClaim
+    func admitSheet(householdID: String, requestID: UUID) async throws
+    func cancelCheckout(householdID: String, requestID: UUID, unopenedOnly: Bool, confirmedFor: UUID?) async throws
     func submit(_ transaction: SignedMembershipTransaction, context: MembershipContext) async throws -> MembershipDeliveryReceipt
     func fetch(context: MembershipContext) async throws -> MembershipSnapshot
     func seatCandidates(context: MembershipContext) async throws -> [MembershipSeat]
@@ -92,7 +112,10 @@ struct RenewalNoticeContact: Decodable, Equatable {
 
 struct UnavailableMembershipService: MembershipEntitlementService {
     func renewalNoticeContact(householdID: String, settingEnabledTo enabled: Bool?) async throws -> RenewalNoticeContact { throw MembershipFailure.notConfigured }
-    func purchaseContext(householdID: String, checkoutStorefront: String?) async throws -> UUID { throw MembershipFailure.notConfigured }
+    func purchaseContext(householdID: String) async throws -> MembershipBillingIdentity { throw MembershipFailure.notConfigured }
+    func claimCheckout(householdID: String, requestID: UUID, storefront: String) async throws -> MembershipCheckoutClaim { throw MembershipFailure.notConfigured }
+    func admitSheet(householdID: String, requestID: UUID) async throws { throw MembershipFailure.notConfigured }
+    func cancelCheckout(householdID: String, requestID: UUID, unopenedOnly: Bool, confirmedFor: UUID?) async throws { throw MembershipFailure.notConfigured }
     func submit(_ transaction: SignedMembershipTransaction, context: MembershipContext) async throws -> MembershipDeliveryReceipt { throw MembershipFailure.notConfigured }
     func fetch(context: MembershipContext) async throws -> MembershipSnapshot { throw MembershipFailure.notConfigured }
     func seatCandidates(context: MembershipContext) async throws -> [MembershipSeat] { throw MembershipFailure.notConfigured }

@@ -403,6 +403,7 @@ import StoreKitTest
         var droppedSamples = 0
         func failureLabel(_ issue: MembershipFailure) -> String {
             switch issue {
+            case .checkoutPending: return "checkout-pending"
             case .notConfigured: return "not-configured"
             case .signInRequired: return "sign-in-required"
             case .unavailable: return "unavailable"
@@ -913,7 +914,12 @@ import StoreKitTest
 @MainActor private struct LocalPurchaseContext: MembershipEntitlementService {
     let accountToken: UUID
     func renewalNoticeContact(householdID: String, settingEnabledTo enabled: Bool?) async throws -> RenewalNoticeContact { throw MembershipFailure.notConfigured }
-    func purchaseContext(householdID: String, checkoutStorefront: String?) async throws -> UUID { accountToken }
+    func purchaseContext(householdID: String) async throws -> MembershipBillingIdentity { .init(appAccountToken: accountToken) }
+    func claimCheckout(householdID: String, requestID: UUID, storefront: String) async throws -> MembershipCheckoutClaim {
+        .init(requestID: requestID, appAccountToken: accountToken, purchaseToken: accountToken)
+    }
+    func admitSheet(householdID: String, requestID: UUID) async throws {}
+    func cancelCheckout(householdID: String, requestID: UUID, unopenedOnly: Bool, confirmedFor: UUID?) async throws {}
     func submit(_ transaction: SignedMembershipTransaction, context: MembershipContext) async throws -> MembershipDeliveryReceipt { throw MembershipFailure.notConfigured }
     func fetch(context: MembershipContext) async throws -> MembershipSnapshot { throw MembershipFailure.notConfigured }
     func seatCandidates(context: MembershipContext) async throws -> [MembershipSeat] { throw MembershipFailure.notConfigured }
@@ -948,10 +954,17 @@ import StoreKitTest
         throw MembershipFailure.notConfigured
     }
 
-    func purchaseContext(householdID: String, checkoutStorefront: String?) async throws -> UUID {
-        guard householdID == self.householdID, checkoutStorefront == nil else { throw MembershipFailure.unavailable }
-        return accountToken
+    func purchaseContext(householdID: String) async throws -> MembershipBillingIdentity {
+        guard householdID == self.householdID else { throw MembershipFailure.unavailable }
+        return .init(appAccountToken: accountToken)
     }
+
+    func claimCheckout(householdID: String, requestID: UUID, storefront: String) async throws -> MembershipCheckoutClaim {
+        guard householdID == self.householdID, storefront == "USA" else { throw MembershipFailure.unavailable }
+        return .init(requestID: requestID, appAccountToken: accountToken, purchaseToken: accountToken)
+    }
+    func admitSheet(householdID: String, requestID: UUID) async throws {}
+    func cancelCheckout(householdID: String, requestID: UUID, unopenedOnly: Bool, confirmedFor: UUID?) async throws {}
 
     func submit(_ transaction: SignedMembershipTransaction, context: MembershipContext) async throws -> MembershipDeliveryReceipt {
         guard context.householdID == householdID, context.purchaserID == purchaser.userID else { throw MembershipFailure.wrongHousehold }

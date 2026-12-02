@@ -42,6 +42,11 @@ import SwiftUI
     private var contactRequest = 0
     private var generation = 0
     private var purchaseRejection: MembershipFailure?
+    private var currentPurchaseToken: UUID?
+    private var cancellationToRetry: UUID?
+    @Published private var claimNeedsRefresh = false
+    var checkoutBeingChecked: Bool { claimNeedsRefresh || state.snapshot?.checkoutPending == true }
+
 
     enum Notice: Equatable {
         case pending, cancelled, restored, restoredFree, restoreCancelled, restoreUnavailable, delivered, failed(MembershipFailure)
@@ -95,6 +100,7 @@ import SwiftUI
 
         private static func failureID(_ issue: MembershipFailure) -> String {
             switch issue {
+            case .checkoutPending: return "checkout-pending"
             case .notConfigured: return "not-configured"
             case .signInRequired: return "sign-in-required"
             case .unavailable: return "unavailable"
@@ -284,7 +290,7 @@ import SwiftUI
     }
 
     var canPurchase: Bool {
-        !isStopped && configuration.isReady && offer != nil && !isBusy && !savingRenewalContact && canStartNewPurchase
+        !isStopped && configuration.isReady && offer != nil && !isBusy && !savingRenewalContact && !checkoutBeingChecked && canStartNewPurchase
             && (offer?.storefrontCountryCode != "MEX" || (renewalContactUse == .checkout && renewalContactReady))
     }
 
@@ -296,7 +302,7 @@ import SwiftUI
     /// Show a first-charge offer only after the service has confirmed the viewer's
     /// own Free/lapsed state. Recovery stays with the original purchase.
     var presentsAnnualOffer: Bool {
-        guard !isStopped, context?.appAccountToken != nil, !verificationFailed,
+        guard !isStopped, context?.appAccountToken != nil, !checkoutBeingChecked, !verificationFailed,
               let status = state.snapshot?.status, [.free, .expired, .revoked].contains(status),
               purchaseReport != .pending, purchaseReport != .awaitingResult else { return false }
         if (purchaseReport == .unverified || purchaseRejection != nil) && notice != .restoredFree { return false }
@@ -350,6 +356,7 @@ import SwiftUI
         candidateRequest += 1
         notice = nil
         purchaseRejection = nil
+        claimNeedsRefresh = false; cancellationToRetry = nil; currentPurchaseToken = nil
         purchaseReport = nil; deliveryOutcomes = [:]; callbackRejections = []
         offer = nil
         isLoadingOffer = false
@@ -431,9 +438,14 @@ import SwiftUI
     }
 
     private func refreshSeatRoster(context: MembershipContext, session: Int) async throws {
+        if let requestID = cancellationToRetry {
+            await cancelKnownCheckout(requestID, context: context, session: session)
+        }
         let snapshot = try await service.fetch(context: context)
         guard session == generation, self.context == context else { return }
         try state.accept(snapshot, context: context, now: clock())
+        claimNeedsRefresh = cancellationToRetry != nil
+        if notice == .failed(.checkoutPending), !checkoutBeingChecked { notice = nil }
         try await readSeatCandidates(context: context, session: session)
     }
 
@@ -476,22 +488,35 @@ import SwiftUI
             }
             return
         }
-        guard canStartNewPurchase else { return }
+        guard !checkoutBeingChecked, canStartNewPurchase else { return }
         let mexicoCheckout = quotedOffer.storefrontCountryCode == "MEX"
         var sandboxOnly = false
         if mexicoCheckout {
             guard renewalContactUse == .checkout, let contact = await refreshRenewalContact(), renewalContactReady else { return }
             sandboxOnly = contact.sandboxOnly == true
         }
-        // Another adult may have become the purchaser since this screen opened.
+        let requestID = UUID()
+        let claim: MembershipCheckoutClaim
         do {
-            let currentToken = try await service.purchaseContext(householdID: context.householdID, checkoutStorefront: mexicoCheckout ? "MEX" : nil)
-            guard session == generation, self.context == context, offer == quotedOffer, canStartNewPurchase,
-                  !fromPresentedOffer || presentsAnnualOffer else { return }
-            guard currentToken == appAccountToken else { throw MembershipFailure.accountMismatch }
+            claim = try await service.claimCheckout(householdID: context.householdID, requestID: requestID,
+                storefront: quotedOffer.storefrontCountryCode)
+            guard claim.requestID == requestID, claim.appAccountToken == appAccountToken else {
+                throw MembershipFailure.accountMismatch
+            }
+            guard session == generation, self.context == context, offer == quotedOffer, canStartNewPurchase else {
+                await cancelKnownCheckout(requestID, context: context, session: session)
+                return
+            }
+            currentPurchaseToken = claim.purchaseToken
         } catch {
+            let issue = error as? MembershipFailure ?? .deliveryPending
+            // The request may have committed even though the response was lost.
+            // This invocation has not called StoreKit, so its exact claim can be released.
+            if issue != .checkoutPending && issue != .notPurchaser {
+                await cancelKnownCheckout(requestID, context: context, session: session)
+            }
             guard session == generation else { return }
-            let issue = error as? MembershipFailure ?? .unavailable
+            if issue == .checkoutPending { claimNeedsRefresh = true }
             if mexicoCheckout && issue == .unavailable {
                 renewalContactFailed = true
                 return
@@ -503,7 +528,6 @@ import SwiftUI
                 updatesTask?.cancel()
                 updatesTask = nil
             }
-            // Nothing was submitted to Apple. The shopper can retry a network failure.
             _ = reject(issue == .deliveryPending ? .unavailable : issue)
             return
         }
@@ -512,16 +536,36 @@ import SwiftUI
         purchaseRejection = nil
         notice = nil
         purchaseReport = .awaitingResult
+        var sheetMayHaveOpened = false
         do {
-            let result = try await storefront.purchase(appAccountToken: appAccountToken,
-                quotedStorefront: quotedOffer.storefrontCountryCode, sandboxOnly: sandboxOnly) {
-                session == self.generation && self.context == context && self.offer == quotedOffer && self.canStartNewPurchase
+            // Once the permit is consumed, only definitive cancellation or the
+            // matching signed Apple token can release first-checkout protection.
+            if claim.requiresPermit {
+                try await service.admitSheet(householdID: context.householdID, requestID: requestID)
+            }
+            guard session == generation, self.context == context else {
+                await cancelKnownCheckout(requestID, context: context, session: session)
+                return
+            }
+            let result = try await storefront.purchase(appAccountToken: claim.purchaseToken,
+                quotedStorefront: quotedOffer.storefrontCountryCode, sandboxOnly: sandboxOnly || claim.requiresPermit || claim.sandboxOnly == true) {
+                let ready = session == self.generation && self.context == context && self.offer == quotedOffer && self.canStartNewPurchase
+                if ready { sheetMayHaveOpened = true }
+                return ready
+            }
+            if claim.requiresPermit, case .cancelled = result {
+                await cancelKnownCheckout(requestID, context: context, session: session,
+                    confirmedFor: claim.requiresPermit ? appAccountToken : nil)
             }
             guard session == generation else { return }
             switch result {
-            case .pending: purchaseReport = .pending
+            case .pending:
+                purchaseReport = .pending
+                if claim.requiresPermit { claimNeedsRefresh = true }
             case .cancelled: purchaseReport = .cancelled
-            case .unverified: purchaseReport = .unverified
+            case .unverified:
+                purchaseReport = .unverified
+                if claim.requiresPermit { claimNeedsRefresh = true }
             case .verified(let transaction): purchaseReport = .verified(transactionID: transaction.transactionID)
             }
             await receive(result, origin: .purchase)
@@ -537,11 +581,42 @@ import SwiftUI
                 }
             }
         } catch {
+            if claim.requiresPermit && !sheetMayHaveOpened {
+                await cancelKnownCheckout(requestID, context: context, session: session)
+            }
             guard session == generation else { return }
+            if sheetMayHaveOpened && claim.requiresPermit { claimNeedsRefresh = true }
             let issue = error as? MembershipFailure ?? .unavailable
             purchaseReport = .failed(issue)
             notice = .failed(issue)
             if issue == .unavailable { await loadOffer() }
+        }
+    }
+
+    func cancelUnopenedCheckout() async {
+        guard !isBusy, let context, context.appAccountToken != nil, let id = state.snapshot?.unopenedCheckoutToken else { return }
+        isBusy = true
+        defer { isBusy = false }
+        let session = generation
+        do {
+            try await service.cancelCheckout(householdID: context.householdID, requestID: id, unopenedOnly: true, confirmedFor: nil)
+            guard generation == session else { return }
+            await refresh()
+        } catch {
+            guard generation == session else { return }
+            _ = reject(.checkoutPending)
+        }
+    }
+
+    private func cancelKnownCheckout(_ requestID: UUID, context: MembershipContext, session: Int, confirmedFor: UUID? = nil) async {
+        do {
+            try await service.cancelCheckout(householdID: context.householdID, requestID: requestID, unopenedOnly: false, confirmedFor: confirmedFor)
+            guard session == generation else { return }
+            cancellationToRetry = nil
+        } catch {
+            guard session == generation else { return }
+            cancellationToRetry = requestID
+            claimNeedsRefresh = true
         }
     }
 
@@ -641,8 +716,21 @@ import SwiftUI
         guard context.appAccountToken != nil else { return rejectOutcome(.notPurchaser, origin: origin) }
         guard transaction.productID == configuration.productID else { return rejectOutcome(.unverified, origin: origin) }
         // Older purchases without a token are server-reconciled; mismatched tokens are never rebound.
-        if let token = transaction.appAccountToken, token != context.appAccountToken {
-            return rejectOutcome(.accountMismatch, origin: origin)
+        if let token = transaction.appAccountToken, token != context.appAccountToken,
+           token != context.checkoutAccountToken, token != currentPurchaseToken {
+            // The purchasing adult may have started checkout on another device.
+            let session = generation
+            do {
+                let identity = try await service.purchaseContext(householdID: context.householdID)
+                guard session == generation, self.context == context else { return nil }
+                guard identity.appAccountToken == context.appAccountToken, identity.checkoutAccountToken == token else {
+                    return rejectOutcome(.accountMismatch, origin: origin)
+                }
+                currentPurchaseToken = token
+            } catch {
+                guard session == generation else { return nil }
+                return rejectOutcome(failure(error), origin: origin)
+            }
         }
         guard inFlightTransactions.insert(transaction.transactionID).inserted else { return nil }
         deliveryOutcomes[transaction.transactionID] = .inFlight

@@ -10,8 +10,11 @@ import {
 
 export interface BillingContext {
   db: Transaction; householdId: string;
-  member: { member_id: string; kind: string }; now: Date;
+  member: { member_id: string; kind: string }; now: Date; ownRequestsOnly?: boolean; viewGrantId?: string;
 }
+type FirstCheckout = { purchaser_id: string; request_id: string | null; purchase_token: string; sheet_admitted: boolean };
+const checkoutPending = () => new ServiceError(409, 'household_checkout_pending', 'Refresh household access or contact membership support.');
+const otherPurchaser = () => new ServiceError(409, 'purchase_context_not_purchaser', 'Refresh your own access. Use the current app version for purchase and Apple restore.');
 type StateRow = { purchaser_id: string; revision: number; subscription: VerifiedSubscription; verified_at: Date };
 export const billingVerifySchema = z.object({ householdId: z.string().uuid(), signedTransactionInfo: z.string().min(16).max(128_000) }).strict();
 export const billingSeatsSchema = z.object({ revision: z.number().int().positive(), userIDs: z.array(z.string().uuid()).max(2) }).strict()
@@ -23,32 +26,91 @@ export const billingNotificationSchema = z.object({ signedPayload: z.string().mi
  * This module never changes any shopper authority or household planning/data grant.
  */
 export class BillingService {
-  constructor(private readonly apple: AppleBillingGateway | null, private readonly review?: ReviewBilling, private readonly notifications?: NotificationDestinations) {}
+  constructor(private readonly apple: AppleBillingGateway | null, private readonly review?: ReviewBilling, private readonly notifications?: NotificationDestinations,
+    private readonly trialHousehold?: string) {}
   usesReviewSandbox(householdId:string):boolean { return this.review?.householdIDs.has(householdId.toLowerCase())===true; }
   private gateway(householdId: string): AppleBillingGateway {
     if (this.review?.householdIDs.has(householdId.toLowerCase())) return this.review.sandbox;
     if (!this.apple) throw billingUnavailable();
     return this.apple;
   }
-  private adult(ctx: BillingContext): void { if (ctx.member.kind !== 'adult') throw accessEnded(); }
+  private adult(ctx: BillingContext): void { if (ctx.member.kind !== 'adult' || ctx.viewGrantId || ctx.ownRequestsOnly) throw accessEnded(); }
   private async row(ctx: BillingContext): Promise<StateRow | undefined> {
     return (await ctx.db.query<StateRow>('SELECT purchaser_id,revision,subscription,verified_at FROM ritc.billing_state WHERE household_id=$1 FOR UPDATE', [ctx.householdId])).rows[0];
   }
-  async prepare(ctx: BillingContext): Promise<{ appAccountToken: string }> {
+  private async firstCheckout(ctx: BillingContext): Promise<FirstCheckout | undefined> {
+    return (await ctx.db.query<FirstCheckout>(
+      'SELECT purchaser_id,request_id,purchase_token,sheet_admitted FROM ritc.billing_first_checkout WHERE household_id=$1', [ctx.householdId])).rows[0];
+  }
+  private trialEnabled(ctx: BillingContext): boolean {
+    return ctx.householdId === this.trialHousehold && this.usesReviewSandbox(ctx.householdId);
+  }
+  /** Legacy builds used an indistinguishable call on browse and immediately before payment. */
+  async legacyContext(ctx: BillingContext) {
     this.adult(ctx); this.gateway(ctx.householdId);
     const current = await this.row(ctx);
-    if (current && current.purchaser_id !== ctx.member.member_id)
-      throw new ServiceError(409, 'purchase_context_not_purchaser', 'Read your named seat entitlement; only the purchasing adult can prepare another purchase.');
+    if ((!current && this.trialEnabled(ctx)) || (await this.firstCheckout(ctx))?.request_id) throw otherPurchaser();
+    return this.prepare(ctx);
+  }
+  async prepare(ctx: BillingContext): Promise<{ appAccountToken: string; checkoutAccountToken?: string }> {
+    this.adult(ctx); this.gateway(ctx.householdId);
+    const current = await this.row(ctx);
+    if (current && current.purchaser_id !== ctx.member.member_id) throw otherPurchaser();
     await ctx.db.query(`INSERT INTO ritc.billing_account(household_id,purchaser_id,app_account_token) VALUES($1,$2,$3)
       ON CONFLICT(household_id,purchaser_id) DO NOTHING`, [ctx.householdId, ctx.member.member_id, randomUUID()]);
     const result = await ctx.db.query('SELECT app_account_token FROM ritc.billing_account WHERE household_id=$1 AND purchaser_id=$2', [ctx.householdId, ctx.member.member_id]);
-    return { appAccountToken: result.rows[0].app_account_token as string };
+    const claim = await this.firstCheckout(ctx);
+    return { appAccountToken: result.rows[0].app_account_token as string,
+      ...(claim?.purchaser_id === ctx.member.member_id ? {checkoutAccountToken: claim.purchase_token} : {}) };
   }
-  private async assertToken(ctx: BillingContext, transaction: VerifiedAppleTransaction): Promise<void> {
+  async claim(ctx: BillingContext, requestID: string) {
+    const identity = await this.prepare(ctx);
+    const sandboxOnly = this.usesReviewSandbox(ctx.householdId);
+    if ((await this.firstCheckout(ctx))?.request_id) throw checkoutPending();
+    if (!this.trialEnabled(ctx)) {
+      // Public clients retain the existing storefront policy while the trial is evaluated.
+      return { requestID, appAccountToken: identity.appAccountToken, purchaseToken: identity.checkoutAccountToken ?? identity.appAccountToken, requiresPermit: false, sandboxOnly };
+    }
+    const existing = await this.row(ctx);
+    if (existing) {
+      // A different device may have activated or renewed since the offer was read.
+      const snapshot = await this.snapshot(ctx);
+      if (snapshot.status !== 'expired' && snapshot.status !== 'revoked') throw refresh();
+      return { requestID, appAccountToken: identity.appAccountToken, purchaseToken: identity.checkoutAccountToken ?? identity.appAccountToken, requiresPermit: false, sandboxOnly };
+    }
+    const purchaseToken = randomUUID();
+    const result = await ctx.db.query(`INSERT INTO ritc.billing_first_checkout(household_id,purchaser_id,request_id,purchase_token)
+      VALUES ($1,$2,$3,$4) ON CONFLICT (household_id) DO NOTHING`, [ctx.householdId,ctx.member.member_id,requestID,purchaseToken]);
+    if (!result.rowCount) throw checkoutPending();
+    return { requestID, appAccountToken: identity.appAccountToken, purchaseToken, requiresPermit: true, sandboxOnly };
+  }
+  async admitSheet(ctx: BillingContext, requestID: string) {
+    this.adult(ctx); this.gateway(ctx.householdId);
+    if (!this.trialEnabled(ctx) || await this.row(ctx)) throw checkoutPending();
+    const result = await ctx.db.query(`UPDATE ritc.billing_first_checkout SET sheet_admitted=true
+      WHERE household_id=$1 AND purchaser_id=$2 AND request_id=$3 AND NOT sheet_admitted`, [ctx.householdId,ctx.member.member_id,requestID]);
+    if (!result.rowCount) throw checkoutPending();
+    return { requestID };
+  }
+  async cancelClaim(ctx: BillingContext, requestID: string, unopenedOnly = false) {
+    this.adult(ctx);
+    // Idempotent, including a delayed duplicate cancellation after a new claim.
+    await ctx.db.query(`DELETE FROM ritc.billing_first_checkout
+      WHERE household_id=$1 AND purchaser_id=$2 AND request_id IS NOT NULL
+      AND ((NOT $4 AND request_id=$3) OR ($4 AND NOT sheet_admitted AND purchase_token=$3))`, [ctx.householdId,ctx.member.member_id,requestID,unopenedOnly]);
+    return { received: true };
+  }
+  private async assertToken(ctx: BillingContext, transaction: VerifiedAppleTransaction): Promise<string> {
     const account = await ctx.db.query('SELECT app_account_token FROM ritc.billing_account WHERE household_id=$1 AND purchaser_id=$2', [ctx.householdId, ctx.member.member_id]);
-    if (account.rows[0]?.app_account_token !== transaction.appAccountToken) throw bindingConflict();
+    const canonical = account.rows[0]?.app_account_token as string | undefined;
+    if (!canonical) throw bindingConflict();
+    if (canonical !== transaction.appAccountToken) {
+      const claim = await this.firstCheckout(ctx);
+      if (claim?.purchaser_id !== ctx.member.member_id || claim.purchase_token !== transaction.appAccountToken || (claim.request_id && !claim.sheet_admitted)) throw bindingConflict();
+    }
+    return canonical;
   }
-  private async bind(ctx: BillingContext, state: VerifiedSubscription): Promise<void> {
+  private async bind(ctx: BillingContext, state: VerifiedSubscription, canonical: string): Promise<void> {
     // Called only with a cryptographically verified current Apple transaction.
     // Erasure must not turn a previously bound original purchase into new household authority.
     await ctx.db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['apple-retired:'+state.environment+'\n'+state.originalTransactionID]);
@@ -56,18 +118,23 @@ export class BillingService {
     // Global unique key arbitrates cross-household races even though RLS hides foreign rows.
     await ctx.db.query(`INSERT INTO ritc.billing_binding(environment,original_transaction_id,household_id,purchaser_id,app_account_token)
       VALUES($1,$2,$3,$4,$5) ON CONFLICT(environment,original_transaction_id) DO NOTHING`,
-    [state.environment,state.originalTransactionID,ctx.householdId,ctx.member.member_id,state.appAccountToken]);
+    [state.environment,state.originalTransactionID,ctx.householdId,ctx.member.member_id,canonical]);
     const binding = await ctx.db.query(`SELECT purchaser_id,app_account_token FROM ritc.billing_binding
       WHERE environment=$1 AND original_transaction_id=$2 AND household_id=$3`, [state.environment,state.originalTransactionID,ctx.householdId]);
-    if (binding.rows[0]?.purchaser_id !== ctx.member.member_id || binding.rows[0]?.app_account_token !== state.appAccountToken) throw bindingConflict();
+    if (binding.rows[0]?.purchaser_id !== ctx.member.member_id || binding.rows[0]?.app_account_token !== canonical) throw bindingConflict();
   }
   private async apply(ctx: BillingContext, next: VerifiedSubscription): Promise<StateRow> {
     const {noticeFacts: _privateDispatchFacts, autoRenewOff: _autoRenewOff, ...entitlement} = next;
     next = { ...entitlement, status: effectiveStatus(next, ctx.now.getTime()) };
-    await this.assertToken(ctx, next);
+    const canonical = await this.assertToken(ctx, next);
     const existing = await this.row(ctx);
     if (existing && (existing.purchaser_id !== ctx.member.member_id || existing.subscription.environment !== next.environment)) throw bindingConflict();
-    await this.bind(ctx, next);
+    const claim = await this.firstCheckout(ctx);
+    if (claim?.request_id && claim.purchaser_id !== ctx.member.member_id) throw bindingConflict();
+    await this.bind(ctx, next, canonical);
+    if (claim?.request_id && claim.purchase_token === next.appAccountToken) {
+      await ctx.db.query('UPDATE ritc.billing_first_checkout SET request_id=NULL WHERE household_id=$1 AND request_id=$2', [ctx.householdId,claim.request_id]);
+    }
     const same = existing && digest(existing.subscription) === digest(next);
     if (!existing) {
       await ctx.db.query('INSERT INTO ritc.billing_state(household_id,purchaser_id,subscription,verified_at) VALUES($1,$2,$3,$4)', [ctx.householdId,ctx.member.member_id,next,ctx.now]);
@@ -94,7 +161,10 @@ export class BillingService {
       VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(household_id,kind,event_key) DO NOTHING`, [ctx.householdId,randomUUID(),kind,key,ctx.member.member_id,revision,ctx.now]);
   }
   private async project(ctx: BillingContext, state?: StateRow): Promise<EntitlementSnapshot> {
-    if (!state) return { householdID: ctx.householdId, purchaserID: ctx.member.member_id, revision: 0, status: 'free',
+    const claim = await this.firstCheckout(ctx);
+    const checkout = claim?.request_id ? { checkoutPending: true as const, ...(claim.purchaser_id === ctx.member.member_id && !claim.sheet_admitted
+      ? { unopenedCheckoutToken: claim.purchase_token } : {}) } : {};
+    if (!state) return { ...checkout, householdID: ctx.householdId, purchaserID: ctx.member.member_id, revision: 0, status: 'free',
       expiresAt: null, graceExpiresAt: null, verifiedAt: ctx.now.toISOString(), validUntil: ctx.now.toISOString(), seats: [] };
     const removed = await ctx.db.query(`DELETE FROM ritc.billing_seat s USING ritc.member m
       WHERE s.household_id=$1 AND m.household_id=s.household_id AND m.member_id=s.member_id AND (m.state<>'active' OR m.kind<>'adult') RETURNING s.slot`, [ctx.householdId]);
@@ -105,7 +175,7 @@ export class BillingService {
     }
     const result = await ctx.db.query(`SELECT s.member_id,s.display_name FROM ritc.billing_seat s JOIN ritc.member m USING(household_id,member_id)
       WHERE s.household_id=$1 AND m.kind='adult' AND m.state='active' ORDER BY s.slot`, [ctx.householdId]);
-    return { householdID: ctx.householdId, purchaserID: state.purchaser_id, revision: state.revision,
+    return { ...checkout, householdID: ctx.householdId, purchaserID: state.purchaser_id, revision: state.revision,
       status: effectiveStatus(state.subscription, ctx.now.getTime()), expiresAt: new Date(state.subscription.expiresAt).toISOString(),
       graceExpiresAt: state.subscription.graceExpiresAt === null ? null : new Date(state.subscription.graceExpiresAt).toISOString(),
       verifiedAt: state.verified_at.toISOString(), validUntil: new Date(validityEnd(state.subscription,state.verified_at.getTime(),ctx.now.getTime())).toISOString(),
@@ -200,7 +270,8 @@ export class BillingService {
       await db.query('BEGIN');
       await db.query("SELECT set_config('app.billing_token',$1,true)", [transaction.appAccountToken]);
       const account = (await db.query<{ household_id: string; purchaser_id: string }>(
-        'SELECT household_id,purchaser_id FROM ritc.billing_account WHERE app_account_token=$1', [transaction.appAccountToken])).rows[0];
+         `SELECT household_id,purchaser_id FROM ritc.billing_account WHERE app_account_token=$1
+         UNION SELECT household_id,purchaser_id FROM ritc.billing_first_checkout WHERE purchase_token=$1`, [transaction.appAccountToken])).rows[0];
       // Do not acknowledge delivery before the purchaser has established their binding context.
       if (!account) throw new ServiceError(503,'billing_context_pending','Retry notification delivery.');
       // The verified token identifies the household. Only that household's configured

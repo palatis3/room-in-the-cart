@@ -220,11 +220,12 @@ enum MembershipSessionEvent: Equatable { case projection, identity, lock }
     private static func makeModel(session: MembershipSession, credentials: MembershipCredentials) async throws -> MembershipModel {
         let service = try HTTPMembershipEntitlementService(baseURL: session.serviceURL,
             deviceToken: credentials.deviceToken, token: credentials.accessToken)
-        let token: UUID?
-        do { token = try await service.purchaseContext(householdID: session.householdID, checkoutStorefront: nil) }
-        catch MembershipFailure.notPurchaser { token = nil }
+        let identity: MembershipBillingIdentity?
+        do { identity = try await service.purchaseContext(householdID: session.householdID) }
+        catch MembershipFailure.notPurchaser { identity = nil }
         let context = MembershipContext(purchaserID: session.memberID, purchaserName: session.accountName,
-            householdID: session.householdID, householdName: session.householdName, appAccountToken: token)
+            householdID: session.householdID, householdName: session.householdName, appAccountToken: identity?.appAccountToken,
+            checkoutAccountToken: identity?.checkoutAccountToken)
         return MembershipModel(context: context, service: service)
     }
 }

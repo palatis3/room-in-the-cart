@@ -18,6 +18,57 @@
         }
       }
     },
+    "A household purchase is being checked. Refresh access or get membership help.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A household purchase is being checked. Refresh access or get membership help."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se está verificando una compra de este hogar. Actualiza el acceso o pide ayuda con la membresía."
+          }
+        }
+      }
+    },
+    "Cancel checkout before Apple confirmation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel checkout before Apple confirmation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar la compra antes de la confirmación de Apple"
+          }
+        }
+      }
+    },
+    "Refresh household access": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh household access"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizar el acceso del hogar"
+          }
+        }
+      }
+    },
     "Back to household": {
       "extractionState": "manual",
       "localizations": {

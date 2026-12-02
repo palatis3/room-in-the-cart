@@ -439,13 +439,23 @@ export function createHTTPServer(options:HTTPOptions) {
             const enabled=method==='PUT'?contactChange.parse(payload).enabled:undefined;
             return renewalContact(ctx,auth.identity,renewalNotices,options.billing.usesReviewSandbox(householdId),enabled);
           }
-          if(path==='/billing/purchase-context'&&method==='POST'){
-            const request=z.object({storefront:z.literal('MEX').optional()}).strict().parse(payload);
+          if(method==='POST' && (path==='/billing/purchase-context' || path==='/billing/checkout-claim')){
+            const claim=path==='/billing/checkout-claim';
+            const request=claim ? z.object({requestID:uuid,storefront:z.enum(['USA','MEX'])}).strict().parse(payload)
+              : z.object({purpose:z.literal('membership').optional(),storefront:z.literal('MEX').optional()}).strict().parse(payload);
             if(request.storefront==='MEX'){
               const notice=await renewalContact(ctx,auth.identity,renewalNotices,options.billing.usesReviewSandbox(householdId));
               await requireRenewalCheckout(notice,renewalNotices.provider,renewalNotices.checkoutEnabled);
             }
-            return options.billing.prepare(ctx);
+            if ('requestID' in request) return options.billing.claim(ctx,request.requestID);
+            return request.purpose==='membership' ? options.billing.prepare(ctx) : options.billing.legacyContext(ctx);
+          }
+          if(path==='/billing/checkout-admit'&&method==='POST'){
+            return options.billing.admitSheet(ctx,z.object({requestID:uuid}).strict().parse(payload).requestID);
+          }
+          if(path==='/billing/checkout-cancel'&&method==='POST'){
+            const input=z.union([z.object({unopenedToken:uuid}).strict(),z.object({requestID:uuid}).strict()]).parse(payload);
+            return 'unopenedToken' in input ? options.billing.cancelClaim(ctx,input.unopenedToken,true) : options.billing.cancelClaim(ctx,input.requestID);
           }
           if(path==='/billing/seats'&&method==='PUT')return options.billing.replaceSeats(ctx,billingSeatsSchema.parse(payload));
         }
