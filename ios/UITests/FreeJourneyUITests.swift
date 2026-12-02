@@ -236,10 +236,7 @@ import XCTest
 
     private func openPopulatedPantryTonight() {
         let tonight = app.pantryToolButton("pantry.tonight")
-        // The populated shelf pins Add food and Add a receipt over the list.
-        let addFood = app.buttons["pantry.add"]
-        XCTAssertTrue(addFood.waitForExistence(timeout: 8))
-        tapVisibleFormRow(tonight, above: addFood.frame.minY)
+        tapVisibleFormRow(tonight)
         XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 8), app.debugDescription)
     }
 
@@ -372,6 +369,7 @@ import XCTest
         XCTAssertFalse(row(secondTitle).label.contains("Would use"), "The general Dinners tab has no selected batch.")
         optInToHomeSummary("adultHomeSummary.tonight")
         tap(app.navigationBars["Tonight"].buttons.firstMatch)
+        tap(app.pantryToolsNavigationBar.buttons.firstMatch)
         tap(app.buttons[lotID])
         tap(app.buttons["pantry.batch.meals"])
         checkAmount("tonight.batch.available", "4 items", initiallyUpward: false)

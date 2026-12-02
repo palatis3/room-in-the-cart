@@ -1194,6 +1194,8 @@ private struct LedgerImportFields: View {
                     .textFieldStyle(.roundedBorder)
                     .id(LedgerImportField.name(line.id))
             }
+            .contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded { inputFocus.wrappedValue = .name(line.id) })
             WorkingField(shoppingText("Quantity (optional)")) {
                 TextField(shoppingText("Quantity (optional)"), text: $amount, prompt: Text(""))
                     .keyboardType(.numbersAndPunctuation)
@@ -1202,6 +1204,8 @@ private struct LedgerImportFields: View {
                     .accessibilityIdentifier("ledgerImportAmount-\(number)")
                     .id(LedgerImportField.amount(line.id))
             }
+            .contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded { inputFocus.wrappedValue = .amount(line.id) })
             GroceryUnitPicker(unit: $unit, allowsPackages: allowsPackages)
                 .accessibilityIdentifier("ledgerImportUnit-\(number)")
         }

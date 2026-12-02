@@ -426,9 +426,12 @@ import UIKit
         origin.withOffset(CGVector(dx: point.x - app.frame.minX, dy: point.y - app.frame.minY)).tap()
         let editPrefix = "ledgerImportEdit-"
         let importForm = app.collectionViews["ledgerImportForm"]
-        let edit = importForm.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", editPrefix)).firstMatch
-        XCTAssertTrue(edit.waitForExistence(timeout: 8))
-        let rowNumber = try XCTUnwrap(Int(edit.identifier.dropFirst(editPrefix.count)))
+        let firstEdit = importForm.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", editPrefix)).firstMatch
+        XCTAssertTrue(firstEdit.waitForExistence(timeout: 8))
+        // Scrolling can change which preview row is first in the Form's accessibility tree.
+        let editID = firstEdit.identifier
+        let edit = importForm.buttons[editID]
+        let rowNumber = try XCTUnwrap(Int(editID.dropFirst(editPrefix.count)))
         XCTAssertTrue((1...sourceLines.count).contains(rowNumber))
         let originalLine = sourceLines[rowNumber - 1]
         let originalAmount = String(try XCTUnwrap(originalLine.split(separator: " ").first))
@@ -443,7 +446,7 @@ import UIKit
         XCTAssertGreaterThanOrEqual(commit.frame.height, 44)
         capture("S02-editable-staged-preview-at-largest-text")
         revealContent(edit, above: commit)
-        tap(edit)
+        edit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(app.navigationBars["Edit item"].waitForExistence(timeout: 8))
         let sourceWording = app.staticTexts["ledgerImportOriginal-\(rowNumber)"]
         revealContent(sourceWording)

@@ -825,7 +825,9 @@ import XCTest
         XCTAssertTrue(app.fullListCheck(labeled: "Check Lemon").waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertFalse(app.fullListCheck(labeled: "Check Chickpeas").exists)
 
-        tap(app.tabBars.buttons["Dinners"])
+        tap(app.navigationBars["Shopping list"].buttons.firstMatch)
+        tap(app.buttons["dinner.handoff.done"])
+        tap(app.buttons["tonight.recipe.done"])
         let replaceRecipe = app.buttons["dinner.saveFirstRecipe"]
         reveal(replaceRecipe)
         XCTAssertEqual(replaceRecipe.label, "Replace Free reusable dinner")
@@ -927,7 +929,8 @@ import XCTest
         XCTAssertTrue(unresolvedPrice.exists, app.debugDescription)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tonight.choose.")).firstMatch.isEnabled,
                        "No stock match cannot be offered as a pantry-based dinner")
-        tap(app.navigationBars["Tonight"].buttons["My Pantry"])
+        tap(app.navigationBars["Tonight"].buttons["Pantry tools"])
+        tap(app.pantryToolsNavigationBar.buttons["My Pantry"])
         tap(app.tabBars.buttons["Dinners"])
         tap(app.buttons["dinner.tonight"])
         XCTAssertTrue(app.navigationBars["Tonight"].waitForExistence(timeout: 8))
@@ -976,10 +979,7 @@ import XCTest
                 XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
             }
             let tonight = app.pantryToolButton("pantry.tonight")
-            let addFood = app.buttons["pantry.add"]
-            XCTAssertTrue(addFood.waitForExistence(timeout: 8))
-            // A populated pantry pins its Add food bar above the last visible rows.
-            revealInList(tonight, above: addFood.frame.minY - 8)
+            revealInList(tonight)
             XCTAssertTrue(tonight.isHittable)
             tonight.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             let search = app.textFields["dinner.recipeSearch"]
@@ -1096,10 +1096,10 @@ import XCTest
             app.terminate()
         }
     }
-    private func revealInList(_ element: XCUIElement, towardEnd: Bool = true, above footerTop: CGFloat? = nil) {
+    private func revealInList(_ element: XCUIElement, towardEnd: Bool = true) {
         for _ in 0..<12 {
             let top = app.navigationBars.firstMatch.frame.maxY
-            let bottom = footerTop ?? app.tabBars.firstMatch.frame.minY
+            let bottom = app.tabBars.firstMatch.frame.minY
             let area = CGRect(x: app.frame.minX + 12, y: top, width: app.frame.width - 24, height: bottom - top)
             if element.exists, area.contains(CGPoint(x: element.frame.midX, y: element.frame.midY)) { return }
             let upward = element.exists ? element.frame.midY > area.midY : towardEnd
