@@ -2549,6 +2549,8 @@ test('two use-soon dinners share one balance, check seats and save both dates in
 
 test('a dinner invitation resolves its original meal only for the current named planner after joining',async()=>{
  const f=await mealFixture(), target={shopId:f.shopId,occurrenceId:f.proposal.occurrenceId};
+ const otherOccurrence=randomUUID(),nextDinner={...structuredClone(f.meal),day:'2026-11-13'};
+ ok(await call(f.owner,f.base+'/commands','POST',f.patch(2,{occurrenceId:otherOccurrence,baseMealRevision:null,meal:nextDinner})));
  const invitation=ok(await call(f.owner,f.base+'/invites','POST',{kind:'adult_contributor',dinner:target}));
  const reader=await actor();
  const review=ok(await call(reader,'/v1/invites/preview','POST',{token:invitation.token,adultAttestation:true}));
