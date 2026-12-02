@@ -61,7 +61,7 @@ struct DinnerRotationsView: View {
                         .accessibilityFocused($manualDinnerFocused)
                         .disabled(!model.editable)
                     }
-                    if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.rotation.membership", fromSample: true) }
+                    if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.rotation.membership", origin: .rotations) }
                 }
             }
             DinnerFeedback(model: model)

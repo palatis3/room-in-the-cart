@@ -93,11 +93,18 @@ struct MembershipAccessNotes: View {
     }
 }
 
+struct MembershipPlanningJobs: View {
+    var body: some View {
+        Text(mtr("Save a private dinner rotation and review the groceries it adds."))
+        Text(mtr("On a shared plan, a planner can propose a dinner change. The assigned shopper reviews it."))
+    }
+}
+
 struct MembershipBenefits: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(mtr("What Household adds")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            Text(mtr("Repeat a menu you saved, then review what your own dinner plans would add to the list."))
+            MembershipPlanningJobs()
             Text(mtr("Household Annual includes up to two named adult planners."))
         }
     }
@@ -135,6 +142,10 @@ struct MembershipDinnerSampleView: View {
                 Picker(mtr("Sample grocery currency"), selection: $currency) {
                     ForEach(Currency.allCases, id: \.self) { Text(verbatim: $0.rawValue).tag($0) }
                 }
+            } header: {
+                Text(mtr("Example groceries"))
+            } footer: {
+                Text(mtr("Try either dinner with fictional groceries and prices. Changing the example currency affects this basket only."))
             }
             Section {
                 if typeSize.isAccessibilitySize { dinnerChoices }
@@ -179,7 +190,7 @@ struct MembershipDinnerSampleView: View {
                 }
             }
             if let household {
-                HouseholdDiscoveryLink(household: household, accessibilityID: "membership.sample.membership", fromSample: true)
+                HouseholdDiscoveryLink(household: household, accessibilityID: "membership.sample.membership", origin: .example)
             }
         }
         .navigationTitle(mtr("Dinner comparison example"))
@@ -298,8 +309,11 @@ struct MembershipView: View {
                         operationUpdates
                         if model.presentsAnnualOffer { Divider(); annualOffer }
                     }
-                    MembershipFreeTools()
+                    if isPurchaserContext, model.canManageSeats, let snapshot = model.state.snapshot {
+                        seatRoster(snapshot)
+                    }
                     if !typeSize.isAccessibilitySize { returnButton }
+                    if !model.hasPaidAccess && !model.canManageSeats { MembershipFreeTools() }
                     Divider()
                     if isPurchaserContext {
                         Button(mtr("Restore Purchases")) { Task { await model.restore() } }
@@ -308,10 +322,6 @@ struct MembershipView: View {
                             .accessibilityIdentifier("membership.manage")
                         if model.renewalContactUse == .existingPurchase, model.renewalContact?.scope == .bound {
                             renewalNoticeSection
-                        }
-                        if model.canManageSeats, let snapshot = model.state.snapshot {
-                            Divider()
-                            seatRoster(snapshot)
                         }
                     } else {
                         Button(mtr("Refresh my planning access")) { Task { await model.restore() } }
@@ -366,7 +376,13 @@ struct MembershipView: View {
     @ViewBuilder private var annualOffer: some View {
         let offer = model.displayedAnnualOffer
         MembershipHeading(title: offer?.displayName ?? mtr("Household subscription"), symbol: "person.2")
-        if let offer {
+        MembershipPlanPanel {
+            Text(mtr("Household Annual includes up to two named adult planners.")).font(.headline)
+            MembershipPlanningJobs()
+            if origin != .example { MembershipSampleLink() }
+        }
+        if let offer, offer.canQuoteNewSubscription(contact: model.renewalContactFailed ? nil : model.renewalContact,
+                                                     verifiedSandbox: model.verifiedSandboxRenewal) {
             VStack(alignment: .leading, spacing: 4) {
                 let price = Text(verbatim: offer.displayPrice).font(.largeTitle.bold()).monospacedDigit()
                 // The storefront admits only a one-year period. Use the localized annual
@@ -384,26 +400,31 @@ struct MembershipView: View {
             .accessibilityLabel(String(format: mtr("%@ every %@"), offer.displayPrice, offer.localizedPeriod))
             .accessibilityIdentifier("membership.annualPrice")
             MembershipPlanPanel {
-                Text(mtr("Household Annual includes up to two named adult planners.")).font(.headline)
-                Text(mtr("Repeat a menu you saved, then review what your own dinner plans would add to the list."))
-                if origin != .example { MembershipSampleLink() }
-                Divider()
                 Text(String(format: mtr("%@ due when you confirm with Apple."), offer.displayPrice)).font(.headline)
                 Text(String(format: mtr("Renews at %@ each year. Apple may charge you in the 24 hours before renewal. Manage or cancel in Apple subscriptions. Apple shows the final charge."), offer.displayPrice))
                     .foregroundStyle(Theme.secondary)
                 if let context = model.context {
-                    Text(String(format: mtr("Purchasing account: %@"), context.purchaserName))
+                    Text(String(format: mtr("Room in the Cart account: %@"), context.purchaserName))
                         .font(.subheadline).foregroundStyle(Theme.secondary).privacySensitive()
+                    Text(mtr("Apple bills the Apple Account you confirm with."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
             }
             MembershipAccessNotes()
             if model.renewalContactUse == .checkout { renewalNoticeSection }
-            Button(mtr("Subscribe to Household")) {
+            Button(String(format: mtr("Subscribe for %@ per year"), offer.displayPrice)) {
                 guard model.presentsAnnualOffer else { return }
                 Task { await model.purchase(fromPresentedOffer: true) }
             }
             .buttonStyle(PrimaryAction()).disabled(!model.canPurchase)
             .accessibilityIdentifier("membership.subscribe")
+        } else if let offer {
+            if offer.storefrontCountryCode == "MEX" {
+                renewalNoticeSection
+            } else {
+                Text(mtr("New annual subscriptions are unavailable on this storefront. You can keep planning for free."))
+            }
+            MembershipAccessNotes()
         } else if model.isLoadingOffer {
             ProgressView(mtr("Loading the subscription offer…"))
         } else if model.configuration.isReady {
@@ -413,10 +434,7 @@ struct MembershipView: View {
         } else {
             Text(mtr("Household subscription purchases are unavailable. You can keep using the free planning tools."))
         }
-        if offer == nil {
-            MembershipAccessNotes()
-            if origin != .example { MembershipSampleLink() }
-        }
+        if offer == nil { MembershipAccessNotes() }
     }
 
     private var renewalNoticeSection: some View {
@@ -470,7 +488,7 @@ struct MembershipView: View {
     }
 
     private var returnButton: some View {
-        Button(origin.returnTitle(hasPlanningSeat: model.hasPaidAccess), action: onContinuePlanning)
+        Button(origin.returnTitle, action: onContinuePlanning)
             .buttonStyle(MembershipReturnButtonStyle())
             .accessibilityIdentifier(model.hasPaidAccess ? "membership.continue" : "membership.free")
     }
@@ -484,7 +502,7 @@ struct MembershipView: View {
             if model.hasPaidAccess {
                 MembershipHeading(title: mtr("Your planning access is ready"), symbol: "person.crop.circle.badge.checkmark")
                 Text(isPurchaserContext ? mtr("Your account holds a named adult planning seat.") : mtr("You have a named adult seat. The purchasing adult manages billing and seats."))
-                if origin != .general, household.canOpenSharedDinnerPlanning {
+                if household.canOpenSharedDinnerPlanning {
                     NavigationLink {
                         DinnerSharedPlanningEntry(household: household)
                     } label: {
@@ -641,7 +659,7 @@ struct MembershipView: View {
                 .disabled(model.isBusy || model.verificationFailed)
             }
             if seats.count < 2, !candidates.isEmpty {
-                Menu(mtr("Assign a planning seat")) {
+                Menu(seats.count == 1 ? mtr("Choose a second planner") : mtr("Assign a planning seat")) {
                     ForEach(candidates) { adult in
                         Button(adult.displayName) {
                             review = SeatChange(from: nil, to: adult, revision: snapshot.revision)
@@ -650,6 +668,12 @@ struct MembershipView: View {
                 }.disabled(model.isBusy || model.verificationFailed)
             } else if seats.count < 2, model.candidateStatus == .loaded, !model.verificationFailed {
                 Text(mtr("No other eligible adults are available to assign.")).foregroundStyle(Theme.secondary)
+                if let lifecycle = household.lifecycle, lifecycle.canAdminister {
+                    NavigationLink(ht("People and invitations")) { HouseholdPeopleView(model: lifecycle) }
+                } else {
+                    Text(mtr("A household organizer can invite another adult. After they join, you can assign a seat here."))
+                        .foregroundStyle(Theme.secondary)
+                }
             }
             if model.candidateStatus == .loading {
                 ProgressView(mtr("Checking eligible adults…"))

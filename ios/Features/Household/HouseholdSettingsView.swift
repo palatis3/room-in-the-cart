@@ -292,7 +292,7 @@ struct HouseholdSettingsView: View {
                         }
                         HouseholdMealPreferencesLink(household: model)
                         if model.membershipSession != nil {
-                            NavigationLink(tr("Household membership")) { MembershipEntryView(household: model) }
+                            NavigationLink(tr("Household membership")) { MembershipEntryView(household: model, origin: .household) }
                                 .accessibilityIdentifier("household.membership")
                         }
                         if projection.canSetRequestQueue == true {
@@ -363,7 +363,7 @@ struct HouseholdSettingsView: View {
                 Section { PrivateListSharingGuide() }
             }
             if showsMembershipDiscovery, model.identity == nil {
-                HouseholdDiscoveryLink(household: model, accessibilityID: "household.planTogether")
+                HouseholdDiscoveryLink(household: model, accessibilityID: "household.planTogether", origin: .household)
             }
             accountControls
             // Shop selection briefly clears the projection. Keep this destination

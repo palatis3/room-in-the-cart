@@ -426,7 +426,7 @@ private struct MembershipHelpAccess: View {
             } else {
                 Text(helpText("Open Household membership to check your current access."))
             }
-            NavigationLink(tr("Household membership")) { MembershipEntryView(household: household) }
+            NavigationLink(tr("Household membership")) { MembershipEntryView(household: household, origin: .help) }
                 .accessibilityIdentifier("help.openMembership")
         }
     }
@@ -436,7 +436,8 @@ private struct MembershipHelpControls: View {
     @ObservedObject var model: MembershipModel
 
     var body: some View {
-        if model.displayedAnnualOffer != nil {
+        if model.displayedAnnualOffer?.canQuoteNewSubscription(contact: model.renewalContactFailed ? nil : model.renewalContact,
+                                                            verifiedSandbox: model.verifiedSandboxRenewal) == true {
             Text(helpText("Open Household membership to see the App Store price and renewal period for this offer."))
         }
         if model.showsPurchaserControls {

@@ -10,6 +10,14 @@ struct MembershipOffer: Equatable, Sendable {
     let periodUnit: PeriodUnit
     enum PeriodUnit: String, Sendable { case day, week, month, year }
 
+    func canQuoteNewSubscription(contact: RenewalNoticeContact? = nil, verifiedSandbox: Bool = false) -> Bool {
+        switch storefrontCountryCode {
+        case "USA": return true
+        case "MEX": return contact?.canEnroll(verifiedSandbox: verifiedSandbox) == true
+        default: return false
+        }
+    }
+
     var localizedPeriod: String {
         var components = DateComponents()
         switch periodUnit {
@@ -82,7 +90,7 @@ enum MembershipPurchaseOutcome: Sendable {
         if sandboxOnly {
             guard await isVerifiedSandboxApp() else { throw MembershipFailure.unavailable }
         }
-        guard let quoted = product, offerCountry == quotedStorefront else { throw MembershipFailure.unavailable }
+        guard ["USA", "MEX"].contains(quotedStorefront), let quoted = product, offerCountry == quotedStorefront else { throw MembershipFailure.unavailable }
         // StoreKit can update its product catalog before its storefront changes.
         // Compare a fresh product with the exact offer shown before opening payment.
         let fresh = try await load(productID: quoted.id)

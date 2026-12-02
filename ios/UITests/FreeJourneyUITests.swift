@@ -71,8 +71,11 @@ import XCTest
         XCTAssertGreaterThan(free.frame.minY, membershipBar.frame.maxY)
         XCTAssertTrue(app.windows.firstMatch.frame.contains(free.frame))
         XCTAssertTrue(free.isHittable, "Free must remain reachable after returning from account setup.")
+        XCTAssertEqual(free.label, "Back to Settings")
         free.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(membershipBar.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        tap(app.buttons["settings.done"])
         let historyBar = app.navigationBars["History"]
         XCTAssertTrue(historyBar.waitForExistence(timeout: 8))
         XCTAssertTrue(app.tabBars.buttons["History"].isSelected)
@@ -119,6 +122,14 @@ import XCTest
         tap(app.tabBars.buttons["Historial"])
         XCTAssertTrue(app.navigationBars["Historial"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["records.planTogether"].exists)
+
+        tap(app.buttons["settings"])
+        tap(app.buttons["Solicitudes del hogar"])
+        tap(app.buttons["household.planTogether"])
+        XCTAssertEqual(back.label, "Volver al hogar")
+        tap(back)
+        XCTAssertTrue(app.navigationBars["Hogar"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["household.planTogether"].exists)
     }
 
     private func openMembershipSample() {

@@ -1812,6 +1812,23 @@ import StoreKit
         XCTAssertFalse(seatModel.showsPurchaserControls)
     }
 
+    func testAnnualPriceAppearsOnlyForTheQuotedStorefrontAndEligibleHousehold() {
+        func offer(_ country: String) -> MembershipOffer {
+            MembershipOffer(productID: "fixture.annual", storefrontCountryCode: country, displayName: "Annual",
+                            displayPrice: "$1", periodValue: 1, periodUnit: .year)
+        }
+        let eligible = RenewalNoticeContact(scope: .prospective, emailVerified: true, enabled: false, dispatchEnabled: true)
+        let unavailable = RenewalNoticeContact(scope: .prospective, emailVerified: true, enabled: true, dispatchEnabled: false)
+        let sandbox = RenewalNoticeContact(scope: .prospective, emailVerified: true, enabled: true, dispatchEnabled: false, sandboxOnly: true)
+        XCTAssertTrue(offer("USA").canQuoteNewSubscription())
+        XCTAssertFalse(offer("MEX").canQuoteNewSubscription())
+        XCTAssertFalse(offer("MEX").canQuoteNewSubscription(contact: unavailable))
+        XCTAssertTrue(offer("MEX").canQuoteNewSubscription(contact: eligible))
+        XCTAssertFalse(offer("MEX").canQuoteNewSubscription(contact: sandbox))
+        XCTAssertTrue(offer("MEX").canQuoteNewSubscription(contact: sandbox, verifiedSandbox: true))
+        XCTAssertFalse(offer("CAN").canQuoteNewSubscription(contact: eligible))
+    }
+
     func testMexicoStorefrontAndCurrencyMustAgreeInBothDirections() {
         XCTAssertTrue(StoreKitMembershipStorefront.matchesMexicanStorefront(country: "MEX", currency: "MXN"))
         XCTAssertTrue(StoreKitMembershipStorefront.matchesMexicanStorefront(country: "USA", currency: "USD"))

@@ -1,6 +1,329 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Review who can plan with your subscription.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review who can plan with your subscription."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa quién puede planear con tu suscripción."
+          }
+        }
+      }
+    },
+    "Back to household": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to household"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver al hogar"
+          }
+        }
+      }
+    },
+    "Back to membership help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to membership help"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a la ayuda de membresía"
+          }
+        }
+      }
+    },
+    "Back to prior staples": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to prior staples"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a los productos habituales"
+          }
+        }
+      }
+    },
+    "Back to dinner rotations": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to dinner rotations"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a las rotaciones de cenas"
+          }
+        }
+      }
+    },
+    "Save a dinner rotation and review the groceries it adds.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a dinner rotation and review the groceries it adds."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda un menú de cenas y revisa qué ingredientes agregarías a la lista."
+          }
+        }
+      }
+    },
+    "Save a private dinner rotation and review the groceries it adds.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a private dinner rotation and review the groceries it adds."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda un menú privado de cenas y revisa qué ingredientes agregarías a la lista."
+          }
+        }
+      }
+    },
+    "On a shared plan, a planner can propose a dinner change. The assigned shopper reviews it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On a shared plan, a planner can propose a dinner change. The assigned shopper reviews it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En un plan compartido, quien planea las cenas puede proponer un cambio. La persona encargada de las compras lo revisa."
+          }
+        }
+      }
+    },
+    "Example groceries": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Example groceries"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compra de ejemplo"
+          }
+        }
+      }
+    },
+    "Try either dinner with fictional groceries and prices. Changing the example currency affects this basket only.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try either dinner with fictional groceries and prices. Changing the example currency affects this basket only."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prueba las dos cenas con productos y precios ficticios. La moneda que elijas solo se usa para esta compra de ejemplo."
+          }
+        }
+      }
+    },
+    "Sign in to check my offer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to check my offer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar sesión para consultar mi oferta"
+          }
+        }
+      }
+    },
+    "Choose a household": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a household"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir un hogar"
+          }
+        }
+      }
+    },
+    "Room in the Cart account: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room in the Cart account: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuenta de Room in the Cart: %@"
+          }
+        }
+      }
+    },
+    "Apple bills the Apple Account you confirm with.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple bills the Apple Account you confirm with."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple cobra a la cuenta de Apple que uses para confirmar."
+          }
+        }
+      }
+    },
+    "Subscribe for %@ per year": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscribe for %@ per year"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suscribirme por %@ al año"
+          }
+        }
+      }
+    },
+    "Choose a second planner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a second planner"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir a la segunda persona"
+          }
+        }
+      }
+    },
+    "A household organizer can invite another adult. After they join, you can assign a seat here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A household organizer can invite another adult. After they join, you can assign a seat here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quien organiza el hogar puede invitar a otra persona adulta. Cuando se una, podrás darle un lugar aquí."
+          }
+        }
+      }
+    },
+    "Free planning is available in Mexico. Open your household to check your planning access.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free planning is available in Mexico. Open your household to check your planning access."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En México puedes planear gratis. Abre tu hogar para consultar tu acceso."
+          }
+        }
+      }
+    },
+    "New annual subscriptions are unavailable on this storefront. You can keep planning for free.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New annual subscriptions are unavailable on this storefront. You can keep planning for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las suscripciones anuales nuevas no están disponibles en esta tienda. Puedes seguir planeando gratis."
+          }
+        }
+      }
+    },
     "Household · Save a dinner rotation and compare your own plans.": {
       "extractionState": "manual",
       "localizations": {

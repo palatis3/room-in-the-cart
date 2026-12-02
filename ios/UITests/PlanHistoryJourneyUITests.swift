@@ -46,6 +46,8 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         tap(app.buttons["dinner.threeNightBasket"])
         tap(app.buttons["membership.sample"])
 
+        let example = app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", spanish ? "Compra de ejemplo" : "Example groceries")).firstMatch
+        XCTAssertTrue(example.waitForExistence(timeout: 8))
         let subtotal = app.descendants(matching: .any).matching(identifier: "membership.sample.subtotal").firstMatch
         reveal(subtotal)
         let tacos = subtotal.label + (subtotal.value as? String ?? "")
@@ -83,6 +85,17 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         image.name = spanish ? "Two-dinner sample after returning · es-MX · AX5" : "Two-dinner sample after returning · English"
         image.lifetime = .keepAlways
         add(image)
+
+        tap(app.tabBars.buttons[spanish ? "Compras" : "Shop"])
+        tap(app.buttons["openPickupList"])
+        tap(app.buttons["ledger.reuseList"])
+        tap(app.buttons[spanish ? "Revisar productos habituales" : "Review prior staples"])
+        let grocery = app.descendants(matching: .any).matching(identifier: "quickGrocery.name").firstMatch
+        tap(grocery)
+        grocery.typeText("Arroz")
+        tap(app.buttons["quickGrocery.keyboardAdd"])
+        XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["membership.subscribe"].exists)
     }
 
     private func reveal(_ element: XCUIElement, towardTop: Bool = false, within content: CGRect? = nil,

@@ -1094,7 +1094,6 @@ private struct SettingsButton: ViewModifier {
             }
         }.sheet(item: presented, onDismiss: { settingsPath = NavigationPath() }) { entry in
             NavigationStack(path: $settingsPath) { SettingsView(entry: entry) }
-                .environment(\.returnFromMembershipSettings, { presented.wrappedValue = nil })
         }
     }
 }
@@ -1204,7 +1203,7 @@ struct SettingsView: View {
             // Pushing membership from the Settings Form can loop in iOS 17 collection-cell layout.
             .sheet(isPresented: $showingMembership) {
                 NavigationStack {
-                    MembershipEntryView(household: household, usesSettingsPath: true)
+                    MembershipEntryView(household: household, usesSettingsPath: true, origin: .settings, onReturn: { showingMembership = false })
                         .navigationDestination(for: HouseholdSettingsDestination.self, destination: householdDestination)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
@@ -1263,7 +1262,7 @@ struct SettingsView: View {
 
     @ViewBuilder private func householdDestination(_ route: HouseholdSettingsDestination) -> some View {
         switch route {
-        case .membership: MembershipEntryView(household: household, usesSettingsPath: true)
+        case .membership: MembershipEntryView(household: household, usesSettingsPath: true, origin: .settings)
         case .adultSetup: HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true)
         }
     }
