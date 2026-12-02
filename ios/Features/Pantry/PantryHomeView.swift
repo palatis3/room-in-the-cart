@@ -968,9 +968,12 @@ struct PantryEntryPresentation: ViewModifier {
                         sheetContent(value)
                     }
                 }
-                // Keep the actual editor mounted while reviewing its proposed stock change.
+                // The scan can open a batch and record a use inside this editor.
+                // Only a manual stock edit belongs on the editor's review screen.
                 .navigationDestination(isPresented: Binding(get: {
-                    accessAllowed && sheet?.isFoodEditor == true && (model.review != nil || model.pending != nil)
+                    guard accessAllowed, sheet?.isFoodEditor == true else { return false }
+                    if let pending = model.pending { return pending.consumption == nil }
+                    return model.review != nil
                 }, set: { shown in
                     if !shown && sheet?.isFoodEditor == true { model.cancelReview() }
                 })) {
