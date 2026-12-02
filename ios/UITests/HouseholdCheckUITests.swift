@@ -54,6 +54,41 @@ import XCTest
         tap(app.buttons["Mark reply reviewed"])
         counts("1/1/3/0")
         XCTAssertTrue(contains("Reply reviewed").exists)
+
+        switchTo("dani")
+        openPage()
+        tap(app.buttons["adultChecks.correct"])
+        XCTAssertFalse(app.buttons["Send updated reply"].isEnabled)
+        tap(contains("Eating elsewhere"))
+        tap(app.buttons["Send updated reply"])
+        counts("1/1/4/0")
+        switchTo("shopper")
+        openPage()
+        XCTAssertTrue(contains("Eating elsewhere").exists)
+        XCTAssertTrue(contains("Previous reply").exists)
+        tap(app.buttons["Mark reply reviewed"])
+        counts("1/1/5/0")
+    }
+
+    func testInvitedDinnerKeepsTheDatedOccurrenceLockedThroughProposalAndReturn() {
+        app.launchArguments = ["--ui-testing", "--adult-checks-fixture", "--invited-dinner-fixture", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        switchTo("dani")
+        tap(app.buttons["household.invite.propose"])
+        XCTAssertTrue(contains("December 2, 2026").waitForExistence(timeout: 10))
+        XCTAssertFalse(contains("December 9, 2026").exists)
+        XCTAssertFalse(app.buttons["meal-change-occurrence"].exists)
+        tap(app.steppers.buttons["Increment"])
+        let reason = app.descendants(matching: .any).matching(identifier: "meal-change-reason").firstMatch
+        tap(reason)
+        reason.typeText("One more serving")
+        tap(app.buttons["meal-change-keyboard-done"])
+        tap(app.buttons["meal-change-prepare"])
+        XCTAssertTrue(contains("Alex").exists)
+        tap(app.buttons["meal-change-send"])
+        XCTAssertTrue(contains("Pending shopper review.").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Invited dinner"].exists)
+        XCTAssertFalse(app.buttons["household.invite.propose"].exists)
     }
 
     func testSpanishCupboardAnswerRequiresNamedSeat() {

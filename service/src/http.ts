@@ -652,7 +652,7 @@ export function createHTTPServer(options:HTTPOptions) {
           if(tail==='/cooking-step' && (method==='GET' || method==='POST'))
             return cookingStepRoute(repository,options.billing,ctx,shopId.toLowerCase(),method,payload);
           if(tail==='/adult-checks' && (method==='GET' || method==='POST'))
-            return adultChecksRoute(repository,options.billing,ctx,shopId.toLowerCase(),method,payload);
+            return adultChecksRoute(repository,options.billing,ctx,shopId.toLowerCase(),method,payload,url.searchParams.get('replyProtocol')==='2');
           if(tail==='/meal-plan/ideas'&&method==='GET')return mealIdeas.read(ctx,shopId);
           if(tail==='/meal-plan/ideas'&&method==='POST')return mealIdeas.write(ctx,shopId,sharedIdeaWriteSchema.parse(payload));
           if(tail==='/meal-plan/changes'&&method==='GET')return mealChanges.read(ctx,shopId);

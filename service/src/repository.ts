@@ -16,7 +16,7 @@ import {applyDemand,demandOperation,demandSnapshotRef,assertDemandReplay,assertP
 import { recordOrderAmendment } from './order-amendments.js';
 import { carryRequest, deferredRequests, reauthorizeCarry } from './deferred-requests.js';
 import type {BillingService} from './billing/service.js';
-import {adultCheckCapability} from './adult-checks.js';
+import {adultCheckCapability,namedAdultScope,requireAttendanceReply} from './adult-checks.js';
 import {recordCurrentDelivery,recordCurrentPantry} from './shared-recovery-basis.js';
 import {loadRecoveryPublication,recordSharedRecovery} from './shared-recovery-publication.js';
 import { sharedMealSchema, moveSharedMeal, preserveProtectedMeal } from './shared-meal-planning.js';
@@ -654,6 +654,11 @@ export class HouseholdRepository {
         else preserveProtectedMeal(original ? sharedMealSchema.parse(original.meal) : undefined, meal);
         if((original?.revision ?? null)!==b.mealEdit.baseMealRevision)
           throw new ServiceError(409,'stale_meal','Review this occurrence again before applying a change.');
+        if(b.mealEdit.attendanceReply){
+          const {shopper,pair}=await namedAdultScope(this,billing,ctx,shop.shop_id,['draft']);
+          if(!shopper||!pair)throw unavailable();
+          await requireAttendanceReply(ctx,shop,occurrenceId,b.mealEdit.attendanceReply);
+        }
         if(b.mealEdit.repeatPlanId) await acceptRepeatStep(this,billing,ctx,shop,b.mealEdit.repeatPlanId,occurrenceId,meal,operationId);
         if(b.mealEdit.dinnerSwap) await checkDraftDinnerSwap(ctx,original?sharedMealSchema.parse(original.meal):undefined,meal,b.mealEdit.preferenceReview);
         if(b.mealEdit.changeProposalId) await consumeSharedMealChange(ctx,shop,b.mealEdit.changeProposalId,occurrenceId,b.mealEdit.baseMealRevision,meal);

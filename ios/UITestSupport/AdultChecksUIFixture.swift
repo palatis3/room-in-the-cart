@@ -20,9 +20,11 @@ private enum CheckPersona: String, CaseIterable {
 private final class CheckFixtureServer: @unchecked Sendable {
     let household = "11111111-1111-4111-8111-111111111111"
     let shop = "44444444-4444-4444-8444-444444444444"
+    static let invitation = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
     let dinner = "55555555-5555-4555-8555-555555555555"
     let item = "66666666-6666-4666-8666-666666666666"
     private let lock = NSLock()
+    private var proposal: [String: Any]?
     private var rows: [[String: Any]] = []
     private var cookingOffer: (id: String, words: String, expires: String, sender: CheckPersona, answer: String?)?
     private let clock = ISO8601DateFormatter()
@@ -55,6 +57,7 @@ private final class CheckFixtureServer: @unchecked Sendable {
             if path.hasSuffix("/bootstrap") {
                 let capabilities = ["own_requests"] + (actor == .contributor ? [] : ["adult_checks", "cook_step_handoff"])
                     + (actor == .shopper ? ["shopper_inbox", "request_preview", "shopper_commands"] : [])
+                    + (actor == .dani && ProcessInfo.processInfo.arguments.contains("--invited-dinner-fixture") ? ["meal_proposals"] : [])
                 return try json(["household": ["id": household, "label": "Rivera"], "memberId": actor.member,
                                  "role": actor.role, "shopId": shop, "enrolled": true, "queueConsent": false, "capabilities": capabilities])
             }
@@ -68,10 +71,22 @@ private final class CheckFixtureServer: @unchecked Sendable {
                 return try json(["shopId": shop, "shopRevision": 3, "authorityEpoch": 2, "phase": "draft", "lines": lines, "quote": quote])
             }
             if path.hasSuffix("/requests/mine") || path.hasSuffix("/inbox") { return try json(["requests": [], "nextCursor": NSNull()]) }
-            if path == householdPath + "/shops/" + shop + "/meal-plan/changes", actor == .shopper, request.httpMethod == "GET" {
-                let meal: [String: Any] = ["title": "Tacos de frijoles", "day": "2026-12-02", "kind": "dinner", "portions": 4, "protected": false]
+            if path == householdPath + "/invites/" + Self.invitation + "/dinner", actor == .dani {
+                return try json(["inviteId": Self.invitation, "shopId": shop, "occurrence": occurrence(id: dinner, day: "2026-12-02"),
+                                 "expiresAt": clock.string(from: Date().addingTimeInterval(1800))])
+            }
+            if path == householdPath + "/shops/" + shop + "/meal-plan/changes", actor != .contributor {
+                let target = occurrence(id: dinner, day: "2026-12-02")
+                let other = occurrence(id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", day: "2026-12-09")
+                if request.httpMethod == "POST" {
+                    guard actor == .dani, let id = body["proposalId"] as? String,
+                          (body["invitationId"] as? String)?.lowercased() == Self.invitation,
+                          (body["occurrenceId"] as? String)?.lowercased() == dinner else { return try json([:], 404) }
+                    proposal = ["proposalId": id, "state": "pending", "request": body, "original": target["meal"]!]
+                    return try json(["saved": true, "proposalId": id])
+                }
                 return try json(["shopId": shop, "shopRevision": 3, "authorityEpoch": 2, "grantRevision": 1, "phase": "draft",
-                                 "shopper": true, "meals": [["occurrenceId": dinner, "revision": 1, "meal": meal]], "proposals": []])
+                                 "shopper": actor == .shopper, "shopperLabel": "Alex", "meals": [other, target], "proposals": proposal.map { [$0] } ?? []])
             }
             if path == householdPath + "/shops/" + shop + "/cooking-step" {
                 guard request.value(forHTTPHeaderField: "X-Shop-ID") == shop, actor != .contributor else {
@@ -118,6 +133,10 @@ private final class CheckFixtureServer: @unchecked Sendable {
         }
     }
 
+    private func occurrence(id: String, day: String) -> [String: Any] {
+        ["occurrenceId": id, "revision": 1, "meal": ["title": "Tacos de frijoles", "day": day, "kind": "dinner", "portions": 4, "protected": false]]
+    }
+
     private func page(_ actor: CheckPersona) -> [String: Any] {
         let shopper = actor == .shopper
         let checks = rows.map { row in row.merging(["canAnswer": !shopper && row["answer"] == nil]) { _, new in new } }
@@ -148,9 +167,21 @@ private final class CheckFixtureServer: @unchecked Sendable {
                   let answer = body["answer"] as? String else { throw ClientError.invalidResponse }
             let answers = rows[index]["kind"] as? String == "attendance" ? ["home", "latePlate", "out"] : ["enough", "low", "cannotCheck"]
             guard answers.contains(answer) else { throw ClientError.invalidResponse }
+            if rows[index]["kind"] as? String == "attendance" { rows[index]["replyRevision"] = 1 }
             rows[index]["answer"] = answer
             rows[index]["answeredAt"] = clock.string(from: Date())
             rows[index]["quantity"] = body["quantity"]
+        case "correct":
+            guard actor == .dani, let index = rows.firstIndex(where: { $0["id"] as? String == id }),
+                  rows[index]["kind"] as? String == "attendance", let revision = body["revision"] as? Int,
+                  rows[index]["replyRevision"] as? Int == revision, let previous = body["previous"] as? String,
+                  rows[index]["answer"] as? String == previous, let answer = body["answer"] as? String,
+                  ["home", "latePlate", "out"].contains(answer), answer != previous else { throw ClientError.invalidResponse }
+            rows[index]["previousAnswer"] = previous
+            rows[index]["answer"] = answer
+            rows[index]["answeredAt"] = clock.string(from: Date())
+            rows[index]["reviewed"] = false
+            rows[index]["replyRevision"] = revision + 1
         case "review":
             guard actor == .shopper, let index = rows.firstIndex(where: { $0["id"] as? String == id }),
                   let answer = body["answer"] as? String, rows[index]["answer"] as? String == answer,
@@ -200,7 +231,9 @@ struct AdultChecksFixtureRoot: View {
             Text(verbatim: counts).accessibilityIdentifier("fixture.checks.counts")
             if let household = actors[current] {
                 NavigationStack {
-                    if ProcessInfo.processInfo.arguments.contains("--cook-handoff-fixture") {
+                    if ProcessInfo.processInfo.arguments.contains("--invited-dinner-fixture") {
+                        InvitedDinnerLanding(household: household, link: .init(id: UUID(uuidString: CheckFixtureServer.invitation)!))
+                    } else if ProcessInfo.processInfo.arguments.contains("--cook-handoff-fixture") {
                         List {
                             if current == .shopper {
                                 CookingStepHandoffLink(household: household, instruction: "Enjuaga el arroz")

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 
 export function adultCheckTests({fixture,request,ok,admin,runtime,subscriptions,repository}){
-  async function prepared(){
-    const f=await fixture(),peer=await f.otherMember(),path=f.shopPath+'/adult-checks';
+  async function prepared(versioned=false){
+    const f=await fixture(),peer=await f.otherMember(),path=f.shopPath+'/adult-checks'+(versioned?'?replyProtocol=2':'');
     assert.equal((await request(peer,path)).status,403);
     assert(!ok(await request(f.owner,f.base+'/bootstrap')).capabilities.includes('adult_checks'));
     const subscription=await f.paid();
@@ -125,6 +125,55 @@ export function adultCheckTests({fixture,request,ok,admin,runtime,subscriptions,
     assert(!ok(await f.read()).checks.some(c=>c.id===cup.id));
     assert.equal((await f.post(peer,reply(cup.id,'low',qty))).status,404);
     assert.deepEqual(ok(await request(shopper,f.shopPath)),before);
+  });
+  test('paired attendance correction preserves the dinner, invalidates an open grocery review and accepts one exact retry',async()=>{
+    const f=await prepared(true),ask=f.ask();
+    const legacy=f.shopPath+'/adult-checks';
+    ok(await f.post(f.owner,ask));
+    ok(await f.post(f.peer,{action:'answer',id:ask.id,answer:'home'}));
+    // A legacy shopper cannot start an unversioned grocery edit from this question.
+    assert.deepEqual(ok(await request(f.owner,legacy)).checks,[]);
+    assert.deepEqual(ok(await request(f.peer,legacy)).checks,[]);
+    assert.equal((await request(f.owner,legacy,'POST',{action:'withdraw',id:ask.id})).status,404);
+    const initial=ok(await f.read()).checks[0];
+    assert.equal(initial.replyRevision,1);
+    const mark={action:'review',id:ask.id,answer:initial.answer,answeredAt:initial.answeredAt};
+    ok(await f.post(f.owner,mark));
+    const shop=ok(await request(f.owner,f.shopPath)),source=shop.meals.find(m=>m.occurrenceId===f.dinner);
+    const patch={v:1,kind:'shop.patch',shopId:f.shopId,replayWindow:f.owner.window,clientKey:randomUUID(),
+      base:{shopRevision:shop.shopRevision,authorityEpoch:shop.authorityEpoch},
+      body:{quote:shop.quote,lines:shop.lines,mealEdit:{occurrenceId:f.dinner,baseMealRevision:source.revision,
+        meal:{...source.meal,portions:3},attendanceReply:{id:ask.id,revision:1}}}};
+    const correction={action:'correct',id:ask.id,revision:1,previous:'home',answer:'latePlate'};
+    assert.equal((await f.post(f.owner,correction)).status,404);
+    const [first,second]=await Promise.all([f.post(f.peer,correction),f.post(f.peer,correction)]);
+    const revised=ok(first).checks[0];
+    assert.deepEqual(ok(second).checks[0],revised);
+    assert.deepEqual([revised.previousAnswer,revised.answer,revised.replyRevision,revised.reviewed],['home','latePlate',2,false]);
+    assert(Date.parse(revised.answeredAt)>Date.parse(initial.answeredAt));
+    assert.equal((await f.post(f.peer,{...correction,answer:'out'})).status,409);
+    assert.equal((await f.post(f.owner,mark)).status,409);
+    assert.equal((await request(f.owner,f.base+'/commands','POST',patch)).data.error.code,'attendance_reply_changed');
+    assert.deepEqual(ok(await request(f.owner,f.shopPath)),shop);
+    const latest=ok(await f.post(f.peer,{...correction,revision:2,previous:'latePlate',answer:'home'})).checks[0];
+    assert.equal(latest.replyRevision,3);
+    assert.equal((await f.post(f.peer,correction)).status,409);
+    assert.equal((await f.post(f.owner,mark)).status,409);
+    ok(await f.post(f.owner,{...mark,answeredAt:latest.answeredAt}));
+    const fresh=structuredClone(patch);
+    fresh.clientKey=randomUUID();fresh.body.mealEdit.attendanceReply.revision=3;
+    ok(await request(f.owner,f.base+'/commands','POST',fresh));
+    ok(await request(f.owner,f.base+'/commands','POST',fresh));
+    assert.equal(ok(await request(f.owner,f.shopPath)).meals.find(m=>m.occurrenceId===f.dinner).meal.portions,3);
+  });
+  test('legacy attendance answers stay immutable when one adult upgrades',async()=>{
+    const f=await prepared(),ask=f.ask(),updated=f.path+'?replyProtocol=2';
+    ok(await f.post(f.owner,ask));
+    const answered=ok(await request(f.peer,updated,'POST',{action:'answer',id:ask.id,answer:'out'})).checks[0];
+    assert.equal(answered.replyRevision,undefined);
+    const change={action:'correct',id:ask.id,previous:'out',answer:'home',revision:1};
+    assert.equal((await request(f.peer,updated,'POST',change)).status,404);
+    assert.deepEqual(ok(await f.read()).checks[0].answer,'out');
   });
   test('adult checks require an eligible workspace even with a paid seat, and strip stale shopper authority',async()=>{
     const f=await prepared();

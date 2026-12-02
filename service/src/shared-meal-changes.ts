@@ -1,5 +1,6 @@
 import {checkPublishingMember,reviewSharedWording,sharedWordingNeedsReview} from './shared-content-filter.js';
 import { z } from 'zod';
+import {invitationDinnerTarget} from './lifecycle.js';
 import type { Context, HouseholdRepository } from './repository.js';
 import type { MealMoves } from './meal-moves.js';
 import {checkIngredientChange, ingredientsChanged, mealConstraints, recipeReview} from './meal-preferences.js';
@@ -10,6 +11,7 @@ import { sharedMealSchema, preserveProtectedMeal, type SharedMealValue } from '.
 
 const positive = z.number().int().positive();
 export const sharedMealChangeSchema = z.object({
+  invitationId:z.uuid().toLowerCase().optional(),
   proposalId: z.string().uuid().transform(value => value.toLowerCase()), occurrenceId: z.string().uuid().transform(value => value.toLowerCase()), baseMealRevision: positive.nullable(),
   shopRevision: positive, authorityEpoch: positive, grantRevision: z.number().int().nonnegative(),
   approvedIdeaId: z.string().uuid().transform(value => value.toLowerCase()).optional(), approvedIdeaRevision: positive.optional(),
@@ -78,8 +80,13 @@ export class SharedMealChanges {
       rows.push(...batch.visible.slice(0,100-rows.length));
     }
     const profile = await mealConstraints(ctx);
+    const shopperIdentity=(await ctx.db.query(`SELECT alias FROM ritc.member WHERE household_id=$1 AND member_id=$2
+      AND kind='adult' AND state='active' AND ritc.shared_content_visible($1,$3,$2,'mealPlanner',$4,1,1)
+      AND ritc.shared_content_visible($1,$2,$3,'mealPlanner',$4,1,1)`,[ctx.householdId,shop.shopper_id,ctx.member.member_id,id])).rows[0];
+    const shopperLabel=shopperIdentity?.alias;
+
     return { ...(profile.revision ? {preferenceRevision:profile.revision}:{}), shopId:id, shopRevision:shop.revision, authorityEpoch:shop.authority_epoch, grantRevision,
-      phase:shop.phase, shopper, meals:await this.repo.meals(ctx,id),
+      ...(shopperLabel&&!sharedWordingNeedsReview(shopperLabel)?{shopperLabel}:{}), phase:shop.phase, shopper, meals:await this.repo.meals(ctx,id),
       proposals:rows.map(row => {
         const changed = !row.original_meal || ingredientsChanged(row.original_meal,row.body.meal) ||
           ((profile.settings?.timeLimit || row.body.preferenceReview) && row.original_meal.planning?.leadTimeMinutes !== row.body.meal.planning?.leadTimeMinutes);
@@ -95,6 +102,11 @@ export class SharedMealChanges {
   async propose(ctx: Context, id: string, input: z.infer<typeof sharedMealChangeSchema>) {
     const { shop, shopper, grantRevision } = await this.moves.context(ctx,id,true);
     if (shopper && input.baseMealRevision !== null) throw unavailable();
+    if(input.invitationId){
+      const target=await invitationDinnerTarget(ctx,input.invitationId);
+      if(shopper||input.baseMealRevision===null||target.dinner_shop_id!==id||target.dinner_occurrence_id!==input.occurrenceId||
+        target.created_by!==shop.shopper_id||target.dinner_authority_epoch!==shop.authority_epoch)throw unavailable();
+    }
     if (shop.authority_epoch !== input.authorityEpoch || grantRevision !== input.grantRevision) throw stale();
     const prior = (await ctx.db.query('SELECT actor_id,fingerprint FROM ritc.shared_meal_change WHERE household_id=$1 AND shop_id=$2 AND proposal_id=$3',
       [ctx.householdId,id,input.proposalId])).rows[0];

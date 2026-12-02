@@ -281,7 +281,7 @@ struct HouseholdSettingsView: View {
                             }
                         }
                     }
-                    if let lifecycle = model.lifecycle { HouseholdInvitedDinnerEntry(model: lifecycle, scope: projection) }
+                    if let lifecycle = model.lifecycle { HouseholdInvitedDinnerEntry(household: model, model: lifecycle, scope: projection) }
                     Section(ht("Connected household")) {
                         if #available(iOS 18, *) {
                             HouseholdPantryLink(household: model)

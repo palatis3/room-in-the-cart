@@ -111,6 +111,7 @@ public struct SharedMealChangeRequest: Codable, Equatable, Sendable {
     public let proposalId: UUID; public let occurrenceId: UUID; public let baseMealRevision: Int?
     public let shopRevision: Int; public let authorityEpoch: Int; public let grantRevision: Int
     public let meal: SharedMeal; public let reason: String
+    public var invitationId: UUID? = nil
     public var preferenceReview: SharedRecipeReview? = nil
     public let approvedIdeaId: UUID?; public let approvedIdeaRevision: Int?
     public init(proposalId: UUID = UUID(), occurrenceId: UUID, baseMealRevision: Int?, shopRevision: Int, authorityEpoch: Int, grantRevision: Int, meal: SharedMeal, reason: String, approvedIdeaId: UUID? = nil, approvedIdeaRevision: Int? = nil) {
@@ -123,6 +124,7 @@ public struct SharedMealChangeRequest: Codable, Equatable, Sendable {
         try c.encode(baseMealRevision, forKey: .baseMealRevision); try c.encode(shopRevision, forKey: .shopRevision)
         try c.encode(authorityEpoch, forKey: .authorityEpoch); try c.encode(grantRevision, forKey: .grantRevision)
         try c.encode(meal, forKey: .meal); try c.encode(reason, forKey: .reason)
+        try c.encodeIfPresent(invitationId, forKey: .invitationId)
         try c.encodeIfPresent(preferenceReview, forKey: .preferenceReview)
         try c.encodeIfPresent(approvedIdeaId, forKey: .approvedIdeaId); try c.encodeIfPresent(approvedIdeaRevision, forKey: .approvedIdeaRevision)
     }
@@ -147,6 +149,7 @@ public struct SharedMealChangePage: Codable, Equatable, Sendable {
         }
     }
     public let shopId: UUID; public let shopRevision: Int; public let authorityEpoch: Int; public let grantRevision: Int
+    public var shopperLabel: String? = nil
     public var preferenceRevision: UUID? = nil
     public let phase: String; public let shopper: Bool; public let meals: [SharedMealOccurrence]; public let proposals: [Proposal]
     public func validate() throws {

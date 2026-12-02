@@ -2572,6 +2572,28 @@ test('a dinner invitation resolves its original meal only for the current named 
  assert.deepEqual(Object.keys(dinner).sort(),['expiresAt','inviteId','occurrence','shopId']);
  assert.equal((await call(reader,path,'GET',undefined,{'X-Shop-Id':randomUUID()})).status,403);
  assert.equal((await call(f.owner,path)).status,404);
+ const otherShop=await f.shop();
+ assert.notEqual((await call(reader,path,'GET',undefined,{'X-Shop-ID':otherShop})).status,200);
+ const routed=ok(await call(reader,path));
+ assert.equal(routed.shopId,target.shopId);
+ assert.deepEqual(ok(await call(reader,path,'GET',undefined,{'X-Shop-ID':routed.shopId})),routed);
+ const before=ok(await call(f.owner,f.path));
+ const proposed={...f.proposal,shopRevision:3,grantRevision:2,invitationId:invitation.inviteId};
+ assert.equal((await call(reader,f.changePath,'POST',{...proposed,occurrenceId:otherOccurrence,baseMealRevision:3,
+   meal:{...structuredClone(f.changed),day:nextDinner.day}})).status,404);
+ const receipt=ok(await call(reader,f.changePath,'POST',proposed));
+ assert.deepEqual(ok(await call(reader,f.changePath,'POST',proposed)),receipt);
+ assert.deepEqual(ok(await call(f.owner,f.path)),before);
+ const decisionReview=ok(await call(f.owner,f.changePath)).proposals.find(p=>p.proposalId===proposed.proposalId);
+ assert.equal(decisionReview.request.occurrenceId,target.occurrenceId);
+ ok(await call(f.owner,f.base+'/commands','POST',f.patch(3,{occurrenceId:target.occurrenceId,baseMealRevision:2,
+   meal:decisionReview.request.meal,changeProposalId:decisionReview.proposalId})));
+ const decisions=ok(await call(reader,f.changePath)), settled=decisions.proposals.find(p=>p.proposalId===proposed.proposalId);
+ assert.equal(settled.state,'applied');
+ assert.equal(settled.original.day,dinner.occurrence.meal.day);
+ assert.equal(settled.request.meal.portions,f.changed.portions);
+ assert(decisions.shopperLabel);
+ assert.deepEqual(decisions.meals.find(m=>m.occurrenceId===otherOccurrence).meal,nextDinner);
  const paid=ok(await call(f.owner,f.base+'/entitlements'));
  ok(await call(f.owner,f.base+'/billing/seats','PUT',{revision:paid.revision,userIDs:[f.owner.id]}));
  const lost=await call(reader,path);
@@ -2581,6 +2603,7 @@ test('a dinner invitation resolves its original meal only for the current named 
  ok(await call(f.owner,f.base+'/billing/seats','PUT',{revision:active.revision,userIDs:[f.owner.id,reader.id]}));
  await admin.query("UPDATE ritc.invite SET expires_at=clock_timestamp()-interval '1 second' WHERE household_id=$1 AND invite_id=$2",[f.h,invitation.inviteId]);
  assert.equal((await call(reader,path)).status,404);
+ assert.equal((await call(reader,f.changePath,'POST',{...proposed,proposalId:randomUUID()})).status,404);
 });
 
 test('two planners stage a repeat week, resume separate shopping reviews and compensate unfinished work',async()=>{

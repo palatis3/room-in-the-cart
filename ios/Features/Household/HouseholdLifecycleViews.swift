@@ -153,8 +153,8 @@ struct InvitedDinnerLanding: View {
             if !household.accountAccess.allowsHousehold {
                 PrivatePlanningAccountOptions()
             } else if !household.locked, let scope = household.projection, scope.enrolled, scope.grantId == nil,
-               scope.capabilities.contains("meal_proposals"), let lifecycle = household.lifecycle {
-                HouseholdInvitedDinnerEntry(model: lifecycle, scope: scope, link: link)
+               (scope.capabilities.contains("meal_proposals") || scope.canSelectShop == true), let lifecycle = household.lifecycle {
+                HouseholdInvitedDinnerEntry(household: household, model: lifecycle, scope: scope, link: link)
             } else {
                 Text(ht("Open the household account that joined this invitation. Your shopper can check meal access and the purchaser can check your planning seat."))
                 NavigationLink(mtr("Open adult household setup")) { HouseholdSettingsView(model: household) }
@@ -163,13 +163,25 @@ struct InvitedDinnerLanding: View {
     }
 }
 struct HouseholdInvitedDinnerEntry: View {
+    @ObservedObject var household: HouseholdModel
     @ObservedObject var model: HouseholdLifecycleModel
     let scope: HouseholdBootstrap
     @Environment(\.scenePhase) private var scene
+    @Environment(\.locale) private var locale
     var link: InvitedDinnerLink? = nil
     @State private var dinner: InvitedDinner?
     @State private var checkedScope: HouseholdBootstrap?
+    @State private var checkingShop = false
+    @State private var shopUnavailable = false
     @State private var retry = 0
+    private enum Destination: String, Identifiable {
+        case propose, decision
+        var id: Self { self }
+    }
+    @State private var destination: Destination?
+    @State private var displayUntil: Date?
+    @State private var hasPendingProposal = false
+    @State private var hasDecision = false
 
     private struct Request: Equatable {
         let scope: HouseholdBootstrap
@@ -190,10 +202,27 @@ struct HouseholdInvitedDinnerEntry: View {
                        dinner.inviteId == request.invite, let expiry = serviceDate(dinner.expiresAt), expiry > Date() {
                         SharedMealFacts(meal: dinner.occurrence.meal).privacySensitive()
                             .accessibilityIdentifier("household.invite.dinner")
+                        if let current = household.sharedMealChangeScope, current.shopID == dinner.shopId {
+                            if hasPendingProposal {
+                                Label(ht("Pending shopper review."), systemImage: "clock")
+                            } else {
+                                Button(ht("Suggest a change")) { destination = .propose }
+                                    .buttonStyle(PrimaryAction()).accessibilityIdentifier("household.invite.propose")
+                            }
+                            if hasDecision {
+                                Button(dinnerDecisionTitle(day: dinner.occurrence.meal.day, locale: locale)) { destination = .decision }
+                                    .accessibilityIdentifier("household.invite.decision")
+                            }
+                        }
                     } else {
                         Text(ht("Use your free grocery requests while the shopper checks this dinner invitation and your meal access."))
-                        Button(ht("Check the invited dinner")) { retry += 1 }
-                            .disabled(request == nil)
+                        if scope.canSelectShop == true {
+                            Button(ht("Open the invited dinner’s shop")) { Task { await selectInvitedShop() } }
+                                .disabled(checkingShop)
+                            if shopUnavailable { Text(ht("The invited dinner is unavailable for this account.")) }
+                        } else {
+                            Button(ht("Check the invited dinner")) { retry += 1 }.disabled(request == nil)
+                        }
                     }
                 }
             }
@@ -203,19 +232,65 @@ struct HouseholdInvitedDinnerEntry: View {
             guard let original = request else { return }
             do {
                 while !Task.isCancelled {
-                    dinner = nil
                     let next = try await model.resolveInvitedDinner(original.invite, expected: original.scope)
                     guard original == request, !Task.isCancelled, let expiry = serviceDate(next.expiresAt) else { return }
-                    let seconds = min(15, expiry.timeIntervalSinceNow)
-                    guard seconds > 0 else { dinner = nil; return }
+                    guard expiry > Date() else { dinner = nil; return }
+                    guard let service = household.service else { return }
+                    let plan = try await service.sharedMealChanges(shopID: next.shopId)
+                    guard original == request, !Task.isCancelled, expiry > Date(), !plan.shopper,
+                          plan.meals.contains(next.occurrence) else { dinner = nil; return }
+                    let proposals = plan.proposals.filter { $0.request.occurrenceId == next.occurrence.id }
+                    hasPendingProposal = proposals.contains { $0.state == "pending" && $0.isCurrent(in: plan) }
+                    hasDecision = proposals.contains { $0.state == "applied" || $0.state == "dismissed" }
                     dinner = next; checkedScope = original.scope
-                    try await Task.sleep(for: .seconds(seconds))
+                    displayUntil = min(expiry, Date().addingTimeInterval(15))
+                    try await Task.sleep(for: .seconds(min(10, max(0, expiry.timeIntervalSinceNow))))
                     if expiry <= Date() { dinner = nil; return }
                 }
             } catch { if original == request, !Task.isCancelled { dinner = nil } }
         }
-        .onDisappear { dinner = nil; checkedScope = nil }
+        .task(id: displayUntil) {
+            guard let deadline = displayUntil else { return }
+            do { try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))) } catch { return }
+            if displayUntil == deadline { dinner = nil; destination = nil }
+        }
+        .sheet(item: $destination) { route in
+            NavigationStack {
+                if let request, let dinner, checkedScope == request.scope, dinner.inviteId == request.invite,
+                   let expiry = serviceDate(dinner.expiresAt), expiry > Date(),
+                   household.sharedMealChangeScope?.shopID == dinner.shopId {
+                    SharedMealChangesView(household: household, selectedDinner: route == .propose ? .invitation(dinner) : .decisions(dinner.occurrence.id), onSubmitted: {
+                        destination = nil; hasPendingProposal = true; retry += 1
+                    })
+                    .id(dinner.occurrence.revision)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(ht("Back to invited dinner")) { destination = nil }
+                        }
+                    }
+                }
+            }
+        }
+        .onChange(of: request) { _, _ in destination = nil }
+        .onChange(of: dinner) { _, next in if next == nil { destination = nil } }
+        .onDisappear { dinner = nil; checkedScope = nil; destination = nil; displayUntil = nil }
     }
+
+    @MainActor private func selectInvitedShop() async {
+        guard !checkingShop, scene == .active, UIApplication.shared.isProtectedDataAvailable,
+              scope == household.projection, let service = household.service,
+              let invite = link?.id ?? model.joinedDinnerInvite else { return }
+        checkingShop = true; shopUnavailable = false
+        defer { checkingShop = false }
+        do {
+            let target = try await service.shopForDinnerInvitation(invite, scope: scope)
+            guard scene == .active, UIApplication.shared.isProtectedDataAvailable,
+                  scope == household.projection, invite == (link?.id ?? model.joinedDinnerInvite) else { return }
+            if scope.shopId.flatMap(UUID.init(uuidString:)) == target { retry += 1 }
+            else if !(await household.selectShop(target)) { shopUnavailable = true }
+        } catch { if scope == household.projection { shopUnavailable = true } }
+    }
+
 }
 
 struct HouseholdPeopleView: View {

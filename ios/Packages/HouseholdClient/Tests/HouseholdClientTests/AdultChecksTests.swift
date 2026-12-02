@@ -26,6 +26,35 @@ extension HouseholdClientTests {
         _ = try await service.askAdultCheck(in: session, page: draft, id: command, kind: .attendance, source: dinner, expires: Date().addingTimeInterval(3600))
     }
 
+    func testCorrectionSendsOnlyTheExactPreviousVersionAndReplacement() async throws {
+        let shop = UUID(), id = UUID(), occurrence = UUID()
+        let row: [String: Any] = ["id": id.uuidString, "sourceId": occurrence.uuidString, "kind": "attendance",
+            "label": "Tacos", "day": "2026-12-11", "expiresAt": "2026-12-11T20:00:00Z", "answer": "home",
+            "answeredAt": "2026-12-11T17:00:00Z", "replyRevision": 1, "reviewed": true, "canAnswer": false]
+        let page: [String: Any] = ["shopId": shop.uuidString, "shopRevision": 4, "authorityEpoch": 2, "pairRevision": 3,
+            "shopper": false, "dinners": [], "items": [], "checks": [row], "validUntil": "2026-12-11T17:01:00Z"]
+        let bytes = try JSONSerialization.data(withJSONObject: page)
+        let (service, session) = try await connectAdultPickup(shop: shop, capabilities: ["adult_checks"], role: "contributor") { request in
+            if request.httpMethod == "POST" {
+                let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: mockRequestBody(request)) as? [String: Any])
+                XCTAssertEqual(Set(sent.keys), ["action", "id", "revision", "previous", "answer"])
+                XCTAssertEqual(sent["action"] as? String, "correct")
+                XCTAssertEqual(sent["id"] as? String, id.uuidString.lowercased())
+                XCTAssertEqual(sent["revision"] as? Int, 1)
+                XCTAssertEqual(sent["previous"] as? String, "home")
+                XCTAssertEqual(sent["answer"] as? String, "latePlate")
+            }
+            return (200, bytes)
+        }
+        let current = try await service.fetchAdultChecks(in: session)
+        let check = try XCTUnwrap(current.checks.first)
+        _ = try await service.correctAttendance(in: session, check: check, answer: .latePlate)
+        var meal = SharedMealEdit(occurrenceID: occurrence, meal: nil)
+        meal.attendanceReply = check.attendanceBasis
+        guard case .object(let fields) = try meal.commandValue() else { return XCTFail("Expected a meal edit") }
+        XCTAssertEqual(fields["attendanceReply"], .object(["id": .string(id.uuidString.lowercased()), "revision": .integer(1)]))
+    }
+
     func testQuestionRecipientRejectsUnrequestedGroceryChoicesAndUnrelatedAnswers() throws {
         let shop = UUID()
         let check: [String: Any] = ["id": UUID().uuidString, "sourceId": UUID().uuidString, "kind": "cupboard", "label": "Arroz",

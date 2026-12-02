@@ -384,7 +384,7 @@ public actor HouseholdService {
         guard page.shopId == shopID else { throw ClientError.invalidResponse }
         return page
     }
-    public func prepareSharedMealChange(page: SharedMealChangePage, occurrenceID: UUID, meal: SharedMeal, reason: String, evidence: SharedMealPreferenceEvidence? = nil) async throws -> SharedMealChangeIntent {
+    public func prepareSharedMealChange(page: SharedMealChangePage, occurrenceID: UUID, meal: SharedMeal, reason: String, evidence: SharedMealPreferenceEvidence? = nil, invitationID: UUID? = nil) async throws -> SharedMealChangeIntent {
         let start = generation
         let live = try await sharedMealChanges(shopID: page.shopId)
         guard start == generation, !live.shopper, live.shopRevision == page.shopRevision, live.authorityEpoch == page.authorityEpoch,
@@ -393,6 +393,7 @@ public actor HouseholdService {
               let subject, let householdID, let memberID, let enrollment else { throw ClientError.configuration }
         var request = SharedMealChangeRequest(occurrenceId: occurrenceID, baseMealRevision: original.revision, shopRevision: page.shopRevision,
             authorityEpoch: page.authorityEpoch, grantRevision: page.grantRevision, meal: meal, reason: reason)
+        request.invitationId = invitationID
         request.preferenceReview = page.preferenceRevision.map { .init(revision: $0, evidence: evidence) }
         return try SharedMealChangeIntent(subject: subject, householdID: householdID, memberID: memberID, deviceID: enrollment.deviceId, shopID: page.shopId, request: request)
     }
@@ -893,6 +894,20 @@ public actor HouseholdService {
         let start = generation; try await authorizeAdmin(); guard start == generation else { throw ClientError.cancelled }
         struct Input: Encodable { let kind = "adult_contributor"; let expiresInHours: Int; let dinner: InvitationDinnerTarget? }
         return try await perform("invites", method: "POST", body: encoded(Input(expiresInHours: expiresInHours, dinner: dinner)))
+    }
+    public func shopForDinnerInvitation(_ invite: UUID, scope: HouseholdBootstrap) async throws -> UUID {
+        let start = generation
+        let live = try await bootstrap()
+        guard generation == start, live == scope, live.enrolled, live.grantId == nil, live.canSelectShop == true else {
+            throw ClientError.accessEnded
+        }
+        struct Target: Decodable { let inviteId, shopId: UUID; let expiresAt: String }
+        // The service resolves the invitation's own shop and rechecks the named planner there.
+        // Read only its routing fields until the user has selected that authorized shop.
+        let target: Target = try await perform("invites/\(invite.uuidString.lowercased())/dinner", method: "GET", omitSelectedShop: true)
+        guard generation == start, target.inviteId == invite, let until = HistoryValidation.date(target.expiresAt),
+              until > Date() else { throw ClientError.accessEnded }
+        return target.shopId
     }
     public func invitedDinner(_ invite: UUID, scope: HouseholdBootstrap) async throws -> InvitedDinner {
         let start = generation

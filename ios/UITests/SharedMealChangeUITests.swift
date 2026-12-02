@@ -31,7 +31,7 @@ import XCTest
             tap(app.navigationBars.buttons.element(boundBy: 0))
         }
         tap(app.buttons["Guest, ingredient, and serving-group proposals"])
-        tap(app.buttons["Fixture guest soup"])
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fixture guest soup")).firstMatch)
         tap(element("meal-change-shopper-review"))
     }
     private func openFoodReview() {

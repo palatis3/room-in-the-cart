@@ -48,7 +48,7 @@ export const envelopeSchema = z.object({
   body: z.record(z.string(),z.unknown()),
 }).strict();
 const empty = z.object({}).strict();
-const mealEdit = z.object({ repeatPlanId:uuid.optional(), dinnerSwap:z.literal(true).optional(), preferenceReview:recipeReview.optional(), occurrenceId: uuid, baseMealRevision: z.number().int().positive().nullable(), meal: sharedMealSchema.nullable(), proposalId: uuid.optional(), changeProposalId: uuid.optional() }).strict()
+const mealEdit = z.object({ attendanceReply:z.object({id:uuid,revision:z.int().positive()}).strict().optional(), repeatPlanId:uuid.optional(), dinnerSwap:z.literal(true).optional(), preferenceReview:recipeReview.optional(), occurrenceId: uuid, baseMealRevision: z.number().int().positive().nullable(), meal: sharedMealSchema.nullable(), proposalId: uuid.optional(), changeProposalId: uuid.optional() }).strict()
   .refine(value => !(value.proposalId && value.changeProposalId), 'Review one proposal at a time')
   .refine(value => !value.repeatPlanId || (value.baseMealRevision===null && value.meal!==null && !value.proposalId && !value.changeProposalId && !value.dinnerSwap), 'Review one staged dinner at a time');
 const copyId = uuid.toLowerCase();

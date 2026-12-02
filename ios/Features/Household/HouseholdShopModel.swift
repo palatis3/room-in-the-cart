@@ -921,13 +921,13 @@ struct SharedShopTransfer: Equatable {
                 if tracking.status == .enabled, tracking.state?.unbound.isEmpty == false || tracking.state?.legacyLineIds.isEmpty == false {
                     let meal = entered.mealEdit.map { edit in
                         SharedDemandMealEdit(occurrenceId: .init(edit.occurrenceID), baseMealRevision: edit.baseMealRevision, meal: edit.meal,
-                            proposalId: edit.proposalID.map(SharedDemandID.init), changeProposalId: edit.changeProposalID.map(SharedDemandID.init), preferenceReview: edit.preferenceReview, dinnerSwap: edit.dinnerSwap, repeatPlanId: edit.repeatPlanID.map(SharedDemandID.init))
+                            proposalId: edit.proposalID.map(SharedDemandID.init), changeProposalId: edit.changeProposalID.map(SharedDemandID.init), preferenceReview: edit.preferenceReview, dinnerSwap: edit.dinnerSwap, repeatPlanId: edit.repeatPlanID.map(SharedDemandID.init), attendanceReply: edit.attendanceReply)
                     }
                     trackingEditor = .init(shop: baseline, candidate: candidate, mealEdit: meal); return
                 }
                 if tracking.status == .legacy, let edit = entered.mealEdit {
                     let meal = SharedDemandMealEdit(occurrenceId: .init(edit.occurrenceID), baseMealRevision: edit.baseMealRevision, meal: edit.meal,
-                        proposalId: edit.proposalID.map(SharedDemandID.init), changeProposalId: edit.changeProposalID.map(SharedDemandID.init), preferenceReview: edit.preferenceReview, dinnerSwap: edit.dinnerSwap, repeatPlanId: edit.repeatPlanID.map(SharedDemandID.init))
+                        proposalId: edit.proposalID.map(SharedDemandID.init), changeProposalId: edit.changeProposalID.map(SharedDemandID.init), preferenceReview: edit.preferenceReview, dinnerSwap: edit.dinnerSwap, repeatPlanId: edit.repeatPlanID.map(SharedDemandID.init), attendanceReply: edit.attendanceReply)
                     trackingEditor = .init(shop: baseline, candidate: candidate, mealEdit: meal); return
                 }
                 if tracking.status == .reviewRequired {
@@ -950,7 +950,7 @@ struct SharedShopTransfer: Equatable {
             var mealContext: SharedMealFoodContext?
             if let edit = entered.mealEdit {
                 let meal = SharedDemandMealEdit(occurrenceId: .init(edit.occurrenceID), baseMealRevision: edit.baseMealRevision,
-                    meal: edit.meal, proposalId: edit.proposalID.map(SharedDemandID.init), changeProposalId: edit.changeProposalID.map(SharedDemandID.init), preferenceReview: edit.preferenceReview, dinnerSwap: edit.dinnerSwap, repeatPlanId: edit.repeatPlanID.map(SharedDemandID.init))
+                    meal: edit.meal, proposalId: edit.proposalID.map(SharedDemandID.init), changeProposalId: edit.changeProposalID.map(SharedDemandID.init), preferenceReview: edit.preferenceReview, dinnerSwap: edit.dinnerSwap, repeatPlanId: edit.repeatPlanID.map(SharedDemandID.init), attendanceReply: edit.attendanceReply)
                 let request = try SharedDemandActionSourceRequest(page: page, patch: .init(quote: candidate.quote, lines: candidate.lines,
                     mealEdit: meal, reviewedStoreBasisRevision: candidate.reviewedStoreBasisRevision))
                 let catalog = try await service.sharedDemandActionSources(shopID: id, page: page, request: request)
@@ -1165,6 +1165,9 @@ struct SharedShopTransfer: Equatable {
         if let publicationNotice = sharedPublicationNotice(error) { notice = publicationNotice; return }
         switch error as? ClientError {
         case .accessEnded, .sessionNeeded, .service(status: 404, code: _, correlationID: _, retryAfter: _): clear(); await onAccessEnded()
+        case .service(status: 409, code: "attendance_reply_changed", correlationID: _, retryAfter: _):
+            delivery = .needsReview; review = nil; acknowledged = false
+            notice = checkText("The dinner reply changed. Review the latest answer.")
         case .service(status: 409, code: "food_preview_expired", correlationID: _, retryAfter: _):
             reviewedFood = nil; reviewedFoodEditorID = nil
             notice = SharedDemandCopy.text("This review expired. Review the food amounts again before applying.")

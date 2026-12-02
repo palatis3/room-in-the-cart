@@ -2,12 +2,30 @@ import SwiftUI
 import CoreDomain
 import HouseholdClient
 
+func dinnerDecisionTitle(day: String?, locale: Locale) -> String {
+    guard let date = sharedMealDayText(day, locale: locale) else { return ht("View dinner decision") }
+    return String(format: ht("View decision for %@"), locale: locale, date)
+}
+
 enum SelectedDinnerReview {
     case swap(UUID)
-    case attendance(UUID)
+    case attendance(UUID, AttendanceReplyBasis?)
+    case invitation(InvitedDinner)
+    case decisions(UUID)
 
     var id: UUID {
-        switch self { case .swap(let id), .attendance(let id): id }
+        switch self {
+        case .swap(let id), .attendance(let id, _), .decisions(let id): id
+        case .invitation(let dinner): dinner.occurrence.id
+        }
+    }
+    var invitation: InvitedDinner? {
+        if case .invitation(let dinner) = self { return dinner }
+        return nil
+    }
+    var decisionsOnly: Bool {
+        if case .decisions = self { return true }
+        return false
     }
     var requiresSwap: Bool {
         if case .swap = self { return true }
@@ -19,6 +37,7 @@ struct SharedMealChangesView: View {
     @ObservedObject var household: HouseholdModel
     var seed: SharedMealChangeSeed? = nil
     var selectedDinner: SelectedDinnerReview? = nil
+    var onSubmitted: (() -> Void)? = nil
     var onReviewOpened: () -> Void = {}
     @Environment(\.scenePhase) private var scenePhase
     @State private var model: SharedMealChangeModel?
@@ -28,9 +47,10 @@ struct SharedMealChangesView: View {
             if let model, model.scope == scope {
                 SharedMealChangeContent(model: model, household: household, seed: seed, selectedDinner: selectedDinner, onReviewOpened: onReviewOpened)
                     .id(model.scope)
+                    .onChange(of: model.submitted) { _, id in if id != nil { onSubmitted?() } }
             } else { ContentUnavailableView(ht("Shared meal changes"), systemImage: "person.2", description: Text(ht("Refresh the household and check meal planning access."))) }
         }
-        .navigationTitle(ht("Shared meal changes"))
+        .navigationTitle(ht(selectedDinner?.decisionsOnly == true ? "Dinner decisions" : "Shared meal changes"))
         .task(id: scope) { await open() }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { model?.invalidate() }
@@ -67,7 +87,7 @@ struct SharedMealPlanningFacts: View {
     let planning: SharedMealPlanning
     var body: some View {
         SharedMealPreparationFacts(planning: planning)
-        if let id = planning.sourceOccurrenceId { LabeledContent(ht("Mapped local occurrence"), value: id.uuidString) }
+
         ForEach(planning.groups) { group in
             LabeledContent(group.name, value: "\(group.servings.numerator)/\(group.servings.denominator)")
             if group.protected { Label(ht("Protected portions"), systemImage: "lock") }
@@ -100,6 +120,7 @@ private struct SharedMealChangeContent: View {
     let selectedDinner: SelectedDinnerReview?
     let onReviewOpened: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @State private var selected: UUID?
     @State private var evidence = MealEligibilityEvidence()
     @State private var candidate: SharedMeal?
@@ -111,47 +132,47 @@ private struct SharedMealChangeContent: View {
     var body: some View {
         WorkingForm {
             if let page = model.page {
-                if (!page.shopper || seed != nil || selectedDinner != nil) && model.review == nil && !model.hasPending { editor(page) }
+                if selectedDinner?.decisionsOnly != true && (!page.shopper || seed != nil || selectedDinner != nil) && model.review == nil && !model.hasPending { editor(page) }
                 if let review = model.review {
                     Section(ht("Review exact proposal")) {
                         if let original = page.meals.first(where: { $0.id == review.request.occurrenceId }) { Text(ht("Current shared meal")); SharedMealFacts(meal: original.meal) }
                         Text(ht("Proposed meal")); SharedMealFacts(meal: review.request.meal)
                         LabeledContent(ht("Reason for change"), value: review.request.reason)
+                        LabeledContent(ht("For review by"), value: page.shopperLabel ?? ht("Assigned shopper"))
                         Text(ht("Sending a proposal does not change shared packs, spending, reservations, or retailer instructions."))
                         Button(ht("Send reviewed proposal")) { Task { await model.sendReviewed() } }.accessibilityIdentifier("meal-change-send")
-                        Button(ht("Cancel proposal review")) { model.cancelReview() }
+                        Button(ht("Cancel proposal review")) {
+                            model.cancelReview()
+                            if selectedDinner?.invitation != nil { dismiss() }
+                        }
                     }
                 }
-                Section(ht("Shared proposals")) {
-                    if page.proposals.isEmpty { Text(ht("No shared meal changes yet.")) }
-                    ForEach(page.proposals) { proposal in
-                        DisclosureGroup {
-                            if let original = proposal.original { Text(ht("Original reviewed meal")); SharedMealFacts(meal: original) }
-                            else { Text(ht("New meal from an explicitly approved household idea")) }
-                            Text(ht("Proposed meal")); SharedMealFacts(meal: proposal.request.meal)
-                            LabeledContent(ht("Reason for change"), value: proposal.request.reason)
-                            if household.projection?.role == "shopper",
-                               let field = SharedMessageField.mealChangeReason(proposal, shopper: page.shopper) {
-                                SharedSafetyButton(channel: household.sharedSafetyChannel(sourceIsCurrent: {
-                                    guard model.live, let current = model.page, current.shopper,
-                                          let row = current.proposals.first(where: { $0.id == proposal.id }) else { return false }
-                                    return SharedMessageField.mealChangeReason(row, shopper: current.shopper) == field
-                                }, afterBlock: {
-                                    dismissing = nil
-                                    await model.refreshAfterBlockingPublication()
-                                }), fields: [field], refreshOnConfirmedBlock: true)
+                Section(ht(selectedDinner?.decisionsOnly == true ? "Dinner decisions" : "Shared proposals")) {
+                    let proposals = page.proposals.filter { proposal in
+                        (selectedDinner == nil || proposal.request.occurrenceId == selectedDinner?.id) &&
+                            (selectedDinner?.decisionsOnly != true || proposal.state != "pending")
+                    }
+                    if proposals.isEmpty {
+                        Text(ht(selectedDinner?.decisionsOnly == true ? "No saved decision for this dinner yet." : "No shared meal changes yet."))
+                    }
+                    ForEach(proposals) { proposal in
+                        if selectedDinner?.decisionsOnly == true {
+                            proposalDetails(proposal, page: page)
+                        } else {
+                            DisclosureGroup {
+                                proposalDetails(proposal, page: page)
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    Text(verbatim: proposal.request.meal.title).font(.headline)
+                                    Text(verbatim: sharedMealScheduleText(proposal.request.meal.day, locale: locale))
+                                    Text(proposal.state == "pending" ? status(proposal, page) : dinnerDecisionTitle(day: proposal.request.meal.day, locale: locale))
+                                }
                             }
-                            Text(status(proposal, page))
-                            if page.shopper && proposal.state == "pending" {
-                                Button(ht("Review change with shared packs")) { Task { await review(proposal) } }
-                                    .disabled(!proposal.isCurrent(in: page)).accessibilityIdentifier("meal-change-shopper-review")
-                                Button(ht("Dismiss shared proposal"), role: .destructive) { dismissing = proposal }
-                            }
-                        } label: { Text(verbatim: proposal.request.meal.title) }
+                        }
                     }
                 }
             }
-            if let pending = model.pending {
+            if selectedDinner?.decisionsOnly != true, let pending = model.pending, selectedDinner == nil || selectedDinner?.id == pending.request.occurrenceId {
                 Section(ht("Exact saved proposal retry")) {
                     SharedMealFacts(meal: pending.request.meal)
                     LabeledContent(ht("Reason for change"), value: pending.request.reason)
@@ -159,13 +180,24 @@ private struct SharedMealChangeContent: View {
                     Button(ht("Retry saved proposal")) { Task { await model.retry() } }
                     Button(ht("Check status and clear local retry"), role: .destructive) { clearing = true }
                 }
-            } else if model.hasPending {
+            } else if model.hasPending && selectedDinner != nil && selectedDinner?.decisionsOnly != true {
+                Text(ht("Open shared meal changes to check your earlier proposal before sending another."))
+            } else if model.hasPending && selectedDinner == nil {
                 Text(ht("A private pending proposal needs current planning access before it can be shown."))
                 Button(ht("Check status and clear local retry"), role: .destructive) { clearing = true }
             }
             if let notice = model.notice ?? notice { Text(notice).accessibilityIdentifier("meal-change-notice") }
             if model.busy { ProgressView() }
-            Button(ht("Refresh shared changes")) { Task { candidate = nil; selected = nil; await model.load() } }
+            Button(ht("Refresh shared changes")) {
+                Task {
+                    candidate = nil; selected = nil
+                    await model.load()
+                    if let selectedDinner, let meal = model.page?.meals.first(where: { $0.id == selectedDinner.id }) {
+                        selected = meal.id; candidate = meal.meal
+                        evidence = .init(); reason = ""
+                    }
+                }
+            }
         }
         .disabled(model.busy || !model.live)
         .keyboardDoneAction(visible: inputFocus != nil, title: ht("Done"), identifier: "meal-change-keyboard-done") { inputFocus = nil }
@@ -176,15 +208,61 @@ private struct SharedMealChangeContent: View {
             Button(ht("Dismiss shared proposal"), role: .destructive) { Task { await model.dismiss(value) } }
         }
     }
+    @ViewBuilder private func proposalDetails(_ proposal: SharedMealChangePage.Proposal, page: SharedMealChangePage) -> some View {
+        Text(verbatim: proposal.request.meal.title).font(.headline)
+        Text(verbatim: sharedMealScheduleText(proposal.request.meal.day, locale: locale))
+        if let original = proposal.original, original.portions != proposal.request.meal.portions {
+            LabeledContent(ht("Original dinner servings"), value: original.portions.formatted())
+            LabeledContent(ht(proposal.state == "applied" ? "Accepted dinner servings" : "Proposed dinner servings"),
+                           value: proposal.request.meal.portions.formatted())
+        }
+        Text(status(proposal, page))
+        LabeledContent(ht(proposal.state == "pending" ? "For review by" : "Decided by"),
+                       value: page.shopperLabel ?? ht("Assigned shopper"))
+        LabeledContent(ht("Reason for change"), value: proposal.request.reason)
+        if household.projection?.role == "shopper",
+           let field = SharedMessageField.mealChangeReason(proposal, shopper: page.shopper) {
+            SharedSafetyButton(channel: household.sharedSafetyChannel(sourceIsCurrent: {
+                guard model.live, let current = model.page, current.shopper,
+                      let row = current.proposals.first(where: { $0.id == proposal.id }) else { return false }
+                return SharedMessageField.mealChangeReason(row, shopper: current.shopper) == field
+            }, afterBlock: {
+                dismissing = nil
+                await model.refreshAfterBlockingPublication()
+            }), fields: [field], refreshOnConfirmedBlock: true)
+        }
+        DisclosureGroup(ht("Reviewed meal details")) {
+            if let original = proposal.original { Text(ht("Original reviewed meal")); SharedMealFacts(meal: original) }
+            else { Text(ht("New meal from an explicitly approved household idea")) }
+            Text(ht(proposal.state == "applied" ? "Accepted meal" : "Proposed meal")); SharedMealFacts(meal: proposal.request.meal)
+        }
+        if page.shopper && proposal.state == "pending" {
+            Button(ht("Review change with shared packs")) { Task { await review(proposal) } }
+                .disabled(!proposal.isCurrent(in: page)).accessibilityIdentifier("meal-change-shopper-review")
+            Button(ht("Dismiss shared proposal"), role: .destructive) { dismissing = proposal }
+        }
+    }
+
     @ViewBuilder private func editor(_ page: SharedMealChangePage) -> some View {
-        Section(ht("Choose the exact shared occurrence")) {
-            Text(ht("Select the shared occurrence explicitly. Similar names are not a match."))
+        Section(ht(selectedDinner?.invitation != nil ? "Invited dinner" : "Choose the exact shared occurrence")) {
+            if selectedDinner == nil { Text(ht("Select the shared occurrence explicitly. Similar names are not a match.")) }
             if let seed { LabeledContent(ht("Local source meal"), value: seed.title); LabeledContent(ht("Mapped local occurrence"), value: seed.localOccurrenceID.uuidString) }
-            Picker(ht("Shared occurrence"), selection: $selected) {
-                Text(ht("Choose a meal")).tag(nil as UUID?)
-                ForEach(page.meals) { Text(verbatim: "\($0.meal.title) · \(sharedMealScheduleText($0.meal.day)) · \($0.id.uuidString.prefix(8))").tag(Optional($0.id)) }
-            }.accessibilityIdentifier("meal-change-occurrence")
-            .disabled(selectedDinner != nil)
+            Group {
+                if let invited = selectedDinner?.invitation {
+                    if let target = page.meals.first(where: { $0 == invited.occurrence }), !page.shopper {
+                        Text(verbatim: target.meal.title).font(.headline)
+                        Text(verbatim: sharedMealScheduleText(target.meal.day, locale: locale))
+                    } else { Text(ht("Return to the invitation to check this dinner again.")) }
+                } else {
+                    Picker(ht("Shared occurrence"), selection: $selected) {
+                        Text(ht("Choose a meal")).tag(nil as UUID?)
+                        ForEach(page.meals) { row in
+                            Text(verbatim: "\(row.meal.title) · \(sharedMealScheduleText(row.meal.day, locale: locale))").tag(Optional(row.id))
+                        }
+                    }.accessibilityIdentifier("meal-change-occurrence")
+                    .disabled(selectedDinner != nil)
+                }
+            }
             .onAppear { if let selectedDinner { selected = selectedDinner.id } }
             .onChange(of: selected) { _, id in
                 candidate = page.meals.first(where: { $0.id == id })?.meal
@@ -197,7 +275,7 @@ private struct SharedMealChangeContent: View {
             }
             if page.phase != "draft" { Text(ht("The order is frozen or placed. This remains an amendment proposal; it cannot change the placed basket.")) }
         }
-        if let candidate, let selected {
+        if let candidate, let selected, selectedDinner?.invitation.map({ !page.shopper && page.meals.contains($0.occurrence) }) ?? true {
             Section(ht("Proposed meal")) {
                 TextField(ht("Meal name"), text: field(\.title)).focused($inputFocus, equals: "meal-name")
                 Stepper(value: field(\.portions), in: 1...1000) { LabeledContent(ht("Portions"), value: candidate.portions.formatted()) }
@@ -216,11 +294,12 @@ private struct SharedMealChangeContent: View {
                     Button(ht("Review mapped meal with shared packs")) { Task {
                         if var edit = await model.reviewedShopperSeed(occurrenceID: selected, meal: candidate, evidence: evidence.shared) {
                             if selectedDinner?.requiresSwap == true { edit.dinnerSwap = true }
+                            if case .attendance(_, let basis) = selectedDinner { edit.attendanceReply = basis }
                             openDraft(edit)
                         }
                     } }.disabled(model.busy || page.phase != "draft").accessibilityIdentifier("meal-change-shopper-seed")
                 } else {
-                    Button(ht("Review shared proposal")) { Task { await model.prepare(occurrenceID: selected, meal: candidate, reason: reason, evidence: evidence.shared) } }
+                    Button(ht("Review shared proposal")) { Task { await model.prepare(occurrenceID: selected, meal: candidate, reason: reason, evidence: evidence.shared, invitationID: selectedDinner?.invitation?.inviteId) } }
                         .disabled(!model.canPropose).accessibilityIdentifier("meal-change-prepare")
                 }
             }

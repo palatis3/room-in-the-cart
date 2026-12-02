@@ -81,7 +81,7 @@ struct SharedMealEditor: View {
     var body: some View {
         Section(ht("Shared meal plan")) {
             if let edit = model.draft.mealEdit, let meal = edit.meal {
-                if edit.proposalID != nil || edit.changeProposalID != nil || edit.dinnerSwap == true || edit.repeatPlanID != nil { SharedMealFacts(meal: meal) }
+                if edit.proposalID != nil || edit.changeProposalID != nil || edit.dinnerSwap == true || edit.attendanceReply != nil || edit.repeatPlanID != nil { SharedMealFacts(meal: meal) }
                 else { fields(for: edit.occurrenceID, meal: meal) }
             } else if model.draft.mealEdit == nil {
                 ForEach(meals) { occurrence in
@@ -314,6 +314,14 @@ struct SharedMealMovesView: View {
                     ForEach(meals) { row in
                         DisclosureGroup {
                             SharedMealFacts(meal: row.meal)
+                            NavigationLink(dinnerDecisionTitle(day: row.meal.day, locale: locale)) {
+                                if household.sharedMealChangeScope == bindingID {
+                                    SharedMealChangesView(household: household, selectedDinner: .decisions(row.id))
+                                }
+                            }
+                            if plan.phase == "draft", plan.shopper, row.meal.kind == "dinner", row.meal.day != nil {
+                                HouseholdCheckLink(household: household, dinner: row.id)
+                            }
                         } label: {
                             VStack(alignment: .leading) {
                                 Text(verbatim: row.meal.title).font(.headline)
@@ -474,6 +482,7 @@ private struct SharedWeekRepeatSection: View {
     @State private var failed = false
     @State private var confirmStop = false
     @State private var openReview = false
+    @Environment(\.locale) private var locale
 
     private var current: Bool { household.sharedMealChangeScope == scope && !Task.isCancelled }
     private var week: String { sharedMealDay(start) }
@@ -497,6 +506,7 @@ private struct SharedWeekRepeatSection: View {
             if current, loaded, let series {
                 let currentPlan = receiptMenu ?? plan
                 Section(weekReviewText("Shared repeat week")) {
+                    LabeledContent(weekReviewText("For this week"), value: weekDates(start))
                     Text(weekReviewText("Each dinner has its own grocery review. Both planners can return to this list to see what was saved."))
                     if household.storeQuoteScope != nil {
                         NavigationLink(ht("Shared week costs")) {
@@ -520,6 +530,7 @@ private struct SharedWeekRepeatSection: View {
                                 }
                             case .removed:
                                 Text(verbatim: source?.meal.title ?? weekReviewText("Dinner unavailable")).font(.headline)
+                                Text(verbatim: sharedMealScheduleText(step.day, locale: locale))
                                 Text(weekReviewText("Previously saved and now off the menu."))
                             case .pending:
                                 Text(verbatim: source?.meal.title ?? weekReviewText("Dinner unavailable")).font(.headline)
@@ -527,6 +538,7 @@ private struct SharedWeekRepeatSection: View {
                                 if series.stopped || currentPlan.phase == "placed" { Text(weekReviewText("Stopped before saving")) }
                                 else if source?.revision != step.sourceRevision { Text(weekReviewText("Source dinner changed. Start a fresh review.")) }
                                 else if currentPlan.phase == "draft", currentPlan.shopper, let source {
+                                    Label(weekReviewText("Waiting for shopper review"), systemImage: "clock")
                                     Button(weekReviewText("Review this dinner and its groceries")) { Task { await open(step, source: source, series: series, menu: currentPlan) } }
                                         .accessibilityIdentifier("week.series.review." + step.id.uuidString)
                                 } else { Text(weekReviewText("Waiting for shopper review")) }
@@ -547,13 +559,22 @@ private struct SharedWeekRepeatSection: View {
             } else if current, plan.phase == "draft", loaded, !candidates.isEmpty {
                 Section(weekReviewText("Shared repeat week")) {
                     DisclosureGroup(isExpanded: $openReview) {
+                        if let previous = mealCalendar().date(byAdding: .day, value: -7, to: start) {
+                            LabeledContent(weekReviewText("From last week"), value: weekDates(previous))
+                        }
+                        LabeledContent(weekReviewText("For this week"), value: weekDates(start))
                         ForEach(candidates) { meal in
                             Toggle(isOn: Binding(get: { selections[meal.id] != nil }, set: { selected in
                                 if selected, let original = sharedMealDate(meal.meal.day) {
                                     selections[meal.id] = mealCalendar().date(byAdding: .day, value: 7, to: original)
                                 } else { selections.removeValue(forKey: meal.id) }
                                 requestID = UUID()
-                            })) { Text(verbatim: meal.meal.title) }
+                            })) {
+                                VStack(alignment: .leading) {
+                                    Text(verbatim: meal.meal.title)
+                                    Text(verbatim: sharedMealScheduleText(meal.meal.day, locale: locale)).font(.caption)
+                                }
+                            }
                             if let chosen = selections[meal.id] {
                                 DatePicker(dinnerText("Dinner date"), selection: Binding(get: { chosen }, set: {
                                     selections[meal.id] = $0; requestID = UUID()
@@ -576,6 +597,15 @@ private struct SharedWeekRepeatSection: View {
         .confirmationDialog(weekReviewText("Stop remaining dinners?"), isPresented: $confirmStop) {
             Button(weekReviewText("Stop remaining dinners"), role: .destructive) { Task { await stop() } }
         } message: { Text(weekReviewText("Saved dinners stay in the shop. Review Saved changes to undo an eligible dinner.")) }
+    }
+
+    private func weekDates(_ first: Date) -> String {
+        let last = mealCalendar().date(byAdding: .day, value: 6, to: first) ?? first
+        let formatter = DateIntervalFormatter()
+        formatter.locale = locale
+        formatter.timeZone = mealCalendar().timeZone
+        formatter.dateTemplate = "MMMdyyyy"
+        return formatter.string(from: first, to: last)
     }
 
     @MainActor private func load() async {

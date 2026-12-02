@@ -1,3 +1,4 @@
+import {requireAttendanceReply} from './adult-checks.js';
 import {checkDraftDinnerSwap} from './shared-dinner-swap.js';
 import {checkIngredientChange} from './meal-preferences.js';
 import type {TrackingMealProtection} from './shared-demand-tracking-meal-protection.js';
@@ -79,6 +80,7 @@ export async function actionFacts(repo:HouseholdRepository,ctx:Context,shop:Shop
   requireMatchingCurrency(quote.currency,shop.quote.currency);
   if(body.mealEdit){const e=body.mealEdit,old=meals.find(m=>m.occurrenceId===e.occurrenceId);assert((old?.revision??null)===e.baseMealRevision,'stale_meal');if(protectMeal)protectMeal(old?sharedMealSchema.parse(old.meal):undefined,e.meal,e.occurrenceId);else preserveProtectedMeal(old?sharedMealSchema.parse(old.meal):undefined,e.meal);
    assert(old||e.meal,'stale_meal');assert(old||meals.length<100,'meal_limit');
+   if(e.attendanceReply)await requireAttendanceReply(ctx,shop,e.occurrenceId,e.attendanceReply);
    if(e.dinnerSwap)await checkDraftDinnerSwap(ctx,old?sharedMealSchema.parse(old.meal):undefined,e.meal,e.preferenceReview);
    if(e.changeProposalId)await requireSharedMealChange(ctx,shop,e.changeProposalId,e.occurrenceId,e.baseMealRevision,e.meal);
    else if(!derivedInverse)await checkIngredientChange(ctx,old?sharedMealSchema.parse(old.meal):undefined,e.meal,e.preferenceReview);
