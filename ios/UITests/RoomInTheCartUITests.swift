@@ -556,8 +556,11 @@ final class RoomInTheCartUITests: XCTestCase {
             app.typeText(amount)
             XCTAssertEqual(quantity.value as? String, amount)
             finishInput()
-            tap(notes)
-            app.typeText(note)
+            reveal(notes)
+            // iOS 17 places the empty text view's accessibility activation point on its top border.
+            notes.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
+            XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: "ledgerContributionDone"))
+            notes.typeText(note)
             XCTAssertEqual(notes.value as? String, note)
             finishInput()
         }
