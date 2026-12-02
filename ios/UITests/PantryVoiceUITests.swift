@@ -134,6 +134,14 @@ import XCTest
             } else {
                 XCTAssertFalse(printedWording.exists)
                 XCTAssertTrue(app.staticTexts["No hay una fecha impresa verificada para este envase."].exists, app.debugDescription)
+                tap(app.buttons["pantry.voiceAddLabel"])
+                let newWording = "CONSUMIR PREFERENTEMENTE ANTES DE 05/06"
+                fill(newWording, into: "packageDate.wording")
+                if app.buttons["packageDate.done"].exists { tap(app.buttons["packageDate.done"]) }
+                tap(app.buttons["packageDate.save"])
+                let saved = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value == %@", newWording, newWording)).firstMatch
+                XCTAssertTrue(saved.waitForExistence(timeout: 10), app.debugDescription)
+                XCTAssertTrue(picker.label.localizedCaseInsensitiveContains(name), picker.label)
             }
             XCTAssertFalse(app.buttons["pantry.voiceConfirm"].exists)
             app.terminate()
@@ -169,6 +177,9 @@ import XCTest
             let status = element("pantry.digest.dateStatus")
             XCTAssertTrue(status.waitForExistence(timeout: 8))
             XCTAssertEqual(status.label, "Se guardó la fecha de revisión.")
+            let setup = app.buttons["pantry.digest.setupFromDate"]
+            reveal(setup)
+            XCTAssertEqual(setup.label, "Configurar avisos diarios")
             app.navigationBars.buttons.firstMatch.tap()
             XCTAssertTrue(summary.waitForExistence(timeout: 8))
             app.navigationBars.buttons.firstMatch.tap()
@@ -823,8 +834,12 @@ import XCTest
 
         openPantry(reset: false, expectEmptyShop: true)
         assertLot(id, contains: "amount unknown")
-        tap(app.buttons[id])
-        tap(app.buttons["pantry.usageHistory"])
+        tap(app.tabBars.buttons["History"])
+        let uses = app.buttons["records.foodUsed"]
+        let showsLatest = NSPredicate(format: "enabled == true AND label CONTAINS %@ AND label CONTAINS %@", "Ketchup", "Used some")
+        expectation(for: showsLatest, evaluatedWith: uses)
+        waitForExpectations(timeout: 12)
+        tap(uses)
         let count = element("pantry.usageCount")
         XCTAssertTrue(count.waitForExistence(timeout: 10))
         XCTAssertTrue(count.label.contains("2") || (count.value as? String)?.contains("2") == true, count.debugDescription)
@@ -848,7 +863,8 @@ import XCTest
         tap(app.buttons["pantry.voicePreviewContainerUse"])
         let summary = element("pantry.voiceSummary.0")
         reveal(summary)
-        XCTAssertTrue(summary.label.contains("Amount unknown"), summary.label)
+        XCTAssertTrue(summary.label.contains("One use will be recorded"), summary.label)
+        XCTAssertTrue(summary.label.contains("Amount remaining unknown"), summary.label)
         XCTAssertTrue(summary.label.contains("2 units"), summary.label)
         tap(app.buttons["pantry.voiceCancel"])
         assertLot(id, contains: "2 units")

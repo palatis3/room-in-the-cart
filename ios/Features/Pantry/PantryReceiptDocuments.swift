@@ -40,6 +40,8 @@ struct PantryReceiptDocuments: View {
     var reviewsPrivateReceipt = false
     var initialInput: ReceiptDocumentBytes? = nil
     var initialDocument: ExtractedReceiptDocument? = nil
+    var initialSharedFile: SharedReceiptItem? = nil
+    @State private var attemptedInitialShare = false
     var resumedDraft: ReceiptLineDraft? = nil
     @Environment(\.privateReceiptDraft) private var draftContext
     var sectionPreviews: [Data?] = []
@@ -453,7 +455,12 @@ struct PantryReceiptDocuments: View {
                 linkedAmountItems = resumedDraft.linkedAmountItems
                 reviewedWording = resumedDraft.reviewedWording
                 confirmed = false
-            } else if let initialDocument { document = initialDocument } else { await loadInbox() }
+            } else if let initialDocument {
+                document = initialDocument
+            } else if let initialSharedFile, let model, !attemptedInitialShare {
+                attemptedInitialShare = true
+                start(shared: initialSharedFile) { try await model.openSharedReceipt(initialSharedFile) }
+            } else { await loadInbox() }
         }
         .task { if let initialInput, document == nil, job == nil { start { initialInput } } }
     }

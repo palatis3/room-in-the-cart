@@ -771,6 +771,13 @@ import XCTest
         XCTAssertFalse(observation.label.isEmpty)
         let placement = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Added to Freezer")).firstMatch
         XCTAssertTrue(placement.waitForExistence(timeout: 8), observation.debugDescription)
+        tap(app.buttons["pantry.voiceUsedSome"])
+        tap(app.buttons["pantry.recordOneUse"])
+        tap(app.buttons["pantry.usageHistory"])
+        let count = element("pantry.usageCount")
+        XCTAssertTrue(count.waitForExistence(timeout: 8))
+        XCTAssertTrue(count.label.contains("1") || count.value as? String == "1", count.debugDescription)
+        tap(app.navigationBars.buttons.firstMatch)
         let recount = app.buttons["pantry.recount"]
         reveal(recount)
         XCTAssertEqual(recount.label, "Record how much is left")
@@ -782,6 +789,22 @@ import XCTest
         XCTAssertTrue(app.buttons["Finish shelf count"].waitForExistence(timeout: 10), app.debugDescription)
         tap(app.buttons["Reviewed batches"])
         XCTAssertTrue(app.staticTexts["Oat milk"].exists)
+        restart()
+        tap(app.pantryTab)
+        tap(app.pantryToolButton("pantry.findPack"))
+        let barcode = app.textFields["pack.find.code"]
+        tap(barcode)
+        barcode.typeText("(01)04006381333931(10)A19")
+        tap(app.buttons["pack.find.resolve"])
+        let found = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pack.find.lot."))
+        reveal(found.firstMatch)
+        XCTAssertEqual(found.count, 2)
+        XCTAssertTrue(found.firstMatch.label.contains("Freezer") && found.firstMatch.label.contains("A19"))
+        tap(found.firstMatch)
+        tap(app.buttons["pantry.usageHistory"])
+        XCTAssertTrue(count.waitForExistence(timeout: 8))
+        XCTAssertTrue(count.label.contains("1") || count.value as? String == "1")
+
     }
 
     func testSameBarcodeWithDifferentLotGoesToSeparatePackageReview() {
@@ -2884,9 +2907,11 @@ import XCTest
         app.terminate()
         launch(reset: true, sharedReceiptToken: token)
         tap(app.pantryTab)
-        tap(app.buttons["pantry.setup.receipt"]); tap(app.buttons["receipt.document"])
+        tap(app.buttons["pantry.setup.receipt"])
+        let waiting = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "receipt.sharedWaiting.")).firstMatch
+        XCTAssertTrue(waiting.waitForExistence(timeout: 12), app.debugDescription)
+        tap(waiting)
         let open = app.buttons["Open shared receipt"].firstMatch
-        XCTAssertTrue(open.waitForExistence(timeout: 12), app.debugDescription); open.tap()
         let oats = app.switches["receipt.document.line.1.1"]
         XCTAssertTrue(oats.waitForExistence(timeout: 12), app.debugDescription)
         XCTAssertTrue(oats.label.contains("OATS"))
@@ -3177,6 +3202,11 @@ import XCTest
         let summary = element("pantry.lotSummary")
         reveal(summary)
         XCTAssertTrue(summary.label.contains("Jars"), summary.debugDescription)
+        receiptTap(app.buttons["pantry.voiceUsedSome"])
+        XCTAssertTrue(app.buttons["pantry.recordOneUse"].waitForExistence(timeout: 8))
+        receiptTap(app.buttons["pantry.voiceCancel"])
+        XCTAssertTrue(app.buttons["pantry.usageHistory"].waitForExistence(timeout: 8))
+
         receiptTap(app.navigationBars.buttons.firstMatch)
         reveal(openLot)
         XCTAssertEqual(openLot.label, savedRowLabel, "Back must return to the same committed receipt line.")

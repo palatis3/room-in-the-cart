@@ -105,13 +105,13 @@ final class PantryModel: ObservableObject, PantryErasureObserver {
 
     /// A permission return can remount the source screen, invalidating a read
     /// already in flight. Restore only verified inventory; a digest never replays a pending save.
-    func loadDigestReview(authorized: () -> Bool) async {
+    func loadDigestReview(waitForShelfRead: Bool = false, authorized: () -> Bool) async {
         guard authorized(), snapshot == nil, pending == nil, !busy else { return }
         let original = generation
         busy = true
         defer { if original == generation { busy = false } }
         // The repository checks the pending journal and live access under the same lease.
-        guard let current = try? await repository.loadForEditing(at: clock()),
+        guard let current = try? await repository.loadForEditing(at: clock(), waitForShelfRead: waitForShelfRead),
               !Task.isCancelled, generation == original, authorized() else { return }
         snapshot = current
         phase = .ready
@@ -145,6 +145,15 @@ final class PantryModel: ObservableObject, PantryErasureObserver {
         catch { try requireConsumptionAccess(); throw error }
         try requireConsumptionAccess()
         guard token == generation, canEdit, snapshot?.state == basis else { throw PantryConsumptionFailure.stale }
+        return rows
+    }
+
+    func latestUses(basis: InventoryState) async throws -> [PantryBatchUse] {
+        guard canEdit, let snapshot, snapshot.state == basis else { throw PantryConsumptionFailure.stale }
+        let token = generation
+        let rows = try await repository.latestUses(in: snapshot)
+        try requireConsumptionAccess()
+        guard token == generation, canEdit, self.snapshot?.state == basis else { throw PantryConsumptionFailure.stale }
         return rows
     }
 
@@ -410,7 +419,7 @@ final class PantryModel: ObservableObject, PantryErasureObserver {
     func pendingSharedReceipts() async throws -> [SharedReceiptItem] {
         guard permitsReceiptSource else { throw PantryReceiptError.stale }
         let current = generation
-        let rows = try await repository.withSharedReceiptScope { try await $0.pendingReceiptFiles(scope: $1, now: clock()) }
+        let rows = try await repository.withSharedReceiptScope(waitForShelfRead: true) { try await $0.pendingReceiptFiles(scope: $1, now: clock()) }
         guard current == generation, permitsReceiptSource else { throw PantryReceiptError.stale }
         return rows
     }

@@ -938,6 +938,7 @@ struct RecordsView: View {
     var body: some View {
         JournalList {
             Section {
+                PantryFoodUseHistoryLink(pickup: pickup)
                 if pickup.pantryRouteAvailable {
                     NavigationLink {
                         PantrySetupView(pickup: pickup, ledger: ledger, destination: .receipts)

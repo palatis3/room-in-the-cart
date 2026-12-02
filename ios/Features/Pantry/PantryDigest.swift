@@ -184,10 +184,15 @@ struct PantryDigestDocument: Codable, Equatable {
 enum PantryDigestFailure: Error { case invalid, changed, denied, capacity }
 struct PantryDigestDelivery: Equatable { let handle: UUID; let date: Date; let zone: TimeZone }
 
+enum PantryDailyAlertStatus: Equatable {
+    case off, denied, unscheduled, scheduled(Date)
+}
+
 typealias PantryNotificationRequest = @MainActor () async throws -> Bool
 typealias PantryNotificationPresenter = @MainActor (PantryNotificationRequest) async throws -> Bool
 
 @MainActor protocol PantryDigestScheduling {
+    func alertStatus(for handle: UUID?, enabled: Bool) async -> PantryDailyAlertStatus
     func permission(request: Bool, presenting: PantryNotificationPresenter?) async throws -> Bool
     func replace(_ deliveries: [PantryDigestDelivery], keepingDelivered: Set<UUID>) async throws
     func remove(_ handles: Set<UUID>) async
@@ -221,6 +226,17 @@ typealias PantryNotificationPresenter = @MainActor (PantryNotificationRequest) a
                 continuation.resume()
             }
         }
+    }
+
+    func alertStatus(for handle: UUID?, enabled: Bool) async -> PantryDailyAlertStatus {
+        guard !isolated else { return enabled ? .unscheduled : .off }
+        let permission = await IOSNotificationScheduler().permission()
+        if case .denied = permission { return .denied }
+        guard enabled else { return .off }
+        guard let handle, case .authorized = permission else { return .unscheduled }
+        let pending = await UNUserNotificationCenter.current().pendingNotificationRequests()
+        let trigger = pending.first { $0.identifier == identifier(handle) }?.trigger as? UNCalendarNotificationTrigger
+        return trigger?.nextTriggerDate().map(PantryDailyAlertStatus.scheduled) ?? .unscheduled
     }
 
     func permission(request: Bool, presenting: PantryNotificationPresenter?) async throws -> Bool {
@@ -423,6 +439,17 @@ typealias PantryNotificationPresenter = @MainActor (PantryNotificationRequest) a
         let today = try range.map { try MealDay(date: now(), timeZoneIdentifier: $0.start.timeZoneIdentifier) }
         try await change(scope) { try $0.setRange(range, for: lot, today: today) }
     }
+    func alertStatus(for lotID: UUID, access: PantryDigestAccess) async throws -> PantryDailyAlertStatus {
+        _ = await last?.result
+        guard access.authorized() else { throw PantryDigestFailure.changed }
+        let basis = generation
+        let doc = try document(access.scope)
+        guard let rule = doc.rules.first(where: { $0.lotID == lotID }) else { throw PantryDigestFailure.changed }
+        let status = await scheduler.alertStatus(for: rule.handle, enabled: doc.enabled)
+        guard access.authorized(), generation == basis else { throw PantryDigestFailure.changed }
+        return status
+    }
+
     func setAlerts(_ scope: PantryDigestScope, enabled: Bool, minute: Int, timeZone: TimeZone = .current,
                    presenting: PantryNotificationPresenter? = nil, authorized: () -> Bool) async throws {
         guard authorized(), (0..<1440).contains(minute) else { throw PantryDigestFailure.changed }

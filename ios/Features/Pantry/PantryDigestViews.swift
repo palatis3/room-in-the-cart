@@ -191,6 +191,7 @@ struct PantryDigestList: View {
     @Environment(\.pantryDigestPermissionPrompt) private var notificationPrompt
     @ObservedObject var model: PantryModel
     let access: PantryDigestAccess
+    var notificationsOnly = false
     var selectedLotID: UUID?
     var selectedCheckDay: String?
     var location: InventoryLocation?
@@ -212,7 +213,9 @@ struct PantryDigestList: View {
         WorkingForm {
             if originalAccessReady, let snapshot = model.snapshot, snapshot.state.workspaceID == access.scope.origin,
                let doc = currentDocument(snapshot.lots) {
-                if let selectedCheckDay {
+                if notificationsOnly {
+                    Section(pantryText("Daily notification")) { notificationSettings(doc) }.disabled(busy)
+                } else if let selectedCheckDay {
                     let checks = doc.checks(on: selectedCheckDay, lots: snapshot.lots).filter { location == nil || $0.lot.location == location }
                     Section(checks.first?.checkTitle(now: Date(), zone: .current) ?? pantryText("Foods to check")) {
                         if checks.isEmpty {
@@ -230,7 +233,7 @@ struct PantryDigestList: View {
             } else if model.busy { ProgressView() }
             else { Text(pantryText("Unlock the authorized private workspace to view pantry food.")) }
         }
-        .privacySensitive().navigationTitle(pantryText(selectedCheckDay == nil ? "Use soon" : "Choose a batch"))
+        .privacySensitive().navigationTitle(pantryText(notificationsOnly ? "Daily notification" : (selectedCheckDay == nil ? "Use soon" : "Choose a batch")))
         .onAppear {
             guard let returningLot else { return }
             self.returningLot = nil
@@ -401,6 +404,10 @@ struct PantryDigestDayEditor: View {
     let access: PantryDigestAccess
     let lot: InventoryLot
     var offersMealIdeas = false
+    @Environment(\.scenePhase) private var scene
+    @Environment(\.openURL) private var openURL
+    @State private var alertStatus: PantryDailyAlertStatus?
+    @State private var recheck = UUID()
     @State private var date = Date()
     @State private var zone = TimeZone.current
     @State private var message: String?
@@ -420,7 +427,10 @@ struct PantryDigestDayEditor: View {
                 Button(pantryText("Save check date")) { save(remove: false) }
                     .buttonStyle(PrimaryAction())
                     .accessibilityIdentifier("pantry.digest.saveDate")
+                if let message { Text(message).accessibilityIdentifier("pantry.digest.dateStatus") }
                 if (try? store.document(access.scope).rules.contains { $0.lotID == lot.id }) == true {
+                    dailyAlert
+
                     Button(pantryText("Remove check date"), role: .destructive) { save(remove: true) }
                 }
                 if offersMealIdeas {
@@ -430,7 +440,6 @@ struct PantryDigestDayEditor: View {
                     .accessibilityIdentifier("pantry.digest.batchMeals")
                 }
             } else { Text(pantryText("This food is unavailable. Return to My Pantry and refresh.")) }
-            if let message { Text(message).accessibilityIdentifier("pantry.digest.dateStatus") }
         }
         .disabled(busy).privacySensitive().navigationTitle(pantryText("Batch check date"))
         .task {
@@ -440,6 +449,39 @@ struct PantryDigestDayEditor: View {
             }
         }
     }
+    private struct AlertRead: Equatable {
+        let scene: ScenePhase
+        let generation: UUID
+        let recheck: UUID
+    }
+
+    private var dailyAlert: some View {
+        Section(pantryText("Daily notification")) {
+            switch alertStatus {
+            case .scheduled(let date):
+                Text(pantryFormat("Alert scheduled for %@", date.formatted(date: .abbreviated, time: .shortened)))
+            case .denied:
+                Text(pantryText("Notifications are turned off in iPhone Settings."))
+                Button(pantryText("Open notification settings")) {
+                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                }
+            case .off, .unscheduled:
+                Text(pantryText(alertStatus == .off ? "Daily notifications are off." : "No upcoming alert is scheduled for this date."))
+                NavigationLink(pantryText(alertStatus == .off ? "Set up daily alerts" : "Review daily alerts")) {
+                    PantryDigestList(model: model, access: access, notificationsOnly: true)
+                }.accessibilityIdentifier("pantry.digest.setupFromDate")
+            case nil:
+                Button(pantryText("Check alert status")) { recheck = UUID() }
+            }
+        }
+        .task(id: AlertRead(scene: scene, generation: store.generation, recheck: recheck)) {
+            alertStatus = nil
+            guard scene == .active, access.authorized() else { return }
+            let value = try? await store.alertStatus(for: lot.id, access: access)
+            if !Task.isCancelled, access.authorized() { alertStatus = value }
+        }
+    }
+
     private func save(remove: Bool) {
         guard !busy, access.authorized() else { return }
         busy = true

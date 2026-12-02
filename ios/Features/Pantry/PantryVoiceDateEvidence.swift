@@ -5,9 +5,18 @@ import Foundation
 /// have different sources and meanings, even when their calendar dates overlap.
 @MainActor
 struct PantryVoiceDateEvidence {
-    let printed: PrintedPackageDate?
+    enum Label: Equatable {
+        case missing, unreadable, own(PrintedPackageDate), inherited(PrintedPackageDate)
+    }
+    let label: Label
+    var printed: PrintedPackageDate? {
+        switch label {
+        case .own(let value), .inherited(let value): value
+        case .missing, .unreadable: nil
+        }
+    }
     enum Guide: Equatable {
-        case current(FoodKeeperReviewedRange), needsReview, unavailable
+        case current(FoodKeeperReviewedRange), needsReview, unavailable, unreadable
     }
     let guide: Guide
     var quality: FoodKeeperReviewedRange? {
@@ -36,19 +45,35 @@ struct PantryVoiceDateEvidence {
             throw PantryDigestFailure.changed
         }
 
-        let printed = try? store.packageDates.load(access.scope, lot: lot.id)
-        let document = try? store.document(access.scope)
-        let selection = document?.selections.first { $0.lotID == lot.id }
-        let zone = selection?.range.start.timeZoneIdentifier ?? TimeZone.current.identifier
-        let today = try MealDay(date: now, timeZoneIdentifier: zone)
+        let label: Label
+        do {
+            if let own = try store.packageDates.load(access.scope, lot: lot.id) {
+                label = .own(own)
+            } else if let source = try store.packageDates.inherited(access.scope, lot: lot, among: snapshot.lots) {
+                label = .inherited(source)
+            } else {
+                label = .missing
+            }
+        } catch { label = .unreadable }
+
         let guide: Guide
-        if let range = currentRange(selection, for: lot, today: today, reference: PantryFoodKeeperSelection.reference) {
-            guide = .current(range)
-        } else {
-            guide = selection == nil ? .unavailable : .needsReview
+        let today: MealDay
+        let document = Result { try store.document(access.scope) }
+        switch document {
+        case .success(let document):
+            let selection = document.selections.first { $0.lotID == lot.id }
+            today = try MealDay(date: now, timeZoneIdentifier: selection?.range.start.timeZoneIdentifier ?? TimeZone.current.identifier)
+            if let range = currentRange(selection, for: lot, today: today, reference: PantryFoodKeeperSelection.reference) {
+                guide = .current(range)
+            } else {
+                guide = selection == nil ? .unavailable : .needsReview
+            }
+        case .failure:
+            today = try MealDay(date: now, timeZoneIdentifier: TimeZone.current.identifier)
+            guide = .unreadable
         }
         guard access.authorized() else { throw PantryDigestFailure.changed }
-        return Self(printed: printed, guide: guide, scope: access.scope, lot: lot,
+        return Self(label: label, guide: guide, scope: access.scope, lot: lot,
                     inventoryRevision: snapshot.state.revision, dayChecked: today,
                     store: store, guideGeneration: store.generation, printedGeneration: store.packageDates.generation)
     }

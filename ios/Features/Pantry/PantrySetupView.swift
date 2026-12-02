@@ -163,6 +163,7 @@ struct PantrySetupView: View {
                                offersTonight: true, household: household,
                                originalShelf: PantryDigestScope(origin: lot.scope.inventory, identity: lot.scope.adult))
         }
+        .environment(\.livePantryHousehold, household)
         .privacySensitive()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(destination == .prices ? .automatic : .inline)

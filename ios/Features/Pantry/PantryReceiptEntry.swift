@@ -34,6 +34,17 @@ struct PantryReceiptEntry: View {
     @State private var reviewedSourceImage: Data?
     @State private var deliveryPurchases = false
     @State private var fileSource = false
+    @State private var selectedSharedFile: SharedReceiptItem?
+    @State private var waitingFiles: [SharedReceiptItem] = []
+    @State private var waitingScope: PantryDigestScope?
+    @Environment(\.scenePhase) private var scene
+
+    private var inboxScope: PantryDigestScope? {
+        guard scene == .active, editorVisible, initialSource == nil, draft == nil, savedLots == nil, !fileSource,
+              !scan, !deliveryPurchases, let access = digestAccess, access.authorized(), model.supportsReceiptAliases,
+              model.permitsReceiptSource, model.snapshot?.state.workspaceID == access.scope.origin else { return nil }
+        return access.scope
+    }
     @State private var receiptTripReview = ReceiptTripReviewState()
     @State private var scan = false
     @State private var draft: ReceiptImportDraft?
@@ -111,6 +122,18 @@ struct PantryReceiptEntry: View {
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { receiptViewport = $0 }
             .environment(\.privateReceiptDraft, initialSource == nil && model.permitsPrivateReceiptDraft
                          ? PrivateReceiptDraftContext(model: model, session: draftSession, closeReceipt: { dismiss() }) : nil)
+        }
+        .pantrySavedLotNavigation(model: model)
+        .task(id: inboxScope) {
+            waitingFiles = []
+            waitingScope = nil
+            guard let original = inboxScope else { return }
+            // Listing staged files never claims a receipt. Only opening the chosen file binds its owner.
+            let rows = try? await model.pendingSharedReceipts()
+            if !Task.isCancelled, inboxScope == original {
+                waitingFiles = rows ?? []
+                waitingScope = original
+            }
         }
     }
 
@@ -453,6 +476,19 @@ struct PantryReceiptEntry: View {
                         Button(pantryText("Try again")) { Task { await draftSession.load(model) } }
                     }
                 }
+                if let inboxScope, waitingScope == inboxScope {
+                    ForEach(waitingFiles) { item in
+                        Button {
+                            guard self.inboxScope == inboxScope else { return }
+                            selectedSharedFile = item
+                            fileSource = true
+                        } label: {
+                            WorkingRouteLabel(pantryText("Shared receipt waiting for review"),
+                                              detail: item.receipt.createdAt.formatted(date: .abbreviated, time: .shortened),
+                                              systemImage: "tray.and.arrow.down")
+                        }.accessibilityIdentifier("receipt.sharedWaiting." + item.id.uuidString)
+                    }
+                }
                 Section(captureText("Photo or screenshot")) {
                     if let state = model.snapshot?.state {
                         ReceiptPhotoShortcuts(target: .init(workspaceID: state.workspaceID, containerID: targetID, objectID: targetID,
@@ -610,13 +646,13 @@ struct PantryReceiptEntry: View {
                 }
             }
         }
-        .sheet(isPresented: $fileSource, onDismiss: { resumedLines = nil }) {
+        .sheet(isPresented: $fileSource, onDismiss: { resumedLines = nil; selectedSharedFile = nil }) {
             if let state = model.snapshot?.state {
                 NavigationStack {
                     PantryReceiptDocuments(model: model, target: .init(workspaceID: state.workspaceID, containerID: targetID,
                         objectID: targetID, revision: state.revision, kind: .receiptEvidence), authorize: {
                         model.permitsReceiptSource && model.snapshot?.state.workspaceID == state.workspaceID
-                    }, reviewsPrivateReceipt: true, resumedDraft: resumedLines, omittedLines: resumedLines?.omittedLines ?? []) { source, share, printedTotal in
+                    }, reviewsPrivateReceipt: true, initialSharedFile: selectedSharedFile, resumedDraft: resumedLines, omittedLines: resumedLines?.omittedLines ?? []) { source, share, printedTotal in
                         accept(source, printedPaidTotal: printedTotal)
                         sharedSource = share
                     }

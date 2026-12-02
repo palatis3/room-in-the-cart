@@ -166,6 +166,113 @@ final class PantryVoiceDateEvidenceTests: XCTestCase {
         try await f.database.close()
     }
 
+    func testSplitDateUsesOwnWordingThenOriginalPackageAndNeverASibling() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let parent = try await addBottle(f.model, name: "Salsa")
+        let unrelated = try await addBottle(f.model, name: "Salsa")
+        let childID = UUID()
+        let amount = Quantity(amount: try Rational(1, 2), unit: .count, originalLiteral: "1/2")
+        await f.model.preparePortion(.split(amount: amount, destination: .freezer, lotID: childID,
+                                            eventID: UUID(), observationID: UUID()), from: parent)
+        await f.model.confirmReview(acknowledgingReservations: true)
+        let child = try XCTUnwrap(f.model.snapshot?.lots.first { $0.id == childID })
+        let source = PrintedPackageDate(wording: "CONSUMIR ANTES DE 03/04", meaning: .useBy,
+                                       day: nil, selectedPhotoText: nil, photoDigest: nil)
+        let own = PrintedPackageDate(wording: "BEST BEFORE MAY", meaning: .bestBefore,
+                                    day: nil, selectedPhotoText: nil, photoDigest: nil)
+        try f.digest.packageDates.replace(nil, with: source, scope: f.access.scope, lot: unrelated.id, authorized: { true })
+        let empty = try await PantryVoiceDateEvidence.read(lot: child, model: f.model, access: f.access, now: now, store: f.digest)
+        XCTAssertEqual(empty.label, .missing)
+        try f.digest.packageDates.replace(nil, with: source, scope: f.access.scope, lot: parent.id, authorized: { true })
+        let inherited = try await PantryVoiceDateEvidence.read(lot: child, model: f.model, access: f.access, now: now, store: f.digest)
+        XCTAssertEqual(inherited.label, .inherited(source))
+        XCTAssertEqual(inherited.guide, .unavailable)
+        try f.digest.packageDates.replace(nil, with: own, scope: f.access.scope, lot: child.id, authorized: { true })
+        let updated = try await PantryVoiceDateEvidence.read(lot: child, model: f.model, access: f.access, now: now, store: f.digest)
+        XCTAssertEqual(updated.label, .own(own))
+        try await f.database.close()
+    }
+
+    func testManufacturerLotOnlyRanksWithinMatchedProductsAndKeepsBothSplitLocations() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let lot = try await addBottle(f.model)
+        func code(_ suffix: String) -> CapturedBarcode { .init(symbology: "manual", value: "(01)04006381333931(10)" + suffix) }
+        func batch(_ package: CapturedBarcode?, parent: UUID? = nil) -> InventoryLot {
+            InventoryLot(id: UUID(), foodID: lot.foodID, name: lot.name, source: lot.source, revision: 1,
+                         location: parent == nil ? .fridge : .freezer, unit: lot.unit, count: lot.count,
+                         observationID: UUID(), confirmedAt: now, updatedAt: now, splitFromLotID: parent, packageCode: package)
+        }
+        let a = batch(code("LOTA")), b = batch(code("LOTB")), child = batch(nil, parent: b.id)
+        let all = [a, child, b]
+        let found = PantryPackageLookup.ranked(all, for: code("LOTB"), among: all)
+        XCTAssertEqual(found.exact.map(\.id), [child.id, b.id])
+        XCTAssertEqual(found.other.map(\.id), [a.id])
+        for input in [code("LOTC"), CapturedBarcode(symbology: "manual", value: "4006381333931")] {
+            let candidates = PantryPackageLookup.ranked(all, for: input, among: all)
+            XCTAssertTrue(candidates.exact.isEmpty)
+            XCTAssertEqual(candidates.other, all)
+        }
+        try await f.database.close()
+    }
+
+    func testCorruptSourcesAreIndependentAndRetryRestoresOriginalEvidence() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let lot = try await addBottle(f.model)
+        let scope = f.access.scope
+        let today = try MealDay(date: now, timeZoneIdentifier: "America/New_York")
+        let label = PrintedPackageDate(wording: "CONSUMIR PREFERENTEMENTE ANTES DE 03/04", meaning: .bestBefore,
+                                      day: nil, selectedPhotoText: nil, photoDigest: nil)
+        try f.digest.packageDates.replace(nil, with: label, scope: scope, lot: lot.id, authorized: { true })
+        let reference = try FoodKeeperReference.bundled()
+        let range = try XCTUnwrap(reference.reviewedRange(productID: 644, condition: .refrigeratedOpened, storage: .refrigerator,
+            event: .opened, start: today, asOf: today, historyConfirmed: true))
+        try await f.digest.saveRange(range, scope: scope, lot: lot, authorized: { true })
+        let folder = f.directory.appendingPathComponent("dates")
+        let labelURL = folder.appendingPathComponent("PrintedDates/\(scope.origin.uuidString)/\(lot.id.uuidString)/\(scope.owner).json")
+        let digestURL = folder.appendingPathComponent("\(scope.origin.uuidString)-\(scope.owner).json")
+        let labelBytes = try Data(contentsOf: labelURL), digestBytes = try Data(contentsOf: digestURL)
+        let corrupt = Data("could not decode".utf8)
+        try corrupt.write(to: labelURL)
+        let first = try await PantryVoiceDateEvidence.read(lot: lot, model: f.model, access: f.access, now: now, store: f.digest)
+        XCTAssertEqual(first.label, .unreadable)
+        XCTAssertEqual(first.guide, .current(range))
+        XCTAssertEqual(try Data(contentsOf: labelURL), corrupt)
+        try labelBytes.write(to: labelURL)
+        try corrupt.write(to: digestURL)
+        let second = try await PantryVoiceDateEvidence.read(lot: lot, model: f.model, access: f.access, now: now, store: f.digest)
+        XCTAssertEqual(second.label, .own(label))
+        XCTAssertEqual(second.guide, .unreadable)
+        try digestBytes.write(to: digestURL)
+        let retry = try await PantryVoiceDateEvidence.read(lot: lot, model: f.model, access: f.access, now: now, store: f.digest)
+        XCTAssertEqual(retry.label, .own(label))
+        XCTAssertEqual(retry.guide, .current(range))
+        try await f.database.close()
+    }
+
+    func testHistoryReturnsOnlyActualUseOfExactDepletedLotAfterReload() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let first = try await addBottle(f.model), other = try await addBottle(f.model)
+        let basis = try XCTUnwrap(f.model.snapshot?.state)
+        let preview = try await f.model.reviewConsumption([.init(lotID: first.id, use: .all),
+            .init(lotID: other.id, use: .low("Queda poco"))], basis: basis)
+        try await f.model.saveConsumption(preview)
+        let reopened = PantryModel(repository: PantryRepository(store: f.database, authorize: { true }), clock: { self.now })
+        await reopened.loadDigestReview { true }
+        let state = try XCTUnwrap(reopened.snapshot?.state)
+        let batches = try await reopened.latestUses(basis: state)
+        XCTAssertEqual(batches.map(\.id), [first.id])
+        XCTAssertEqual(batches.first?.lot.count.quantity?.amount, .zero)
+        let detail = try await reopened.usageHistory(lotID: first.id, basis: state)
+        XCTAssertEqual(detail, batches.map(\.row))
+        let sibling = try await reopened.usageHistory(lotID: other.id, basis: state)
+        XCTAssertTrue(sibling.isEmpty)
+        try await f.database.close()
+    }
+
     func testGuideEditionStartingEventAndCivilDayAreRechecked() async throws {
         let f = try await fixture()
         defer { try? FileManager.default.removeItem(at: f.directory) }

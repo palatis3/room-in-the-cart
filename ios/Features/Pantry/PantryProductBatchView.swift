@@ -122,6 +122,7 @@ struct PantryProductBatchView: View {
 
     var body: some View {
         Group { content }
+            .pantrySavedLotNavigation(model: model)
             .task(id: access?.scope) { inspectPending() }
             .onChange(of: scene) { _, phase in
                 if phase == .background { invalidateReview() }
