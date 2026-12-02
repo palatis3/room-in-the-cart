@@ -124,7 +124,10 @@ extension PantryErasureObserver {
     enum SetupState: Equatable { case inactive, staging, active }
     func setupState() async throws -> SetupState {
         try requireAccess()
-        let lease = try gate.beginMigration(); defer { gate.endMigration(lease) }
+        let lease = try await gate.beginShelfRead()
+        defer { gate.endExclusiveWrite(lease) }
+        try Task.checkCancellation()
+        try requireAccess()
         let state = try await store.inventoryState()
         try requireAccess()
         if state.active { return .active }

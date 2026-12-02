@@ -212,7 +212,8 @@ import LocalStore
         let store = try ComparisonStore(url: directory.appendingPathComponent("pickup.sqlite"), inventoryEnabled: true)
         let ledger = try LedgerStore(url: directory.appendingPathComponent("ledger.sqlite"), inventoryProjectionsEnabled: true)
         cleanup.track(store, ledger)
-        let flow = PantryMigrationCoordinator(store: store, ledger: ledger, gate: PantryMutationGate(),
+        let gate = PantryMutationGate()
+        let flow = PantryMigrationCoordinator(store: store, ledger: ledger, gate: gate,
             authorize: { true }, clock: { instant })
         let initialState = try await flow.setupState()
         XCTAssertEqual(initialState, .inactive)
@@ -220,7 +221,20 @@ import LocalStore
         XCTAssertEqual(review.sourceCount, 0); XCTAssertEqual(review.lotCount, 0)
         let applied = try await flow.apply(review)
         XCTAssertTrue(applied.state.active)
-        let activatedState = try await flow.setupState()
+        let shelf = try await gate.beginShelfRead()
+        let inspectionStarted = expectation(description: "History has requested the active pantry")
+        var inspecting = false
+        let history = PantryMigrationCoordinator(store: store, ledger: ledger, gate: gate, authorize: {
+            if !inspecting {
+                inspecting = true
+                inspectionStarted.fulfill()
+            }
+            return true
+        }, clock: { instant })
+        let inspection = Task { try await history.setupState() }
+        await fulfillment(of: [inspectionStarted], timeout: 5)
+        gate.endExclusiveWrite(shelf)
+        let activatedState = try await inspection.value
         XCTAssertEqual(activatedState, .active)
         let current = try await PantryRepository(store: store, authorize: { true }).load(at: now)
         XCTAssertTrue(current.lots.isEmpty); XCTAssertTrue(current.reservations.isEmpty)

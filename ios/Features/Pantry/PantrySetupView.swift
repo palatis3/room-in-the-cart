@@ -49,7 +49,7 @@ struct PantrySetupView: View {
     }
 
     private enum Phase {
-        case loading, staging, unavailable
+        case loading, staging, waitingForStores, unavailable
         case review(PantryMigrationCoordinator, PantryMigrationCoordinator.Review)
         case ready(Scope, PantryModel)
     }
@@ -149,7 +149,7 @@ struct PantrySetupView: View {
                         Text(pantryText("Pantry setup was interrupted. Continue the reviewed setup or discard it and review again."))
                         Button(pantryText("Continue pantry setup")) { Task { await perform(.resume) } }
                         Button(pantryText("Discard unfinished setup"), role: .destructive) { Task { await perform(.discard) } }
-                    case .unavailable:
+                    case .waitingForStores, .unavailable:
                         Text(pantryText("Pantry setup could not finish. Check any pending shopping or pickup changes, then retry."))
                         Button(pantryText("Review pantry setup again")) { Task { await perform(.inspect) } }
                     case .ready: EmptyView()
@@ -167,6 +167,11 @@ struct PantrySetupView: View {
         .privacySensitive()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(destination == .prices ? .automatic : .inline)
+        .onChange(of: pickup.pantrySetupAvailable) { _, available in
+            if available, case .waitingForStores = phase {
+                Task { await perform(.inspect) }
+            }
+        }
         .task(id: scope) {
             if case .ready(let original, let model) = phase {
                 if original == scope && model.phase != .accessDenied { return }
@@ -243,12 +248,16 @@ struct PantrySetupView: View {
             case .staging: phase = .staging
             case .active:
                 if !pickup.pantryIsActive || !pickup.pantryReadIsCurrent {
-                    guard await pickup.refreshPantryStock() else { throw PantryMigrationCoordinator.Failure.sourceChanged }
+                    guard await pickup.refreshPantryStock(waitForShelf: true) else { throw PantryMigrationCoordinator.Failure.sourceChanged }
                 }
                 guard current(), let model = pickup.makePantryModel() else { throw PantryMigrationCoordinator.Failure.unauthorized }
                 phase = .ready(original, model)
             }
-        } catch { if current() { phase = .unavailable } }
+        } catch {
+            if current() {
+                phase = action == .inspect && !pickup.pantrySetupAvailable ? .waitingForStores : .unavailable
+            }
+        }
     }
 
     private func issueRows(_ review: PantryMigrationCoordinator.Review) -> [(label: String, count: Int)] {
