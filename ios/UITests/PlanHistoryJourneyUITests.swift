@@ -170,7 +170,21 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         image.lifetime = .keepAlways
         add(image)
 
-        tap(app.tabBars.buttons[spanish ? "Compras" : "Shop"])
+        let sampleBar = app.navigationBars[spanish ? "Ejemplo de comparación de cenas" : "Dinner comparison example"]
+        // The dinner decision owns the basket. Its example is a separate sheet on iOS 17
+        // and a navigation push on later runtimes.
+        if #available(iOS 18, *) {
+            tap(sampleBar.buttons["BackButton"])
+        } else {
+            tap(sampleBar.buttons[spanish ? "Cerrar" : "Close"])
+        }
+        XCTAssertTrue(sampleBar.waitForNonExistence(timeout: 5))
+        let closeBasket = app.navigationBars.buttons["dinnerDecisionCancel"]
+        tap(closeBasket)
+        XCTAssertTrue(closeBasket.waitForNonExistence(timeout: 5))
+        let shopTab = app.tabBars.buttons[spanish ? "Compras" : "Shop"]
+        XCTAssertTrue(shopTab.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        shopTab.tap()
         tap(app.buttons["openPickupList"])
         tap(app.buttons["ledger.reuseList"])
         tap(app.buttons[spanish ? "Revisar productos habituales" : "Review prior staples"])
