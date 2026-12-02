@@ -796,8 +796,12 @@ import XCTest
         let location = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", locationPrefix)).firstMatch
         reveal(location)
         let freezerLotID = try XCTUnwrap(UUID(uuidString: String(location.identifier.dropFirst(locationPrefix.count))))
-        XCTAssertFalse(app.buttons["Finish shelf count"].exists, "The shelf behind the open batch must be hidden from accessibility.")
-        tap(app.buttons["pantry.voiceUsedSome"])
+        let finishShelf = app.buttons["Finish shelf count"]
+        let usedSome = app.buttons["pantry.voiceUsedSome"]
+        reveal(usedSome)
+        XCTAssertTrue(usedSome.isEnabled && usedSome.isHittable, usedSome.debugDescription)
+        XCTAssertFalse(finishShelf.exists && finishShelf.isHittable, "The covered shelf must not receive taps through the batch detail.")
+        usedSome.tap()
         tap(app.buttons["pantry.recordOneUse"])
         tap(app.buttons["pantry.usageHistory"])
         let count = element("pantry.usageCount")
@@ -814,7 +818,8 @@ import XCTest
         reveal(fridge)
         XCTAssertTrue(fridge.label.contains("A12") && fridge.label.contains("Fridge") && fridge.label.contains("261202"), fridge.label)
         tap(app.buttons["productBatch.done"])
-        XCTAssertTrue(app.buttons["Finish shelf count"].waitForExistence(timeout: 10), app.debugDescription)
+        reveal(finishShelf)
+        XCTAssertTrue(finishShelf.isEnabled && finishShelf.isHittable, "The original shelf must be actionable again when the scan closes.")
         tap(app.buttons["Reviewed batches"])
         XCTAssertTrue(app.staticTexts["Oat milk"].exists)
         restart()
