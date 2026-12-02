@@ -453,7 +453,10 @@ import XCTest
         return inputTop
     }
     private func enterValue(_ text: String, into id: String, replacing: Bool = false) {
-        let field = app.textFields.matching(identifier: id).firstMatch
+        // SwiftUI exposes a vertical-axis field as a text view on iOS 17.
+        let editable = NSPredicate(format: "elementType == %d OR elementType == %d",
+                                   XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)
+        let field = app.descendants(matching: .any).matching(identifier: id).matching(editable).firstMatch
         let keyboard = app.keyboards.firstMatch, done = button("household-idea-keyboard-done")
         if keyboard.exists || done.exists {
             guard let top = presentedInputTop(keyboard: keyboard, done: done) else { return }
