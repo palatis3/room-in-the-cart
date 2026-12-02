@@ -45,6 +45,7 @@ private struct SharedStoreQuotesContent: View {
     @State private var first = SharedStoreQuoteDraft()
     @State private var second = SharedStoreQuoteDraft()
     @State private var openedSplit: UUID?
+    @State private var expandedPairs: Set<UUID> = []
     @State private var entering = false
     @State private var acknowledgedReviewID: UUID?
     @State private var clearing = false
@@ -123,7 +124,9 @@ private struct SharedStoreQuotesContent: View {
                 Section(StoreQuoteCopy.text("Saved comparisons and shopper proposals")) {
                     if model.pairs.isEmpty { Text(StoreQuoteCopy.text("No comparisons are available in your current scope.")) }
                     ForEach(model.pairs) { pair in
-                        DisclosureGroup {
+                        DisclosureGroup(isExpanded: Binding(get: { expandedPairs.contains(pair.id) }, set: { expanded in
+                            if expanded { expandedPairs.insert(pair.id) } else { expandedPairs.remove(pair.id) }
+                        })) {
                             if let date = serviceDate(pair.savedAt) { Text(date.formatted(date: .complete, time: .shortened)) }
                             SharedStoreQuoteFacts(options: pair.options, commitments: pair.commitments, shopID: page.shopId)
                             if model.live, pair.current(in: page),
@@ -149,13 +152,13 @@ private struct SharedStoreQuotesContent: View {
                                 ForEach(StoreQuoteChoice.allCases, id: \.self) { choice in
                                     Button(selectionLabel(pair.options[choice], shopper: page.shopper)) { Task { acknowledgedReviewID = nil; await model.prepareSelection(pair: pair, choice: choice) } }
                                         .disabled(!model.selectionAllowed(pair, choice: choice))
-                                        .accessibilityIdentifier("sharedQuotes.select." + choice.rawValue)
+                                        .accessibilityIdentifier("sharedQuotes.select." + pair.id.uuidString + "." + choice.rawValue)
                                 }
                             } else if page.shopper {
                                 ForEach(pair.proposals) { proposal in
                                     Button(selectionLabel(pair.options[proposal.choice], shopper: true)) { Task { acknowledgedReviewID = nil; await model.prepareSelection(pair: pair, choice: proposal.choice, proposalID: proposal.id) } }
                                         .disabled(!model.selectionAllowed(pair, choice: proposal.choice))
-                                        .accessibilityIdentifier("sharedQuotes.reviewProposal")
+                                        .accessibilityIdentifier("sharedQuotes.reviewProposal." + pair.id.uuidString + "." + proposal.choice.rawValue)
                                 }
                             }
                         } label: {
@@ -174,10 +177,10 @@ private struct SharedStoreQuotesContent: View {
                                 if !pair.current(in: page) { Text(StoreQuoteCopy.text("Earlier comparison · read only")) }
                             }
                             .accessibilityElement(children: .combine)
+                            .accessibilityFocused($pairFocus, equals: pair.id)
                         }
+                        .disclosureGroupStyle(LabeledFormDisclosureStyle(identifier: "sharedQuotes.pair." + pair.id.uuidString))
                         .id(pair.id)
-                        .accessibilityIdentifier("sharedQuotes.pair." + pair.id.uuidString)
-                        .accessibilityFocused($pairFocus, equals: pair.id)
                     }
                     if page.nextCursor != nil { Button(StoreQuoteCopy.text("Load earlier comparisons")) { Task { await model.load(more: true) } } }
                 }

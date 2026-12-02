@@ -39,23 +39,35 @@ import XCTest
         confirm(); counter("saves",2); counter("proposals",0)
         XCTAssertTrue(pair("East unknown / West unknown").exists, "Both edited labels must survive the private save")
 
-        XCTAssertTrue(pair("East / West").label.contains("Saved privately by you"))
-        tap(pair("East / West"))
-        tap(element("sharedQuotes.select.second"))
+        let known = pair("East / West")
+        reveal(known, fullyVisible: true)
+        XCTAssertTrue(known.label.contains("Saved privately by you"))
+        let pairID = String(known.identifier.dropFirst("sharedQuotes.pair.".count))
+        XCTAssertNotNil(UUID(uuidString: pairID))
+        expand(known)
+        let proposeWest = app.buttons["sharedQuotes.select." + pairID + ".second"]
+        reveal(proposeWest, fullyVisible: true)
+        XCTAssertEqual(proposeWest.label, "Review proposing West branch")
+        XCTAssertTrue(proposeWest.isEnabled)
+        proposeWest.tap()
         tap(app.buttons["Cancel"])
         counter("proposals",0); counter("adoptions",0)
-        tap(element("sharedQuotes.select.second"))
+        reveal(proposeWest, fullyVisible: true)
+        proposeWest.tap()
         confirm(); counter("proposals",1); counter("adoptions",0)
         capture("S27-private-save-separated-from-explicit-proposal")
 
         tap(element("fixture.s27.switch"))
         openComparison()
         XCTAssertFalse(pair("East unknown / West unknown").exists,"The shopper must not see another adult's unproposed private quote")
-        XCTAssertTrue(pair("East / West").label.contains("Proposed branch · West branch"))
-        tap(pair("East / West"))
+        let proposed = app.buttons["sharedQuotes.pair." + pairID]
+        reveal(proposed, fullyVisible: true)
+        XCTAssertTrue(proposed.label.contains("Proposed branch · West branch"))
+        expand(proposed)
         // XCTest can report a lazy Form row hittable when only its edge meets the home indicator.
-        let proposalID = "sharedQuotes.reviewProposal"
+        let proposalID = "sharedQuotes.reviewProposal." + pairID + ".second"
         guard let row = visibleQuoteRow(proposalID) else { return }
+        XCTAssertEqual(row.label, "Review adopting West branch")
         XCTAssertTrue(row.isEnabled)
         let proposal = app.buttons[proposalID]
         XCTAssertTrue(proposal.isHittable)
@@ -234,8 +246,14 @@ import XCTest
         let expectation = XCTNSPredicateExpectation(predicate:NSPredicate(format:"exists == true AND label == %@","\(label): \(n)"),object:element("fixture.s27."+id))
         XCTAssertEqual(XCTWaiter.wait(for:[expectation],timeout:12),.completed)
     }
+    private func expand(_ header: XCUIElement) {
+        XCTAssertEqual(header.value as? String, "Collapsed")
+        header.tap()
+        let pending = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Expanded"), object: header)
+        XCTAssertEqual(XCTWaiter.wait(for: [pending], timeout: 6), .completed)
+    }
     private func pair(_ names: String) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", names)).firstMatch
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "sharedQuotes.pair.", names)).firstMatch
     }
     private func element(_ id: String) -> XCUIElement { app.descendants(matching:.any).matching(identifier:id).firstMatch }
     private func tap(_ target: XCUIElement) { reveal(target); XCTAssertTrue(target.isHittable,target.debugDescription); target.tap() }
