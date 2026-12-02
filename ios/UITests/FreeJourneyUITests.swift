@@ -5377,6 +5377,8 @@ import XCTest
         XCTAssertTrue(include.isHittable && include.frame.midY < commit.frame.minY,
                       "The first corrected grocery must be reachable immediately.")
         XCTAssertFalse(app.buttons["ledgerImportResolution-1"].exists)
+        let pending = app.buttons["ledgerImportEdit-1"].value as? String
+        XCTAssertTrue(pending?.contains(spanish ? "Aún sin incluir" : "Not yet included") == true)
         capture(spanish ? "Grocery repair - review entry - es-MX" : "Grocery repair - review entry - en-US")
         include.tap()
         XCTAssertFalse(commit.isEnabled)

@@ -232,7 +232,7 @@ struct LedgerImportView: View {
                                 Button(captureText("Edit captured fields")) { beginCapture() }
                                     .disabled(model.saving || model.hasPendingSave || liveCaptureBinding != captureBinding)
                             } else {
-                                Button(ledgerText("Edit original text")) {
+                                EditOriginalGroceryButton {
                                     if isManualReview(preview) {
                                         editingOriginal = true
                                     } else {
@@ -428,7 +428,7 @@ struct LedgerImportView: View {
                                     review.choices[$0.id] != nil && review.choices[$0.id] != .skip
                                 })
                                 selectionGroup(ledgerText("Skipped"), rows: preview.lines.filter { review.choices[$0.id] == .skip })
-                                selectionGroup(ledgerText("Choose how to add"), rows: preview.lines.filter { review.choices[$0.id] == nil })
+                                selectionGroup(ledgerText("Not yet included"), rows: preview.lines.filter { review.choices[$0.id] == nil })
                             }
                             .navigationTitle(ledgerText("Preview selected list")).navigationBarTitleDisplayMode(.inline)
                             .toolbar {
@@ -1100,6 +1100,20 @@ struct LedgerPackLabelFacts: View {
     }
 }
 
+private struct EditOriginalGroceryButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(ledgerText("Edit original text"), systemImage: "square.and.pencil")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Theme.action)
+                .frame(minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+    }
+}
+
 private struct LedgerImportRowView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let compact: Bool
@@ -1175,8 +1189,7 @@ private struct LedgerImportRowView: View {
                         if let editOriginal {
                             Text(ledgerText("Several groceries? Put each on its own line."))
                                 .font(.footnote)
-                            Button(ledgerText("Edit original text"), action: editOriginal)
-                                .frame(minHeight: 44)
+                            EditOriginalGroceryButton(action: editOriginal)
                                 .accessibilityIdentifier("ledgerImportRepairSource")
                         }
                         if choice == .skip {
@@ -1229,10 +1242,12 @@ private struct LedgerImportRowView: View {
             }
         }
     }
+    private var offersDirectInclusion: Bool { matches.isEmpty && line.capture == nil }
+
     private var compactStatus: String {
         if choice == .skip { return ledgerText("Skipped") }
         if let invalidAmount { return invalidAmount.selection.invalidAmountMessage }
-        if choice == nil { return ledgerText("Choose how to add") }
+        if choice == nil { return offersDirectInclusion ? ledgerText("Not yet included") : ledgerText("Choose how to add") }
         if line.unresolvedReason != nil && QuickGrocery.plainName(line.originalText) == nil {
             return ledgerText("Quantity unresolved")
         }
@@ -1254,7 +1269,7 @@ private struct LedgerImportRowView: View {
             Text(ledgerText("A matching item is already listed. Is this the same need or an additional amount?"))
                 .font(.subheadline)
         }
-        if matches.isEmpty, choice == nil, line.capture == nil {
+        if offersDirectInclusion, choice == nil {
             Button(ledgerText("Include")) { restoreChoice(.addNew, false) }
                 .frame(minHeight: 44)
                 .accessibilityLabel(ledgerFormat("Include %@", line.name))

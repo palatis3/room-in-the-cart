@@ -18,6 +18,23 @@
         }
       }
     },
+    "Not yet included": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not yet included"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún sin incluir"
+          }
+        }
+      }
+    },
     "Ready to include in %@": {
       "extractionState": "manual",
       "localizations": {
