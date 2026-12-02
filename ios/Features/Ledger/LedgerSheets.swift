@@ -1187,16 +1187,14 @@ private struct LedgerImportFields: View {
             Text(captureText("Destination") + ": " + capture.destination)
             if !line.exclusions.isEmpty { Text(captureText("Exclusions") + ": " + line.exclusions.joined(separator: "; ")) }
         } else {
-            WorkingField(ledgerText("Item name")) {
+            WorkingField(ledgerText("Item name"), onTitleTap: { inputFocus.wrappedValue = .name(line.id) }) {
                 TextField(ledgerText("Item name"), text: $line.name, prompt: Text(""), axis: .vertical)
                     .focused(inputFocus, equals: .name(line.id))
                     .accessibilityIdentifier("ledgerImportName-\(number)")
                     .textFieldStyle(.roundedBorder)
                     .id(LedgerImportField.name(line.id))
             }
-            .contentShape(Rectangle())
-            .simultaneousGesture(TapGesture().onEnded { inputFocus.wrappedValue = .name(line.id) })
-            WorkingField(shoppingText("Quantity (optional)")) {
+            WorkingField(shoppingText("Quantity (optional)"), onTitleTap: { inputFocus.wrappedValue = .amount(line.id) }) {
                 TextField(shoppingText("Quantity (optional)"), text: $amount, prompt: Text(""))
                     .keyboardType(.numbersAndPunctuation)
                     .focused(inputFocus, equals: .amount(line.id))
@@ -1204,8 +1202,6 @@ private struct LedgerImportFields: View {
                     .accessibilityIdentifier("ledgerImportAmount-\(number)")
                     .id(LedgerImportField.amount(line.id))
             }
-            .contentShape(Rectangle())
-            .simultaneousGesture(TapGesture().onEnded { inputFocus.wrappedValue = .amount(line.id) })
             GroceryUnitPicker(unit: $unit, allowsPackages: allowsPackages)
                 .accessibilityIdentifier("ledgerImportUnit-\(number)")
         }

@@ -289,18 +289,27 @@ func journalStackedMenu<Content: View>(_ title: String, value: String, id: Strin
 /// One input with a name that remains visible after a value has been entered.
 struct WorkingField<Content: View>: View {
     let title: String
+    let onTitleTap: (() -> Void)?
     @ViewBuilder let content: Content
 
-    init(_ title: String, @ViewBuilder content: () -> Content) {
+    init(_ title: String, onTitleTap: (() -> Void)? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.onTitleTap = onTitleTap
         self.content = content()
     }
 
     var body: some View {
+        let caption = Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
+            .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
-                .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-                .accessibilityHidden(true)
+            if let onTitleTap {
+                caption.frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onTitleTap)
+                    .accessibilityHidden(true)
+            } else {
+                caption.accessibilityHidden(true)
+            }
             content.accessibilityLabel(title)
         }
         .padding(.vertical, 3)
