@@ -253,6 +253,18 @@ extension LedgerWorkspace {
         try shops[index].appendKitRows(rows, operation: "addPreviousGroceries")
     }
 
+    /// A History review names its own destination without changing the working list.
+    public mutating func buyCheckedGroceryAgain(lineID: UUID, from sourceID: UUID, sourceRevision: UUID,
+                                                 to destinationID: UUID, destinationRevision: UUID) throws {
+        guard sourceID != destinationID, let source = shops.first(where: { $0.id == sourceID }),
+              source.revisionID == sourceRevision, let line = source.lines.first(where: { $0.id == lineID }),
+              line.isChecked, !line.isHandled, !line.isTrashed,
+              let row = source.previousGroceryRows.first(where: { $0.id == lineID }),
+              let index = shops.firstIndex(where: { $0.id == destinationID && $0.revisionID == destinationRevision })
+        else { throw LedgerError.stalePreview }
+        try shops[index].appendKitRows([row], operation: "addPreviousGroceries")
+    }
+
     public mutating func transferStanding(_ item: StandingListItem, shopID: UUID, revision: UUID) throws {
         let targetIndex = try selectedPickup(shopID, revision: revision)
         var target = shops[targetIndex]

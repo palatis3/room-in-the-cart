@@ -10,6 +10,15 @@ func shelfFormat(_ key: String, _ args: CVarArg...) -> String {
 }
 
 extension PickedShelfPrice {
+    /// A weight rate already specifies a physical quantity. A per-pack count alone
+    /// cannot establish what that pack contains.
+    func comparisonOffer(product: String) -> ShelfPriceOffer? {
+        guard unit.dimension == .mass else { return nil }
+        let basis = Quantity(amount: .one, unit: unit, originalLiteral: "")
+        return ShelfPriceOffer(product: product, variant: "", pack: .init(perPackage: basis),
+                              amountMinor: rate.minorUnits, currency: rate.currency.rawValue, eligibility: "", tax: nil)
+    }
+
     /// Price entry asks for a measurement in the rate's unit. An imported record can use a different weight unit.
     func editableMeasurement(locale: Locale) -> String {
         guard let measured, let exact = try? measured.converted(to: unit) else { return "" }
@@ -51,7 +60,12 @@ struct InStorePriceEditor: View {
     @State private var membership: Bool
     @State private var weighted: Bool
     @State private var confirmed: Bool
+    @EnvironmentObject private var pickup: PickupModel
+    @Environment(\.pantryDigestAccess) private var priceAccess
     @State private var showingNewList = false
+    @State private var comparing = false
+    @State private var comparisonDate = Date()
+    @State private var enteredRate = false
     @State private var revision: UUID
 
     init(model: LedgerModel, shop: ShoppingLedger, line: ShoppingLine, createList: @escaping (String, Currency) -> Void) {
@@ -169,6 +183,23 @@ struct InStorePriceEditor: View {
             } else if (try? entry()) == nil && !amount.isEmpty {
                 Text(shelfText("Check the shelf price and picked amount. Use a whole number for packs."))
             }
+            if authorize(), model.shop?.revisionID == revision, priceAccess?.authorized() == true,
+               enteredRate, mode == .weight, !membership, discount.isEmpty, line.pinnedCoupon == nil,
+               let value = try? entry(), let offer = value.shelf?.comparisonOffer(product: line.name) {
+                Button(pantryText("Compare with my last purchase")) {
+                    comparisonDate = Date()
+                    comparing = true
+                }.accessibilityIdentifier("inStorePrice.comparePurchase")
+                .sheet(isPresented: $comparing) {
+                    NavigationStack {
+                        if authorize(), model.shop?.revisionID == revision, priceAccess?.authorized() == true {
+                            PickedPriceComparison(pickup: pickup, offer: offer, store: shop.currentStop.name, asOf: comparisonDate)
+                                .id(pickup.pantrySnapshot?.state.revision)
+                                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Done")) { comparing = false } } }
+                        }
+                    }
+                }
+            }
             if model.hasPendingSave || model.error != nil {
                 LedgerSaveStatus(model: model, showsLastSave: false, onRetried: { dismiss() })
             }
@@ -181,7 +212,7 @@ struct InStorePriceEditor: View {
         .onChange(of: discount) { _, _ in confirmed = false }
         .onChange(of: membership) { _, _ in confirmed = false }
         .onChange(of: weighted) { _, _ in confirmed = false }
-        .onChange(of: amount) { _, _ in confirmed = false }
+        .onChange(of: amount) { _, _ in confirmed = false; enteredRate = true }
         .onChange(of: measurement) { _, _ in confirmed = false }
         .onChange(of: unit) { _, _ in amount = ""; measurement = ""; confirmed = false }
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Cancel")) { dismiss() } } }
@@ -237,5 +268,29 @@ struct InStorePriceEditor: View {
         case .pack: shelfFormat("Price per pack (%@)", shop.basis.currency.rawValue)
         case .weight: shelfFormat("Price per %@ (%@)", unit.comparisonLabel(for: .one), shop.basis.currency.rawValue)
         }
+    }
+}
+
+
+private struct PickedPriceComparison: View {
+    @ObservedObject var pickup: PickupModel
+    let offer: ShelfPriceOffer
+    let store: String
+    let asOf: Date
+    @Environment(\.pantryDigestAccess) private var access
+    @State private var pantry: PantryModel?
+
+    var body: some View {
+        WorkingForm {
+            if access?.authorized() == true {
+                Text(verbatim: offer.product).font(.headline)
+                if let pantry {
+                    ShelfPaidPriceView(model: pantry, offer: offer, asOf: asOf, store: store)
+                } else { ProgressView(pantryText("Looking up paid prices")) }
+            }
+        }
+        .task { if access?.authorized() == true { pantry = pickup.makePantryModel() } }
+        .navigationTitle(pantryText("Compare with my last purchase"))
+        .privacySensitive()
     }
 }

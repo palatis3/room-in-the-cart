@@ -45,6 +45,22 @@ final class ShoppingTripTests: XCTestCase {
         XCTAssertEqual(try reopen(shop).pickedCartSubtotal.picked, 1)
     }
 
+    func testCorrectionAfterLosingTheUndoSnapshotKeepsPartialPick() throws {
+        var shop = ShoppingLedger(basis: .init(branch: "Mercado"))
+        let line = try shop.addManualLine(name: "Pears", quantity: .init(amount: Rational(3), unit: .count, originalLiteral: "3"))
+        try shop.pickPart(lineID: line, amount: .one, expectedRevision: shop.revisionID)
+        try shop.markUnavailable(lineID: line, expectedRevision: shop.revisionID)
+        XCTAssertThrowsError(try shop.resumePicking(lineID: line, expectedRevision: shop.revisionID))
+        try shop.updateLine(lineID: line, name: "Pears", notes: "Next aisle", aisle: "")
+        XCTAssertNil(shop.lines[0].tripUndo)
+        XCTAssertEqual(shop.outcomeAtCurrentStop(shop.lines[0]), .unavailable)
+        try shop.resumePicking(lineID: line, expectedRevision: shop.revisionID)
+        XCTAssertNil(shop.outcomeAtCurrentStop(shop.lines[0]))
+        XCTAssertFalse(shop.lines[0].isChecked)
+        XCTAssertEqual(try shop.pickedQuantity(forLineID: line)?.amount, .one)
+        XCTAssertEqual(try shop.outstandingQuantity(forLineID: line)?.amount, try Rational(2))
+    }
+
     func testLegacyCheckAndUnresolvedQuantityCanBeReopenedWithoutInventingStock() throws {
         var shop = ShoppingLedger()
         let id = try shop.addManualLine(name: "Cilantro", quantity: nil)

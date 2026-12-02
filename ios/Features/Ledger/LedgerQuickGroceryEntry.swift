@@ -675,8 +675,9 @@ struct LedgerDepartmentPicker: View {
     let shop: ShoppingLedger
     let line: ShoppingLine
     let labels: [String]
+    var authorize: @MainActor () -> Bool = { true }
     @State private var showingDepartments = false
-    private var department: String { line.aisle }
+    private var department: String { model.workspace.listLayout.department(for: line, in: shop) }
     private var title: String { quickGroceryFormat("Department for %@", line.name) }
 
     var body: some View {
@@ -696,7 +697,7 @@ struct LedgerDepartmentPicker: View {
             ForEach([""] + labels, id: \.self) { label in
                 Button {
                     Task {
-                        _ = await model.change(key: "department-\(line.id)") { candidate in
+                        _ = await model.change(key: "department-\(line.id)", reviewedPantryBasis: nil, authorize: authorize) { candidate in
                             guard candidate.selectedShopID == shop.id, let current = candidate.shops.first(where: { $0.id == shop.id }),
                                   current.revisionID == shop.revisionID, let source = current.lines.first(where: { $0.id == line.id }),
                                   candidate.listLayout.department(for: source, in: current) == department else { throw LedgerError.stalePreview }

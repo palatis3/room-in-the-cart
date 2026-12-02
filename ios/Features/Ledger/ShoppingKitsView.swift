@@ -223,9 +223,7 @@ struct PreviousGroceryTrips: View {
     @State private var selected: SelectedTrip?
 
     private var editable: Bool {
-        guard authorize(), model.shop?.id == destinationID, pickup.ready, !pickup.saving, !pickup.hasPendingSave else { return false }
-        guard let journey = pickup.journeys.first(where: { $0.id == destinationID }) else { return true }
-        return journey.closedAt == nil && (journey.basket == nil || journey.basket?.phase == .draft)
+        authorize() && model.shop?.id == destinationID && pickup.canEditPrivateShoppingList(destinationID)
     }
 
     var body: some View {

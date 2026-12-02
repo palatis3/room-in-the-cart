@@ -54,6 +54,16 @@ struct TripMeasure {
 }
 
 extension ShoppingLedger {
+    func stopOutcomeLabel(for line: ShoppingLine) -> String? {
+        switch outcomeAtCurrentStop(line) {
+        case .unavailable:
+            let stop = currentStop.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return stop.isEmpty ? tripText("Couldn’t find it at this stop") : tripFormat("Couldn’t find it at %@", stop)
+        case .deferred: return tripText("Left for next time")
+        case nil: return nil
+        }
+    }
+
     /// Working rows show the remaining purchase. The detail retains the full pick history.
     func groceryRowAmount(_ line: ShoppingLine, measure: TripMeasure?) -> String? {
         guard let measure else { return shoppingRowQuantity(for: line) }
@@ -75,6 +85,27 @@ extension ShoppingLedger {
     }
 }
 
+/// Resolve the visit and the line again before exposing its correction controls.
+struct StopObservationReview: View {
+    @ObservedObject var model: LedgerModel
+    let shopID: UUID
+    let stopID: UUID
+    let lineID: UUID
+    let close: () -> Void
+
+    var body: some View {
+        Group {
+            if let shop = model.shop, shop.id == shopID, shop.currentStop.id == stopID,
+               let line = shop.lines.first(where: { $0.id == lineID }), shop.outcomeAtCurrentStop(line) != nil {
+                TripItemDetail(model: model, shopID: shopID, lineID: lineID, onSaved: { _ in }) { _, _ in EmptyView() }
+            } else {
+                Text(ledgerText("This pickup changed. Close these edits and reopen the current pickup details."))
+            }
+        }
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Done"), action: close) } }
+    }
+}
+
 struct TripItemDetail<SourceContent: View>: View {
     @ObservedObject var model: LedgerModel
     let shopID: UUID
@@ -82,11 +113,16 @@ struct TripItemDetail<SourceContent: View>: View {
     let onSaved: (UUID) -> Void
     var placeActions: InStorePlaceActions? = nil
     @ViewBuilder var sourceContent: (ShoppingLedger, ShoppingLine) -> SourceContent
+    @EnvironmentObject private var pickup: PickupModel
     @Environment(\.shoppingListAuthorization) private var authorize
+    private var canEditRequest: Bool {
+        authorize() && model.shop?.id == shopID && pickup.canEditPrivateShoppingList(shopID)
+    }
     @Environment(\.dismiss) private var dismiss
     @FocusState private var editing: Bool
     @State private var amount = ""
     @State private var editingPart = false
+    @State private var editingSource: LedgerContribution?
     @State private var reviewedRevision: UUID?
 
     var body: some View {
@@ -114,6 +150,18 @@ struct TripItemDetail<SourceContent: View>: View {
                         }
                     }
                 }
+                if !line.isChecked, canEditRequest {
+                    Section {
+                        LedgerDepartmentPicker(model: model, shop: shop, line: line,
+                            labels: model.workspace.listLayout.departmentChoices(in: shop), authorize: { canEditRequest })
+                        if let source = shop.ordinaryQuantitySource(for: line, contributions: shop.contributions(forLineID: lineID),
+                                                                   typedItemBatches: shop.directEntryBatchIDs) {
+                            Button(tripText("Edit requested quantity")) { editingSource = source }
+                                .disabled(model.saving || model.hasPendingSave)
+                                .accessibilityIdentifier("trip.editRequestedQuantity")
+                        }
+                    }
+                }
                 if !line.isChecked && shop.outcomeAtCurrentStop(line) == nil {
                     if let measure {
                         let remaining = try? shop.outstandingQuantity(forLineID: lineID)
@@ -134,13 +182,18 @@ struct TripItemDetail<SourceContent: View>: View {
                         save(shop) { try $0.markUnavailable(lineID: lineID, expectedRevision: shop.revisionID) }
                     }.frame(minHeight: 44).accessibilityIdentifier("tripUnavailable")
                 }
-                if let outcome = shop.outcomeAtCurrentStop(line) {
-                    Label(tripText(outcome == .unavailable ? "Couldn’t find it at this stop" : "Left for next time"), systemImage: "clock")
+                if let reason = shop.stopOutcomeLabel(for: line) {
+                    Label(reason, systemImage: "clock")
                 }
                 if line.tripUndo != nil {
                     Button(tripFormat("Undo for %@", line.name)) {
                         save(shop) { try $0.undoTripChange(lineID: lineID, expectedRevision: shop.revisionID) }
                     }.frame(minHeight: 44)
+                }
+                if line.tripUndo == nil, shop.outcomeAtCurrentStop(line) != nil {
+                    Button(tripText("Return to picking")) {
+                        save(shop) { try $0.resumePicking(lineID: lineID, expectedRevision: shop.revisionID) }
+                    }
                 }
                 NavigationLink(tripText("Preferred stores")) {
                     TripStorePreferences(model: model, shop: shop, line: line)
@@ -154,6 +207,16 @@ struct TripItemDetail<SourceContent: View>: View {
                 LedgerSaveStatus(model: model, showsLastSave: false, onRetried: finish)
             }
         }.navigationTitle(tripText("Item details")).navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $editingSource) { source in
+            NavigationStack {
+                if canEditRequest, let shop = model.shop, shop.id == shopID,
+                   let line = shop.lines.first(where: { $0.id == lineID }),
+                   shop.ordinaryQuantitySource(for: line, contributions: shop.contributions(forLineID: lineID),
+                                               typedItemBatches: shop.directEntryBatchIDs)?.id == source.id {
+                    LedgerContributionEditor(model: model, shopID: shopID, contribution: source, authorize: { canEditRequest })
+                }
+            }
+        }
         .keyboardDoneAction(visible: editing, title: quickGroceryText("Dismiss keyboard"), identifier: "tripPartKeyboardDone") { editing = false }
     }
 

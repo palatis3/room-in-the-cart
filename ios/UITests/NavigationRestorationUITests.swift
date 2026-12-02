@@ -342,6 +342,95 @@ import XCTest
         capture("Market Journal - Shop after picking one of four pears")
     }
 
+    func testStopOutcomeFromShopAndFullListSurvivesSpanishRelaunch() {
+        launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
+        let entry = element("quickGrocery.name")
+        tap(entry)
+        entry.typeText("Limes\n")
+        XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
+        tap(app.buttons["quickGrocery.dismissKeyboard"])
+        let id = app.buttons["Check Limes"].identifier.replacingOccurrences(of: "shop.check-", with: "")
+        tap(app.buttons["shop.startPicking"])
+        tap(app.buttons["tripDetails-" + id])
+        tap(app.buttons["Department for Limes"])
+        tap(app.buttons["Produce"])
+        tap(app.buttons["trip.editRequestedQuantity"])
+        let amount = app.textFields["Quantity (optional)"]
+        tap(amount)
+        app.typeText("3")
+        tap(app.buttons["ledgerSaveContributionChanges"])
+        tap(app.buttons["tripUnavailable"])
+        tap(app.buttons["tripReminders.finish"])
+        let observation = app.buttons["shop.check-" + id]
+        reveal(observation)
+        XCTAssertEqual(observation.label, "Review stop for Limes")
+        XCTAssertEqual(observation.value as? String, "Couldn’t find it at this stop")
+        XCTAssertFalse(app.buttons["Check Limes"].exists)
+        capture("Shop shows the saved stop outcome")
+
+        app.terminate()
+        app.launchArguments = ["--ui-testing", "-AppleLanguages", "(es-MX)", "-AppleLocale", "es_MX",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        reveal(observation)
+        XCTAssertEqual(observation.label, "Revisar la parada para Limes")
+        XCTAssertEqual(observation.value as? String, "No lo encontré en esta tienda")
+        tap(app.buttons["openPickupList"])
+        let row = app.buttons["ledgerCheck-" + id]
+        reveal(row)
+        XCTAssertEqual(row.value as? String, "No lo encontré en esta tienda")
+        capture("Spanish large text full list keeps the same visit")
+        tap(row)
+        tap(app.buttons["Deshacer el cambio de Limes"])
+        reveal(row)
+        XCTAssertNotEqual(row.label, "Revisar la parada para Limes")
+        let details = app.buttons["ledgerInspect-" + id]
+        XCTAssertTrue((details.value as? String)?.contains("3") == true)
+        XCTAssertTrue((details.value as? String)?.contains("Produce") == true)
+    }
+
+    func testCheckedGroceryHistoryCopiesToExplicitDestinationWithoutReopening() {
+        launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
+        let entry = element("quickGrocery.name")
+        tap(entry)
+        entry.typeText("Oat milk\n")
+        XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
+        tap(app.buttons["quickGrocery.dismissKeyboard"])
+        let checked = app.buttons["Check Oat milk"]
+        let originalID = checked.identifier.replacingOccurrences(of: "shop.check-", with: "")
+        tap(checked)
+        tap(app.buttons["openPickupList"])
+        tap(app.buttons["ledgerShopPicker"])
+        tap(app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ledger.createAnotherList", "Create another list")).firstMatch)
+        let name = element("ledgerShopName")
+        tap(name)
+        name.typeText("Friday market")
+        tap(app.buttons["ledgerCreateShop"])
+        app.assertSelectedShoppingList(named: "Friday market")
+        tap(app.tabBars.buttons["History"])
+        let history = app.buttons["records.checkedGroceries"]
+        reveal(history)
+        XCTAssertTrue(history.label.contains("Oat milk") && history.label.contains("Shopping list"))
+        tap(history)
+        tap(app.buttons["history.buyAgain-" + originalID])
+        let review = app.buttons["history.buyAgain.review"]
+        XCTAssertFalse(review.isEnabled)
+        tap(element("history.buyAgain.destination"))
+        tap(app.buttons["Friday market"])
+        tap(review)
+        XCTAssertTrue(app.staticTexts["Add to Friday market"].exists || app.staticTexts["ADD TO FRIDAY MARKET"].exists)
+        tap(app.buttons["history.buyAgain.apply"])
+        XCTAssertTrue(app.buttons["Reopen Oat milk"].waitForExistence(timeout: 8))
+        tap(app.navigationBars["Recently checked groceries"].buttons["Done"])
+        tap(app.tabBars.buttons["Shop"])
+        app.assertSelectedShoppingList(named: "Friday market")
+        let added = app.buttons["Check Oat milk"]
+        reveal(added)
+        XCTAssertNotEqual(added.identifier, "ledgerCheck-" + originalID)
+    }
+
     func testNamedCheckUndoSurvivesRelaunchAndRestoresOnlyTheCheckedRow() {
         launch(reset: true)
         tap(app.tabBars.buttons["Shop"])
