@@ -62,6 +62,7 @@ DELIVERY_SHARDS = {
         "testConfirmedOrderCancelAndLostReplyRecoverOnceAfterRestart",
         "testSpanishLargestTextConfirmedOrderCancelAndLostReplyRecoverOnceAfterRestart",
         "testShopperLeavesOriginalDinnerOpenAfterAnUnresolvedReplacementPreview",
+        "testMissingPlacedDinnerReturnsToCurrentCoverageInBothLanguages",
         "testShopperReplacesWednesdayAfterPickupAndKeepsTuesdaysShortage",
         "testShopperSavesDatedCookCopyAndReopensRecipientSendRecord",
         "testShopperReviewsExactEditedCookWordingBeforeReadback",
