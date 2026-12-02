@@ -1356,6 +1356,38 @@ final class RoomInTheCartUITests: XCTestCase {
         }
     }
 
+    func testFirstSharedTextCreatesANamedListAndReturnsToExplicitReviewInBothLanguages() {
+        for spanish in [false, true] {
+            app.launchArguments = ["--ui-testing", "--reset-test-workspace", "--shared-text-inbox-fixture",
+                "-AppleLanguages", spanish ? "(es)" : "(en)", "-AppleLocale", spanish ? "es_MX" : "en_US"]
+            app.launch()
+            tap(tabButton(spanish ? "Compras" : "Shop", symbol: "cart"))
+            tap(app.buttons["shop.sharedGroceryDrafts"])
+            let create = app.buttons["sharedText.createList"]
+            XCTAssertTrue(create.waitForExistence(timeout: 8))
+            XCTAssertEqual(create.label, spanish ? "Crear lista de compras" : "Create shopping list")
+            tap(create)
+            tap(app.navigationBars.buttons[spanish ? "Cancelar" : "Cancel"])
+            XCTAssertTrue(create.waitForExistence(timeout: 5))
+            let draftID = "sharedText.discard.42980000-0000-4000-8000-000000000001"
+            XCTAssertTrue(app.buttons[draftID].exists)
+            tap(create)
+            let name = app.descendants(matching: .any).matching(identifier: "ledgerShopName").firstMatch
+            tap(name)
+            name.typeText("Lista de Ana")
+            tap(app.buttons["ledger.shopName.done"])
+            tap(app.buttons["ledgerCreateShop"])
+            XCTAssertTrue(app.buttons[draftID].waitForExistence(timeout: 8))
+            tap(app.buttons["sharedText.review.42980000-0000-4000-8000-000000000001"])
+            XCTAssertTrue(app.staticTexts["Lista de Ana"].waitForExistence(timeout: 5))
+            let wording = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Arroz y frijoles")).firstMatch
+            XCTAssertTrue(wording.exists)
+            tap(app.navigationBars.buttons[spanish ? "Cancelar" : "Cancel"])
+            XCTAssertTrue(app.buttons[draftID].waitForExistence(timeout: 8))
+            app.terminate()
+        }
+    }
+
     func testSharedTextDraftCanCancelDiscardAndConfirmOnlyThatDraftInBothLanguages() {
         for spanish in [false, true] {
             app.launchArguments = ["--ui-testing", "--reset-test-workspace", "--shared-text-inbox-fixture",

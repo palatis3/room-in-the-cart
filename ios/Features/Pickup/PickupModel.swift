@@ -158,6 +158,9 @@ struct PickupOffer: Codable, Equatable, Identifiable {
     let fallback: String
     var householdPreference: String
     var retailerResponse: String
+    var awaitingRetailerResponse: Bool {
+        retailerResponse.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
     var evaluation: PickupOfferEvaluationEvidence? = nil
 }
 struct PickupRecoveryPreparation: Codable, Equatable {
@@ -430,6 +433,7 @@ struct PickupPersistenceLocation {
         }
     }
     @Published private(set) var journeys: [PickupJourney] = []
+    var arrivalDrafts = ArrivalDrafts()
     @Published var selectedID: UUID?
     @Published private(set) var ready = false
     @Published private(set) var saving = false
@@ -609,6 +613,7 @@ struct PickupPersistenceLocation {
     /// The cleanup authority stays valid while all earlier food editors expire.
     func invalidatePantryAfterErasure() {
         guard let configuration = pantryConfiguration else { return }
+        arrivalDrafts = ArrivalDrafts()
         pantryReaderGeneration = UUID()
         if usesLivePantry {
             installPrivatePantry(ledger: configuration.ledger, journal: configuration.pendingStore, gate: configuration.gate, privateDinnerActorID: configuration.privateDinnerActorID,
@@ -630,6 +635,7 @@ struct PickupPersistenceLocation {
     }
 
     func suspendPrivatePantry() {
+        arrivalDrafts = ArrivalDrafts()
         guard usesLivePantry, pantryConfiguration != nil else { return }
         privatePantryGeneration = UUID()
         receiptAliasPersona = nil; receiptDraftOwner = nil; livePantryScope = nil; retiredPantryReceipt = nil
@@ -1124,6 +1130,9 @@ struct PickupPersistenceLocation {
         _ = try await store.erase(id: id, expectedRevision: expectedRevision, operationID: operationID, at: clock())
         // Once erasure commits, never leave its content visible even if refreshing
         // another record fails. An exact operation retry returns the same tombstone.
+        if let order = journeys.first(where: { $0.id == id })?.pickup?.orderID, arrivalDrafts.orderID == order {
+            arrivalDrafts = ArrivalDrafts()
+        }
         storeRevisions[id] = nil
         journeys.removeAll { $0.id == id }
         if selectedID == id { selectedID = journeys.first?.id }
@@ -1390,9 +1399,9 @@ struct PickupPersistenceLocation {
                           reviewedPantryBasis: review.basis)
     }
 
-    @discardableResult func change(reviewedLedger: CheckoutLedgerBasis? = nil, _ edit: (inout PickupJourney) throws -> Void) async -> Bool {
+    @discardableResult func change(reviewedLedger: CheckoutLedgerBasis? = nil, authorize: (@MainActor () -> Bool)? = nil, _ edit: (inout PickupJourney) throws -> Void) async -> Bool {
         guard var value = journey, !saving, pending == nil else { return false }
-        do { try edit(&value); return await save(value, reviewedLedger: reviewedLedger) }
+        do { try edit(&value); return await save(value, authorize: authorize, reviewedLedger: reviewedLedger) }
         catch { self.error = pTr("Check the amounts and units. Your saved pickup has not changed."); return false }
     }
     @discardableResult func setQuote(_ quote: CheckoutQuote, cap: CheckoutCap?, reviewed draft: PickupCheckoutDraft? = nil) async -> Bool {

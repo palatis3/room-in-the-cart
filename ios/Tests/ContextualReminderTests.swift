@@ -248,12 +248,58 @@ import UserNotifications
         XCTAssertNil(f.surfaces.destination)
         await f.surfaces.foreground()
         await settle { f.surfaces.destination != nil }
-        guard case .offer(let journeyID, let offerID) = f.surfaces.destination else {
+        guard case .offer(let route) = f.surfaces.destination else {
             return XCTFail("The queued notification should open the unchanged offer after cutoff")
         }
-        XCTAssertEqual(journeyID, before.id)
-        XCTAssertEqual(offerID, intent.targetID)
+        XCTAssertEqual(route.journeyID, before.id)
+        XCTAssertEqual(route.offerID, intent.targetID)
         XCTAssertEqual(f.pickup.journey, before, "Opening a late offer must not report a fill")
+    }
+
+    func testOfferReminderCanOnlyEditItsExactUnansweredOfferWithinTheReviewedRevisionAndCutoff() async throws {
+        var currentTime = now
+        let f = try await fixture(clock: { currentTime })
+        let original = try XCTUnwrap(f.pickup.journey?.offers.first)
+        let similar = PickupOffer(id: UUID(), lineID: original.lineID, replacement: original.replacement,
+            required: original.required, remainingOriginal: original.remainingOriginal, price: original.price, ceiling: nil,
+            deadline: original.deadline, fallback: "", householdPreference: "", retailerResponse: "")
+        let added = await f.pickup.change { $0.offers.append(similar) }
+        XCTAssertTrue(added)
+        let before = try XCTUnwrap(f.pickup.journey)
+        let reminder = try await storedOfferReminder(in: f)
+        f.surfaces.receiveReminderTap(reminder.routeHandle)
+        await settle { f.surfaces.destination != nil }
+        guard case .offer(let route) = f.surfaces.destination else { return XCTFail("Open the exact reminded offer") }
+        XCTAssertEqual(route.offerID, original.id)
+        XCTAssertEqual(f.surfaces.actionableOffer(for: route), original)
+        currentTime = original.deadline.cutoff
+        XCTAssertNil(f.surfaces.actionableOffer(for: route))
+        var answer = original
+        answer.retailerResponse = "Answered"
+        let afterCutoff = await f.pickup.saveReviewedOffer(answer, journeyID: before.id, original: original,
+            authorize: { f.surfaces.actionableOffer(for: route) == original })
+        XCTAssertFalse(afterCutoff)
+        XCTAssertEqual(f.pickup.journey, before)
+        currentTime = now
+        let unrelated = await f.pickup.change { $0.deferred.removeAll() }
+        XCTAssertTrue(unrelated)
+        XCTAssertNil(f.surfaces.actionableOffer(for: route))
+        XCTAssertEqual(f.surfaces.offerJourney(for: route)?.offers, before.offers)
+
+        let answered = await f.pickup.saveReviewedOffer(answer, journeyID: before.id, original: original)
+        XCTAssertTrue(answered)
+        let latest = try XCTUnwrap(f.surfaces.offerJourney(for: route))
+        let current = SurfaceOfferRoute(workspaceID: route.workspaceID, journeyID: route.journeyID,
+            offerID: original.id, sourceRevision: latest.revision, persona: route.persona, generation: route.generation)
+        XCTAssertNotNil(latest.unfilledOffers(at: now).first { $0.id == original.id })
+        XCTAssertNil(f.surfaces.actionableOffer(for: current))
+        XCTAssertFalse(f.surfaces.reminderTargets.contains { $0.id == original.id })
+        XCTAssertTrue(f.surfaces.reminderTargets.contains { $0.id == similar.id })
+        let removed = await f.pickup.change { $0.offers.removeAll { $0.id == original.id } }
+        XCTAssertTrue(removed)
+        XCTAssertNil(f.surfaces.actionableOffer(for: current))
+        f.access.protect()
+        XCTAssertNil(f.surfaces.offerJourney(for: route))
     }
 
     func testQueuedTapCannotOpenChangedOfferOrExposeItWhileLocked() async throws {
@@ -418,10 +464,10 @@ extension ContextualReminderTests {
         f.surfaces.receiveReminderTap(intent.routeHandle)
         await f.surfaces.foreground()
         await settle { f.surfaces.destination != nil }
-        guard case .offer(let journeyID, let offerID) = f.surfaces.destination else {
+        guard case .offer(let route) = f.surfaces.destination else {
             return XCTFail("A retained future receipt prematurely suppressed the pending offer reminder")
         }
-        XCTAssertEqual(journeyID, before.id); XCTAssertEqual(offerID, offer.id)
+        XCTAssertEqual(route.journeyID, before.id); XCTAssertEqual(route.offerID, offer.id)
         let pending = try await f.surfaces.reminderStore?.get(intent.id)
         XCTAssertEqual(pending?.intent, intent, "Reconciliation must retain this exact reminder before the observed arrival instant")
         XCTAssertNotEqual(pending?.status, .cancelled)

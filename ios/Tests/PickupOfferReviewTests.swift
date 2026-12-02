@@ -29,6 +29,51 @@ final class PickupOfferReviewTests: XCTestCase {
     }
     private func location() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) }
 
+    func testSameNameArrivalLinesKeepSeparateEvidenceInEnglishAndSpanish() throws {
+        let first = PickupOrderLine(id: UUID(), branchID: "Private branch", name: "Milk", ordered: quantity(2))
+        let second = PickupOrderLine(id: UUID(), branchID: first.branchID, name: first.name, ordered: quantity(4))
+        let third = PickupOrderLine(id: UUID(), branchID: first.branchID, name: first.name, ordered: quantity(2))
+        let lines = [first, second, third]
+        for language in ["en", "es"] {
+            let unit = language == "en" ? "units" : "unidades"
+            let labels = lines.map { arrivalLineLabel($0, in: lines, language: language) }
+            XCTAssertEqual(labels[0], "Milk · 2 " + unit + (language == "en" ? " · Order line 1" : " · Renglón 1 del pedido"))
+            XCTAssertEqual(labels[1], "Milk · 4 " + unit)
+            XCTAssertEqual(Set(labels).count, 3)
+            XCTAssertFalse(labels.joined().contains(first.branchID))
+        }
+        var ledger = try PickupLedger(orderID: UUID(), orderLines: lines)
+        var draft = ArrivalLineEntry(line: first, occurred: now)
+        draft.item = "Replacement milk"
+        draft.received = "1"
+        draft.usable = "1"
+        draft.matched = true
+        draft.disposition = .noFill
+        let (missing, observation) = try draft.evidence(for: first, orderID: ledger.orderID)
+        XCTAssertEqual(missing.itemName, first.name)
+        XCTAssertEqual(missing.received, quantity(0))
+        XCTAssertNil(observation)
+        XCTAssertTrue(try ledger.receive(missing))
+        XCTAssertFalse(try ledger.receive(missing))
+        XCTAssertThrowsError(try draft.evidence(for: second, orderID: ledger.orderID))
+        var drafts = ArrivalDrafts(orderID: ledger.orderID)
+        drafts.entries[first.id] = draft
+        let sibling = ArrivalLineEntry(line: second, occurred: now)
+        XCTAssertEqual(sibling.received, "")
+        XCTAssertNil(drafts.entries[second.id])
+        var resumed = try XCTUnwrap(drafts.entries[first.id])
+        resumed.disposition = .partial
+        resumed.references.startAnother()
+        let (partial, usable) = try resumed.evidence(for: first, orderID: ledger.orderID)
+        XCTAssertEqual(partial.itemName, "Replacement milk")
+        XCTAssertEqual(partial.received, quantity(1))
+        XCTAssertNotEqual(partial.key, missing.key)
+        XCTAssertTrue(try ledger.receive(partial))
+        XCTAssertFalse(try XCTUnwrap(usable).confirmedMatchToOrderLine)
+        XCTAssertTrue(ledger.usableObservations.isEmpty)
+        XCTAssertEqual(Set(ledger.receipts.map(\.key.orderLineID)), [first.id])
+    }
+
     @MainActor func testArrivalShortcutTracksEachActiveLineAtItsObservationDate() async throws {
         let url = location()
         defer { try? FileManager.default.removeItem(at: url) }

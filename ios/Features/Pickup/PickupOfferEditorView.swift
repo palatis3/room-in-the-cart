@@ -73,6 +73,7 @@ struct PickupOfferEditorView: View {
     @ObservedObject var model: PickupModel
     let journey: PickupJourney
     let original: PickupOffer?
+    let authorize: (@MainActor () -> Bool)?
     @State private var offerID: UUID
     @State private var draft: PickupOfferDraft
     @State private var forecast: PickupOfferForecastDraft
@@ -83,13 +84,14 @@ struct PickupOfferEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
-    init(model: PickupModel, journey: PickupJourney, original: PickupOffer? = nil) {
+    init(model: PickupModel, journey: PickupJourney, original: PickupOffer? = nil, authorize: (@MainActor () -> Bool)? = nil) {
+        self.authorize = authorize
         self.model = model; self.journey = journey; self.original = original
         _offerID = State(initialValue: original?.id ?? UUID())
         _draft = State(initialValue: PickupOfferDraft(original: original))
         _forecast = State(initialValue: PickupOfferForecastDraft(original: original, journey: journey))
     }
-    private var scopeMatches: Bool { model.journey?.id == journey.id }
+    private var scopeMatches: Bool { model.journey?.id == journey.id && authorize?() != false }
     var body: some View {
         WorkingForm {
             PickupSaveStatus(model: model)
@@ -102,7 +104,7 @@ struct PickupOfferEditorView: View {
                     Toggle(pTr("I reviewed this offer evidence and the separate retailer response."), isOn: $approved)
                         .accessibilityIdentifier("pickup.offer.approve")
                     Button(pTr("Save offer for review")) { Task {
-                        if await model.saveReviewedOffer(reviewed, journeyID: journey.id, original: original) { dismiss() }
+                        if await model.saveReviewedOffer(reviewed, journeyID: journey.id, original: original, authorize: authorize) { dismiss() }
                     } }
                     .accessibilityIdentifier("pickup.offer.save")
                     .disabled(!approved || model.saving || model.hasPendingSave)
@@ -232,7 +234,9 @@ struct PickupOfferFacts: View {
             Text(pickupOfferAssessmentText(offer)).accessibilityIdentifier("pickup.offer.assessment")
             Text(pTr("A line ceiling does not establish that the whole checkout fits. Review combined charges separately."))
             TimelineView(.periodic(from: .now, by: 30)) { context in
-                Text(pTr((try? offer.deadline.status(at: context.date)) == .awaitPickup ? "Await pickup · fill still unknown" : "Decision pending before cutoff"))
+                if offer.awaitingRetailerResponse {
+                    Text(pTr((try? offer.deadline.status(at: context.date)) == .awaitPickup ? "Await pickup · fill still unknown" : "Decision pending before cutoff"))
+                }
             }
             Text("\(pickupOfferCutoffText(offer)) · \(offer.deadline.timeZoneID)")
             Text("\(pTr("Household preference")): \(offer.householdPreference.isEmpty ? pTr("Unresolved") : offer.householdPreference)")

@@ -1,6 +1,108 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Order line %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Order line %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renglón %lld del pedido"
+          }
+        }
+      }
+    },
+    "None arrived": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None arrived"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No llegó nada"
+          }
+        }
+      }
+    },
+    "Record that none arrived?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record that none arrived?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Registrar que no llegó nada?"
+          }
+        }
+      }
+    },
+    "Use zero received": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use zero received"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrar cero como recibido"
+          }
+        }
+      }
+    },
+    "Saving will record zero received. Your typed amounts are kept if you switch back before saving.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving will record zero received. Your typed amounts are kept if you switch back before saving."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al guardar, se registrará que recibiste cero. Si vuelves a la opción anterior antes de guardar, conservarás las cantidades que escribiste."
+          }
+        }
+      }
+    },
+    "Choose an order line and check the arrival details.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an order line and check the arrival details."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige un renglón del pedido y revisa los datos de la entrega."
+          }
+        }
+      }
+    },
     "At the retailer": {
       "extractionState": "manual",
       "localizations": {
