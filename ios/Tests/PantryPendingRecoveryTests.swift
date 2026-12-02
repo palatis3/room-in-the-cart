@@ -177,6 +177,7 @@ import LocalStore
             let basis = try XCTUnwrap(model.snapshot?.state)
             let review = try await model.reviewConsumption([.init(lotID: id, use: use)], basis: basis)
             try await model.saveConsumption(review)
+            XCTAssertNil(model.savedLotID, "Recording a use must not complete a covering food editor.")
         }
         try await submit(.usedSome(remainingWording: nil))
         let unknown = try XCTUnwrap(model.snapshot)

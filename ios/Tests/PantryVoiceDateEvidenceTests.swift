@@ -145,6 +145,7 @@ final class PantryVoiceDateEvidenceTests: XCTestCase {
         let basis = try XCTUnwrap(f.model.snapshot?.state)
         let use = try await f.model.reviewConsumption([.init(lotID: bottle.id, use: .usedSome(remainingWording: nil))], basis: basis)
         try await f.model.saveConsumption(use)
+        XCTAssertNil(f.model.savedLotID)
         let lots = try XCTUnwrap(f.model.snapshot?.lots)
         let changed = try XCTUnwrap(lots.first { $0.id == bottle.id })
         XCTAssertGreaterThan(changed.revision, bottle.revision)

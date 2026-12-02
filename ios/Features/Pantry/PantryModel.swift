@@ -45,6 +45,7 @@ final class PantryModel: ObservableObject, PantryErasureObserver {
     @Published private(set) var notice: Notice?
     @Published private(set) var busy = false
     @Published private(set) var requiresFreshReview = false
+    // Manual food editors use this to finish their sheet. Consumption returns to its own batch.
     @Published private(set) var savedLotID: UUID?
     @Published private(set) var pendingWasCommitted = false
     private var draftPresentationErased = false
@@ -780,7 +781,8 @@ final class PantryModel: ObservableObject, PantryErasureObserver {
             let result = try await repository.apply(pending, at: clock())
             guard token == generation else { return }
             snapshot = result.current; phase = .ready; self.pending = nil; review = nil
-            requiresFreshReview = false; notice = .saved; savedLotID = pending.command.lotID
+            requiresFreshReview = false; notice = .saved
+            savedLotID = pending.consumption == nil ? pending.command.lotID : nil
             await didSave?()
         } catch {
             guard token == generation else { return }
@@ -840,12 +842,16 @@ final class PantryModel: ObservableObject, PantryErasureObserver {
                 }
             }
             // Reserving or releasing changes the claim, so its receipt can have no lot head.
-            let reviewedLotID = entry?.command.lotID ?? pending.flatMap {
-                $0.operationID == result.receipt.operationID ? $0.command.lotID : nil
+            let completed = entry ?? pending.flatMap {
+                $0.operationID == result.receipt.operationID ? $0 : nil
             }
             pending = nil; review = nil; requiresFreshReview = false
             pendingWasCommitted = false; notice = .saved
-            savedLotID = reviewedLotID ?? result.receipt.heads.first { $0.key.kind == .lot }?.key.id
+            if completed?.consumption == nil {
+                savedLotID = completed?.command.lotID ?? result.receipt.heads.first { $0.key.kind == .lot }?.key.id
+            } else {
+                savedLotID = nil
+            }
             await didSave?()
         }
     }
