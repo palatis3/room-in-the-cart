@@ -4729,7 +4729,8 @@ import XCTest
         XCTAssertTrue(app.navigationBars["Pickup"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["Placement reported · original order locked"].waitForExistence(timeout: 10))
         tap(app.buttons["Record what came home"])
-        choose("Original order line", value: "Wraps")
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Original order line")).firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Wraps · ")).firstMatch)
         choose("What happened", value: "Partial fill")
         try fillReviewedFields([
             ("Physical amount received", "4"), ("Confirmed usable amount (optional)", "4"),
