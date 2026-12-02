@@ -5287,6 +5287,58 @@ import XCTest
         capture("Free-urgent-Thursday-after-restart")
     }
 
+    func testRepairingOneGrocerySentenceOffersIndividualAndGroupInclusionInBothLanguages() {
+        for spanish in [false, true] {
+            launch(reset: true, spanish: spanish, region: spanish ? "MX" : "US")
+            tap(app.tabBars.buttons[spanish ? "Compras" : "Shop"])
+            tap(app.buttons["shop.addFirstList"])
+            let original = spanish ? "tortillas, 2 leches y frijoles" : "tortillas, 2 milks and beans"
+            let corrected = spanish ? "tortillas\n1 leche\nfrijoles" : "tortillas\n1 milk\nbeans"
+            fill(original, into: "ledgerImportText")
+            tap(app.buttons["ledgerReviewImport"])
+            let commit = app.buttons["ledgerCommitImport"]
+            XCTAssertTrue(commit.waitForExistence(timeout: 8))
+            XCTAssertFalse(commit.isEnabled)
+            let repair = app.buttons["ledgerImportRepairSource"]
+            let singleRow = app.staticTexts["ledgerImportOriginal-1"]
+            reveal(singleRow)
+            XCTAssertTrue(singleRow.label.contains(original))
+            XCTAssertTrue(repair.isHittable)
+            XCTAssertEqual(repair.label, spanish ? "Editar texto original" : "Edit original text")
+            tap(repair)
+            let field = app.textViews["ledgerImportText"]
+            tap(field)
+            XCTAssertEqual(field.value as? String, original)
+            field.press(forDuration: 1.2)
+            let labels = NSPredicate(format: "label IN %@", ["Select All", "Seleccionar todo"])
+            let item = app.menuItems.matching(labels).firstMatch
+            let select = item.exists ? item : app.buttons.matching(labels).firstMatch
+            tap(select)
+            field.typeText(corrected)
+            XCTAssertEqual(field.value as? String, corrected)
+            tap(app.buttons["ledgerReviewImport"])
+            XCTAssertFalse(commit.isEnabled)
+            let include = app.buttons["ledgerImportInclude-1"]
+            XCTAssertTrue(include.waitForExistence(timeout: 8))
+            XCTAssertFalse(app.buttons["ledgerImportResolution-1"].exists)
+            tap(include)
+            XCTAssertFalse(commit.isEnabled)
+            let group = app.buttons["ledgerImportIncludeGroup"]
+            reveal(group)
+            XCTAssertEqual(group.label, spanish ? "Incluir estos 2 productos" : "Include these 2 groceries")
+            tap(group)
+            XCTAssertTrue(commit.isEnabled)
+            tap(app.buttons["ledgerOriginalDisclosure"])
+            reveal(app.staticTexts[original])
+            tap(app.buttons["ledgerImportSkip-1"])
+            let summary = app.buttons["ledgerImportSummary"]
+            XCTAssertTrue((summary.value as? String)?.contains(spanish ? "Incluidos: 2" : "Selected: 2") == true)
+            tap(commit)
+            XCTAssertTrue(commit.waitForNonExistence(timeout: 8))
+            app.terminate()
+        }
+    }
+
     func testStagedListCanReturnToOriginalAndMergeADuplicateAfterRestart() throws {
         launch(reset: true)
         shopRoot()

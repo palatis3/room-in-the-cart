@@ -246,6 +246,128 @@ import CoreDomain
         XCTAssertTrue(Set(try XCTUnwrap(stale.preview).lines.map(\.id)).isDisjoint(with: old.lines.map(\.id)))
     }
 
+    func testRepairKeepsOriginalAndAddsOnlyConfirmedGroceriesAfterReopen() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let cleanup = SQLiteFixtureDirectory(directory, test: self)
+        let url = directory.appendingPathComponent("ledger.sqlite")
+        let model = LedgerModel(databaseURL: url)
+        cleanup.track(model)
+        await model.open()
+        let store = try XCTUnwrap(model.firstListStore), owner = Data(repeating: 4, count: 32)
+        let editor = try FirstListEditor(store: store, owner: owner, base: model.revision, saved: nil, authorize: { true })
+        var draft = editor.content
+        let shop = ShoppingLedger(id: draft.shopID)
+        let sentence = "tortillas, 2 leches y frijoles"
+        draft.original = sentence
+        draft.source = .paste
+        let original = try shop.stageImport(text: sentence, source: .paste, importID: draft.importID)
+        let initial = LedgerImportReview.manualChoices(original)
+        XCTAssertEqual(original.lines.map(\.originalText), [sentence])
+        XCTAssertTrue(initial.choices.isEmpty)
+        XCTAssertTrue(LedgerImportReview.offersSourceRepair(original))
+        draft.preview = original
+        draft.choices = initial.choices
+        draft.sourceRepair = initial.repair
+
+        draft.original = "tortillas\n2 leches\nfrijoles"
+        draft = try draft.reviewingOriginal(in: shop)
+        let beforeCorrection = draft.groupOffer(in: shop)
+        var preview = try XCTUnwrap(draft.preview)
+        XCTAssertEqual(beforeCorrection, preview.lines)
+        XCTAssertEqual(draft.sourceRepair?.originalText, sentence)
+        XCTAssertTrue(draft.choices.isEmpty)
+        preview.lines[1].quantity = Quantity(amount: .one, unit: .count, originalLiteral: "1")
+        preview.lines[1].name = "leche"
+        draft.preview = try shop.refreshImportMatches(preview)
+        XCTAssertFalse(draft.includeTogether(beforeCorrection, previewID: preview.id, in: shop))
+        let reviewed = draft.groupOffer(in: shop)
+        XCTAssertEqual(reviewed.map(\.name), ["tortillas", "leche", "frijoles"])
+
+        var optOut = draft
+        optOut.choices[reviewed[0].id] = .skip
+        XCTAssertFalse(optOut.includeTogether(reviewed, previewID: preview.id, in: shop))
+        let remaining = Array(reviewed.dropFirst())
+        XCTAssertTrue(optOut.includeTogether(remaining, previewID: preview.id, in: shop))
+        XCTAssertEqual(optOut.choices[reviewed[0].id], .skip)
+        XCTAssertTrue(draft.includeTogether(reviewed, previewID: preview.id, in: shop))
+        XCTAssertTrue(model.workspace.shops.isEmpty)
+        let flushed = await editor.flush(draft)
+        let record = try await store.firstListDraft(owner: owner)
+        let reopened = try FirstListEditor(store: store, owner: owner, base: model.revision, saved: record, authorize: { true })
+        XCTAssertEqual(reopened.content, draft)
+        let decisions = reopened.content.currentChoices(in: shop)
+        XCTAssertEqual(decisions, Dictionary(uniqueKeysWithValues: reviewed.map { ($0.id, ImportResolution.addNew) }))
+        let saved = await model.commitFirstList(try XCTUnwrap(draft.preview), decisions: decisions, draft: try XCTUnwrap(flushed),
+                                                title: "Compras", authorize: { true })
+        XCTAssertTrue(saved)
+        let relaunched = LedgerModel(databaseURL: url)
+        cleanup.track(relaunched)
+        await relaunched.open()
+        let groceries = try XCTUnwrap(relaunched.shop)
+        XCTAssertEqual(groceries.id, shop.id)
+        XCTAssertEqual(groceries.lines.map(\.name), ["tortillas", "leche", "frijoles"])
+        XCTAssertTrue(groceries.lines.allSatisfy { !$0.isChecked })
+        XCTAssertEqual(try groceries.lines.map { try groceries.quantity(forLineID: $0.id)?.amount }, [nil, .one, nil])
+        XCTAssertEqual(groceries.importBatches.count, 1)
+    }
+
+    func testGroupRechecksUncertainAmountsMatchesAndVariantNamesInTheReceivingList() throws {
+        var draft = FirstListContents()
+        var shop = ShoppingLedger(id: draft.shopID)
+        _ = try shop.addManualLine(name: "Avena", quantity: nil)
+        let original = try shop.stageImport(text: "compras", importID: draft.importID)
+        draft.preview = original
+        draft.choices = LedgerImportReview.initialChoices(original)
+        draft.original = ["pan", "café", "2-3 kg arroz", "avena", "pera", "peras", "sal", "sal",
+                          "leche entera", "leche", "limón y pimienta", "1,5 l agua", "macarrones con queso"].joined(separator: "\n")
+        draft = try draft.reviewingOriginal(in: shop)
+        let preview = try XCTUnwrap(draft.preview)
+        XCTAssertEqual(preview.lines.map(\.originalText), draft.original.components(separatedBy: "\n"))
+        for name in ["limón y pimienta", "macarrones con queso", "1,5 l agua"] {
+            let one = try shop.stageImport(text: name)
+            XCTAssertEqual(one.lines.map(\.originalText), [name])
+            XCTAssertFalse(LedgerImportReview.offersSourceRepair(one))
+        }
+        let offer = draft.groupOffer(in: shop)
+        XCTAssertTrue(offer.contains { $0.name == "pan" })
+        XCTAssertTrue(offer.contains { $0.name == "macarrones con queso" })
+        XCTAssertTrue(Set(offer.map(\.id)).isDisjoint(with: preview.lines[2...10].map(\.id)))
+        let staleOffer = offer
+        draft.invalidAmounts[preview.lines[1].id] = .init(text: "1/", unit: .count)
+        XCTAssertFalse(draft.groupOffer(in: shop).contains { $0.id == preview.lines[1].id })
+        XCTAssertFalse(draft.includeTogether(staleOffer, previewID: preview.id, in: shop))
+        let valid = draft.groupOffer(in: shop)
+        XCTAssertFalse(draft.includeTogether(valid, previewID: UUID(), in: shop))
+        XCTAssertFalse(draft.includeTogether(valid, previewID: preview.id, in: ShoppingLedger()))
+        XCTAssertTrue(draft.includeTogether(valid, previewID: preview.id, in: shop))
+        draft.invalidAmounts[preview.lines[0].id] = .init(text: "2/", unit: .count)
+        XCTAssertNil(draft.currentChoices(in: shop)[preview.lines[0].id])
+        _ = try shop.addManualLine(name: "Frijoles", quantity: nil)
+        XCTAssertTrue(draft.groupOffer(in: shop).isEmpty)
+        XCTAssertTrue(draft.currentChoices(in: shop).isEmpty)
+        XCTAssertFalse(draft.includeTogether(valid, previewID: preview.id, in: shop))
+    }
+
+    func testUntraceableSkippedWordingStaysIndividualAcrossLaterRewrites() throws {
+        var draft = FirstListContents()
+        let shop = ShoppingLedger(id: draft.shopID)
+        let prior = try shop.stageImport(text: "Oats\nRice", importID: draft.importID)
+        draft.preview = prior
+        draft.choices = LedgerImportReview.initialChoices(prior)
+        draft.choices[prior.lines[0].id] = .skip
+        draft.original = "Rolled oats\nTea\nRice"
+        draft = try draft.reviewingOriginal(in: shop)
+        XCTAssertTrue(draft.groupOffer(in: shop).isEmpty)
+        draft = try JSONDecoder().decode(FirstListContents.self, from: JSONEncoder().encode(draft))
+        draft.original = "Whole oats\nGreen tea\nRice"
+        draft = try draft.reviewingOriginal(in: shop)
+        XCTAssertTrue(draft.groupOffer(in: shop).isEmpty)
+        let rows = try XCTUnwrap(draft.preview).lines
+        XCTAssertNil(draft.choices[rows[0].id])
+        XCTAssertNil(draft.choices[rows[1].id])
+        XCTAssertEqual(draft.choices[rows[2].id], .addNew)
+    }
+
     func testAppendingShortcutChecksCombinedLimitsAndRetainsDuplicateDecisions() throws {
         var input = FirstListContents()
         let shop = ShoppingLedger(id: input.shopID, title: "List")

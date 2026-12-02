@@ -32,6 +32,7 @@ struct LedgerImportView: View {
     @State private var reminderDestination: UUID?
     @State private var original = ""
     @State private var editingOriginal = false
+    @State private var sourceRepair: FirstListSourceRepair?
     @State private var appendingRows = false
     @State private var originalExpanded = false
     @State private var skippedRowToShow: UUID?
@@ -86,7 +87,9 @@ struct LedgerImportView: View {
            initialPreview.originalText == prefill {
             _preview = State(initialValue: initialPreview)
             _importID = State(initialValue: initialPreview.id)
-            _choices = State(initialValue: LedgerImportReview.initialChoices(initialPreview))
+            let starting = LedgerImportReview.manualChoices(initialPreview)
+            _choices = State(initialValue: starting.choices)
+            _sourceRepair = State(initialValue: starting.repair)
         }
         if let firstDraft { _importID = State(initialValue: firstDraft.content.importID) }
         if let content = firstDraft?.content, firstDraft?.version != nil {
@@ -95,6 +98,7 @@ struct LedgerImportView: View {
             _incomingWording = State(initialValue: prefill.isEmpty || alreadyInDraft ? nil : prefill)
             _importID = State(initialValue: content.importID); _preview = State(initialValue: content.preview)
             _editingOriginal = State(initialValue: content.editingOriginal == true)
+            _sourceRepair = State(initialValue: content.sourceRepair)
             _choices = State(initialValue: content.choices); _invalidAmounts = State(initialValue: content.invalidAmounts)
             _explicitSeparate = State(initialValue: content.explicitSeparate); _matchesAreCurrent = State(initialValue: content.matchesAreCurrent)
         }
@@ -102,7 +106,7 @@ struct LedgerImportView: View {
     private var firstContents: FirstListContents {
         .init(shopID: shopID, importID: importID, original: original, source: source,
               preview: preview, choices: choices, invalidAmounts: invalidAmounts, explicitSeparate: explicitSeparate,
-              matchesAreCurrent: matchesAreCurrent, editingOriginal: editingOriginal ? true : nil)
+              matchesAreCurrent: matchesAreCurrent, editingOriginal: editingOriginal ? true : nil, sourceRepair: sourceRepair)
     }
     /// The first-list editor owns one provisional pickup until its byte-bound draft is committed.
     private var reviewWorkspace: LedgerWorkspace? {
@@ -150,7 +154,10 @@ struct LedgerImportView: View {
     }
 
     private var reviewContent: some View {
-        let review = displayedPreview.map { LedgerImportReview(shop: shop, preview: $0, choices: choices) }
+        let contents = firstContents
+        let review = displayedPreview.map {
+            LedgerImportReview(shop: shop, preview: $0, choices: shop.map { contents.currentChoices(in: $0) } ?? choices)
+        }
         return ScrollViewReader { scroll in
             let form = WorkingForm {
                 if let incomingWording {
@@ -179,6 +186,7 @@ struct LedgerImportView: View {
                             }.accessibilityIdentifier("ledgerReviewRepeat")
                         }
                     }
+                    let repairBesideRow = isManualReview(preview) && LedgerImportReview.offersSourceRepair(preview)
                     if !isManualReview(preview) { originalSection(preview) }
                     let summary = review.selectionTotals(for: preview, destination: shop?.title ?? "").summary
                     Section {
@@ -194,10 +202,11 @@ struct LedgerImportView: View {
                                                 inputFocus: $inputFocus, invalidAmount: Binding(get: { invalidAmounts[row.id] },
                                                     set: { invalidAmounts[row.id] = $0 }),
                                                 matches: review.matches[row.id] ?? [],
+                                                editOriginal: repairBesideRow ? { editingOriginal = true } : nil,
                                                 explicitlySeparate: explicitSeparate.contains(row.id),
-                                                restoreChoice: { setChoice($0, for: row.id, explicitlySeparate: $1) },
+                                                restoreChoice: { setChoice($0, for: row, previewID: preview.id, explicitlySeparate: $1) },
                                                 choice: Binding(get: { review.choices[row.id] },
-                                                                set: { setChoice($0, for: row.id) }),
+                                                                set: { setChoice($0, for: row, previewID: preview.id) }),
                                                 onEdited: { refreshMatches() })
                         }
                     } header: { Text(ledgerText("Review every line")).accessibilityFocused($focus, equals: .preview) } footer: {
@@ -205,23 +214,28 @@ struct LedgerImportView: View {
                             Text(ledgerText("Merge confirms the same need. Add amount keeps an additional contribution. Unresolved amounts remain visibly unknown."))
                         }
                     }.disabled(model.saving || model.hasPendingSave)
-                    if isManualReview(preview) { originalSection(preview) }
+                    if isManualReview(preview), let shop {
+                        groupInclusion(contents.groupOffer(in: shop), previewID: preview.id, destination: shop.title)
+                    }
+                    if isManualReview(preview), !repairBesideRow { originalSection(preview) }
                     if let firstDraft, isManualReview(preview) {
                         FirstListDraftStatus(editor: firstDraft, contents: firstContents, blocked: model.saving || model.hasPendingSave)
                     }
-                    Section {
-                        if captured != nil {
-                            Button(captureText("Edit captured fields")) { beginCapture() }
-                                .disabled(model.saving || model.hasPendingSave || liveCaptureBinding != captureBinding)
-                        } else {
-                            Button(ledgerText("Edit original text")) {
-                                if isManualReview(preview) {
-                                    editingOriginal = true
-                                } else {
-                                    self.preview = nil; choices = [:]; importID = UUID()
+                    if !repairBesideRow {
+                        Section {
+                            if captured != nil {
+                                Button(captureText("Edit captured fields")) { beginCapture() }
+                                    .disabled(model.saving || model.hasPendingSave || liveCaptureBinding != captureBinding)
+                            } else {
+                                Button(ledgerText("Edit original text")) {
+                                    if isManualReview(preview) {
+                                        editingOriginal = true
+                                    } else {
+                                        self.preview = nil; choices = [:]; sourceRepair = nil; importID = UUID()
+                                    }
                                 }
+                                    .disabled(model.saving || model.hasPendingSave)
                             }
-                                .disabled(model.saving || model.hasPendingSave)
                         }
                     }
                 } else {
@@ -427,6 +441,7 @@ struct LedgerImportView: View {
                             original = next.original
                             self.preview = next.preview
                             choices = next.choices
+                            sourceRepair = next.sourceRepair
                             model.error = nil
                             appendingRows = false
                         }
@@ -490,12 +505,13 @@ struct LedgerImportView: View {
             if preview.source == .selectedText, let shop {
                 LabeledContent(applePlanningText("Destination pickup"), value: shop.title)
             }
-            if preview.lines.count > 1, captured == nil, original.contains(where: \.isNewline) {
+            let wording = sourceRepair?.originalText ?? original
+            if captured == nil, wording != original || (preview.lines.count > 1 && wording.contains(where: \.isNewline)) {
                 DisclosureGroup(ledgerText("Show original list"), isExpanded: $originalExpanded) {
-                    Text(verbatim: original).textSelection(.enabled)
+                    Text(verbatim: wording).textSelection(.enabled)
                 }.accessibilityIdentifier("ledgerOriginalDisclosure")
             } else {
-                Text(verbatim: original).textSelection(.enabled)
+                Text(verbatim: wording).textSelection(.enabled)
             }
             if let pickup = captured?.naturalBatch?.pickup {
                 Text(captureText("Pickup for all items") + ": " + pickup.title)
@@ -510,6 +526,33 @@ struct LedgerImportView: View {
         }
     }
 
+    @ViewBuilder private func groupInclusion(_ rows: [StagedImportLine], previewID: UUID, destination: String) -> some View {
+        if rows.count >= 2 {
+            Section {
+                ForEach(rows) { row in
+                    GroceryNameAndAmount(name: row.name, amount: row.quantity.map { ledgerQuantity($0) })
+                        .id("group-review-" + row.id.uuidString)
+                }
+                Button(ledgerFormat("Include these %lld groceries", Int64(rows.count))) {
+                    guard authorizeEntry(), openedScope != nil, openedScope == currentScope, !model.saving,
+                          !model.hasPendingSave, let shop, shop.title == destination else { return }
+                    var current = firstContents
+                    guard current.includeTogether(rows, previewID: previewID, in: shop) else { return }
+                    choices = current.choices
+                    sourceRepair = current.sourceRepair
+                    if UIAccessibility.isVoiceOverRunning, let preview {
+                        let review = LedgerImportReview(shop: shop, preview: preview, choices: choices)
+                        UIAccessibility.post(notification: .announcement, argument: review.selectionTotals(for: preview, destination: destination).summary)
+                    }
+                }
+                .accessibilityIdentifier("ledgerImportIncludeGroup")
+            } header: {
+                Text(ledgerFormat("New groceries for %@", destination))
+            }
+            .disabled(model.saving || model.hasPendingSave)
+        }
+    }
+
     private func appendToDraft(_ wording: String) {
         guard let firstDraft, firstDraft.authorize(), authorizeEntry(), !model.saving, !model.hasPendingSave,
               let currentShop, incomingWording == wording else { return }
@@ -518,6 +561,7 @@ struct LedgerImportView: View {
             original = next.original
             preview = next.preview
             choices = next.choices
+            sourceRepair = next.sourceRepair
             // A single capture editor cannot reopen a combined manual/capture review.
             // The original rows still carry their reviewed capture fields.
             captured = nil
@@ -614,6 +658,7 @@ struct LedgerImportView: View {
                     choices = next.choices
                     invalidAmounts = next.invalidAmounts
                     explicitSeparate = next.explicitSeparate
+                    sourceRepair = next.sourceRepair
                     matchesAreCurrent = next.matchesAreCurrent
                     editingOriginal = false
                     focus = .preview
@@ -625,7 +670,15 @@ struct LedgerImportView: View {
                     : shop.stageImport(text: original, source: source, importID: importID, reviewPackageCounts: true)
                 invalidAmounts = [:]
                 preview = staged
-                choices = LedgerImportReview.initialChoices(staged)
+                if isManualReview(staged) {
+                    // A draft explicitly reopened as a new pickup has lost its old row mapping.
+                    let starting = LedgerImportReview.manualChoices(staged, priorRepair: sourceRepair)
+                    choices = starting.choices
+                    sourceRepair = starting.repair
+                } else {
+                    choices = LedgerImportReview.initialChoices(staged)
+                    sourceRepair = nil
+                }
                 explicitSeparate = []
                 matchesAreCurrent = true
                 inputLimit = nil
@@ -658,9 +711,19 @@ struct LedgerImportView: View {
                     model.error = captureText("This capture belongs to an earlier workspace or list revision. Review it again before adding anything.")
                     focus = .status; return
                 }
-                let decisions = review.choices
+                guard let shop = self.shop, shop.id == preview.shopID, shop.revision == preview.baseRevision,
+                      matchesAreCurrent, !editingOriginal else {
+                    model.error = ledgerText("This pickup changed after your preview. Return to the original text and review it again before adding it.")
+                    focus = .status; return
+                }
+                let current = firstContents
+                let live = LedgerImportReview(shop: shop, preview: preview, choices: current.currentChoices(in: shop))
+                guard live.isComplete, live.choices == review.choices,
+                      !current.invalidAmounts.keys.contains(where: { live.choices[$0] != .skip }) else { return }
+                let decisions = live.choices
                 if let firstDraft {
-                    guard preview.shopID == shopID, firstDraft.authorize(), let draft = await firstDraft.flush(firstContents) else { return }
+                    guard preview.shopID == shopID, firstDraft.authorize(), let draft = await firstDraft.flush(current),
+                          firstContents == current, firstDraft.authorize() else { return }
                     if await model.commitFirstList(preview, decisions: decisions, draft: draft, title: ledgerText("Shopping list"), quickDraft: quickDraft, authorize: firstDraft.authorize) {
                         onSaved?(shopID); dismiss()
                     } else {
@@ -698,6 +761,7 @@ struct LedgerImportView: View {
         source = .selectedText
         captureBinding = binding
         captured = nil
+        sourceRepair = nil
         preview = staged
         choices = LedgerImportReview.initialChoices(staged)
         invalidAmounts = [:]
@@ -748,6 +812,7 @@ struct LedgerImportView: View {
             editingOriginal = false
             captureBinding = binding
             reminderDestination = nil
+            sourceRepair = nil
             captured = capture; importID = capture.id; original = capture.originalText
             source = staged.preview.source; preview = staged.preview
             invalidAmounts = [:]
@@ -769,7 +834,7 @@ struct LedgerImportView: View {
         if firstDraft != nil { return } // Only reviewed text/fields survive; captured media is dropped above.
         editingOriginal = false
         invalidAmounts = [:]
-        preview = nil; choices = [:]; original = ""; importID = UUID()
+        preview = nil; choices = [:]; sourceRepair = nil; original = ""; importID = UUID()
     }
 
     private func rowBinding(_ row: StagedImportLine, at index: Int, previewID: UUID) -> Binding<StagedImportLine> {
@@ -780,15 +845,21 @@ struct LedgerImportView: View {
         }, set: { updated in
             guard authorizeEntry(), openedScope != nil, openedScope == currentScope, updated.id == row.id, preview?.id == previewID,
                   preview?.lines.indices.contains(index) == true, preview?.lines[index].id == row.id else { return }
+            if preview?.lines[index] != updated, sourceRepair?.includedTogether.remove(row.id) != nil {
+                choices[row.id] = nil
+            }
             if preview?.lines[index].name != updated.name { explicitSeparate.remove(row.id) }
             preview?.lines[index] = updated
         })
     }
 
-    private func setChoice(_ value: ImportResolution?, for id: UUID, explicitlySeparate: Bool = true) {
+    private func setChoice(_ value: ImportResolution?, for row: StagedImportLine, previewID: UUID, explicitlySeparate: Bool = true) {
+        let id = row.id
         guard authorizeEntry(), openedScope != nil, openedScope == currentScope, !model.saving, !model.hasPendingSave,
-              let preview, let shop, preview.shopID == shop.id, shop.revision == preview.baseRevision else { return }
-        var next = choices
+              let preview, let shop, preview.shopID == shop.id, shop.revision == preview.baseRevision,
+              preview.id == previewID, preview.lines.first(where: { $0.id == id }) == row else { return }
+        var next = firstContents.currentChoices(in: shop)
+        sourceRepair?.includedTogether.remove(id)
         next[id] = value
         if value == .addNew && explicitlySeparate { explicitSeparate.insert(id) } else { explicitSeparate.remove(id) }
         let review = LedgerImportReview(shop: shop, preview: preview, choices: next)
@@ -809,6 +880,8 @@ struct LedgerImportView: View {
                                                    choices: choices, explicitSeparate: explicitSeparate)
             self.preview = refreshed
             matchesAreCurrent = true
+            choices = firstContents.currentChoices(in: shop)
+            sourceRepair?.includedTogether.formIntersection(choices.keys)
             model.error = nil
         } catch LedgerError.stalePreview {
             model.error = ledgerText("This pickup changed after your preview. Return to the original text and review it again before adding it.")
@@ -894,6 +967,28 @@ struct LedgerImportReview {
         let summary = ledgerFormat("%@ · Selected: %lld · Skipped: %lld", destination, Int64(selected.count - skipped), Int64(skipped))
         let undecided = preview.lines.count - selected.count
         return (selected.count - skipped, undecided == 0 ? summary : summary + " · " + ledgerFormat("To review: %lld", Int64(undecided)))
+    }
+
+    static func offersSourceRepair(_ preview: StagedListImport) -> Bool {
+        guard preview.lines.count == 1, let line = preview.lines.first, line.capture == nil,
+              preview.source == .typed || preview.source == .paste else { return false }
+        let text = line.originalText
+        return text.indices.contains { index in
+            if text[index] == ";" { return true }
+            guard text[index] == "," else { return false }
+            let next = text.index(after: index)
+            return index == text.startIndex || next == text.endIndex ||
+                !text[text.index(before: index)].isNumber || !text[next].isNumber
+        }
+    }
+
+    static func manualChoices(_ preview: StagedListImport, priorRepair: FirstListSourceRepair? = nil)
+        -> (choices: [UUID: ImportResolution], repair: FirstListSourceRepair?) {
+        if let priorRepair { return ([:], priorRepair) }
+        if offersSourceRepair(preview), let line = preview.lines.first {
+            return ([:], FirstListSourceRepair(originalText: preview.originalText, candidateIDs: [line.id]))
+        }
+        return (initialChoices(preview), nil)
     }
 
     static func initialChoices(_ preview: StagedListImport) -> [UUID: ImportResolution] {
@@ -1004,6 +1099,7 @@ private struct LedgerImportRowView: View {
     let inputFocus: FocusState<LedgerImportField?>.Binding
     @Binding var invalidAmount: InvalidImportAmount?
     let matches: [LedgerImportReview.Match]
+    let editOriginal: (() -> Void)?
     let explicitlySeparate: Bool
     let restoreChoice: (ImportResolution?, Bool) -> Void
     @Binding var choice: ImportResolution?
@@ -1014,7 +1110,7 @@ private struct LedgerImportRowView: View {
     @AccessibilityFocusState private var editorFocus: Bool
     init(number: Int, compact: Bool, summary: String, similarLine: String?, line: Binding<StagedImportLine>, allowsPackages: Bool, inputFocus: FocusState<LedgerImportField?>.Binding,
          invalidAmount: Binding<InvalidImportAmount?>, matches: [LedgerImportReview.Match],
-         explicitlySeparate: Bool, restoreChoice: @escaping (ImportResolution?, Bool) -> Void,
+         editOriginal: (() -> Void)?, explicitlySeparate: Bool, restoreChoice: @escaping (ImportResolution?, Bool) -> Void,
          choice: Binding<ImportResolution?>, onEdited: @escaping () -> Void) {
         self.summary = summary
         self.compact = compact
@@ -1025,6 +1121,7 @@ private struct LedgerImportRowView: View {
         self.inputFocus = inputFocus
         _invalidAmount = invalidAmount
         self.matches = matches
+        self.editOriginal = editOriginal
         self.explicitlySeparate = explicitlySeparate
         self.restoreChoice = restoreChoice
         _choice = choice
@@ -1063,6 +1160,13 @@ private struct LedgerImportRowView: View {
                         .font(.system(.subheadline, design: .monospaced))
                         .foregroundStyle(Theme.ink)
                         .accessibilityIdentifier("ledgerImportOriginal-\(number)")
+                        if let editOriginal {
+                            Text(ledgerText("Several groceries? Put each on its own line."))
+                                .font(.footnote)
+                            Button(ledgerText("Edit original text"), action: editOriginal)
+                                .frame(minHeight: 44)
+                                .accessibilityIdentifier("ledgerImportRepairSource")
+                        }
                         if choice == .skip {
                             Text(ledgerText("Skipped")).font(.caption).foregroundStyle(Theme.secondary)
                         }
@@ -1138,7 +1242,12 @@ private struct LedgerImportRowView: View {
             Text(ledgerText("A matching item is already listed. Is this the same need or an additional amount?"))
                 .font(.subheadline)
         }
-        if !matches.isEmpty || choice == nil {
+        if matches.isEmpty, choice == nil, line.capture == nil {
+            Button(ledgerText("Include")) { restoreChoice(.addNew, false) }
+                .frame(minHeight: 44)
+                .accessibilityLabel(ledgerFormat("Include %@", line.name))
+                .accessibilityIdentifier("ledgerImportInclude-\(number)")
+        } else if !matches.isEmpty || choice == nil {
             LedgerImportResolutionPicker(identifier: "ledgerImportResolution-\(number)", matches: matches, choice: $choice, offersSkip: false)
         }
     }
