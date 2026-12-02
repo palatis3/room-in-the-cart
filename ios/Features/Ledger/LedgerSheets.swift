@@ -33,6 +33,7 @@ struct LedgerImportView: View {
     @State private var original = ""
     @State private var editingOriginal = false
     @State private var sourceRepair: FirstListSourceRepair?
+    @State private var repairedReviewID: UUID?
     @State private var appendingRows = false
     @State private var originalExpanded = false
     @State private var skippedRowToShow: UUID?
@@ -209,7 +210,11 @@ struct LedgerImportView: View {
                                                                 set: { setChoice($0, for: row, previewID: preview.id) }),
                                                 onEdited: { refreshMatches() })
                         }
-                    } header: { Text(ledgerText("Review every line")).accessibilityFocused($focus, equals: .preview) } footer: {
+                    } header: {
+                        Text(ledgerText("Review every line"))
+                            .accessibilityIdentifier("ledgerImportReviewHeading")
+                            .accessibilityFocused($focus, equals: .preview)
+                    } footer: {
                         if !review.matches.isEmpty {
                             Text(ledgerText("Merge confirms the same need. Add amount keeps an additional contribution. Unresolved amounts remain visibly unknown."))
                         }
@@ -326,6 +331,9 @@ struct LedgerImportView: View {
                     Section { importSaveStatus }
                 }
             }
+            // The source editor can be scrolled around its keyboard. Start a rewritten
+            // review at the top, keeping this same Form while its row choices change.
+            .id(repairedReviewID)
             .accessibilityIdentifier("ledgerImportForm")
             .scrollDismissesKeyboard(.interactively)
 
@@ -547,7 +555,8 @@ struct LedgerImportView: View {
                 }
                 .accessibilityIdentifier("ledgerImportIncludeGroup")
             } header: {
-                Text(ledgerFormat("New groceries for %@", destination))
+                Text(ledgerFormat("Ready to include in %@", destination))
+                    .accessibilityIdentifier("ledgerImportGroupHeading")
             }
             .disabled(model.saving || model.hasPendingSave)
         }
@@ -653,6 +662,7 @@ struct LedgerImportView: View {
             do {
                 if editingOriginal {
                     let next = try firstContents.reviewingOriginal(in: shop)
+                    if next.importID != importID { repairedReviewID = next.importID }
                     preview = next.preview
                     importID = next.importID
                     choices = next.choices

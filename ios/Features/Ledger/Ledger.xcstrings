@@ -18,19 +18,19 @@
         }
       }
     },
-    "New groceries for %@": {
+    "Ready to include in %@": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New groceries for %@"
+            "value": "Ready to include in %@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Productos nuevos para %@"
+            "value": "Para incluir en %@"
           }
         }
       }

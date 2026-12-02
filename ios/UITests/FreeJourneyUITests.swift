@@ -5362,19 +5362,30 @@ import XCTest
             tap(app.buttons["ledgerReviewImport"])
             XCTAssertFalse(commit.isEnabled)
             let include = app.buttons["ledgerImportInclude-1"]
-            XCTAssertTrue(include.waitForExistence(timeout: 8))
+            let heading = app.staticTexts["ledgerImportReviewHeading"]
+            XCTAssertTrue(heading.wait(for: \.isHittable, toEqual: true, timeout: 8),
+                          "A rewritten review must start at its heading without scrolling.")
+            let navigation = app.navigationBars.firstMatch
+            XCTAssertGreaterThanOrEqual(heading.frame.minY, navigation.frame.maxY - 1)
+            XCTAssertTrue(include.isHittable && include.frame.midY < commit.frame.minY,
+                          "The first corrected grocery must be reachable immediately.")
             XCTAssertFalse(app.buttons["ledgerImportResolution-1"].exists)
-            tap(include)
+            capture(spanish ? "Grocery repair - review entry - es-MX" : "Grocery repair - review entry - en-US")
+            include.tap()
             XCTAssertFalse(commit.isEnabled)
             let group = app.buttons["ledgerImportIncludeGroup"]
             reveal(group)
             XCTAssertEqual(group.label, spanish ? "Incluir estos 2 productos" : "Include these 2 groceries")
+            let groupHeading = app.staticTexts["ledgerImportGroupHeading"]
+            XCTAssertTrue(groupHeading.label.localizedCaseInsensitiveContains(spanish ? "Para incluir en" : "Ready to include in"))
             capture(spanish ? "Grocery repair - individual and group inclusion - es-MX" : "Grocery repair - individual and group inclusion - en-US")
             tap(group)
             XCTAssertTrue(commit.isEnabled)
             tap(app.buttons["ledgerOriginalDisclosure"])
             reveal(app.staticTexts[original])
-            tap(app.buttons["ledgerImportSkip-1"])
+            let firstSkip = app.buttons["ledgerImportSkip-1"]
+            reveal(firstSkip, initiallyUpward: false)
+            firstSkip.tap()
             let summary = app.buttons["ledgerImportSummary"]
             XCTAssertTrue((summary.value as? String)?.contains(spanish ? "Incluidos: 2" : "Selected: 2") == true)
             tap(commit)
