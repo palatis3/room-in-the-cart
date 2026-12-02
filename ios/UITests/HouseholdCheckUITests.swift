@@ -107,8 +107,13 @@ import XCTest
         tap(app.buttons["meal-change-prepare"])
         XCTAssertTrue(contains("Alex").exists)
         tap(app.buttons["meal-change-send"])
-        XCTAssertTrue(contains("Pending shopper review.").waitForExistence(timeout: 10))
+        XCTAssertTrue(back.waitForNonExistence(timeout: 10), app.debugDescription)
+        let pending = app.descendants(matching: .any).matching(identifier: "household.invite.pending.55555555-5555-4555-8555-555555555555").firstMatch
+        XCTAssertTrue(pending.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(pending.label, "Pending shopper review.")
         XCTAssertTrue(app.navigationBars["Invited dinner"].exists)
+        XCTAssertTrue(contains("December 2, 2026").exists)
+        XCTAssertFalse(contains("December 9, 2026").exists)
         XCTAssertFalse(app.buttons["household.invite.propose"].exists)
     }
 

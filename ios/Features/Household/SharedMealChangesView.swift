@@ -51,9 +51,9 @@ struct SharedMealChangesView: View {
     var body: some View {
         Group {
             if let model, model.scope == scope {
-                SharedMealChangeContent(model: model, household: household, seed: seed, selectedDinner: selectedDinner, onReviewOpened: onReviewOpened)
+                SharedMealChangeContent(model: model, household: household, seed: seed, selectedDinner: selectedDinner,
+                                        onSubmitted: onSubmitted, onReviewOpened: onReviewOpened)
                     .id(model.scope)
-                    .onChange(of: model.submitted) { _, id in if id != nil { onSubmitted?() } }
             } else { ContentUnavailableView(ht("Shared meal changes"), systemImage: "person.2", description: Text(ht("Refresh the household and check meal planning access."))) }
         }
         .navigationTitle(ht(selectedDinner?.decisionsOnly == true ? "Dinner decisions" : "Shared meal changes"))
@@ -124,6 +124,7 @@ private struct SharedMealChangeContent: View {
     @ObservedObject var household: HouseholdModel
     let seed: SharedMealChangeSeed?
     let selectedDinner: SelectedDinnerReview?
+    let onSubmitted: (() -> Void)?
     let onReviewOpened: () -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -207,6 +208,7 @@ private struct SharedMealChangeContent: View {
             }
         }
         .disabled(model.busy || !model.live)
+        .onChange(of: model.submitted) { _, id in if id != nil { onSubmitted?() } }
         .keyboardDoneAction(visible: inputFocus != nil, title: ht("Done"), identifier: "meal-change-keyboard-done") { inputFocus = nil }
         .confirmationDialog(ht("Clear local proposal retry?"), isPresented: $clearing, titleVisibility: .visible) {
             Button(ht("Check status and clear local retry"), role: .destructive) { Task { await model.clearPendingAfterStatusReview() } }
