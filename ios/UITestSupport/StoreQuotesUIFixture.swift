@@ -185,12 +185,16 @@ struct S27StoreQuotesFixtureRoot: View {
     @StateObject private var membership = MembershipCoordinator()
     @State private var shopperMode = false
     @State private var showsControls = false
+    @State private var sheetControlsVisible = false
+
     var body: some View {
         VStack(spacing: 2) {
-            controls
+            controls.accessibilityHidden(sheetControlsVisible)
             if let adult = state.adult, let shopper = state.shopper {
                 NavigationStack {
-                    HouseholdSettingsView(model: shopperMode ? shopper : adult, storeQuoteFixtureControls: AnyView(controls))
+                    HouseholdSettingsView(model: shopperMode ? shopper : adult, storeQuoteFixtureControls: AnyView(
+                        controls.onAppear { sheetControlsVisible = true }.onDisappear { sheetControlsVisible = false }
+                    ))
                 }.id(shopperMode)
                     .environmentObject(membership)
             } else if let failure = state.failure { Text(failure).accessibilityIdentifier("fixture.failure") }
