@@ -48,11 +48,22 @@ async function seed(db,through){
   const receiptId=randomUUID(),imageId=randomUUID();
   receiptSources=(await db.query('INSERT INTO ritc.receipt_source_key(household_id,source_id,receipt_id) SELECT $1,k,$2 FROM unnest($3::uuid[]) k RETURNING source_id,receipt_id',[h,receiptId,[receiptId,imageId]])).rows;
  }
- return {h,m,shop,price,receiptSources};
+ let attendanceId=null;
+ if(through>=92){
+  const peer=randomUUID();attendanceId=randomUUID();
+  await db.query("INSERT INTO ritc.member(household_id,member_id,issuer,subject,alias,kind,state,can_contribute) VALUES($1,$2,'fixture',$2::uuid::text,'Second adult','adult','active',true)",[h,peer]);
+  await db.query("INSERT INTO ritc.billing_account(household_id,purchaser_id,app_account_token) VALUES($1,$2,$3)",[h,m,randomUUID()]);
+  await db.query("INSERT INTO ritc.billing_state(household_id,purchaser_id,subscription,verified_at) VALUES($1,$2,'{}',now())",[h,m]);
+  await db.query("INSERT INTO ritc.billing_seat VALUES($1,1,$2,'First adult'),($1,2,$3,'Second adult')",[h,m,peer]);
+  await db.query(`INSERT INTO ritc.adult_check(household_id,shop_id,check_id,shopper_id,recipient_id,shop_revision,authority_epoch,pair_revision,
+   kind,source_id,created_at,expires_at,answer,answered_at,reviewed) VALUES($1,$2,$3,$4,$5,1,1,1,'attendance',$6,now(),now()+interval '1 day','home',now(),true)`,
+   [h,shop,attendanceId,m,peer,randomUUID()]);
+ }
+ return {h,m,shop,price,receiptSources,attendanceId};
 }
 const results=[];
 try{
- for(const history of [{name:'049',through:49},{name:'051',through:51},{name:'051-plus-057',through:51,price:true},{name:'058',through:58},{name:'067',through:67}]){
+ for(const history of [{name:'049',through:49},{name:'051',through:51},{name:'051-plus-057',through:51,price:true},{name:'058',through:58},{name:'067',through:67},{name:'092',through:92}]){
   const database='ritc_upgrade_'+randomUUID().replaceAll('-','');const url=new URL(connection);url.pathname='/'+database;
   const scratch=await mkdtemp(join(tmpdir(),'ritc-household-upgrade-'));let db,created=false;
   try{
@@ -85,7 +96,11 @@ try{
    for(const table of ['meal_preference_profile','meal_preference_write_key','staple_settings','staple_group','staple_purchase','pantry_batch','shared_cook','household_meal_feedback','receipt_source_key','retired_receipt_line','household_receipt_line','receipt_submission_line','tonight_recipe','tonight_recipe_write','tonight_choice']){
     const r=(await db.query('SELECT relrowsecurity,relforcerowsecurity FROM pg_class WHERE oid=$1::regclass',['ritc.'+table])).rows[0];assert(r.relrowsecurity&&r.relforcerowsecurity,table);
    }
-   const chain=[['privacy_erase_extension','privacy_erase_before_moderation'],['privacy_erase_before_moderation','privacy_erase_before_reported_buyer'],['privacy_erase_before_reported_buyer','privacy_erase_before_tonight'],['privacy_erase_before_tonight','privacy_erase_before_household_receipts'],['privacy_erase_before_household_receipts','privacy_erase_before_meal_feedback'],['privacy_erase_before_meal_feedback','privacy_erase_before_cook_completion'],['privacy_erase_before_cook_completion','privacy_erase_before_staples'],['privacy_erase_before_staples','privacy_erase_before_meal_preferences']];
+   if(seeded.attendanceId){
+    const {rows}=await db.query('SELECT answer,reviewed,reply_revision,previous_answer,correctable FROM ritc.adult_check WHERE household_id=$1 AND check_id=$2',[seeded.h,seeded.attendanceId]);
+    assert.deepEqual(rows,[{answer:'home',reviewed:true,reply_revision:0,previous_answer:null,correctable:false}]);
+   }
+   const chain=[['privacy_erase_extension','privacy_erase_before_saved_week'],['privacy_erase_before_saved_week','privacy_erase_before_repeat_week'],['privacy_erase_before_repeat_week','privacy_erase_before_moderation'],['privacy_erase_before_moderation','privacy_erase_before_reported_buyer'],['privacy_erase_before_reported_buyer','privacy_erase_before_tonight'],['privacy_erase_before_tonight','privacy_erase_before_household_receipts'],['privacy_erase_before_household_receipts','privacy_erase_before_meal_feedback'],['privacy_erase_before_meal_feedback','privacy_erase_before_cook_completion'],['privacy_erase_before_cook_completion','privacy_erase_before_staples'],['privacy_erase_before_staples','privacy_erase_before_meal_preferences']];
    for(const [fn,priorFn] of chain){const r=(await db.query('SELECT pg_get_functiondef($1::regprocedure) body',['ritc.'+fn+'(uuid,uuid)'])).rows[0];assert(r.body.includes(priorFn),fn);}
    results.push({history:history.name,priorMigrations:prior.length,finalMigrations:registry.length,legacyReceiptKeysPreserved:seeded.receiptSources.length,physicalEventsPreserved:before.length,immutablePricePreserved:true,migrationsIdempotent:true,erasureChainPreserved:true});
   }finally{await db?.end();if(created)await owner.query('DROP DATABASE "'+database+'"');await rm(scratch,{recursive:true,force:true});}
