@@ -14,7 +14,8 @@
   "02 · Review a bulk list and keep one duplicate amount": [
     "RoomInTheCartUITests/ContextualNavigationUITests/testLargeTextKeepsLongNativePasteEditableAndReviewReachable",
     "RoomInTheCartUITests/FreeJourneyUITests/testCancelledImportAndIngredientReturnPreserveLongFilteredListContext",
-    "RoomInTheCartUITests/FreeJourneyUITests/testRepairingOneGrocerySentenceOffersIndividualAndGroupInclusionInBothLanguages",
+    "RoomInTheCartUITests/FreeJourneyUITests/testRepairGrocerySentenceInEnglish",
+    "RoomInTheCartUITests/FreeJourneyUITests/testRepairGrocerySentenceInMexicanSpanish",
     "RoomInTheCartTests/FirstListTests/testRepairKeepsOriginalAndAddsOnlyConfirmedGroceriesAfterReopen",
     "RoomInTheCartTests/FirstListTests/testGroupRechecksUncertainAmountsMatchesAndVariantNamesInTheReceivingList",
     "RoomInTheCartTests/FirstListTests/testUntraceableSkippedWordingStaysIndividualAcrossLaterRewrites",

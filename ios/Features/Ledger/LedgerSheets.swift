@@ -517,7 +517,9 @@ struct LedgerImportView: View {
             if captured == nil, wording != original || (preview.lines.count > 1 && wording.contains(where: \.isNewline)) {
                 DisclosureGroup(ledgerText("Show original list"), isExpanded: $originalExpanded) {
                     Text(verbatim: wording).textSelection(.enabled)
-                }.accessibilityIdentifier("ledgerOriginalDisclosure")
+                }
+                .disclosureGroupStyle(LabeledFormDisclosureStyle(label: ledgerText("Show original list"),
+                                                                identifier: "ledgerOriginalDisclosure"))
             } else {
                 Text(verbatim: wording).textSelection(.enabled)
             }
