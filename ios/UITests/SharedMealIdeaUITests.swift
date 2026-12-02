@@ -80,14 +80,24 @@ import XCTest
         tap(app.buttons["Cancel proposal review"])
         waitCounter("proposals", "Fixture meal proposals: 0")
         tap(button("household-idea-prepare-proposal"))
-        tap(button("household-idea-send-proposal"))
+        let submit = sendReviewedIdea
+        reveal(submit, fullyVisible: true)
+        let reference = String(submit.identifier.dropFirst(sendPrefix.count))
+        XCTAssertEqual(reference.split(separator: ".").compactMap { UUID(uuidString: String($0)) }.count, 2)
+        tap(submit)
         waitCounter("proposals", "Fixture meal proposals: 1")
         waitCounter("basket", "Fixture basket writes: 0")
         capture("S26-separate-proposal-received-without-basket-write")
 
         tap(button("fixture.s26.switch"))
         tap(app.buttons["Guest, ingredient, and serving-group proposals"])
-        tap(app.buttons["Fractional chickpea supper"])
+        let proposal = button("meal-change-proposal." + reference)
+        reveal(proposal, fullyVisible: true)
+        for fact in ["Fractional chickpea supper", "Unscheduled", "Pending shopper review."] {
+            XCTAssertTrue(proposal.label.contains(fact), proposal.label)
+        }
+        tap(proposal)
+        tap(button("meal-change-details." + reference))
         assertText("1/2")
         capture("S26-shopper-visible-approved-fractional-proposal")
         tap(button("meal-change-shopper-review"))
@@ -168,7 +178,7 @@ import XCTest
         // Preparing inserts the reviewed meal facts above the send action in the Form.
         assertMealFact("shared-meal-preparation-minutes", contains: "25")
         assertText("Ingredient quantity, 250 grams")
-        let send = button("household-idea-send-proposal")
+        let send = sendReviewedIdea
         reveal(send, fullyVisible: true)
         XCTAssertTrue(send.isEnabled, "The approved meal must be ready to send after reviewing its facts")
         capture("S26-reviewed-proposal-action-before-cancellation")
@@ -405,6 +415,10 @@ import XCTest
         let counter = app.staticTexts.matching(NSPredicate(format: "identifier == %@", "fixture.s26." + id)).firstMatch
         let reached = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label == %@", label), object: counter)
         XCTAssertEqual(XCTWaiter.wait(for: [reached], timeout: 12), .completed)
+    }
+    private let sendPrefix = "household-idea-send-proposal."
+    private var sendReviewedIdea: XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", sendPrefix)).firstMatch
     }
     private func button(_ id: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "identifier == %@", id)).firstMatch

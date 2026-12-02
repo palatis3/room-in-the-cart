@@ -31,7 +31,13 @@ import XCTest
             tap(app.navigationBars.buttons.element(boundBy: 0))
         }
         tap(app.buttons["Guest, ingredient, and serving-group proposals"])
-        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fixture guest soup")).firstMatch)
+        let proposals = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@",
+            "meal-change-proposal.55555555-5555-4555-8555-555555555555."))
+        let proposal = proposals.firstMatch
+        reveal(proposal, fullyVisible: true)
+        XCTAssertEqual(proposals.count, 1)
+        XCTAssertTrue(proposal.label.contains("Fixture guest soup"), proposal.label)
+        tap(proposal)
         tap(element("meal-change-shopper-review"))
     }
     private func openFoodReview() {
