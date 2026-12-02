@@ -5366,15 +5366,7 @@ import XCTest
         capture(spanish ? "Grocery repair - original sentence - es-MX" : "Grocery repair - original sentence - en-US")
         tap(repair)
         let field = app.textViews["ledgerImportText"]
-        tap(field)
-        XCTAssertEqual(field.value as? String, original)
-        field.press(forDuration: 1.2)
-        let labels = NSPredicate(format: "label IN %@", ["Select All", "Seleccionar todo"])
-        let item = app.menuItems.matching(labels).firstMatch
-        let select = item.exists ? item : app.buttons.matching(labels).firstMatch
-        tap(select)
-        field.typeText(corrected)
-        XCTAssertEqual(field.value as? String, corrected)
+        replaceSelectedText(in: field, from: original, with: corrected)
         tap(app.buttons["ledgerReviewImport"])
         XCTAssertFalse(commit.isEnabled)
         let include = app.buttons["ledgerImportInclude-1"]
@@ -5634,11 +5626,8 @@ import XCTest
 
         // Search the complete list for the cancelled row; absence from a lazy
         // offscreen accessibility tree alone would not prove cancellation.
-        tap(search); search.press(forDuration: 1.2)
-        let menuItem = app.menuItems["Select All"]
-        let selectAll = menuItem.exists ? menuItem : app.buttons["Select All"]
-        XCTAssertTrue(selectAll.waitForExistence(timeout: 5))
-        selectAll.tap(); search.typeText("cancelled\n")
+        replaceSelectedText(in: search, from: "Wrap", with: "cancelled")
+        search.typeText("\n")
         XCTAssertEqual(search.value as? String, "cancelled")
         let empty = app.staticTexts["No active items match your search."]
         XCTAssertTrue(empty.wait(for: \.isHittable, toEqual: true, timeout: 8))
@@ -6725,6 +6714,15 @@ import XCTest
         XCTAssertTrue(review.waitForNonExistence(timeout: 8), "Keep edits must return to the batch.")
     }
     private func tap(_ target: XCUIElement) { reveal(target); target.tap() }
+
+    private func replaceSelectedText(in field: XCUIElement, from original: String, with replacement: String,
+                                     file: StaticString = #filePath, line: UInt = #line) {
+        tap(field)
+        XCTAssertEqual(field.value as? String, original, file: file, line: line)
+        field.typeKey("a", modifierFlags: .command)
+        field.typeText(replacement)
+        XCTAssertEqual(field.value as? String, replacement, file: file, line: line)
+    }
     private func enableSwitch(_ label: String, diagnosticName: String? = nil, position: ((XCUIElement) -> Void)? = nil) {
         let control = app.switches[label]
         if let position { position(control) }
