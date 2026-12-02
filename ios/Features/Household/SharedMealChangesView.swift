@@ -174,7 +174,7 @@ private struct SharedMealChangeContent: View {
                                     Text(proposal.state == "pending" ? status(proposal, page) : dinnerDecisionTitle(day: proposal.request.meal.day, locale: locale))
                                 }
                             }
-                            .accessibilityIdentifier("meal-change-proposal." + proposal.request.accessibilityReference)
+                            .disclosureGroupStyle(LabeledFormDisclosureStyle(identifier: "meal-change-proposal." + proposal.request.accessibilityReference))
                         }
                     }
                 }
@@ -243,7 +243,7 @@ private struct SharedMealChangeContent: View {
             else { Text(ht("New meal from an explicitly approved household idea")) }
             Text(ht(proposal.state == "applied" ? "Accepted meal" : "Proposed meal")); SharedMealFacts(meal: proposal.request.meal)
         }
-        .accessibilityIdentifier("meal-change-details." + proposal.request.accessibilityReference)
+        .disclosureGroupStyle(LabeledFormDisclosureStyle(label: ht("Reviewed meal details"), identifier: "meal-change-details." + proposal.request.accessibilityReference))
         if page.shopper && proposal.state == "pending" {
             Button(ht("Review change with shared packs")) { Task { await review(proposal) } }
                 .disabled(!proposal.isCurrent(in: page)).accessibilityIdentifier("meal-change-shopper-review")
