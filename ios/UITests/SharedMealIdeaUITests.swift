@@ -549,12 +549,15 @@ import XCTest
                     inputTop = min(inputTop, frame.minY)
                 } else if element.elementType == .navigationBar {
                     barBottom = max(barBottom, frame.maxY)
+                } else if (element.elementType == .tabBar || element.elementType == .toolbar),
+                          frame.midY > bounds.midY, frame.height <= 100 {
+                    inputTop = min(inputTop, frame.minY)
                 }
             }
             elements.append(contentsOf: element.children)
         }
         let top = max(bounds.minY + 88, min(barBottom + 12, inputTop - 140))
-        let bottom = min(bounds.maxY - 100, inputTop - 16)
+        let bottom = min(bounds.maxY - 40, inputTop - 16)
         return CGRect(x: bounds.minX + 24, y: top, width: bounds.width - 48, height: max(80, bottom - top))
     }
     private func scrollContent(upward: Bool, area observedArea: CGRect? = nil, distance: CGFloat? = nil) {
