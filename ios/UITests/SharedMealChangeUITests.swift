@@ -56,7 +56,28 @@ import XCTest
         enableSwitch("I reviewed the changed meal and all retained food commitments")
         enableSwitch("I accept unresolved quantities or restrictions for this item")
         tap(app.buttons["sharedFood.preview"])
-        reveal(app.buttons["sharedFood.apply"]); XCTAssertFalse(app.buttons["sharedFood.apply"].isEnabled)
+        assertFoodApplyDisabled()
+    }
+    private func assertFoodApplyDisabled() {
+        for attempt in 0..<24 {
+            guard let screen = try? app.snapshot() else { continue }
+            let (bounds, area) = scrollGeometry(screen: screen)
+            var nodes = [screen]
+            var upward = attempt < 16
+            while let node = nodes.popLast() {
+                if node.elementType == .button && node.identifier == "sharedFood.apply" && !node.frame.isEmpty {
+                    if area.contains(CGPoint(x: node.frame.midX, y: node.frame.midY)) {
+                        XCTAssertFalse(node.isEnabled, "The shopper must acknowledge the review before applying")
+                        return
+                    }
+                    upward = node.frame.midY > area.midY
+                    break
+                }
+                nodes.append(contentsOf: node.children)
+            }
+            scrollContent(upward: upward, area: area, bounds: bounds)
+        }
+        XCTFail("The preview must show a disabled Apply before acknowledgement")
     }
     private func approveSharedDraft() {
         assertText("Entered soup packs")
@@ -353,10 +374,10 @@ import XCTest
         }
         XCTAssertTrue(target.exists && target.isHittable, "Missing actionable UI element: \(target.debugDescription)")
     }
-    private func scrollGeometry() -> (bounds: CGRect, area: CGRect) {
+    private func scrollGeometry(screen: (any XCUIElementSnapshot)? = nil) -> (bounds: CGRect, area: CGRect) {
         // Opening a review can dismiss the keyboard between live XCUI queries.
         // Use one captured layout for the keyboard, navigation bars and drag.
-        let snapshot = try? app.snapshot()
+        let snapshot = screen ?? (try? app.snapshot())
         let bounds = snapshot?.frame ?? app.frame
         var keyboardTop = bounds.maxY
         var barBottom = bounds.minY + 88
