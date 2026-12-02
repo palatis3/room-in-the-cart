@@ -837,8 +837,14 @@ struct DinnerPreviewView: View {
             Group {
                 if let meals = savedMeals {
                     Section {
-                        Label(dinnerText(meals.count == 3 ? "Three dinners added" : "Dinner changes saved."), systemImage: "checkmark.circle.fill")
-                            .font(.headline).accessibilityFocused($savedFocused).accessibilityIdentifier("dinner.schedule.saved")
+                        let confirmation = dinnerText(meals.count == 3 ? "Three dinners added" : "Dinner changes saved.")
+                        Label(confirmation, systemImage: "checkmark.circle.fill")
+                            .font(.headline)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(confirmation)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityFocused($savedFocused)
+                            .accessibilityIdentifier("dinner.schedule.saved")
                             .onAppear { savedFocused = true }
                         ForEach(meals) { meal in
                             scheduleFacts(meal)
