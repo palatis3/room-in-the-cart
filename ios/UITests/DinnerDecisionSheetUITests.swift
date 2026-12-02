@@ -3,6 +3,12 @@ import XCTest
 
 final class DinnerDecisionSheetUITests: XCTestCase {
     private let app = XCUIApplication()
+
+    override func setUp() {
+        super.setUp()
+        // iOS 17 can quarantine the app for AX query logging during long UI tests.
+        if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
+    }
     func testEnglishPaidGroupReplacementAndGuestCancellation() { exercise("en") }
     func testSpanishPaidGroupReplacementAndGuestCancellation() { exercise("es") }
 
@@ -115,6 +121,8 @@ final class DinnerDecisionSheetUITests: XCTestCase {
         capture(spanish ? "Revisión de compras · es-MX · AX5" : "Grocery review · English")
         let equivalent = equivalenceDecision
         confirmSameGrocery(equivalent)
+        let reviewedChoice = app.descendants(matching: equivalent.elementType)
+            .matching(identifier: equivalent.identifier).firstMatch
         let search = app.buttons["dinner.basket.search"]
         reveal(search)
         let searchFrame = search.frame
@@ -137,13 +145,13 @@ final class DinnerDecisionSheetUITests: XCTestCase {
         XCTAssertTrue(search.isHittable)
         XCTAssertEqual(search.frame.midY, searchFrame.midY, accuracy: 12)
         capture(spanish ? "Regreso a las compras · es-MX · AX5" : "Back to reviewed groceries · English")
-        reveal(equivalent)
-        XCTAssertEqual(equivalent.value as? String, "1")
+        revealBasketFacts(reviewedChoice, towardTop: true)
+        XCTAssertEqual(reviewedChoice.value as? String, "1")
         tap(app.buttons["dinner.basket.backToNights"])
         XCTAssertTrue(review.isHittable)
         XCTAssertEqual(review.frame.midY, reviewFrame.midY, accuracy: 12)
         capture(spanish ? "Regreso a las noches elegidas · es-MX · AX5" : "Back to selected nights · English")
-        reveal(candidate)
+        revealBasketFacts(candidate, towardTop: true)
         XCTAssertEqual(candidate.value as? String, "1")
         revealBasketFacts(lunch, towardTop: true)
         XCTAssertEqual(lunch.label, reserved)
