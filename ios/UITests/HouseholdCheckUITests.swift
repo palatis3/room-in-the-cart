@@ -91,6 +91,19 @@ import XCTest
         XCTAssertFalse(app.buttons["household.invite.propose"].exists)
     }
 
+    func testSpanishInvitationReturnsToTheSameDinnerAfterCancel() {
+        app.launchArguments = ["--ui-testing", "--adult-checks-fixture", "--invited-dinner-fixture", "-AppleLanguages", "(es)", "-AppleLocale", "es_MX"]
+        app.launch()
+        switchTo("dani")
+        tap(app.buttons["household.invite.propose"])
+        XCTAssertTrue(contains("2 de diciembre de 2026").waitForExistence(timeout: 10))
+        XCTAssertFalse(contains("9 de diciembre de 2026").exists)
+        tap(app.buttons["Volver a la cena de la invitación"])
+        XCTAssertTrue(app.buttons["household.invite.propose"].waitForExistence(timeout: 10))
+        XCTAssertTrue(contains("Tacos de frijoles").exists)
+        XCTAssertFalse(contains("9 de diciembre de 2026").exists)
+    }
+
     func testSpanishCupboardAnswerRequiresNamedSeat() {
         launch(spanish: true)
         openPage()
