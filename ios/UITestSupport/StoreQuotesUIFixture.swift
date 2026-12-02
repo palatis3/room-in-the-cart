@@ -188,9 +188,12 @@ struct S27StoreQuotesFixtureRoot: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            // iOS 17 presents quotes in a sheet with its own controls. UIKit also exposes
-            // the covered host to XCTest, so mount these identifiers only in the active route.
-            if #available(iOS 18, *) { controls }
+            if #available(iOS 18, *) {
+                controls
+            } else {
+                // Start the next fixture session only after the prior member closes their sheet.
+                S27MemberSwitch(shopperMode: $shopperMode)
+            }
             if let adult = state.adult, let shopper = state.shopper {
                 NavigationStack {
                     HouseholdSettingsView(model: shopperMode ? shopper : adult, storeQuoteFixtureControls: AnyView(controls))
@@ -206,6 +209,16 @@ struct S27StoreQuotesFixtureRoot: View {
     }
 }
 
+private struct S27MemberSwitch: View {
+    @Binding var shopperMode: Bool
+
+    var body: some View {
+        Button(shopperMode ? "Use budget adult" : "Use shopper") { shopperMode.toggle() }
+            .accessibilityIdentifier("fixture.s27.switch")
+            .dynamicTypeSize(.large)
+    }
+}
+
 private struct S27FixtureControls: View {
     @ObservedObject var state: S27FixtureState
     @Binding var shopperMode: Bool
@@ -215,7 +228,7 @@ private struct S27FixtureControls: View {
         VStack(spacing: 2) {
             HStack { Text("Saves: \(state.saves)").accessibilityIdentifier("fixture.s27.saves"); Text("Proposals: \(state.proposals)").accessibilityIdentifier("fixture.s27.proposals"); Text("Adoptions: \(state.adoptions)").accessibilityIdentifier("fixture.s27.adoptions"); Text("POSTs: \(state.posts)").accessibilityIdentifier("fixture.s27.posts") }.font(.caption).dynamicTypeSize(.large)
             HStack {
-                Button(shopperMode ? "Use budget adult":"Use shopper") { shopperMode.toggle() }.accessibilityIdentifier("fixture.s27.switch")
+                if #available(iOS 18, *) { S27MemberSwitch(shopperMode: $shopperMode) }
                 Button("Fixture controls") { showsControls.toggle() }
                     .accessibilityIdentifier("fixture.s27.showControls")
                     .accessibilityValue(showsControls ? "Expanded" : "Collapsed")

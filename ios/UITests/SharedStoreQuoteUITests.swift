@@ -59,8 +59,7 @@ import XCTest
         confirm(); counter("proposals",1); counter("adoptions",0)
         capture("S27-private-save-separated-from-explicit-proposal")
 
-        tap(element("fixture.s27.switch"))
-        openComparison()
+        openShopperComparison()
         XCTAssertFalse(pair("East unknown / West unknown").exists,"The shopper must not see another adult's unproposed private quote")
         let proposed = app.buttons["sharedQuotes.pair." + pairID]
         reveal(proposed, fullyVisible: true)
@@ -177,7 +176,7 @@ import XCTest
         reveal(eligibility)
         XCTAssertEqual(eligibility.value as? String, "0", "Fresh quotes need their own eligibility review")
         counter("saves",0); counter("proposals",0); counter("adoptions",0)
-        tap(element("fixture.s27.switch")); openComparison()
+        openShopperComparison()
         let named = element("sharedQuotes.grant.33333333-3333-4333-8333-333333333333")
         reveal(named)
         XCTAssertEqual(named.label,"Review revoking budget access from Second adult")
@@ -191,6 +190,21 @@ import XCTest
         XCTAssertEqual(app.textFields.matching(identifier:id).firstMatch.value as? String,value)
     }
     private func openAdult() { app.launch(); openComparison() }
+    private func openShopperComparison() {
+        if #unavailable(iOS 18) {
+            // On this runtime the adult's quote is a scoped sheet above Household.
+            let close = app.buttons["sharedQuotes.close"]
+            XCTAssertTrue(close.isHittable)
+            close.tap()
+            let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: close)
+            XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 6), .completed)
+        }
+        let memberSwitch = app.buttons["fixture.s27.switch"]
+        XCTAssertEqual(memberSwitch.label, "Use shopper")
+        tap(memberSwitch)
+        openComparison()
+    }
+
     private func openComparison() {
         let link = app.buttons["sharedShop.storeQuotes"]
         reveal(link, fullyVisible: true)
