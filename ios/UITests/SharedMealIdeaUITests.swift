@@ -44,7 +44,7 @@ import XCTest
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ingredient unit")).firstMatch)
         tap(app.buttons["Cups"])
         enterValue("1/2", into: "Required quantity", replacing: true)
-        enterValue("1/4", into: "Household stock in this unit", replacing: true)
+        fill("1/4", into: "Household stock in this unit", replacing: true)
         let addReservation = app.buttons["Add named reservation"]
         reveal(addReservation, fullyVisible: true)
         XCTAssertTrue(addReservation.isHittable)
@@ -55,7 +55,7 @@ import XCTest
         enterValue("1", into: "Usable yield numerator", replacing: true)
         fill("2", into: "Usable yield denominator", replacing: true)
         fill("Household measured cup and reviewed drained yield", into: "household-idea-evidence", replacing: true)
-        XCTAssertEqual(app.textFields["household-idea-evidence"].value as? String, "Household measured cup and reviewed drained yield")
+        XCTAssertEqual(editableField("household-idea-evidence").value as? String, "Household measured cup and reviewed drained yield")
         tap(button("household-idea-save"))
         waitCounter("ideas", "Fixture idea writes: 1")
         assertVisibleSupplyPreview()
@@ -452,11 +452,14 @@ import XCTest
         }
         return inputTop
     }
-    private func enterValue(_ text: String, into id: String, replacing: Bool = false) {
+    private func editableField(_ id: String) -> XCUIElement {
         // SwiftUI exposes a vertical-axis field as a text view on iOS 17.
         let editable = NSPredicate(format: "elementType == %d OR elementType == %d",
                                    XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)
-        let field = app.descendants(matching: .any).matching(identifier: id).matching(editable).firstMatch
+        return app.descendants(matching: .any).matching(identifier: id).matching(editable).firstMatch
+    }
+    private func enterValue(_ text: String, into id: String, replacing: Bool = false) {
+        let field = editableField(id)
         let keyboard = app.keyboards.firstMatch, done = button("household-idea-keyboard-done")
         if keyboard.exists || done.exists {
             guard let top = presentedInputTop(keyboard: keyboard, done: done) else { return }
