@@ -58,7 +58,7 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         tap(app.buttons["ledgerCreateShop"])
         let name = app.textFields["ledgerDinnerTitle"]
         let servings = app.textFields["ledgerDinnerServings"]
-        let done = app.buttons[spanish ? "Listo" : "Done"]
+        let done = app.otherElements["dinnerFocusedKeyboardDoneBar"].buttons[spanish ? "Listo" : "Done"]
         let meal = spanish ? "Tacos de frijoles" : "Bean tacos"
         XCTAssertTrue(name.waitForExistence(timeout: 10))
         tap(name)
@@ -79,8 +79,10 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         XCTAssertTrue(chosenDay.contains(where: \.isNumber), chosenDay)
         let review = app.buttons["ledgerReviewDinner"]
         tap(review)
+        let previewBar = app.navigationBars[spanish ? "Vista previa de cenas" : "Dinner preview"]
+        XCTAssertTrue(previewBar.waitForExistence(timeout: 5))
         let previewMeal = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'dinnerPreviewMeal-'"))
-        XCTAssertTrue(previewMeal.firstMatch.waitForExistence(timeout: 5))
+        reveal(previewMeal.firstMatch)
         XCTAssertEqual(previewMeal.count, 1)
         XCTAssertTrue(previewMeal.firstMatch.label.contains(meal))
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'dinnerPreviewNeed-'")).firstMatch.exists)
@@ -102,7 +104,7 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         tap(finder)
         finder.typeText("Tacos\n")
         let found = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dinnerOccurrence-'"))
-        XCTAssertTrue(found.firstMatch.waitForExistence(timeout: 5))
+        reveal(found.firstMatch)
         XCTAssertEqual(found.count, 1)
         XCTAssertTrue(found.firstMatch.label.contains(meal))
     }
