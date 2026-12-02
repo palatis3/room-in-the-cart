@@ -51,7 +51,9 @@ import XCTest
         fill(app.textFields["ledgerDinnerServings"], "2", at: CGVector(dx: 0.75, dy: 0.72))
         let ingredient = textInputs.matching(NSPredicate(format: "identifier BEGINSWITH 'ingredient.' AND identifier ENDSWITH '.name'")).firstMatch
         fill(ingredient, "Rice")
-        tapVisibleFormControl(app.buttons["ledgerReviewDinner"], in: "Manual dinner", captureName: "Manual dinner Review above tab bar")
+        // Review follows the night selection, above the ingredient we just edited.
+        tapVisibleFormControl(app.buttons["ledgerReviewDinner"], in: "Manual dinner", towardTopWhenAbsent: true,
+                              captureName: "Manual dinner Review above tab bar")
         XCTAssertTrue(app.navigationBars["Dinner preview"].waitForExistence(timeout: 4), app.debugDescription)
         captureScreen("Dinner preview opened from the visible Review button")
         if #unavailable(iOS 18) {
@@ -157,7 +159,8 @@ import XCTest
         screenshot.name = name; screenshot.lifetime = .keepAlways; add(screenshot)
     }
 
-    private func tapVisibleFormControl(_ control: XCUIElement, in screen: String, captureName: String? = nil) {
+    private func tapVisibleFormControl(_ control: XCUIElement, in screen: String,
+                                       towardTopWhenAbsent: Bool = false, captureName: String? = nil) {
         // A compact Form can expose a control while its activation point is still behind a bar.
         let bar = app.navigationBars[screen]
         XCTAssertTrue(bar.waitForExistence(timeout: 4))
@@ -181,7 +184,8 @@ import XCTest
             // Drag within the visible form and pause before lifting to avoid momentum.
             let middle = (top + bottom) / 2
             let step = (bottom - top) / 3
-            let distance = !frame.isEmpty && frame.midY < middle ? step : -step
+            let towardTop = frame.isEmpty ? towardTopWhenAbsent : frame.midY < middle
+            let distance = towardTop ? step : -step
             let start = app.coordinate(withNormalizedOffset: .zero)
                 .withOffset(CGVector(dx: app.frame.midX, dy: middle))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)),
