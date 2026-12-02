@@ -594,6 +594,16 @@ public actor HouseholdService {
     public func shopperFinancialRecord(shopID: String) async throws -> ShopperFinancialRecord {
         let start = generation
         try await authorizeShopper(shopID: shopID)
+        return try await readFinancialRecord(shopID: shopID, generation: start)
+    }
+    /// The history endpoint independently checks the current adult's budget read authority.
+    public func historyFinancialRecord(shopID: String) async throws -> ShopperFinancialRecord {
+        guard HistoryValidation.ids([shopID]) else { throw ClientError.configuration }
+        let start = generation
+        try await historyContext()
+        return try await readFinancialRecord(shopID: shopID, generation: start)
+    }
+    private func readFinancialRecord(shopID: String, generation start: UUID) async throws -> ShopperFinancialRecord {
         var entries: [ShopperFinancialEntry] = []
         var seen = Set<UUID>()
         var version: HistorySourceVersion?
@@ -1123,7 +1133,7 @@ public actor HouseholdService {
     public func budgetPeriods(cursor: String? = nil) async throws -> HistoryBudgetPeriodPage {
         let page: HistoryBudgetPeriodPage = try await historyRead("budget-periods", query: historyCursor(cursor))
         try validateHistoryPage(ids: page.periods.map(\.periodId), next: page.nextCursor, cursor: cursor, limit: 50)
-        guard page.periods.allSatisfy({ $0.revision > 0 && HistoryValidation.date($0.updatedAt) != nil }) else { throw ClientError.invalidResponse }
+        guard page.periods.allSatisfy({ $0.revision > 0 && HistoryValidation.date($0.updatedAt) != nil && $0.heading?.valid != false }) else { throw ClientError.invalidResponse }
         return page
     }
     public func savedBudgetPeriod(periodID: String) async throws -> HistorySavedBudgetPeriod {

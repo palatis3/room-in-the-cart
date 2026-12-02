@@ -37,18 +37,22 @@ import XCTest
         assertVisibleLabel("sharedQuotes.breakEven", contains: "$3.00")
         capture("S27-unknown-trip-three-dollar-break-even")
         confirm(); counter("saves",2); counter("proposals",0)
-        XCTAssertTrue(app.buttons["East unknown / West unknown"].exists, "Both edited labels must survive the private save")
+        XCTAssertTrue(pair("East unknown / West unknown").exists, "Both edited labels must survive the private save")
 
-        tap(app.buttons["East / West"])
+        XCTAssertTrue(pair("East / West").label.contains("Saved privately by you"))
+        tap(pair("East / West"))
         tap(element("sharedQuotes.select.second"))
-        counter("adoptions",0)
+        tap(app.buttons["Cancel"])
+        counter("proposals",0); counter("adoptions",0)
+        tap(element("sharedQuotes.select.second"))
         confirm(); counter("proposals",1); counter("adoptions",0)
         capture("S27-private-save-separated-from-explicit-proposal")
 
         tap(element("fixture.s27.switch"))
         openComparison()
-        XCTAssertFalse(app.buttons["East unknown / West unknown"].exists,"The shopper must not see another adult's unproposed private quote")
-        tap(app.buttons["East / West"])
+        XCTAssertFalse(pair("East unknown / West unknown").exists,"The shopper must not see another adult's unproposed private quote")
+        XCTAssertTrue(pair("East / West").label.contains("Proposed branch · West branch"))
+        tap(pair("East / West"))
         // XCTest can report a lazy Form row hittable when only its edge meets the home indicator.
         let proposalID = "sharedQuotes.reviewProposal"
         guard let row = visibleQuoteRow(proposalID) else { return }
@@ -57,6 +61,7 @@ import XCTest
         XCTAssertTrue(proposal.isHittable)
         proposal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         guard let apply = visibleQuoteRow("sharedQuotes.confirm") else { return }
+        XCTAssertEqual(apply.label, "Use West branch for this draft")
         XCTAssertFalse(apply.isEnabled,"Shopper must acknowledge exact adoption")
         counter("adoptions",0)
         capture("S27-assigned-shopper-explicit-adoption-review")
@@ -228,6 +233,9 @@ import XCTest
         let label = id == "saves" ? "Saves":id == "proposals" ? "Proposals":id == "adoptions" ? "Adoptions":"POSTs"
         let expectation = XCTNSPredicateExpectation(predicate:NSPredicate(format:"exists == true AND label == %@","\(label): \(n)"),object:element("fixture.s27."+id))
         XCTAssertEqual(XCTWaiter.wait(for:[expectation],timeout:12),.completed)
+    }
+    private func pair(_ names: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", names)).firstMatch
     }
     private func element(_ id: String) -> XCUIElement { app.descendants(matching:.any).matching(identifier:id).firstMatch }
     private func tap(_ target: XCUIElement) { reveal(target); XCTAssertTrue(target.isHittable,target.debugDescription); target.tap() }

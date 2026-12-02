@@ -77,7 +77,14 @@ private final class H09Server: @unchecked Sendable {
             return try json(["observation":JSONSerialization.jsonObject(with:JSONEncoder().encode(value))])
         }
         if path.contains("/price-observations/") { return try unavailable() }
-        if path.hasSuffix("/budget-periods") { return try json(["periods":[["periodId":Self.period,"revision":1,"updatedAt":"2026-11-01T12:00:00Z"]],"nextCursor":NSNull()]) }
+        if path.hasSuffix("/budget-periods") {
+            var row: [String: Any] = ["periodId": Self.period, "revision": 1, "updatedAt": "2026-11-01T12:00:00Z"]
+            if enabled {
+                row["heading"] = ["title": "Permitted saved November plan", "startsAt": "2026-11-01T00:00:00Z",
+                                  "endsAt": "2026-11-15T00:00:00Z", "timeZoneId": "America/New_York"]
+            }
+            return try json(["periods": [row], "nextCursor": NSNull()])
+        }
         if path.hasSuffix("/budget-periods/"+Self.period+"/record"), enabled {
             reads += 1; notify()
             // The adult owns this previously saved plan; all its sources are currently granted.

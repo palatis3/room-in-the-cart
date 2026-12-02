@@ -29,7 +29,7 @@ All `{h}` paths are `/v1/households/{h}`. POST mutations require the existing br
 | `GET /price-observations/{id}` | — | `{observation:PriceObservation}`. Free/saved record with current source authority. |
 | `GET /price-observations?cursor={observationId}` | — | `{observations:PriceObservation[],nextCursor}`. Paid history; at most 100 permitted observations. |
 | `POST /budget-history` | `{shopIds:UUID[],currency?:'USD'|'MXN'}` | `{permitted:PermittedSubtotal}`. Paid. At most 100 requested IDs. The subtotal covers currently authorized sources in the requested currency, which defaults to USD. |
-| `GET /budget-periods?cursor={periodId}` | — | `{periods:[{periodId,revision,updatedAt}],nextCursor}`. Free own saved-record discovery, at most 50; no funding/title/hidden-shop data. |
+| `GET /budget-periods?cursor={periodId}` | — | `{periods:[{periodId,revision,updatedAt}],nextCursor}`. Free discovery of up to 50 owned records. Each row may also include `heading` with the title, start, end and planning time zone when every saved source is currently readable. A row with narrower access contains only the reference, revision and update date. |
 | `POST /budget-periods` | `PeriodWrite` | `PeriodReceipt`. Paid explicit full plan; baseRevision 0 creates, otherwise exact current revision. |
 | `GET /budget-periods/{id}` | — | `PeriodResponse`. Paid; complete current scope is required for envelope/remaining data. |
 | `GET /budget-periods/{id}/record` | — | `{periodId,revision,period}`. Free own saved raw plan, only if every source remains currently authorized. Otherwise 404, never a paid subtotal bypass. |

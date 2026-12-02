@@ -103,7 +103,7 @@ public struct StoreQuoteComparison: Codable, Equatable, Sendable {
     public let comparable: Bool
     public let firstCheckout: Int?; public let secondCheckout: Int?; public let firstTrip: Int?; public let secondTrip: Int?
     public let itemDelta: Int?; public let checkoutDelta: Int?; public let cashDelta: Int?; public let minutesDelta: Int?
-    public let preferred: StoreQuoteChoice?; public let secondBreakEven: Int?
+    public let preferred: StoreQuoteChoice?; public let firstBreakEven: Int?; public let secondBreakEven: Int?
     public let firstCap: Cap?; public let secondCap: Cap?
 }
 public struct StoreQuotePage: Codable, Equatable, Sendable {

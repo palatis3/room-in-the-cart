@@ -437,6 +437,18 @@ import HouseholdClient
         guard case .permittedOnly = model.periodAnalysis else { return XCTFail("Expected only permitted subtotal") }
         XCTAssertNil(model.pending)
     }
+    func testOpeningSourceAfterGrantLossClearsPeriodHeadingAndSkipsDeniedReceipt() async throws {
+        let (model, service, _, _) = try await setup()
+        await model.openPeriod(service.saved.periodId, analyze: true)
+        XCTAssertEqual(model.periods.first?.heading?.title, service.saved.period.title)
+        service.analysis = .permittedOnly(service.subtotal)
+        await model.openPeriodSource(service.shop, permitsAnalysis: { true })
+        XCTAssertNil(model.periods.first?.heading)
+        XCTAssertNil(model.selectedPeriod)
+        XCTAssertNil(model.periodSource)
+        XCTAssertEqual(service.sourceReads, 0)
+    }
+
     func testRefreshingPeriodListCannotKeepAnEarlierFullBalanceAfterAccessNarrows() async throws {
         let (model, service, _, _) = try await setup()
         let id = service.saved.periodId
@@ -643,9 +655,15 @@ private let nilKey = "initial"
         if let pack = packLabelsByID[observationID] { value.packLabel = pack }
         return value
     }
+    private(set) var sourceReads = 0
+    func historyFinancialRecord(shopID: String) async throws -> ShopperFinancialRecord {
+        sourceReads += 1
+        throw ClientError.invalidResponse
+    }
     func budgetPeriods(cursor: String?) async throws -> HistoryBudgetPeriodPage {
         beforePeriodList?()
-        return .init(periods: [.init(periodId: saved.periodId, revision: saved.revision, updatedAt: "2025-01-01T00:00:00Z")], nextCursor: nil)
+        let heading = HistoryBudgetPeriodReference.Heading(saved.period)
+        return .init(periods: [.init(periodId: saved.periodId, revision: saved.revision, updatedAt: "2025-01-01T00:00:00Z", heading: heading)], nextCursor: nil)
     }
     func budgetPeriod(periodID: String) async throws -> HistoryPeriodResponse { await beforePeriodRead?(); if let analysisError { throw analysisError }; return analysis }
     func savedBudgetPeriod(periodID: String) async throws -> HistorySavedBudgetPeriod { rawReads += 1; return saved }

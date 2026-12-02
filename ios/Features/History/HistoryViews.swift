@@ -16,6 +16,9 @@ struct HistoryEntryView: View {
     @State private var showingPriceFilters = false
     @State private var clearingRetry = false
     @State private var basketGeneration: UUID?
+    @AccessibilityFocusState private var sourceButtonFocus: String?
+    @AccessibilityFocusState private var evidenceFocus: UUID?
+    @AccessibilityFocusState private var sourceHeadingFocused: Bool
     private var permitsPaidResults: Bool {
         model.canReadPaidHistory(context: membership.model?.context, snapshot: membership.model?.state.snapshot, at: Date())
     }
@@ -26,6 +29,21 @@ struct HistoryEntryView: View {
     @FocusState private var focusedAmount: NumericField?
 
     var body: some View {
+        ScrollViewReader { proxy in
+            recordsForm
+                .onChange(of: model.periodSource?.shopID) { before, after in
+                    if after != nil {
+                        proxy.scrollTo("history.sourceEvidence", anchor: .top)
+                        sourceHeadingFocused = true
+                    } else if let before, model.periodAnalysis != nil {
+                        let id = before.uuidString.lowercased()
+                        proxy.scrollTo("history.source." + id, anchor: .center)
+                        sourceButtonFocus = id
+                    }
+                }
+        }
+    }
+    private var recordsForm: some View {
         WorkingForm {
             if model.authorized {
                 Section {
@@ -330,10 +348,13 @@ struct HistoryEntryView: View {
                 .font(.footnote)
             ForEach(model.periods, id: \.periodId) { period in
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(HistoryCopy.text("Saved period"))
-                    Text(period.periodId).font(.caption).textSelection(.enabled)
-                    LabeledContent(HistoryCopy.text("Revision"), value: period.revision.formatted())
-                    Text(HistoryCopy.date(period.updatedAt)).font(.caption)
+                    if let heading = period.heading {
+                        Text(verbatim: heading.title).font(.headline)
+                        Text(HistoryCopy.periodDates(heading.startsAt, heading.endsAt, timeZoneID: heading.timeZoneId))
+                    } else {
+                        Text(HistoryCopy.text("Saved period")).font(.headline)
+                        LabeledContent(HistoryCopy.text("Last updated"), value: HistoryCopy.date(period.updatedAt))
+                    }
                     Button(HistoryCopy.text("Open raw saved plan")) { Task { await model.openPeriod(period.periodId) } }.accessibilityIdentifier("history.openRawPeriod")
                         .disabled(model.busy).frame(minHeight: 44)
                     Button(HistoryCopy.text("Review period totals")) { Task { await model.openPeriod(period.periodId, analyze: true, permitsAnalysis: { permitsPaidResults }) } }
@@ -349,23 +370,46 @@ struct HistoryEntryView: View {
             switch analysis {
             case .permittedOnly(let subtotal):
                 Section(HistoryCopy.text("Permitted entered subtotal")) {
-                    HistorySubtotalDetails(subtotal: subtotal)
-                    Text(HistoryCopy.text("Only the currently permitted subtotal is shown. It is not a complete period balance."))
-                        .font(.footnote)
+                    if subtotal.shops.isEmpty {
+                        Text(HistoryCopy.text("No shop totals are available with current access."))
+                    } else {
+                        postedNet(subtotal)
+                        Text(HistoryCopy.text("Only the currently permitted subtotal is shown. It is not a complete period balance."))
+                            .font(.footnote)
+                        subtotalDetails(subtotal)
+                    }
                 }
             case .complete(let value):
                 Section(HistoryCopy.text("Period plan and entered evidence")) {
-                    HistoryPeriodDetails(period: value.period, shopLabel: model.periodShopLabel)
-                    HistorySubtotalDetails(subtotal: value.permitted)
+                    Text(verbatim: value.period.title).font(.headline)
+                    Text(HistoryCopy.periodDates(value.period.startsAt, value.period.endsAt, timeZoneID: value.period.timeZoneId))
+                    postedNet(value.permitted)
                     LabeledContent(HistoryCopy.text("Future plans still reserved"), value: HistoryCopy.money(value.futureReservedMinor, currency: value.period.currency)).monospacedDigit()
                     LabeledContent(HistoryCopy.text("Conditional minimum remaining"), value: value.remaining.minimumMinor.map { HistoryCopy.money($0, currency: value.period.currency) } ?? HistoryCopy.text("Unknown")).monospacedDigit()
                     LabeledContent(HistoryCopy.text("Conditional maximum remaining"), value: HistoryCopy.money(value.remaining.maximumMinor, currency: value.period.currency)).monospacedDigit()
                     Text(value.reconciledEnteredPeriod ? HistoryCopy.text("Entered evidence has been reconciled for this period. This is not bank verification.") : HistoryCopy.text("This period is incomplete. Remaining amounts are conditional, not a verified balance."))
+                    subtotalDetails(value.permitted)
+                    DisclosureGroup(HistoryCopy.text("Saved plan details")) {
+                        HistoryPeriodDetails(period: value.period, shopLabel: model.periodShopLabel)
+                    }
                     if model.canEditSelectedPeriod {
                         Button(HistoryCopy.text("Edit this period plan")) { model.editSelectedPeriod() }
                             .frame(minHeight: 44)
                     }
                 }
+            }
+            if let record = model.periodSource {
+                Section {
+                    Text(verbatim: model.periodShopLabel(record.shopID.uuidString.lowercased()))
+                    if record.entries.isEmpty { Text(ht("No financial evidence has been entered for this shop.")) }
+                    SharedFinancialRecordRows(record: record, focused: $evidenceFocus)
+                    Button(HistoryCopy.text("Close source records")) {
+                        model.closePeriodSource()
+                    }
+                } header: {
+                    Text(pTr("Saved financial records")).accessibilityFocused($sourceHeadingFocused)
+                }
+                .id("history.sourceEvidence")
             }
         } else if model.periodAnalysis == nil, let selected = model.selectedPeriod {
             Section(HistoryCopy.text("Saved raw plan · no calculated balance")) {
@@ -378,6 +422,16 @@ struct HistoryEntryView: View {
                 }
             }
         }
+    }
+
+    private func postedNet(_ subtotal: HistoryPermittedSubtotal) -> some View {
+        LabeledContent(HistoryCopy.text("Entered posted net spending"), value: HistoryCopy.money(subtotal.postedNetMinor, currency: subtotal.currency)).monospacedDigit()
+    }
+
+    private func subtotalDetails(_ subtotal: HistoryPermittedSubtotal) -> some View {
+        HistorySubtotalDetails(subtotal: subtotal, shopLabel: model.periodShopLabel, sourceFocus: $sourceButtonFocus) { id in
+            Task { await model.openPeriodSource(id, permitsAnalysis: { permitsPaidResults }) }
+        }.disabled(model.busy)
     }
 
     @ViewBuilder private var periodEditor: some View {
@@ -643,9 +697,11 @@ private struct HistoryPeriodDetails: View {
 
 private struct HistorySubtotalDetails: View {
     let subtotal: HistoryPermittedSubtotal
+    let shopLabel: (String) -> String
+    var sourceFocus: AccessibilityFocusState<String?>.Binding
+    let openSource: (String) -> Void
     var body: some View {
         Group {
-            LabeledContent(HistoryCopy.text("Entered posted net spending"), value: HistoryCopy.money(subtotal.postedNetMinor, currency: subtotal.currency)).monospacedDigit()
             LabeledContent(HistoryCopy.text("Expected credits, not yet deducted"), value: HistoryCopy.money(subtotal.pendingCreditsMinor, currency: subtotal.currency)).monospacedDigit()
             LabeledContent(HistoryCopy.text("Credits already included, not deducted again"), value: HistoryCopy.money(subtotal.includedCreditsMinor, currency: subtotal.currency)).monospacedDigit()
             LabeledContent(HistoryCopy.text("Payment holds, not spending"), value: HistoryCopy.money(subtotal.paymentHoldsMinor, currency: subtotal.currency)).monospacedDigit()
@@ -658,7 +714,14 @@ private struct HistorySubtotalDetails: View {
                     LabeledContent(HistoryCopy.text("Entered posted net spending"), value: HistoryCopy.money(shop.postedNetMinor, currency: shop.currency)).monospacedDigit()
                     LabeledContent(HistoryCopy.text("Expected unpaid amount"), value: HistoryCopy.range(shop.expectedUnpaid, currency: shop.currency)).monospacedDigit()
                     Text(shop.reconciledEntered ? HistoryCopy.text("Current entered evidence reconciled") : HistoryCopy.text("Shop evidence remains incomplete"))
-                } label: { Text(shop.shopId).font(.caption) }
+                } label: { Text(verbatim: shopLabel(shop.shopId)) }
+                if shop.sourceVersion.financialRevision > 0 {
+                    Button(String(format: HistoryCopy.text("View source records · %@"), shopLabel(shop.shopId))) {
+                        openSource(shop.shopId)
+                    }
+                    .id("history.source." + shop.shopId.lowercased())
+                    .accessibilityFocused(sourceFocus, equals: shop.shopId.lowercased())
+                }
             }
         }
     }

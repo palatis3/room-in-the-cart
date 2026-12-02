@@ -5,6 +5,8 @@ import HouseholdClient
 struct SharedStoreQuotesView: View {
     @ObservedObject var household: HouseholdModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dismiss) private var dismiss
+    @State private var openedScope: StoreQuoteScope?
     @State private var model: SharedStoreQuotesModel?
     private var scope: StoreQuoteScope? { household.storeQuoteScope }
     var body: some View {
@@ -22,7 +24,9 @@ struct SharedStoreQuotesView: View {
     }
     @MainActor private func open() async {
         model?.invalidate(); model = nil
+        if let openedScope, scope != openedScope { dismiss(); return }
         guard let scope, let service = household.service else { return }
+        openedScope = scope
         let next = SharedStoreQuotesModel(scope: scope, service: service, store: household.storeQuotesPendingStore, runtime: { self.scope })
         model = next; await next.load()
     }
@@ -48,6 +52,7 @@ private struct SharedStoreQuotesContent: View {
     @FocusState private var inputFocus: String?
     @AccessibilityFocusState private var reviewFocused: Bool
     @AccessibilityFocusState private var resultFocused: Bool
+    @AccessibilityFocusState private var pairFocus: UUID?
     private var displayedNotice: String? { (entering ? entryNotice : nil) ?? model.notice }
     var body: some View {
         ScrollViewReader { proxy in
@@ -94,7 +99,7 @@ private struct SharedStoreQuotesContent: View {
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(acknowledged ? .isSelected : [])
                         .accessibilityIdentifier("sharedQuotes.acknowledged")
-                        Button(actionLabel(review.action)) {
+                        Button(actionLabel(review)) {
                             Task {
                                 guard acknowledgedReviewID == review.id, model.review?.id == review.id else { return }
                                 await model.sendReviewed()
@@ -102,7 +107,15 @@ private struct SharedStoreQuotesContent: View {
                             }
                         }
                         .buttonStyle(PrimaryAction()).disabled(!acknowledged).accessibilityIdentifier("sharedQuotes.confirm")
-                        Button(dinnerText("Cancel")) { model.cancelReview(); acknowledgedReviewID = nil }
+                        Button(dinnerText("Cancel")) {
+                            let pairID = review.request.pairId
+                            model.cancelReview()
+                            acknowledgedReviewID = nil
+                            if let pairID {
+                                proxy.scrollTo(pairID, anchor: .center)
+                                pairFocus = pairID
+                            }
+                        }
                     } header: {
                         Text(StoreQuoteCopy.text("Review exact action")).accessibilityFocused($reviewFocused)
                     }.id("store-quote-review")
@@ -112,7 +125,6 @@ private struct SharedStoreQuotesContent: View {
                     ForEach(model.pairs) { pair in
                         DisclosureGroup {
                             if let date = serviceDate(pair.savedAt) { Text(date.formatted(date: .complete, time: .shortened)) }
-                            Text(pair.own ? (pair.proposals.isEmpty ? StoreQuoteCopy.text("Saved privately by you") : StoreQuoteCopy.text("You explicitly sent this comparison to the shopper")) : StoreQuoteCopy.text("Explicit proposal for your shopper review"))
                             SharedStoreQuoteFacts(options: pair.options, commitments: pair.commitments, shopID: page.shopId)
                             if model.live, pair.current(in: page),
                                (pair.options.first.branch != pair.options.second.branch || pair.options.first.store != pair.options.second.store),
@@ -146,7 +158,26 @@ private struct SharedStoreQuotesContent: View {
                                         .accessibilityIdentifier("sharedQuotes.reviewProposal")
                                 }
                             }
-                        } label: { Text(verbatim: pair.options.first.label + " / " + pair.options.second.label) }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(verbatim: pair.options.first.label + " / " + pair.options.second.label).font(.headline)
+                                ForEach(StoreQuoteChoice.allCases, id: \.self) { choice in
+                                    let option = pair.options[choice]
+                                    let comparison = pair.comparison
+                                    let total = choice == .first ? comparison.firstTrip : comparison.secondTrip
+                                    Text(verbatim: StoreQuoteCopy.optionSummary(option, tripTotal: total))
+                                    if pair.proposals.contains(where: { $0.choice == choice }) {
+                                        Text(StoreQuoteCopy.format("Proposed branch · %@", option.branch))
+                                    }
+                                }
+                                if pair.own && pair.proposals.isEmpty { Text(StoreQuoteCopy.text("Saved privately by you")) }
+                                if !pair.current(in: page) { Text(StoreQuoteCopy.text("Earlier comparison · read only")) }
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                        .id(pair.id)
+                        .accessibilityIdentifier("sharedQuotes.pair." + pair.id.uuidString)
+                        .accessibilityFocused($pairFocus, equals: pair.id)
                     }
                     if page.nextCursor != nil { Button(StoreQuoteCopy.text("Load earlier comparisons")) { Task { await model.load(more: true) } } }
                 }
@@ -169,7 +200,7 @@ private struct SharedStoreQuotesContent: View {
                 Section(StoreQuoteCopy.text("Exact saved retry")) {
                     Text(StoreQuoteCopy.text("The result is unconfirmed. Retrying keeps the original identifier and reviewed revision through reconnect or app restart."))
                     if let pending = model.pending {
-                        Text(actionLabel(pending.action))
+                        Text(actionLabel(pending))
                         LabeledContent(StoreQuoteCopy.text("Originally reviewed revision"), value: pending.request.shopRevision.formatted())
                         Button(StoreQuoteCopy.text("Retry exact saved action")) { Task { await model.retry() } }.accessibilityIdentifier("sharedQuotes.retry")
                         DisclosureGroup(StoreQuoteCopy.text("Original reviewed quotes and commitments")) {
@@ -282,7 +313,9 @@ private struct SharedStoreQuotesContent: View {
             Text(StoreQuoteCopy.text("Saving creates private proof only. It leaves the shared basket, prices, and store unchanged."))
         } else if let pair = model.pairs.first(where: { $0.id == review.request.pairId }), let choice = review.request.choice {
             SharedStoreQuoteFacts(options: pair.options, commitments: pair.commitments, shopID: page.shopId)
-            LabeledContent(StoreQuoteCopy.text("Chosen store"), value: pair.options[choice].label)
+            let option = pair.options[choice]
+            LabeledContent(StoreQuoteCopy.text("Chosen store"), value: option.store + " · " + option.branch)
+            if let slot = serviceDate(option.slot) { Text(slot.formatted(date: .complete, time: .shortened)) }
             if review.action == .adoptions { Text(StoreQuoteCopy.text("Adopting revises the open shared draft and clears former store prices and checkout charges. It preserves the original quote proof and requires fresh checkout review.")) }
             else { Text(StoreQuoteCopy.text("Sending this proposal shares the comparison with the assigned shopper. It does not change the basket.")) }
         } else if let adult = page.adults.first(where: { $0.id == review.request.adultId }) {
@@ -291,13 +324,19 @@ private struct SharedStoreQuotesContent: View {
         }
     }
     private func selectionLabel(_ option: EnteredStoreQuote, shopper: Bool) -> String {
-        String(format: StoreQuoteCopy.text(shopper ? "Review adopting %@" : "Review proposing %@"), option.label)
+        StoreQuoteCopy.format(shopper ? "Review adopting %@" : "Review proposing %@", option.branch)
     }
-    private func actionLabel(_ action: StoreQuoteAction) -> String {
-        switch action {
-        case .pairs: return StoreQuoteCopy.text("Save private comparison")
-        case .proposals: return StoreQuoteCopy.text("Send reviewed store proposal")
-        case .adoptions: return StoreQuoteCopy.text("Adopt reviewed store for this draft")
+    private func actionLabel(_ intent: StoreQuoteIntent) -> String {
+        let pair = model.pairs.first { $0.id == intent.request.pairId }
+        let branch = intent.request.choice.flatMap { choice in pair?.options[choice].branch }
+        switch intent.action {
+        case .pairs: return StoreQuoteCopy.text("Save for me")
+        case .proposals:
+            return branch.map { StoreQuoteCopy.format("Propose %@ to the assigned shopper", $0) }
+                ?? StoreQuoteCopy.text("Send reviewed store proposal")
+        case .adoptions:
+            return branch.map { StoreQuoteCopy.format("Use %@ for this draft", $0) }
+                ?? StoreQuoteCopy.text("Adopt reviewed store for this draft")
         case .grants: return StoreQuoteCopy.text("Confirm named adult budget access")
         }
     }
@@ -309,18 +348,42 @@ private struct SharedStoreQuoteFacts: View {
     let shopID: UUID
     var body: some View {
         if let result = try? SharedStoreQuoteMath.compare(options, commitments: commitments, shopID: shopID) {
-            facts(options.first, result: result.first).accessibilityIdentifier("sharedQuotes.firstFacts")
-            facts(options.second, result: result.second).accessibilityIdentifier("sharedQuotes.secondFacts")
-            quoteMoneyChange("Items before fees and discounts, second minus first: %@", result.itemSubtotalChange)
-            quoteMoneyChange("Checkout change, second minus first: %@", result.checkoutChange)
-            quoteMoneyChange("Checkout plus trip cash, second minus first: %@", result.tripCashChange).accessibilityIdentifier("sharedQuotes.cashDelta")
-            if let minutes = result.extraMinutesChange { Text(dinnerFormat("Extra minutes change: %d", minutes)) }
-            if let breakEven = result.secondTripCashBreakEven { Text(dinnerFormat("Second trip cash break-even: %@", dinnerMoney(breakEven))).accessibilityIdentifier("sharedQuotes.breakEven") }
-            if let preferred = result.preferredByTotalCash {
-                LabeledContent(StoreQuoteCopy.text("Lower confirmed total cash"), value: preferred == SharedStoreQuoteMath.firstID ? options.first.label : options.second.label)
-            } else { Text(StoreQuoteCopy.text("No confirmed cheaper complete trip. Review the unresolved facts or equal totals.")) }
+            summary(options.first, result: result.first).accessibilityIdentifier("sharedQuotes.firstFacts")
+            summary(options.second, result: result.second).accessibilityIdentifier("sharedQuotes.secondFacts")
+            if let preferred = result.preferredByTotalCash, let delta = result.tripCashChange {
+                let higher = preferred == SharedStoreQuoteMath.firstID ? options.second : options.first
+                let difference = Money(minorUnits: abs(delta.minorUnits), currency: delta.currency)
+                Text(StoreQuoteCopy.format("%@ costs %@ more with this trip.", higher.branch, dinnerMoney(difference)))
+                    .accessibilityIdentifier("sharedQuotes.cashDelta")
+            } else if let breakEven = result.firstTripCashBreakEven ?? result.secondTripCashBreakEven {
+                let branch = result.firstTripCashBreakEven == nil ? options.second.branch : options.first.branch
+                Text(StoreQuoteCopy.format("Extra travel of %@ for %@ breaks even.", dinnerMoney(breakEven), branch))
+                    .accessibilityIdentifier("sharedQuotes.breakEven")
+            } else if result.comparable && result.first.coverageConfirmed && result.second.coverageConfirmed && result.tripCashChange?.minorUnits == 0 {
+                Text(StoreQuoteCopy.text("Both trips have the same confirmed total."))
+            } else { Text(StoreQuoteCopy.text("The comparison is unresolved. Review both complete quotes.")) }
+            DisclosureGroup(StoreQuoteCopy.text("Quote evidence and conditions")) {
+                facts(options.first, result: result.first)
+                facts(options.second, result: result.second)
+                quoteMoneyChange("Items before fees and discounts, second minus first: %@", result.itemSubtotalChange)
+                quoteMoneyChange("Checkout change, second minus first: %@", result.checkoutChange)
+                if let minutes = result.extraMinutesChange { Text(dinnerFormat("Extra minutes change: %d", minutes)) }
+            }
             ForEach(result.issues, id: \.self) { Text(dinnerIssue($0)) }
         } else { Text(StoreQuoteCopy.text("The comparison is unresolved. Review both complete quotes.")) }
+    }
+    private func summary(_ value: EnteredStoreQuote, result: StoreQuoteResult) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: value.store + " · " + value.branch).font(.headline)
+            if let date = serviceDate(value.slot) { Text(date.formatted(date: .complete, time: .shortened)) }
+            Text(StoreQuoteCopy.format("Total with travel · %@", dinnerMoney(result.tripInclusive.total.exact)))
+                .font(.headline).monospacedDigit()
+            Text(dinnerFormat("Checkout: %@", dinnerMoney(result.checkout.total.exact)))
+            if value.tripMinor == nil { Text(StoreQuoteCopy.text("Trip cost unknown")) }
+            else { Text(dinnerFormat("Incremental trip cash: %@", householdMoney(value.tripMinor, currency: value.currency))) }
+            if let minutes = value.extraMinutes { Text(dinnerFormat("Extra minutes: %d", minutes)) }
+            else { Text(StoreQuoteCopy.text("Extra minutes unknown")) }
+        }.accessibilityElement(children: .combine)
     }
     private func facts(_ value: EnteredStoreQuote, result: StoreQuoteResult) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -333,11 +396,7 @@ private struct SharedStoreQuoteFacts: View {
             if !value.terms.isEmpty { Text(dinnerFormat("Price conditions: %@", value.terms)) }
             Text(value.eligibilityConfirmed ? StoreQuoteCopy.text("Eligibility reviewed") : StoreQuoteCopy.text("Eligibility unresolved"))
             Text(dinnerFormat("Items before fees and discounts: %@", householdMoney(value.itemsMinor, currency: value.currency)))
-            Text(dinnerFormat("Checkout: %@", dinnerMoney(result.checkout.total.exact)))
-            Text(dinnerFormat("Incremental trip cash: %@", householdMoney(value.tripMinor, currency: value.currency)))
-            Text(dinnerFormat("Checkout plus incremental trip cash: %@", dinnerMoney(result.tripInclusive.total.exact)))
             Text(value.tripAlreadyPlanned ? dinnerText("Trip already planned") : dinnerText("Additional trip"))
-            if let minutes = value.extraMinutes { Text(dinnerFormat("Extra minutes: %d", minutes)) }
             Text(value.available == true ? dinnerText("Required availability reviewed") : dinnerText("Required availability unresolved"))
             let minimum = Currency(rawValue: value.currency).flatMap { value.orderMinimum?.reviewedMinimum(currency: $0) }
             QuoteOrderEvidenceSummary(status: result.minimumStatus, minimum: minimum,
@@ -354,5 +413,14 @@ private struct SharedStoreQuoteFacts: View {
     }
 }
 enum StoreQuoteCopy {
+    static func format(_ key: String, _ args: CVarArg...) -> String {
+        String(format: text(key), locale: .current, arguments: args)
+    }
+    static func optionSummary(_ option: EnteredStoreQuote, tripTotal: Int?) -> String {
+        let slot = serviceDate(option.slot)?.formatted(date: .abbreviated, time: .shortened) ?? option.slot
+        let cost = tripTotal.map { format("Total with travel · %@", householdMoney($0, currency: option.currency)) }
+            ?? text(option.tripMinor == nil ? "Trip cost unknown" : "Total with travel unknown")
+        return [option.branch, slot, cost].joined(separator: " · ")
+    }
     static func text(_ key: String) -> String { String(localized: String.LocalizationValue(key), table: "StoreQuotes") }
 }

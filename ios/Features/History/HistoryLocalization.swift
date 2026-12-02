@@ -27,6 +27,15 @@ enum HistoryCopy {
         if let timeZoneID, let zone = TimeZone(identifier: timeZoneID) { display.timeZone = zone }
         return display.string(from: value)
     }
+    static func periodDates(_ start: String, _ end: String, timeZoneID: String) -> String {
+        guard let from = HistoryDate.date(start), let through = HistoryDate.date(end),
+              let zone = TimeZone(identifier: timeZoneID) else { return start + " – " + end }
+        let format = DateIntervalFormatter()
+        format.timeZone = zone
+        format.dateStyle = .medium
+        format.timeStyle = .none
+        return format.string(from: from, to: through)
+    }
     static func range(_ value: HistoryMoneyRange, currency: String) -> String {
         money(value.lowerMinor, currency: currency) + " – " + (value.upperMinor.map { money($0, currency: currency) } ?? HistoryCopy.text("Unknown upper bound"))
     }

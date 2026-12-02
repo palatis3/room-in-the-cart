@@ -87,6 +87,10 @@ private actor StoreQuoteFixture: SharedStoreQuotesServing {
         var unknown = second; unknown.tripMinor = nil
         result = try SharedStoreQuoteMath.compare(.init(first:first,second:unknown),commitments:page.commitments,shopID:scope.shopID)
         XCTAssertNil(result.preferredByTotalCash); XCTAssertNil(result.tripCashChange); XCTAssertEqual(result.secondTripCashBreakEven?.minorUnits,300)
+        let reversed = try SharedStoreQuoteMath.compare(.init(first: unknown, second: first), commitments: page.commitments, shopID: scope.shopID)
+        XCTAssertEqual(reversed.firstTripCashBreakEven?.minorUnits, 300)
+        XCTAssertNil(reversed.secondTripCashBreakEven)
+        XCTAssertNil(reversed.preferredByTotalCash)
         switch try SharedStoreQuoteMath.capAssessment(second,commitmentsID:scope.shopID) {
         case .within(_,let headroom): XCTAssertEqual(headroom.minorUnits,300,"Trip cost must not be compared to grocery cap")
         default: XCTFail("Expected checkout headroom")

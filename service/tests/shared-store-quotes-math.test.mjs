@@ -10,6 +10,9 @@ test('separates item, checkout, incremental trip and elapsed time',()=>{
 });
 test('unknown travel keeps the winner open and yields a conditional break-even',()=>{
  const out=compare(a,{...b,tripMinor:null});assert.equal(out.preferred,null);assert.equal(out.cashDelta,null);assert.equal(out.secondBreakEven,300);
+ const reversed=compare({...b,tripMinor:null},a);
+ assert.equal(reversed.firstBreakEven,300);assert.equal(reversed.secondBreakEven,null);assert.equal(reversed.preferred,null);
+ assert.equal(compare({...b,tripMinor:null,quantitiesMatched:false},a).firstBreakEven,null);
 });
 test('unreviewed charges leave checkout and winner unknown',()=>{
  const out=compare(a,{...b,allChargesIncluded:false});assert.equal(out.secondCheckout,null);assert.equal(out.preferred,null);
