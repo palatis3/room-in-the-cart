@@ -317,9 +317,15 @@ import XCTest
     }
     private func enterReasonAndPrepare(_ reason: String) {
         let field = element("meal-change-reason")
-        tap(field)
+        reveal(field, fullyVisible: true)
+        field.tap()
+        let doneID = "meal-change-keyboard-done"
+        let done = app.buttons[doneID]
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "The planner must be editing the proposal reason")
         field.typeText(reason)
         XCTAssertEqual(field.value as? String, reason)
+        tap(done)
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
         let review = app.buttons["meal-change-prepare"]
         reveal(review, fullyVisible: true)
         review.tap()
