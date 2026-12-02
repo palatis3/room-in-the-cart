@@ -117,6 +117,7 @@ struct StopObservationReview: View {
 }
 
 struct TripItemDetail<SourceContent: View>: View {
+    private var dinnerPantry = ShoppingDinnerPantry()
     @ObservedObject var model: LedgerModel
     let shopID: UUID
     let lineID: UUID
@@ -134,6 +135,16 @@ struct TripItemDetail<SourceContent: View>: View {
     @State private var editingPart = false
     @State private var editingSource: LedgerContribution?
     @State private var reviewedRevision: UUID?
+
+    init(model: LedgerModel, shopID: UUID, lineID: UUID, onSaved: @escaping (UUID) -> Void,
+         placeActions: InStorePlaceActions? = nil, @ViewBuilder sourceContent: @escaping (ShoppingLedger, ShoppingLine) -> SourceContent) {
+        self.model = model
+        self.shopID = shopID
+        self.lineID = lineID
+        self.onSaved = onSaved
+        self.placeActions = placeActions
+        self.sourceContent = sourceContent
+    }
 
     var body: some View {
         WorkingForm {
@@ -274,7 +285,7 @@ struct TripItemDetail<SourceContent: View>: View {
                       workspace.shops[index].revisionID == shop.revisionID,
                       let current = workspace.shops[index].lines.first(where: { $0.id == lineID }),
                       current.hasPartialTripPick, !current.isTrashed, !current.isHandled, shop.outcomeAtCurrentStop(current) == nil,
-                      !ShoppingDinnerPantry().status(in: shop, ledger: model).excludedFromBuying.contains(lineID)
+                      !dinnerPantry.status(in: shop, ledger: model).excludedFromBuying.contains(lineID)
                 else { throw LedgerError.stalePreview }
                 try workspace.shops[index].setChecked(lineID: lineID, checked: true)
                 workspace.listLayout.recordAislePick(for: lineID, in: workspace.shops[index])
