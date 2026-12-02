@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "To find a saved recipe, open Dinners. If a shopping list is selected, open Dinner library. With no list selected, your saved recipes appear in Dinners.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To find a saved recipe, open Dinners. If a shopping list is selected, open Dinner library. With no list selected, your saved recipes appear in Dinners."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para encontrar una receta guardada, abre Cenas. Si hay una lista de compras seleccionada, abre la biblioteca de cenas. Si no seleccionaste una lista, tus recetas guardadas aparecen en Cenas."
+          }
+        }
+      }
+    },
     "The adult who bought Household can open Household membership to assign planning seats to eligible adults in that household.": {
       "extractionState": "manual",
       "localizations": {
