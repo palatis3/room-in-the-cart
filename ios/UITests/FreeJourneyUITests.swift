@@ -5625,7 +5625,19 @@ import XCTest
 
         // Search the complete list for the cancelled row; absence from a lazy
         // offscreen accessibility tree alone would not prove cancellation.
-        replaceSelectedText(in: search, from: "Wrap", with: "cancelled")
+        let clearSearch = app.buttons["ledgerClearSearch"]
+        tap(clearSearch)
+        XCTAssertTrue(clearSearch.waitForNonExistence(timeout: 5))
+        tap(search)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        // Each key changes the visible results. Verify the rendered prefix
+        // before sending another key into the live filter.
+        var query = ""
+        for character in "cancelled" {
+            query.append(character)
+            search.typeText(String(character))
+            XCTAssertEqual(search.value as? String, query)
+        }
         search.typeText("\n")
         XCTAssertEqual(search.value as? String, "cancelled")
         let empty = app.staticTexts["No active items match your search."]
