@@ -478,6 +478,7 @@ struct LedgerHomeView: View {
         let spokenAmount = shop.tripAmountLabel(line, measure: measure)
         let tripReason = shop.mainTripReasonID == line.id ? tripReminderText("Main reason for this trip") : ""
         let outcome = shop.stopOutcomeLabel(for: line)
+        let review = shop.pickReviewLabel(for: line)
         let details = [outcome ?? "", spokenAmount ?? "", exclusions ?? "", line.notes, line.aisle, tripReason].filter { !$0.isEmpty }.joined(separator: ", ")
         let editItem = {
             guard !model.saving, !model.hasPendingSave, model.shop?.id == shop.id,
@@ -486,7 +487,7 @@ struct LedgerHomeView: View {
         }
         return HStack(alignment: .top, spacing: 10) {
             Button {
-                if outcome != nil {
+                if review != nil {
                     sheet = .stopReview(shop: shop.id, stop: shop.currentStop.id, line: line.id)
                     return
                 }
@@ -501,13 +502,13 @@ struct LedgerHomeView: View {
                     else if next == nil { focus = .undo }
                 }
             } label: {
-                Image(systemName: outcome == nil ? "square" : "arrow.uturn.backward.circle").font(.title2.weight(.regular))
+                Image(systemName: review == nil ? "square" : "arrow.uturn.backward.circle").font(.title2.weight(.regular))
                     .foregroundStyle(Theme.controlEdge).frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.borderless).disabled(model.saving || model.hasPendingSave)
-            .accessibilityLabel(outcome == nil ? ledgerFormat("Check %@", line.name) : tripFormat("Review stop for %@", line.name))
-            .accessibilityValue(outcome ?? "")
-            .accessibilityHint(outcome == nil ? ledgerText("Moves this item to Recently checked.") : tripText("Review or correct this stop outcome."))
+            .accessibilityLabel(review ?? ledgerFormat("Check %@", line.name))
+            .accessibilityValue([outcome, line.hasPartialTripPick ? spokenAmount : nil].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityHint(review == nil ? ledgerText("Moves this item to Recently checked.") : tripText("Opens item details."))
             .accessibilityFocused($focus, equals: .line(line.id))
             .accessibilityIdentifier("ledgerCheck-\(line.id)")
             let layout = dynamicTypeSize.isAccessibilitySize
@@ -564,7 +565,7 @@ extension LedgerModel {
             guard self.workspace.selectedShopID == shop.id, current.revisionID == shop.revisionID,
                   let source = current.lines.first(where: { $0.id == line.id }),
                   source.checkedAt == line.checkedAt, source.isChecked != checked, !source.isHandled, !source.isTrashed,
-                  !checked || current.outcomeAtCurrentStop(source) == nil else {
+                  !checked || current.pickReviewLabel(for: source) == nil else {
                 throw LedgerError.stalePreview
             }
             if !checked, source.tripUndo?.action == .pick {
@@ -701,10 +702,11 @@ struct ShopGroceryPreview: View {
             ForEach(visible) { line in
                 let measure = TripMeasure(shop, line: line, packages: packages[line.id] ?? [])
                 let outcome = shop.stopOutcomeLabel(for: line)
+                let review = shop.pickReviewLabel(for: line)
                 Divider()
                 HStack(alignment: .top, spacing: 6) {
                     Button {
-                        if outcome != nil {
+                        if review != nil {
                             destination = .stopReview(stop: shop.currentStop.id, line: line.id)
                             return
                         }
@@ -719,12 +721,11 @@ struct ShopGroceryPreview: View {
                             }
                         }
                     } label: {
-                        Image(systemName: outcome != nil ? "arrow.uturn.backward.circle" : (line.isChecked ? "checkmark.square.fill" : "square")).font(.title2)
+                        Image(systemName: review != nil ? "arrow.uturn.backward.circle" : (line.isChecked ? "checkmark.square.fill" : "square")).font(.title2)
                             .foregroundStyle(line.isChecked ? Theme.action : Theme.controlEdge)
                             .frame(width: 44, height: 48).contentShape(Rectangle())
-                    }.accessibilityLabel(outcome != nil ? tripFormat("Review stop for %@", line.name) :
-                        (line.isChecked ? shoppingFormat("Uncheck %@", line.name) : ledgerFormat("Check %@", line.name)))
-                        .accessibilityValue(outcome ?? "")
+                    }.accessibilityLabel(review ?? (line.isChecked ? shoppingFormat("Uncheck %@", line.name) : ledgerFormat("Check %@", line.name)))
+                        .accessibilityValue([outcome, line.hasPartialTripPick ? shop.tripAmountLabel(line, measure: measure) : nil].compactMap { $0 }.joined(separator: ", "))
                         .accessibilityAddTraits(line.isChecked ? .isSelected : [])
                         .accessibilityIdentifier("shop.check-\(line.id)")
                     let amount = shop.groceryRowAmount(line, measure: measure)

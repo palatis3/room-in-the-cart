@@ -1389,23 +1389,6 @@
         }
       }
     },
-    "Review or correct this stop outcome.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Review or correct this stop outcome."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Revisa o corrige lo que pasó en esta parada."
-          }
-        }
-      }
-    },
     "Edit requested quantity": {
       "extractionState": "manual",
       "localizations": {
@@ -1606,6 +1589,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Elegir otra lista"
+          }
+        }
+      }
+    },
+    "Review remaining amount for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review remaining amount for %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar la cantidad que falta de %@"
+          }
+        }
+      }
+    },
+    "Pick the remaining amount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick the remaining amount"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar como surtida la cantidad que falta"
+          }
+        }
+      }
+    },
+    "Opens item details.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens item details."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre los detalles del artículo."
           }
         }
       }

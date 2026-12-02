@@ -980,7 +980,7 @@ struct InStoreShoppingView: View {
                 changePick(line, in: shop, checked: true, next: next)
             } label: {
                 HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "square").font(.title3).foregroundStyle(Theme.controlEdge)
+                    Image(systemName: line.hasPartialTripPick ? "pencil.circle" : "square").font(.title3).foregroundStyle(Theme.controlEdge)
                         .frame(minHeight: 44).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
                         nameSource(hit)
@@ -1012,7 +1012,7 @@ struct InStoreShoppingView: View {
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .accessibilityLabel(ledgerFormat("Check %@", line.name))
+            .accessibilityLabel(shop.pickReviewLabel(for: line) ?? ledgerFormat("Check %@", line.name))
             .accessibilityValue(rowSourceValue(line, department: showDepartment ? department : "",
                                                amount: spokenAmount.isEmpty ? nil : spokenAmount, exclusions: exclusions, photo: photo, hit: hit))
             .accessibilityFocused($focus, equals: .line(line.id))
@@ -1256,6 +1256,10 @@ struct InStoreShoppingView: View {
     }
 
     private func changePick(_ line: ShoppingLine, in shop: ShoppingLedger, checked: Bool, next: UUID?, updateAisleFocus: Bool = true) {
+        if checked, shop.pickReviewLabel(for: line) != nil {
+            destination = .details(line.id)
+            return
+        }
         let originQuery = searching ? query : nil
         let visit = feedbackVisit
         Task {
@@ -1263,7 +1267,8 @@ struct InStoreShoppingView: View {
             guard !model.hasPendingSave, await model.change(key: "pick-\(line.id)", reviewedPantryBasis: nil, authorize: authorize, { workspace in
                 guard workspace.selectedShopID == shopID, let index = workspace.shops.firstIndex(where: { $0.id == shopID }),
                       workspace.shops[index].revisionID == shop.revisionID,
-                      workspace.shops[index].lines.contains(where: { $0.id == line.id && !$0.isHandled && !$0.isTrashed })
+                      let current = workspace.shops[index].lines.first(where: { $0.id == line.id && !$0.isHandled && !$0.isTrashed }),
+                      !checked || workspace.shops[index].pickReviewLabel(for: current) == nil
                 else { throw LedgerError.stalePreview }
                 try workspace.shops[index].setChecked(lineID: line.id, checked: checked)
                 if checked { workspace.listLayout.recordAislePick(for: line.id, in: workspace.shops[index]) }
@@ -1301,14 +1306,16 @@ private struct StoreOrderChecklist: View {
                 if lines.isEmpty {
                     Text(shoppingText("No items left to pick."))
                 } else {
+                    let packages = shop.itemPackages
                     ForEach(lines) { line in
+                        let measure = TripMeasure(shop, line: line, packages: packages[line.id] ?? [])
                         Button { toggle(line, shop) } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                Image(systemName: line.isChecked ? "checkmark.square.fill" : "square")
+                                Image(systemName: line.hasPartialTripPick ? "pencil.circle" : (line.isChecked ? "checkmark.square.fill" : "square"))
                                     .font(.title3).foregroundStyle(line.isChecked ? Theme.action : Theme.controlEdge)
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 4) {
-                                    GroceryNameAndAmount(name: line.name, amount: shop.shoppingRowQuantity(for: line))
+                                    GroceryNameAndAmount(name: line.name, amount: shop.groceryRowAmount(line, measure: measure))
                                     if !line.notes.isEmpty {
                                         Text(verbatim: line.notes).font(.subheadline).foregroundStyle(Theme.secondary)
                                     }
@@ -1319,8 +1326,8 @@ private struct StoreOrderChecklist: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.borderless)
-                        .accessibilityLabel(line.isChecked ? shoppingFormat("Uncheck %@", line.name) : ledgerFormat("Check %@", line.name))
-                        .accessibilityValue([shop.shoppingRowQuantity(for: line), line.notes.isEmpty ? nil : line.notes]
+                        .accessibilityLabel(shop.pickReviewLabel(for: line) ?? (line.isChecked ? shoppingFormat("Uncheck %@", line.name) : ledgerFormat("Check %@", line.name)))
+                        .accessibilityValue([shop.tripAmountLabel(line, measure: measure), line.notes.isEmpty ? nil : line.notes]
                             .compactMap { $0 }.joined(separator: ", "))
                         .accessibilityAddTraits(line.isChecked ? .isSelected : [])
                         .accessibilityIdentifier("inStoreChecklist-" + line.id.uuidString)

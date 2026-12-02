@@ -53,7 +53,17 @@ struct TripMeasure {
     }
 }
 
+extension ShoppingLine {
+    var hasPartialTripPick: Bool { !isChecked && (tripPick != nil || packagePick != nil) }
+}
+
 extension ShoppingLedger {
+    func pickReviewLabel(for line: ShoppingLine) -> String? {
+        if outcomeAtCurrentStop(line) != nil { return tripFormat("Review stop for %@", line.name) }
+        if line.hasPartialTripPick { return tripFormat("Review remaining amount for %@", line.name) }
+        return nil
+    }
+
     func stopOutcomeLabel(for line: ShoppingLine) -> String? {
         switch outcomeAtCurrentStop(line) {
         case .unavailable:
@@ -96,7 +106,7 @@ struct StopObservationReview: View {
     var body: some View {
         Group {
             if let shop = model.shop, shop.id == shopID, shop.currentStop.id == stopID,
-               let line = shop.lines.first(where: { $0.id == lineID }), shop.outcomeAtCurrentStop(line) != nil {
+               let line = shop.lines.first(where: { $0.id == lineID }), shop.pickReviewLabel(for: line) != nil {
                 TripItemDetail(model: model, shopID: shopID, lineID: lineID, onSaved: { _ in }) { _, _ in EmptyView() }
             } else {
                 Text(ledgerText("This pickup changed. Close these edits and reopen the current pickup details."))
@@ -163,6 +173,11 @@ struct TripItemDetail<SourceContent: View>: View {
                     }
                 }
                 if !line.isChecked && shop.outcomeAtCurrentStop(line) == nil {
+                    if line.hasPartialTripPick {
+                        Button(tripText("Pick the remaining amount")) { completePick(in: shop) }
+                            .disabled(model.saving || model.hasPendingSave)
+                            .accessibilityIdentifier("trip.pickRemaining")
+                    }
                     if let measure {
                         let remaining = try? shop.outstandingQuantity(forLineID: lineID)
                         let value = measure.physicalAmount(amount).flatMap { $0 <= (remaining?.amount ?? .zero) ? $0 : nil }
@@ -248,6 +263,23 @@ struct TripItemDetail<SourceContent: View>: View {
                     editing = true
                 }.frame(minHeight: 44).accessibilityIdentifier("tripPickPart")
             }
+        }
+    }
+
+    private func completePick(in shop: ShoppingLedger) {
+        Task {
+            let saved = await model.change(key: "pick-remaining-\(lineID)", reviewedPantryBasis: nil,
+                                          authorize: { authorize() && model.shop?.id == shopID }) { workspace in
+                guard workspace.selectedShopID == shopID, let index = workspace.shops.firstIndex(where: { $0.id == shopID }),
+                      workspace.shops[index].revisionID == shop.revisionID,
+                      let current = workspace.shops[index].lines.first(where: { $0.id == lineID }),
+                      current.hasPartialTripPick, !current.isTrashed, !current.isHandled, shop.outcomeAtCurrentStop(current) == nil,
+                      !ShoppingDinnerPantry().status(in: shop, ledger: model).excludedFromBuying.contains(lineID)
+                else { throw LedgerError.stalePreview }
+                try workspace.shops[index].setChecked(lineID: lineID, checked: true)
+                workspace.listLayout.recordAislePick(for: lineID, in: workspace.shops[index])
+            }
+            if saved { finish() }
         }
     }
 

@@ -313,6 +313,7 @@ import XCTest
         target.lifetime = .keepAlways
         add(target)
         check.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tapTrip(app.buttons["trip.pickRemaining"])
         let appleUndo = footerUndo("Undo pick of Apples")
         XCTAssertTrue(appleUndo.waitForExistence(timeout: 8))
         XCTAssertTrue(check.waitForNonExistence(timeout: 8))

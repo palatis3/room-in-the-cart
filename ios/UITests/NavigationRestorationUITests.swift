@@ -173,7 +173,7 @@ import XCTest
             XCTAssertEqual(row.label, "Inspect Milk")
             XCTAssertEqual(row.value as? String, summary)
             XCTAssertTrue(row.staticTexts["1 carton still needed"].exists)
-            XCTAssertEqual(app.buttons["shop.check-" + id].label, "Check Milk")
+            XCTAssertEqual(app.buttons["shop.check-" + id].label, "Review remaining amount for Milk")
             XCTAssertFalse(quickAmount.exists, "An existing partial pick protects its original requested quantity.")
         }
         assertPartiallyPickedMilk()
@@ -338,7 +338,13 @@ import XCTest
         reveal(inspect)
         let amount = inspect.value as? String ?? ""
         XCTAssertTrue(amount.contains("1") && amount.contains("3"), amount)
-        XCTAssertTrue(app.buttons["Check Pears"].exists)
+        let remainingReview = app.buttons["Review remaining amount for Pears"]
+        XCTAssertTrue(remainingReview.exists)
+        tap(remainingReview)
+        XCTAssertTrue(app.buttons["trip.pickRemaining"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["trip.editRequestedQuantity"].exists)
+        tap(app.navigationBars["Item details"].buttons["Done"])
+        XCTAssertEqual(inspect.value as? String, amount)
         capture("Market Journal - Shop after picking one of four pears")
     }
 

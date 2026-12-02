@@ -35,6 +35,13 @@ import XCTest
         XCTAssertEqual(reopened.pickedCartSubtotal, original.pickedCartSubtotal)
         XCTAssertEqual(try reopened.pickedQuantity(forLineID: lime)?.amount, .one)
         XCTAssertEqual(try reopened.outstandingQuantity(forLineID: lime)?.amount, try Rational(2))
+        let moved = await model.change(key: "next-stop") { $0.shops = [reopened] }
+        XCTAssertTrue(moved)
+        let quickPick = await model.changeGroceryCheck(reopened.lines[0], in: reopened, checked: true)
+        let deferredPick = await model.changeGroceryCheck(reopened.lines[1], in: reopened, checked: true)
+        XCTAssertFalse(quickPick)
+        XCTAssertFalse(deferredPick)
+        XCTAssertEqual(model.shop, reopened)
     }
 
     func testPriceComparisonRequiresPhysicalBasisAndPreservesEnteredCurrency() throws {
@@ -49,6 +56,19 @@ import XCTest
             XCTAssertEqual(offer.amountMinor, rate.rate.minorUnits)
             XCTAssertNil(offer.tax)
         }
+        let offer = try XCTUnwrap(spanish.comparisonOffer(product: "Limones"))
+        let now = Date()
+        func record(_ variant: String, currency: String = "MXN", unit: UnitOfMeasure = .kilogram) -> PrivatePriceEvidence {
+            .init(id: UUID(), source: .paidManual, name: "Limones", variant: variant, store: "Mercado", date: now,
+                  currencyCode: currency, amountMinor: 3500, pack: .init(perPackage: .init(amount: .one, unit: unit, originalLiteral: "1")),
+                  sourceText: variant)
+        }
+        let persian = record("Persa"), mexican = record("Mexicano")
+        let candidates = offer.candidates(in: [persian, mexican, record("Persa", currency: "USD"), record("Persa", unit: .count)], through: now)
+        XCTAssertEqual(Set(candidates.map(\.id)), [persian.id, mexican.id])
+        XCTAssertNil(offer.purchase(in: candidates, chosenID: nil))
+        XCTAssertEqual(offer.purchase(in: candidates, chosenID: mexican.id)?.id, mexican.id)
+        XCTAssertNil(try offer.unitRates(for: mexican, adjustments: [], sameBasisConfirmed: false))
         XCTAssertNil(PickedShelfPrice(rate: spanish.rate, unit: .count, measured: nil).comparisonOffer(product: "Limones"))
     }
 
