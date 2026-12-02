@@ -92,9 +92,18 @@ import XCTest
         tap(increment)
         XCTAssertEqual(portions.value as? String, "5")
         let reason = app.descendants(matching: .any).matching(identifier: "meal-change-reason").firstMatch
-        tap(reason)
+        XCTAssertTrue(reason.waitForExistence(timeout: 5))
+        // Keep the insertion point above the area the software keyboard will occupy.
+        if reason.frame.midY > app.frame.midY { app.swipeUp() }
+        XCTAssertTrue(reason.isHittable, app.debugDescription)
+        reason.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
+        let doneID = "meal-change-keyboard-done"
+        let done = app.buttons[doneID]
+        XCTAssertTrue(done.waitForExistence(timeout: 5), app.debugDescription)
         reason.typeText("One more serving")
-        tap(app.buttons["meal-change-keyboard-done"])
+        XCTAssertEqual(reason.value as? String, "One more serving")
+        tap(done)
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
         tap(app.buttons["meal-change-prepare"])
         XCTAssertTrue(contains("Alex").exists)
         tap(app.buttons["meal-change-send"])
