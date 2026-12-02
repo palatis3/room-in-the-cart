@@ -35,39 +35,40 @@ struct HouseholdDiscoveryLink: View {
         if household.canOpenMembership, child?.presented != true {
             let model = membership.model(for: household.membershipSession)
             let hasSeat = model?.hasPaidAccess == true
-            if origin == .dinners, hasSeat, household.canOpenSharedDinnerPlanning {
-                NavigationLink {
-                    DinnerSharedPlanningEntry(household: household)
-                } label: {
-                    WorkingRouteLabel(ht("Shared meal plan"), systemImage: "calendar")
-                }
-                .accessibilityIdentifier(accessibilityID)
-            } else {
-                Button { showingMembership = true } label: {
-                    HStack(spacing: 6) {
-                        if model?.showsPurchaserControls == true, model?.canManageSeats == true {
-                            WorkingRouteLabel(mtr("Named adult seats"), detail: mtr("Review who can plan with your subscription."), systemImage: "person.2")
-                        } else if hasSeat {
-                            WorkingRouteLabel(mtr("Your planning access"), detail: mtr("Your adult planning seat is ready."), systemImage: "person.2")
-                        } else {
-                            WorkingRouteLabel(origin == .dinners ? mtr("Plan dinners together") : mtr("See Household membership"),
-                                              detail: mtr("Save a dinner rotation and review the groceries it adds."), systemImage: "person.2")
-                        }
-                        Image(systemName: "chevron.forward").font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            Group {
+                if origin == .dinners, hasSeat, household.canOpenSharedDinnerPlanning {
+                    NavigationLink {
+                        DinnerSharedPlanningEntry(household: household)
+                    } label: {
+                        WorkingRouteLabel(ht("Shared meal plan"), systemImage: "calendar")
                     }
-                }
-                .accessibilityIdentifier(accessibilityID)
-                .accessibilityFocused($entryFocused)
-                .sheet(isPresented: $showingMembership, onDismiss: { entryFocused = true }) {
-                    NavigationStack {
-                        MembershipEntryView(household: household, origin: origin, onReturn: { showingMembership = false })
-                            .toolbar {
-                                ToolbarItem(placement: .cancellationAction) {
-                                    Button(ht("Close")) { showingMembership = false }
-                                }
+                } else {
+                    Button { showingMembership = true } label: {
+                        HStack(spacing: 6) {
+                            if model?.showsPurchaserControls == true, model?.canManageSeats == true {
+                                WorkingRouteLabel(mtr("Named adult seats"), detail: mtr("Review who can plan with your subscription."), systemImage: "person.2")
+                            } else if hasSeat {
+                                WorkingRouteLabel(mtr("Your planning access"), detail: mtr("Your adult planning seat is ready."), systemImage: "person.2")
+                            } else {
+                                WorkingRouteLabel(origin == .dinners ? mtr("Plan dinners together") : mtr("See Household membership"),
+                                                  detail: mtr("Save a dinner rotation and review the groceries it adds."), systemImage: "person.2")
                             }
+                            Image(systemName: "chevron.forward").font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                        }
                     }
+                }
+            }
+            .accessibilityIdentifier(accessibilityID)
+            .accessibilityFocused($entryFocused)
+            .sheet(isPresented: $showingMembership, onDismiss: { entryFocused = true }) {
+                NavigationStack {
+                    MembershipEntryView(household: household, origin: origin, onReturn: { showingMembership = false })
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(ht("Close")) { showingMembership = false }
+                            }
+                        }
                 }
             }
         }
