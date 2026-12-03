@@ -187,14 +187,10 @@ struct PantryHomeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if accessAllowed && model.phase == .ready && openToolsScope == nil {
-                    if offersTonight, !checks.isEmpty {
+                    if offersTonight, !checks.isEmpty, !typeSize.isAccessibilitySize {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button { openMealIdeas = true } label: {
-                                if typeSize.isAccessibilitySize {
-                                    Image(systemName: "fork.knife")
-                                } else {
-                                    Text(pantryMealText("Meal ideas"))
-                                }
+                                Text(pantryMealText("Meal ideas"))
                             }
                             .accessibilityLabel(pantryText("What can I make?"))
                             .accessibilityIdentifier("pantry.discoverMeals")
@@ -447,7 +443,10 @@ struct PantryHomeView: View {
                             .padding(.vertical, 4)
                             .listRowBackground(Theme.canvas)
                         }
-                        if offersTonight, checks.isEmpty {
+                        if let digestAccess, let first = checks.first {
+                            Section { checkCard(first, checks: checks, access: digestAccess) }
+                        }
+                        if offersTonight, checks.isEmpty || typeSize.isAccessibilitySize {
                             Section {
                                 Button { openMealIdeas = true } label: {
                                     HStack {
@@ -457,9 +456,6 @@ struct PantryHomeView: View {
                                     }.contentShape(Rectangle())
                                 }.buttonStyle(.plain).accessibilityIdentifier("pantry.discoverMeals")
                             }
-                        }
-                        if let digestAccess, let first = checks.first {
-                            Section { checkCard(first, checks: checks, access: digestAccess) }
                         }
                         Section {
                             if !snapshot.lots.isEmpty, let household {

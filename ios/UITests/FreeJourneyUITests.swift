@@ -1520,6 +1520,48 @@ import XCTest
         XCTAssertTrue(summary.contains("Green lentils") && summary.contains("2 items"), summary)
     }
 
+    func testDatedPantryDinnerEntryAtLargestSpanishTextSize() {
+        launch(reset: true)
+        tap(app.pantryTab)
+        tap(app.buttons["pantry.setup.firstFood"])
+        let name = app.textFields["pantry.foodName"]
+        tap(name)
+        name.typeText("Lentejas\n")
+        tap(app.buttons["pantry.review"])
+        tap(app.buttons["pantry.confirm"])
+        let lot = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pantry.lot.")).firstMatch
+        tap(lot)
+        tap(app.buttons["pantry.digest.checkDate"])
+        tap(app.buttons["pantry.digest.saveDate"])
+        XCTAssertTrue(app.staticTexts["Check date saved."].waitForExistence(timeout: 8))
+
+        app.terminate()
+        launch(reset: false, spanish: true, region: "MX", contentSize: .accessibilityExtraExtraExtraLarge)
+        tap(app.pantryTab)
+        let date = app.buttons["pantry.digest"]
+        reveal(date)
+        let entry = app.buttons["pantry.discoverMeals"]
+        let title = "¿Qué puedo preparar?"
+        let bowl = app.buttons["pantryMeals.idea.60FAD324-EDB2-472A-B387-829051D60100"]
+        // Tap just inside each edge of the real control, including the wrapped label's last line.
+        let edges: [CGVector] = [.init(dx: 0.5, dy: 0), .init(dx: 0.5, dy: 1),
+                                 .init(dx: 0, dy: 0.5), .init(dx: 1, dy: 0.5)]
+        for (index, edge) in edges.enumerated() {
+            reveal(entry, requiredHit: .init(dx: 0.5, dy: edge.dy))
+            let frame = entry.frame
+            XCTAssertGreaterThanOrEqual(frame.height, 44)
+            XCTAssertGreaterThanOrEqual(frame.width, 44)
+            XCTAssertTrue(entry.label.contains(title), entry.label)
+            XCTAssertFalse(app.navigationBars.buttons["pantry.discoverMeals"].exists)
+            if index == 0 { capture("Acceso a cenas desde la despensa con fecha y texto ampliado") }
+            let point = entry.coordinate(withNormalizedOffset: edge).withOffset(
+                .init(dx: (0.5 - edge.dx) * 8, dy: (0.5 - edge.dy) * 8))
+            point.tap()
+            XCTAssertTrue(bowl.waitForExistence(timeout: 8), "Open the dinner list directly from edge \(edge).")
+            if index + 1 < edges.count { tap(app.navigationBars[title].buttons.firstMatch) }
+        }
+    }
+
     private func optInToHomeSummary(_ identifier: String) {
         let setting = app.switches[identifier]
         let knob = CGVector(dx: 0.92, dy: 0.5)
