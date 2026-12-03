@@ -286,9 +286,9 @@ struct LivePantryHomeView: View {
     var openTools: Binding<Bool>? = nil
     var openShelfLot: ((UUID) -> Void)? = nil
 
-    private var mealPreview: PantryDinnerShelfLink? {
+    private var mealPreview: PantryDinnerShelfPreview? {
         guard let mealLedger, let mealOwner, let state = model.snapshot?.state else { return nil }
-        return PantryDinnerShelfLink(pickup: pickup, ledger: mealLedger, owner: mealOwner,
+        return PantryDinnerShelfPreview(pickup: pickup, ledger: mealLedger, owner: mealOwner,
                                     origin: state.workspaceID, shelfRevision: state.revision)
     }
 

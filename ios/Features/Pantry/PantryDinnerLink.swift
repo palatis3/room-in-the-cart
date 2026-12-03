@@ -4,41 +4,34 @@ import CoreDomain
 /// The same entrance is available before pantry setup. A public recipe example
 /// never implies that any of its ingredients are in the shopper's kitchen.
 struct PantryDinnerLink: View {
+    var body: some View {
+        NavigationLink { TonightEntry(pantryDiscovery: true) } label: { PantryDinnerLabel() }
+            .accessibilityIdentifier("pantry.discoverMeals")
+    }
+}
+
+struct PantryDinnerLabel: View {
     var meal: String? = nil
     var evidence: String? = nil
 
     var body: some View {
-        NavigationLink {
-            TonightEntry(pantryDiscovery: true)
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Image(systemName: "fork.knife")
-                    .font(.headline)
-                    .foregroundStyle(Theme.action)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(pantryText("What can I make?"))
-                        .marketJournalTitle(.title3)
-                    if let meal {
-                        Text(verbatim: meal)
-                            .font(.headline)
-                            .foregroundStyle(Theme.ink)
-                    }
-                    Text(verbatim: evidence ?? pantryText("Browse dinner ideas"))
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.secondary)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.vertical, 4)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: "fork.knife")
+                .font(.headline).foregroundStyle(Theme.action).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(pantryText("What can I make?")).marketJournalTitle(.title3)
+                if let meal { Text(verbatim: meal).font(.headline).foregroundStyle(Theme.ink) }
+                Text(verbatim: evidence ?? pantryText("Browse dinner ideas"))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            }.fixedSize(horizontal: false, vertical: true)
         }
-        .accessibilityIdentifier("pantry.discoverMeals")
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }
 
-@MainActor struct PantryDinnerShelfLink: View {
+@MainActor struct PantryDinnerShelfPreview: View {
     @ObservedObject var pickup: PickupModel
     @ObservedObject var ledger: LedgerModel
     let owner: CapturePrivateIdentity
@@ -88,7 +81,7 @@ struct PantryDinnerLink: View {
     var body: some View {
         let current = basis
         let shown = preview.flatMap { $0.basis == current ? $0 : nil }
-        PantryDinnerLink(meal: shown?.title, evidence: shown?.reason)
+        PantryDinnerLabel(meal: shown?.title, evidence: shown?.reason)
             .task(id: current) {
                 preview = nil
                 guard let current, let context = try? pickup.pantryReviewContext() else { return }
