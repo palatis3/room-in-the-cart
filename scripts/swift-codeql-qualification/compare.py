@@ -55,7 +55,8 @@ def baseline_job(run, jobs, repo, branch, sha):
             and run["status"] == "completed" and run["conclusion"] == "success",
             "Intel baseline must be a successful same-commit default-branch CI push")
     job = one(jobs, "ios-swift-codeql")
-    require(job["head_sha"] == sha and job["conclusion"] == "success" and job["labels"] == ["macos-15-intel"],
+    require(job["run_id"] == run["id"] and job["head_sha"] == sha and job["conclusion"] == "success"
+            and job["labels"] == ["macos-15-intel"],
             "Expected the successful protected Intel job")
     steps = [one(job["steps"], name) for name in (INIT, BUILD, ANALYZE)]
     require(all(s["conclusion"] == "success" for s in steps), "Incomplete Intel security scan")
@@ -64,6 +65,53 @@ def baseline_job(run, jobs, repo, branch, sha):
         times[key] = int((instant(step["completed_at"]) - instant(step["started_at"])).total_seconds())
     times["scan"] = int((instant(steps[-1]["completed_at"]) - instant(steps[0]["started_at"])).total_seconds())
     return job, times
+
+
+def intel_execution(run, repo, branch, sha):
+    endpoint = f"repos/{repo}/actions/runs/{run['id']}"
+    attempt = run["run_attempt"]
+
+    def read_job(attempt_number):
+        pages = api(f"{endpoint}/attempts/{attempt_number}/jobs?per_page=100", pages=True)
+        job, times = baseline_job(run, [row for page in pages for row in page["jobs"]], repo, branch, sha)
+        require(job["run_attempt"] == attempt_number, "Unexpected Intel job attempt")
+        return job, times
+
+    job, times = read_job(attempt)
+    started = instant(job["started_at"])
+    execution = run
+    # Selective retries copy successful jobs with new job IDs and attempt numbers,
+    # but preserve the timestamps of the original execution and its artifacts.
+    while started < instant(execution["run_started_at"]):
+        attempt -= 1
+        require(attempt >= 1, "Intel job started before the first workflow attempt")
+        execution = api(f"{endpoint}/attempts/{attempt}")
+        require((execution["id"], execution["head_sha"], execution["run_attempt"]) == (run["id"], sha, attempt),
+                "Unexpected Intel workflow attempt")
+    require(instant(job["completed_at"]) <= instant(execution["updated_at"]), "Intel job ended outside its attempt")
+    if attempt != run["run_attempt"]:
+        original, original_times = read_job(attempt)
+        require((original["started_at"], original["completed_at"], original_times)
+                == (job["started_at"], job["completed_at"], times), "Intel job execution changed between attempts")
+        job = original
+    return job, times
+
+
+def during_job(artifact, job):
+    return instant(job["started_at"]) <= instant(artifact["created_at"]) <= instant(job["completed_at"])
+
+
+def intel_artifacts(rows, run, job):
+    names = ("debug-artifacts", f"iphone-swift-codeql-build-logs-{job['run_attempt']}")
+    candidates = [row for row in rows if row["name"] in names and during_job(row, job)]
+    selected = [one(candidates, name) for name in names]
+    for artifact in selected:
+        source = artifact["workflow_run"]
+        require(not artifact["expired"] and source["id"] == run["id"] and source["head_sha"] == run["head_sha"]
+                and source["head_branch"] == run["head_branch"] and source["repository_id"] == run["repository"]["id"]
+                and source["head_repository_id"] == run["head_repository"]["id"],
+                "Intel artifact expired or belongs to another workflow run")
+    return selected
 
 
 def extractor_modules(lines):
@@ -80,8 +128,7 @@ def extractor_modules(lines):
 
 
 def get_artifact(prefix, artifact, job, directory, files):
-    created = instant(artifact["created_at"])
-    require(not artifact["expired"] and instant(job["started_at"]) <= created <= instant(job["completed_at"]),
+    require(not artifact["expired"] and during_job(artifact, job),
             "Intel artifact expired or belongs to another job attempt")
     expected = artifact.get("digest", "")
     require(re.fullmatch(r"sha256:[a-f0-9]{64}", expected), "Missing immutable Intel artifact digest")
@@ -129,23 +176,22 @@ def baseline(tmp, evidence):
     repo, sha = env["GITHUB_REPOSITORY"], env["GITHUB_SHA"]
     prefix = f"repos/{repo}"
     run = api(f"{prefix}/actions/runs/{run_id}")
-    attempt = run["run_attempt"]
-    jobs = api(f"{prefix}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100", pages=True)
-    job, times = baseline_job(run, [job for page in jobs for job in page["jobs"]], repo, env["DEFAULT_BRANCH"], sha)
+    require(run["id"] == int(run_id), "Unexpected Intel workflow run")
+    job, times = intel_execution(run, repo, env["DEFAULT_BRANCH"], sha)
     pages = api(f"{prefix}/actions/runs/{run_id}/artifacts?per_page=100", pages=True)
     rows = [a for page in pages for a in page["artifacts"]]
     directory = tmp / "swift-intel"
     artifacts = {}
-    for name, filenames in [
-        ("debug-artifacts", ["swift.sarif", "db-swift.zip"]),
-        (f"iphone-swift-codeql-build-logs-{attempt}", ["SwiftCodeQLBuild.log", "SwiftCodeQLSettings.log", "SwiftCodeQLToolchain.log"]),
-    ]:
-        artifacts[name] = get_artifact(prefix, one(rows, name), job, directory, filenames)
+    debug, logs = intel_artifacts(rows, run, job)
+    artifacts[debug["name"]] = get_artifact(prefix, debug, job, directory, ["swift.sarif", "db-swift.zip"])
+    artifacts[logs["name"]] = get_artifact(prefix, logs, job, directory,
+                                          ["SwiftCodeQLBuild.log", "SwiftCodeQLSettings.log", "SwiftCodeQLToolchain.log"])
     with zipfile.ZipFile(directory / "db-swift.zip") as archive:
         version = database_metadata(archive.read("db-swift/codeql-database.yml").decode(), sha)
     toolchain = (directory / "SwiftCodeQLToolchain.log").read_text().splitlines()
     require(toolchain[:4] == ["x86_64", "Xcode 26.3", "Build version 17C529", SWIFT], "Wrong Intel toolchain")
-    save(evidence / "baseline.json", {"commit": sha, "run": run["html_url"], "attempt": attempt, "job": job["html_url"],
+    save(evidence / "baseline.json", {"commit": sha, "run": run["html_url"], "attempt": run["run_attempt"],
+         "producerAttempt": job["run_attempt"], "job": job["html_url"],
          "timesSeconds": times, "artifacts": artifacts, "cliVersion": version, "toolchain": toolchain})
     with Path(env["GITHUB_OUTPUT"]).open("a") as out:
         print(f"bundle=https://github.com/github/codeql-action/releases/download/codeql-bundle-v{version}/codeql-bundle-osx64.tar.gz", file=out)

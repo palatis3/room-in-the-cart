@@ -76,10 +76,11 @@ class EvidenceTests(unittest.TestCase):
     def setUp(self):
         self.repo = "owner/repo"
         self.sha = "d" * 40
-        self.run = dict(repository={"full_name": self.repo}, head_repository={"full_name": self.repo},
+        self.run = dict(id=123, repository={"full_name": self.repo, "id": 321},
+                        head_repository={"full_name": self.repo, "id": 321},
                         path=".github/workflows/ci.yml", event="push", head_branch="main",
                         head_sha=self.sha, status="completed", conclusion="success")
-        self.job = dict(name="ios-swift-codeql", head_sha=self.sha, conclusion="success", labels=["macos-15-intel"],
+        self.job = dict(name="ios-swift-codeql", run_id=123, head_sha=self.sha, conclusion="success", labels=["macos-15-intel"],
                         steps=[{"name": s, "conclusion": "success", "started_at": f"2026-12-02T00:0{i}:00Z",
                                 "completed_at": f"2026-12-02T00:0{i}:30Z"} for i, s in enumerate((probe.INIT, probe.BUILD, probe.ANALYZE))])
         self.groups = {"App": {"ios/App/Main.swift"}}
@@ -105,6 +106,45 @@ class EvidenceTests(unittest.TestCase):
         for changes in ({"labels": ["macos-15"]}, {"head_sha": "x"}, {"steps": self.job["steps"][:2]}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 probe.baseline_job(self.run, [{**self.job, **changes}], self.repo, "main", self.sha)
+
+    def test_selective_retry_finds_original_completed_intel_execution(self):
+        run = {**self.run, "run_attempt": 3, "run_started_at": "2026-12-02T02:00:00Z", "updated_at": "2026-12-02T02:10:00Z"}
+        job = {**self.job, "id": 31, "run_attempt": 3, "started_at": "2026-12-02T00:00:00Z",
+               "completed_at": "2026-12-02T00:03:00Z"}
+        original = {**job, "id": 11, "run_attempt": 1}
+        attempt1 = {**run, "run_attempt": 1, "conclusion": "failure", "run_started_at": job["started_at"],
+                    "updated_at": "2026-12-02T00:05:00Z"}
+        attempt2 = {**attempt1, "run_attempt": 2, "run_started_at": "2026-12-02T01:00:00Z",
+                    "updated_at": "2026-12-02T01:10:00Z"}
+        def resolve(producer):
+            with patch.object(probe, "api", side_effect=[[{"jobs": [job]}], attempt2, attempt1, [{"jobs": [producer]}]]):
+                return probe.intel_execution(run, self.repo, "main", self.sha)[0]
+
+        self.assertEqual(resolve(original), original)
+        for changes in ({"run_id": 456}, {"run_attempt": 2}, {"completed_at": "2026-12-02T00:04:00Z"},
+                        {"head_sha": "f" * 40}, {"conclusion": "failure"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                resolve({**original, **changes})
+        with patch.object(probe, "api", side_effect=[[{"jobs": [original]}]]) as fetch:
+            self.assertEqual(probe.intel_execution({**attempt1, "conclusion": "success"}, self.repo, "main", self.sha)[0], original)
+            self.assertEqual(fetch.call_count, 1)
+
+    def test_only_unique_unexpired_artifacts_of_same_run_and_intel_execution_are_selected(self):
+        job = {**self.job, "run_attempt": 1, "started_at": "2026-12-02T01:00:00Z", "completed_at": "2026-12-02T01:10:00Z"}
+        source = dict(id=123, repository_id=321, head_repository_id=321, head_sha=self.sha, head_branch="main")
+        debug = dict(name="debug-artifacts", created_at="2026-12-02T01:09:00Z", expired=False, workflow_run=source)
+        logs = {**debug, "name": "iphone-swift-codeql-build-logs-1"}
+        other_attempt = {**debug, "created_at": "2026-12-02T02:00:00Z"}
+        self.assertEqual(probe.intel_artifacts([other_attempt, debug, logs], self.run, job), [debug, logs])
+        invalid = [[debug], [logs], [debug, logs, {**debug, "id": 2}], [debug, logs, {**logs, "id": 3}],
+                   [debug, {**logs, "name": "iphone-swift-codeql-build-logs-2"}], [other_attempt, logs],
+                   [debug, {**logs, "expired": True}]]
+        for changes in ({"id": 999}, {"head_sha": "e" * 40}, {"head_branch": "feature"},
+                        {"repository_id": 333}, {"head_repository_id": 444}):
+            invalid.append([debug, {**logs, "workflow_run": {**source, **changes}}])
+        for rows in invalid:
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                probe.intel_artifacts(rows, self.run, job)
 
     def test_artifacts_from_another_attempt_or_without_digest_are_rejected_before_download(self):
         job = {"started_at": "2026-12-02T01:00:00Z", "completed_at": "2026-12-02T01:10:00Z"}
