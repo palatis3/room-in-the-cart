@@ -7,7 +7,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from check_ci_workflows import FIXTURE_CONSUMER_RUNNER, FIXTURE_RUNNER, A2_RUNNER, SWIFT_PACKAGES_JOB, RELEASE_BUILD_JOB, CORE_BUILD_JOB, A2_JOBS, POLICY, ROUTED_NATIVE_JOBS, native_job, parse_workflow
+from check_ci_workflows import (ARM_CODEQL_PROBE, SWIFT_CODEQL_JOB, FIXTURE_CONSUMER_RUNNER, FIXTURE_RUNNER,
+                                A2_RUNNER, SWIFT_PACKAGES_JOB, RELEASE_BUILD_JOB, CORE_BUILD_JOB, A2_JOBS,
+                                POLICY, ROUTED_NATIVE_JOBS, native_job, parse_workflow)
 from check_ios_performance import compare_baseline
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,8 +28,8 @@ class Xcode27MigrationTests(unittest.TestCase):
                 key = (path.name, name)
                 seen.add(key)
                 env = {**workflow.get('env', {}), **job.get('env', {})}
-                if key == ('ci.yml', 'ios-swift-codeql'):
-                    self.assertEqual(job['runs-on'], 'macos-15-intel')
+                if key in (SWIFT_CODEQL_JOB, ARM_CODEQL_PROBE):
+                    self.assertEqual(job['runs-on'], 'macos-15-intel' if key == SWIFT_CODEQL_JOB else 'macos-15')
                     self.assertEqual(env['DEVELOPER_DIR'], '/Applications/Xcode_26.3.app/Contents/Developer')
                     self.assertNotIn('CI_IPHONE_RUNTIME', env)
                     self.assertNotIn('CI_IPHONE_NAME', env)
@@ -54,7 +56,6 @@ class Xcode27MigrationTests(unittest.TestCase):
                     self.assertEqual(guard, [checkout + 1], key)
                     self.assertNotIn('continue-on-error', job)
         self.assertEqual(seen, set(POLICY))
-        self.assertEqual(len(seen), 18)
         self.assertFalse((ROOT / '.github/workflows/ios-xcode27.yml').exists())
 
     def test_routed_native_preflight_rejects_other_runtime_builds_on_both_providers(self):

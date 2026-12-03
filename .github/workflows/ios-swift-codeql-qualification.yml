@@ -1,0 +1,94 @@
+name: Swift CodeQL Apple Silicon qualification
+on:
+  workflow_dispatch:
+    inputs:
+      intel_run_id:
+        description: Successful Build and test main push run ID for this exact commit
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  security-events: read
+
+jobs:
+  apple-silicon:
+    if: github.repository == 'palatis3/room-in-the-cart' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: macos-15
+    timeout-minutes: 120
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify host and trusted Intel baseline
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INTEL_RUN: ${{ inputs.intel_run_id }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/swift-qualification-evidence"
+          mkdir -p "$EVIDENCE" "$RUNNER_TEMP/swift-intel"
+          # CodeQL automatically publishes raw debug artifacts when Actions step debugging is on.
+          if [[ "${RUNNER_DEBUG:-}" == 1 ]]; then
+            echo 'Run this public-repository comparison with Actions step debug logging disabled.' >&2
+            exit 1
+          fi
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(uname -m)" = arm64
+          test "$(sw_vers -productVersion | cut -d. -f1)" = 15
+          test "$(arch -x86_64 /usr/sbin/sysctl -in sysctl.proc_translated)" = 1
+          test "$(xcodebuild -version)" = "$(printf 'Xcode 26.3\nBuild version 17C529')"
+          xcrun swiftc --version | grep -F 'Apple Swift version 6.2.4 (swiftlang-6.2.4.1.4 clang-1700.6.4.2)'
+          { uname -m; sw_vers; xcodebuild -version; xcrun swiftc --version; echo "Rosetta translated x86_64 process verified"; } > "$EVIDENCE/host.txt"
+          python3 scripts/swift-codeql-qualification/compare.py baseline
+      - name: Reuse the protected uncached Release preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .build
+          ruby scripts/swift-codeql-qualification/protected-step.rb preflight > "$RUNNER_TEMP/swift-preflight.sh"
+          ruby scripts/swift-codeql-qualification/protected-step.rb compile > "$RUNNER_TEMP/swift-compile.sh"
+          bash -eo pipefail "$RUNNER_TEMP/swift-preflight.sh"
+          date +%s > "$RUNNER_TEMP/swift-scan-start"
+      - name: Initialize the same Swift security suite
+        id: init
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: swift
+          build-mode: manual
+          tools: ${{ steps.baseline.outputs.bundle }}
+          db-location: ${{ runner.temp }}/swift-arm-db
+          debug: false
+      - name: Trace the protected Release build using Rosetta
+        timeout-minutes: 90
+        shell: bash
+        run: |
+          set -euo pipefail
+          date +%s > "$RUNNER_TEMP/swift-compile-start"
+          arch -x86_64 /bin/bash -eo pipefail "$RUNNER_TEMP/swift-compile.sh"
+          date +%s > "$RUNNER_TEMP/swift-analyze-start"
+      - name: Analyze without publishing to code scanning
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /qualification/apple-silicon/swift
+          upload: never
+          upload-database: false
+          output: ${{ runner.temp }}/swift-arm-sarif
+      - name: Compare finalized databases, extraction, queries, findings and duration
+        run: |
+          date +%s > "$RUNNER_TEMP/swift-scan-end"
+          python3 scripts/swift-codeql-qualification/compare.py compare
+      - name: Retain comparison evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: swift-codeql-qualification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/swift-qualification-evidence
+          retention-days: 7
+          if-no-files-found: warn
