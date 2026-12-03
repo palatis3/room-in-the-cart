@@ -1,6 +1,108 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%1$@ = %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ = %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ = %2$@"
+          }
+        }
+      }
+    },
+    "%1$@ per %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ per %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ por %2$@"
+          }
+        }
+      }
+    },
+    "%1$@ today · %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ today · %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ para comprar hoy · %2$@"
+          }
+        }
+      }
+    },
+    "%@ has the lower unit price before rounding.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ has the lower unit price before rounding."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El precio por unidad de %@ es menor antes de redondear."
+          }
+        }
+      }
+    },
+    "%@ less than buying the other option.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ less than buying the other option."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gastas %@ menos que con la otra opción."
+          }
+        }
+      }
+    },
+    "About %1$@ per %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About %1$@ per %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aprox. %1$@ por %2$@"
+          }
+        }
+      }
+    },
     "After this change": {
       "extractionState": "manual",
       "localizations": {
@@ -82,6 +184,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Las dos vistas previas usan el mismo turno de recogida y conservan las demás cantidades y porciones reservadas."
+          }
+        }
+      }
+    },
+    "Buying one pack size": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buying one pack size"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si compras un solo tamaño"
           }
         }
       }
@@ -256,6 +375,40 @@
         }
       }
     },
+    "Compare pack prices": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare pack prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparar paquetes"
+          }
+        }
+      }
+    },
+    "Compare packs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare packs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparar paquetes"
+          }
+        }
+      }
+    },
     "Compare two retailer previews": {
       "extractionState": "manual",
       "localizations": {
@@ -341,6 +494,23 @@
         }
       }
     },
+    "Enter how much you need, then check the usable amount and price on each pack.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter how much you need, then check the usable amount and price on each pack."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anota cuánto necesitas. Revisa cuánto puedes usar de cada paquete y cuánto cuesta."
+          }
+        }
+      }
+    },
     "Firm whole-pickup cap (%@, optional)": {
       "extractionState": "manual",
       "localizations": {
@@ -354,6 +524,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Límite fijo para toda la compra (%@, opcional)"
+          }
+        }
+      }
+    },
+    "For a deal such as 2 for $5, check what one pack costs on its own. Leave the price blank if you don’t know.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For a deal such as 2 for $5, check what one pack costs on its own. Leave the price blank if you don’t know."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En una oferta como 2 por $50, revisa cuánto cuesta un paquete por separado. Si no sabes el precio, deja el campo en blanco."
           }
         }
       }
@@ -422,6 +609,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Salir sin guardar"
+          }
+        }
+      }
+    },
+    "Less than %1$@ per %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Less than %1$@ per %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menos de %1$@ por %2$@"
+          }
+        }
+      }
+    },
+    "Lower unit price · %1$@ · %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lower unit price · %1$@ · %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menor precio por unidad · %1$@ · %2$@"
           }
         }
       }
@@ -528,6 +749,23 @@
         }
       }
     },
+    "Same unit price · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same unit price · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mismo precio por unidad · %@"
+          }
+        }
+      }
+    },
     "Save both retailer previews in a private draft named for this change. You can add the shopping list later.": {
       "extractionState": "manual",
       "localizations": {
@@ -592,6 +830,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fuente de estos precios"
+          }
+        }
+      }
+    },
+    "Spending limit for this item": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spending limit for this item"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Límite de gasto para este artículo"
           }
         }
       }
