@@ -179,6 +179,9 @@ final class RoomInTheCartUITests: XCTestCase {
         let dinners = app.navigationBars["Dinners"]
         XCTAssertTrue(dinners.waitForExistence(timeout: 8))
         tapVisibleControl(app.buttons["dinner.tonight"])
+        let discovery = app.navigationBars["What can I make?"]
+        XCTAssertTrue(discovery.waitForExistence(timeout: 8))
+        tap(app.buttons["pantryMeals.library"])
         XCTAssertTrue(chooser.waitForExistence(timeout: 8))
         tapVisibleControl(app.buttons["tonight.addRecipe"])
         let editor = app.navigationBars["Enter a recipe"]
@@ -186,9 +189,12 @@ final class RoomInTheCartUITests: XCTestCase {
         tapVisibleControl(editor.buttons["Cancel"])
         XCTAssertTrue(editor.waitForNonExistence(timeout: 8))
         XCTAssertTrue(chooser.waitForExistence(timeout: 8))
-        let returnToDinners = chooser.buttons.matching(NSPredicate(format: "label IN %@", ["Dinners", "Close"])).firstMatch
-        tapVisibleControl(returnToDinners)
+        tapVisibleControl(chooser.buttons.firstMatch)
         XCTAssertTrue(chooser.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(discovery.waitForExistence(timeout: 8))
+        let returnToDinners = discovery.buttons.matching(NSPredicate(format: "label IN %@", ["Dinners", "Close"])).firstMatch
+        tapVisibleControl(returnToDinners)
+        XCTAssertTrue(discovery.waitForNonExistence(timeout: 8))
         XCTAssertTrue(dinners.waitForExistence(timeout: 8))
     }
 
@@ -1741,7 +1747,7 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(unitSummary.label.contains("$0.40 per 1 item"))
         XCTAssertTrue(element("bCostSummary").label.contains("$0.3333 per 1 item"))
         let decision = app.descendants(matching: .any).matching(identifier: "comparisonDecision").firstMatch
-        XCTAssertTrue(decision.waitForExistence(timeout: 5) && decision.isHittable)
+        revealFullyInComparison(decision)
         XCTAssertTrue(decision.label.contains("Pack B"))
         assertScope("Item-only comparison")
         assertContains("whole pickup fits your budget")
@@ -1799,6 +1805,37 @@ final class RoomInTheCartUITests: XCTestCase {
         picker.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         app.selectGroceryCurrency(code: "USD", label: "Dólares estadounidenses (USD)")
         XCTAssertEqual(picker.value as? String, "Dólares estadounidenses (USD)")
+    }
+
+    func testMexicanSpanishPackVerdictSeparatesCheckoutAndUnitPriceAtLargestText() {
+        launch(language: "es", region: "MX", largeDark: true)
+        openEmptyComparison()
+        for entry in [("itemName", "Huevos"), ("needed", "6"), ("aQuantity", "6"), ("aPrice", "32"),
+                      ("bQuantity", "12"), ("bPrice", "48")] {
+            type([entry])
+        }
+        compare()
+
+        let scope = element("comparisonPackScope")
+        revealFullyInComparison(scope)
+        XCTAssertTrue(scope.label.localizedCaseInsensitiveContains("un solo tamaño"), scope.label)
+        let checkout = element("comparisonDecision")
+        revealFullyInComparison(checkout)
+        XCTAssertTrue(checkout.label.localizedCaseInsensitiveContains("Paquete A"), checkout.label)
+        XCTAssertTrue(checkout.label.contains("MXN"), checkout.label)
+        XCTAssertTrue(checkout.label.contains("32.00"), checkout.label)
+        screenshot("Seis huevos — gasto de hoy — es-MX AX5")
+
+        let unitPrice = element("comparisonUnitDecision")
+        revealFullyInComparison(unitPrice)
+        XCTAssertTrue(unitPrice.label.localizedCaseInsensitiveContains("Paquete B"), unitPrice.label)
+        XCTAssertTrue(unitPrice.label.contains("4.00"), unitPrice.label)
+        screenshot("Menor precio por unidad — es-MX AX5")
+        let largerPack = element("bCostSummary")
+        reveal(largerPack)
+        XCTAssertTrue(largerPack.label.contains("48.00"), largerPack.label)
+        XCTAssertTrue(largerPack.label.contains("4.00"), largerPack.label)
+        screenshot("Precio por huevo del paquete de doce — es-MX AX5")
     }
 
     func testPesoComparisonReopensInEnglishAfterSpanishUSSelection() {
@@ -1924,6 +1961,7 @@ final class RoomInTheCartUITests: XCTestCase {
         firstPrice.typeText(XCUIKeyboardKey.delete.rawValue + "5")
         XCTAssertEqual(firstPrice.value as? String, "3.45")
         dismissComparisonKeyboard("comparison.done.aPrice")
+        tap(app.buttons["comparisonItemLimitDisclosure"])
         type([("itemCap", "5.50")])
         compare()
 
@@ -2503,6 +2541,8 @@ final class RoomInTheCartUITests: XCTestCase {
     }
 
     private func launch(language: String = "en", region: String = "US", reset: Bool = true, largeDark: Bool = false, contentSize: UIContentSizeCategory? = nil) {
+        // On iOS 17, XCTest's in-app snapshot logging can crash in the log-quarantine callback.
+        if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
         app.launchArguments = ["--ui-testing", "-AppleLanguages", "(\(language))", "-AppleLocale", "\(language)_\(region)",
                                "-appearance", largeDark ? "dark" : "light"]
         if reset { app.launchArguments.append("--reset-test-workspace") }
@@ -2548,7 +2588,10 @@ final class RoomInTheCartUITests: XCTestCase {
             if groupPackFields { type(fields) }
             else { for field in fields { type([field]) } }
         }
-        if let cap { type([("itemCap", cap)]) }
+        if let cap {
+            tap(app.buttons["comparisonItemLimitDisclosure"])
+            type([("itemCap", cap)])
+        }
     }
 
     private func compare() {
@@ -2658,7 +2701,12 @@ final class RoomInTheCartUITests: XCTestCase {
     }
 
     private func focusComparisonInput(_ field: XCUIElement, id: String) {
-        reveal(field)
+        if ["itemCap", "aLabel", "bLabel"].contains(id) {
+            // A just-expanded Form row can report hittability below the tab bar on iOS 17.
+            revealComparisonInput(field, scrollUpToFind: true)
+        } else {
+            reveal(field)
+        }
         if id == "itemName" {
             // Tap the center of the multiline name on both TextView and TextField runtimes.
             field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()

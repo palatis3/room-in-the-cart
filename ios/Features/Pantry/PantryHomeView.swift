@@ -61,6 +61,7 @@ struct PantryHomeView: View {
     var offersStaplePrompts = false
     var allowsPackageReview = false
     var household: HouseholdModel?
+    var mealPreview: PantryDinnerShelfLink? = nil
     var holdsLoadedReview: () -> Bool = { false }
     var recoveredHistoryAccess: (@MainActor () -> Bool)? = nil
     var initialSheet: Binding<PantrySheet?>? = nil
@@ -421,6 +422,11 @@ struct PantryHomeView: View {
                             }
                             .padding(.vertical, 4)
                             .listRowBackground(Theme.canvas)
+                        }
+                        if offersTonight {
+                            Section {
+                                if let mealPreview { mealPreview } else { PantryDinnerLink() }
+                            }
                         }
                         if let digestAccess, let basis = digestBasis, let digest, digest.basis == basis {
                             let checks = digest.document.earliestHomeChecks(lots: snapshot.lots, now: clock, zone: .current, location: selectedLocation)

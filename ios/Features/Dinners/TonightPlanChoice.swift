@@ -8,6 +8,7 @@ import CoreDomain
         fileprivate let ledgerID: UUID
         fileprivate let pantryGeneration: UUID
         fileprivate let destinationCurrency: Currency
+        fileprivate let isCatalog: Bool
         fileprivate let match: PantryMealMatcher.Review
         let estimate: TonightPurchaseEstimate?
         let pantryBasis: LedgerCanonicalPackStockEvidence.Basis
@@ -36,7 +37,7 @@ import CoreDomain
     static func prepare(match: PantryMealMatcher.Review, pantryBasis: LedgerCanonicalPackStockEvidence.Basis,
                         destinationShopID: UUID?, newShopTitle: String, newShopCurrency: Currency = .groceryDefault(),
                         ledger: LedgerModel, pickup: PickupModel,
-                        plannedDate: Date? = nil, includeMatchedProducts: Bool = true, currentIdentity: () -> CapturePrivateIdentity?) throws -> Review {
+                        plannedDate: Date? = nil, includeMatchedProducts: Bool = true, isCatalog: Bool = false, hasPaidTools: Bool = false, currentIdentity: () -> CapturePrivateIdentity?) throws -> Review {
         guard let identity = currentIdentity(), ledger.ready, !ledger.saving, !ledger.hasPendingSave,
               let ledgerID = ledger.sourceWorkspaceID, let current = try pickup.pantryReviewContext() else {
             throw DinnerPlanningError.forbidden
@@ -57,22 +58,25 @@ import CoreDomain
             destination = ShoppingLedger(title: title, basis: ShopBasis(currency: newShopCurrency))
         }
         let now = Date()
-        let context = access(identity, ledgerID: ledgerID, shopID: destination.id, now: now)
+        let context = access(identity, ledgerID: ledgerID, shopID: destination.id, now: now, hasPaidTools: hasPaidTools)
         let selection = try TonightDinnerSelection.prepare(match: match, destination: destination, createsPickup: destinationShopID == nil,
             workspace: ledger.workspace, access: context, phase: phase(pickup, shopID: destination.id), now: now, plannedDate: plannedDate, pantryProductOrigin: linkPantryProducts ? basis.originID : nil,
-            reservedFoods: linkPantryProducts ? current.reservedFoods : [])
+            reservedFoods: linkPantryProducts ? current.reservedFoods : [], catalog: isCatalog ? DinnerPatternCatalog.patterns : nil)
         let estimate = try? TonightPurchaseEstimate.estimate(match, workspace: ledger.workspace,
             workspaceID: ledgerID, shopID: destinationShopID, at: now, currency: destination.basis.currency)
         return Review(selection: selection, identity: identity, ledgerID: ledgerID,
                       pantryGeneration: pickup.privatePantryGeneration, destinationCurrency: destination.basis.currency,
-                      match: match, estimate: estimate, pantryBasis: basis)
+                      isCatalog: isCatalog, match: match, estimate: estimate, pantryBasis: basis)
     }
 
     static func apply(_ review: Review, ledger: LedgerModel, pickup: PickupModel,
+                      currentPaidAccess: @escaping @MainActor () -> Bool = { false },
                       currentIdentity: @escaping @MainActor () -> CapturePrivateIdentity?) async -> Bool {
         let proposal = review.preview.proposal
+        let catalog = review.isCatalog ? DinnerPatternCatalog.patterns : nil
         let authorized = {
-            currentIdentity() == review.identity && ledger.sourceWorkspaceID == review.ledgerID &&
+            (try? review.selection.validateSource(in: ledger.workspace, hasPaidTools: currentPaidAccess(), catalog: catalog)) != nil &&
+                currentIdentity() == review.identity && ledger.sourceWorkspaceID == review.ledgerID &&
                 pickup.privatePantryGeneration == review.pantryGeneration && pickup.sourceWorkspaceID == review.pantryBasis.originID &&
                 (review.selection.pantryProducts == nil || pickup.currentDinnerActorID == review.identity.actorID)
         }
@@ -85,15 +89,15 @@ import CoreDomain
                 guard estimate == review.estimate else { throw DinnerPlanningError.stalePreview }
             }
             try review.selection.apply(to: &workspace,
-                access: access(review.identity, ledgerID: review.ledgerID, shopID: proposal.shopID, now: now),
-                phase: phase(pickup, shopID: proposal.shopID), now: now)
+                access: access(review.identity, ledgerID: review.ledgerID, shopID: proposal.shopID, now: now, hasPaidTools: currentPaidAccess()),
+                phase: phase(pickup, shopID: proposal.shopID), now: now, catalog: catalog)
         }
     }
 
-    private static func access(_ identity: CapturePrivateIdentity, ledgerID: UUID, shopID: UUID, now: Date) -> DinnerAccessContext {
+    private static func access(_ identity: CapturePrivateIdentity, ledgerID: UUID, shopID: UUID, now: Date, hasPaidTools: Bool) -> DinnerAccessContext {
         let actor = identity.actorID.uuidString
         return DinnerAccessContext(scope: .local(workspaceID: ledgerID), actorID: actor, shopID: shopID,
-            assignedShopperID: actor, canPlan: true, canReadBudget: false, hasPaidTools: false, roleRevision: 0,
+            assignedShopperID: actor, canPlan: true, canReadBudget: false, hasPaidTools: hasPaidTools, roleRevision: 0,
             verifiedAt: now, validUntil: now.addingTimeInterval(30))
     }
 
@@ -132,7 +136,19 @@ struct SavedDinnerHandoffLink: View {
 }
 
 struct SavedDinnerHandoffView: View {
+    struct Shortfall {
+        let match: PantryMealMatcher.Review
+        let basis: LedgerCanonicalPackStockEvidence.Basis
+        let generation: UUID
+        var confirmedAbsent: Set<UUID> = []
+    }
+
     let recipe: MealTemplate
+    private let shortfall: Shortfall?
+    private let shortfallEvidence: DinnerShoppingShortfall?
+    private let isCatalog: Bool
+    private let shortfallIsCurrent: () -> Bool
+    private var catalog: [MealTemplate]? { isCatalog ? DinnerPatternCatalog.patterns : nil }
     @Environment(\.currentDinnerPlanner) private var planner
     @EnvironmentObject private var ledger: LedgerModel
     @EnvironmentObject private var pickup: PickupModel
@@ -168,8 +184,17 @@ struct SavedDinnerHandoffView: View {
     @State private var error: String?
     @State private var busy = false
 
-    init(recipe: MealTemplate, selectingGroceries: Bool = false, initialIngredientID: UUID? = nil) {
+    init(recipe: MealTemplate, selectingGroceries: Bool = false, initialIngredientID: UUID? = nil,
+         shortfall: Shortfall? = nil, isCatalog: Bool = false, shortfallIsCurrent: @escaping () -> Bool = { false }) {
         self.recipe = recipe
+        self.shortfall = shortfall
+        let reviewedIDs: Set<UUID> = initialIngredientID.map { [$0] } ?? []
+        shortfallEvidence = shortfall.map {
+            DinnerShoppingShortfall(match: $0.match, basis: $0.basis, reviewedIngredientIDs: reviewedIDs,
+                                    confirmedAbsent: $0.confirmedAbsent)
+        }
+        self.isCatalog = isCatalog
+        self.shortfallIsCurrent = shortfallIsCurrent
         _plannedServings = State(initialValue: recipe.servings)
         _selectingGroceries = State(initialValue: selectingGroceries)
         if selectingGroceries, let initialIngredientID, recipe.ingredients.contains(where: { $0.id == initialIngredientID }) {
@@ -186,6 +211,28 @@ struct SavedDinnerHandoffView: View {
         ledger.ready && !ledger.hasPendingLedgerDeletion && !ledger.hasPendingPantryProjection &&
             originalIdentity != nil && originalIdentity == identity && ledgerID != nil && ledger.sourceWorkspaceID == ledgerID
     }
+    private var sourceIsCurrent: Bool {
+        if isCatalog {
+            return BundledDinnerRegistry.contains(recipe, in: DinnerPatternCatalog.patterns, workspace: ledger.workspace)
+        }
+        return ledger.workspace.mealTemplates.contains(recipe) ||
+            ledger.workspace.dinnerPlanning.acceptedDinners.contains { $0.template == recipe }
+    }
+
+    private var eligibleGroceries: [MealIngredient] {
+        guard let shortfallEvidence else { return recipe.ingredients }
+        return recipe.ingredients.compactMap { shortfallEvidence.ingredient(for: $0.id) }
+    }
+
+    private func hasCurrentShortfall() -> Bool {
+        guard let shortfall else { return true }
+        guard authorized, shortfallIsCurrent(), pickup.pantryRouteAvailable, pickup.pantryIsActive,
+              shortfall.generation == pickup.privatePantryGeneration,
+              shortfall.basis.originID == pickup.sourceWorkspaceID,
+              let context = try? pickup.pantryReviewContext() else { return false }
+        return shortfall.basis == context.dinnerBasis
+    }
+
     private var destination: ShoppingLedger? {
         ledger.workspace.shops.first { $0.id == destinationID } ?? stagedList
     }
@@ -222,7 +269,7 @@ struct SavedDinnerHandoffView: View {
 
     private var planForm: some View {
         WorkingForm {
-            if !authorized || (savedReceipt == nil && (startingSelection != ledger.workspace.selectedShopID || (destinationID != nil && destination == nil))) {
+            if !authorized || (savedReceipt == nil && (!hasCurrentShortfall() || startingSelection != ledger.workspace.selectedShopID || (destinationID != nil && destination == nil))) {
                 Text(dinnerText("The pickup or dinner plan changed. Make a new preview before applying."))
             } else if let review, let savedReceipt {
                 Section {
@@ -305,7 +352,7 @@ struct SavedDinnerHandoffView: View {
                             .accessibilityIdentifier("dinner.handoff.previousReceipt")
                     }
                 }
-                if !ledger.workspace.mealTemplates.contains(recipe) && !ledger.workspace.dinnerPlanning.acceptedDinners.contains(where: { $0.template == recipe }) {
+                if !sourceIsCurrent {
                     Text(dinnerText("Your saved recipe changed. Open the current version to continue."))
                 } else if destinationID == nil {
                     Section {
@@ -345,7 +392,7 @@ struct SavedDinnerHandoffView: View {
                 } else if selectingGroceries {
                     Section {
                         Text(dinnerText("Select the ingredients you need to buy."))
-                        ForEach(recipe.ingredients) { ingredient in
+                        ForEach(eligibleGroceries) { ingredient in
                             Toggle(isOn: Binding(get: { selected.contains(ingredient.id) }, set: { included in
                                 if included { selected.insert(ingredient.id) } else { selected.remove(ingredient.id) }
                             })) { ingredientRow(ingredient) }
@@ -485,7 +532,7 @@ struct SavedDinnerHandoffView: View {
 
     private func canChangePickup() -> Bool {
         authorized && ledger.workspace.selectedShopID == startingSelection &&
-            (ledger.workspace.mealTemplates.contains(recipe) || ledger.workspace.dinnerPlanning.acceptedDinners.contains { $0.template == recipe })
+            sourceIsCurrent && hasCurrentShortfall()
     }
 
     private func didSelectPickup(_ id: UUID) {
@@ -523,7 +570,7 @@ struct SavedDinnerHandoffView: View {
         return shop.revisions.reversed().compactMap { revision in
             guard let value = revision.savedDinnerReceipt, value.actor == originalIdentity?.actorID.uuidString,
                   value.workspaceID == ledgerID, value.recipeID == recipe.id,
-                  value.recipeRevision == recipe.revision else { return nil }
+                  value.recipeRevision == recipe.revision, value.fromCatalog == (isCatalog ? true : nil) else { return nil }
             return (revision.createdAt, value)
         }
     }
@@ -588,6 +635,7 @@ struct SavedDinnerHandoffView: View {
     }
     private func prepare(_ action: SavedDinnerReview.Action) {
         do {
+            guard hasCurrentShortfall() else { throw DinnerPlanningError.stalePreview }
             let now = Date(), access = try context(at: now)
             var requested = action
             if case .planTonight = action {
@@ -597,7 +645,7 @@ struct SavedDinnerHandoffView: View {
             review = try SavedDinnerReview(recipe: recipe, action: requested, workspace: ledger.workspace, access: access,
                 phase: TonightPlanChoice.phase(pickup, shopID: access.shopID), at: now,
                 pantryReview: productChoice.map { ($0.match, $0.basis.originID) }, reservedFoods: productChoice?.reservedFoods ?? [],
-                omittedIngredientIDs: omitted, rememberChoices: rememberChoices, newList: newList)
+                omittedIngredientIDs: omitted, rememberChoices: rememberChoices, newList: newList, catalog: catalog, shortfall: shortfallEvidence)
             error = nil
         } catch { review = nil; self.error = message(error) }
     }
@@ -614,6 +662,7 @@ struct SavedDinnerHandoffView: View {
         busy = true
         defer { busy = false }
         func validate() throws {
+            guard hasCurrentShortfall() else { throw DinnerPlanningError.stalePreview }
             if let choice = productChoice {
                 guard privateProductAccess(), choice.generation == pickup.privatePantryGeneration,
                       choice.basis.originID == pickup.sourceWorkspaceID, review.pantryProducts?.originID == choice.basis.originID
@@ -621,13 +670,13 @@ struct SavedDinnerHandoffView: View {
             } else if review.pantryProducts != nil { throw DinnerPlanningError.stalePreview }
             let now = Date()
             try review.validateDestination(in: ledger.workspace, access: context(at: now),
-                phase: TonightPlanChoice.phase(pickup, shopID: review.shopID), at: now)
+                phase: TonightPlanChoice.phase(pickup, shopID: review.shopID), at: now, catalog: catalog, pantryBasis: shortfall?.basis)
         }
         do {
             try validate()
-            let saved = await ledger.change(key: "saved-dinner-\(review.id)", reviewedPantryBasis: productChoice?.basis, authorize: { (try? validate()) != nil }) { workspace in
+            let saved = await ledger.change(key: "saved-dinner-\(review.id)", reviewedPantryBasis: shortfall?.basis ?? productChoice?.basis, authorize: { (try? validate()) != nil }) { workspace in
                 let now = Date()
-                try review.apply(to: &workspace, access: context(at: now), phase: TonightPlanChoice.phase(pickup, shopID: review.shopID), at: now)
+                try review.apply(to: &workspace, access: context(at: now), phase: TonightPlanChoice.phase(pickup, shopID: review.shopID), at: now, catalog: catalog, pantryBasis: shortfall?.basis)
             }
             if !saved && !ledger.hasPendingSave { error = ledger.error ?? message(DinnerPlanningError.stalePreview) }
         } catch {

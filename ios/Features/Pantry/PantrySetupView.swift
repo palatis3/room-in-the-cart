@@ -81,7 +81,7 @@ struct PantrySetupView: View {
                 case .prices: PantryPriceHistoryView(model: model, startEntry: $startPriceEntry)
                 case .receipts: PantryReceiptHistory(model: model, openOnFirstVisit: $initialSheet, showsDone: false)
                 case .home:
-                    LivePantryHomeView(pickup: pickup, model: model, household: household, holdsLoadedReview: {
+                    LivePantryHomeView(pickup: pickup, model: model, household: household, mealLedger: ledger, mealOwner: original.adult, holdsLoadedReview: {
                         pantryVoicePrompt?.holdsPresentation() == true && scope == original
                     }, initialSheet: $initialSheet, openTools: $openTools, openShelfLot: { [selection = $shelfLot] id in
                         selection.wrappedValue = ShelfLot(id: id, model: model, scope: original)
@@ -114,6 +114,7 @@ struct PantrySetupView: View {
                                     .accessibilityIdentifier("pantry.setup.receipt")
                                 firstVisitAction("Other pantry options", systemImage: "square.grid.2x2")
                                     .accessibilityIdentifier("pantry.setup.apply")
+                                PantryDinnerLink()
                             } else if startsEmpty && destination == .prices {
                                 Button(pantryText("Record a price")) {
                                     startPriceEntry = true
@@ -278,10 +279,18 @@ struct LivePantryHomeView: View {
     @ObservedObject var pickup: PickupModel
     @ObservedObject var model: PantryModel
     let household: HouseholdModel
+    var mealLedger: LedgerModel? = nil
+    var mealOwner: CapturePrivateIdentity? = nil
     let holdsLoadedReview: () -> Bool
     @Binding var initialSheet: PantrySheet?
     var openTools: Binding<Bool>? = nil
     var openShelfLot: ((UUID) -> Void)? = nil
+
+    private var mealPreview: PantryDinnerShelfLink? {
+        guard let mealLedger, let mealOwner, let state = model.snapshot?.state else { return nil }
+        return PantryDinnerShelfLink(pickup: pickup, ledger: mealLedger, owner: mealOwner,
+                                    origin: state.workspaceID, shelfRevision: state.revision)
+    }
 
     private var newerRevision: Int64? {
         guard model.canEdit, !pickup.saving, pickup.pantryRouteAvailable, pickup.pantryReadIsCurrent,
@@ -292,7 +301,8 @@ struct LivePantryHomeView: View {
 
     var body: some View {
         PantryHomeView(model: model, accessAllowed: true, offersTonight: true, offersStaplePrompts: true,
-                       allowsPackageReview: true, household: household, holdsLoadedReview: holdsLoadedReview,
+                       allowsPackageReview: true, household: household,
+                       mealPreview: mealPreview, holdsLoadedReview: holdsLoadedReview,
                        initialSheet: $initialSheet, openTools: openTools, openShelfLot: openShelfLot)
             .onChange(of: newerRevision, initial: true) { _, revision in
                 guard let revision else { return }

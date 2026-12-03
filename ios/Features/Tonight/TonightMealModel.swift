@@ -26,10 +26,14 @@ import RecordArchive
         var packIdentity: [String] = []
         var packLabel: String?
         var recordedNames: Set<String> = []
-        func hasRecordedName(_ candidate: String) -> Bool {
-            let names = recordedNames.isEmpty ? [name] : Array(recordedNames)
-            return names.contains { $0.localizedCaseInsensitiveCompare(candidate) == .orderedSame }
+        static func nameKey(_ name: String) -> String {
+            name.trimmingCharacters(in: .whitespacesAndNewlines)
+                .folding(options: [.caseInsensitive, .widthInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
         }
+        var nameKeys: Set<String> {
+            Set((recordedNames.isEmpty ? [name] : Array(recordedNames)).map(Self.nameKey))
+        }
+        func hasRecordedName(_ candidate: String) -> Bool { nameKeys.contains(Self.nameKey(candidate)) }
         var productDigest: String? {
             guard let productUnit else { return nil }
             return try? ArchiveCodec.digest(ArchiveCodec.canonical([productUnit.rawValue, name] + packIdentity))
@@ -53,12 +57,18 @@ import RecordArchive
         let unresolvedFoods: Set<UUID>
         let sources: [Source]
         var reservedFoods: Set<UUID> = []
+        var partiallyUncountedFoods: Set<UUID> = []
+        var confirmedZeroFoods: Set<UUID> = []
         var feedbackOwner: String? = nil
         var rememberedProducts: [RecipeProductMatch] = []
     }
     enum Failure: Error { case unavailable, stale, recipeChanged }
     @Published private(set) var input: Input?
     @Published private(set) var reviews: [PantryMealMatcher.Review] = []
+    @Published private(set) var pantryIdeas: [PantryIdea] = []
+    private var confirmedAbsent: [UUID: Set<UUID>] = [:]
+    private var confirmedEquipment: Set<UUID> = []
+    private var foodsByName: [String: [Food]] = [:]
     @Published private(set) var firstRecipeID: UUID?
     private(set) var pairingRevision = UUID()
     @Published private(set) var followingMeals: [PantryMealMatcher.Review] = []
@@ -92,6 +102,16 @@ import RecordArchive
         return input.workspace.mealTemplates.map { SavedRecipe(id: "free:" + $0.id.uuidString, template: $0, acceptedAt: nil) } +
             input.workspace.dinnerPlanning.acceptedDinners.map { SavedRecipe(id: "accepted:" + $0.id.uuidString, template: $0.template, acceptedAt: $0.acceptedAt) }
     }
+    private var discoveryRecipes: [MealTemplate] {
+        guard input != nil else { return [] }
+        let storedIDs = Set(savedRecipes.map { $0.template.id })
+        return recipes + DinnerPatternCatalog.patterns.filter { !storedIDs.contains($0.id) }
+    }
+    func isBundledRecipe(_ recipe: MealTemplate) -> Bool {
+        guard let input else { return false }
+        return BundledDinnerRegistry.contains(recipe, in: DinnerPatternCatalog.patterns, workspace: input.workspace)
+    }
+
     var conflictingRecipes: [SavedRecipe] {
         let groups = Dictionary(grouping: savedRecipes, by: { $0.template.id })
         return savedRecipes.filter { source in
@@ -101,6 +121,8 @@ import RecordArchive
     func selectVersion(_ source: SavedRecipe) throws {
         guard savedRecipes.contains(source) else { throw Failure.recipeChanged }
         selectedVersions[source.template.id] = source.template
+        confirmedAbsent[source.template.id] = nil
+        confirmedEquipment.remove(source.template.id)
         manualMatches[source.template.id] = nil; overriddenIngredients[source.template.id] = nil
         try rebuild()
     }
@@ -130,6 +152,8 @@ import RecordArchive
     }
     func invalidate() {
         clearPairing()
+        resetDiscoveryEvidence()
+        foodsByName.removeAll()
         generation = UUID(); input = nil; matches = [:]; manualMatches = [:]; overriddenIngredients = [:]; foodEvidence = [:]; selectedVersions = [:]; reviews = []; busy = false; failed = false
     }
     func refresh(authorize: @escaping () -> Bool, load: () async throws -> Input) async {
@@ -143,9 +167,17 @@ import RecordArchive
             guard token == generation else { return }
             guard authorize() else { invalidate(); return }
             let identicalInput = input == next
-            if !identicalInput, let old = input, old.basis != next.basis || old.workspace.withoutMealFeedback().withoutRecipeShortcuts() != next.workspace.withoutMealFeedback().withoutRecipeShortcuts() || old.feedbackOwner != next.feedbackOwner || old.foods != next.foods || old.freeLots != next.freeLots || old.unresolvedFoods != next.unresolvedFoods || old.sources != next.sources {
+            if !identicalInput, let old = input, old.basis != next.basis || old.workspace.withoutMealFeedback().withoutRecipeShortcuts() != next.workspace.withoutMealFeedback().withoutRecipeShortcuts() || old.feedbackOwner != next.feedbackOwner || old.foods != next.foods || old.freeLots != next.freeLots || old.unresolvedFoods != next.unresolvedFoods || old.partiallyUncountedFoods != next.partiallyUncountedFoods || old.confirmedZeroFoods != next.confirmedZeroFoods || old.reservedFoods != next.reservedFoods || old.sources != next.sources {
                 clearPairing()
+                resetDiscoveryEvidence()
                 matches = [:]; manualMatches = [:]; overriddenIngredients = [:]; foodEvidence = [:]; selectedVersions = [:]
+            }
+            if input?.foods != next.foods {
+                var index: [String: [Food]] = [:]
+                for food in next.foods {
+                    for key in food.nameKeys { index[key, default: []].append(food) }
+                }
+                foodsByName = index
             }
             input = next
             try rebuild(retainingCharges: identicalInput)
@@ -153,16 +185,77 @@ import RecordArchive
         } catch {
             guard token == generation else { return }
             clearPairing()
+            resetDiscoveryEvidence()
+            foodsByName.removeAll()
             input = nil; reviews = []; matches = [:]; manualMatches = [:]; overriddenIngredients = [:]; foodEvidence = [:]; selectedVersions = [:]; failed = true
         }
     }
     func match(recipeID: UUID, ingredientID: UUID, foodID: UUID?) throws {
-        guard let input, let recipe = recipes.first(where: { $0.id == recipeID }),
+        guard let input, let recipe = discoveryRecipes.first(where: { $0.id == recipeID }),
               recipe.ingredients.contains(where: { $0.id == ingredientID && $0.checkedWithoutAmount != true }),
               foodID == nil || input.foods.contains(where: { $0.id == foodID }) else { throw Failure.stale }
+        confirmedAbsent[recipeID]?.remove(ingredientID)
         manualMatches[recipeID, default: [:]][ingredientID] = foodID
         overriddenIngredients[recipeID, default: []].insert(ingredientID)
         try rebuild()
+    }
+    func isConfirmedAbsent(recipeID: UUID, ingredientID: UUID) -> Bool {
+        confirmedAbsent[recipeID]?.contains(ingredientID) == true
+    }
+
+    func confirmAbsent(recipeID: UUID, ingredientID: UUID) throws {
+        guard let recipe = discoveryRecipes.first(where: { $0.id == recipeID }),
+              recipe.ingredients.contains(where: { $0.id == ingredientID && ($0.quantity?.amount ?? .zero) > .zero })
+        else { throw Failure.stale }
+        manualMatches[recipeID]?[ingredientID] = nil
+        overriddenIngredients[recipeID, default: []].insert(ingredientID)
+        confirmedAbsent[recipeID, default: []].insert(ingredientID)
+        try rebuild()
+    }
+
+    func requiresEquipmentCheck(for recipe: MealTemplate) -> Bool {
+        guard let input, let required = recipe.eligibilityEvidence?.requiredAppliances, !required.isEmpty else { return false }
+        return input.workspace.dinnerPlanning.privateMealPreferences?.settings.availableAppliances == nil &&
+            !confirmedEquipment.contains(recipe.id)
+    }
+    func confirmEquipment(for recipe: MealTemplate) throws {
+        guard discoveryRecipes.contains(recipe), requiresEquipmentCheck(for: recipe) else { throw Failure.stale }
+        confirmedEquipment.insert(recipe.id)
+        try rebuild()
+    }
+
+    func suggestedFoods(for ingredient: MealIngredient, in recipe: MealTemplate) -> [Food] {
+        guard input != nil, recipe.ingredients.contains(ingredient), ingredient.quantity != nil,
+              overriddenIngredients[recipe.id]?.contains(ingredient.id) != true else { return [] }
+        let names = isBundledRecipe(recipe) ? ingredient.formNames ?? [ingredient.name] : [ingredient.name]
+        var seen = Set<UUID>()
+        return names.flatMap { foodsByName[Food.nameKey($0)] ?? [] }.filter { seen.insert($0.id).inserted }
+    }
+
+    func declineSuggestion(for ingredient: MealIngredient, in recipe: MealTemplate) throws {
+        guard discoveryRecipes.contains(recipe), matches[recipe.id]?[ingredient.id] == nil,
+              !suggestedFoods(for: ingredient, in: recipe).isEmpty else { throw Failure.stale }
+        try match(recipeID: recipe.id, ingredientID: ingredient.id, foodID: nil)
+    }
+
+    /// Confirmation is all-or-nothing and accepts only the single currently offered
+    /// exact-form candidate per line. Competing labels must be reviewed individually.
+    func confirmSuggestions(_ links: [UUID: UUID], for recipe: MealTemplate) throws {
+        guard !links.isEmpty, discoveryRecipes.contains(recipe) else { throw Failure.stale }
+        for (id, food) in links {
+            guard let ingredient = recipe.ingredients.first(where: { $0.id == id }),
+                  matches[recipe.id]?[id] == nil, !isConfirmedAbsent(recipeID: recipe.id, ingredientID: id),
+                  suggestedFoods(for: ingredient, in: recipe).map(\.id) == [food] else { throw Failure.stale }
+        }
+        manualMatches[recipe.id, default: [:]].merge(links) { _, confirmed in confirmed }
+        overriddenIngredients[recipe.id, default: []].formUnion(links.keys)
+        try rebuild()
+    }
+
+    private func resetDiscoveryEvidence() {
+        confirmedAbsent = [:]
+        confirmedEquipment = []
+        pantryIdeas = []
     }
     /// Allocation coverage can normalize repeated ingredients to a shared unit.
     /// Unknown stock never becomes a known zero merely because a provisional
@@ -198,18 +291,30 @@ import RecordArchive
     }
     func assertCurrent(_ original: Input, recipe: MealTemplate, matches originalMatches: [UUID: UUID]) throws {
         guard let input, original.basis == input.basis, original.workspace.withoutRecipeShortcuts() == input.workspace.withoutRecipeShortcuts(),
-              original.sources == input.sources, original.rememberedProducts == input.rememberedProducts, original.foods == input.foods, recipes.contains(recipe), matches[recipe.id, default: [:]] == originalMatches else { throw Failure.stale }
+              original.sources == input.sources, original.rememberedProducts == input.rememberedProducts, original.foods == input.foods,
+              original.freeLots == input.freeLots, original.unresolvedFoods == input.unresolvedFoods, original.partiallyUncountedFoods == input.partiallyUncountedFoods,
+              original.confirmedZeroFoods == input.confirmedZeroFoods, original.reservedFoods == input.reservedFoods, original.feedbackOwner == input.feedbackOwner, discoveryRecipes.contains(recipe), matches[recipe.id, default: [:]] == originalMatches else { throw Failure.stale }
     }
     private func rebuild(retainingCharges: Bool = false) throws {
+        do { try rebuildCurrentInput(retainingCharges: retainingCharges) }
+        catch {
+            invalidate()
+            failed = true
+            throw error
+        }
+    }
+
+    private func rebuildCurrentInput(retainingCharges: Bool) throws {
         guard let input else { return }
+        let candidates = discoveryRecipes
         matches = manualMatches
         if let owner = input.feedbackOwner, !input.rememberedProducts.isEmpty {
             let byRecipe = Dictionary(grouping: input.rememberedProducts.filter {
                 $0.key.owner == owner && $0.key.pantryID == input.basis.originID
             }, by: \.key.recipeID)
-            for recipe in recipes {
+            for recipe in candidates {
                 guard let saved = byRecipe[recipe.id] else { continue }
-                let digest = try ArchiveCodec.digest(ArchiveCodec.canonical(recipe))
+                let digest = try bindingDigest(recipe)
                 for entry in saved {
                     guard entry.recipeRevision == recipe.revision, entry.recipeDigest == digest,
                           overriddenIngredients[recipe.id]?.contains(entry.key.ingredientID) != true,
@@ -221,7 +326,10 @@ import RecordArchive
                 }
             }
         }
-        reviews = try evaluate(recipes, lots: input.freeLots, input: input)
+        let evaluated = try evaluate(candidates, lots: input.freeLots, input: input)
+        let savedIDs = Set(savedRecipes.map { $0.template.id })
+        reviews = evaluated.filter { savedIDs.contains($0.id) }
+        pantryIdeas = rankPantryIdeas(evaluated, input: input)
         if let firstRecipeID {
             if retainingCharges { try updateFollowingMeals(after: firstRecipeID) }
             else { try showFollowingMeals(after: firstRecipeID) }
@@ -234,9 +342,18 @@ import RecordArchive
     func storedProduct(_ key: RecipeProductMatch.Key) -> RecipeProductMatch? {
         input?.rememberedProducts.first { $0.key == key }
     }
+    private func bindingDigest(_ recipe: MealTemplate) throws -> String {
+        guard isBundledRecipe(recipe),
+              let original = DinnerPatternCatalog.originalLanguagePatterns.first(where: { $0.id == recipe.id })
+        else { return try ArchiveCodec.digest(ArchiveCodec.canonical(recipe)) }
+        let facts = try ArchiveCodec.digest(ArchiveCodec.canonical(original))
+        return try ArchiveCodec.digest(ArchiveCodec.canonical(["bundled-dinner", facts]))
+    }
+
     private func usableProduct(_ food: Food, for ingredient: MealIngredient, recipe: MealTemplate, input: Input) -> Bool {
         guard ingredient.quantity != nil, food.productDigest != nil, !input.unresolvedFoods.contains(food.id),
-              input.freeLots.contains(where: { $0.foodID == food.id && $0.usable.amount > .zero }) else { return false }
+              input.confirmedZeroFoods.contains(food.id) || input.freeLots.contains(where: { $0.foodID == food.id && $0.usable.amount > .zero })
+        else { return false }
         var rules = MealPreferenceSettings()
         rules.exclusions = recipe.exclusions + ingredient.exclusions
         let evidence = foodEvidence[food.id]
@@ -248,8 +365,8 @@ import RecordArchive
         guard let input, let key = matchKey(recipe: recipe, ingredient: ingredient),
               let id = matches[recipe.id]?[ingredient.id], let food = input.foods.first(where: { $0.id == id }),
               let product = food.productDigest, usableProduct(food, for: ingredient, recipe: recipe, input: input),
-              reviews.first(where: { $0.recipe == recipe })?.ingredients.first(where: { $0.id == ingredient.id })?.hasConfirmedStock == true,
-              let digest = try? ArchiveCodec.digest(ArchiveCodec.canonical(recipe)) else { return nil }
+              pantryIdeas.first(where: { $0.review.recipe == recipe })?.review.ingredients.first(where: { $0.id == ingredient.id })?.hasConfirmedStock == true,
+              let digest = try? bindingDigest(recipe) else { return nil }
         return .init(key: key, recipeRevision: recipe.revision, recipeDigest: digest, foodID: id, productDigest: product)
     }
     func clearSelectionAfterForgetting(_ key: RecipeProductMatch.Key) {
@@ -258,10 +375,22 @@ import RecordArchive
         try? rebuild()
     }
     private func evaluate(_ recipes: [MealTemplate], lots: [ConfirmedStockLot], input: Input) throws -> [PantryMealMatcher.Review] {
-        try recipes.map {
-            try PantryMealMatcher.review(recipe: $0, reviewedFoods: matches[$0.id, default: [:]],
-                globallyFreeLots: lots, unresolvedFoods: input.unresolvedFoods,
-                profile: input.workspace.dinnerPlanning.privateMealPreferences, foodEvidence: foodEvidence, firstLotID: selectedLot?.id)
+        let knownFoodIDs = input.confirmedZeroFoods.union(input.freeLots.map(\.foodID))
+        let uncounted = Set(input.foods.map(\.id)).subtracting(knownFoodIDs).union(input.unresolvedFoods)
+        return try recipes.map { recipe in
+            let profile = input.workspace.dinnerPlanning.privateMealPreferences
+            @MainActor func review(unresolved: Set<UUID>) throws -> PantryMealMatcher.Review {
+                try PantryMealMatcher.review(recipe: recipe, reviewedFoods: matches[recipe.id, default: [:]],
+                    globallyFreeLots: lots, unresolvedFoods: unresolved, profile: profile,
+                    foodEvidence: foodEvidence, firstLotID: selectedLot?.id)
+            }
+            let result = try review(unresolved: uncounted)
+            guard !input.partiallyUncountedFoods.isEmpty else { return result }
+            // Measured portions can prove enough even with an uncounted second lot.
+            // They cannot establish how much to buy when part of the stock is unknown.
+            let uncertain = Set(result.ingredients.filter { !$0.covered }.compactMap(\.foodID))
+                .intersection(input.partiallyUncountedFoods)
+            return uncertain.isEmpty ? result : try review(unresolved: uncounted.union(uncertain))
         }
     }
     func clearPairing() {
@@ -316,9 +445,13 @@ import RecordArchive
             return left.name.localizedStandardCompare(right.name) == .orderedAscending
         }
         let resolved = Set(live.lots.filter { $0.free != nil }.map(\.current.foodID))
-        let unresolved = Set(live.lots.filter { $0.free == nil }.map(\.current.foodID)).subtracting(resolved)
+        let uncounted = Set(live.lots.filter { $0.free == nil }.map(\.current.foodID))
+        let unresolved = uncounted.subtracting(resolved)
             .union(context.snapshot.reservations.filter { $0.state == .unresolved }.map(\.foodID))
+        let positive = Set(live.canonicalFreeLots.map(\.foodID))
+        let zero = resolved.subtracting(positive).subtracting(uncounted).subtracting(unresolved)
         return Input(workspace: workspace, ledgerRevision: ledgerRevision, basis: basis, foods: foods,
-                     freeLots: live.canonicalFreeLots, unresolvedFoods: unresolved, sources: sources, reservedFoods: context.reservedFoods)
+                     freeLots: live.canonicalFreeLots, unresolvedFoods: unresolved, sources: sources, reservedFoods: context.reservedFoods,
+                     partiallyUncountedFoods: uncounted.intersection(resolved), confirmedZeroFoods: zero)
     }
 }

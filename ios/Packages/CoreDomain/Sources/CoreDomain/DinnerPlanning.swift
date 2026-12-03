@@ -89,6 +89,8 @@ public struct DinnerRotation: Codable, Equatable, Sendable, Identifiable {
 
 /// Each output identity is reserved while preparing the proposal, then reused on Apply/retry.
 public struct PlannedDinner: Codable, Equatable, Sendable {
+    /// Historical source of this exact embedded template. It never grants current catalog access.
+    public internal(set) var fromBundledCatalog: Bool? = nil
     public let acceptedDinnerID: UUID?
     public let template: MealTemplate
     public let occurrenceID: UUID
@@ -117,6 +119,9 @@ public struct PlannedDinner: Codable, Equatable, Sendable {
         self.contributionIDs = contributionIDs ?? template.ingredients.map { _ in UUID() }; self.day = day
     }
     func validate() throws {
+        guard fromBundledCatalog != false, fromBundledCatalog == nil || acceptedDinnerID == nil else {
+            throw DinnerPlanningError.invalid("catalogSource")
+        }
         try template.validate(); try day?.validate()
         if let ids = confirmedAtHomeIngredientIDs {
             let eligible = template.ingredients.filter { $0.checkedWithoutAmount == true && $0.quantity == nil }.map(\.id)
