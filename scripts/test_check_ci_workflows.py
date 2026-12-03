@@ -1,3 +1,4 @@
+import copy
 import json
 from pathlib import Path
 import subprocess
@@ -5,8 +6,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from check_ci_workflows import (A1_LABEL, A2_LABEL, A3_LABEL, A2_RUNNER, CORE_BUILD_JOB, RELEASE_BUILD_JOB,
-                                STOREKIT_JOB, PRODUCER_JOBS, FIXTURE_CONSUMER_RUNNER, FIXTURE_RUNNER, ROUTED_NATIVE_JOBS,
-                                POLICY, QUEUE_ERROR, bitrise_group, lint_workflows, parse_workflow, validate_workflows)
+                                STOREKIT_JOB, STOREKIT_LOCALES, ARM_CODEQL_PROBE, SWIFT_CODEQL_JOB, PRODUCER_JOBS,
+                                FIXTURE_CONSUMER_RUNNER, FIXTURE_RUNNER, ROUTED_NATIVE_JOBS, POLICY, QUEUE_ERROR,
+                                bitrise_group, lint_workflows, parse_workflow, validate_pr_qualification_artifact,
+                                validate_workflows)
 
 ROOT = Path(__file__).resolve().parents[1]
 TEXT = '''name: Safe fixture
@@ -52,11 +55,32 @@ class WorkflowGuardTests(unittest.TestCase):
     def test_current_inventory_and_existing_workflow_supersession(self):
         positions = validate_workflows(sorted((ROOT / '.github/workflows').glob('*.yml')))
         self.assertEqual({(value['workflow'], value['job']) for value in positions.values()}, ROUTED_NATIVE_JOBS)
-        self.assertEqual(len(positions), 9)
-        self.assertEqual(len(POLICY), 18)
+        self.assertEqual(len(positions), len(ROUTED_NATIVE_JOBS))
+        self.assertTrue({ARM_CODEQL_PROBE, SWIFT_CODEQL_JOB} <= POLICY.keys())
         data, _, _ = parse_workflow(self.path)
         self.assertIn('on', data)
         self.assertEqual(data['concurrency'], {'group': 'original-pr-${{ github.ref }}', 'cancel-in-progress': True})
+
+    def test_qualification_artifact_cannot_be_published_before_verification_or_by_a_metadata_gate(self):
+        workflow = parse_workflow(ROOT / '.github/workflows/ci.yml')[0]
+        gate = workflow['jobs']['ci-gate']
+        record = next(i for i, step in enumerate(gate['steps']) if step.get('name') == 'Record full PR qualification')
+        upload = next(i for i, step in enumerate(gate['steps']) if step.get('name') == 'Upload full PR qualification')
+        for index in (record, upload):
+            for override in ({'if': 'always()'}, {'continue-on-error': True}):
+                with self.subTest(step=index, override=override), self.assertRaises(ValueError):
+                    changed = copy.deepcopy(gate)
+                    changed['steps'][index].update(override)
+                    validate_pr_qualification_artifact(changed)
+        for options in ({'name': 'ci-full-qualification'}, {'path': '.build/'}, {'if-no-files-found': 'warn'}):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                changed = copy.deepcopy(gate)
+                changed['steps'][upload]['with'].update(options)
+                validate_pr_qualification_artifact(changed)
+        changed = copy.deepcopy(gate)
+        changed['steps'].insert(0, changed['steps'].pop(upload))
+        with self.assertRaises(ValueError):
+            validate_pr_qualification_artifact(changed)
 
     def test_provider_routes_keep_fallback_jobs_independent(self):
         def evaluate(expression, context):
@@ -70,7 +94,6 @@ class WorkflowGuardTests(unittest.TestCase):
         core = ('ci.yml', 'ios-tests')
         fixed_groups = {identity: f'ritc-bitrise-producer-{identity[0][:-4]}-{identity[1]}-1635-2'
                         for identity in PRODUCER_JOBS}
-        fixed_groups[STOREKIT_JOB] = 'ritc-bitrise-a2-slot-2'
         # Exercise canonical PRs, forks, outage mode, and every allowed/denied event.
         cases = [(canonical, event, canonical, '') for event in
                  ('push', 'schedule', 'workflow_dispatch', 'workflow_call', 'pull_request')]
@@ -103,7 +126,7 @@ class WorkflowGuardTests(unittest.TestCase):
                         group = evaluate(expression, context)
                         groups[identity] = group
                         native = fixed_groups.get(identity)
-                        if not native and identity != core:
+                        if identity in (fixture, ('ios-fixtures.yml', 'dinner-tests')):
                             native = {'bitrise-A1': 'ritc-bitrise-a1-slot-0', 'bitrise-A2': 'ritc-bitrise-a2-slot-0'}.get(provider)
                             if provider == 'bitrise-A3' and a3 == 'true':
                                 native = 'ritc-bitrise-a3-slot-0'
@@ -128,7 +151,9 @@ class WorkflowGuardTests(unittest.TestCase):
         workflow, _, _ = parse_workflow(ROOT / '.github/workflows/ci.yml')
         job = workflow['jobs']['swift-packages']
         self.assertEqual(job['needs'], 'source-checks')
-        self.assertEqual(job['if'], "needs.source-checks.outputs.ios_provider == 'github'")
+        self.assertEqual(set(job['if'].split(' && ')), {
+            "needs.source-checks.outputs.ios_provider == 'github'",
+            "needs.source-checks.outputs.core_scope == 'full'"})
         self.assertEqual(job['runs-on'], FIXTURE_RUNNER)
         test = next(step for step in job['steps'] if '--enable-code-coverage' in step.get('run', ''))
         self.assertIn('ios/Packages/*/Package.swift', test['run'])
@@ -157,9 +182,35 @@ class WorkflowGuardTests(unittest.TestCase):
                     self.assertEqual(group, f'ritc-bitrise-producer-{identity[0][:-4]}-{identity[1]}-{run}-{attempt}')
                     self.assertNotIn('-slot-', group)
                     groups.add(group)
-        self.assertEqual(len(groups), 20)
-        # The StoreKit fixture still shares its assigned lane.
-        self.assertEqual(POLICY[STOREKIT_JOB], 2)
+        self.assertEqual(len(groups), 4 * len(PRODUCER_JOBS))
+
+    def test_storekit_group_and_locale_matrix_cannot_collapse_or_hide_a_run(self):
+        identity = STOREKIT_JOB
+        group = bitrise_group(identity, POLICY[identity])
+        job = TEXT.replace('  native:', '  storekit:').replace(
+            'runs-on: macos-15', 'runs-on: ' + A2_RUNNER).replace('ritc-macos-slot-0', group).replace(
+            '    steps:', '    strategy:\n      fail-fast: false\n      matrix:\n        locale: ' + STOREKIT_LOCALES + '\n    steps:')
+        self.path = Path(self.temp.name) / identity[0]
+        policy = {identity: POLICY[identity]}
+        self.assertEqual(len(self.validate(job, policy)), 1)
+        for old, new in ((group, 'ritc-bitrise-a2-slot-2'), ('matrix.locale)', 'github.run_id)'),
+                         ('github.run_attempt,', 'github.run_id,'), ('fail-fast: false', 'fail-fast: true'),
+                         ('["en","es"]', '["en"]'), ('["en-es"]', '["es"]'),
+                         ('!inputs.require_current_storekit', 'true'),
+                         ('github.event.pull_request.head.repo.full_name == github.repository', 'true')):
+            with self.subTest(old=old, new=new), self.assertRaises(ValueError):
+                self.validate(job.replace(old, new), policy)
+
+    def test_codeql_probe_cannot_replace_required_intel_or_select_an_unreviewed_runner(self):
+        for identity, runner, rejected in ((SWIFT_CODEQL_JOB, 'macos-15-intel', ('macos-15', 'xcode-27')),
+                                           (ARM_CODEQL_PROBE, 'macos-15', ('macos-15-intel', 'xcode-27'))):
+            self.path = Path(self.temp.name) / identity[0]
+            text = GITHUB_TEXT.replace('  native:', f'  {identity[1]}:').replace('runs-on: macos-15', 'runs-on: ' + runner)
+            policy = {identity: None}
+            self.assertEqual(self.validate(text, policy), {})
+            for changed in rejected:
+                with self.subTest(identity=identity, runner=changed), self.assertRaises(ValueError):
+                    self.validate(text.replace('runs-on: ' + runner, 'runs-on: ' + changed), policy)
 
     def test_fixture_lanes_are_shared_between_profiles_and_disjoint_between_pools(self):
         context = {'github.event.pull_request.head.repo.full_name': 'palatis3/room-in-the-cart',
@@ -321,6 +372,7 @@ class WorkflowGuardTests(unittest.TestCase):
     def test_native_inventory_cannot_add_drop_or_hide_an_unguarded_job(self):
         for text in (GITHUB_TEXT + '  new-native:\n    runs-on: macos-15\n    steps: [{run: echo new}]\n',
                      GITHUB_TEXT.replace('runs-on: macos-15', 'runs-on: ${{ matrix.runner }}'),
+                     GITHUB_TEXT + '  other:\n    runs-on: [self-hosted, ARM64]\n    steps: [{run: echo fixture}]\n',
                      GITHUB_TEXT[:GITHUB_TEXT.index('jobs:')] + 'jobs: {}\n'):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 self.validate(text)

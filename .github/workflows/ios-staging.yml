@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/ios-staging.yml'
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
   workflow_dispatch:
     inputs:
       candidate_sha:
@@ -20,13 +21,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-staging-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  group: ios-staging-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}-{1}', github.run_id, github.run_attempt) }}${{ github.event_name == 'pull_request' && github.event.action == 'edited' && !github.event.changes.base && '-metadata' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   staging-iphone:
-    name: Installed iPhone app against staging
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    name: ${{ github.event_name == 'pull_request' && github.event.action == 'edited' && !github.event.changes.base && 'Staging PR metadata' || 'Installed iPhone app against staging' }}
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base) && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: xcode-27
     # A slow cold runner needed nearly 45 minutes before its first XCTest.
     timeout-minutes: 55

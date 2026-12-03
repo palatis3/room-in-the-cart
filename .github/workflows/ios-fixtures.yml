@@ -1,19 +1,7 @@
 name: iOS fixture checks
-run-name: iOS fixtures · ${{ inputs.shard || 'full suite' }}
+run-name: iOS fixtures · ${{ inputs.shard || (inputs.layout != 'standard' && inputs.layout) || 'full suite' }}
 
 on:
-  pull_request:
-    paths:
-      - 'ios/**'
-      - 'scripts/**'
-      - 'shared/**'
-      - 'config/**'
-      - '.github/workflows/ios-fixtures.yml'
-      - 'scripts/check_ios_test_results.py'
-      - 'scripts/test_check_ios_test_results.py'
-      - 'scripts/run_ios_test_shard.sh'
-      - 'scripts/plan_ios_fixture_tests.py'
-      - 'scripts/test_plan_ios_fixture_tests.py'
   workflow_dispatch:
     inputs:
       shard:
@@ -21,13 +9,18 @@ on:
         type: string
         required: false
         default: ''
+      layout:
+        description: Standard fixtures, a two-group comparison, or a GitHub runtime-only probe (leave shard blank for comparisons and probe)
+        type: choice
+        options: [standard, pair-control, pair-shared, runtime-probe]
+        default: standard
   workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: fixture-ios-${{ github.workflow }}-${{ github.ref }}
+  group: fixture-ios-${{ github.event_name == 'workflow_dispatch' && inputs.layout == 'runtime-probe' && 'runtime-probe' || github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -37,6 +30,7 @@ env:
 
 jobs:
   fixture-plan:
+    if: github.event_name != 'workflow_dispatch' || inputs.layout != 'runtime-probe'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -48,10 +42,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Validate fixture coverage and balanced contributor groups
         id: plan
-        env:
+        env: &fixture-selection
           RITC_GITHUB_MAC_ONLY: ${{ vars.RITC_GITHUB_MAC_ONLY }}
           RITC_BITRISE_A3_ENABLED: ${{ vars.RITC_BITRISE_A3_ENABLED }}
           REQUESTED_FIXTURE_SHARD: ${{ github.event_name == 'workflow_dispatch' && inputs.shard || '' }}
+          FIXTURE_LAYOUT: ${{ github.event_name == 'workflow_dispatch' && inputs.layout || 'standard' }}
         run: |
           python3 scripts/test_ui_automation_contract.py
           python3 scripts/generate_xcode_project.py --check
@@ -289,7 +284,7 @@ jobs:
     name: Fixture (${{ matrix.shard }})
     needs: [fixture-plan, build-contributor]
     runs-on: ${{ vars.RITC_GITHUB_MAC_ONLY != 'true' && github.repository == 'palatis3/room-in-the-cart' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (vars.RITC_BITRISE_A3_ENABLED == 'true' && matrix.provider == 'bitrise-A3' && 'bitrise-runner-a3' || matrix.provider == 'bitrise-A2' && 'bitrise-runner-A2' || matrix.provider == 'bitrise-A1' && 'bitrise-runner-A1') || 'xcode-27' }}
-    timeout-minutes: 75
+    timeout-minutes: ${{ matrix.paired_shard && 150 || 75 }}
     strategy:
       fail-fast: false
       # Fixture rows share five GitHub, three M2 and six M4 slots with their
@@ -300,6 +295,7 @@ jobs:
       RECORDS_BUILD_WORKSPACE: ${{ needs.build-contributor.outputs.workspace }}
       FIXTURE_PROFILE: ${{ matrix.profile }}
       TEST_SHARD: ${{ matrix.shard }}
+      FRESH_PAIR_SIMULATOR: ${{ matrix.fresh_simulator }}
     steps: &fixture-test-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         # Test products and selectors come from the build artifact. Keep UI
@@ -309,6 +305,7 @@ jobs:
             scripts
             ios/UITests
       - name: Require the reviewed Xcode 27.1 toolchain
+        id: fixture_test_toolchain
         run: *fixture-toolchain-preflight
       - name: Import the GitHub iOS runtime before boot
         id: imported-runtime
@@ -318,7 +315,7 @@ jobs:
       - name: Select an iPhone simulator
         timeout-minutes: 8
         run: |
-          if [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted || "$TEST_SHARD" == contributor-balanced-01 || "$TEST_SHARD" == SharedFallbackUITests ]]; then
+          if [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted || "${FRESH_PAIR_SIMULATOR:-}" == true || "$TEST_SHARD" == contributor-balanced-01 || "$TEST_SHARD" == SharedFallbackUITests ]]; then
             xcrun simctl list devices available -j | python3 scripts/select_ci_iphone.py \
               --create-owned .build/test-simulator-ownership.json
           else
@@ -329,11 +326,17 @@ jobs:
         if: runner.environment == 'self-hosted'
         run: bash scripts/prepare_ios_simulator.sh start
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        id: fixture_download
+        # A first-phone preparation failure must not prevent the independent
+        # second phone from obtaining the already-built shared product.
+        if: ${{ !cancelled() && (success() || (matrix.paired_shard && steps.fixture_test_toolchain.outcome == 'success' && (runner.environment != 'github-hosted' || steps.imported-runtime.outcome == 'success'))) }}
         with:
           artifact-ids: ${{ env.TEST_PRODUCTS_ARTIFACT }}
           path: .build/download
           merge-multiple: true
       - name: Restore matching fixture products and selector list
+        id: fixture_products
+        if: ${{ !cancelled() && steps.fixture_download.outcome == 'success' }}
         run: |
           mkdir -p .build/DerivedData/Build
           set -o pipefail
@@ -344,18 +347,7 @@ jobs:
           printf 'Restore archive extraction completed in %s seconds\n' "$((SECONDS - restore_extract_started))"
           restore_selection_started=$SECONDS
           mv .build/DerivedData/Build/test-plan .build/test-plan
-          python3 - <<'PY' >> "$GITHUB_ENV"
-          import json, os
-          from pathlib import Path
-
-          plan = json.loads(Path(".build/test-plan/manifest.json").read_text())
-          if plan["profile"] != os.environ["FIXTURE_PROFILE"]:
-              raise SystemExit("The fixture product profile does not match this job.")
-          expected = len(plan["shards"][os.environ["TEST_SHARD"]]["test_identifiers"])
-          if expected < 1:
-              raise SystemExit("The fixture selector list is empty.")
-          print(f"EXPECTED_TEST_COUNT={expected}")
-          PY
+          python3 scripts/prepare_ios_fixture_member.py >> "$GITHUB_ENV"
           printf 'Restore selection placement and manifest validation completed in %s seconds\n' "$((SECONDS - restore_selection_started))"
       - name: Start GitHub simulator boot after fixture restore
         id: late_boot
@@ -483,6 +475,72 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      # The manual pair reuses the downloaded contributor product. First-member
+      # assertion and upload failures remain visible while the second still runs.
+      - name: Prepare the paired fixture on a fresh iPhone
+        id: paired_device
+        if: ${{ !cancelled() && matrix.paired_shard && steps.fixture_products.outcome == 'success' }}
+        env: &paired-fixture-env
+          TEST_SHARD: ${{ matrix.paired_shard }}
+        timeout-minutes: 8
+        run: |
+          python3 scripts/prepare_ios_fixture_member.py --paired >> "$GITHUB_ENV"
+          cd .build/fixture-pair
+          xcrun simctl list devices available -j | python3 scripts/select_ci_iphone.py \
+            --create-owned .build/test-simulator-ownership.json
+      - name: Boot the paired fixture iPhone
+        id: paired_boot
+        if: ${{ !cancelled() && steps.paired_device.outcome == 'success' }}
+        working-directory: .build/fixture-pair
+        timeout-minutes: 8
+        run: |
+          bash scripts/prepare_ios_simulator.sh start
+          bash scripts/prepare_ios_simulator.sh wait
+      - name: Run the paired fixture and verify its complete selection
+        if: ${{ !cancelled() && steps.paired_boot.outcome == 'success' }}
+        env: *paired-fixture-env
+        working-directory: .build/fixture-pair
+        timeout-minutes: 40
+        run: bash scripts/run_ios_test_shard.sh
+      - name: Verify the imported runtime after the paired fixture
+        if: always() && steps.paired_boot.outcome == 'success' && steps.imported-runtime.outcome == 'success'
+        timeout-minutes: 2
+        run: python3 scripts/prepare_github_ios_runtime.py verify
+      - name: Clean up the paired fixture iPhone
+        if: always() && matrix.paired_shard && steps.paired_device.outcome != 'skipped'
+        env: *paired-fixture-env
+        timeout-minutes: 2
+        run: |
+          # If provisioning failed before publishing the new ID, the job env still
+          # holds the first phone. The paired receipt and live ownership checks apply.
+          if [[ "${{ steps.paired_device.outcome }}" != success ]]; then unset SIMULATOR_ID; fi
+          python3 scripts/select_ci_iphone.py --cleanup-owned .build/fixture-pair/.build/test-simulator-ownership.json
+      - name: Retain paired fixture results and timing
+        id: paired_upload
+        if: always() && matrix.paired_shard && steps.paired_device.outcome != 'skipped'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: iphone-fixture-results-${{ matrix.paired_shard }}-${{ github.run_attempt }}
+          include-hidden-files: true
+          path: &paired-result-paths |
+            .build/fixture-pair/.build/Tests*.xcresult
+            .build/fixture-pair/.build/Tests*.log
+            .build/fixture-pair/.build/test-simulator-boot.*
+            .build/fixture-pair/.build/test-*.json
+            .build/fixture-pair/.build/test-plan/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Retry the paired fixture result upload
+        if: ${{ !cancelled() && steps.paired_upload.outcome == 'failure' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: iphone-fixture-results-${{ matrix.paired_shard }}-${{ github.run_attempt }}-retry
+          include-hidden-files: true
+          path: *paired-result-paths
+          retention-days: 7
+          if-no-files-found: error
+
   dinner-tests:
     if: needs.fixture-plan.outputs.build_dinner == 'true'
     concurrency:
@@ -503,10 +561,48 @@ jobs:
       TEST_SHARD: ${{ matrix.shard }}
     steps: *fixture-test-steps
 
+  runtime-probe:
+    name: GitHub iOS runtime probe
+    if: github.event_name == 'workflow_dispatch' && inputs.layout == 'runtime-probe'
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - name: Reject a fixture shard for the runtime-only probe
+        if: inputs.shard != ''
+        run: |
+          echo '::error::Leave shard blank when selecting runtime-probe.'
+          exit 1
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: Require the reviewed Xcode 27.1 toolchain
+        run: *fixture-toolchain-preflight
+      - name: Prepare the GitHub iOS runtime
+        timeout-minutes: 20
+        run: python3 scripts/prepare_github_ios_runtime.py prepare
+      - name: Verify the imported runtime
+        timeout-minutes: 2
+        run: python3 scripts/prepare_github_ios_runtime.py verify
+      - name: Collect runtime diagnostics
+        if: always() && steps.checkout.outcome == 'success'
+        timeout-minutes: 3
+        run: python3 scripts/collect_github_runtime_diagnostics.py
+      - name: Retain runtime evidence
+        if: always() && steps.checkout.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: github-runtime-probe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .build/github-ios-runtime/
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: error
+
   fixture-gate:
     name: Fixture gate
     needs: [fixture-plan, build-contributor, build-dinner, contributor-tests, dinner-tests]
-    if: always()
+    if: always() && (github.event_name != 'workflow_dispatch' || inputs.layout != 'runtime-probe')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
@@ -514,3 +610,4 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 scripts/select_ios_fixture_work.py --check-results
+        env: *fixture-selection

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate native job admission and bridge only actionlint 1.7.12's queue-key gap."""
+"""Validate native job admission, PR qualification artifacts and actionlint queue exceptions."""
 import argparse
 import copy
 import hashlib
@@ -16,15 +16,19 @@ GITHUB_JOB_PREFIX = 'ritc-github-job-'
 # Keep the old namespace reserved so a new job cannot bring back a fixed GitHub queue.
 LEGACY_GITHUB_SLOT_PREFIX = 'ritc-macos-slot-'
 GITHUB_RUNNERS = ('xcode-27', 'macos-15')
-A1_SLOT_PREFIX = 'ritc-bitrise-a1-slot-'
 A1_LABEL = 'bitrise-runner-A1'
-A2_SLOT_PREFIX = 'ritc-bitrise-a2-slot-'
 A2_LABEL = 'bitrise-runner-A2'
 A3_LABEL = 'bitrise-runner-a3'
 SWIFT_PACKAGES_JOB = ('ci.yml', 'swift-packages')
 CORE_BUILD_JOB = ('ci.yml', 'ios-build')
 RELEASE_BUILD_JOB = ('ci.yml', 'ios-release')
 STOREKIT_JOB = ('ios-deep.yml', 'storekit')
+SWIFT_CODEQL_JOB = ('ci.yml', 'ios-swift-codeql')
+ARM_CODEQL_PROBE = ('ios-swift-codeql-qualification.yml', 'apple-silicon')
+STOREKIT_LOCALES = ("${{ fromJSON(github.event_name == 'pull_request' && "
+                   "github.event.pull_request.head.repo.full_name == github.repository && "
+                   "github.repository == 'palatis3/room-in-the-cart' && vars.RITC_GITHUB_MAC_ONLY != 'true' && "
+                   "!inputs.require_current_storekit && '[\"en-es\"]' || '[\"en\",\"es\"]') }}")
 A2_JOBS = {CORE_BUILD_JOB, RELEASE_BUILD_JOB, STOREKIT_JOB}
 PRODUCER_JOBS = {SWIFT_PACKAGES_JOB, CORE_BUILD_JOB, RELEASE_BUILD_JOB,
                  ('ios-fixtures.yml', 'build-contributor'), ('ios-fixtures.yml', 'build-dinner')}
@@ -43,15 +47,17 @@ FIXTURE_CONSUMER_RUNNER = ("${{ " + FIXTURE_TRUSTED +
 QUEUE_ERROR = 'unexpected key "queue" for "concurrency" section. expected one of "cancel-in-progress", "group"'
 # Every native leaf job must remain represented; new native job definitions require review.
 # Provider admission lets build and package jobs use any free machine in their pool.
-# Integers retain fixed consumer lanes. Matrices retain their reviewed identities
-# and producers. GitHub-only leaves use the platform's five macOS slots directly.
+# Matrices retain their reviewed identities and producers. GitHub-only leaves
+# use the platform's five macOS slots directly.
 POLICY = {
     SWIFT_PACKAGES_JOB: 'provider',
     RELEASE_BUILD_JOB: 'provider',
     ('ios-staging.yml', 'staging-iphone'): None,
-    ('ci.yml', 'ios-swift-codeql'): None,
+    SWIFT_CODEQL_JOB: None,
+    ARM_CODEQL_PROBE: None,
     CORE_BUILD_JOB: 'provider',
     ('ci.yml', 'ios-tests'): ('${{ fromJSON(needs.ios-build.outputs.test_matrix) }}', ('shard',)),
+    ('ios-fixtures.yml', 'runtime-probe'): None,
     ('ios-fixtures.yml', 'build-contributor'): 'provider',
     ('ios-fixtures.yml', 'build-dinner'): 'provider',
     ('ios-fixtures.yml', 'contributor-tests'): ('${{ fromJSON(needs.fixture-plan.outputs.contributor_matrix) }}', ('profile', 'shard')),
@@ -61,7 +67,7 @@ POLICY = {
     ('ios-performance.yml', 'performance-tests'): ('${{ fromJSON(needs.performance-build.outputs.test_matrix) }}', ('case',)),
     ('ios-deep.yml', 'sanitizers'): ([('thread', 0), ('address', 1)], 'sanitizer'),
     ('ios-deep.yml', 'storekit-build'): None,
-    STOREKIT_JOB: 2,
+    STOREKIT_JOB: (STOREKIT_LOCALES, ('locale',)),
     ('ios-native-wire.yml', 'native-wire'): None,
     ('ios-toggle-diagnostic.yml', 'control'): None,
 }
@@ -78,17 +84,13 @@ def github_job_group(identity, matrix_fields=()):
 
 
 def bitrise_group(identity, expected):
-    if identity == ('ci.yml', 'ios-tests'):
-        return "${{ " + github_job_group(identity, ('shard',)) + " }}"
+    if identity in (('ci.yml', 'ios-tests'), STOREKIT_JOB):
+        return "${{ " + github_job_group(identity, expected[1]) + " }}"
     if expected == 'provider':
         workflow, job = identity
         route = (f"format('ritc-bitrise-producer-{workflow.removesuffix('.yml')}-{job}-{{0}}-{{1}}', "
                  "github.run_id, github.run_attempt)")
         fields = ()
-    elif type(expected) is int:
-        prefix = A2_SLOT_PREFIX if identity in A2_JOBS else A1_SLOT_PREFIX
-        route = f"'{prefix}{expected}'"
-        fields = ('locale',) if identity == STOREKIT_JOB else ()
     else:
         route = ("(" + A3_ROUTE + " && format('ritc-bitrise-a3-slot-{0}', matrix.pool_slot)" +
                  " || matrix.provider == 'bitrise-A2' && format('ritc-bitrise-a2-slot-{0}', matrix.pool_slot)" +
@@ -171,7 +173,7 @@ def native_job(job):
         labels = [labels]
     require(isinstance(labels, list) and all(isinstance(label, str) and '${{' not in label for label in labels),
             'Review dynamic or grouped runs-on before changing the native-job inventory')
-    return any(re.match(r'^(?:(?:macos|xcode)(?:-|$)|bitrise-runner-)', label, re.I) for label in labels)
+    return any(re.match(r'^(?:self-hosted$|(?:macos|xcode)(?:-|$)|bitrise-runner-)', label, re.I) for label in labels)
 
 
 def nonleaf_group_is_disjoint(group):
@@ -184,7 +186,7 @@ def nonleaf_group_is_disjoint(group):
     if not isinstance(group, str) or not group:
         return False
     folded = group.casefold()
-    reserved = (LEGACY_GITHUB_SLOT_PREFIX, GITHUB_JOB_PREFIX, "ritc-bitrise-", A1_SLOT_PREFIX, A2_SLOT_PREFIX)
+    reserved = (LEGACY_GITHUB_SLOT_PREFIX, GITHUB_JOB_PREFIX, "ritc-bitrise-")
     if any(prefix in folded for prefix in reserved):
         return False
     prefix = folded.split('${{', 1)[0]
@@ -194,8 +196,8 @@ def nonleaf_group_is_disjoint(group):
 def validate_native_matrix(job, identity, expected):
     strategy = job.get('strategy', {})
     if identity == STOREKIT_JOB:
-        require(strategy == {'fail-fast': False, 'matrix': {'locale': ['en', 'es']}},
-                'Both StoreKit locale jobs must retain their reviewed identities')
+        require(strategy == {'fail-fast': False, 'matrix': {'locale': STOREKIT_LOCALES}},
+                'StoreKit must keep both locales on every route and use the reviewed booking matrix')
     elif isinstance(expected, tuple):
         matrix = strategy.get('matrix')
         if isinstance(expected[0], str):
@@ -210,6 +212,32 @@ def validate_native_matrix(job, identity, expected):
                     f'Native matrix identity/order changed: {identity}')
     else:
         require('matrix' not in strategy, f'Unreviewed native matrix: {identity}')
+
+
+def validate_pr_qualification_artifact(gate):
+    """Only a successful full PR gate can publish the proof consumed by metadata runs."""
+    steps = gate['steps']
+    require(steps and steps[0].get('name') == 'Verify GitHub build and test results for the selected providers' and
+            'if' not in steps[0] and not steps[0].get('continue-on-error') and not gate.get('continue-on-error'),
+            'The qualification gate must first require the selected build and test results')
+    full = "github.event_name == 'pull_request' && needs.source-checks.outputs.core_scope == 'full'"
+    artifact = 'ci-full-qualification-${{ github.run_id }}-${{ github.run_attempt }}'
+    record = [step for step in steps if step.get('run') == 'python3 scripts/core_pr_qualification.py record-full']
+    uploads = [step for step in steps if step.get('with', {}).get('name') == artifact]
+    require(len(record) == len(uploads) == 1, 'Require one full qualification record and one attempt-specific upload')
+    record, upload = record[0], uploads[0]
+    require((record.get('name'), upload.get('name')) == ('Record full PR qualification', 'Upload full PR qualification'),
+            'The metadata verifier requires the two full qualification step names')
+    require(all(step.get('if') == full and not step.get('continue-on-error') for step in (record, upload)),
+            'The qualification record and upload must require a successful full PR gate')
+    circle = [step for step in steps if step.get('run') == 'python3 scripts/check_circleci_core_gate.py']
+    require(len(circle) == 1 and steps.index(circle[0]) < steps.index(record) < steps.index(upload),
+            'The full qualification upload must follow provider and live PR verification')
+    options = upload['with']
+    require(re.fullmatch(r'actions/upload-artifact@[0-9a-f]{40}', upload.get('uses', '')) and
+            options.get('path') == '.build/ci-full-qualification.json' and options.get('include-hidden-files') is True and
+            options.get('if-no-files-found') == 'error',
+            'Upload the required qualification file from the full PR gate with a pinned action')
 
 
 def validate_workflows(paths, policy=POLICY):
@@ -227,6 +255,9 @@ def validate_workflows(paths, policy=POLICY):
         elif root_concurrency is not None:
             require(nonleaf_group_is_disjoint(root_concurrency), 'Workflow cannot own or compute an ambiguous native slot')
         require(isinstance(data.get('jobs'), dict), f'Missing workflow jobs: {path}')
+        if path.name == 'ci.yml' and policy == POLICY:
+            require('ci-gate' in data['jobs'], 'The core workflow must include its qualification gate')
+            validate_pr_qualification_artifact(data['jobs']['ci-gate'])
         for name, job in data['jobs'].items():
             require(isinstance(job, dict), f'Invalid job: {name}')
             identity = (path.name, name)
@@ -244,7 +275,8 @@ def validate_workflows(paths, policy=POLICY):
             expected = policy[identity]
             validate_native_matrix(job, identity, expected)
             if identity not in ROUTED_NATIVE_JOBS:
-                runners = ('macos-15-intel',) if identity == ('ci.yml', 'ios-swift-codeql') else GITHUB_RUNNERS
+                runners = {SWIFT_CODEQL_JOB: ('macos-15-intel',), ARM_CODEQL_PROBE: ('macos-15',)}.get(
+                    identity, GITHUB_RUNNERS)
                 require(job.get('runs-on') in runners, f'Expected standard GitHub runner: {identity}')
                 require('concurrency' not in job, f'GitHub native job must use provider admission: {identity}')
                 continue

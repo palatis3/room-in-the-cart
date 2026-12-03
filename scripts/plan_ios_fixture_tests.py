@@ -5,6 +5,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+from statistics import median
 
 
 from ci_mac_slots import with_macos_slots, with_bitrise_slots
@@ -163,16 +164,36 @@ def shard_members(profile, inventory):
     return groups
 
 
+def fixture_job_estimates(inventory=None):
+    """Occupied runner seconds, including setup. Unmeasured groups use their case estimates."""
+    inventory = source_inventory(UI_SOURCES) if inventory is None else inventory
+    timing_path = Path(__file__).with_name("fixtures") / "ios-fixture-job-seconds.json"
+    timings = json.loads(timing_path.read_text(encoding="utf-8"))
+    durations = json.loads(DURATIONS_PATH.read_text(encoding="utf-8"))
+    estimates = {}
+    for profile in PROFILES:
+        for shard, (_, members) in shard_members(profile, inventory).items():
+            samples = timings["seconds"].get(shard, [])
+            if samples and (len(samples) != len(timings["run_ids"]) or
+                            any(value is not None and (type(value) is not int or value <= 0) for value in samples)):
+                raise ValueError(f"Invalid hosted fixture timings for {shard}")
+            measured = [sample for sample in samples if sample is not None]
+            estimates[shard] = (round(median(measured)) if measured
+                                else sum(estimated_test_seconds(members, durations).values()))
+    return estimates
+
+
 def matrix(inventory=None, *, github_mac_only=False, a3_enabled=False):
     inventory = source_inventory(UI_SOURCES) if inventory is None else inventory
-    groups = [(profile, shard, members) for profile in PROFILES
-              for shard, (_, members) in shard_members(profile, inventory).items()]
-    rows = with_macos_slots([{"profile": profile, "shard": shard}
-                            for profile, shard, _ in groups], ("profile", "shard"))
+    estimates = fixture_job_estimates(inventory)
+    groups = [{"profile": profile, "shard": shard} for profile in PROFILES
+              for shard in shard_members(profile, inventory)]
+    # Queue the long bookings first as well as assigning them to separate lanes.
+    groups.sort(key=lambda row: (-estimates[row["shard"]], row["shard"]))
+    rows = with_macos_slots(groups, ("profile", "shard"))
     if github_mac_only:
         return {"include": [{**row, "provider": "github"} for row in rows]}
-    durations = json.loads(DURATIONS_PATH.read_text(encoding="utf-8"))
-    seconds = [sum(estimated_test_seconds(members, durations).values()) for _, _, members in groups]
+    seconds = [estimates[row["shard"]] for row in rows]
     return {"include": with_bitrise_slots(rows, ("profile", "shard"), seconds, a3_enabled=a3_enabled)}
 
 

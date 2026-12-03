@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Choose manual Dinner diagnostics only after validating the complete compiled inventory."""
 import argparse
+from collections import Counter
 import json
 import os
 from pathlib import Path
 import shutil
 
 from ci_mac_slots import with_macos_slots, with_bitrise_slots
+from plan_ios_fixture_tests import UI_SOURCES, fixture_job_estimates, matrix as fixture_matrix, source_inventory
 from plan_ios_tests import ACCESSIBILITY_AUDIT, DURATIONS_PATH, make_plan, selector, write_plan
 
 DINNER = (
@@ -37,6 +39,41 @@ def select_work(inventory, durations, event, scope):
     return full, selected
 
 
+def fixture_lane_seconds(a3_enabled):
+    inventory = source_inventory(UI_SOURCES)
+    weights = fixture_job_estimates(inventory)
+    totals = Counter()
+    for row in fixture_matrix(inventory, a3_enabled=a3_enabled)["include"]:
+        lane = (row["provider"].removeprefix("bitrise-"), row["pool_slot"])
+        totals[lane] += weights[row["shard"]]
+    return totals
+
+
+def route_consumers(rows, seconds, a3_enabled, fixture_load=None):
+    def route(queued=None):
+        return with_bitrise_slots(rows, ("shard",), seconds, first_pool="A2",
+                                  a3_enabled=a3_enabled, queued_seconds=queued)
+
+    independent = route()
+    if not fixture_load:
+        return independent
+
+    def projected_finish(routed):
+        totals = Counter(fixture_load)
+        for row, weight in zip(routed, seconds):
+            lane = (row["provider"].removeprefix("bitrise-"), row["pool_slot"])
+            totals[lane] += weight
+        return max(totals.values())
+
+    joint = route(fixture_load)
+    before, after = projected_finish(independent), projected_finish(joint)
+    chosen = joint if after < before else independent
+    print(f"Longest modeled lane including fixtures: {before}s independently, {min(before, after)}s selected.")
+    # Only the queue request order changes. The compiled plan, selector files and
+    # expected counts used to verify each test result retain their exact identity.
+    return [row for _, row in sorted(zip(seconds, chosen), key=lambda pair: (-pair[0], pair[1]["shard"]))]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--plan-dir', type=Path, default=Path('.build/test-plan'))
@@ -63,10 +100,12 @@ def main():
         consumers = [dict(row) for row in selected['include'] if row['shard'] != 'models']
         seconds = [selected['shards'][row['shard']].get('estimated_seconds',
                    len(selected['shards'][row['shard']]['test_identifiers']) * 300) for row in consumers]
-        consumers = with_bitrise_slots(
-            consumers, ('shard',), seconds, first_pool='A2',
-            a3_enabled=os.environ.get('RITC_BITRISE_A3_ENABLED') == 'true')
         provider = os.environ.get('IOS_PROVIDER', 'github')
+        a3_enabled = os.environ.get('RITC_BITRISE_A3_ENABLED') == 'true'
+        fixture_load = None
+        if provider == 'github' and scope == 'full' and os.environ.get('SCHEDULE_WITH_FIXTURES') == 'true':
+            fixture_load = fixture_lane_seconds(a3_enabled)
+        consumers = route_consumers(consumers, seconds, a3_enabled, fixture_load)
         if provider == 'circleci':
             delegated = {'ui-01', 'ui-02', 'ui-03'}
             expected = {f'ui-{i:02}' for i in range(1, 12)}

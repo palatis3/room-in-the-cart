@@ -349,6 +349,7 @@ class CleanupTests(unittest.TestCase):
         self.failure_disk_capture = False
         self.single_purge = False
         self.asset_recovery = False
+        self.asset_scan_starts_empty = False
         self.asset_pending_forever = False
         self.asset_change = None
         self.asset_multiple = False
@@ -458,7 +459,7 @@ class CleanupTests(unittest.TestCase):
             self.assertLessEqual(self.scans, 3 if self.asset_recovery else 2)
             if self.scans == 1 and not self.clean_first and not self.single_purge:
                 self.rows[NEW_IOS] = self.recreated_ios(pending=True)
-            if self.scans == 2 and self.asset_recovery:
+            if self.scans == 2 and self.asset_recovery and not self.asset_scan_starts_empty:
                 self.rows = copy.deepcopy(RECOVERY_PENDING)
                 if self.asset_multiple:
                     self.rows[NEW_TV] = {**self.rows[RECOVERY_ID], 'identifier': NEW_TV}
@@ -558,7 +559,7 @@ class CleanupTests(unittest.TestCase):
             if ((self.scans >= 2 and self.attachment_until is not None and self.elapsed < self.attachment_until)
                     or (self.late_attachment and self.scans == 2 and self.elapsed >= self.scan_time + 10)):
                 images.append({'image-path': self.attachment_path or self.payload_for[ORIGINAL[WATCH]['path']],
-                               'system-entities': [{'dev-entry': '/dev/disk22s1', 'mount-point': self.attachment_mount}]})
+                               'system-entities': [{'dev-entry': '/dev/disk22s1', **({'mount-point': self.attachment_mount} if self.attachment_mount else {})}]})
             return plistlib.dumps({'images': images})
         self.assertEqual(command, ['/sbin/mount'])
         mounts = ('/dev/disk22s1 on ' + self.attachment_mount + ' (apfs, sealed, read-only)\n'
@@ -601,13 +602,104 @@ class CleanupTests(unittest.TestCase):
         self.assertEqual(self.elapsed, 70)  # Five seconds each for retirement/settling, then 60 absent.
 
     def test_multiple_otherwise_valid_preferred_pairs_fail_before_scan_or_second_delete(self):
-        self.preferred_first = self.preferred_multiple = True
-        with self.assertRaisesRegex(AssertionError, 'More than one'):
+        self.preferred_first = self.preferred_multiple = self.stuck_deleting = True
+        with self.assertRaisesRegex(AssertionError, '210 seconds'):
             subject.cleanup_original_images(self.initial)
         catalog = json.loads((self.evidence / 'original-payload-catalog.json').read_text())
         self.assertEqual(subject.preferred_cryptex_twin(TV, self.initial, self.rows, catalog), NEW_TV)
         self.assertEqual(subject.preferred_cryptex_twin(IOS, self.initial, self.rows, catalog), NEW_IOS)
         self.assertEqual((self.deletes, self.scans), (1, 0))
+
+    def mixed_preferred_inventory(self, next_poll):
+        self.preferred_first = self.preferred_multiple = True
+        bundle = '/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.0.simruntime'
+        self.initial[IOS]['runtimeBundlePath'] = self.initial[IOS]['mountPath'] + bundle
+        self.rows[IOS].update(self.initial[IOS])
+
+        def capture(name, **kwargs):
+            rows = self.capture(name, **kwargs)
+            if name.startswith('all-removal-wait-'):
+                rows[IOS] = {**self.initial[IOS], 'state': 'Unusable', 'unusableSubstate': 'Cryptex Mount Preferred',
+                             'unusableErrorMessage': 'Cryptex Mount Preferred'}
+                rows[NEW_IOS].pop('mountPath', None)
+                rows[NEW_IOS].update(state='Copying', runtimeBundlePath='/Library/Developer/CoreSimulator/Cryptex/Images/mnt/' + NEW_IOS + bundle)
+                if self.elapsed:
+                    next_poll(rows)
+            return rows
+
+        return patch.object(subject, 'capture', side_effect=capture)
+
+    def test_staged_pair_can_retire_before_one_stable_ready_pair_proceeds(self):
+        def retire(rows):
+            rows.pop(IOS)
+            rows.pop(NEW_IOS)
+
+        with self.mixed_preferred_inventory(retire):
+            subject.cleanup_original_images(self.initial)
+        self.assertEqual(self.receipt()['retainedPreferredTwins'], {TV: NEW_TV})
+        self.assertTrue((self.evidence / 'all-removal-wait-2.json').exists())
+        self.assertEqual((self.deletes, self.scans), (2, 2))
+
+    def test_single_staging_twin_can_become_ready_under_the_same_uuid(self):
+        self.preferred_first = True
+        bundle = '/Library/Developer/CoreSimulator/Profiles/Runtimes/tvOS 27.0.simruntime'
+        self.initial[TV]['runtimeBundlePath'] = self.initial[TV]['mountPath'] + bundle
+        self.rows[TV].update(self.initial[TV])
+
+        def capture(name, **kwargs):
+            rows = self.capture(name, **kwargs)
+            if self.deletes == 1:
+                rows[TV]['runtimeBundlePath'] = self.initial[TV]['runtimeBundlePath']
+                if name == 'all-removal-wait-0.json':
+                    rows[NEW_TV].pop('mountPath')
+                    rows[NEW_TV].update(state='Copying', runtimeBundlePath='/Library/Developer/CoreSimulator/Cryptex/Images/mnt/' + NEW_TV + bundle)
+                else:
+                    rows[NEW_TV]['runtimeBundlePath'] = rows[NEW_TV]['mountPath'] + bundle
+            return rows
+
+        with patch.object(subject, 'capture', side_effect=capture):
+            subject.cleanup_original_images(self.initial)
+        self.assertEqual(self.receipt()['retainedPreferredTwins'], {TV: NEW_TV})
+        self.assertTrue((self.evidence / 'all-removal-wait-2.json').exists())
+        self.assertEqual((self.deletes, self.scans), (2, 2))
+
+    def test_persistent_staging_or_unpaired_twin_cannot_authorize_scan(self):
+        for remove in (None, IOS, NEW_IOS):
+            with self.subTest(remove=remove):
+                self.elapsed = self.deletes = 0
+                self.rows = copy.deepcopy(self.initial)
+                with self.mixed_preferred_inventory(lambda rows: rows.pop(remove, None)):
+                    with self.assertRaisesRegex(AssertionError, '210 seconds'):
+                        subject.cleanup_original_images(self.initial)
+                self.assertEqual((self.elapsed, self.deletes, self.scans), (210, 1, 0))
+
+    def test_staged_twin_rejects_changed_uuid_identity_or_bundle(self):
+        def replace_uuid(rows):
+            rows[RECOVERY_ID] = {**rows.pop(NEW_IOS), 'identifier': RECOVERY_ID}
+
+        def wrong_ready_bundle(rows):
+            rows[NEW_IOS].update(state='Ready', mountPath='/private/var/run/com.apple.security.cryptexd/mnt/iOS_24A434',
+                                 runtimeBundlePath='/elsewhere')
+
+        for change in (replace_uuid, wrong_ready_bundle, lambda rows: rows[NEW_IOS].update(runtimeBundlePath='/elsewhere'),
+                       lambda rows: rows[NEW_IOS].update(parentMountPath='/foreign'),
+                       lambda rows: rows[NEW_IOS].update(build='other')):
+            with self.subTest(change=change):
+                self.elapsed = self.deletes = 0
+                self.rows = copy.deepcopy(self.initial)
+                with self.mixed_preferred_inventory(change), self.assertRaises(AssertionError):
+                    subject.cleanup_original_images(self.initial)
+                self.assertEqual((self.elapsed, self.deletes, self.scans), (5, 1, 0))
+
+    def test_retired_candidate_cannot_reappear_during_confirmation(self):
+        def retire_temporarily(rows):
+            if self.elapsed == 5:
+                rows.pop(IOS)
+                rows.pop(NEW_IOS)
+
+        with self.mixed_preferred_inventory(retire_temporarily), self.assertRaisesRegex(AssertionError, 'returned'):
+            subject.cleanup_original_images(self.initial)
+        self.assertEqual((self.elapsed, self.deletes, self.scans), (10, 1, 0))
 
     def test_preferred_transition_after_nonzero_first_delete_is_not_authorized(self):
         self.preferred_first = self.preferred_first_error = True
@@ -621,6 +713,157 @@ class CleanupTests(unittest.TestCase):
             subject.cleanup_original_images(self.initial)
         self.assertEqual((self.deletes, self.scans), (1, 1))
         self.assertEqual(self.elapsed, 125)
+
+    def replay_converged_mount(self, *, onto_legacy=False, initial_disk_change=None, disk_change=None, row_change=None):
+        self.preferred_first = True
+        _, pair, _ = preferred_pair()
+        legacy = self.initial[TV]['mountPath']
+        cryptex = pair[NEW_TV]['mountPath']
+        bundle = '/Library/Developer/CoreSimulator/Profiles/Runtimes/tvOS 27.0.simruntime'
+        metadata = {'platformIdentifier': 'com.apple.platform.appletvsimulator', 'runtimeBundlePath': legacy + bundle}
+        self.initial[TV].update(metadata)
+        self.rows[TV].update(metadata)
+        payload = self.payload_for[self.initial[TV]['path']]
+        destination = legacy if onto_legacy else cryptex
+        run = self.configure_reported_tv_twin() if onto_legacy else self.run_command
+
+        def capture(name, **kwargs):
+            rows = self.capture(name, **kwargs)
+            if self.deletes == 1:
+                rows[TV].update(metadata, unusableErrorDetail=(
+                    'Error Domain=SimDiskImageErrorDomain Code=7 "Cryptex Mount Preferred" '
+                    'UserInfo={NSLocalizedDescription=Cryptex Mount Preferred, unusableErrorDetail=}'))
+                rows[NEW_TV].update(metadata, runtimeBundlePath=cryptex + bundle)
+                if self.scans == 1:
+                    for key in (TV, NEW_TV):
+                        rows[key].update(mountPath=destination, runtimeBundlePath=destination + bundle)
+                    rows.pop(NEW_IOS, None)
+                    self.payloads.discard(self.payload_for[ORIGINAL[IOS]['path']])
+                    if row_change:
+                        row_change(name, rows)
+            return rows
+
+        def disks(command, **kwargs):
+            if self.deletes >= 2:
+                return self.read_command(command, **kwargs)
+            mount, device = (destination, '/dev/disk6s1') if self.scans else (legacy, '/dev/disk16s1')
+            info = {'images': [{'image-path': payload, 'writeable': False, 'image-type': 'read-only disk image',
+                                'system-entities': [{'dev-entry': device, 'mount-point': mount}]}]}
+            table = f'{device} on {mount} (apfs, sealed, local, read-only)\n'
+            change = disk_change if self.scans else initial_disk_change
+            if change:
+                table = change(info, table)
+            return plistlib.dumps(info) if command[0] == 'hdiutil' else table
+
+        with patch.object(subject, 'capture', side_effect=capture), patch.object(subject.subprocess, 'check_output', side_effect=disks), \
+                patch.object(subject.subprocess, 'run', side_effect=run):
+            return subject.cleanup_original_images(self.initial)
+
+    def test_same_payload_proves_scan_moved_alias_to_existing_twin_mount(self):
+        mounts, observations = self.replay_converged_mount()
+        self.assertEqual(self.receipt()['convergedPreferredTwin'], [TV, NEW_TV])
+        self.assertEqual((self.deletes, self.scans), (2, 2))
+        self.assertGreaterEqual(observations, 13)
+        self.assertTrue({ORIGINAL[TV]['mountPath'], '/private/var/run/com.apple.security.cryptexd/mnt/tvOS_24J360'} <= mounts)
+        self.assertTrue((self.evidence / 'delete-recreated-current-mount.plist').exists())
+
+    def test_reported_deleting_pair_can_converge_on_original_legacy_mount(self):
+        mounts, observations = self.replay_converged_mount(onto_legacy=True)
+        self.assertEqual(self.receipt()['retainedPreferredTwins'], {TV: NEW_TV})
+        self.assertEqual(self.receipt()['convergedMount'], ORIGINAL[TV]['mountPath'])
+        self.assertTrue((self.evidence / 'all-removal-wait-42.json').exists())
+        self.assertTrue((self.evidence / 'delete-recreated-after-mount-check.json').exists())
+        self.assertEqual((self.deletes, self.scans), (2, 2))
+        self.assertGreaterEqual(observations, 13)
+        self.assertTrue({ORIGINAL[TV]['mountPath'], '/private/var/run/com.apple.security.cryptexd/mnt/tvOS_24J360'} <= mounts)
+
+    def test_legacy_convergence_requires_original_physical_attachment(self):
+        def absent(info, table):
+            info['images'].clear()
+            return table
+        with self.assertRaisesRegex(AssertionError, 'one attachment'):
+            self.replay_converged_mount(onto_legacy=True, initial_disk_change=absent)
+        self.assertEqual(self.deletes, 1)
+
+    def test_legacy_convergence_rejects_still_mounted_cryptex(self):
+        def still_mounted(info, table):
+            return table + '/dev/disk9s1 on /private/var/run/com.apple.security.cryptexd/mnt/tvOS_24J360 (apfs, sealed, read-only)\n'
+        with self.assertRaises(AssertionError):
+            self.replay_converged_mount(onto_legacy=True, disk_change=still_mounted)
+        self.assertEqual(self.deletes, 1)
+
+    def test_legacy_convergence_rejects_change_to_moving_twin_metadata(self):
+        def changed(name, rows):
+            rows[NEW_TV]['signatureState'] = 'changed'
+        with self.assertRaisesRegex(AssertionError, 'Preferred twin changed'):
+            self.replay_converged_mount(onto_legacy=True, row_change=changed)
+        self.assertEqual(self.deletes, 1)
+
+    def test_converged_pair_rejects_an_additional_same_asset_uuid(self):
+        def additional_uuid(name, rows):
+            rows[RECOVERY_ID] = {**rows[NEW_TV], 'identifier': RECOVERY_ID}
+        with self.assertRaisesRegex(AssertionError, 'Preferred pair changed'):
+            self.replay_converged_mount(onto_legacy=True, row_change=additional_uuid)
+        self.assertEqual(self.deletes, 1)
+
+    def test_convergence_to_third_mount_rejects_both_moves(self):
+        def third_mount(name, rows):
+            for row in rows.values():
+                row['mountPath'] = '/Library/Developer/CoreSimulator/Volumes/other'
+                row['runtimeBundlePath'] = row['mountPath'] + '/Library/Developer/CoreSimulator/Profiles/Runtimes/tvOS 27.0.simruntime'
+        with self.assertRaisesRegex(AssertionError, 'unrecorded mount'):
+            self.replay_converged_mount(onto_legacy=True, row_change=third_mount)
+        self.assertEqual(self.deletes, 1)
+
+    def test_converged_destination_must_match_at_precommand_reread(self):
+        def flip(name, rows):
+            if name == 'delete-recreated-current.json':
+                for row in rows.values():
+                    row['mountPath'] = '/private/var/run/com.apple.security.cryptexd/mnt/tvOS_24J360'
+                    row['runtimeBundlePath'] = row['mountPath'] + '/Library/Developer/CoreSimulator/Profiles/Runtimes/tvOS 27.0.simruntime'
+        with self.assertRaisesRegex(AssertionError, 'Converged mount changed'):
+            self.replay_converged_mount(onto_legacy=True, row_change=flip)
+        self.assertEqual(self.deletes, 1)
+
+    def test_foreign_image_claiming_converged_mount_prevents_second_delete(self):
+        def conflict(info, table):
+            info['images'].append({**info['images'][0], 'image-path': '/foreign.dmg'})
+            return table
+        with self.assertRaisesRegex(AssertionError, 'Another disk claims'):
+            self.replay_converged_mount(disk_change=conflict)
+        self.assertEqual(self.deletes, 1)
+
+    def test_conflicting_device_in_mount_table_prevents_second_delete(self):
+        with self.assertRaises(AssertionError):
+            self.replay_converged_mount(disk_change=lambda _, table: table.replace('/dev/disk6s1', '/dev/disk40s1'))
+        self.assertEqual(self.deletes, 1)
+
+    def test_changed_twin_bundle_cannot_authorize_convergence(self):
+        def drift(name, rows):
+            if name.startswith('recovery-settle-'):
+                rows[NEW_TV]['runtimeBundlePath'] += '/other'
+        with self.assertRaisesRegex(AssertionError, 'Preferred twin changed'):
+            self.replay_converged_mount(row_change=drift)
+        self.assertEqual(self.deletes, 1)
+
+    def test_still_mounted_legacy_path_prevents_second_delete(self):
+        legacy = ORIGINAL[TV]['mountPath']
+        with self.assertRaises(AssertionError):
+            self.replay_converged_mount(disk_change=lambda _, table: table + '/dev/disk16s1 on ' + legacy + ' (apfs, sealed, read-only)\n')
+        self.assertEqual(self.deletes, 1)
+
+    def test_writable_converged_mount_prevents_second_delete(self):
+        with self.assertRaises(AssertionError):
+            self.replay_converged_mount(disk_change=lambda _, table: table.replace('read-only', 'read-write'))
+        self.assertEqual(self.deletes, 1)
+
+    def test_registry_drift_during_final_mount_check_prevents_delete(self):
+        def drift(name, rows):
+            if name == 'delete-recreated-after-mount-check.json':
+                rows[NEW_TV]['state'] = 'Deleting'
+        with self.assertRaisesRegex(AssertionError, 'inventory changed'):
+            self.replay_converged_mount(row_change=drift)
+        self.assertEqual(self.deletes, 1)
 
     def test_preferred_twin_is_revalidated_after_scan(self):
         self.preferred_first = self.preferred_twin_drift = True
@@ -646,6 +889,62 @@ class CleanupTests(unittest.TestCase):
         self.retiring_preferred = True
         self.initial[WATCH]['state'] = 'Deleting'
         self.rows[WATCH]['state'] = 'Deleting'
+
+    def configure_reported_tv_twin(self):
+        # 144246939303: simctl explicitly reported this UUID already deleting
+        # while a Ready original registered the same tvOS bundle at the same mount.
+        self.preferred_first = self.stuck_deleting = True
+        old = self.initial[TV]
+        bundle = '/Library/Developer/CoreSimulator/Profiles/Runtimes/tvOS 27.0.simruntime'
+        old.update(state='Deleting', platformIdentifier='com.apple.platform.appletvsimulator',
+                   runtimeBundlePath=old['mountPath'] + bundle)
+        peer = '4D9D7F5E-3E35-437D-B789-A1838F48AD67'
+        self.initial[peer] = {**old, 'identifier': peer, 'state': 'Ready'}
+        self.rows = copy.deepcopy(self.initial)
+        def run(command, **kwargs):
+            if command[-1] == 'scan-and-mount' and self.scans == 0:
+                self.assertEqual(self.elapsed, 210)
+            result = self.run_command(command, **kwargs)
+            if self.deletes == 1 and command[-3:] == ['runtime', 'delete', 'all']:
+                twin_mount = '/private/var/run/com.apple.security.cryptexd/mnt/tvOS_24J360'
+                self.rows = {
+                    TV: {**old, 'state': 'Unusable', 'unusableSubstate': 'Cryptex Mount Preferred',
+                         'unusableErrorMessage': 'Cryptex Mount Preferred',
+                         'unusableErrorDetail': 'Error Domain=SimDiskImageErrorDomain Code=7 "Cryptex Mount Preferred" '
+                                                'UserInfo={NSLocalizedDescription=Cryptex Mount Preferred, unusableErrorDetail=}'},
+                    NEW_TV: {**old, 'identifier': NEW_TV, 'state': 'Ready', 'mountPath': twin_mount,
+                             'runtimeBundlePath': twin_mount + bundle},
+                }
+                kwargs['stdout'].write(f'Error deleting P: {TV} tvOS (27.0 - 24J360) (Deleting): '
+                                       f'Attempting to delete image: {TV} (Please retry in 174s, if the image is not removed)\n')
+                return subprocess.CompletedProcess(command, 1)
+            return result
+        return run
+
+    def test_timed_out_reported_tv_twin_uses_existing_verified_cleanup(self):
+        with patch.object(subject.subprocess, 'run', side_effect=self.configure_reported_tv_twin()):
+            _, observations = subject.cleanup_original_images(self.initial)
+        self.assertEqual((self.deletes, self.scans), (2, 2))
+        self.assertGreaterEqual(observations, 13)
+        self.assertEqual(self.receipt()['retainedPreferredTwins'], {TV: NEW_TV})
+
+    def test_changing_observations_do_not_authorize_retry_after_timeout(self):
+        def capture(name, **kwargs):
+            rows = self.capture(name, **kwargs)
+            if name == 'all-removal-wait-10.json':
+                rows[NEW_TV]['state'] = 'Verifying'
+            return rows
+        with patch.object(subject.subprocess, 'run', side_effect=self.configure_reported_tv_twin()), \
+                patch.object(subject, 'capture', side_effect=capture), self.assertRaisesRegex(AssertionError, '210 seconds'):
+            subject.cleanup_original_images(self.initial)
+        self.assertEqual((self.deletes, self.scans), (1, 0))
+
+    def test_timed_out_reported_tv_twin_requires_its_recorded_original_bundle(self):
+        run = self.configure_reported_tv_twin()
+        self.initial[TV]['runtimeBundlePath'] += '/mismatched'
+        with patch.object(subject.subprocess, 'run', side_effect=run), self.assertRaises(AssertionError):
+            subject.cleanup_original_images(self.initial)
+        self.assertEqual((self.deletes, self.scans), (1, 0))
 
     def test_observed_deleting_to_preferred_waits_for_real_uuid_retirement(self):
         self.configure_pending_preferred_retirement()
@@ -961,6 +1260,51 @@ class CleanupTests(unittest.TestCase):
                 self.deletes = 0; self.scans = 0; self.elapsed = 0
                 self.rows = copy.deepcopy(self.initial)
                 self.payloads = set(self.payload_for.values())
+
+    def test_purge_completed_without_registration_waits_for_physical_retirement(self):
+        self.configure_asset_recovery()
+        self.asset_scan_starts_empty = True
+        self.residual_payload = False
+        self.attachment_until = 150
+        self.attachment_path = self.payload_for[RECOVERY_ERRORS[0]['path']]
+        self.attachment_mount = ''
+        _, observations = subject.cleanup_original_images(self.initial)
+        self.assertEqual((self.deletes, self.scans), (2, 3))
+        self.assertGreaterEqual(observations, 13)
+        self.assertGreaterEqual(self.elapsed, self.attachment_until + 60)
+        self.assertFalse((self.evidence / 'delete-recovered-asset-before.json').exists())
+
+    def test_initially_empty_asset_can_register_late_for_exact_retry(self):
+        self.configure_asset_recovery()
+        self.asset_scan_starts_empty = True
+        self.residual_payload = False
+        def capture(name, **kwargs):
+            # Publish a pending UUID with five seconds left in the 120s window.
+            self.asset_pending_forever = name == 'asset-recovery-settle-23.json'
+            if self.asset_pending_forever:
+                self.rows = copy.deepcopy(RECOVERY_PENDING)
+            return self.capture(name, **kwargs)
+        with patch.object(subject, 'capture', side_effect=capture):
+            _, observations = subject.cleanup_original_images(self.initial)
+        self.assertEqual((self.deletes, self.scans), (3, 3))
+        self.assertGreaterEqual(observations, 13)
+        self.assertIn(['xcrun', 'simctl', 'runtime', 'delete', RECOVERY_ID], self.commands)
+
+    def test_empty_asset_recovery_does_not_accept_a_persistent_attachment(self):
+        self.configure_asset_recovery()
+        self.asset_scan_starts_empty = True
+        self.residual_payload = False
+        self.attached = True
+        with self.assertRaisesRegex(AssertionError, 'physical cleanup did not settle'):
+            subject.cleanup_original_images(self.initial)
+        self.assertEqual((self.deletes, self.scans), (2, 3))
+
+    def test_empty_asset_recovery_cannot_skip_a_remaining_payload(self):
+        self.configure_asset_recovery()
+        self.asset_scan_starts_empty = True
+        with self.assertRaisesRegex(AssertionError, 'Asset recovery did not settle'):
+            subject.cleanup_original_images(self.initial)
+        self.assertEqual((self.deletes, self.scans), (2, 2))
 
     def test_multiple_pending_rows_prevent_exact_retry(self):
         self.configure_asset_recovery()
@@ -1440,11 +1784,24 @@ class RuntimeWorkflowTests(unittest.TestCase):
                     continue
                 seen.add((path.name, name))
                 prepare, = prepares
-                verify, = [s for s in steps if s.get("run") == "python3 scripts/prepare_github_ios_runtime.py verify"]
+                verify, = [s for s in steps if s.get("run") == "python3 scripts/prepare_github_ios_runtime.py verify"
+                           and s.get("name") != "Verify the imported runtime after the paired fixture"]
                 fixture_build = path.name == "ios-fixtures.yml" and name.startswith("build-")
                 producer = fixture_build or (path.name, name) == ("ci.yml", "ios-build")
-                native = next(s for s in steps if (
-                    "-enumerate-tests" if fixture_build else "bash scripts/run_ios_test_shard.sh") in s.get("run", ""))
+                core_build = (path.name, name) == ("ci.yml", "ios-build")
+                if core_build:
+                    native = next(s for s in steps if s.get("id") == "models")
+                    smoke = next(s for s in steps if s.get("id") == "draft-smoke")
+                    self.assertIn("bash scripts/run_ios_test_shard.sh", native["run"])
+                    self.assertEqual(native["if"], "needs.source-checks.outputs.core_scope == 'full'")
+                    self.assertIn("bash scripts/run_ios_test_shard.sh", smoke["run"])
+                    self.assertEqual(smoke["if"], "needs.source-checks.outputs.core_scope == 'draft-smoke'")
+                    self.assertEqual(smoke["timeout-minutes"], 20)
+                    self.assertLess(steps.index(prepare), steps.index(smoke))
+                    self.assertLess(steps.index(smoke), steps.index(verify))
+                else:
+                    native = next(s for s in steps if (
+                        "-enumerate-tests" if fixture_build else "bash scripts/run_ios_test_shard.sh") in s.get("run", ""))
                 selection = next(s for s in steps if "scripts/select_ci_iphone.py" in s.get("run", ""))
                 cleanup = next(s for s in steps if "--cleanup-owned" in s.get("run", ""))
                 self.assertEqual(prepare["if"], "runner.environment == 'github-hosted'")
@@ -1459,19 +1816,31 @@ class RuntimeWorkflowTests(unittest.TestCase):
                                      "${{ inputs.ios_scope != 'dinner' && matrix.expected_count > 1 && 50 || 40 }}")
                 elif not fixture_build:
                     self.assertEqual(native["timeout-minutes"], 40)
-                self.assertEqual(job["timeout-minutes"], 35 if fixture_build else 75)
+                if (path.name, name) == ("ios-fixtures.yml", "contributor-tests"):
+                    self.assertEqual(job["timeout-minutes"], "${{ matrix.paired_shard && 150 || 75 }}")
+                else:
+                    self.assertEqual(job["timeout-minutes"], 35 if fixture_build else 75)
                 if producer:
                     product_upload = next(s for s in steps if s.get("id") == "upload")
                     self.assertLess(steps.index(cleanup), steps.index(product_upload))
                     # Default success() gates artifact acceptance on strict verification/cleanup.
-                    self.assertNotIn("if", product_upload)
+                    if core_build:
+                        self.assertEqual(product_upload["if"], "needs.source-checks.outputs.core_scope == 'full'")
+                    else:
+                        self.assertNotIn("if", product_upload)
                     self.assertNotIn("continue-on-error", product_upload)
                     self.assertNotIn("continue-on-error", cleanup)
                     self.assertEqual(cleanup["if"], "always() && runner.environment == 'github-hosted'")
-                    self.assertEqual(job["env"]["TEST_SHARD"], "fixture-build" if fixture_build else "models")
+                    expected_shard = ("fixture-build" if fixture_build else
+                                      "${{ needs.source-checks.outputs.core_scope == 'draft-smoke' && 'draft-smoke' || 'models' }}")
+                    self.assertEqual(job["env"]["TEST_SHARD"], expected_shard)
                     for step in steps:
-                        self.assertEqual(step.get("env", {}).get("TEST_SHARD", job["env"]["TEST_SHARD"]),
-                                         job["env"]["TEST_SHARD"])
+                        shard = expected_shard
+                        if core_build and step is smoke:
+                            shard = "draft-smoke"
+                        elif core_build and step is native:
+                            shard = "models"
+                        self.assertEqual(step.get("env", {}).get("TEST_SHARD", expected_shard), shard)
                 upload = next(s for s in steps if s.get("name") == "Upload GitHub runtime evidence")
                 self.assertEqual(upload["with"]["path"].splitlines(),
                                  [".build/github-ios-runtime", ".build/test-simulator-ownership.json"])

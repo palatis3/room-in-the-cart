@@ -2,6 +2,33 @@
 
 The [shopper regression guide](ci/shopper-regressions.md) covers required iPhone workflow checks and repeatable scoring for first-use reviews.
 
+## Pull request checks
+
+Open work in a draft PR for one focused iPhone run and the Linux checks. Additional pushes to a draft run the Linux checks. If you change a shopper journey and want another iPhone run before review, apply the `ci:smoke` label. Remove and reapply it to request a checkpoint on a later revision. Mark the PR ready for review to start full qualification on its current head and base. Draft and diagnostic results cannot qualify a merge.
+
+Editing a ready PR’s title or description, or adding a label, starts a Linux-only `CI gate`. It checks the successful full run’s qualification artifact against the current PR, head, base and merged source tree. If full CI is still running, the gate waits for its result. A different target branch triggers full qualification.
+
+The ready run schedules applicable payment and fixture tests under the core workflow. A normal Bitrise payment job uses one machine with separate English and Mexican Spanish simulator sessions. To compare fixture layouts manually, dispatch the iOS fixtures workflow twice on the same revision using `pair-control` and `pair-shared`. Compare both original groups' executed selectors and the wall and runner times. Full qualification uses all applicable groups on independent bookings.
+
+When a GitHub Mac fails before XCTest starts, select `runtime-probe` in the **iOS fixture checks** workflow and leave the shard field empty. One fresh Mac verifies the pinned Xcode toolchain and iOS runtime and saves its cleanup evidence. Use the report to distinguish a runner setup failure from an app test failure before scheduling another full build.
+
+## Measuring the hosted CI pilot
+
+Run the read-only report on demand. Supply a full head SHA to include every matching workflow for one event. Use repeated run IDs to select the ready qualification and its siblings when the same SHA also has a draft, manual or metadata-only run. Jobs from reusable workflows are included with their caller. The commands print JSON.
+
+```sh
+python3 scripts/report_ci_efficiency.py --repo palatis3/room-in-the-cart --sha 634bfa88824ad7e7c57f88cac229f32344f8a4bb --event pull_request
+python3 scripts/report_ci_efficiency.py --repo palatis3/room-in-the-cart --run 46996498212 --run 46996498237 --run 46996498267
+python3 scripts/report_ci_efficiency.py --input snapshot.json
+python3 -m unittest discover -s scripts -p 'test_report_ci_efficiency.py'
+```
+
+An offline snapshot has the form `{"repo":"owner/repository","attempts":[{"run":{…},"jobs":[…]}]}`. Supply the GitHub REST run object and all job objects from each attempt, including earlier failed attempts. The report measures the first failed step outside a summary gate (or the failed job's completion when step timing is missing), the last selected core job, the CI gate, and completion of all selected workflow runs. A gate-only failure is identified when it is the sole recorded signal. Wall time includes retries. An individual retry's duration starts at its own attempt start. UI and StoreKit waits start at successful producer completion, or at retry start for previously built products. A paired StoreKit job has one runner wait and two locale step offsets. A missing interval is `null`. The workflow names and statuses identify which suites were selected. Use the suite artifacts separately to verify executed test inventories and each locale's receipt.
+
+Runner minutes sum parallel job intervals by runner label. Cancelled minutes include work on a cancelled attempt and individually cancelled jobs, counted once. A timed, non-skipped step and an assigned runner are required. A live interval ends at the last observed step timestamp. Unmeasured jobs and lower bounds are marked per family. Compare the same runner families and workflow scope across batches. Use `core_runner_families` to match the original core Mac cancellation sample after specialist suites become nested.
+
+Record five ready candidates with their target bases, profiles, case inventories and terminal outcomes. Compare matched before/after StoreKit runs and track median and nearest-rank p90 for core and all selected suites. Divide cancelled Mac runner minutes across all candidate and superseded heads by completed PR count. Pilot targets are a median core reduction from about 96 to 77 minutes, lower whole-PR median and p90, and 30% fewer cancelled Mac runner minutes per completed PR. The reference PR's original core gate took 97.3 minutes and all requested workflows took 109.5 minutes. [Reference core run](https://github.com/palatis3/room-in-the-cart/actions/runs/46996498212)
+
 ## November 18 ordinary iPhone test scheduling
 
 In the [November 18 core run](https://github.com/palatis3/room-in-the-cart/actions/runs/44259710342), UI03 waited 77.5 minutes after the shared build and executed for 19.1 minutes. During 68.2 minutes of that wait, the recorded jobs from the feature branch, main and Dependabot occupied fewer than six A2 machines. UI04 waited 70.8 minutes, including 54.2 minutes with fewer than six A1 assignments. Assignment counts cannot distinguish a free machine from one still provisioning.

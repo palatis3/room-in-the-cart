@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import check_storekit_runtime_mount as runtime_mount
-from check_ci_workflows import A2_RUNNER, STOREKIT_JOB, POLICY, bitrise_group, parse_workflow
+from check_ci_workflows import A2_RUNNER, STOREKIT_JOB, STOREKIT_LOCALES, POLICY, bitrise_group, parse_workflow
 from is_storekit_launch_failure import is_launch_failure
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,11 +91,11 @@ class StoreKitWorkflowTests(unittest.TestCase):
         self.assertEqual(len(set(selectors)), 16)
         self.assertTrue(all(value.startswith('RoomInTheCartTests/StoreKitScenarioTests/') for value in selectors))
         job = self.jobs['storekit']
-        self.assertEqual(job['strategy'], {'fail-fast': False, 'matrix': {'locale': ['en', 'es']}})
-        self.assertEqual(job['env']['STOREKIT_LOCALE'], '${{ matrix.locale }}')
+        self.assertEqual(job['strategy'], {'fail-fast': False, 'matrix': {'locale': STOREKIT_LOCALES}})
+        self.assertEqual(job['env']['STOREKIT_LOCALE'], "${{ matrix.locale == 'en-es' && 'en' || matrix.locale }}")
         english, spanish = EXPECTED
         self.assertEqual(job['env']['STOREKIT_CONFIGURATION'],
-                         "${{ matrix.locale == 'en' && '" + english + "' || '" + spanish + "' }}")
+                         "${{ matrix.locale == 'es' && '" + spanish + "' || '" + english + "' }}")
 
     def test_one_build_exact_artifact_and_test_without_building(self):
         build = self.jobs['storekit-build']
@@ -115,7 +115,7 @@ class StoreKitWorkflowTests(unittest.TestCase):
         download = next(step for step in tests['steps'] if step.get('uses', '').startswith('actions/download-artifact@'))
         self.assertEqual(download['with']['artifact-ids'], '${{ needs.storekit-build.outputs.artifact }}')
         self.assertNotIn('run-id', download['with'])
-        self.assertEqual(tests['timeout-minutes'], 80)
+        self.assertEqual(tests['timeout-minutes'], "${{ matrix.locale == 'en-es' && 160 || 80 }}")
         self.assertEqual(sum(step.get('id') == 'storekit-runtime' for step in tests['steps']), 1)
         self.assertEqual(sum(step.get('id') == 'storekit-restore' for step in tests['steps']), 1)
         native = self.step('storekit', identifier='storekit-native')
@@ -141,10 +141,11 @@ class StoreKitWorkflowTests(unittest.TestCase):
         self.assertIn('testPlanConfiguration', verifier['run'])
         self.assertEqual(verifier['if'], "${{ !cancelled() && steps.storekit-results.outcome == 'success' }}")
         upload = next(step for step in tests['steps'] if step.get('with', {}).get('name') ==
-                      'storekit-${{ matrix.locale }}-${{ github.run_attempt }}')
+                      'storekit-${{ env.STOREKIT_LOCALE }}-${{ github.run_attempt }}')
         self.assertEqual(upload['if'], 'always()')
-        self.assertIn('.build/storekit-${{ matrix.locale }}/', upload['with']['path'])
-        self.assertIn('.build/StoreKitRuntime.log', upload['with']['path'])
+        self.assertIn('.build/storekit-${{ env.STOREKIT_LOCALE }}/', upload['with']['path'])
+        self.assertIn('.build/storekit-$STOREKIT_LOCALE/StoreKitRuntime.log',
+                      self.step('storekit', identifier='storekit-runtime')['run'])
         self.assertIn('.build/storekit-product-inventory.json', upload['with']['path'])
         self.assertFalse(any(step.get('continue-on-error') for step in tests['steps']))
 
@@ -223,7 +224,7 @@ if [ "$RETRY" = 1 ]; then exit 65; fi
         self.assertLess(export['run'].index('get test-results summary'), export['run'].index('get test-results tests'))
 
     def test_created_simulator_cleanup_and_fresh_device_for_both_locales_on_each_runtime(self):
-        cleanup = self.step('storekit', name='Remove the simulator created by this locale job')
+        cleanup = self.step('storekit', name='Remove the simulator created by this locale')
         self.assertEqual(cleanup['if'], "${{ always() && steps.storekit-runtime.outcome == 'success' && env.STOREKIT_CREATED_SIMULATOR != '' }}")
         self.assertEqual(cleanup['run'], 'xcrun simctl delete "$STOREKIT_CREATED_SIMULATOR"')
         for request, version, build in [('', '26.2', '23C54'), ('true', '27.0', '24A434')]:
@@ -286,18 +287,86 @@ if [ "$RETRY" = 1 ]; then exit 65; fi
         gate = self.step('storekit', identifier='storekit-locale-gate')
         self.assertEqual(gate['if'], 'always()')
         self.assertEqual(gate['env']['STOREKIT_STEP_RESULTS'], '${{ toJSON(steps) }}')
+        self.assertEqual(gate['env']['STOREKIT_BOOKING'], '${{ matrix.locale }}')
         code = self.python_block(gate)
-        successful = {f'storekit-{phase}': {'outcome': 'success'} for phase in ('native', 'results', 'verify')}
-        self.execute(code, ROOT, STOREKIT_STEP_RESULTS=json.dumps(successful))
-        for name in successful:
-            for outcome in ('failure', 'skipped', 'cancelled', '', None):
-                values = copy.deepcopy(successful)
-                values[name] = {'outcome': outcome, 'conclusion': 'success'}
-                with self.subTest(step=name, outcome=outcome), self.assertRaises(SystemExit):
-                    self.execute(code, ROOT, STOREKIT_STEP_RESULTS=json.dumps(values))
-            missing = copy.deepcopy(successful); missing.pop(name)
-            with self.subTest(missing=name), self.assertRaises(SystemExit):
-                self.execute(code, ROOT, STOREKIT_STEP_RESULTS=json.dumps(missing))
+        for booking in ('en', 'es', 'en-es'):
+            prefixes = ['storekit', 'spanish'] if booking == 'en-es' else ['storekit']
+            successful = {f'{prefix}-{phase}': {'outcome': 'success'}
+                          for prefix in prefixes for phase in ('native', 'results', 'verify')}
+            with tempfile.TemporaryDirectory() as temp:
+                output = Path(temp) / 'outputs'
+                self.execute(code, ROOT, STOREKIT_BOOKING=booking, STOREKIT_STEP_RESULTS=json.dumps(successful),
+                             GITHUB_OUTPUT=str(output))
+                self.assertEqual(output.read_text().splitlines(), [f'{locale}=passed' for locale in booking.split('-')])
+            for name in successful:
+                for outcome in ('failure', 'skipped', 'cancelled', None):
+                    values = copy.deepcopy(successful)
+                    if outcome is None:
+                        del values[name]
+                    else:
+                        values[name] = {'outcome': outcome, 'conclusion': 'success'}
+                    with self.subTest(booking=booking, step=name, outcome=outcome), self.assertRaises(SystemExit):
+                        self.execute(code, ROOT, STOREKIT_BOOKING=booking, STOREKIT_STEP_RESULTS=json.dumps(values))
+        for booking in ('', 'fr', 'en-en'):
+            with self.subTest(booking=booking), self.assertRaises(AssertionError):
+                self.execute(code, ROOT, STOREKIT_BOOKING=booking, STOREKIT_STEP_RESULTS='{}')
+
+    def test_ready_pr_caller_owns_admission_and_draft_cannot_book_a_deep_mac(self):
+        self.assertEqual(set(self.workflow['on']), {'workflow_call', 'workflow_dispatch'})
+        for job in ('sanitizers', 'storekit-build'):
+            self.assertEqual(self.jobs[job]['if'], "github.event_name != 'pull_request' || !github.event.pull_request.draft")
+        self.assertEqual(self.jobs['storekit']['needs'], 'storekit-build')
+        self.assertNotIn('if', self.jobs['storekit'])
+
+    def test_second_locale_needs_only_restored_products_and_its_own_phase_outcomes(self):
+        def step(phase):
+            return self.step('storekit', identifier=phase)
+        self.assertEqual(step('spanish-session')['if'],
+                         "${{ !cancelled() && matrix.locale == 'en-es' && steps.storekit-restore.outcome == 'success' }}")
+        for phase, dependency, outcome in (('runtime', 'session', "== 'success'"), ('native', 'runtime', "== 'success'"),
+                                           ('results', 'native', "!= 'skipped'"), ('verify', 'results', "== 'success'")):
+            grouped = step('spanish-' + phase)
+            first = step('storekit-' + phase)
+            self.assertEqual(grouped['if'], "${{ !cancelled() && steps.spanish-" + dependency + ".outcome " + outcome + " }}")
+            self.assertEqual(grouped['run'], first['run'])
+            self.assertEqual(grouped['shell'], first['shell'])
+            self.assertEqual(grouped.get('timeout-minutes'), first.get('timeout-minutes'))
+        self.assertEqual(step('spanish-native')['timeout-minutes'], 35)
+        steps = self.jobs['storekit']['steps']
+        uploads = [item for item in steps if item.get('uses', '').startswith('actions/upload-artifact@')]
+        self.assertEqual(len(uploads), 2)
+        self.assertLess(steps.index(uploads[0]), steps.index(step('spanish-session')))
+        self.assertGreater(steps.index(uploads[1]), steps.index(step('spanish-verify')))
+        self.assertEqual(uploads[1]['if'], "${{ always() && matrix.locale == 'en-es' }}")
+        self.assertEqual(uploads[1]['with']['name'], 'storekit-es-${{ github.run_attempt }}')
+        self.assertIn('.build/storekit-es/', uploads[1]['with']['path'].splitlines())
+        cleanup = [item for item in steps if 'simctl delete' in item.get('run', '')]
+        self.assertEqual(len(cleanup), 2)
+        self.assertEqual(cleanup[1]['run'], cleanup[0]['run'])
+        self.assertLess(steps.index(cleanup[0]), steps.index(step('spanish-session')))
+        self.assertIn("always() && steps.spanish-runtime.outcome == 'success'", cleanup[1]['if'])
+
+    def test_second_session_clears_the_english_identity_and_requires_a_new_simulator(self):
+        with tempfile.TemporaryDirectory() as temp:
+            environment = Path(temp) / 'environment'
+            previous = '22222222-3333-4444-8555-666666666666'
+            command = self.step('storekit', identifier='spanish-session')['run']
+            subprocess.run(['bash', '-e', '-c', command], check=True,
+                           env={**os.environ, 'GITHUB_ENV': str(environment), 'RUNNER_ENVIRONMENT': 'self-hosted',
+                                'STOREKIT_CREATED_SIMULATOR': previous})
+            session = dict(line.split('=', 1) for line in environment.read_text().splitlines())
+            self.assertEqual(session['STOREKIT_LOCALE'], 'es')
+            self.assertEqual(session['STOREKIT_CONFIGURATION'], next(name for name, row in EXPECTED.items() if row[0] == 'es'))
+            self.assertEqual(session['STOREKIT_PREVIOUS_SIMULATOR'], previous)
+            for field in ('SIMULATOR_ID', 'STOREKIT_CREATED_SIMULATOR', 'STOREKIT_OS_VERSION', 'STOREKIT_OS_BUILD'):
+                self.assertEqual(session[field], '')
+            with patch.dict(os.environ, session):
+                runtime = self.runtime_fixture('26.2', '23C54')
+                with self.assertRaisesRegex(AssertionError, 'distinct simulators'):
+                    self.prepare_runtime('false', 'pull_request', [runtime], locale='es', created=previous)
+                created = '33333333-4444-4555-8666-777777777777'
+                selected, _, _ = self.prepare_runtime('false', 'pull_request', [runtime], locale='es', created=created)
+                self.assertEqual(selected['SIMULATOR_ID'], created)
 
     def test_linux_preflight_installs_hash_pinned_yaml_before_test(self):
         job = self.jobs['storekit-plan']
@@ -457,15 +526,15 @@ if [ "$RETRY" = 1 ]; then exit 65; fi
         self.assertEqual(stability['if'], "${{ !cancelled() && env.STOREKIT_IMPORTED_RUNTIME == '23C54' }}")
         gate = self.python_block(self.step('storekit', identifier='storekit-locale-gate'))
         successful = {f'storekit-{phase}': {'outcome': 'success'} for phase in ('native', 'results', 'verify')}
-        self.execute(gate, ROOT, STOREKIT_STEP_RESULTS=json.dumps(successful), STOREKIT_IMPORTED_RUNTIME='')
+        self.execute(gate, ROOT, GITHUB_OUTPUT=os.devnull, STOREKIT_BOOKING='en', STOREKIT_STEP_RESULTS=json.dumps(successful), STOREKIT_IMPORTED_RUNTIME='')
         for outcome in ('failure', 'skipped', 'cancelled', None):
             results = copy.deepcopy(successful)
             if outcome is not None:
                 results['storekit-import-stability'] = {'outcome': outcome}
             with self.subTest(outcome=outcome), self.assertRaises(SystemExit):
-                self.execute(gate, ROOT, STOREKIT_STEP_RESULTS=json.dumps(results), STOREKIT_IMPORTED_RUNTIME='23C54')
+                self.execute(gate, ROOT, GITHUB_OUTPUT=os.devnull, STOREKIT_BOOKING='en', STOREKIT_STEP_RESULTS=json.dumps(results), STOREKIT_IMPORTED_RUNTIME='23C54')
         successful['storekit-import-stability'] = {'outcome': 'success'}
-        self.execute(gate, ROOT, STOREKIT_STEP_RESULTS=json.dumps(successful), STOREKIT_IMPORTED_RUNTIME='23C54')
+        self.execute(gate, ROOT, GITHUB_OUTPUT=os.devnull, STOREKIT_BOOKING='en', STOREKIT_STEP_RESULTS=json.dumps(successful), STOREKIT_IMPORTED_RUNTIME='23C54')
 
     def test_import_stability_rejects_runtime_changes_pending_assets_and_recovery(self):
         code = self.step('storekit', identifier='storekit-import-stability')['run']
@@ -654,21 +723,54 @@ if [ "$RETRY" = 1 ]; then exit 65; fi
             run.write_bytes(plistlib.dumps(fixture)); resource.unlink()
             with self.assertRaises(AssertionError): self.execute(code, root, GITHUB_SHA='checked-commit')
 
-    def test_gate_rejects_failure_cancellation_skip_or_missing_dependency(self):
+    def test_both_sanitizers_report_only_after_verified_package_results(self):
+        job = self.jobs['sanitizers']
+        self.assertIs(job['strategy']['fail-fast'], False)
+        self.assertCountEqual([row['sanitizer'] for row in job['strategy']['matrix']['include']], ['thread', 'address'])
+        self.assertEqual(job['env']['SANITIZER'], '${{ matrix.sanitizer }}')
+        self.assertEqual(job['outputs'], {leg: '${{ steps.package-tests.outputs.' + leg + ' }}'
+                                          for leg in ('thread', 'address')})
+        self.assertNotIn('continue-on-error', job)
+        step = self.step('sanitizers', identifier='package-tests')
+        self.assertNotIn('if', step)
+        self.assertNotIn('continue-on-error', step)
+        self.assertIn('swift test --package-path "$package" --sanitize="$SANITIZER"', step['run'])
+        self.assertTrue(step['run'].rstrip().endswith(
+            'python3 scripts/check_swift_package_results.py --results .build/sanitizer-results\n'
+            'echo "$SANITIZER=passed" >> "$GITHUB_OUTPUT"'))
+        self.assertEqual(self.jobs['storekit']['outputs'],
+                         {locale: '${{ steps.storekit-locale-gate.outputs.' + locale + ' }}' for locale in ('en', 'es')})
+
+    def test_deep_gate_requires_raw_jobs_and_each_verified_matrix_leg(self):
         gate = self.jobs['storekit-gate']
-        self.assertEqual(gate['needs'], ['storekit-plan', 'storekit-build', 'storekit'])
+        self.assertEqual(gate['needs'], ['storekit-plan', 'storekit-build', 'storekit', 'sanitizers'])
         self.assertEqual(gate['if'], 'always()')
+        self.assertEqual(gate['env']['JOB_RESULTS'], '${{ toJSON(needs) }}')
         self.assertEqual(gate['runs-on'], 'ubuntu-24.04')
         code = self.python_block(gate['steps'][0])
         successful = {name: {'result': 'success'} for name in gate['needs']}
+        successful['storekit']['outputs'] = {'en': 'passed', 'es': 'passed'}
+        successful['sanitizers']['outputs'] = {'thread': 'passed', 'address': 'passed'}
         self.execute(code, ROOT, JOB_RESULTS=json.dumps(successful))
         for name in successful:
-            for result in ['failure', 'cancelled', 'skipped']:
-                values = copy.deepcopy(successful); values[name]['result'] = result
+            for result in ('failure', 'cancelled', 'skipped', None):
+                values = copy.deepcopy(successful)
+                if result is None:
+                    del values[name]
+                else:
+                    values[name]['result'] = result
                 with self.subTest(job=name, result=result), self.assertRaises(SystemExit):
                     self.execute(code, ROOT, JOB_RESULTS=json.dumps(values))
-        missing = copy.deepcopy(successful); missing.pop('storekit-build')
-        with self.assertRaises(AssertionError): self.execute(code, ROOT, JOB_RESULTS=json.dumps(missing))
+        for job in ('storekit', 'sanitizers'):
+            for leg in successful[job]['outputs']:
+                for result in ('failure', 'skipped', 'cancelled', 'success', '', None):
+                    values = copy.deepcopy(successful)
+                    if result is None:
+                        del values[job]['outputs'][leg]
+                    else:
+                        values[job]['outputs'][leg] = result
+                    with self.subTest(job=job, leg=leg, result=result), self.assertRaisesRegex(SystemExit, leg):
+                        self.execute(code, ROOT, JOB_RESULTS=json.dumps(values))
 
 
 if __name__ == '__main__':
