@@ -149,12 +149,11 @@ import XCTest
     private func enterNewBatch(name: String, amount: String) {
         let nameField = app.textFields["Actual food or freezer batch"]
         tap(nameField); nameField.typeText(name)
-        let done = app.buttons["Done"]
-        XCTAssertTrue(done.waitForExistence(timeout: 5) && done.isHittable)
-        done.tap()
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"))
+        XCTAssertEqual(nameField.value as? String, name)
+        // Keep the adjacent fields in one editing session before reviewing the switch.
         let amountField = app.textFields["Confirmed usable amount"]
         tap(amountField); amountField.typeText(amount)
+        let done = app.buttons["Done"]
         XCTAssertTrue(done.waitForExistence(timeout: 5) && done.isHittable)
         done.tap()
         XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"))
