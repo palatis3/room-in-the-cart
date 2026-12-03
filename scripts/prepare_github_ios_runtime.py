@@ -265,7 +265,7 @@ def preferred_cryptex_twin(identifier, before, rows, catalog, *, previously_dele
         assert twin.get('runtimeBundlePath') == twin['mountPath'] + bundle
     return key
 
-def verify_image_mount(disk_state, payload, mount, retired_mount):
+def verify_image_mount(disk_state, payload, mount, other_mount):
     """Require hdiutil and mount to agree on one read-only mount of the captured DMG."""
     disks, mounts = disk_state
     images = disks['images']
@@ -279,18 +279,18 @@ def verify_image_mount(disk_state, payload, mount, retired_mount):
     assert re.fullmatch(r'/dev/disk[0-9]+s[0-9]+', device)
     for other in images:
         if other is not image:
-            assert all(e.get('mount-point') not in (mount, retired_mount) and e.get('dev-entry') != device
+            assert all(e.get('mount-point') not in (mount, other_mount) and e.get('dev-entry') != device
                        for e in other.get('system-entities', [])), 'Another disk claims the runtime mount or device'
     claims = [line for line in mounts.splitlines() if line.startswith(device + ' on ') or
-              any(' on ' + path + ' (' in line for path in (mount, retired_mount))]
+              any(' on ' + path + ' (' in line for path in (mount, other_mount))]
     assert len(claims) == 1 and claims[0].startswith(device + ' on ' + mount + ' (') and claims[0].endswith(')')
     flags = claims[0].rsplit(' (', 1)[1][:-1].split(', ')
     assert {'apfs', 'sealed', 'read-only'}.issubset(flags) and not {'rw', 'read-write'}.intersection(flags)
 
 
 def verify_converged_twin(key, twin, before, retained, rows, catalog, original_disks, current_disks):
-    """A scan may move the retained alias onto the already verified twin's mount."""
-    assert set(rows) == {key, twin} and rows[twin] == retained[twin], 'Preferred twin changed after scan'
+    """Prove both retained registrations now resolve to one of their two recorded mounts."""
+    assert set(rows) == {key, twin}, 'Preferred pair changed after scan'
     original, ready = retained[key], retained[twin]
     root = original['path']
     transition = {'state', 'unusableErrorDetail', 'unusableErrorMessage', 'unusableSubstate'}
@@ -312,9 +312,13 @@ def verify_converged_twin(key, twin, before, retained, rows, catalog, original_d
     assert cryptex == '/private/var/run/com.apple.security.cryptexd/mnt/' + name
     bundle = '/Library/Developer/CoreSimulator/Profiles/Runtimes/' + platform + ' ' + original['version'] + '.simruntime'
     assert original['runtimeBundlePath'] == legacy + bundle and ready['runtimeBundlePath'] == cryptex + bundle
-    assert rows[key] == {**original, 'mountPath': cryptex, 'runtimeBundlePath': cryptex + bundle}, 'Preferred alias changed identity'
+    mount = rows[key].get('mountPath')
+    assert mount in (legacy, cryptex), 'Preferred pair moved to an unrecorded mount'
+    for identifier in (key, twin):
+        expected = {**retained[identifier], 'mountPath': mount, 'runtimeBundlePath': mount + bundle}
+        assert rows[identifier] == expected, 'Preferred twin changed or pair did not converge'
     verify_image_mount(original_disks, payload, legacy, cryptex)
-    verify_image_mount(current_disks, payload, cryptex, legacy)
+    verify_image_mount(current_disks, payload, mount, cryptex if mount == legacy else legacy)
 
 
 def cleanup_original_images(current):
@@ -411,14 +415,16 @@ def cleanup_original_images(current):
     def validate_retained(rows, before, stage):
         if 'convergedPreferredTwin' in receipt:
             key, twin = receipt['convergedPreferredTwin']
-            assert set(rows) == {key, twin} and rows[key]['mountPath'] == rows[twin]['mountPath']
+            assert set(rows) == {key, twin}, 'Previously converged pair changed'
+            assert rows[key].get('mountPath') == rows[twin].get('mountPath') == receipt['convergedMount'], 'Converged mount changed'
 
         for key in set(before).intersection(rows):
             assert key in retained_preferred, 'Original UUID returned after retirement'
-            if before[key]['state'] == 'Ready' and rows[key].get('mountPath') != before[key].get('mountPath'):
-                twin = retained_preferred[key]
+            twin = retained_preferred[key]
+            if twin in rows and any(rows[i].get('mountPath') != retained[i].get('mountPath') for i in (key, twin)):
                 verify_converged_twin(key, twin, before, retained, rows, catalog, original_disks, disk_state(stage + '-mount'))
                 receipt['convergedPreferredTwin'] = [key, twin]
+                receipt['convergedMount'] = rows[key]['mountPath']
                 save()
                 continue
             twin = preferred_cryptex_twin(key, before, rows, catalog, previously_deleting=before[key].get('state') == 'Deleting')
