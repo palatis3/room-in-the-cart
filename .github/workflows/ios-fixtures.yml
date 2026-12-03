@@ -10,9 +10,9 @@ on:
         required: false
         default: ''
       layout:
-        description: Compare independent bookings with one runner for the same two contributor groups (leave shard blank)
+        description: Standard fixtures, a two-group comparison, or a GitHub runtime-only probe (leave shard blank for comparisons and probe)
         type: choice
-        options: [standard, pair-control, pair-shared]
+        options: [standard, pair-control, pair-shared, runtime-probe]
         default: standard
   workflow_call:
 
@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fixture-ios-${{ github.workflow }}-${{ github.ref }}
+  group: fixture-ios-${{ github.event_name == 'workflow_dispatch' && inputs.layout == 'runtime-probe' && 'runtime-probe' || github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -30,6 +30,7 @@ env:
 
 jobs:
   fixture-plan:
+    if: github.event_name != 'workflow_dispatch' || inputs.layout != 'runtime-probe'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -560,10 +561,48 @@ jobs:
       TEST_SHARD: ${{ matrix.shard }}
     steps: *fixture-test-steps
 
+  runtime-probe:
+    name: GitHub iOS runtime probe
+    if: github.event_name == 'workflow_dispatch' && inputs.layout == 'runtime-probe'
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - name: Reject a fixture shard for the runtime-only probe
+        if: inputs.shard != ''
+        run: |
+          echo '::error::Leave shard blank when selecting runtime-probe.'
+          exit 1
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: Require the reviewed Xcode 27.1 toolchain
+        run: *fixture-toolchain-preflight
+      - name: Prepare the GitHub iOS runtime
+        timeout-minutes: 20
+        run: python3 scripts/prepare_github_ios_runtime.py prepare
+      - name: Verify the imported runtime
+        timeout-minutes: 2
+        run: python3 scripts/prepare_github_ios_runtime.py verify
+      - name: Collect runtime diagnostics
+        if: always() && steps.checkout.outcome == 'success'
+        timeout-minutes: 3
+        run: python3 scripts/collect_github_runtime_diagnostics.py
+      - name: Retain runtime evidence
+        if: always() && steps.checkout.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: github-runtime-probe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .build/github-ios-runtime/
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: error
+
   fixture-gate:
     name: Fixture gate
     needs: [fixture-plan, build-contributor, build-dinner, contributor-tests, dinner-tests]
-    if: always()
+    if: always() && (github.event_name != 'workflow_dispatch' || inputs.layout != 'runtime-probe')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:

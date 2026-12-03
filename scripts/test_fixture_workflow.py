@@ -103,7 +103,39 @@ class FixtureDependencyTests(unittest.TestCase):
         self.assertEqual(jobs["contributor-tests"]["steps"], jobs["dinner-tests"]["steps"])
         self.assertEqual(set(jobs["fixture-gate"]["needs"]),
                          {"fixture-plan", "build-contributor", "build-dinner", "contributor-tests", "dinner-tests"})
-        self.assertEqual(jobs["fixture-gate"]["if"], "always()")
+        regular = "github.event_name != 'workflow_dispatch' || inputs.layout != 'runtime-probe'"
+        self.assertEqual(jobs["fixture-plan"]["if"], regular)
+        self.assertEqual(jobs["fixture-gate"]["if"], f"always() && ({regular})")
+
+    def test_runtime_probe_is_manual_and_preserves_evidence_without_running_fixtures(self):
+        workflow = parse_workflow(Path(__file__).resolve().parents[1] / ".github/workflows/ios-fixtures.yml")[0]
+        inputs = workflow["on"]["workflow_dispatch"]["inputs"]
+        self.assertIn("runtime-probe", inputs["layout"]["options"])
+        self.assertEqual(inputs["layout"]["default"], "standard")
+        self.assertIn("inputs.layout == 'runtime-probe' && 'runtime-probe' || github.workflow",
+                      workflow["concurrency"]["group"])
+        jobs = workflow["jobs"]
+        probe = jobs["runtime-probe"]
+        self.assertEqual(probe["if"], "github.event_name == 'workflow_dispatch' && inputs.layout == 'runtime-probe'")
+        self.assertEqual(probe["runs-on"], "xcode-27")
+        self.assertNotIn("strategy", probe)
+        self.assertNotIn("needs", probe)
+        reject, checkout, preflight, prepare, verify, diagnostics, upload = probe["steps"]
+        self.assertEqual(reject["if"], "inputs.shard != ''")
+        self.assertNotEqual(subprocess.run(["bash", "-e", "-c", reject["run"]], capture_output=True).returncode, 0)
+        self.assertEqual(checkout["id"], "checkout")
+        self.assertEqual(checkout["with"]["sparse-checkout"], "scripts")
+        self.assertEqual(preflight["run"], jobs["build-contributor"]["steps"][1]["run"])
+        self.assertEqual(prepare["run"], "python3 scripts/prepare_github_ios_runtime.py prepare")
+        self.assertEqual(verify["run"], "python3 scripts/prepare_github_ios_runtime.py verify")
+        for step in (prepare, verify):
+            self.assertNotIn("continue-on-error", step)
+        self.assertEqual(diagnostics["run"], "python3 scripts/collect_github_runtime_diagnostics.py")
+        for step in (diagnostics, upload):
+            self.assertEqual(step["if"], "always() && steps.checkout.outcome == 'success'")
+        self.assertTrue(upload["uses"].startswith("actions/upload-artifact@"))
+        self.assertEqual(upload["with"]["path"], ".build/github-ios-runtime/")
+        self.assertEqual(upload["with"]["if-no-files-found"], "error")
 
     def test_private_records_step_keeps_raw_output_private_and_propagates_both_failures(self):
         workflow, _, _ = parse_workflow(Path(__file__).resolve().parents[1] / ".github/workflows/ios-fixtures.yml")

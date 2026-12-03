@@ -57,6 +57,7 @@ POLICY = {
     ARM_CODEQL_PROBE: None,
     CORE_BUILD_JOB: 'provider',
     ('ci.yml', 'ios-tests'): ('${{ fromJSON(needs.ios-build.outputs.test_matrix) }}', ('shard',)),
+    ('ios-fixtures.yml', 'runtime-probe'): None,
     ('ios-fixtures.yml', 'build-contributor'): 'provider',
     ('ios-fixtures.yml', 'build-dinner'): 'provider',
     ('ios-fixtures.yml', 'contributor-tests'): ('${{ fromJSON(needs.fixture-plan.outputs.contributor_matrix) }}', ('profile', 'shard')),

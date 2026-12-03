@@ -8,6 +8,8 @@ Open work in a draft PR for one focused iPhone run and the Linux checks. Additio
 
 The ready run schedules applicable payment and fixture tests under the core workflow. A normal Bitrise payment job uses one machine with separate English and Mexican Spanish simulator sessions. To compare fixture layouts manually, dispatch the iOS fixtures workflow twice on the same revision using `pair-control` and `pair-shared`. Compare both original groups' executed selectors and the wall and runner times. Full qualification uses all applicable groups on independent bookings.
 
+When a GitHub Mac fails before XCTest starts, select `runtime-probe` in the **iOS fixture checks** workflow and leave the shard field empty. One fresh Mac verifies the pinned Xcode toolchain and iOS runtime and saves its cleanup evidence. Use the report to distinguish a runner setup failure from an app test failure before scheduling another full build.
+
 ## Measuring the hosted CI pilot
 
 Run the read-only report on demand. Supply a full head SHA to include every matching workflow for one event. Use repeated run IDs to select the ready qualification and its siblings when the same SHA also has a draft, manual or metadata-only run. Jobs from reusable workflows are included with their caller. The commands print JSON.
