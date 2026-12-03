@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Swap %@": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Swap %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Cambiar %@"}}}},
+    "Review the pack size, price and store for %@.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Review the pack size, price and store for %@."}}, "es": {"stringUnit": {"state": "translated", "value": "Revisa la cantidad por paquete, el precio y la tienda de %@."}}}},
+    "%@ + %lld more": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ + %lld more"}}, "es": {"stringUnit": {"state": "translated", "value": "%@ y %lld más"}}}},
+    "Dinner combinations": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Dinner combinations"}}, "es": {"stringUnit": {"state": "translated", "value": "Combinaciones de cenas"}}}},
+    "Time, budget and lunch portions": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Time, budget and lunch portions"}}, "es": {"stringUnit": {"state": "translated", "value": "Tiempo, presupuesto y porciones para el almuerzo"}}}},
+    "Night %lld · available minutes": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Night %lld · available minutes"}}, "es": {"stringUnit": {"state": "translated", "value": "Noche %lld · minutos disponibles"}}}},
+    "Change selected recipes": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Change selected recipes"}}, "es": {"stringUnit": {"state": "translated", "value": "Cambiar las recetas seleccionadas"}}}},
+    "Back to grocery review": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Back to grocery review"}}, "es": {"stringUnit": {"state": "translated", "value": "Volver a revisar las compras"}}}},
+    "%@ per pack · %@": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ per pack · %@"}}, "es": {"stringUnit": {"state": "translated", "value": "%@ por paquete · %@"}}}},
+    "Price missing": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Price missing"}}, "es": {"stringUnit": {"state": "translated", "value": "Falta el precio"}}}},
+    "Save a third recipe": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Save a third recipe"}}, "es": {"stringUnit": {"state": "translated", "value": "Guardar una tercera receta"}}}},
+    "No other saved dinner fits %@.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "No other saved dinner fits %@."}}, "es": {"stringUnit": {"state": "translated", "value": "Ninguna otra cena guardada se ajusta al %@."}}}},
     "Shorten this instruction or divide it into steps to review cooking times.": {
       "extractionState": "manual",
       "localizations": {

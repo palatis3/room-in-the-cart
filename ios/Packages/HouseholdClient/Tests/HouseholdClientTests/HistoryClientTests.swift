@@ -115,7 +115,12 @@ extension HouseholdClientTests {
             let path = request.url!.path; paths.append(path)
             if path.hasSuffix("/price-observations") { return (403, Data(#"{"error":{"code":"membership_inactive","correlationId":"paid-lapse"}}"#.utf8)) }
             if path.hasSuffix("/price-observations/\(observation.id)") { return (200, try JSONSerialization.data(withJSONObject: ["observation": self.historyObject(observation)])) }
-            if path.hasSuffix("/budget-periods") { return (200, try encoded(HistoryBudgetPeriodPage(periods: [.init(periodId: self.historyPeriod, revision: 1, updatedAt: self.historyDate)], nextCursor: nil))) }
+            if path.hasSuffix("/budget-periods") {
+                let plan = try self.historyPlan()
+                let heading = HistoryBudgetPeriodReference.Heading(plan)
+                return (200, try encoded(HistoryBudgetPeriodPage(periods: [.init(periodId: self.historyPeriod, revision: 1, updatedAt: self.historyDate, heading: heading)], nextCursor: nil)))
+            }
+            if path.hasSuffix("/financial-evidence") { return (200, try self.historySourceBytes()) }
             if path.hasSuffix("/record") { return (200, try encoded(HistorySavedBudgetPeriod(periodId: self.historyPeriod, revision: 1, period: self.historyPlan()))) }
             XCTAssertEqual(URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems, [.init(name: "scope", value: "history-owned")])
             return (200, try encoded(HistoryOwnedShopPage(shops: [.init(shopId: self.historyShop, createdAt: self.historyDate, phase: "closed", revision: 3, authorityEpoch: 2)], nextCursor: nil)))
@@ -125,9 +130,13 @@ extension HouseholdClientTests {
         catch { XCTAssertEqual(error as? ClientError, .service(status: 403, code: "membership_inactive", correlationID: "paid-lapse", retryAfter: nil)) }
         let saved = try await service.priceObservation(observationID: observation.id); XCTAssertEqual(saved, observation)
         let periods = try await service.budgetPeriods(); XCTAssertEqual(periods.periods.first?.periodId, historyPeriod)
+        XCTAssertEqual(periods.periods.first?.heading?.title, try historyPlan().title)
+        let source = try await service.historyFinancialRecord(shopID: historyShop)
+        XCTAssertEqual(source.shopID, UUID(uuidString: historyShop))
+        XCTAssertEqual(source.version.financialRevision, 4)
         let raw = try await service.savedBudgetPeriod(periodID: historyPeriod); XCTAssertEqual(raw.period, try historyPlan())
         let shops = try await service.historyOwnedShops(); XCTAssertEqual(shops.shops.first?.phase, "closed")
-        XCTAssertEqual(stateLock.withLock { paths.count }, 5)
+        XCTAssertEqual(stateLock.withLock { paths.count }, 6)
     }
     func testReadableHistoryShopDiscoveryUsesContributorSessionAndValidatesSeparateCursor() async throws {
         let auth = try auth(); let service = HouseholdService(configuration: try .init(baseURL: URL(string: "https://service.test")!), auth: auth, deviceVault: MemoryVault(), transport: transport())

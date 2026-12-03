@@ -111,7 +111,25 @@ export class PriceBudgetHistory {
  await ctx.db.query('DELETE FROM ritc.budget_period_shop WHERE household_id=$1 AND period_id=$2',[ctx.householdId,p.id]);for(const id of p.shopIds)await ctx.db.query('INSERT INTO ritc.budget_period_shop(household_id,period_id,shop_id) VALUES($1,$2,$3)',[ctx.householdId,p.id,id]);
  return this.receipt(ctx,'period.replace',p.id,input.clientKey,prior.fingerprint,{periodId:p.id,revision,saved:true});
  }
- async periods(ctx:Context,cursor:string|null){this.adult(ctx);const rows=(await ctx.db.query(`SELECT period_id,revision,updated_at FROM ritc.budget_period WHERE household_id=$1 AND owner_id=$2 AND ($3::uuid IS NULL OR period_id>$3) AND ($4::boolean OR record->>'currency'='USD') ORDER BY period_id LIMIT 51`,[ctx.householdId,ctx.member.member_id,cursor,ctx.supportsMXN===true])).rows;return{periods:rows.slice(0,50).map(row=>({periodId:row.period_id,revision:row.revision,updatedAt:row.updated_at.toISOString()})),nextCursor:rows.length>50?rows[49].period_id:null};}
+ async periods(ctx:Context,cursor:string|null){
+  this.adult(ctx);
+  // The owner may retain a reference after losing a source. Reveal the title and
+  // dates only when the same sources as a raw period read are all still readable.
+  const rows=(await ctx.db.query(`SELECT p.period_id,p.revision,p.updated_at,
+    CASE WHEN NOT EXISTS (
+      SELECT 1 FROM jsonb_array_elements_text(p.record->'shopIds') source(id)
+      WHERE NOT EXISTS (SELECT 1 FROM ritc.shop s WHERE s.household_id=p.household_id AND s.shop_id=source.id::uuid
+        AND ${budgetReadScope('s','$2')} AND s.history_retired_at IS NULL
+        AND ($5::uuid IS NULL OR s.shop_id=$5) AND s.currency=p.record->>'currency')
+    ) THEN jsonb_build_object('title',p.record->'title','startsAt',p.record->'startsAt',
+      'endsAt',p.record->'endsAt','timeZoneId',p.record->'timeZoneId') END AS heading
+    FROM ritc.budget_period p WHERE p.household_id=$1 AND p.owner_id=$2 AND ($3::uuid IS NULL OR p.period_id>$3)
+    AND ($4::boolean OR p.record->>'currency'='USD') ORDER BY p.period_id LIMIT 51`,
+    [ctx.householdId,ctx.member.member_id,cursor,ctx.supportsMXN===true,ctx.selectedShopId??null])).rows;
+  return {periods:rows.slice(0,50).map(row=>({periodId:row.period_id,revision:row.revision,
+    updatedAt:row.updated_at.toISOString(),...(row.heading?{heading:row.heading}:{})})),
+    nextCursor:rows.length>50?rows[49].period_id:null};
+ }
  async period(ctx:Context,id:string,raw=false){if(raw)this.adult(ctx);else await this.paid(ctx);const row=(await ctx.db.query('SELECT revision,record FROM ritc.budget_period WHERE household_id=$1 AND period_id=$2 AND owner_id=$3',[ctx.householdId,id,ctx.member.member_id])).rows[0];if(!row)throw unavailable();const period=row.record as Period;requireSupportedCurrency(ctx,period.currency);
  if(raw){const permitted=(await ctx.db.query(`SELECT s.shop_id FROM ritc.shop s WHERE s.household_id=$1 AND s.shop_id=ANY($2::uuid[]) AND ${budgetReadScope('s','$3')} AND s.history_retired_at IS NULL AND ($4::uuid IS NULL OR s.shop_id=$4) AND s.currency=$5`,[ctx.householdId,period.shopIds,ctx.member.member_id,ctx.selectedShopId??null,period.currency])).rows;if(permitted.length!==period.shopIds.length)throw unavailable();return{periodId:id,revision:row.revision,period};}
  const shops=await this.permitted(ctx,period.shopIds,period.currency);

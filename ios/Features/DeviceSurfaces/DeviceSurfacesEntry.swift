@@ -7,7 +7,11 @@ struct DeviceSurfacesEntry: View {
     @EnvironmentObject private var ledger: LedgerModel
     @State private var selectedShop: UUID?
     var sharedTextOnly = false
-    @State private var startingPickup = false
+    @State private var creatingList: ListCreation?
+    private struct ListCreation: Identifiable {
+        let id: UUID
+        let expiresAt: Date
+    }
     @State private var discardReview: DeviceSurfacesComposition.SharedTextReference?
 
     private var discardEntry: SelectedTextEntry? { discardReview.flatMap(composition.pendingEntry) }
@@ -23,10 +27,17 @@ struct DeviceSurfacesEntry: View {
                             Text(SurfaceCopy.text("Share text from another app to review it here."))
                                 .foregroundStyle(Theme.secondary)
                         } else {
-                            Text(SurfaceCopy.text("Choose the shopping list for this draft. Adding groceries requires a separate review."))
+                            Text(SurfaceCopy.text(composition.shops.isEmpty
+                                ? "Create a shopping list to review this draft."
+                                : "Choose the shopping list for this draft. Adding groceries requires a separate review."))
                                 .font(.subheadline).foregroundStyle(Theme.secondary)
                             if composition.shops.isEmpty {
-                                Button(ledgerText("Start pickup")) { startingPickup = true }
+                                Button(dinnerText("Create shopping list")) {
+                                    if let id = composition.generation, let expiry = composition.entries.map(\.receipt.expiresAt).max() {
+                                        creatingList = ListCreation(id: id, expiresAt: expiry)
+                                    }
+                                }
+                                    .accessibilityIdentifier("sharedText.createList")
                                     .disabled(!ledger.ready || ledger.saving || ledger.hasPendingSave || ledger.hasPendingLedgerDeletion)
                             } else {
                                 Picker(SurfaceCopy.text("Shopping list"), selection: $selectedShop) {
@@ -45,6 +56,7 @@ struct DeviceSurfacesEntry: View {
                                 if let selectedShop { Task { await composition.review(entry, shopID: selectedShop) } }
                             }
                             .buttonStyle(PrimaryAction()).disabled(selectedShop == nil)
+                            .accessibilityIdentifier("sharedText.review." + entry.id.uuidString)
                             Button(SurfaceCopy.text("Discard selected text"), role: .destructive) {
                                 if let generation = composition.generation { discardReview = .init(id: entry.id, digest: entry.receipt.digest, generation: generation) }
                             }
@@ -88,12 +100,17 @@ struct DeviceSurfacesEntry: View {
                 } message: { _ in
                     Text(SurfaceCopy.text("The draft and its review choices will be removed from this iPhone. Your shopping lists will stay as they are."))
                 }
-                .onChange(of: composition.entries.map(\.id)) { _, _ in if discardEntry == nil { discardReview = nil } }
-                .onChange(of: composition.generation) { _, _ in discardReview = nil; selectedShop = nil }
-                .sheet(isPresented: $startingPickup, onDismiss: {
-                    if composition.privateAuthorized, let shop = ledger.shop { selectedShop = shop.id }
-                }) {
-                    NavigationStack { LedgerNewShopView(model: ledger) }
+                .onChange(of: composition.entries.map(\.id)) { _, _ in if discardEntry == nil { discardReview = nil }
+                    if composition.entries.isEmpty && !ledger.saving { creatingList = nil } }
+                .onChange(of: composition.generation) { _, _ in discardReview = nil; selectedShop = nil; creatingList = nil }
+                .sheet(item: $creatingList) { creation in
+                    NavigationStack {
+                        LedgerNewShopView(model: ledger, namingShoppingList: true, authorize: {
+                            composition.generation == creation.id && composition.currentDate < creation.expiresAt
+                        }, onShopSelected: { id in
+                            if composition.generation == creation.id { selectedShop = id }
+                        })
+                    }
                 }
             } else { SurfaceUnavailableView() }
         }.navigationTitle(SurfaceCopy.text(sharedTextOnly ? "Shared grocery drafts" : "Device shortcuts"))
@@ -318,16 +335,9 @@ struct DeviceSurfacesDestination: View {
                         composition?.followPickerSelection(newID, from: id, generation: generation)
                     })
                 } else { SurfaceUnavailableView(showsClose: true) }
-            case .offer(let journey, let offerID):
-                if composition.privateAuthorized, selected, pickup.journey?.id == journey, let offer = pickup.journey?.unfilledOffers(at: composition.reminderEvaluationDate).first(where: { $0.id == offerID }) {
-                    WorkingForm {
-                        Text(offer.replacement)
-                        TimelineView(.periodic(from: .now, by: 30)) { context in
-                            Text(pTr(context.date >= offer.deadline.cutoff ? "Await pickup · fill still unknown" : "Decision pending before cutoff"))
-                        }
-                        Text("\(pickupOfferCutoffText(offer)) · \(offer.deadline.timeZoneID)")
-                        NavigationLink(tr("Pickup, repairs and handoffs")) { PickupHomeView(model: pickup).environment(\.pickupLedger, ledger) }
-                    }
+            case .offer(let route):
+                if selected {
+                    SurfaceOfferDestination(composition: composition, pickup: pickup, ledger: ledger, route: route)
                 } else { SurfaceUnavailableView(showsClose: true) }
             case .deferral(let journey, let needID):
                 if composition.privateAuthorized, selected, pickup.journey?.id == journey, let need = pickup.journey?.deferred.first(where: { $0.id == needID && $0.status == "review" }) {
@@ -354,11 +364,83 @@ struct DeviceSurfacesDestination: View {
         // A newer pickup selection can arrive after route resolution. The
         // shop view above checks identity; presentation must never reselect.
         switch destination {
-        case .offer(let id, _), .deferral(let id, _): pickup.selectedID = id
+        case .offer(let route):
+            guard composition.offerJourney(for: route) != nil else { return false }
+            pickup.selectedID = route.journeyID
+        case .deferral(let id, _): pickup.selectedID = id
         default: break
         }
         return true
     }
+}
+
+private struct SurfaceOfferDestination: View {
+    @ObservedObject var composition: DeviceSurfacesComposition
+    @ObservedObject var pickup: PickupModel
+    @ObservedObject var ledger: LedgerModel
+    let route: SurfaceOfferRoute
+    @State private var edit: PickupOffer?
+
+    private var journey: PickupJourney? {
+        guard pickup.selectedID == route.journeyID else { return nil }
+        return composition.offerJourney(for: route)
+    }
+
+    var body: some View {
+        Group {
+            if let journey {
+                WorkingForm {
+                    TimelineView(.explicit(reviewDates(for: journey))) { _ in
+                        if let offer = journey.unfilledOffers(at: composition.currentDate).first(where: { $0.id == route.offerID }) {
+                            Text(verbatim: offer.replacement).marketJournalTitle(.title2)
+                            if let actionable = composition.actionableOffer(for: route) {
+                                Text(pTr("Decision pending before cutoff"))
+                                Button(SurfaceCopy.text("Review this offer")) { edit = actionable }
+                                    .buttonStyle(PrimaryAction()).accessibilityIdentifier("reminder.reviewOffer")
+                                    .disabled(pickup.saving || pickup.hasPendingSave)
+                            } else if !offer.awaitingRetailerResponse {
+                                LabeledContent(pTr("Retailer response"), value: offer.retailerResponse)
+                            } else if composition.currentDate >= offer.deadline.cutoff {
+                                Text(pTr("Await pickup · fill still unknown"))
+                            } else {
+                                changedPickupMessage
+                            }
+                            Text(pickupOfferCutoffText(offer) + " · " + offer.deadline.timeZoneID)
+                        } else {
+                            changedPickupMessage
+                        }
+                    }
+                    NavigationLink(SurfaceCopy.text("View pickup")) {
+                        if self.journey != nil { PickupHomeView(model: pickup).environment(\.pickupLedger, ledger) }
+                        else { SurfaceUnavailableView(showsClose: true) }
+                    }.accessibilityIdentifier("reminder.viewPickup")
+                }
+            } else { SurfaceUnavailableView(showsClose: true) }
+        }
+        .sheet(item: $edit) { original in
+            NavigationStack {
+                TimelineView(.explicit(reviewDates(for: journey))) { _ in
+                    if let journey, composition.actionableOffer(for: route) == original {
+                        PickupOfferEditorView(model: pickup, journey: journey, original: original,
+                            authorize: { composition.actionableOffer(for: route) == original })
+                    } else {
+                        SurfaceUnavailableView(showsClose: true).onAppear { edit = nil }
+                    }
+                }
+            }
+        }
+    }
+    private var changedPickupMessage: some View {
+        Text(SurfaceCopy.text("This pickup has changed. Open it to review the current details."))
+    }
+
+    private func reviewDates(for journey: PickupJourney?) -> [Date] {
+        let now = composition.currentDate
+        guard let journey, let offer = journey.offers.first(where: { $0.id == route.offerID }) else { return [now] }
+        let arrivals = journey.pickup?.receipts.filter { $0.key.orderLineID == offer.lineID }.map(\.receivedAt) ?? []
+        return [now] + ([offer.deadline.cutoff] + arrivals).filter { $0 > now }.sorted()
+    }
+
 }
 
 private struct SurfaceLineFields: Equatable {

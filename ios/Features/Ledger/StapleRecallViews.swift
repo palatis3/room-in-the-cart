@@ -57,27 +57,47 @@ struct StapleRecallView: View {
     @State private var purpose = ""
     @State private var review: ReviewedStaple?
     @State private var showsMembership = false
+    @State private var showsKits = false
     @AccessibilityFocusState private var membershipFocused: Bool
     private var permitted: Bool {
-        access.unlocked && !household.locked && (household.projection.map { ["shopper","organizer"].contains($0.role) && $0.grantId == nil } ?? true)
-            && membership.model?.hasPaidAccess == true
+        access.unlocked && household.canOpenMembership && (household.projection.map { ["shopper","organizer"].contains($0.role) && $0.grantId == nil } ?? true)
+            && membership.model(for: household.membershipSession)?.hasPaidAccess == true
     }
     private var editable: Bool {
-        guard ledger.shop?.id == targetID, pickup.ready, !pickup.hasPendingSave, !pickup.saving else { return false }
-        if let journey = pickup.journeys.first(where: { $0.id == targetID }) {
-            return journey.closedAt == nil && journey.basket?.phase == .draft
-        }
-        return true
+        ledger.shop?.id == targetID && pickup.canEditPrivateShoppingList(targetID)
     }
-    var body: some View {
-        JournalList {
-            if !access.unlocked || !household.canOpenMembership || child?.presented == true {
-                Text(mtr("This view is unavailable."))
-            } else if !permitted {
+    private var privatePlanningOnly: Bool {
+        household.accountAccess == .privatePlanning && household.identity == nil && household.projection == nil
+    }
+    private var manualEntry: some View {
+        ScrollView {
+            // Keep the editor mounted while the keyboard resizes the viewport at large text sizes.
+            VStack(alignment: .leading, spacing: 16) {
+                if editable, CapturePrivateIdentity.current(access: access, household: household) != nil {
+                    LedgerQuickGroceryEntry(model: ledger)
+                    if !ledger.workspace.shoppingLists.kits.isEmpty {
+                        Button { showsKits = true } label: {
+                            JournalActionLabel(shoppingText("Shopping kits"), systemImage: "basket")
+                        }
+                    }
+                }
                 Text(ledgerText("Assisted staple recall requires an active adult planning seat. You can still review open deferrals and enter items manually."))
-                Button(ledgerText("Household membership")) { showsMembership = true }
+                if household.canOpenMembership {
+                    Button { showsMembership = true } label: {
+                        JournalActionLabel(ledgerText("Household membership"), systemImage: "person.2")
+                    }
                     .accessibilityFocused($membershipFocused)
-            } else if !editable {
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+        }
+        .workingSurface()
+        .modifier(QuickGroceryKeyboardInset())
+    }
+    private var recalledStaples: some View {
+        JournalList {
+            if !editable {
                 Text(ledgerText("Open a current draft pickup to review staples for it."))
             } else {
                 let items = ledger.workspace.priorStaples(for: targetID)
@@ -104,12 +124,27 @@ struct StapleRecallView: View {
                     }
                 }
             }
-        }.listStyle(.plain).navigationTitle(ledgerText("Review prior staples"))
+        }.listStyle(.plain)
+    }
+    var body: some View {
+        Group {
+            if !access.unlocked || household.locked || child?.presented == true || household.guardianChildOnly ||
+                !(household.canOpenMembership || privatePlanningOnly) {
+                JournalList { Text(mtr("This view is unavailable.")) }.listStyle(.plain)
+            } else if permitted {
+                recalledStaples
+            } else {
+                manualEntry
+            }
+        }.navigationTitle(ledgerText("Review prior staples"))
             .onAppear { store = ledger.shop?.basis.branch.trimmingCharacters(in:.whitespacesAndNewlines) ?? "" }
             .task { await pickup.load() }
+            .sheet(isPresented: $showsKits) {
+                PrivateShoppingSheet(model: ledger) { ShoppingKitsView(model: ledger, shopID: targetID) }
+            }
             .sheet(isPresented: $showsMembership, onDismiss: { membershipFocused = true }) {
                 NavigationStack {
-                    MembershipEntryView(household: household)
+                    MembershipEntryView(household: household, origin: .priorStaples, onReturn: { showsMembership = false })
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
                                 Button(tr("Done")) { showsMembership = false }

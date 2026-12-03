@@ -140,6 +140,7 @@ public struct SharedMealEdit: Equatable, Sendable {
     public let proposalID: UUID?
     public var preferenceReview: SharedRecipeReview?
     public var repeatPlanID: UUID?
+    public var attendanceReply: AttendanceReplyBasis?
     public var dinnerSwap: Bool?
     public let changeProposalID: UUID?
     public var baseMealRevision: Int?
@@ -153,6 +154,9 @@ public struct SharedMealEdit: Equatable, Sendable {
         fields["baseMealRevision"] = baseMealRevision.map(JSONValue.integer) ?? .null
         if let proposalID { fields["proposalId"] = .string(proposalID.uuidString.lowercased()) }
         if let repeatPlanID { fields["repeatPlanId"] = .string(repeatPlanID.uuidString.lowercased()) }
+        if let attendanceReply {
+            fields["attendanceReply"] = try JSONDecoder().decode(JSONValue.self, from: encoded(attendanceReply))
+        }
         if dinnerSwap == true { fields["dinnerSwap"] = .bool(true) }
         if let preferenceReview { fields["preferenceReview"] = try JSONDecoder().decode(JSONValue.self, from: encoded(preferenceReview)) }
         if let changeProposalID { fields["changeProposalId"] = .string(changeProposalID.uuidString.lowercased()) }

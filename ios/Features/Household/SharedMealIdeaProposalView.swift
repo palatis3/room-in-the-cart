@@ -39,7 +39,8 @@ private struct SharedMealIdeaProposalContent: View {
             if model.live {
                 if let review = model.review {
                     SharedMealFacts(meal: review.request.meal)
-                    Button(ht("Send reviewed proposal")) { Task { await model.sendReviewed() } }.accessibilityIdentifier("household-idea-send-proposal")
+                    Button(ht("Send reviewed proposal")) { Task { await model.sendReviewed() } }
+                        .accessibilityIdentifier("household-idea-send-proposal." + review.request.accessibilityReference)
                     Button(ht("Cancel proposal review")) { model.cancelReview() }
                 } else if let pending = model.pending {
                     SharedMealFacts(meal: pending.request.meal)

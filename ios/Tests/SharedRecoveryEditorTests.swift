@@ -36,6 +36,17 @@ final class SharedRecoveryEditorTests: XCTestCase {
             "targetDigests":digests,"sourceOptions":[option],"mealSources":sources,"unplannedOccurrenceIds":[],"commitmentInventoryComplete":true])
     }
 
+    func testVanishedRepairOccurrenceCannotFallThroughToASameNamedMeal() throws {
+        let target = meal("Sopa", group, ingredient: "Calabaza")
+        let sibling = meal("Sopa", donorGroup, ingredient: "Frijoles")
+        let before = try record(rows: [target, sibling])
+        let intended = before.meals[0].id
+        XCTAssertEqual(before.mealsForRepair(intended).map(\.id), [intended])
+        let current = try record(rows: [sibling])
+        XCTAssertTrue(current.mealsForRepair(intended).isEmpty)
+        XCTAssertEqual(current.mealsForRepair(nil).map(\.id), [before.meals[1].id])
+    }
+
     func testManualReplacementPreservesTargetAndProtectedNeedWhileFreshMatchesAndAgreementsStayExplicit() throws {
         var original = meal("Original Wednesday",group,ingredient:"Wraps")
         var groups = try XCTUnwrap(original["groups"] as? [Object])

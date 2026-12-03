@@ -120,28 +120,33 @@ struct ShopListLinkProvided: PreferenceKey {
     }
 }
 
-private struct QuickGroceryKeyboardActions: FocusedValueKey {
-    typealias Value = Self
-    let add: () -> Void
+private struct QuickGroceryKeyboardAvailability: Equatable {
     let canAdd: Bool
-    let paste: (() -> Void)?
-    let canPaste: Bool
+    let canPaste: Bool?
 }
 
-private extension FocusedValues {
-    var quickGroceryKeyboard: QuickGroceryKeyboardActions? {
-        get { self[QuickGroceryKeyboardActions.self] }
-        set { self[QuickGroceryKeyboardActions.self] = newValue }
+private struct QuickGroceryKeyboardActions {
+    let fieldID: UUID
+    let availability: QuickGroceryKeyboardAvailability
+    let add: () -> Void
+    let paste: (() -> Void)?
+}
+
+@Observable private final class QuickGroceryKeyboard {
+    var actions: QuickGroceryKeyboardActions?
+
+    func clear(fieldID: UUID) {
+        if actions?.fieldID == fieldID { actions = nil }
     }
 }
 
 /// The scroll container reserves room for these actions as the keyboard moves.
 struct QuickGroceryKeyboardInset: ViewModifier {
-    @FocusedValue(\.quickGroceryKeyboard) private var actions
+    @State private var keyboard = QuickGroceryKeyboard()
 
     func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .bottom, spacing: 0) {
-            if let actions {
+        content.environment(keyboard).safeAreaInset(edge: .bottom, spacing: 0) {
+            if let actions = keyboard.actions {
                 HStack {
                     if let paste = actions.paste {
                         Button(action: paste) {
@@ -151,7 +156,7 @@ struct QuickGroceryKeyboardInset: ViewModifier {
                         }
                         .accessibilityLabel(ledgerText("Type or paste a list"))
                         .accessibilityIdentifier("quickGrocery.keyboardPaste")
-                        .disabled(!actions.canPaste)
+                        .disabled(actions.availability.canPaste != true)
                     }
                     Spacer()
                     Button(action: actions.add) {
@@ -162,7 +167,7 @@ struct QuickGroceryKeyboardInset: ViewModifier {
                     }
                     .accessibilityLabel(quickGroceryText("Add grocery"))
                     .accessibilityIdentifier("quickGrocery.keyboardAdd")
-                    .disabled(!actions.canAdd)
+                    .disabled(!actions.availability.canAdd)
                 }
                 .padding(.horizontal)
                 .background(.bar)
@@ -228,6 +233,8 @@ private struct QuickGroceryField: View {
     let authorize: @MainActor () -> Bool
     @Environment(\.grocerySpeechPermission) private var speechPermission
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(QuickGroceryKeyboard.self) private var keyboard: QuickGroceryKeyboard?
+    @State private var keyboardFieldID = UUID()
     @State private var draft: QuickGroceryDraft?
     @State private var loadFailed = false
     @State private var loadAttempt = 0
@@ -348,7 +355,6 @@ private struct QuickGroceryField: View {
                     .fixedSize(horizontal: false, vertical: !text.isEmpty)
                     .frame(height: emptyLineHeight)
                     .focused($editing)
-                    .focusedValue(\.quickGroceryKeyboard, keyboardActions)
                     .disabled(currentDraft == nil)
                     .submitLabel(.done).onSubmit { submit(keepKeyboard: true) }
                     .accessibilityLabel(quickGroceryText("Grocery name"))
@@ -468,7 +474,20 @@ private struct QuickGroceryField: View {
             if currentDraft == nil { loadAttempt += 1 }
         }
         .onAppear { visible = true }
-        .onDisappear { visible = false }
+        .onDisappear {
+            visible = false
+            keyboard?.clear(fieldID: keyboardFieldID)
+        }
+        .onChange(of: keyboardAvailability, initial: true) { _, availability in
+            // Publishing fresh closures through focused values made the field and inset
+            // invalidate each other during focus. Only update this screen's controls on transitions.
+            if let availability {
+                keyboard?.actions = QuickGroceryKeyboardActions(fieldID: keyboardFieldID, availability: availability,
+                    add: { submit() }, paste: openBatch == nil ? nil : prepareBatch)
+            } else {
+                keyboard?.clear(fieldID: keyboardFieldID)
+            }
+        }
         .onChange(of: available) { _, ready in
             if ready { finishCommittedEntry(announce: false) }
         }
@@ -499,11 +518,10 @@ private struct QuickGroceryField: View {
         }
     }
 
-    private var keyboardActions: QuickGroceryKeyboardActions? {
-        guard editing, available, typeSize.isAccessibilitySize else { return nil }
-        return QuickGroceryKeyboardActions(add: { submit() },
-            canAdd: !busy && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            paste: openBatch == nil ? nil : prepareBatch, canPaste: currentDraft != nil && !busy)
+    private var keyboardAvailability: QuickGroceryKeyboardAvailability? {
+        guard visible, editing, available, typeSize.isAccessibilitySize else { return nil }
+        return QuickGroceryKeyboardAvailability(canAdd: !busy && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            canPaste: openBatch == nil ? nil : currentDraft != nil && !busy)
     }
 
     private func batchEntry(compact: Bool) -> some View {
@@ -675,8 +693,9 @@ struct LedgerDepartmentPicker: View {
     let shop: ShoppingLedger
     let line: ShoppingLine
     let labels: [String]
+    var authorize: @MainActor () -> Bool = { true }
     @State private var showingDepartments = false
-    private var department: String { line.aisle }
+    private var department: String { model.workspace.listLayout.department(for: line, in: shop) }
     private var title: String { quickGroceryFormat("Department for %@", line.name) }
 
     var body: some View {
@@ -696,7 +715,7 @@ struct LedgerDepartmentPicker: View {
             ForEach([""] + labels, id: \.self) { label in
                 Button {
                     Task {
-                        _ = await model.change(key: "department-\(line.id)") { candidate in
+                        _ = await model.change(key: "department-\(line.id)", reviewedPantryBasis: nil, authorize: authorize) { candidate in
                             guard candidate.selectedShopID == shop.id, let current = candidate.shops.first(where: { $0.id == shop.id }),
                                   current.revisionID == shop.revisionID, let source = current.lines.first(where: { $0.id == line.id }),
                                   candidate.listLayout.department(for: source, in: current) == department else { throw LedgerError.stalePreview }

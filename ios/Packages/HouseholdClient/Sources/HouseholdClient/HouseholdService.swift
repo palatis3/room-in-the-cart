@@ -384,7 +384,7 @@ public actor HouseholdService {
         guard page.shopId == shopID else { throw ClientError.invalidResponse }
         return page
     }
-    public func prepareSharedMealChange(page: SharedMealChangePage, occurrenceID: UUID, meal: SharedMeal, reason: String, evidence: SharedMealPreferenceEvidence? = nil) async throws -> SharedMealChangeIntent {
+    public func prepareSharedMealChange(page: SharedMealChangePage, occurrenceID: UUID, meal: SharedMeal, reason: String, evidence: SharedMealPreferenceEvidence? = nil, invitationID: UUID? = nil) async throws -> SharedMealChangeIntent {
         let start = generation
         let live = try await sharedMealChanges(shopID: page.shopId)
         guard start == generation, !live.shopper, live.shopRevision == page.shopRevision, live.authorityEpoch == page.authorityEpoch,
@@ -393,6 +393,7 @@ public actor HouseholdService {
               let subject, let householdID, let memberID, let enrollment else { throw ClientError.configuration }
         var request = SharedMealChangeRequest(occurrenceId: occurrenceID, baseMealRevision: original.revision, shopRevision: page.shopRevision,
             authorityEpoch: page.authorityEpoch, grantRevision: page.grantRevision, meal: meal, reason: reason)
+        request.invitationId = invitationID
         request.preferenceReview = page.preferenceRevision.map { .init(revision: $0, evidence: evidence) }
         return try SharedMealChangeIntent(subject: subject, householdID: householdID, memberID: memberID, deviceID: enrollment.deviceId, shopID: page.shopId, request: request)
     }
@@ -594,6 +595,16 @@ public actor HouseholdService {
     public func shopperFinancialRecord(shopID: String) async throws -> ShopperFinancialRecord {
         let start = generation
         try await authorizeShopper(shopID: shopID)
+        return try await readFinancialRecord(shopID: shopID, generation: start)
+    }
+    /// The history endpoint independently checks the current adult's budget read authority.
+    public func historyFinancialRecord(shopID: String) async throws -> ShopperFinancialRecord {
+        guard HistoryValidation.ids([shopID]) else { throw ClientError.configuration }
+        let start = generation
+        try await historyContext()
+        return try await readFinancialRecord(shopID: shopID, generation: start)
+    }
+    private func readFinancialRecord(shopID: String, generation start: UUID) async throws -> ShopperFinancialRecord {
         var entries: [ShopperFinancialEntry] = []
         var seen = Set<UUID>()
         var version: HistorySourceVersion?
@@ -884,6 +895,20 @@ public actor HouseholdService {
         struct Input: Encodable { let kind = "adult_contributor"; let expiresInHours: Int; let dinner: InvitationDinnerTarget? }
         return try await perform("invites", method: "POST", body: encoded(Input(expiresInHours: expiresInHours, dinner: dinner)))
     }
+    public func shopForDinnerInvitation(_ invite: UUID, scope: HouseholdBootstrap) async throws -> UUID {
+        let start = generation
+        let live = try await bootstrap()
+        guard generation == start, live == scope, live.enrolled, live.grantId == nil, live.canSelectShop == true else {
+            throw ClientError.accessEnded
+        }
+        struct Target: Decodable { let inviteId, shopId: UUID; let expiresAt: String }
+        // The service resolves the invitation's own shop and rechecks the named planner there.
+        // Read only its routing fields until the user has selected that authorized shop.
+        let target: Target = try await perform("invites/\(invite.uuidString.lowercased())/dinner", method: "GET", omitSelectedShop: true)
+        guard generation == start, target.inviteId == invite, let until = HistoryValidation.date(target.expiresAt),
+              until > Date() else { throw ClientError.accessEnded }
+        return target.shopId
+    }
     public func invitedDinner(_ invite: UUID, scope: HouseholdBootstrap) async throws -> InvitedDinner {
         let start = generation
         let live = try await bootstrap()
@@ -1123,7 +1148,7 @@ public actor HouseholdService {
     public func budgetPeriods(cursor: String? = nil) async throws -> HistoryBudgetPeriodPage {
         let page: HistoryBudgetPeriodPage = try await historyRead("budget-periods", query: historyCursor(cursor))
         try validateHistoryPage(ids: page.periods.map(\.periodId), next: page.nextCursor, cursor: cursor, limit: 50)
-        guard page.periods.allSatisfy({ $0.revision > 0 && HistoryValidation.date($0.updatedAt) != nil }) else { throw ClientError.invalidResponse }
+        guard page.periods.allSatisfy({ $0.revision > 0 && HistoryValidation.date($0.updatedAt) != nil && $0.heading?.valid != false }) else { throw ClientError.invalidResponse }
         return page
     }
     public func savedBudgetPeriod(periodID: String) async throws -> HistorySavedBudgetPeriod {

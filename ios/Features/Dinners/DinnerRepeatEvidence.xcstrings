@@ -1,6 +1,38 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "From last week": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From last week"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De la semana pasada"
+          }
+        }
+      }
+    },
+    "For this week": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For this week"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para esta semana"
+          }
+        }
+      }
+    },
     "Previously saved and now off the menu." : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Previously saved and now off the menu." } },

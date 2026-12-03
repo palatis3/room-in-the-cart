@@ -1132,6 +1132,96 @@ import StoreKit
         XCTAssertEqual(model.statusMessages, [.otherNotice(.failed(.unavailable))])
     }
 
+    func testTwoAdultsSubscribeTogetherAndOnlyOneFakeAppleSheetOpens() async {
+        let firstService = FakeMembershipService(snapshot: snapshot(status: .free))
+        let secondService = FakeMembershipService(snapshot: snapshot(status: .free))
+        var held: UUID?
+        for service in [firstService, secondService] {
+            service.requiresPermit = true
+            service.reserve = { requestID in
+                guard held == nil else { throw MembershipFailure.checkoutPending }
+                held = requestID
+            }
+        }
+        let firstStore = FakeMembershipStorefront(), secondStore = FakeMembershipStorefront()
+        firstStore.verifiedSandbox = true; secondStore.verifiedSandbox = true
+        firstStore.country = "USA"; secondStore.country = "USA"
+        let first = makeModel(firstService, firstStore)
+        secondService.purchaseToken = UUID()
+        let secondContext = MembershipContext(purchaserID: "adult-two", purchaserName: "Second", householdID: context.householdID,
+            householdName: context.householdName, appAccountToken: secondService.purchaseToken)
+        let second = MembershipModel(configuration: first.configuration, context: secondContext, service: secondService,
+            storefront: secondStore, clock: { self.now })
+        await first.start(); await second.start()
+        XCTAssertNil(held)
+        async let firstTap: Void = first.purchase(fromPresentedOffer: true)
+        async let secondTap: Void = second.purchase(fromPresentedOffer: true)
+        _ = await (firstTap, secondTap)
+        XCTAssertEqual(firstStore.purchaseCount + secondStore.purchaseCount, 1)
+        XCTAssertEqual(firstService.admittedSheets + secondService.admittedSheets, held.map { [$0] } ?? [])
+        XCTAssertTrue(first.checkoutBeingChecked || second.checkoutBeingChecked)
+        XCTAssertFalse(first.hasPaidAccess); XCTAssertFalse(second.hasPaidAccess)
+    }
+
+    func testFirstCheckoutClaimSurvivesRestartWithoutAnotherAppleSheet() async {
+        let service = FakeMembershipService(snapshot: snapshot(status: .free))
+        let store = FakeMembershipStorefront()
+        service.requiresPermit = true; store.verifiedSandbox = true; store.country = "USA"
+        let first = makeModel(service, store)
+        await first.start()
+        XCTAssertTrue(service.claimIDs.isEmpty)
+        await first.purchase(fromPresentedOffer: true)
+        XCTAssertEqual(store.purchaseCount, 1)
+        XCTAssertEqual(first.purchaseReport, .pending)
+        XCTAssertTrue(service.cancelledClaims.isEmpty)
+        first.stop()
+
+        service.snapshot.checkoutPending = true
+        let restarted = makeModel(service, store)
+        await restarted.start()
+        await restarted.restore()
+        await restarted.purchase()
+        XCTAssertTrue(restarted.checkoutBeingChecked)
+        XCTAssertFalse(restarted.presentsAnnualOffer)
+        XCTAssertFalse(restarted.hasPaidAccess)
+        XCTAssertEqual(service.claimIDs.count, 1)
+        XCTAssertEqual(store.purchaseCount, 1)
+
+        // A new process can recover the attempt-specific signed token under its purchasing account.
+        service.scopedPurchaseToken = UUID()
+        service.snapshot = snapshot(revision: 2)
+        store.unfinished = [.verified(transaction(token: service.scopedPurchaseToken))]
+        await restarted.refresh()
+        XCTAssertEqual(service.submissions, 1)
+        XCTAssertEqual(store.finished, ["1001"])
+        XCTAssertTrue(restarted.hasPaidAccess)
+        XCTAssertFalse(restarted.checkoutBeingChecked)
+        XCTAssertEqual(store.purchaseCount, 1)
+    }
+
+    func testKnownCancellationRetriesOnlyTheOriginalClaim() async {
+        let service = FakeMembershipService(snapshot: snapshot(status: .free))
+        let store = FakeMembershipStorefront()
+        service.requiresPermit = true; store.verifiedSandbox = true; store.country = "USA"
+        let model = makeModel(service, store)
+        await model.start()
+        store.pausePurchase = true
+        let buy = Task { await model.purchase(fromPresentedOffer: true) }
+        await settle { store.purchaseContinuation != nil }
+        service.cancellationError = .deliveryPending
+        store.resolvePurchase(.cancelled)
+        await buy.value
+        XCTAssertEqual(model.purchaseReport, .cancelled)
+        XCTAssertTrue(model.checkoutBeingChecked)
+        XCTAssertEqual(service.cancelledClaims, service.claimIDs)
+        service.cancellationError = nil
+        await model.refresh()
+        XCTAssertEqual(service.cancelledClaims, service.claimIDs + service.claimIDs)
+        XCTAssertFalse(model.checkoutBeingChecked)
+        XCTAssertEqual(store.purchaseCount, 1)
+        XCTAssertTrue(model.presentsAnnualOffer)
+    }
+
     func testChangedPurchaserCannotOpenApplePaymentSheetFromAnOlderOffer() async {
         let service = FakeMembershipService(snapshot: snapshot(status: .free))
         let store = FakeMembershipStorefront()
@@ -1460,14 +1550,30 @@ import StoreKit
             let contact = try await service.renewalNoticeContact(householdID: householdID, settingEnabledTo: enabled)
             XCTAssertEqual(contact.scope, .prospective)
         }
-        for country: String? in [nil, "MEX"] {
-            fixture.handler = { request in
-                XCTAssertEqual(request.url?.path, "/v1/households/\(householdID)/billing/purchase-context")
-                XCTAssertEqual((try? Self.jsonBody(request)) as? [String: String], country.map { ["storefront": $0] } ?? [:])
-                return (200, Data(#"{"appAccountToken":"33333333-3333-4333-8333-333333333333"}"#.utf8))
-            }
-            _ = try await service.purchaseContext(householdID: householdID, checkoutStorefront: country)
+        fixture.handler = { request in
+            XCTAssertEqual(request.url?.path, "/v1/households/\(householdID)/billing/purchase-context")
+            XCTAssertEqual((try? Self.jsonBody(request)) as? [String: String], ["purpose": "membership"])
+            return (200, Data(#"{"appAccountToken":"33333333-3333-4333-8333-333333333333"}"#.utf8))
         }
+        _ = try await service.purchaseContext(householdID: householdID)
+        let requestID = UUID()
+        for country in ["USA", "MEX"] {
+            fixture.handler = { request in
+                XCTAssertEqual(request.url?.path, "/v1/households/\(householdID)/billing/checkout-claim")
+                XCTAssertEqual((try? Self.jsonBody(request)) as? [String: String], ["requestID": requestID.uuidString, "storefront": country])
+                return (200, try! JSONSerialization.data(withJSONObject: ["requestID": requestID.uuidString,
+                    "appAccountToken": requestID.uuidString, "purchaseToken": UUID().uuidString, "requiresPermit": true]))
+            }
+            _ = try await service.claimCheckout(householdID: householdID, requestID: requestID, storefront: country)
+        }
+        fixture.handler = { request in
+            XCTAssertEqual(request.url?.path, "/v1/households/\(householdID)/billing/checkout-cancel")
+            let body = (try? Self.jsonBody(request)) as? [String: Any]
+            XCTAssertEqual(body?["requestID"] as? String, requestID.uuidString)
+            XCTAssertNil(body?["unopenedToken"])
+            return (200, Data(#"{"received":true}"#.utf8))
+        }
+        try await service.cancelCheckout(householdID: householdID, requestID: requestID, unopenedOnly: false, confirmedFor: nil)
     }
 
     private nonisolated static func jsonBody(_ request: URLRequest) throws -> Any {
@@ -1478,12 +1584,65 @@ import StoreKit
         return try JSONSerialization.jsonObject(with: stream)
     }
 
+    func testConfirmedAppleCancellationRetriesOnTheSameAccountAfterHTTPServiceRestarts() async throws {
+        let fixture = httpFixture(), householdID = UUID().uuidString, token = UUID(), requestID = UUID()
+        let first = try httpService(fixture)
+        defer { fixture.handler = nil }
+        fixture.handler = { _ in (503, Data()) }
+        do {
+            try await first.cancelCheckout(householdID: householdID, requestID: requestID, unopenedOnly: false, confirmedFor: token)
+            XCTFail("The first acknowledgement is unavailable")
+        } catch { XCTAssertEqual(error as? MembershipFailure, .deliveryPending) }
+
+        let restored = try httpService(fixture)
+        let snapshot = snapshot(status: .free, household: householdID)
+        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(snapshot)
+        var received: [String] = []
+        fixture.handler = { request in
+            if request.url?.lastPathComponent == "checkout-cancel" {
+                let body = try? Self.jsonBody(request) as? [String: Any]
+                received.append(body?["requestID"] as? String ?? "")
+                return (200, Data(#"{"received":true}"#.utf8))
+            }
+            return (200, data)
+        }
+        var scope = MembershipContext(purchaserID: "current", purchaserName: "Buyer", householdID: householdID,
+            householdName: "Home", appAccountToken: UUID())
+        _ = try await restored.fetch(context: scope)
+        XCTAssertTrue(received.isEmpty)
+        scope.appAccountToken = token
+        _ = try await restored.fetch(context: scope)
+        _ = try await restored.fetch(context: scope)
+        XCTAssertEqual(received, [requestID.uuidString])
+    }
+
+    func testOlderServerRetainsBrowseAndFinalPurchaseRecheck() async throws {
+        let fixture = httpFixture(), service = try httpService(fixture), token = UUID(), home = UUID().uuidString
+        let response = try JSONEncoder().encode(["appAccountToken": token.uuidString])
+        var inputs: [[String: String]] = []
+        fixture.handler = { request in
+            XCTAssertEqual(request.url?.lastPathComponent, "purchase-context")
+            let body = (try? Self.jsonBody(request)) as? [String: String] ?? [:]
+            inputs.append(body)
+            if body["purpose"] != nil { return (422, Data(#"{"error":{"code":"invalid_command"}}"#.utf8)) }
+            return (200, response)
+        }
+        defer { fixture.handler = nil }
+        let identity = try await service.purchaseContext(householdID: home)
+        XCTAssertEqual(identity.appAccountToken, token)
+        let claim = try await service.claimCheckout(householdID: home, requestID: UUID(), storefront: "MEX")
+        XCTAssertFalse(claim.requiresPermit)
+        XCTAssertEqual(claim.purchaseToken, token)
+        XCTAssertEqual(inputs, [["purpose":"membership"], [:], ["storefront":"MEX"]])
+    }
+
     func testHTTPAdapterUsesSpecificServerFailureCodes() async throws {
         let fixture = httpFixture()
         let service = try httpService(fixture)
         let cases: [(Int, String, MembershipFailure)] = [
             (409, "purchase_already_bound", .wrongHousehold), (409, "refresh_required", .refreshRequired),
-            (409, "purchase_context_not_purchaser", .notPurchaser),
+            (409, "purchase_context_not_purchaser", .notPurchaser), (409, "household_checkout_pending", .checkoutPending),
             (403, "access_ended", .signInRequired), (401, "session_needed", .signInRequired),
             (403, "membership_inactive", .membershipInactive),
             (409, "renewal_notice_unavailable", .unavailable), (422, "billing_verification_failed", .unverified), (503, "billing_unavailable", .deliveryPending),
@@ -1812,6 +1971,23 @@ import StoreKit
         XCTAssertFalse(seatModel.showsPurchaserControls)
     }
 
+    func testAnnualPriceAppearsOnlyForTheQuotedStorefrontAndEligibleHousehold() {
+        func offer(_ country: String) -> MembershipOffer {
+            MembershipOffer(productID: "fixture.annual", storefrontCountryCode: country, displayName: "Annual",
+                            displayPrice: "$1", periodValue: 1, periodUnit: .year)
+        }
+        let eligible = RenewalNoticeContact(scope: .prospective, emailVerified: true, enabled: false, dispatchEnabled: true)
+        let unavailable = RenewalNoticeContact(scope: .prospective, emailVerified: true, enabled: true, dispatchEnabled: false)
+        let sandbox = RenewalNoticeContact(scope: .prospective, emailVerified: true, enabled: true, dispatchEnabled: false, sandboxOnly: true)
+        XCTAssertTrue(offer("USA").canQuoteNewSubscription())
+        XCTAssertFalse(offer("MEX").canQuoteNewSubscription())
+        XCTAssertFalse(offer("MEX").canQuoteNewSubscription(contact: unavailable))
+        XCTAssertTrue(offer("MEX").canQuoteNewSubscription(contact: eligible))
+        XCTAssertFalse(offer("MEX").canQuoteNewSubscription(contact: sandbox))
+        XCTAssertTrue(offer("MEX").canQuoteNewSubscription(contact: sandbox, verifiedSandbox: true))
+        XCTAssertFalse(offer("CAN").canQuoteNewSubscription(contact: eligible))
+    }
+
     func testMexicoStorefrontAndCurrencyMustAgreeInBothDirections() {
         XCTAssertTrue(StoreKitMembershipStorefront.matchesMexicanStorefront(country: "MEX", currency: "MXN"))
         XCTAssertTrue(StoreKitMembershipStorefront.matchesMexicanStorefront(country: "USA", currency: "USD"))
@@ -2011,10 +2187,29 @@ import StoreKit
     var purchaseContextError: MembershipFailure?
     var purchaseToken = UUID(uuidString: "33333333-3333-4333-8333-333333333333")!
     var checkoutStorefront: String?
-    func purchaseContext(householdID: String, checkoutStorefront: String?) async throws -> UUID {
-        self.checkoutStorefront = checkoutStorefront
+    var claimIDs: [UUID] = []
+    var admittedSheets: [UUID] = []
+    var reserve: ((UUID) throws -> Void)?
+    var requiresPermit = false
+    var cancelledClaims: [UUID] = []
+    var scopedPurchaseToken: UUID?
+    var cancellationError: MembershipFailure?
+    func purchaseContext(householdID: String) async throws -> MembershipBillingIdentity {
         if let purchaseContextError { throw purchaseContextError }
-        return purchaseToken
+        return .init(appAccountToken: purchaseToken, checkoutAccountToken: scopedPurchaseToken)
+    }
+    func claimCheckout(householdID: String, requestID: UUID, storefront: String) async throws -> MembershipCheckoutClaim {
+        claimIDs.append(requestID)
+        checkoutStorefront = storefront == "MEX" ? storefront : nil
+        if let purchaseContextError { throw purchaseContextError }
+        try reserve?(requestID)
+        return .init(requestID: requestID, appAccountToken: purchaseToken, purchaseToken: scopedPurchaseToken ?? purchaseToken,
+            requiresPermit: requiresPermit)
+    }
+    func admitSheet(householdID: String, requestID: UUID) async throws { admittedSheets.append(requestID) }
+    func cancelCheckout(householdID: String, requestID: UUID, unopenedOnly: Bool, confirmedFor: UUID?) async throws {
+        cancelledClaims.append(requestID)
+        if let cancellationError { throw cancellationError }
     }
     var requestedSeatRevisions: [Int] = []
     var seatUpdateResponse: MembershipSnapshot?

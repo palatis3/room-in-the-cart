@@ -117,6 +117,7 @@ struct DinnerTemplateEditor: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dinnerHousehold) private var dinnerHousehold
     @Environment(\.closeDinnerDecision) private var closeDecision
     init(model: DinnerFeatureModel, purpose: DinnerEditorPurpose, initial: MealTemplate? = nil, idea: DinnerIdeaDraft? = nil, servingsUnknown: Bool = false, planForDay: Bool = false, initialDay: MealDay? = nil, isDecisionRoot: Bool = false, reviewPresentation: ReviewPresentation = .sheet) {
         self.model = model; self.purpose = purpose
@@ -323,11 +324,13 @@ struct DinnerTemplateEditor: View {
                             Toggle(dinnerText("Assign a date"), isOn: $scheduled)
                             if scheduled {
                                 DatePicker(dinnerText("Dinner date"), selection: $date, displayedComponents: .date)
+                                    .accessibilityIdentifier("dinner.manual.date")
                                     .environment(\.timeZone, model.shop.flatMap { TimeZone(identifier: $0.basis.timeZoneIdentifier) } ?? .current)
                             } else {
                                 Text(dinnerText("You can choose a night later.")).font(.subheadline).foregroundStyle(Theme.secondary)
                             }
                         }
+                        reviewAction(inputFocus)
                     }
                 }
                 if purpose == .reusable {
@@ -352,14 +355,22 @@ struct DinnerTemplateEditor: View {
                         Text(dinnerText("Review every ingredient and quantity. Accepted ideas remain separate from chosen dinners."))
                     }
                 }
-                if !draft.title.isEmpty {
-                    NavigationLink(HistoryCopy.text("Family decision history")) { FamilyDecisionsEntry(initialDish: draft.title) }
+                if !draft.title.isEmpty, dinnerHousehold?.decisionAccess != nil {
+                    NavigationLink(HistoryCopy.text("Family decision history")) { FamilyDecisionsEntry(localShopID: model.shop?.id, initialDish: draft.title) }
                         .foregroundStyle(Theme.action)
                 }
-                Section { Button(dinnerText("Review")) { review(inputFocus) }.buttonStyle(PrimaryAction()).disabled(!model.editable).accessibilityIdentifier("ledgerReviewDinner") }
+                if purpose != .manual { reviewAction(inputFocus) }
             }
             if !completed, manualResult == nil { DinnerFeedback(model: model) }
         }.id(manualResult != nil)
+    }
+
+    private func reviewAction(_ focus: FocusState<String?>.Binding) -> some View {
+        Section {
+            Button(dinnerText("Review")) { review(focus) }
+                .buttonStyle(PrimaryAction()).disabled(!model.editable)
+                .accessibilityIdentifier("ledgerReviewDinner")
+        }
     }
 
     private func manualSaveConfirmation(_ result: ManualSaveResult) -> some View {
@@ -483,6 +494,7 @@ struct DinnerTemplateFields<Night: View>: View {
             DinnerNamedInput(title: dinnerText("Total servings"), activate: { focus.wrappedValue = "servings" }) {
                 TextField(dinnerText("Total servings"), text: $draft.servings, prompt: Text(dinnerText("For example, 2")))
                     .focused(focus, equals: "servings")
+                    .submitLabel(.done).onSubmit { focus.wrappedValue = nil }
                     .accessibilityIdentifier("ledgerDinnerServings")
                     .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
             }

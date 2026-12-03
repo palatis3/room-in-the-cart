@@ -112,11 +112,12 @@ test('sole guardian cannot abandon a child through exit; deletion explicitly era
 test('deleting a purchaser purges billing payloads and seats while retaining only a non-expiring rebinding marker',async()=>{
  const f=await fresh(),other=await invite(f,await actor()),token=randomUUID(),original=String(Date.now())+String(Math.floor(Math.random()*100000));
  await admin.query('INSERT INTO ritc.billing_account(household_id,purchaser_id,app_account_token) VALUES($1,$2,$3)',[f.h,f.owner.id,token]);
+ await admin.query('INSERT INTO ritc.billing_first_checkout(household_id,purchaser_id,purchase_token,sheet_admitted) VALUES($1,$2,$3,true)',[f.h,f.owner.id,randomUUID()]);
  await admin.query("INSERT INTO ritc.billing_binding(environment,original_transaction_id,household_id,purchaser_id,app_account_token) VALUES('Sandbox',$1,$2,$3,$4)",[original,f.h,f.owner.id,token]);
  await admin.query("INSERT INTO ritc.billing_state(household_id,purchaser_id,subscription,verified_at) VALUES($1,$2,'{\"privateReceipt\":\"fictional\"}',now())",[f.h,f.owner.id]);
  await admin.query("INSERT INTO ritc.billing_seat(household_id,slot,member_id,display_name) VALUES($1,1,$2,'Purchaser'),($1,2,$3,'Other adult')",[f.h,f.owner.id,other.id]);
  const input=request([disposition(f.h,{organizer:'transfer',organizerMemberId:other.id})]);ok(await call(f.owner,'/v1/privacy/deletions','POST',input),202);assert.equal((await maintenance.run({batchSize:1})).completed,1);
- for(const table of ['billing_account','billing_binding','billing_state','billing_seat'])assert.equal((await admin.query(`SELECT count(*)::int AS n FROM ritc.${table} WHERE household_id=$1`,[f.h])).rows[0].n,0);
+ for(const table of ['billing_account','billing_binding','billing_state','billing_seat','billing_first_checkout'])assert.equal((await admin.query(`SELECT count(*)::int AS n FROM ritc.${table} WHERE household_id=$1`,[f.h])).rows[0].n,0);
  assert.equal((await runtime.query("SELECT ritc.purchase_retired('Sandbox',$1) AS retired",[original])).rows[0].retired,true);assert.equal((await runtime.query("SELECT ritc.purchase_retired('Production',$1) AS retired",[original])).rows[0].retired,false);
  assert.equal((await call(other,'/v1/me/workspaces')).status,200);
  await admin.query("UPDATE ritc.privacy_job SET receipt_until=now()-interval '1 day',marker_until=now()-interval '1 day' WHERE job_id=$1",[input.clientKey]);

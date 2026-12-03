@@ -3,28 +3,21 @@ import Combine
 import StoreKit
 import HouseholdClient
 
-private struct MembershipSettingsReturnKey: EnvironmentKey {
-    static let defaultValue: (@MainActor () -> Void)? = nil
-}
-
-extension EnvironmentValues {
-    var returnFromMembershipSettings: (@MainActor () -> Void)? {
-        get { self[MembershipSettingsReturnKey.self] }
-        set { self[MembershipSettingsReturnKey.self] = newValue }
-    }
-}
-
 enum HouseholdSettingsDestination: Hashable { case membership, adultSetup }
 
 enum MembershipOrigin {
-    case general, dinners, example, comparison
+    case settings, household, help, priorStaples, rotations, dinners, example, comparison
 
-    func returnTitle(hasPlanningSeat: Bool = false) -> String {
+    var returnTitle: String {
         switch self {
+        case .settings: GuardianCopy.text("Back to Settings")
+        case .household: mtr("Back to household")
+        case .help: mtr("Back to membership help")
+        case .priorStaples: mtr("Back to prior staples")
+        case .rotations: mtr("Back to dinner rotations")
         case .dinners: mtr("Back to dinners")
         case .example: mtr("Back to the example")
         case .comparison: mtr("Return to dinner comparison")
-        case .general: hasPlanningSeat ? mtr("Continue planning") : mtr("Continue planning for free")
         }
     }
 }
@@ -33,38 +26,50 @@ struct HouseholdDiscoveryLink: View {
     @ObservedObject var household: HouseholdModel
     let accessibilityID: String
     @Environment(\.guardianChildCoordinator) private var child
-    var fromSample = false
+    var origin: MembershipOrigin = .dinners
     @EnvironmentObject private var membership: MembershipCoordinator
     @AccessibilityFocusState private var entryFocused: Bool
     @State private var showingMembership = false
 
     var body: some View {
         if household.canOpenMembership, child?.presented != true {
-            let hasSeat = membership.model(for: household.membershipSession)?.hasPaidAccess == true
-            Button { showingMembership = true } label: {
-                HStack(spacing: 6) {
-                    WorkingRouteLabel(
-                        fromSample ? mtr("See Household membership") : mtr("Plan dinners together"),
-                        detail: hasSeat ? mtr("Your adult planning seat is ready.") :
-                            mtr("Household · Save a dinner rotation and compare your own plans."),
-                        systemImage: "person.2"
-                    )
-                    Image(systemName: "chevron.forward").font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            let model = membership.model(for: household.membershipSession)
+            let hasSeat = model?.hasPaidAccess == true
+            Group {
+                if origin == .dinners, hasSeat, household.canOpenSharedDinnerPlanning {
+                    NavigationLink {
+                        DinnerSharedPlanningEntry(household: household)
+                    } label: {
+                        WorkingRouteLabel(ht("Shared meal plan"), systemImage: "calendar")
+                    }
+                } else {
+                    Button { showingMembership = true } label: {
+                        HStack(spacing: 6) {
+                            if model?.showsPurchaserControls == true, model?.canManageSeats == true {
+                                WorkingRouteLabel(mtr("Named adult seats"), detail: mtr("Review who can plan with your subscription."), systemImage: "person.2")
+                            } else if hasSeat {
+                                WorkingRouteLabel(mtr("Your planning access"), detail: mtr("Your adult planning seat is ready."), systemImage: "person.2")
+                            } else {
+                                WorkingRouteLabel(origin == .dinners ? mtr("Plan dinners together") : mtr("See Household membership"),
+                                                  detail: mtr("Save a dinner rotation and review the groceries it adds."), systemImage: "person.2")
+                            }
+                            Image(systemName: "chevron.forward").font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                        }
+                    }
                 }
             }
             .accessibilityIdentifier(accessibilityID)
             .accessibilityFocused($entryFocused)
             .sheet(isPresented: $showingMembership, onDismiss: { entryFocused = true }) {
                 NavigationStack {
-                    MembershipEntryView(household: household, origin: fromSample ? .example : .dinners)
+                    MembershipEntryView(household: household, origin: origin, onReturn: { showingMembership = false })
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
                                 Button(ht("Close")) { showingMembership = false }
                             }
                         }
                 }
-                .environment(\.returnFromMembershipSettings, { showingMembership = false })
             }
         }
     }
@@ -74,8 +79,8 @@ struct HouseholdDiscoveryLink: View {
 struct MembershipEntryView: View {
     @ObservedObject var household: HouseholdModel
     var usesSettingsPath = false
-    var origin: MembershipOrigin = .general
-    @Environment(\.returnFromMembershipSettings) private var returnFromSettings
+    let origin: MembershipOrigin
+    var onReturn: (() -> Void)?
     @EnvironmentObject private var membership: MembershipCoordinator
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -174,7 +179,7 @@ struct MembershipEntryView: View {
         VStack(alignment: .leading, spacing: 14) {
             MembershipHeading(title: mtr("Plan dinners together"), symbol: "person.2")
             MembershipPlanPanel {
-                if scenePhase == .active, let catalogOffer {
+                if scenePhase == .active, let catalogOffer, catalogOffer.canQuoteNewSubscription() {
                     Text(String(format: mtr("Household · %@ per year for up to two named adult planners"), catalogOffer.displayPrice))
                         .font(.headline).accessibilityIdentifier("membership.catalogPrice")
                     Text(mtr("Open your household to check whether you can subscribe at this App Store price."))
@@ -183,10 +188,16 @@ struct MembershipEntryView: View {
                     Text(mtr("Household Annual includes up to two named adult planners."))
                         .font(.headline).accessibilityIdentifier("membership.annualSeats")
                 }
-                Text(mtr("Repeat a menu you saved, then review what your own dinner plans would add to the list."))
+                MembershipPlanningJobs()
                 if origin != .example { MembershipSampleLink() }
                 if checkingCatalog {
                     ProgressView(mtr("Checking the App Store price…"))
+                } else if let catalogOffer, !catalogOffer.canQuoteNewSubscription() {
+                    Text(catalogOffer.storefrontCountryCode == "MEX"
+                         ? mtr("Free planning is available in Mexico. Open your household to check your planning access.")
+                         : mtr("New annual subscriptions are unavailable on this storefront. You can keep planning for free."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                        .accessibilityIdentifier("membership.storefrontGuidance")
                 } else if catalogOffer == nil {
                     Text(household.membershipEntryRoute.priceGuidance)
                         .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -204,8 +215,10 @@ struct MembershipEntryView: View {
                 freeButton.buttonStyle(MembershipReturnButtonStyle())
             }
             switch household.membershipEntryRoute {
-            case .signIn, .chooseHousehold:
-                householdSetup(mtr("Open adult household setup")).buttonStyle(PrimaryAction())
+            case .signIn:
+                householdSetup(mtr("Sign in to check my offer")).buttonStyle(PrimaryAction())
+            case .chooseHousehold:
+                householdSetup(mtr("Choose a household")).buttonStyle(PrimaryAction())
             case .savedAccountOnly:
                 householdSetup(mtr("Saved adult account options")).buttonStyle(MembershipReturnButtonStyle())
             case .unavailable:
@@ -235,13 +248,12 @@ struct MembershipEntryView: View {
     }
 
     private var freeButton: some View {
-        Button(origin.returnTitle(), action: continuePlanning)
+        Button(origin.returnTitle, action: continuePlanning)
             .accessibilityIdentifier("membership.free")
     }
 
     private func continuePlanning() {
-        if origin == .comparison { dismiss() }
-        else if let returnFromSettings { returnFromSettings() } else { dismiss() }
+        if let onReturn { onReturn() } else { dismiss() }
     }
 }
 

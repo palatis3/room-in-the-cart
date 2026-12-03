@@ -21,5 +21,5 @@ export type PeriodResponse={permitted:PermittedSubtotal}|{periodId:UUID;revision
 export interface ObservationWrite{clientKey:UUID;observation:PriceObservation}
 export interface PriceObservationPage{observations:PriceObservation[];nextCursor:UUID|null}
 export interface HistoryReadableShopPage{shopIds:UUID[];nextCursor:UUID|null}
-export interface BudgetPeriodPage{periods:{periodId:UUID;revision:number;updatedAt:string}[];nextCursor:UUID|null}
+export interface BudgetPeriodPage{periods:{periodId:UUID;revision:number;updatedAt:string;heading?:Pick<BudgetPeriod,'title'|'startsAt'|'endsAt'|'timeZoneId'>}[];nextCursor:UUID|null}
 export interface SavedBudgetPeriod{periodId:UUID;revision:number;period:BudgetPeriod}

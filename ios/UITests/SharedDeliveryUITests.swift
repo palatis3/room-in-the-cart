@@ -401,6 +401,28 @@ import XCTest
         assertFact("Packs in the placed order", "2")
     }
 
+    func testMissingPlacedDinnerReturnsToCurrentCoverageInBothLanguages() {
+        let intended = "EEEEEEEE-EEEE-4EEE-8EEE-000000000002"
+        let other = "EEEEEEEE-EEEE-4EEE-8EEE-000000000001"
+        for spanish in [false, true] {
+            app.launchArguments = ["--ui-testing", "--shared-delivery-fixture", "--shared-pantry-fixture",
+                "--shared-recovery-fixture", "--missing-effective-dinner", "-AppleLanguages", spanish ? "(es)" : "(en)",
+                "-AppleLocale", spanish ? "es_MX" : "en_US"]
+            app.launch()
+            tap(app.buttons["sharedShop.swap." + intended])
+            let missing = app.staticTexts["recovery.targetUnavailable"]
+            XCTAssertTrue(missing.waitForExistence(timeout: 8))
+            XCTAssertEqual(missing.label, spanish ? "Esta comida programada ya no está disponible." : "This scheduled meal is no longer available.")
+            XCTAssertFalse(app.buttons["recovery.meal." + other].exists)
+            XCTAssertFalse(app.buttons["recovery.fallbackLibrary"].exists)
+            XCTAssertFalse(app.buttons["recovery.preview"].exists)
+            tap(app.buttons["recovery.currentCoverage"])
+            reveal(app.buttons["recovery.cook." + other])
+            XCTAssertFalse(app.buttons["recovery.cook." + intended].exists)
+            app.terminate()
+        }
+    }
+
     func testShopperLeavesOriginalDinnerOpenAfterAnUnresolvedReplacementPreview() {
         launch("en", locale: "en_US", recovery: true)
         let wednesday = "EEEEEEEE-EEEE-4EEE-8EEE-000000000002"
@@ -833,16 +855,17 @@ import XCTest
         tap(app.buttons["financial.retry"])
         assertFact("Paid so far", "$37.20")
         record("Pending credit", amount: "2.40", evidence: "Promised refund")
-        assertFact("Paid so far", "$37.20"); assertFact("Pending credits", "$2.40")
+        assertFact("Paid so far", "$37.20"); assertFact("Refund pending", "$2.40")
         tap(app.buttons["financial.close"])
         let closeAction = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@",
             "Close this pickup", "financial.close")).firstMatch
         tap(closeAction)
         XCTAssertTrue(app.staticTexts["Closed"].waitForExistence(timeout: 6))
-        assertFact("Pending credits", "$2.40")
+        assertFact("Refund pending", "$2.40")
         record("Credit already included in net charge", amount: "2.40", evidence: "Included on statement", settled: true)
-        assertFact("Paid so far", "$37.20"); assertFact("Pending credits", "$0.00")
+        assertFact("Paid so far", "$37.20"); assertFact("Refund pending", "$0.00")
         assertFact("Credits already included in charges", "$2.40")
+        assertFact("Refund originally pending", "Promised refund")
         tap(app.navigationBars["Shared financial evidence"].buttons.firstMatch)
         tap(app.buttons["Refresh deliveries"])
         tap(app.buttons["Delivered food by meal"])
@@ -892,7 +915,7 @@ import XCTest
         tap(app.buttons["delivery.financial"])
         XCTAssertTrue(app.staticTexts["Closed"].waitForExistence(timeout: 6))
         assertFact("Paid so far", "$37.20")
-        assertFact("Pending credits", "$0.00")
+        assertFact("Refund pending", "$0.00")
         assertFact("Credits already included in charges", "$2.40")
         let capture = XCTAttachment(screenshot: app.screenshot())
         capture.name = "Closed-pickup-after-late-delivery-correction"

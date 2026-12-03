@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Host supplies a live private target and authorization. Merely decoding a reference cannot open this shelf.
 @MainActor struct CaptureReferenceShelf: View {
+    @EnvironmentObject private var household: HouseholdModel
     let target: CaptureTarget
     let initialLabel: String
     var photoOwner: PackageRowPhoto.Owner? = nil
@@ -109,6 +110,7 @@ import SwiftUI
                         let current = try await CaptureMediaStore.shared.read(review.source.reference, target: target, authorize: authorize)
                         guard current == review.source else { throw ScanFailure.stale }
                     })
+                    .environment(\.livePantryHousehold, household)
                 }
             }
         }

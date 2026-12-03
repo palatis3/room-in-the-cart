@@ -165,7 +165,11 @@ test('confirmed receipt, posting suspension and lost access have distinct effect
 
   writeStatus = 200;
   await send('Keep these oats');
-  assert.equal(await status.innerText(), 'Received by the household.');
+  const acknowledgment = await status.innerText();
+  assert.match(acknowledgment, /Received by the household\./);
+  assert.match(acknowledgment, /Keep these oats · Unknown amount/);
+  assert.match(acknowledgment, /Specific pickup details are unavailable here/);
+  assert.match(acknowledgment, /Intended trip · This pickup/);
   assert.equal(await item.inputValue(), '');
   await page.getByRole('heading', { name: 'Keep these oats', exact: true }).waitFor();
   assert.deepEqual(await storedItems(), ['Queued rice']);
@@ -176,4 +180,65 @@ test('confirmed receipt, posting suspension and lost access have distinct effect
   assert.equal(await item.count(), 0);
   assert.deepEqual(await storedItems(), []);
   assert.deepEqual(commands, ['Queued rice', 'Keep these oats', 'Keep these oats']);
+});
+
+test('keyboard selection and reopened receipts show the same pickup at mobile width', async t => {
+  const server = await preview({configFile:false, build:{outDir:'public-build'}, preview:{host:'127.0.0.1',port:0}});
+  t.after(() => server.close());
+  for (const [lang, eligibility, review, send, withdraw, cancel] of [
+    ['en','Next shop only','Review request','Send request','Withdraw','Cancel'],
+    ['es','Solo para la próxima compra','Revisar solicitud','Enviar solicitud','Retirar','Cancelar']
+  ]) {
+    await t.test(lang, async t => {
+      const page = await browser.newPage({locale:lang === 'es' ? 'es-MX' : 'en-US', viewport:{width:390,height:844}});
+      t.after(() => page.close());
+      const pickups = [
+        {shopId:'first', createdAt:'2026-11-12T16:00:00Z', nextShopOnly:false},
+        {shopId:'second', createdAt:'2026-11-12T16:00:30Z', nextShopOnly:true}
+      ];
+      const requests = [], writes = [];
+      await page.route('**/v1/**', async route => {
+        const path = new URL(route.request().url()).pathname;
+        if (path === '/v1/session') return route.fulfill({json:{...session, shopId:null, selectionRequired:true}});
+        if (path === requestsPath) return route.fulfill({json:{requests, nextCursor:null}});
+        if (path.endsWith('/requests/pickups')) return route.fulfill({json:{shops:pickups, nextCursor:null}});
+        assert.equal(path,commandsPath);
+        const cmd = route.request().postDataJSON();
+        writes.push(cmd);
+        const request = {shopId:cmd.shopId, requestId:'own-oats', revision:1,
+          originalItem:cmd.body.originalItem, ownQuantity:cmd.body.ownQuantity, route:cmd.body.route,
+          authoredAt:cmd.body.authoredAt, receivedAt:cmd.body.authoredAt, status:'pending', ownActionAllowed:true};
+        requests.push(request);
+        return route.fulfill({json:{kind:'request.send', operationId:'op', request}});
+      });
+      await page.goto(new URL('/requests?lang='+lang,server.resolvedUrls.local[0]).href);
+      await page.addStyleTag({content:'html {font-size:200%}'});
+      const picker = page.locator('#request-pickup');
+      await picker.focus();
+      assert.ok((await picker.locator('option').allTextContents()).some(option=>option.startsWith(eligibility)));
+      await picker.press(eligibility[0].toLowerCase());
+      assert.equal(await picker.inputValue(),'second');
+      assert.equal(await picker.evaluate(element=>element===document.activeElement),true);
+      await page.locator('#item').fill('Avena');
+      await page.locator('#amount').fill('2 bolsas');
+      await page.getByRole('button',{name:review,exact:true}).press('Enter');
+      assert.equal(await page.locator('#request-review-heading').evaluate(element=>element===document.activeElement),true);
+      assert.ok((await page.locator('form').innerText()).includes(eligibility));
+      await page.getByRole('button',{name:send,exact:true}).press('Enter');
+      const card = page.locator('[data-request-id="own-oats"]');
+      await card.waitFor();
+      pickups.reverse();
+      await page.reload();
+      await page.addStyleTag({content:'html {font-size:200%}'});
+      assert.ok((await card.innerText()).includes(eligibility));
+      const button = card.getByRole('button',{name:withdraw,exact:true});
+      await button.press('Enter');
+      const confirmation = page.locator('#withdraw-confirmation');
+      assert.ok((await confirmation.innerText()).includes(eligibility));
+      await confirmation.getByRole('button',{name:cancel,exact:true}).press('Enter');
+      assert.equal(await button.evaluate(element=>element===document.activeElement),true);
+      assert.deepEqual(writes.map(c=>[c.shopId,c.body.route]),[['second','next']]);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    });
+  }
 });

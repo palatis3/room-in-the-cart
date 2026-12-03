@@ -40,6 +40,40 @@ import CoreDomain
         XCTAssertThrowsError(try edit.option(commitments: commitments, basis: ShopBasis(currency: .usd)))
     }
 
+    func testFirstDinnerListScopeAcceptsFreshPrivateAccessAndRejectsChangedOwnerWorkspaceOrUnlock() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let cleanup = SQLiteFixtureDirectory(directory, test: self)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let name = "DinnerFirstListTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let access = WorkspaceAccess(defaults: defaults)
+        let household = HouseholdModel(outboxURL: directory.appendingPathComponent("outbox.json"))
+        let ledger = LedgerModel(databaseURL: directory.appendingPathComponent("ledger.sqlite"))
+        cleanup.track(ledger)
+        await ledger.open()
+        XCTAssertTrue(ledger.workspace.shops.isEmpty)
+        let workspace = try XCTUnwrap(ledger.sourceWorkspaceID)
+        let owner = try XCTUnwrap(CapturePrivateIdentity.current(access: access, household: household))
+        let origin = DinnerFirstListOrigin(workspace: workspace, owner: owner, accessGeneration: access.generation)
+        XCTAssertTrue(origin.matches(ledger: ledger, access: access, household: household))
+
+        let otherWorkspace = DinnerFirstListOrigin(workspace: UUID(), owner: owner, accessGeneration: access.generation)
+        XCTAssertFalse(otherWorkspace.matches(ledger: ledger, access: access, household: household))
+        let otherRole = CapturePrivateIdentity(actorID: owner.actorID, subject: "other", householdID: "other",
+                                               memberID: "other", role: "editor")
+        let otherOwner = DinnerFirstListOrigin(workspace: workspace, owner: otherRole, accessGeneration: access.generation)
+        XCTAssertFalse(otherOwner.matches(ledger: ledger, access: access, household: household))
+
+        access.background()
+        XCTAssertTrue(access.unlocked)
+        XCTAssertFalse(origin.matches(ledger: ledger, access: access, household: household))
+        access.protect()
+        let locked = DinnerFirstListOrigin(workspace: workspace, owner: owner, accessGeneration: access.generation)
+        XCTAssertFalse(locked.matches(ledger: ledger, access: access, household: household))
+        XCTAssertTrue(ledger.workspace.shops.isEmpty)
+    }
+
     func testDinnerPickupOpeningSeparatesLoadingFailureAndLostAccess() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

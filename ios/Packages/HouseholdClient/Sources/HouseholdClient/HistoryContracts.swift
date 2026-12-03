@@ -241,7 +241,21 @@ public struct HistoryPriceObservationPage: Codable, Equatable, Sendable {
 public struct HistoryBudgetPeriodReference: Codable, Equatable, Identifiable, Sendable {
     public var id: String { periodId }
     public let periodId: String; public let revision: Int; public let updatedAt: String
-    public init(periodId: String, revision: Int, updatedAt: String) { self.periodId = periodId; self.revision = revision; self.updatedAt = updatedAt }
+    public struct Heading: Codable, Equatable, Sendable {
+        public let title, startsAt, endsAt, timeZoneId: String
+        public init(_ period: HistoryBudgetPeriod) {
+            title = period.title; startsAt = period.startsAt; endsAt = period.endsAt; timeZoneId = period.timeZoneId
+        }
+        var valid: Bool {
+            guard HistoryValidation.text(title, 512), TimeZone(identifier: timeZoneId) != nil,
+                  let start = HistoryValidation.date(startsAt), let end = HistoryValidation.date(endsAt) else { return false }
+            return start < end
+        }
+    }
+    public let heading: Heading?
+    public init(periodId: String, revision: Int, updatedAt: String, heading: Heading? = nil) {
+        self.periodId = periodId; self.revision = revision; self.updatedAt = updatedAt; self.heading = heading
+    }
 }
 public struct HistoryBudgetPeriodPage: Codable, Equatable, Sendable {
     public let periods: [HistoryBudgetPeriodReference]; public let nextCursor: String?

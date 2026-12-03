@@ -3,6 +3,12 @@ import XCTest
 
 final class DinnerDecisionSheetUITests: XCTestCase {
     private let app = XCUIApplication()
+
+    override func setUp() {
+        super.setUp()
+        // iOS 17 can quarantine the app for AX query logging during long UI tests.
+        if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
+    }
     func testEnglishPaidGroupReplacementAndGuestCancellation() { exercise("en") }
     func testSpanishPaidGroupReplacementAndGuestCancellation() { exercise("es") }
 
@@ -49,19 +55,182 @@ final class DinnerDecisionSheetUITests: XCTestCase {
     }
 
     func testNamedPlanningSeatOpensRealThreeNightGroceryReview() {
+        exerciseThreeNights(spanish: false)
+    }
+
+    func testSpanishLargestTypeThreeNightReviewRetainsItsPricesAndSelectionsOnBack() {
+        exerciseThreeNights(spanish: true)
+    }
+
+    private func exerciseThreeNights(spanish: Bool) {
         continueAfterFailure = false
-        app.launchArguments = ["--ui-testing", "--ui-testing-three-dinner-seat", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments = ["--ui-testing", "--ui-testing-three-dinner-seat", "-AppleLanguages",
+                               spanish ? "(es-MX)" : "(en)", "-AppleLocale", spanish ? "es_MX" : "en_US"]
+        if spanish {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName",
+                                    "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
         app.launch()
         tap(app.buttons["dinner.threeNightBasket"])
         XCTAssertFalse(app.buttons["membership.sample"].exists)
-        for number in 1...3 {
-            let night = app.staticTexts.matching(NSPredicate(format: "label =[c] %@", "Night \(number)")).firstMatch
-            reveal(night)
+        func nightValues(returningFromBottom: Bool = false) -> [String] {
+            (0..<3).map { index in
+                let picker = app.datePickers["dinner.basket.night.\(index)"]
+                revealBasketFacts(picker, towardTop: returningFromBottom && index == 0)
+                // iOS 17's compact picker container can expose an empty string.
+                // Its native date button carries the localized selected date.
+                if let value = picker.value as? String, !value.isEmpty { return value }
+                let button = picker.buttons.firstMatch
+                if button.exists, let value = button.value as? String, !value.isEmpty { return value }
+                let date = picker.buttons.matching(NSPredicate(format: "label MATCHES %@", ".*[0-9]{4}.*")).firstMatch
+                if date.exists { return date.label }
+                XCTFail("Missing selected date for night \(index + 1): " + picker.debugDescription)
+                return ""
+            }
         }
-        tap(app.buttons["Review groceries and prices"])
-        reveal(app.buttons["dinner.basket.search"])
+        let dates = nightValues()
+        XCTAssertEqual(Set(dates).count, 3)
+        let lunch = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Almuerzo'")).firstMatch
+        reveal(lunch)
+        let reserved = lunch.label
+        // Expand the optional recipe controls so even the standard English
+        // fixture advances from a scrolled setup page.
+        let selectionTitle = spanish ? "Cambiar las recetas seleccionadas" : "Change selected recipes"
+        let selectionRow = app.cells.containing(.any, identifier: selectionTitle).firstMatch
+        reveal(selectionRow)
+        // On iOS 17 the disclosure title and its trailing control are siblings.
+        selectionRow.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        let candidate = app.switches.matching(NSPredicate(format: "label CONTAINS 'Tacos'")).firstMatch
+        reveal(candidate)
+        XCTAssertEqual(candidate.value as? String, "1")
+        let review = app.buttons["dinner.basket.review"]
+        reveal(review)
+        let reviewFrame = review.frame
+        capture(spanish ? "Antes de revisar las compras · es-MX · AX5" : "Before opening grocery review · English")
+        review.tap()
+        func assertHeading(_ id: String) {
+            let heading = app.staticTexts[id]
+            XCTAssertTrue(heading.waitForExistence(timeout: 5))
+            let bar = app.navigationBars.containing(.button, identifier: "dinnerDecisionCancel").firstMatch
+            XCTAssertTrue(bar.exists)
+            XCTAssertGreaterThanOrEqual(heading.frame.minY, bar.frame.maxY - 1)
+            XCTAssertTrue(app.windows.firstMatch.frame.contains(heading.frame))
+            XCTAssertTrue(heading.isHittable)
+        }
+        assertHeading("dinner.basket.groceriesHeading")
+        capture(spanish ? "Revisión de compras · es-MX · AX5" : "Grocery review · English")
+        let equivalent = equivalenceDecision
+        confirmSameGrocery(equivalent)
+        let reviewedChoice = app.descendants(matching: equivalent.elementType)
+            .matching(identifier: equivalent.identifier).firstMatch
+        let search = app.buttons["dinner.basket.search"]
+        reveal(search)
+        let searchFrame = search.frame
+        capture(spanish ? "Revisión de compras · botón de búsqueda · es-MX · AX5" : "Grocery review · search button · English")
+        search.tap()
+        assertHeading("dinner.basket.combinationsHeading")
+        capture(spanish ? "Combinaciones de cenas · es-MX · AX5" : "Dinner combinations · English")
+        for meal in ["Arroz", "Tacos", "Bean soup"] {
+            let facts = app.descendants(matching: .any).matching(NSPredicate(
+                format: "identifier BEGINSWITH 'dinner.basket.meal.' AND label CONTAINS %@", meal)).firstMatch
+            revealBasketFacts(facts)
+            if meal == "Arroz" {
+                XCTAssertTrue(facts.label.contains(spanish ? "Almuerzo · 1 porción" : "Almuerzo · 1 serving"), facts.label)
+            }
+        }
+        let cost = app.staticTexts["dinner.basket.priceCoverage"]
+        reveal(cost)
+        XCTAssertEqual(cost.label, spanish ? "Todavía no hay productos con precio calculado" : "No groceries priced yet")
+        tap(app.buttons["dinner.basket.backToGroceries"])
+        XCTAssertTrue(search.isHittable)
+        XCTAssertEqual(search.frame.midY, searchFrame.midY, accuracy: 12)
+        capture(spanish ? "Regreso a las compras · es-MX · AX5" : "Back to reviewed groceries · English")
+        revealBasketFacts(reviewedChoice, towardTop: true)
+        XCTAssertEqual(reviewedChoice.value as? String, "1")
+        tap(app.buttons["dinner.basket.backToNights"])
+        XCTAssertTrue(review.isHittable)
+        XCTAssertEqual(review.frame.midY, reviewFrame.midY, accuracy: 12)
+        capture(spanish ? "Regreso a las noches elegidas · es-MX · AX5" : "Back to selected nights · English")
+        revealBasketFacts(candidate, towardTop: true)
+        XCTAssertEqual(candidate.value as? String, "1")
+        revealBasketFacts(lunch, towardTop: true)
+        XCTAssertEqual(lunch.label, reserved)
+        XCTAssertEqual(nightValues(returningFromBottom: true), dates)
+        XCTAssertFalse(app.buttons["dinnerApply"].exists)
         XCTAssertFalse(app.buttons["membership.sample"].exists)
-        capture("Named adult · real three-night grocery review")
+        if !spanish {
+            tap(review)
+            tap(search)
+            tap(app.buttons["dinner.basket.reviewDinners"])
+            var ids: [String] = []
+            for title in ["Arroz", "Tacos", "Bean soup"] {
+                let row = app.descendants(matching: .any).matching(NSPredicate(
+                    format: "identifier BEGINSWITH 'dinnerPreviewMeal-' AND label CONTAINS %@", title)).firstMatch
+                revealBasketFacts(row)
+                ids.append(row.identifier)
+            }
+            XCTAssertEqual(Set(ids).count, 3)
+            let apply = app.buttons["dinnerApply"]
+            reveal(apply)
+            XCTAssertEqual(apply.label, "Add 3 dinners")
+            apply.tap()
+            let saved = app.descendants(matching: .any).matching(identifier: "dinner.schedule.saved").firstMatch
+            XCTAssertTrue(saved.waitForExistence(timeout: 10))
+            XCTAssertEqual(saved.label, "Three dinners added")
+            for id in ids { revealBasketFacts(app.descendants(matching: .any).matching(identifier: id).firstMatch) }
+            XCTAssertFalse(app.buttons["dinnerApply"].exists)
+            capture("Three saved dinners and their original occurrence identities · English")
+        }
+    }
+
+    func testSpanishThreeNightSubtotalSeparatesPricedPacksFromMissingBeans() {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "--ui-testing-three-dinner-seat", "--ui-testing-basket-partial",
+                               "-AppleLanguages", "(es-MX)", "-AppleLocale", "es_MX"]
+        app.launch()
+        tap(app.buttons["dinner.threeNightBasket"])
+        tap(app.buttons["dinner.basket.review"])
+        confirmSameGrocery(equivalenceDecision)
+        tap(app.buttons["dinner.basket.search"])
+        let cost = app.staticTexts["dinner.basket.priceCoverage"]
+        reveal(cost)
+        // Six on the list plus six for Arroz and four for Tacos need two $2.40 packs.
+        XCTAssertTrue(cost.label.contains("4.80"), cost.label)
+        let missing = app.staticTexts["dinner.basket.missing"]
+        reveal(missing)
+        XCTAssertTrue(missing.label.contains("1"), missing.label)
+        capture("Subtotal de dos paquetes y un producto sin precio · es-MX")
+    }
+
+    private func revealBasketFacts(_ item: XCUIElement, towardTop: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
+        // Read-only row summaries don't handle taps. Check their frame against
+        // the presented viewport and leave hit testing to actionable controls.
+        let bar = app.navigationBars.containing(.button, identifier: "dinnerDecisionCancel").firstMatch
+        let receiptBar = app.navigationBars.containing(.button, identifier: "dinner.schedule.closeReceipt").firstMatch
+        let top = (bar.exists ? bar : receiptBar).frame.maxY
+        let window = app.windows.firstMatch.frame
+        let bottom = window.maxY - 24
+        for attempt in 0..<18 {
+            let frame = item.exists ? item.frame : .zero
+            if !frame.isEmpty, frame.midY >= top, frame.midY <= bottom { return }
+            if frame.isEmpty ? (attempt < 11) != towardTop : frame.midY > bottom { app.swipeUp() }
+            else { app.swipeDown() }
+        }
+        XCTFail("Dinner facts did not enter the viewport: " + app.debugDescription, file: file, line: line)
+    }
+
+    private var equivalenceDecision: XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH 'dinner.basket.combine.' AND value IN %@", ["0", "1"])).firstMatch
+    }
+
+    private func confirmSameGrocery(_ row: XCUIElement) {
+        reveal(row)
+        XCTAssertEqual(row.value as? String, "0", row.debugDescription)
+        // The whole labeled row activates this decision. Its synthesized AX
+        // representation can include a nested switch with no physical frame.
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertEqual(row.value as? String, "1", row.debugDescription)
     }
 
     func testCurrentDinnerCostSeparatesServingValueFromPackagesAndCheckout() {

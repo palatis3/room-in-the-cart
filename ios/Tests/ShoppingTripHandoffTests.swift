@@ -1,9 +1,113 @@
 import CoreDomain
+import LocalStore
 import SQLite3
 import XCTest
 @testable import RoomInTheCart
 
 @MainActor final class ShoppingTripHandoffTests: XCTestCase {
+    func testRestoredCheckedHistoryResolvesTheOriginalListWithoutSelectingOne() throws {
+        var source = ShoppingLedger(title: "Mercado")
+        let other = ShoppingLedger(title: "Mercado")
+        let milk = try source.addManualLine(name: "Leche", quantity: nil)
+        try source.setChecked(lineID: milk, checked: true)
+        let data = try JSONEncoder().encode(LedgerWorkspace(shops: [other, source], selectedShopID: nil))
+        let restored = try JSONDecoder().decode(LedgerWorkspace.self, from: data)
+        let history = try XCTUnwrap(restored.checkedGroceryHistorySource)
+        XCTAssertEqual(history.shop.id, source.id)
+        XCTAssertEqual(history.latest?.id, milk)
+        XCTAssertEqual(history.latest?.checkedAt, source.lines.first?.checkedAt)
+        XCTAssertNil(restored.selectedShopID)
+        let emptyHistory = try XCTUnwrap(LedgerWorkspace(shops: [other]).checkedGroceryHistorySource)
+        XCTAssertEqual(emptyHistory.shop.id, other.id)
+        XCTAssertNil(emptyHistory.latest)
+        XCTAssertNil(LedgerWorkspace().checkedGroceryHistorySource)
+    }
+
+    func testUnavailablePrivatePriceReaderCanRetryAndRevokedAccessSkipsFactory() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let fixture = SQLiteFixtureDirectory(directory, test: self)
+        let store = try ComparisonStore(url: directory.appendingPathComponent("pantry.sqlite"), inventoryEnabled: true)
+        fixture.track(store)
+        let pantry = PantryModel(repository: PantryRepository(store: store, authorize: { true }))
+        var reader = PickedPriceReader.opening
+        reader.open(authorized: true, makePantry: { nil })
+        guard case .unavailable = reader else { return XCTFail("An unavailable private store must finish the attempt.") }
+        reader.open(authorized: true, makePantry: { pantry })
+        guard case let .ready(recovered) = reader else { return XCTFail("A successful retry should open the comparison.") }
+        XCTAssertTrue(recovered === pantry)
+        reader.open(authorized: false) { XCTFail("Access changed before lookup"); return pantry }
+        guard case .unavailable = reader else { return XCTFail("Revoking access must clear the reader.") }
+    }
+
+    func testShopCheckRejectsSavedOutcomeAndSameNameNewVisitReleasesOnlyUnavailability() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let cleanup = SQLiteFixtureDirectory(directory, test: self)
+        let model = LedgerModel(databaseURL: directory.appendingPathComponent("ledger.sqlite"))
+        cleanup.track(model)
+        await model.open()
+        var shop = ShoppingLedger(basis: .init(branch: "Mercado"))
+        let lime = try shop.addManualLine(name: "Limón", quantity: .init(amount: Rational(3), unit: .count, originalLiteral: "3"))
+        let milk = try shop.addManualLine(name: "Leche", quantity: nil)
+        try shop.pickPart(lineID: lime, amount: .one, expectedRevision: shop.revisionID)
+        try shop.recordPickedPrice(lineID: lime, expectedRevision: shop.revisionID, total: .init(minorUnits: 125),
+                                   membership: false, weighted: false, conditionsConfirmed: false)
+        try shop.markUnavailable(lineID: lime, expectedRevision: shop.revisionID)
+        try shop.setChecked(lineID: milk, checked: true)
+        try shop.setBudgetFlexible(lineID: milk, expectedRevision: shop.revisionID, flexible: true)
+        try shop.leaveForNextTrip(lineID: milk, expectedRevision: shop.revisionID)
+        let saved = await model.change(key: "trip") { $0.shops = [shop]; $0.selectedShopID = shop.id }
+        XCTAssertTrue(saved)
+        let original = try XCTUnwrap(model.shop)
+        XCTAssertTrue(try XCTUnwrap(original.stopOutcomeLabel(for: original.lines[0])).contains("Mercado"))
+        let checked = await model.changeGroceryCheck(original.lines[0], in: original, checked: true)
+        XCTAssertFalse(checked)
+        XCTAssertEqual(model.shop, original)
+        try shop.startShoppingStop(named: "Mercado", expectedRevision: shop.revisionID)
+        let reopened = try JSONDecoder().decode(ShoppingLedger.self, from: JSONEncoder().encode(shop))
+        XCTAssertNotEqual(reopened.currentStop.id, original.currentStop.id)
+        XCTAssertNil(reopened.stopOutcomeLabel(for: reopened.lines[0]))
+        XCTAssertEqual(reopened.stopOutcomeLabel(for: reopened.lines[1]), tripText("Left for next time"))
+        XCTAssertEqual(reopened.pickedCartSubtotal, original.pickedCartSubtotal)
+        XCTAssertEqual(try reopened.pickedQuantity(forLineID: lime)?.amount, .one)
+        XCTAssertEqual(try reopened.outstandingQuantity(forLineID: lime)?.amount, try Rational(2))
+        let moved = await model.change(key: "next-stop") { $0.shops = [reopened] }
+        XCTAssertTrue(moved)
+        let quickPick = await model.changeGroceryCheck(reopened.lines[0], in: reopened, checked: true)
+        let deferredPick = await model.changeGroceryCheck(reopened.lines[1], in: reopened, checked: true)
+        XCTAssertFalse(quickPick)
+        XCTAssertFalse(deferredPick)
+        XCTAssertEqual(model.shop, reopened)
+    }
+
+    func testPriceComparisonRequiresPhysicalBasisAndPreservesEnteredCurrency() throws {
+        let english = PickedShelfPrice(rate: .init(minorUnits: 180, currency: .usd), unit: .pound, measured: nil)
+        let spanish = PickedShelfPrice(rate: .init(minorUnits: 4800, currency: .mxn), unit: .kilogram, measured: nil)
+        for (rate, product) in [(english, "Limes"), (spanish, "Limones")] {
+            let offer = try XCTUnwrap(rate.comparisonOffer(product: product))
+            XCTAssertEqual(offer.product, product)
+            XCTAssertEqual(offer.pack?.perPackage.unit, rate.unit)
+            XCTAssertEqual(offer.pack?.perPackage.amount, .one)
+            XCTAssertEqual(offer.currency, rate.rate.currency.rawValue)
+            XCTAssertEqual(offer.amountMinor, rate.rate.minorUnits)
+            XCTAssertNil(offer.tax)
+        }
+        let offer = try XCTUnwrap(spanish.comparisonOffer(product: "Limones"))
+        let now = Date()
+        func record(_ variant: String, currency: String = "MXN", unit: UnitOfMeasure = .kilogram) -> PrivatePriceEvidence {
+            .init(id: UUID(), source: .paidManual, name: "Limones", variant: variant, store: "Mercado", date: now,
+                  currencyCode: currency, amountMinor: 3500, pack: .init(perPackage: .init(amount: .one, unit: unit, originalLiteral: "1")),
+                  sourceText: variant)
+        }
+        let persian = record("Persa"), mexican = record("Mexicano")
+        let candidates = offer.candidates(in: [persian, mexican, record("Persa", currency: "USD"), record("Persa", unit: .count)], through: now)
+        XCTAssertEqual(Set(candidates.map(\.id)), [persian.id, mexican.id])
+        XCTAssertNil(offer.purchase(in: candidates, chosenID: nil))
+        XCTAssertEqual(offer.purchase(in: candidates, chosenID: mexican.id)?.id, mexican.id)
+        XCTAssertNil(try offer.unitRates(for: mexican, adjustments: [], sameBasisConfirmed: false))
+        XCTAssertNil(PickedShelfPrice(rate: spanish.rate, unit: .count, measured: nil).comparisonOffer(product: "Limones"))
+    }
+
     func testStoreSearchAmountsSurviveReopeningWithoutChangingThePickIntent() throws {
         var shop = ShoppingLedger(title: "Week", basis: .init(branch: "North", mode: .inStore))
         let stop = shop.currentStop

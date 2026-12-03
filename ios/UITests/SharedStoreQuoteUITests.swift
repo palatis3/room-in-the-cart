@@ -9,6 +9,8 @@ import XCTest
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication(bundleIdentifier:"dev.roominthecart.app.debug")
+        // The iOS 17 XCTest activity logger can terminate the app during this two-store edit.
+        if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
         app.launchArguments = ["--ui-testing","--shared-store-quotes-fixture","-AppleLanguages","(en)","-AppleLocale","en_US","-UIPreferredContentSizeCategoryName","UICTContentSizeCategoryL"]
         app.launchEnvironment["RITC_QUOTES_FIXTURE_WORKSPACE"] = workspace
         app.launchEnvironment["RITC_QUOTES_FIXTURE_RESET"] = "1"
@@ -24,9 +26,17 @@ import XCTest
         assertLabel("sharedQuotes.secondFacts",contains:"$39.00")
         assertLabel("sharedQuotes.cashDelta",contains:"$1.00")
         capture("S27-known-checkout-trip-and-time-review")
-        tap(app.buttons["Cancel"])
-        counter("saves",0); counter("proposals",0); counter("adoptions",0)
-        tap(element("sharedQuotes.reviewSave")); confirm()
+        cancelQuoteReview()
+        let reviewSave = app.buttons["sharedQuotes.reviewSave"]
+        let returned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: reviewSave)
+        XCTAssertEqual(XCTWaiter.wait(for: [returned], timeout: 8), .completed)
+        XCTAssertTrue(scrollableArea().contains(CGPoint(x: reviewSave.frame.midX, y: reviewSave.frame.midY)),
+                      "Cancel must return to the private review action in the populated editor")
+        counter("saves",0); counter("proposals",0); counter("adoptions",0); counter("posts",0)
+        reviewSave.tap()
+        assertLabel("sharedQuotes.firstFacts",contains:"$38.00")
+        assertLabel("sharedQuotes.secondFacts",contains:"$39.00")
+        confirm()
         counter("saves",1); counter("proposals",0); counter("adoptions",0)
 
         tap(element("sharedQuotes.enter"))
@@ -37,26 +47,42 @@ import XCTest
         assertVisibleLabel("sharedQuotes.breakEven", contains: "$3.00")
         capture("S27-unknown-trip-three-dollar-break-even")
         confirm(); counter("saves",2); counter("proposals",0)
-        XCTAssertTrue(app.buttons["East unknown / West unknown"].exists, "Both edited labels must survive the private save")
+        XCTAssertTrue(pair("East unknown / West unknown").exists, "Both edited labels must survive the private save")
 
-        tap(app.buttons["East / West"])
-        tap(element("sharedQuotes.select.second"))
-        counter("adoptions",0)
+        let known = pair("East / West")
+        reveal(known, fullyVisible: true)
+        XCTAssertTrue(known.label.contains("Saved privately by you"))
+        let pairID = String(known.identifier.dropFirst("sharedQuotes.pair.".count))
+        XCTAssertNotNil(UUID(uuidString: pairID))
+        expand(known)
+        let proposeWest = app.buttons["sharedQuotes.select." + pairID + ".second"]
+        reveal(proposeWest, fullyVisible: true)
+        XCTAssertEqual(proposeWest.label, "Review proposing West branch")
+        XCTAssertTrue(proposeWest.isEnabled)
+        proposeWest.tap()
+        cancelQuoteReview()
+        counter("proposals",0); counter("adoptions",0)
+        reveal(proposeWest, fullyVisible: true)
+        proposeWest.tap()
         confirm(); counter("proposals",1); counter("adoptions",0)
         capture("S27-private-save-separated-from-explicit-proposal")
 
-        tap(element("fixture.s27.switch"))
-        openComparison()
-        XCTAssertFalse(app.buttons["East unknown / West unknown"].exists,"The shopper must not see another adult's unproposed private quote")
-        tap(app.buttons["East / West"])
+        openShopperComparison()
+        XCTAssertFalse(pair("East unknown / West unknown").exists,"The shopper must not see another adult's unproposed private quote")
+        let proposed = app.buttons["sharedQuotes.pair." + pairID]
+        reveal(proposed, fullyVisible: true)
+        XCTAssertTrue(proposed.label.contains("Proposed branch · West branch"))
+        expand(proposed)
         // XCTest can report a lazy Form row hittable when only its edge meets the home indicator.
-        let proposalID = "sharedQuotes.reviewProposal"
+        let proposalID = "sharedQuotes.reviewProposal." + pairID + ".second"
         guard let row = visibleQuoteRow(proposalID) else { return }
+        XCTAssertEqual(row.label, "Review adopting West branch")
         XCTAssertTrue(row.isEnabled)
         let proposal = app.buttons[proposalID]
         XCTAssertTrue(proposal.isHittable)
         proposal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         guard let apply = visibleQuoteRow("sharedQuotes.confirm") else { return }
+        XCTAssertEqual(apply.label, "Use West branch for this draft")
         XCTAssertFalse(apply.isEnabled,"Shopper must acknowledge exact adoption")
         counter("adoptions",0)
         capture("S27-assigned-shopper-explicit-adoption-review")
@@ -158,7 +184,7 @@ import XCTest
         reveal(eligibility)
         XCTAssertEqual(eligibility.value as? String, "0", "Fresh quotes need their own eligibility review")
         counter("saves",0); counter("proposals",0); counter("adoptions",0)
-        tap(element("fixture.s27.switch")); openComparison()
+        openShopperComparison()
         let named = element("sharedQuotes.grant.33333333-3333-4333-8333-333333333333")
         reveal(named)
         XCTAssertEqual(named.label,"Review revoking budget access from Second adult")
@@ -172,6 +198,21 @@ import XCTest
         XCTAssertEqual(app.textFields.matching(identifier:id).firstMatch.value as? String,value)
     }
     private func openAdult() { app.launch(); openComparison() }
+    private func openShopperComparison() {
+        if #unavailable(iOS 18) {
+            // On this runtime the adult's quote is a scoped sheet above Household.
+            let close = app.buttons["sharedQuotes.close"]
+            XCTAssertTrue(close.isHittable)
+            close.tap()
+            let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: close)
+            XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 6), .completed)
+        }
+        let memberSwitch = app.buttons["fixture.s27.switch"]
+        XCTAssertEqual(memberSwitch.label, "Use shopper")
+        tap(memberSwitch)
+        openComparison()
+    }
+
     private func openComparison() {
         let link = app.buttons["sharedShop.storeQuotes"]
         reveal(link, fullyVisible: true)
@@ -205,6 +246,12 @@ import XCTest
         enterValue(trip,into:prefix+"tripCash")
         fill(minutes,into:prefix+"extraMinutes",requireDone:true)
     }
+    private func cancelQuoteReview() {
+        let cancel = app.buttons["sharedQuotes.cancelReview"]
+        reveal(cancel, fullyVisible: true)
+        XCTAssertEqual(cancel.label, "Cancel")
+        cancel.tap()
+    }
     private func confirm() {
         let confirmID = "sharedQuotes.confirm"
         let acknowledgmentID = "sharedQuotes.acknowledged"
@@ -228,6 +275,15 @@ import XCTest
         let label = id == "saves" ? "Saves":id == "proposals" ? "Proposals":id == "adoptions" ? "Adoptions":"POSTs"
         let expectation = XCTNSPredicateExpectation(predicate:NSPredicate(format:"exists == true AND label == %@","\(label): \(n)"),object:element("fixture.s27."+id))
         XCTAssertEqual(XCTWaiter.wait(for:[expectation],timeout:12),.completed)
+    }
+    private func expand(_ header: XCUIElement) {
+        XCTAssertEqual(header.value as? String, "Collapsed")
+        header.tap()
+        let pending = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Expanded"), object: header)
+        XCTAssertEqual(XCTWaiter.wait(for: [pending], timeout: 6), .completed)
+    }
+    private func pair(_ names: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "sharedQuotes.pair.", names)).firstMatch
     }
     private func element(_ id: String) -> XCUIElement { app.descendants(matching:.any).matching(identifier:id).firstMatch }
     private func tap(_ target: XCUIElement) { reveal(target); XCTAssertTrue(target.isHittable,target.debugDescription); target.tap() }

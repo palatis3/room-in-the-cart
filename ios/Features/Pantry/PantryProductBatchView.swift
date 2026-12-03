@@ -21,6 +21,7 @@ struct PantryProductBatchView: View {
     @AccessibilityFocusState private var feedbackFocused: Bool
     @State private var createdLotIDs = Set<UUID>()
     @State private var savedRows: [UUID: UUID] = [:]
+    @State private var selectedSavedLot: PantrySavedLotRoute?
     @State private var merchant = ""
     @State private var purchaseTimeZone = TimeZone.current
     @State private var date = Calendar.current.startOfDay(for: Date())
@@ -122,6 +123,7 @@ struct PantryProductBatchView: View {
 
     var body: some View {
         Group { content }
+            .pantrySavedLotNavigation(model: model, selection: $selectedSavedLot)
             .task(id: access?.scope) { inspectPending() }
             .onChange(of: scene) { _, phase in
                 if phase == .background { invalidateReview() }
@@ -439,8 +441,11 @@ struct PantryProductBatchView: View {
                     }
                     if let encoded, !encoded.isEmpty { LabeledContent(pantryText("Encoded package date"), value: encoded) }
                     if let dateWording { LabeledContent(pantryText("Printed wording to review"), value: dateWording) }
-                    PantrySavedLotLink(model: model, lotID: id, scope: access.scope, label: value,
-                                       identifier: "productBatch.openLot." + (ordinal.map(String.init) ?? id.uuidString))
+                    PantrySavedLotLink(model: model, lotID: id, scope: access.scope, selection: $selectedSavedLot) {
+                        Text(pantryText("Open saved batch"))
+                    }
+                    .accessibilityLabel(pantryText("Open saved batch") + " · " + value)
+                    .accessibilityIdentifier("productBatch.openLot." + (ordinal.map(String.init) ?? id.uuidString))
                     barcodeLookupNote(lot.packageCode)
                     NavigationLink(pantryText("Add a date or reminder")) {
                         PackageDateChoices(model: model, lot: lot, access: access, code: code, reviewedDateWording: dateWording)

@@ -597,7 +597,8 @@ public struct TwoStoreQuoteResult: Equatable, Sendable {
     public let tripCashChange: Money?
     public let extraMinutesChange: Int?
     public let preferredByTotalCash: UUID?
-    /// Maximum B incremental trip cash to equal A's known total, not a saving claim.
+    /// Extra cash for the unpriced trip that would match the other complete plan.
+    public let firstTripCashBreakEven: Money?
     public let secondTripCashBreakEven: Money?
     public let issues: [String]
 
@@ -688,10 +689,11 @@ public enum TwoStoreQuoteEngine {
         let tripDelta = try comparable ? at.total.exact.flatMap { av in try bt.total.exact.map { try $0.subtracting(av) } } : nil
         let minutes = comparable ? a.trip.extraMinutes.flatMap { av in b.trip.extraMinutes.map { $0 - av } } : nil
         let preferred = comparable && coverage ? tripDelta.flatMap { $0.minorUnits == 0 ? nil : ($0.minorUnits < 0 ? b.id : a.id) } : nil
-        let breakEven: Money?
-        if comparable, coverage, case .unknown = b.trip.incrementalCash, let totalA = at.total.exact, let checkoutB = br.total.exact {
-            let difference = try totalA.subtracting(checkoutB); breakEven = difference.minorUnits >= 0 ? difference : nil
-        } else { breakEven = nil }
+        func breakEven(_ option: StoreQuoteOption, checkout: Money?, otherTotal: Money?) throws -> Money? {
+            guard comparable, coverage, case .unknown = option.trip.incrementalCash,
+                  let checkout, let otherTotal, otherTotal.minorUnits >= checkout.minorUnits else { return nil }
+            return try otherTotal.subtracting(checkout)
+        }
         var issues: [String] = []
         if !comparable { issues.append("Compare complete single-store plans for the same commitments and scope") }
         if a.available != true || b.available != true { issues.append("Required product availability is unknown or unavailable") }
@@ -707,7 +709,8 @@ public enum TwoStoreQuoteEngine {
         return TwoStoreQuoteResult(first: .init(optionID: a.id, checkout: ar, tripInclusive: at, extraMinutes: a.trip.extraMinutes, coverageConfirmed: eligibleA, minimumStatus: minimumA),
             second: .init(optionID: b.id, checkout: br, tripInclusive: bt, extraMinutes: b.trip.extraMinutes, coverageConfirmed: eligibleB, minimumStatus: minimumB),
             comparable: comparable, itemSubtotalChange: items, checkoutChange: checkoutDelta, tripCashChange: tripDelta, extraMinutesChange: minutes,
-            preferredByTotalCash: preferred, secondTripCashBreakEven: breakEven, issues: issues)
+            preferredByTotalCash: preferred, firstTripCashBreakEven: try breakEven(a, checkout: ar.total.exact, otherTotal: bt.total.exact),
+            secondTripCashBreakEven: try breakEven(b, checkout: br.total.exact, otherTotal: at.total.exact), issues: issues)
     }
     public static func previewAdoption(_ pair: TwoStoreQuotePair, optionID: UUID, basis: ShopBasis,
         ledger: ShoppingLedger, state: DinnerPlanningState, access: DinnerAccessContext, phase: BasketPhase, at now: Date) throws -> DinnerPreview {

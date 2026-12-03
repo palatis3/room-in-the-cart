@@ -104,7 +104,11 @@ export async function createRuntime(environment: NodeJS.ProcessEnv = process.env
     const voiceAssistance = VoiceAssistance.configured(environment, receiptAssistance?.budget);
     const { primary, review, notifications } = appleGatewaysFromEnvironment(environment);
     const closedReview = ClosedReview.configured(environment);
-    const server = createHTTPServer({ ...(closedReview ? {closedReview} : {}), ...(voiceAssistance ? {voiceAssistance} : {}), repository, verifier, billing: new BillingService(primary, review, notifications), renewalNotices:renewalConfig(environment),
+    const trialHousehold = environment.APPLE_FIRST_CHECKOUT_REVIEW_TRIAL === '1' ? closedReview?.householdId : undefined;
+    if (environment.APPLE_FIRST_CHECKOUT_REVIEW_TRIAL && (!trialHousehold || !review?.householdIDs.has(trialHousehold))) {
+      throw new Error('First checkout trial requires an explicit closed Sandbox review household');
+    }
+    const server = createHTTPServer({ ...(closedReview ? {closedReview} : {}), ...(voiceAssistance ? {voiceAssistance} : {}), repository, verifier, billing: new BillingService(primary, review, notifications, trialHousehold), renewalNotices:renewalConfig(environment),
       privacy,guardian:guardian.service, ...(receiptAssistance ? { receiptAssistance } : {}),
       ...(webOrigin ? { webOrigin } : {}), ...(browserAuth ? { browserAuth } : {}), ...(clientAddress ? { clientAddress } : {}) });
     server.requestTimeout = 15_000;

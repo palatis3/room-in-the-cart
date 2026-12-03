@@ -51,6 +51,8 @@ struct PantryShelfView: View {
                                     shelfLot(lot, session: session, snapshot: snapshot, access: access)
                                 }
                             }
+                            .disclosureGroupStyle(LabeledFormDisclosureStyle(label: pantryText("Other batches to check"),
+                                                                            identifier: "pantry.shelf.otherBatches"))
                         }
                         if !answered.isEmpty {
                             DisclosureGroup(pantryText("Reviewed batches")) {
@@ -58,6 +60,8 @@ struct PantryShelfView: View {
                                     shelfLot(lot, session: session, snapshot: snapshot, access: access)
                                 }
                             }
+                            .disclosureGroupStyle(LabeledFormDisclosureStyle(label: pantryText("Reviewed batches"),
+                                                                            identifier: "pantry.shelf.reviewedBatches"))
                         }
                         Button(pantryText("Add a found item")) { editingSession = session; adding = true; editingLot = nil; sheet = .found(session) }
                     } header: {
@@ -95,6 +99,7 @@ struct PantryShelfView: View {
         .navigationTitle(pantryText("Count one shelf"))
         .privacySensitive()
         .onChange(of: location) { _, _ in selected.removeAll() }
+        .accessibilityHidden(sheet != nil)
         .modifier(PantryEntryPresentation(model: model, accessAllowed: presentation != nil, sheet: $sheet, handlesReview: sheet != nil, didSave: {
             defer { editingSession = nil; editingLot = nil; adding = false }
             guard let access, let original = editingSession, let saved = model.savedLotID,

@@ -80,9 +80,10 @@ export function compareStoreQuotes(pair: StoreQuoteOptions, commitmentIds?: stri
             headroomMinor: known ? amountMinor - total : null,
         };
     };
-    const secondBreakEven = comparable && coverageConfirmed && second.tripMinor === null
-        && firstTrip !== null && secondCheckout !== null && firstTrip >= secondCheckout
-        ? firstTrip - secondCheckout : null;
+    const breakEven = (tripCash: number | null, checkout: number | null, otherTotal: number | null) => {
+        if (!comparable || !coverageConfirmed || tripCash !== null || checkout === null || otherTotal === null || otherTotal < checkout) return null;
+        return otherTotal - checkout;
+    };
     return {
         comparable, firstCheckout, secondCheckout, firstTrip, secondTrip,
         itemDelta: comparable ? delta(first.itemsMinor, second.itemsMinor) : null,
@@ -90,7 +91,9 @@ export function compareStoreQuotes(pair: StoreQuoteOptions, commitmentIds?: stri
         cashDelta,
         minutesDelta: comparable ? delta(first.extraMinutes, second.extraMinutes) : null,
         preferred: coverageConfirmed && cashDelta !== null && cashDelta !== 0 ? (cashDelta < 0 ? 'second' : 'first') : null,
-        secondBreakEven, firstCap: capResult(first), secondCap: capResult(second),
+        firstBreakEven: breakEven(first.tripMinor, firstCheckout, secondTrip),
+        secondBreakEven: breakEven(second.tripMinor, secondCheckout, firstTrip),
+        firstCap: capResult(first), secondCap: capResult(second),
     };
 }
 export class SharedStoreQuotes {

@@ -600,7 +600,10 @@ import DeviceSurfaces
         }
         switch row.target {
         case .shop(_, let shop): return .shop(shop)
-        case .offer(_, let journey, let offer): return .offer(journey, offer)
+        case .offer(let workspace, let journey, let offer):
+            guard let persona = household?.deviceReminderPersona else { throw SurfaceError.unavailable }
+            return .offer(SurfaceOfferRoute(workspaceID: workspace, journeyID: journey, offerID: offer,
+                sourceRevision: row.sourceRevision, persona: persona, generation: nonce))
         case .deferral(_, let journey, let need): return .deferral(journey, need)
         }
     }
@@ -673,7 +676,7 @@ import DeviceSurfaces
     func erasePickupRecord(workspaceID: UUID, recordID: UUID) async throws {
         try await CaptureMediaStore.shared.erasePickupRecord(workspaceID: workspaceID, recordID: recordID)
         try configure()
-        if case .offer(let journey, _) = destination, journey == recordID { destination = nil }
+        if case .offer(let route) = destination, route.workspaceID == workspaceID, route.journeyID == recordID { destination = nil }
         if case .deferral(let journey, _) = destination, journey == recordID { destination = nil }
         for row in try routes?.all() ?? [] where row.target.belongsToPickup(workspaceID, recordID) { try await removeRoute(row) }
         try projection?.clear(now: clock()); runtime.performSystemEffect { WidgetCenter.shared.reloadTimelines(ofKind: "RoomInTheCartCapture") }
@@ -682,7 +685,25 @@ import DeviceSurfaces
         guard let role = household?.deviceReminderPersona.role else { return true }
         return ["shopper", "organizer"].contains(role)
     }
-    var reminderEvaluationDate: Date { clock() }
+    /// Read only currently visible state. The reminder's revision is also required before editing.
+    func offerJourney(for route: SurfaceOfferRoute) -> PickupJourney? {
+        guard privateAuthorized, generation == route.generation, reminderRoleAuthorized,
+              !pendingReminderCancellation, household?.deviceReminderPersona == route.persona,
+              pickupWorkspaceID == route.workspaceID, pickup?.sourceWorkspaceID == route.workspaceID,
+              pickup?.ready == true else { return nil }
+        return pickup?.reminderJourneys.first { $0.id == route.journeyID }
+    }
+
+    func actionableOffer(for route: SurfaceOfferRoute) -> PickupOffer? {
+        guard let journey = offerJourney(for: route), journey.revision == route.sourceRevision,
+              pickup?.selectedID == route.journeyID else { return nil }
+        let now = clock()
+        return journey.unfilledOffers(at: now).first {
+            $0.id == route.offerID && $0.awaitingRetailerResponse && now < $0.deadline.cutoff
+        }
+    }
+
+    var currentDate: Date { clock() }
     var reminderTargets: [SurfaceReminderTarget] {
         privateAuthorized && reminderRoleAuthorized ? currentReminderTargets : []
     }
@@ -690,7 +711,7 @@ import DeviceSurfaces
         guard let pickup, let workspace = pickupWorkspaceID, pickup.sourceWorkspaceID == workspace else { return [] }
         let projectionInstant = clock()
         return pickup.reminderJourneys.flatMap { journey in
-            journey.unfilledOffers(at: projectionInstant).map { SurfaceReminderTarget(target: .offer(workspaceID: workspace, journeyID: journey.id, offerID: $0.id), title: $0.replacement, revision: journey.revision, cutoff: $0.deadline.cutoff, timeZoneID: $0.deadline.timeZoneID) }
+            journey.unfilledOffers(at: projectionInstant).filter(\.awaitingRetailerResponse).map { SurfaceReminderTarget(target: .offer(workspaceID: workspace, journeyID: journey.id, offerID: $0.id), title: $0.replacement, revision: journey.revision, cutoff: $0.deadline.cutoff, timeZoneID: $0.deadline.timeZoneID) }
             + journey.deferred.filter { $0.status == "review" }.map { SurfaceReminderTarget(target: .deferral(workspaceID: workspace, journeyID: journey.id, needID: $0.id), title: $0.line.name, revision: journey.revision, cutoff: nil, timeZoneID: TimeZone.current.identifier) }
         }
     }
@@ -778,8 +799,17 @@ struct ShoppingIntentReview: Identifiable {
     let binding: ShoppingIntentBinding
     let generation: UUID
 }
+struct SurfaceOfferRoute {
+    let workspaceID: UUID
+    let journeyID: UUID
+    let offerID: UUID
+    let sourceRevision: Int64
+    let persona: DeviceReminderPersona
+    let generation: UUID
+}
+
 enum SurfacePresentedDestination: Identifiable {
     case shopping(ShoppingIntentReview), adultSummary(UUID, AdultFoodSummaryKind, RouteHandle)
-    case capture(UUID), ownRequest(UUID), shop(UUID), offer(UUID, UUID), deferral(UUID, UUID), unavailable(UUID)
-    var id: UUID { switch self { case .shopping(let review): return review.id; case .adultSummary(let id, _, _): return id; case .capture(let id), .ownRequest(let id), .shop(let id), .unavailable(let id): return id; case .offer(_, let id), .deferral(_, let id): return id } }
+    case capture(UUID), ownRequest(UUID), shop(UUID), offer(SurfaceOfferRoute), deferral(UUID, UUID), unavailable(UUID)
+    var id: UUID { switch self { case .shopping(let review): return review.id; case .adultSummary(let id, _, _): return id; case .capture(let id), .ownRequest(let id), .shop(let id), .unavailable(let id): return id; case .offer(let route): return route.offerID; case .deferral(_, let id): return id } }
 }

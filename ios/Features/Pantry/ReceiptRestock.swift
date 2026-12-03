@@ -9,7 +9,18 @@ private func restockText(_ key: String) -> String {
 /// A new shopping need carries the chosen food name only. Receipt quantities, payments and stock
 /// belong to the historical purchase. Reuse the ledger's import identity for a retry.
 struct ReceiptRestockPreview {
-    let title: String
+    struct Destination: Equatable {
+        let id: UUID
+        let title: String
+        let revision: UUID
+        init(_ shop: ShoppingLedger) {
+            id = shop.id
+            title = shop.title
+            revision = shop.revisionID
+        }
+    }
+    let destination: Destination
+    var title: String { destination.title }
     let additions: [String]
     let alreadyListed: [String]
     let draft: StagedListImport?
@@ -35,7 +46,7 @@ struct ReceiptRestockPreview {
             if openNames.contains(normalized) { alreadyListed.append(name) } else { additions.append(name) }
         }
         guard !additions.isEmpty else {
-            return Self(title: shop.title, additions: [], alreadyListed: alreadyListed, draft: nil, decisions: [:])
+            return Self(destination: Destination(shop), additions: [], alreadyListed: alreadyListed, draft: nil, decisions: [:])
         }
         var draft = try shop.stageImport(text: additions.joined(separator: "\n"), source: .selectedText)
         draft.lines = zip(draft.lines, additions).map { source, name in
@@ -44,7 +55,7 @@ struct ReceiptRestockPreview {
         }
         draft = try shop.refreshImportMatches(draft)
         let decisions = Dictionary(uniqueKeysWithValues: draft.lines.map { ($0.id, ImportResolution.addNew) })
-        return Self(title: shop.title, additions: additions, alreadyListed: alreadyListed, draft: draft, decisions: decisions)
+        return Self(destination: Destination(shop), additions: additions, alreadyListed: alreadyListed, draft: draft, decisions: decisions)
     }
 }
 
@@ -106,29 +117,31 @@ private struct ReceiptRestockEditor: View {
     let authorized: @MainActor () -> Bool
     @EnvironmentObject private var ledger: LedgerModel
     @EnvironmentObject private var pickup: PickupModel
+    @EnvironmentObject private var navigation: NavigationRestorationModel
+    @EnvironmentObject private var access: WorkspaceAccess
     @Environment(\.dismiss) private var dismiss
     @State private var rows: [ReviewedReceiptDecision] = []
     @State private var selected = Set<UUID>()
     @State private var destination: UUID?
     @State private var newList = ShoppingLedger(title: ledgerText("Shopping list"))
     @State private var preview: ReceiptRestockPreview?
-    @State private var savedTo: String?
+    @State private var savedTo: ReceiptRestockPreview.Destination?
     @State private var loading = true
     @State private var applying = false
     @State private var problem: String?
 
     private var openShops: [ShoppingLedger] {
-        let closed = Set(pickup.journeys.filter { $0.closedAt != nil }.map(\.id))
-        return ledger.workspace.shops.filter { !closed.contains($0.id) }
+        ledger.workspace.shops.filter { pickup.canEditPrivateShoppingList($0.id) }
     }
     private var choices: [ShoppingLedger] { ledger.workspace.shops.isEmpty ? [newList] : openShops }
     private var target: ShoppingLedger? { choices.first { $0.id == destination } }
 
     var body: some View {
         Form {
-            if let savedTo {
+            if authorized(), let savedTo {
                 Section {
-                    Label(String(format: restockText("Added to %@"), savedTo), systemImage: "checkmark.circle")
+                    Label(String(format: restockText("Added to %@"), listLabel(savedTo)), systemImage: "checkmark.circle")
+                    openListButton(savedTo, requiresRevision: false)
                 }
             } else if authorized() {
                 Section {
@@ -139,7 +152,7 @@ private struct ReceiptRestockEditor: View {
                 if loading {
                     ProgressView(pantryText("Working…"))
                 } else if let preview {
-                    Section(String(format: restockText("Will add to %@"), preview.title)) {
+                    Section(String(format: restockText("Will add to %@"), listLabel(preview.destination))) {
                         if preview.additions.isEmpty { Text(restockText("No new items to add.")) }
                         ForEach(preview.additions, id: \.self) { Text(verbatim: $0) }
                     }
@@ -147,6 +160,9 @@ private struct ReceiptRestockEditor: View {
                         Section(restockText("Already on this list")) {
                             ForEach(preview.alreadyListed, id: \.self) { Text(verbatim: $0) }
                         }
+                    }
+                    if preview.additions.isEmpty {
+                        openListButton(preview.destination, requiresRevision: true)
                     }
                     Button(restockText("Change selection")) { self.preview = nil; problem = nil }
                         .disabled(applying || ledger.hasPendingSave)
@@ -161,7 +177,7 @@ private struct ReceiptRestockEditor: View {
                     } else {
                         Picker(restockText("Shopping list"), selection: $destination) {
                             Text(restockText("Choose a list")).tag(UUID?.none)
-                            ForEach(choices) { shop in Text(verbatim: shop.title).tag(Optional(shop.id)) }
+                            ForEach(choices) { shop in Text(verbatim: privateListLabel(shop, among: choices)).tag(Optional(shop.id)) }
                         }
                         if ledger.workspace.shops.isEmpty { Text(restockText("Your first list will be created when you add these items.")) }
                         ForEach(rows) { row in
@@ -184,11 +200,44 @@ private struct ReceiptRestockEditor: View {
                     if rows.isEmpty { Button(pantryText("Try again")) { Task { await load() } } }
                 }
             }
+            if savedTo != nil, authorized(), let problem { Text(problem).foregroundStyle(Theme.warning) }
         }
         .privacySensitive().workingSurface().navigationTitle(restockText("Shop again"))
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(pantryText(savedTo == nil ? "Cancel" : "Done")) { dismiss() } } }
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(pantryText(savedTo == nil && preview?.additions.isEmpty != true ? "Cancel" : "Done")) { dismiss() }.disabled(applying) } }
         .interactiveDismissDisabled(applying)
         .task { await load() }
+    }
+
+    private func listLabel(_ reviewed: ReceiptRestockPreview.Destination) -> String {
+        guard let current = ledger.workspace.shops.first(where: { $0.id == reviewed.id }) else { return reviewed.title }
+        return privateListLabel(current, among: ledger.workspace.shops)
+    }
+
+    private func openListButton(_ reviewed: ReceiptRestockPreview.Destination, requiresRevision: Bool) -> some View {
+        Button(String(format: restockText("Open %@"), listLabel(reviewed))) {
+            Task {
+                let actor = access.localActorID
+                guard !applying, let workspace = ledger.sourceWorkspaceID else { return }
+                let current: @MainActor () -> Bool = {
+                    authorized() && access.localActorID == actor && ledger.sourceWorkspaceID == workspace &&
+                    pickup.ready && !pickup.saving && !pickup.hasPendingSave &&
+                    openShops.contains { $0.id == reviewed.id && (!requiresRevision || $0.revisionID == reviewed.revision) }
+                }
+                guard current() else { problem = restockText("The selection changed. Review the items again."); return }
+                applying = true
+                defer { applying = false }
+                if ledger.shop?.id != reviewed.id { await ledger.selectShop(reviewed.id, authorize: current) }
+                guard current(), ledger.shop?.id == reviewed.id else {
+                    problem = ledger.error ?? restockText("The selection changed. Review the items again.")
+                    return
+                }
+                dismiss()
+                navigation.setPath([.shoppingList(actorID: actor, workspaceID: workspace, shopID: reviewed.id)], for: .shop)
+                navigation.select(.shop)
+            }
+        }
+        .disabled(applying || ledger.saving || ledger.hasPendingSave || pickup.saving || pickup.hasPendingSave)
+        .accessibilityIdentifier("receipt.restock.destination")
     }
 
     private func load() async {
@@ -248,7 +297,7 @@ private struct ReceiptRestockEditor: View {
             }
         }
         guard authorized() else { return }
-        if saved { savedTo = review.title }
+        if saved { savedTo = review.destination }
         else if ledger.hasPendingSave { problem = restockText("This save is unconfirmed. Check the pending change in Shop before adding again.") }
         else { preview = nil; problem = restockText("The list could not be updated. Review your selection again.") }
     }

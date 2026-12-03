@@ -287,6 +287,13 @@ extension ShoppingLedger {
         }
     }
 
+    /// An older observation can survive undoing a later change without its own undo snapshot.
+    public mutating func resumePicking(lineID: UUID, expectedRevision: UUID, at: Date = Date()) throws {
+        guard revisionID == expectedRevision, let line = lines.first(where: { $0.id == lineID }),
+              !line.isChecked, line.tripUndo == nil, outcomeAtCurrentStop(line) != nil else { throw LedgerError.stalePreview }
+        try editTripLine(lineID: lineID, operation: "resumePicking", at: at) { $0.stopObservation = nil }
+    }
+
     public mutating func undoInStore(lineID: UUID, expectedRevision: UUID, at: Date = Date()) throws {
         guard revisionID == expectedRevision, let line = lines.first(where: { $0.id == lineID }), line.canUndoInStore
         else { throw LedgerError.stalePreview }

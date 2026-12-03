@@ -7,6 +7,8 @@ import XCTest
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication(bundleIdentifier: "dev.roominthecart.app.debug")
+        // XCTest's iOS 17 runtime logging can terminate the app during this long edit.
+        if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
     }
     override func tearDownWithError() throws {
         if testRun?.failureCount ?? 0 > 0 {
@@ -30,7 +32,7 @@ import XCTest
 
         tap(button("fixture.s26.open"))
         useEditableTemplate()
-        enterValue("Fractional chickpea supper", into: "Meal name", replacing: true)
+        fill("Fractional chickpea supper", into: "Meal name", replacing: true)
         fill("Peanuts\nMilk", into: "Shared household exclusions, one per line")
         let savedTitle = app.textFields["Meal name"]
         reveal(savedTitle, searchTowardEndFirst: false)
@@ -44,7 +46,7 @@ import XCTest
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ingredient unit")).firstMatch)
         tap(app.buttons["Cups"])
         enterValue("1/2", into: "Required quantity", replacing: true)
-        enterValue("1/4", into: "Household stock in this unit", replacing: true)
+        fill("1/4", into: "Household stock in this unit", replacing: true)
         let addReservation = app.buttons["Add named reservation"]
         reveal(addReservation, fullyVisible: true)
         XCTAssertTrue(addReservation.isHittable)
@@ -55,7 +57,7 @@ import XCTest
         enterValue("1", into: "Usable yield numerator", replacing: true)
         fill("2", into: "Usable yield denominator", replacing: true)
         fill("Household measured cup and reviewed drained yield", into: "household-idea-evidence", replacing: true)
-        XCTAssertEqual(app.textFields["household-idea-evidence"].value as? String, "Household measured cup and reviewed drained yield")
+        XCTAssertEqual(editableField("household-idea-evidence").value as? String, "Household measured cup and reviewed drained yield")
         tap(button("household-idea-save"))
         waitCounter("ideas", "Fixture idea writes: 1")
         assertVisibleSupplyPreview()
@@ -80,14 +82,24 @@ import XCTest
         tap(app.buttons["Cancel proposal review"])
         waitCounter("proposals", "Fixture meal proposals: 0")
         tap(button("household-idea-prepare-proposal"))
-        tap(button("household-idea-send-proposal"))
+        let submit = sendReviewedIdea
+        reveal(submit, fullyVisible: true)
+        let reference = String(submit.identifier.dropFirst(sendPrefix.count))
+        XCTAssertEqual(reference.split(separator: ".").compactMap { UUID(uuidString: String($0)) }.count, 2)
+        tap(submit)
         waitCounter("proposals", "Fixture meal proposals: 1")
         waitCounter("basket", "Fixture basket writes: 0")
         capture("S26-separate-proposal-received-without-basket-write")
 
         tap(button("fixture.s26.switch"))
         tap(app.buttons["Guest, ingredient, and serving-group proposals"])
-        tap(app.buttons["Fractional chickpea supper"])
+        let proposal = button("meal-change-proposal." + reference)
+        reveal(proposal, fullyVisible: true)
+        for fact in ["Fractional chickpea supper", "Unscheduled", "Pending shopper review."] {
+            XCTAssertTrue(proposal.label.contains(fact), proposal.label)
+        }
+        tap(proposal)
+        tap(button("meal-change-details." + reference))
         assertText("1/2")
         capture("S26-shopper-visible-approved-fractional-proposal")
         tap(button("meal-change-shopper-review"))
@@ -168,7 +180,7 @@ import XCTest
         // Preparing inserts the reviewed meal facts above the send action in the Form.
         assertMealFact("shared-meal-preparation-minutes", contains: "25")
         assertText("Ingredient quantity, 250 grams")
-        let send = button("household-idea-send-proposal")
+        let send = sendReviewedIdea
         reveal(send, fullyVisible: true)
         XCTAssertTrue(send.isEnabled, "The approved meal must be ready to send after reviewing its facts")
         capture("S26-reviewed-proposal-action-before-cancellation")
@@ -228,8 +240,8 @@ import XCTest
         let manualID = soup.identifier
         if add.value as? String == "0" { add.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() }
         XCTAssertEqual(add.value as? String, "1")
-        enterTrackingText("Entered soup packs", field: app.textFields[manualID + ".name"])
-        enterTrackingText("Entered soup packs", field: app.textFields[manualID + ".original"])
+        enterTrackingText("Entered soup packs", field: editableField(manualID + ".name"))
+        enterTrackingText("Entered soup packs", field: editableField(manualID + ".original"))
         let unknown = soup.switches["Quantity unknown"]
         reveal(unknown, fullyVisible: true); XCTAssertEqual(unknown.value as? String, "1", "Whole packs do not establish a food amount")
         let matched = soup.switches["I confirm this source matches the selected food"]
@@ -384,7 +396,10 @@ import XCTest
         return nil
     }
     private func enterTrackingText(_ text: String, field: XCUIElement) {
-        reveal(field, fullyVisible: true); field.tap(); field.typeText(text)
+        reveal(field, fullyVisible: true)
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        field.typeText(text)
         XCTAssertEqual(field.value as? String, text)
     }
     private func assertProposalReady() {
@@ -405,6 +420,10 @@ import XCTest
         let counter = app.staticTexts.matching(NSPredicate(format: "identifier == %@", "fixture.s26." + id)).firstMatch
         let reached = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label == %@", label), object: counter)
         XCTAssertEqual(XCTWaiter.wait(for: [reached], timeout: 12), .completed)
+    }
+    private let sendPrefix = "household-idea-send-proposal."
+    private var sendReviewedIdea: XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", sendPrefix)).firstMatch
     }
     private func button(_ id: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "identifier == %@", id)).firstMatch
@@ -438,15 +457,24 @@ import XCTest
         }
         return inputTop
     }
+    private func editableField(_ id: String) -> XCUIElement {
+        // SwiftUI exposes a vertical-axis field as a text view on iOS 17.
+        let editable = NSPredicate(format: "elementType == %d OR elementType == %d",
+                                   XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)
+        return app.descendants(matching: .any).matching(identifier: id).matching(editable).firstMatch
+    }
     private func enterValue(_ text: String, into id: String, replacing: Bool = false) {
-        let field = app.textFields.matching(identifier: id).firstMatch
+        let field = editableField(id)
         let keyboard = app.keyboards.firstMatch, done = button("household-idea-keyboard-done")
         if keyboard.exists || done.exists {
             guard let top = presentedInputTop(keyboard: keyboard, done: done) else { return }
             reveal(field, fullyVisible: true, aboveInputTop: top)
-            XCTAssertTrue(field.isHittable)
-            field.tap()
-        } else { tap(field) }
+        } else { reveal(field, fullyVisible: true) }
+        XCTAssertTrue(field.isHittable)
+        if field.elementType == .textView {
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+        } else { field.tap() }
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "Focus the editable field " + id)
         if replacing, let old = field.value as? String, !old.isEmpty, old != field.placeholderValue {
             if id == "household-idea-evidence" {
                 // This multiline TextField initially places the caret at the
@@ -524,12 +552,15 @@ import XCTest
                     inputTop = min(inputTop, frame.minY)
                 } else if element.elementType == .navigationBar {
                     barBottom = max(barBottom, frame.maxY)
+                } else if (element.elementType == .tabBar || element.elementType == .toolbar),
+                          frame.midY > bounds.midY, frame.height <= 100 {
+                    inputTop = min(inputTop, frame.minY)
                 }
             }
             elements.append(contentsOf: element.children)
         }
         let top = max(bounds.minY + 88, min(barBottom + 12, inputTop - 140))
-        let bottom = min(bounds.maxY - 100, inputTop - 16)
+        let bottom = min(bounds.maxY - 40, inputTop - 16)
         return CGRect(x: bounds.minX + 24, y: top, width: bounds.width - 48, height: max(80, bottom - top))
     }
     private func scrollContent(upward: Bool, area observedArea: CGRect? = nil, distance: CGFloat? = nil) {

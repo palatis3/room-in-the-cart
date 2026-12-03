@@ -5,6 +5,15 @@ These local APIs extend the existing named meal-planner grant. The authenticated
 - `GET /v1/households/:household/shops/:shop/meal-plan/changes`: current authorized meal facts, source revision/authority/grant, phase, and bounded proposal status.
 - `POST .../meal-plan/changes`: immutable `SharedMealChangeRequest`. Existing-occurrence proposals bind proposal UUID, occurrence UUID, exact occurrence revision, shop revision, authority epoch and grant revision. Calendar day stays unchanged. Exact retries retain the original identity/payload; changed content under the same ID returns `key_reused`. A stale new submission is refused, never silently rebased.
 - `POST .../meal-plan/changes/dismissals`: shopper-only explicit dismissal bound to current shop revision/epoch/grant.
+
+Dinner invitations resolve the redeemed invitation under the current adult, seat, planner grant, shop and issuing shopper. A client switching shops may resolve its routing fields before selecting the shop and fetching the dinner again. A proposal originating from this route includes `invitationId`. The service rechecks the invitation and its occurrence when accepting it.
+
+### Dated attendance replies
+
+The named adults use `GET` and `POST .../adult-checks?replyProtocol=2` for correctable attendance questions. A new question created in this protocol exposes `replyRevision` after the first answer. To correct it, the addressed adult sends `action: "correct"`, the check ID, the observed revision, the previous answer and the replacement answer. An exact retry returns the same current revision. A superseded correction requires a fresh read. Both adults can read the immediately preceding and current answers until the question expires or is withdrawn. The shopper reviews the latest answer separately.
+
+An attendance-derived meal edit carries `attendanceReply` with the check ID and revision through grocery review and commit. The service verifies the addressed dinner and current answer before changing any groceries. A stale review returns `attendance_reply_changed`. Cupboard replies and questions created by older clients retain their original answer rules. An addressed adult on an older client can send their original answer. Versioned questions appear to the shopper only on clients that bind grocery edits to the observed reply.
+
 - Existing `shop.patch` adds `mealEdit.changeProposalId`. The server checks exact proposed meal, active author/current planner grant, occurrence revision, shop revision/authority and pending status within the existing household-serialized transaction. The command changes meal revision, explicitly reviewed packs and whole-checkout quote atomically. Existing command receipts make concurrent exact retries apply once. Planner proposals alone never mutate basket lines.
 
 Migration 016 stores proposals with tenant RLS and privacy cleanup. Migration 017's separately owned idea flow allows explicit approved-idea creation (`baseMealRevision:null`, `original:null`) with approved idea ID/revision; this never turns a missing existing occurrence into implicit creation.

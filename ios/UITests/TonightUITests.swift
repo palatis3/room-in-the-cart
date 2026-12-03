@@ -182,7 +182,7 @@ import XCTest
         reveal(addRecipe)
         let shot = addRecipe.screenshot()
         let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = "Agregar una receta at accessibility large"
+        attachment.name = "Guardar una receta at accessibility large"
         attachment.lifetime = .keepAlways
         add(attachment)
         let text = VNRecognizeTextRequest()
@@ -191,7 +191,7 @@ import XCTest
         try VNImageRequestHandler(cgImage: XCTUnwrap(shot.image.cgImage)).perform([text])
         let wording = (text.results ?? []).compactMap { $0.topCandidates(1).first?.string.lowercased() }
             .joined().filter(\.isLetter)
-        XCTAssertTrue(wording.contains("agregarunareceta"), wording)
+        XCTAssertTrue(wording.contains("guardarunareceta"), wording)
     }
 
     func testSpanishLargeTypeKeyboardAdvancesFromTitleThroughIngredientAmount() {

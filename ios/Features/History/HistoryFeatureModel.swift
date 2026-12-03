@@ -17,6 +17,7 @@ protocol HistoryServing: Sendable {
     func priceObservation(observationID: String) async throws -> HistoryPriceObservation
     func budgetPeriods(cursor: String?) async throws -> HistoryBudgetPeriodPage
     func budgetPeriod(periodID: String) async throws -> HistoryPeriodResponse
+    func historyFinancialRecord(shopID: String) async throws -> ShopperFinancialRecord
     func savedBudgetPeriod(periodID: String) async throws -> HistorySavedBudgetPeriod
     func preparePriceObservation(_ observation: HistoryPriceObservation) async throws -> PriceObservationIntent
     func executePriceObservation(_ intent: PriceObservationIntent) async throws -> PriceObservationReceipt
@@ -49,7 +50,12 @@ enum HistoryReviewedWrite: Equatable {
     @Published private(set) var periods: [HistoryBudgetPeriodReference] = []
     @Published private(set) var periodCursor: String?
     @Published private(set) var selectedPeriod: HistorySavedBudgetPeriod?
-    @Published private(set) var periodAnalysis: HistoryPeriodResponse?
+    @Published private(set) var periodAnalysis: HistoryPeriodResponse? {
+        didSet { if periodAnalysis == nil { periodSource = nil; analyzedPeriodID = nil } }
+    }
+    @Published private(set) var periodSource: ShopperFinancialRecord?
+    private var analyzedPeriodID: String?
+    func closePeriodSource() { periodSource = nil }
     @Published private(set) var reviewed: HistoryReviewedWrite?
     @Published private(set) var pending: HistoryPendingWrite?
     @Published private(set) var hasUnresolvedWrite = false
@@ -233,7 +239,7 @@ enum HistoryReviewedWrite: Equatable {
     func loadPeriods(more: Bool = false) async {
         guard authorized, !busy, !more || periodCursor != nil else { return }
         busy = true; defer { busy = false }; let start = generation; let cursor = more ? periodCursor : nil
-        // The index lists the owner's record IDs even after a source grant changes.
+        // The index keeps references after a grant changes. Headings require all sources.
         // Opening a detail checks its current sources separately.
         selectedPeriod = nil
         periodAnalysis = nil
@@ -264,18 +270,43 @@ enum HistoryReviewedWrite: Equatable {
             }
         } catch { if live(start) { selectedObservation = nil; await fail(error) } }
     }
-    func openPeriod(_ id: String, analyze: Bool = false, permitsAnalysis: () -> Bool = { true }) async {
+    func openPeriod(_ id: String, analyze: Bool = false, sourceID: String? = nil, permitsAnalysis: () -> Bool = { true }) async {
         guard authorized, !busy else { return }
         busy = true; defer { busy = false }; let start = generation
-        // Do not let a prior full envelope survive a narrower response or failed authorization.
+        // Hide the prior title and envelope while rechecking this period.
+        let row = periods.firstIndex { $0.periodId == id }
+        if let row {
+            let previous = periods[row]
+            periods[row] = .init(periodId: id, revision: previous.revision, updatedAt: previous.updatedAt)
+        }
         selectedPeriod = nil; periodAnalysis = nil; periodDraft = nil; cancelReview()
         do {
             if analyze {
                 let value = try await service.budgetPeriod(periodID: id)
                 guard live(start), permitsAnalysis() else { return }; periodAnalysis = value
-                if case .complete(let full) = value {
+                analyzedPeriodID = id
+                let subtotal: HistoryPermittedSubtotal
+                switch value {
+                case .complete(let full):
                     selectedPeriod = .init(periodId: full.periodId, revision: full.revision, period: full.period)
-                } else { pending = nil }
+                    subtotal = full.permitted
+                case .permittedOnly(let permitted):
+                    // Previously read headings could name a source whose grant has just ended.
+                    periods = periods.map { .init(periodId: $0.periodId, revision: $0.revision, updatedAt: $0.updatedAt) }
+                    pending = nil
+                    subtotal = permitted
+                }
+                if let sourceID, let source = subtotal.shops.first(where: { $0.shopId == sourceID }) {
+                    let record = try await service.historyFinancialRecord(shopID: sourceID)
+                    guard live(start), permitsAnalysis(), analyzedPeriodID == id else { return }
+                    guard record.shopID == UUID(uuidString: sourceID), record.version == source.sourceVersion,
+                          record.currency == source.currency else {
+                        periodAnalysis = nil; selectedPeriod = nil
+                        notice = HistoryCopy.text("Source evidence changed. Review period totals again.")
+                        return
+                    }
+                    periodSource = record
+                }
             } else {
                 let value = try await service.savedBudgetPeriod(periodID: id)
                 guard live(start) else { return }; selectedPeriod = value
@@ -289,8 +320,23 @@ enum HistoryReviewedWrite: Equatable {
                     try await fetchOwnedShops(cursor: cursor, generation: start)
                 }
             }
+            if live(start), let selectedPeriod, let row, periods.indices.contains(row), periods[row].periodId == id,
+               periods[row].revision == selectedPeriod.revision {
+                periods[row] = .init(periodId: id, revision: selectedPeriod.revision, updatedAt: periods[row].updatedAt,
+                                     heading: .init(selectedPeriod.period))
+            }
             notice = nil
-        } catch { if live(start) { await fail(error) } }
+        } catch {
+            if live(start) {
+                selectedPeriod = nil
+                periodAnalysis = nil
+                await fail(error)
+            }
+        }
+    }
+    func openPeriodSource(_ shopID: String, permitsAnalysis: () -> Bool) async {
+        guard let id = analyzedPeriodID, permitsAnalysis() else { return }
+        await openPeriod(id, analyze: true, sourceID: shopID, permitsAnalysis: permitsAnalysis)
     }
     func beginObservation() { guard canBeginObservation else { return }; observationDraft = .init(); selectObservationShop(currentShopID); selectedObservation = nil; cancelReview() }
     func beginPeriod() {

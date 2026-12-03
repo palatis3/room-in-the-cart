@@ -133,8 +133,12 @@ test('a saved period regains full read scope through an explicit grant and loses
  const shopper=await joinAdult(f,'Second shop shopper');
  ok(await call(f.owner,f.base+'/commands','POST',{v:1,replayWindow:f.owner.window,clientKey:randomUUID(),shopId:second,kind:'shop.transferAuthority',base:{shopRevision:1,authorityEpoch:1},body:{newShopperId:shopper.id}}));
  const path=f.base+'/budget-periods/'+p.id,partial=ok(await call(f.owner,path));
+ const heading=async(headers)=>ok(await call(f.owner,f.base+'/budget-periods','GET',undefined,headers)).periods[0].heading;
+ assert.equal(await heading(),undefined);
  assert.deepEqual(Object.keys(partial),['permitted']);
  await budgetGrant(f,shopper,f.owner,{shopId:second,shopRevision:1,authorityEpoch:2});
+ assert.deepEqual(await heading(),{title:p.title,startsAt:p.startsAt,endsAt:p.endsAt,timeZoneId:p.timeZoneId});
+ assert.equal(await heading({'X-Shop-ID':f.shopId}),undefined);
  const full=ok(await call(f.owner,path));assert.equal(full.period.id,p.id);assert.equal(full.remaining.maximumMinor,15000);
  assert.deepEqual(ok(await call(f.owner,path+'/record')).period,p);
  assert.equal((await call(f.owner,f.base+'/budget-periods','POST',input)).status,404,'a read grant must not replay a former shopper write');
@@ -142,6 +146,7 @@ test('a saved period regains full read scope through an explicit grant and loses
  assert.equal((await call(f.owner,f.base+'/budget-periods','POST',omitGrantedShop)).status,404);
  assert.deepEqual(ok(await call(f.owner,path+'/record')).period,p);
  await budgetGrant(f,shopper,f.owner,{shopId:second,enabled:false,targetRevision:1,shopRevision:1,authorityEpoch:2});
+ assert.equal(await heading(),undefined);
  assert.deepEqual(ok(await call(f.owner,path)),partial);
  assert.equal((await call(f.owner,path+'/record')).status,404);
  for(const secret of [second,p.title,'Future plan secret','50000','99999','remaining','reservations'])assert.equal(JSON.stringify(partial).includes(secret),false,secret);

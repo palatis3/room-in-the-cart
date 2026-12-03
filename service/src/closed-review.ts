@@ -27,6 +27,9 @@ const householdRoutes = new Set([
   'POST /invites',
   'GET /entitlements',
   'POST /billing/purchase-context',
+  'POST /billing/checkout-claim',
+  'POST /billing/checkout-cancel',
+  'POST /billing/checkout-admit',
   'GET /billing/seat-candidates',
   'PUT /billing/seats',
 ]);

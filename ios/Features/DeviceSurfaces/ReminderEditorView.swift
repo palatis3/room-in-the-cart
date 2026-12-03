@@ -60,6 +60,8 @@ struct ReminderQuietHoursDraft: Equatable {
     private let authorizeSave: (UUID) -> ReminderCoordinator.SaveAuthorization?
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
+    @State private var expiresAt: Date
+    @State private var expiryConfirmed = false
     @State private var fireAt: Date
     @State private var timeZoneID: String
     @FocusState private var timeZoneFocused: Bool
@@ -78,6 +80,7 @@ struct ReminderQuietHoursDraft: Equatable {
                 currentAuthorization: @escaping () -> UUID?, authorizeSave: @escaping (UUID) -> ReminderCoordinator.SaveAuthorization?) {
         self.context = context; self.coordinator = coordinator; self.sourceTitle = sourceTitle; self.sourceSavedAt = sourceSavedAt; self.currentAuthorization = currentAuthorization
         self.authorizeSave = authorizeSave
+        _expiresAt = State(initialValue: context.expiresAt)
         _fireAt = State(initialValue: context.initialFireAt); _timeZoneID = State(initialValue: context.timeZoneID); _version = State(initialValue: context.expectedVersion)
         _quiet = State(initialValue: context.initialQuietHours != nil)
         _quietTimes = State(initialValue: ReminderQuietHoursDraft(context.initialQuietHours))
@@ -131,16 +134,29 @@ struct ReminderQuietHoursDraft: Equatable {
                         .environment(\.timeZone, .gmt)
                         .accessibilityIdentifier("reminder.quietEnd")
                 }
-                LabeledContent(SurfaceCopy.text("Expires"), value: display(context.expiresAt))
                 if let cutoff = context.cutoff {
                     LabeledContent(SurfaceCopy.text("Offer cutoff"),
                                    value: reminderCutoffText(cutoff, timeZoneID: context.cutoffTimeZoneID, locale: locale))
+                } else {
+                    DatePicker(SurfaceCopy.text("Reminder expiry"), selection: $expiresAt)
+                        .environment(\.timeZone, TimeZone(identifier: timeZoneID) ?? .gmt)
+                        .accessibilityIdentifier("reminder.expiry")
+                    Toggle(SurfaceCopy.text("Use this expiry for this reminder"), isOn: $expiryConfirmed)
+                        .accessibilityIdentifier("reminder.expiry.confirm")
+                    Text(SurfaceCopy.text("This sets a reminder expiry. It does not date a meal or change the shopping list."))
                 }
                 Button(SurfaceCopy.text("Review reminder")) { prepare() }.frame(minHeight: 44).accessibilityIdentifier("reminder.review")
+                    .disabled(context.cutoff == nil && !expiryConfirmed)
             }
             if let reviewed {
                 Section(SurfaceCopy.text("Review reminder")) {
-                    Text(display(reviewed.fireAt)); Text(reviewed.localTime.timeZoneID)
+                    LabeledContent(SurfaceCopy.text("Reminder time"), value: display(reviewed.fireAt) + " · " + reviewed.localTime.timeZoneID)
+                    if let cutoff = reviewed.cutoff {
+                        LabeledContent(SurfaceCopy.text("Offer cutoff"),
+                                       value: reminderCutoffText(cutoff, timeZoneID: context.cutoffTimeZoneID, locale: locale))
+                    } else {
+                        LabeledContent(SurfaceCopy.text("Reminder expiry"), value: display(reviewed.expiresAt))
+                    }
                     Text(SurfaceCopy.text("Nothing is scheduled until you confirm. Quiet hours never move the chosen time automatically."))
                     Button(SurfaceCopy.text("Schedule reminder")) { save(reviewed) }
                         .buttonStyle(PrimaryAction()).accessibilityIdentifier("reminder.schedule")
@@ -166,7 +182,9 @@ struct ReminderQuietHoursDraft: Equatable {
                     statusLoaded = true; statusLoadFailed = true
                 }
             }
-            .onChange(of: fireAt) { _, _ in clearReview() }.onChange(of: timeZoneID) { _, _ in clearReview() }
+            .onChange(of: fireAt) { _, _ in clearReview() }.onChange(of: timeZoneID) { _, _ in expiryConfirmed = false; clearReview() }
+            .onChange(of: expiresAt) { _, _ in expiryConfirmed = false; clearReview() }
+            .onChange(of: expiryConfirmed) { _, _ in clearReview() }
             .onChange(of: quiet) { _, _ in clearReview() }.onChange(of: quietTimes) { _, _ in clearReview() }
     }
     private var statusText: String {
@@ -190,14 +208,14 @@ struct ReminderQuietHoursDraft: Equatable {
     private func prepare() {
         timeZoneFocused = false
         clearReview()
-        guard let generation = currentAuthorization(), let zone = TimeZone(identifier: timeZoneID) else { message = SurfaceCopy.text("This reminder needs a fresh review."); return }
+        guard context.cutoff != nil || expiryConfirmed, let generation = currentAuthorization(), let zone = TimeZone(identifier: timeZoneID) else { message = SurfaceCopy.text("This reminder needs a fresh review."); return }
         var calendar = Calendar(identifier: .gregorian); calendar.timeZone = zone
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireAt)
         do {
             guard let year = parts.year, let month = parts.month, let day = parts.day, let hour = parts.hour, let minute = parts.minute else { throw SurfaceError.invalidCivilTime }
             let local = CivilReminderTime(year: year, month: month, day: day, hour: hour, minute: minute, timeZoneID: zone.identifier, confirmedGMTOffset: zone.secondsFromGMT(for: fireAt))
             reviewed = try ReminderIntent(id: context.reminderID, personaID: context.personaID, targetID: context.targetID, subject: context.subject, sourceRevision: context.sourceRevision,
-                routeHandle: context.routeHandle, localTime: local, expiresAt: context.expiresAt, cutoff: context.cutoff,
+                routeHandle: context.routeHandle, localTime: local, expiresAt: context.cutoff ?? expiresAt, cutoff: context.cutoff,
                 quietHours: quiet ? quietTimes.interval() : nil,
                 language: locale.language.languageCode?.identifier == "es" ? .spanish : .english, now: Date())
             reviewedGeneration = generation

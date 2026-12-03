@@ -122,6 +122,7 @@ struct VoicePantryRow {
     @State private var balanceHistoryLot: InventoryLot?
     @State private var editedBasis: InventoryState?
     @State private var editedRows: [VoicePantryRow] = []
+    @State private var editingDateLot: InventoryLot?
     @State private var dateEvidence: PantryVoiceDateEvidence?
     @State private var review: PantryConsumptionReview?
     @State private var saved: [InventoryLot]?
@@ -376,6 +377,13 @@ struct VoicePantryRow {
             }
         }
         .id(stage)
+        .sheet(item: $editingDateLot, onDismiss: { Task { await readDate() } }) { lot in
+            NavigationStack {
+                if boundScope, let digestAccess, digestAccess.canPresent(), basis == model.snapshot?.state, lots.contains(lot) {
+                    PantryPackageDateEditor(model: model, lot: lot, access: digestAccess, store: PantryDigestStore.shared.packageDates)
+                }
+            }
+        }
         .sheet(item: $balanceHistoryLot) { lot in
             NavigationStack {
                 PantryUsageHistoryView(model: model, lotID: lot.id, origin: origin, authorized: { authorized })
@@ -452,7 +460,7 @@ struct VoicePantryRow {
             softwareKeyboardVisible = false
             // A pushed shopping/reminder handoff still needs its saved lot and live identity.
             voice.cancel()
-            if balanceFood == nil {
+            if balanceFood == nil && editingDateLot == nil {
                 draft = ""; resetReview(); editedRows = []; editedBasis = nil
             }
         }
@@ -484,6 +492,7 @@ struct VoicePantryRow {
     }
 
     private func erase() {
+        editingDateLot = nil
         reviewAfterEditing = false
         voice.cancel()
         draft = ""; resetReview(); editedRows = []; editedBasis = nil; saved = nil; savedRevision = nil; identity = nil; generation = nil; focusedEditor = nil
@@ -851,6 +860,7 @@ struct VoicePantryRow {
         Section {
             ForEach(Array(review.lines.enumerated()), id: \.offset) { index, line in
                 let use = review.entry.consumption?.selections[index].use
+                let recordsUnmeasuredUse = use == .usedSome(remainingWording: nil) && line.after == .unknown
                 VStack(alignment: .leading, spacing: 12) {
                     batchHeading(line.lot, includeCount: false)
                     VStack(alignment: .leading, spacing: 4) {
@@ -863,19 +873,26 @@ struct VoicePantryRow {
                             }
                         }
                         .font(.subheadline.weight(.medium))
-                        Text(pantryCount(line.after, estimate: use?.remainingWording)).font(.title3.weight(.semibold))
+                        if recordsUnmeasuredUse {
+                            Text(pantryText("One use will be recorded")).font(.title3.weight(.semibold))
+                            Text(pantryText("Amount remaining unknown"))
+                        } else {
+                            Text(pantryCount(line.after, estimate: use?.remainingWording)).font(.title3.weight(.semibold))
+                        }
                     }
                     .foregroundStyle(Theme.onSelection)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12).background(Theme.selection, in: RoundedRectangle(cornerRadius: 12))
-                    reviewAmount(pantryText("Previously recorded"), value: pantryCount(line.before, estimate: line.lot.countWording))
-                        .foregroundStyle(Theme.secondary)
+                    if !recordsUnmeasuredUse || line.before != .unknown {
+                        reviewAmount(pantryText("Previously recorded"), value: pantryCount(line.before, estimate: line.lot.countWording))
+                            .foregroundStyle(Theme.secondary)
+                    }
                     if let used = line.used {
                         reviewAmount(pantryText("Amount used"), value: pantryQuantity(used))
                     }
                     if let use {
                         switch use {
-                        case .usedSome: Text(pantryText("Used some"))
+                        case .usedSome: if !recordsUnmeasuredUse { Text(pantryText("Used some")) }
                         case .all: Text(pantryText("Used all of the selected batch"))
                         case .empty: Text(pantryText("The selected batch is empty"))
                         case .amount, .low, .unknown: EmptyView()
@@ -979,7 +996,8 @@ struct VoicePantryRow {
                 .accessibilityIdentifier("pantry.voiceDate")
             if digestAccess == nil { Text(pantryText("Date records are unavailable. Return to My Pantry and refresh.")) }
             if let dateEvidence, let lot, let digestAccess {
-                PantryVoiceDateResult(evidence: dateEvidence, lot: lot, model: model, access: digestAccess)
+                PantryVoiceDateResult(evidence: dateEvidence, lot: lot, model: model, access: digestAccess,
+                    editLabel: { editingDateLot = lot }, retry: { Task { await readDate() } })
                     .accessibilityIdentifier("pantry.voiceDateResult")
             }
         }
@@ -1006,6 +1024,8 @@ struct VoicePantryRow {
     let lot: InventoryLot
     @ObservedObject var model: PantryModel
     let access: PantryDigestAccess
+    let editLabel: () -> Void
+    let retry: () -> Void
     @ObservedObject private var digest = PantryDigestStore.shared
     @ObservedObject private var printed = PantryDigestStore.shared.packageDates
     @Environment(\.locale) private var locale
@@ -1015,6 +1035,9 @@ struct VoicePantryRow {
             if evidence.isCurrent(lot: lot, model: model, access: access, now: context.date) {
                 VStack(alignment: .leading, spacing: 10) {
                     if let printed = evidence.printed {
+                        if case .inherited = evidence.label {
+                            Text(pantryText("From the original package")).font(.subheadline.weight(.semibold))
+                        }
                         Label(printed.sourceLabel, systemImage: "tag").font(.headline).foregroundStyle(Theme.action)
                         LabeledContent(printed.meaningLabel, value: printed.meaning.label)
                         if let original = printed.originalPrintedWording {
@@ -1027,7 +1050,14 @@ struct VoicePantryRow {
                                 else if day.iso8601 < today.iso8601 { Text(pantryText(printed.selectedAI == nil ? "The printed date has passed." : "The encoded date has passed.")) }
                             }
                         }
-                    } else { Text(pantryText("No verified printed package date available.")) }
+                    } else if case .unreadable = evidence.label {
+                        Text(pantryText("The saved label could not be opened."))
+                        Button(pantryText("Retry package label"), action: retry)
+                    } else {
+                        Text(pantryText("No verified printed package date available."))
+                        Button(pantryText("Add the package date"), action: editLabel)
+                            .accessibilityIdentifier("pantry.voiceAddLabel")
+                    }
                     Divider().accessibilityHidden(true)
                     if let quality = evidence.quality {
                         Label(pantryText("FoodKeeper quality range"), systemImage: "book")
@@ -1043,6 +1073,9 @@ struct VoicePantryRow {
                                 accessAllowed: access.authorized() && model.snapshot?.lots.contains(lot) == true)
                                 .environment(\.pantryDigestAccess, access)
                         }.accessibilityIdentifier("pantry.voiceReviewFoodKeeper")
+                    } else if evidence.guide == .unreadable {
+                        Text(pantryText("The saved FoodKeeper guidance could not be opened."))
+                        Button(pantryText("Retry FoodKeeper guidance"), action: retry)
                     } else { Text(pantryText("No verified FoodKeeper quality range available.")) }
                 }.accessibilityElement(children: .contain)
             } else { Text(pantryText("Date information changed. Check the recorded dates again.")) }
@@ -1117,6 +1150,7 @@ extension PantryUsageHistoryRow {
                         lot.intakeOrdinal != nil || lot.packageCode?.gs1?.lot != nil)
                 }
                 Section {
+                    LabeledContent(pantryText("Amount remaining"), value: pantryCount(lot.count, estimate: lot.countWording))
                     LabeledContent(pantryText("Recorded uses"), value: entries.count.formatted())
                         .accessibilityIdentifier("pantry.usageCount")
                     TimelineView(.everyMinute) { _ in
@@ -1157,5 +1191,114 @@ extension PantryUsageHistoryRow {
             guard !Task.isCancelled, self.revision == revision else { return }
             entries = result; loadedRevision = revision
         } catch { if !Task.isCancelled, self.revision == revision { failed = true } }
+    }
+}
+
+/// History reads the live private shelf without activating a pantry or replaying a pending change.
+struct PantryFoodUseHistoryLink: View {
+    @ObservedObject var pickup: PickupModel
+    @Environment(\.pantryDigestAccess) private var access
+    @Environment(\.scenePhase) private var scene
+    private struct Basis: Equatable {
+        let scope: PantryDigestScope
+        let generation: UUID
+        let state: InventoryState
+    }
+    private struct ReadRequest: Equatable {
+        let basis: Basis
+        let attempt: UUID
+    }
+    private struct Read {
+        let basis: Basis
+        let model: PantryModel
+        let access: PantryDigestAccess
+        let batches: [PantryBatchUse]
+    }
+    @State private var loaded: Read?
+    @State private var failed: Basis?
+    @State private var attempt = UUID()
+
+    private var basis: Basis? {
+        guard scene == .active, let access, access.authorized(), pickup.pantryReadIsCurrent,
+              !pickup.saving, !pickup.hasPendingSave,
+              let state = pickup.pantrySnapshot?.state, state.active, state.workspaceID == access.scope.origin else { return nil }
+        return .init(scope: access.scope, generation: pickup.privatePantryGeneration, state: state)
+    }
+
+    var body: some View {
+        Group {
+            if let basis, let access {
+                if let loaded, loaded.basis == basis {
+                    NavigationLink {
+                        destination(loaded)
+                    } label: {
+                        let latest = loaded.batches.first
+                        WorkingRouteLabel(pantryText("Food I used"), detail: latest.map { $0.lot.name + " · " + $0.summary }
+                            ?? pantryText("View uses recorded in My Pantry"), systemImage: "clock")
+                    }.accessibilityIdentifier("records.foodUsed")
+                } else {
+                    Button { attempt = UUID() } label: {
+                        WorkingRouteLabel(pantryText("Food I used"), detail: pantryText(failed == basis ? "Retry usage history" : "View uses recorded in My Pantry"),
+                                          systemImage: "clock")
+                    }
+                    .disabled(failed != basis)
+                    .accessibilityIdentifier("records.foodUsed")
+                    // The visible loading row owns the read. Replacing it with the
+                    // navigation link must not start another read and clear the result.
+                    .task(id: ReadRequest(basis: basis, attempt: attempt)) {
+                        await read(basis, access: access)
+                    }
+                }
+            }
+        }
+        .privacySensitive()
+    }
+
+    private func destination(_ opened: Read) -> some View {
+        Group {
+            if opened.access.authorized(), basis == opened.basis {
+                if opened.batches.count == 1, let only = opened.batches.first {
+                    history(only, in: opened)
+                } else {
+                    JournalList {
+                        if opened.batches.isEmpty {
+                            Text(pantryText("No food uses recorded yet."))
+                        }
+                        ForEach(opened.batches) { batch in
+                            NavigationLink {
+                                history(batch, in: opened)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(verbatim: batch.lot.name).font(.headline)
+                                    Text(verbatim: pantryPlacePath(batch.lot.location, batch.lot.namedPlace) + " · " + batch.lot.packageBatchLabel)
+                                    Text(verbatim: batch.summary).foregroundStyle(Theme.secondary)
+                                }
+                                .fixedSize(horizontal: false, vertical: true)
+                            }.accessibilityIdentifier("records.foodUsed.batch." + batch.id.uuidString)
+                        }
+                    }.navigationTitle(pantryText("Food I used")).privacySensitive()
+                }
+            } else { Text(pantryText("Unlock the authorized private workspace to view pantry food.")) }
+        }
+    }
+
+    private func history(_ batch: PantryBatchUse, in read: Read) -> some View {
+        PantryUsageHistoryView(model: read.model, lotID: batch.id, origin: read.basis.scope.origin,
+                              authorized: { basis == read.basis && read.access.authorized() })
+    }
+
+    private func read(_ original: Basis, access: PantryDigestAccess) async {
+        guard !Task.isCancelled, basis == original, access.authorized() else { return }
+        loaded = nil
+        failed = nil
+        guard let model = pickup.makePantryModel() else { failed = original; return }
+        await model.loadDigestReview(waitForShelfRead: true) { basis == original && access.authorized() }
+        do {
+            let batches = try await model.latestUses(basis: original.state)
+            guard !Task.isCancelled, basis == original, access.authorized() else { return }
+            loaded = Read(basis: original, model: model, access: access, batches: batches)
+        } catch {
+            if !Task.isCancelled, basis == original { failed = original }
+        }
     }
 }

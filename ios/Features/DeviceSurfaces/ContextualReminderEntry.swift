@@ -42,7 +42,6 @@ struct SurfaceReminderSetup: View {
     let sourceSavedAt: Date?
     @State private var expiry: Date?
     @State private var loadAttempt = 0
-    @State private var reviewedExpiry = false
     @State private var context: ReminderEditorContext?
     @State private var failure: String?
 
@@ -69,19 +68,14 @@ struct SurfaceReminderSetup: View {
                         LabeledContent(SurfaceCopy.text("Offer cutoff"),
                                        value: reminderCutoffText(cutoff, timeZoneID: target.timeZoneID, locale: locale))
                     }
-                    else if let expiryBinding = Binding($expiry) {
-                        DatePicker(SurfaceCopy.text("Reminder expiry"), selection: expiryBinding)
-                            .accessibilityIdentifier("reminder.expiry")
-                        Toggle(SurfaceCopy.text("Use this expiry for this reminder"), isOn: $reviewedExpiry)
-                            .accessibilityIdentifier("reminder.expiry.confirm")
-                        Text(SurfaceCopy.text("This sets a reminder expiry. It does not date a meal or change the shopping list."))
+                    else if expiry == nil {
+                        if failure != nil {
+                            Button(SurfaceCopy.text("Try again")) { loadAttempt += 1 }
+                        } else {
+                            ProgressView(SurfaceCopy.text("Checking the saved reminder…"))
+                        }
                     }
-                    else if failure != nil {
-                        Button(SurfaceCopy.text("Try again")) { loadAttempt += 1 }
-                    } else {
-                        ProgressView(SurfaceCopy.text("Checking the saved reminder…"))
-                    }
-                    Button(SurfaceCopy.text("Review reminder")) {
+                    Button(SurfaceCopy.text("Set reminder time")) {
                         guard let chosen = target.cutoff ?? expiry else { return }
                         Task {
                             do {
@@ -93,15 +87,13 @@ struct SurfaceReminderSetup: View {
                                 failure = SurfaceCopy.text("This reminder needs a fresh review.")
                             }
                         }
-                    }.disabled(target.cutoff == nil && (expiry == nil || !reviewedExpiry))
+                    }.disabled(target.cutoff == nil && expiry == nil)
                         .accessibilityIdentifier("reminder.openEditor")
                     if let failure { Text(failure).accessibilityAddTraits(.updatesFrequently) }
                 }
-                .onChange(of: expiry) { _, _ in reviewedExpiry = false; failure = nil }
                 .task(id: loadAttempt) {
                     guard target.cutoff == nil else { return }
                     expiry = nil
-                    reviewedExpiry = false
                     failure = nil
                     do {
                         let initial = try await composition.initialReminderExpiry(target)

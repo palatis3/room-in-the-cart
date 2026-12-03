@@ -132,6 +132,35 @@ final class PrivateShoppingListsTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(LedgerWorkspace.self, from: JSONEncoder().encode(state)), state)
     }
 
+    func testCheckedHistoryCopiesOnceToReviewedNonactiveListWithSameNameAndKeepsCheckDate() throws {
+        var source = shop("Mercado"), target = shop("Mercado")
+        let active = shop("Otro")
+        let original = try source.addManualLine(name: "Leche", quantity: unit, notes: "Vieja", exclusions: ["almendra"])
+        let unchecked = try source.addManualLine(name: "Arroz", quantity: nil)
+        try source.setChecked(lineID: original, checked: true)
+        let duplicate = try target.addManualLine(name: "Leche", quantity: nil)
+        var workspace = LedgerWorkspace(shops: [source, target, active], selectedShopID: active.id)
+        func copy(_ line: UUID, to target: ShoppingLedger) throws {
+            try workspace.buyCheckedGroceryAgain(lineID: line, from: source.id, sourceRevision: source.revisionID,
+                                                 to: target.id, destinationRevision: target.revisionID)
+        }
+        XCTAssertThrowsError(try copy(unchecked, to: target))
+        XCTAssertThrowsError(try copy(original, to: source))
+        XCTAssertEqual(workspace.shops, [source, target, active])
+        try copy(original, to: target)
+        XCTAssertThrowsError(try copy(original, to: target))
+        let result = try JSONDecoder().decode(LedgerWorkspace.self, from: JSONEncoder().encode(workspace))
+        XCTAssertEqual(result.selectedShopID, active.id)
+        XCTAssertEqual(result.shops[0], source)
+        XCTAssertEqual(result.shops[2], active)
+        XCTAssertEqual(result.shops[1].lines.count, 2)
+        let added = try XCTUnwrap(result.shops[1].lines.last)
+        XCTAssertFalse([original, duplicate].contains(added.id))
+        XCTAssertFalse(added.isChecked)
+        XCTAssertEqual(result.shops[1].itemExclusions[added.id], ["almendra"])
+        XCTAssertNil(try result.shops[1].quantity(forLineID: added.id))
+    }
+
     func testStandingTransferOfflineReplayCorrectionAndShopBinding() throws {
         let a = shop("West"), b = shop("East"), c = shop("North")
         var workspace = LedgerWorkspace(shops: [a,b,c], selectedShopID: c.id)

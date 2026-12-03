@@ -96,6 +96,19 @@ private enum TonightSelection: Hashable {
     case cooked(UUID)
 }
 
+struct DinnerFirstListOrigin: Identifiable {
+    let id = UUID()
+    let workspace: UUID
+    let owner: CapturePrivateIdentity
+    let accessGeneration: UUID
+
+    @MainActor func matches(ledger: LedgerModel, access: WorkspaceAccess, household: HouseholdModel) -> Bool {
+        UIApplication.shared.isProtectedDataAvailable && ledger.ready && !ledger.hasPendingLedgerDeletion &&
+            ledger.sourceWorkspaceID == workspace && access.generation == accessGeneration &&
+            household.projection?.grantId == nil && CapturePrivateIdentity.current(access: access, household: household) == owner
+    }
+}
+
 struct DinnerWorkspaceView<SaveStatus: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject var model: DinnerFeatureModel
@@ -119,6 +132,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     private struct PlannerSheet: Identifiable {
         enum Destination {
             case tonight
+            case firstDinner(DinnerFeatureModel.ChosenMealsOrigin)
             case chosen(DinnerFeatureModel.ChosenMealsOrigin)
             case library(DinnerFeatureModel.ChosenMealsOrigin)
             case rotations(DinnerFeatureModel.ChosenMealsOrigin)
@@ -126,6 +140,14 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         let id = UUID()
         let destination: Destination
     }
+    private struct FirstDinner {
+        let source: DinnerFirstListOrigin
+        let shopID: UUID
+    }
+    @EnvironmentObject private var workspaceAccess: WorkspaceAccess
+    @State private var firstList: DinnerFirstListOrigin?
+    @State private var firstDinner: FirstDinner?
+    @State private var listSheetClosed = true
     @State private var plannerSheet: PlannerSheet?
     @AccessibilityFocusState private var rotationsFocused: Bool
     @State private var returningToRotationsButton = false
@@ -147,6 +169,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                                 recipeEditorButton(recipe: first, featured: true)
                             }.padding(.vertical, 6)
                             reusableCookLink(library, recipe: first)
+                            firstDinnerButton
                             availableTonightLink
                         }
                         Section {
@@ -159,9 +182,10 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                         Section {
                             VStack(alignment: .leading, spacing: 16) {
                                 DinnerTonightHeading(title: dinnerText(model.workspace.shops.isEmpty ? "No dinner planned" : "No pickup selected"),
-                                    detail: dinnerText("You can add recipes before starting a shopping list.")) { EmptyView() }
+                                    detail: dinnerText("Choose a shopping list to plan a night, or save a recipe for later.")) { EmptyView() }
                                 if let library = privateRecipeLibrary {
-                                    recipeSourceButton(library).buttonStyle(PrimaryAction())
+                                    firstDinnerButton
+                                    recipeSourceButton(library).buttonStyle(.borderless)
                                 }
                             }.padding(.vertical, 6)
                             availableTonightLink
@@ -234,10 +258,11 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                     Section(dinnerText("Earlier plans")) {
                         if #available(iOS 18, *) {
                             NavigationLink { DinnerAllMealsView(model: model) } label: { earlierLabel }
+                                .accessibilityIdentifier("dinner.earlier")
                         } else {
                             Button {
                                 if let origin = model.chosenMealsOrigin { plannerSheet = PlannerSheet(destination: .chosen(origin)) }
-                            } label: { earlierLabel }
+                            } label: { earlierLabel }.accessibilityIdentifier("dinner.earlier")
                         }
                         NavigationLink { FamilyDecisionsEntry(localShopID: shop.id) } label: {
                             WorkingRouteLabel(HistoryCopy.text("Family decision history"), systemImage: "person.2")
@@ -261,7 +286,23 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             case .cooked(let id): DinnerCookedPortionsView(model: model, id: id)
             }
         }
-        .onChange(of: model.shop?.id) { _, _ in tonightSelection = nil }
+        .onChange(of: model.shop?.id) { _, _ in
+            tonightSelection = nil
+            openFirstDinnerIfReady()
+        }
+        .onChange(of: model.chosenMealsOrigin) { _, _ in openFirstDinnerIfReady() }
+        .onChange(of: pickupOpening) { _, _ in openFirstDinnerIfReady() }
+        .sheet(item: $firstList, onDismiss: {
+            listSheetClosed = true
+            openFirstDinnerIfReady()
+        }) { source in
+            if let ledger = privateRecipeLibrary, let household {
+                DinnerFirstListPicker(ledger: ledger, access: workspaceAccess, household: household,
+                                      source: source, permitsPlanning: model.basketPrepAccess) { id in
+                    firstDinner = FirstDinner(source: source, shopID: id)
+                }
+            } else { Text(dinnerText("Planning access changed or expired. Reconnect and review again.")) }
+        }
         .sheet(item: $plannerSheet, onDismiss: {
             if returningToRotationsButton {
                 returningToRotationsButton = false
@@ -277,6 +318,12 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                         }
                     }
                 }
+            case .firstDinner(let origin):
+                DinnerScopedPlannerSheet(model: model, origin: origin, protectsManualEdits: true,
+                                         close: { plannerSheet = nil }) {
+                    DinnerTemplateEditor(model: model, purpose: .manual, planForDay: true, reviewPresentation: .inPlace)
+                }
+                .presentationDetents([.large])
             case .chosen(let origin):
                 DinnerScopedPlannerSheet(model: model, origin: origin, close: { plannerSheet = nil }) {
                     DinnerAllMealsView(model: model)
@@ -301,6 +348,41 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             }
         }
         .sheet(item: $handoff) { recipe in NavigationStack { SavedDinnerHandoffView(recipe: recipe) } }
+    }
+
+    private var privateOwner: CapturePrivateIdentity? {
+        guard let household, privateRecipeLibrary != nil else { return nil }
+        return CapturePrivateIdentity.current(access: workspaceAccess, household: household)
+    }
+
+    private func permitsFirstList(_ source: DinnerFirstListOrigin) -> Bool {
+        guard let ledger = privateRecipeLibrary, let household else { return false }
+        return source.matches(ledger: ledger, access: workspaceAccess, household: household)
+    }
+
+    private func openFirstDinnerIfReady() {
+        guard listSheetClosed, let firstDinner else { return }
+        guard permitsFirstList(firstDinner.source), model.shop?.id == firstDinner.shopID else {
+            self.firstDinner = nil
+            return
+        }
+        guard pickupOpening == .ready, let origin = model.chosenMealsOrigin else { return }
+        self.firstDinner = nil
+        plannerSheet = PlannerSheet(destination: .firstDinner(origin))
+    }
+
+    @ViewBuilder private var firstDinnerButton: some View {
+        if let workspace = privateRecipeLibrary?.sourceWorkspaceID, let owner = privateOwner {
+            Button {
+                firstDinner = nil
+                listSheetClosed = false
+                firstList = DinnerFirstListOrigin(workspace: workspace, owner: owner, accessGeneration: workspaceAccess.generation)
+            } label: {
+                JournalActionLabel(dinnerText("Plan a dinner"), systemImage: "calendar.badge.plus")
+            }
+            .buttonStyle(PrimaryAction()).disabled(!model.editable)
+            .accessibilityIdentifier("dinner.firstPlan")
+        }
     }
 
     private var addManualDinner: some View {
@@ -329,6 +411,17 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
 
     private var planningTools: some View {
         Section(dinnerText("Plan another night")) {
+            DinnerDecisionButton(model: model, title: dinnerText("Choose dinners from last week"), identifier: "dinner.repeatWeek", systemImage: "calendar.badge.clock") {
+                DinnerRepeatWeekView(model: model, initialDate: weekStart)
+            }
+            if model.paid {
+                ForEach(model.state.rotations) { rotation in
+                    DinnerDecisionButton(model: model, title: dinnerFormat("Choose nights from %@", rotation.title),
+                                         identifier: "dinner.rotation.nights." + rotation.id.uuidString, systemImage: "calendar") {
+                        DinnerRotationReview(model: model, rotation: rotation, initialStart: weekStart)
+                    }
+                }
+            }
             if #available(iOS 18, *) {
                 NavigationLink { DinnerRotationsView(model: model, weekStart: weekStart) } label: { rotationsLabel }
                     .accessibilityIdentifier("dinner.rotations")
@@ -341,9 +434,6 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 .accessibilityIdentifier("dinner.rotations")
                 .accessibilityFocused($rotationsFocused)
             }
-            DinnerDecisionButton(model: model, title: dinnerText("Repeat last week"), identifier: "dinner.repeatWeek", systemImage: "calendar.badge.clock") {
-                DinnerRepeatWeekView(model: model, initialDate: weekStart)
-            }
             NavigationLink { DinnerIdeasView(model: model) } label: {
                 WorkingRouteLabel(dinnerText("Review a dinner idea"), systemImage: "fork.knife")
             }
@@ -354,7 +444,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     }
 
     private var rotationsLabel: some View {
-        WorkingRouteLabel(dinnerText("Dinner rotations"), detail: dinnerText("Repeat a set of dinners on chosen nights."),
+        WorkingRouteLabel(dinnerText("Dinner rotations"), detail: dinnerText("Save a named set of dinners with a Household planning seat."),
                           systemImage: "arrow.triangle.2.circlepath")
     }
 
@@ -395,7 +485,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     }
 
     private func recipeSourceButton(_ ledger: LedgerModel) -> some View {
-        let title = dinnerText(ledger.workspace.mealTemplates.isEmpty ? "Add a recipe" : "Replace Free reusable dinner")
+        let title = dinnerText(ledger.workspace.mealTemplates.isEmpty ? "Save a recipe" : "Replace Free reusable dinner")
         return Button { choosingRecipeSource = true } label: {
             if typeSize.isAccessibilitySize {
                 Text(verbatim: title).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
@@ -447,6 +537,73 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             Label(dinnerText("Match my recipes to My Pantry"), systemImage: "carrot")
             if needsPantrySetup { Text(dinnerText("Set up My Pantry to use food you have at home.")).font(.footnote).foregroundStyle(Theme.secondary) }
         }
+    }
+}
+
+private struct DinnerFirstListPicker: View {
+    @ObservedObject var ledger: LedgerModel
+    @ObservedObject var access: WorkspaceAccess
+    @ObservedObject var household: HouseholdModel
+    let source: DinnerFirstListOrigin
+    let permitsPlanning: @MainActor () -> Bool
+    let selected: (UUID) -> Void
+    @State private var creating: Bool
+    @State private var presented = false
+    @Environment(\.dismiss) private var dismiss
+
+    init(ledger: LedgerModel, access: WorkspaceAccess, household: HouseholdModel, source: DinnerFirstListOrigin,
+         permitsPlanning: @escaping @MainActor () -> Bool, selected: @escaping (UUID) -> Void) {
+        self.ledger = ledger
+        self.access = access
+        self.household = household
+        self.source = source
+        self.permitsPlanning = permitsPlanning
+        self.selected = selected
+        _creating = State(initialValue: ledger.workspace.shops.isEmpty)
+    }
+
+    private var authorized: Bool {
+        permitsPlanning() && source.matches(ledger: ledger, access: access, household: household)
+    }
+
+    private func canChooseList() -> Bool { presented && authorized && ledger.shop == nil }
+
+    private func continueWithList(_ id: UUID) {
+        guard presented, authorized, ledger.shop?.id == id else { return }
+        selected(id)
+    }
+
+    var body: some View {
+        NavigationStack {
+            if !authorized {
+                Text(dinnerText("Planning access changed or expired. Reconnect and review again."))
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Close")) { dismiss() } } }
+            } else if creating {
+                LedgerNewShopView(model: ledger, namingShoppingList: true,
+                                  authorize: canChooseList, onShopSelected: continueWithList)
+            } else {
+                WorkingForm {
+                    Section {
+                        ForEach(ledger.workspace.shops) { shop in
+                            Button(shop.title) {
+                                Task {
+                                    await ledger.selectShop(shop.id, authorize: canChooseList,
+                                        onSelected: { id in continueWithList(id); dismiss() })
+                                }
+                            }
+                        }
+                        Button(dinnerText("Create shopping list")) { creating = true }
+                    }
+                    LedgerSaveStatus(model: ledger, showsLastSave: false)
+                }
+                .disabled(ledger.saving)
+                .navigationTitle(dinnerText("Choose a shopping list"))
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Cancel")) { dismiss() } } }
+            }
+        }
+        .onAppear { presented = true }
+        .onDisappear { presented = false }
+        .interactiveDismissDisabled(ledger.saving)
     }
 }
 
@@ -676,14 +833,16 @@ struct DinnerPreviewView: View {
     private struct SavedSchedule {
         let identity: DinnerFeatureModel.EditorIdentity
         let reviewID: UUID
-        let mealID: UUID
+        let mealIDs: [UUID]
     }
 
-    private var savedMeal: MealOccurrence? {
+    private var savedMeals: [MealOccurrence]? {
         guard let saved, model.accessAvailable, model.editorIdentity == saved.identity,
-              model.state.applyReceipts.contains(where: { $0.id == saved.reviewID }),
-              let meal = model.shop?.mealOccurrences.first(where: { $0.id == saved.mealID && $0.removedAt == nil }) else { return nil }
-        return meal
+              let shop = model.shop, model.state.applyReceipts.contains(where: {
+                  $0.id == saved.reviewID && $0.appliedBy == saved.identity.actorID && $0.proposal.shopID == shop.id
+              }) else { return nil }
+        let meals = saved.mealIDs.compactMap { id in shop.mealOccurrences.first { $0.id == id && $0.removedAt == nil } }
+        return meals.count == saved.mealIDs.count ? meals : nil
     }
 
     @ViewBuilder private func scheduleFacts(_ meal: MealOccurrence) -> some View {
@@ -705,12 +864,25 @@ struct DinnerPreviewView: View {
     var body: some View {
         List {
             Group {
-                if let meal = savedMeal {
+                if let meals = savedMeals {
                     Section {
-                        Label(dinnerText("Dinner changes saved."), systemImage: "checkmark.circle.fill")
-                            .font(.headline).accessibilityFocused($savedFocused).accessibilityIdentifier("dinner.schedule.saved")
+                        let confirmation = dinnerText(meals.count == 3 ? "Three dinners added" : "Dinner changes saved.")
+                        Label(confirmation, systemImage: "checkmark.circle.fill")
+                            .font(.headline)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(confirmation)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityFocused($savedFocused)
+                            .accessibilityIdentifier("dinner.schedule.saved")
                             .onAppear { savedFocused = true }
-                        scheduleFacts(meal)
+                        ForEach(meals) { meal in
+                            scheduleFacts(meal)
+                            if meals.count == 3 {
+                                ForEach(meal.servingGroups.filter(\.isProtected)) { group in
+                                    Text(dinnerProtectedServings(group))
+                                }
+                            }
+                        }
                         Button(ledgerText("Done")) { finish() }.accessibilityIdentifier("dinner.schedule.done")
                     }
                 } else if let preview = model.preview, model.canReviewPreview,
@@ -728,7 +900,7 @@ struct DinnerPreviewView: View {
                             guard let identity = model.editorIdentity else { return }
                             Task {
                                 if await model.applyPreview() {
-                                    saved = SavedSchedule(identity: identity, reviewID: preview.proposal.id, mealID: meal.id)
+                                    saved = SavedSchedule(identity: identity, reviewID: preview.proposal.id, mealIDs: [meal.id])
                                 }
                             }
                         }.buttonStyle(PrimaryAction()).disabled(!model.canApply)
@@ -768,7 +940,7 @@ struct DinnerPreviewView: View {
                                     Text(meal.scheduledDay.map(dinnerDay) ?? dinnerText("Unscheduled"))
                                 }
                                 ForEach(meal.servingGroups.filter(\.isProtected)) { group in
-                                    Text(dinnerFormat("Protected: %@ · %@", group.name, group.servings.description))
+                                    Text(dinnerProtectedServings(group))
                                 }
                             }.accessibilityElement(children: .combine).accessibilityIdentifier("dinnerPreviewMeal-\(meal.id)")
                         }
@@ -865,7 +1037,19 @@ struct DinnerPreviewView: View {
                     }
                     DinnerSharedProposalEntry(model: model, preview: preview)
                     Section {
-                        Button(dinnerText("Apply once")) { Task { if await model.applyPreview() { finish() } } }
+                        Button(dinnerText(preview.proposal.tool == .threeDinnerBasket ? "Add 3 dinners" : "Apply once")) {
+                            let identity = model.editorIdentity
+                            let chosen = preview.proposal.changes.compactMap { change -> UUID? in
+                                if case .choose(let meal) = change { return meal.occurrenceID }
+                                return nil
+                            }
+                            Task {
+                                guard await model.applyPreview() else { return }
+                                if preview.proposal.tool == .threeDinnerBasket, let identity, chosen.count == 3 {
+                                    saved = SavedSchedule(identity: identity, reviewID: preview.proposal.id, mealIDs: chosen)
+                                } else { finish() }
+                            }
+                        }
                             .disabled(!model.canApply).accessibilityIdentifier("dinnerApply")
                         Button(dinnerText("Save proposal on this device")) { Task { _ = await model.savePreviewAsProposal() } }
                             .disabled(!model.editable || preview.proposal.isIsolatedPreview)
@@ -876,7 +1060,7 @@ struct DinnerPreviewView: View {
                 DinnerFeedback(model: model)
             }.listRowBackground(Theme.surface)
         }.workingSurface()
-            .navigationTitle(savedMeal == nil ? dinnerText("Dinner preview") : dinnerText("Dinner"))
+            .navigationTitle(dinnerText(savedMeals.map { $0.count == 1 ? "Dinner" : "Dinners" } ?? "Dinner preview"))
             .toolbar {
                 if showsToolbarCancel {
                     ToolbarItem(placement: .cancellationAction) {
@@ -885,7 +1069,7 @@ struct DinnerPreviewView: View {
                     }
                 }
             }
-            .preference(key: DinnerScheduleReceiptVisible.self, value: savedMeal != nil)
+            .preference(key: DinnerScheduleReceiptVisible.self, value: savedMeals != nil)
             .dinnerAccess(model)
     }
 }
@@ -943,6 +1127,16 @@ struct DinnerScopedPlannerSheet<Content: View>: View {
 struct DinnerAllMealsView: View {
     @ObservedObject var model: DinnerFeatureModel
     @EnvironmentObject private var pickup: PickupModel
+    @State private var query = ""
+    @Environment(\.locale) private var locale
+
+    private func matches(_ title: String, day: MealDay?) -> Bool {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return true }
+        return title.localizedStandardContains(term) ||
+            day.map { DinnerWeekDate.label($0, locale: locale).localizedStandardContains(term) || $0.iso8601.contains(term) } == true
+    }
+
     private var currentMeals: Result<DinnerCurrentMeals, Error> { Result { try model.currentMeals(pickup: pickup) } }
     var body: some View {
         List {
@@ -953,7 +1147,12 @@ struct DinnerAllMealsView: View {
                 }
                 switch currentMeals {
                 case .success(let current):
-                ForEach(current.cooked) { claim in
+                let cooked = current.cooked.filter { matches($0.name, day: $0.cookedDinner?.day) }
+                let meals = current.all.filter { matches($0.title, day: $0.scheduledDay) }
+                if cooked.isEmpty, meals.isEmpty {
+                    Text(dinnerText(query.isEmpty ? "No dinners on this list yet." : "No matching dinners on this list."))
+                }
+                ForEach(cooked) { claim in
                     NavigationLink { DinnerCookedPortionsView(model: model, id: claim.id) } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             DinnerCookedPortionsLabel(claim: claim)
@@ -961,7 +1160,7 @@ struct DinnerAllMealsView: View {
                         }
                     }
                 }
-                ForEach(current.all) { meal in
+                ForEach(meals) { meal in
                     NavigationLink { DinnerOccurrenceView(model: model, occurrenceID: meal.id) } label: {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(meal.title).font(.headline)
@@ -975,7 +1174,10 @@ struct DinnerAllMealsView: View {
                         .accessibilityIdentifier("dinner.currentMealsUnavailable")
                 }
             }.listRowBackground(Theme.surface)
-        }.workingSurface().navigationTitle(dinnerText("All chosen dinners")).dinnerAccess(model)
+        }.workingSurface()
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: dinnerText("Find by dinner name or date"))
+            .navigationTitle(dinnerText("All chosen dinners")).dinnerAccess(model)
     }
 }
 

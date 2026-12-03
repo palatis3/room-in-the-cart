@@ -10,6 +10,8 @@ final class SharedMealRecoveryFixture {
     typealias Failure = SharedDeliveryFixtureRecords.CookFailure
     private let null = NSNull()
     private(set) var revision = 0
+    private let missingDinner = ProcessInfo.processInfo.arguments.contains("--missing-effective-dinner")
+    var effectiveRevision: Int { revision + (missingDinner ? 1 : 0) }
     private var replacement: Row?
     private var previews: [String: (Data, String)] = [:]
 
@@ -30,7 +32,7 @@ final class SharedMealRecoveryFixture {
                          "groupId": uuid(10 + index), "name": tuesday ? "Tuesday tortillas" : "Wednesday beans", "notes": "",
                          "quantity": quantity(count), "priority": tuesday ? "protected" : "required", "due": due, "exclusions": ["No sesame"]]
         return ["occurrenceId": uuid(index), "revisionId": uuid(40 + index), "sourceMealRevision": 1,
-                "title": tuesday ? "Tuesday lunch" : "Wednesday dinner", "notes": "", "sourceURL": null,
+                "title": missingDinner ? "Sopa" : (tuesday ? "Tuesday lunch" : "Wednesday dinner"), "notes": "", "sourceURL": null,
                 "portions": count, "day": tuesday ? "2026-11-10" : "2026-11-11", "zone": zone, "due": due,
                 "exclusions": ["No sesame"], "template": null, "groups": [group], "needs": [need],
                 "remainingElapsedMinutes": null, "requiredLeadMinutes": null, "advanceStepsCompleted": false]
@@ -48,7 +50,8 @@ final class SharedMealRecoveryFixture {
                     "kind": tuesday ? "lunch" : "dinner", "portions": source["portions"]!, "protected": tuesday, "planning": plan]]
         }
     }
-    private var meals: [Row] { [original(1), replacement ?? original(2)] }
+    // The placed order retains both sealed occurrences. The effective household plan has changed.
+    private var meals: [Row] { missingDinner ? [original(1)] : [original(1), replacement ?? original(2)] }
     func version(of occurrence: String) -> String? {
         let meal = meals.first { ($0["occurrenceId"] as? String)?.lowercased() == occurrence }
         return (meal?["revisionId"] as? String)?.lowercased()
@@ -57,7 +60,7 @@ final class SharedMealRecoveryFixture {
     var replacedOccurrence: String? { (replacement?["occurrenceId"] as? String)?.lowercased() }
 
     private var base: [String: Int] {
-        ["shopRevision": 2, "authorityEpoch": 1, "recoveryRevision": revision, "supplyRevision": revision,
+        ["shopRevision": 2, "authorityEpoch": 1, "recoveryRevision": effectiveRevision, "supplyRevision": revision,
          "pantryRevision": revision, "contextRevision": revision]
     }
     private func bytes(_ row: Row) throws -> Data { try JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]) }
@@ -67,7 +70,7 @@ final class SharedMealRecoveryFixture {
 
     func desk(shop: String) throws -> Row {
         let targets: [Row] = try meals.map { ["occurrenceId": $0["occurrenceId"]!, "digest": try digest($0)] }
-        let sources: [Row] = (1...2).map { ["occurrenceId": uuid($0), "sourceMealRevision": 1, "sealedRevisionId": uuid(40 + $0),
+        let sources: [Row] = (1...meals.count).map { ["occurrenceId": uuid($0), "sourceMealRevision": 1, "sealedRevisionId": uuid(40 + $0),
                                               "completedSteps": [], "sourceOccurrenceId": null, "approvedIdea": null] }
         return ["shopId": shop, "placedRevision": 1, "asOf": date(), "base": base, "meals": meals, "targetDigests": targets,
                 "sourceOptions": [], "mealSources": sources, "unplannedOccurrenceIds": [], "commitmentInventoryComplete": true]
@@ -95,7 +98,7 @@ final class SharedMealRecoveryFixture {
         return (base as Row).merging(["shopId": shop, "placedRevision": 1, "asOf": date(), "needs": rows, "unplannedOccurrenceIds": []]) { _, next in next }
     }
     func preview(shop: String, input: Row) throws -> Row {
-        guard input["base"] as? [String: Int] == base, let intent = input["intent"] as? Row,
+        guard !missingDinner, input["base"] as? [String: Int] == base, let intent = input["intent"] as? Row,
               (intent["occurrenceId"] as? String)?.lowercased() == uuid(2), let next = intent["replacement"] as? Row,
               try intent["targetDigest"] as? String == digest(meals[1]) else { throw Failure.staleSupply }
         let before: Row = ["meals": meals, "demands": try demands(meals), "allocations": []]

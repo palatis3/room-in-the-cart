@@ -49,6 +49,10 @@ struct DinnerRotationsView: View {
                         .font(.body).foregroundStyle(Theme.secondary)
                 }
                 Section {
+                    DinnerDecisionButton(model: model, title: dinnerText("Choose dinners from last week"),
+                                         identifier: "dinner.rotation.repeatLastWeek", systemImage: "calendar.badge.clock") {
+                        DinnerRepeatWeekView(model: model, initialDate: weekStart)
+                    }
                     if #available(iOS 18, *) {
                         NavigationLink { DinnerTemplateEditor(model: model, purpose: .manual) } label: { manualDinnerLabel }
                             .accessibilityIdentifier("dinner.rotation.manual")
@@ -61,7 +65,7 @@ struct DinnerRotationsView: View {
                         .accessibilityFocused($manualDinnerFocused)
                         .disabled(!model.editable)
                     }
-                    if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.rotation.membership", fromSample: true) }
+                    if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.rotation.membership", origin: .rotations) }
                 }
             }
             DinnerFeedback(model: model)

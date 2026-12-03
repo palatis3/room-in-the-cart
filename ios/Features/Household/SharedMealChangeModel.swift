@@ -17,7 +17,7 @@ struct SharedMealChangeScope: Hashable {
 protocol SharedMealChangesServing: Sendable {
     func prepareNewSharedMealChange(shopID: UUID, idea: SharedMealIdeaPage.Idea, day: String?) async throws -> SharedMealChangeIntent
     func sharedMealChanges(shopID: UUID) async throws -> SharedMealChangePage
-    func prepareSharedMealChange(page: SharedMealChangePage, occurrenceID: UUID, meal: SharedMeal, reason: String, evidence: SharedMealPreferenceEvidence?) async throws -> SharedMealChangeIntent
+    func prepareSharedMealChange(page: SharedMealChangePage, occurrenceID: UUID, meal: SharedMeal, reason: String, evidence: SharedMealPreferenceEvidence?, invitationID: UUID?) async throws -> SharedMealChangeIntent
     func authorizeSharedMealChange(_ intent: SharedMealChangeIntent) async throws
     func executeSharedMealChange(_ intent: SharedMealChangeIntent) async throws
     func dismissSharedMealChange(_ proposal: SharedMealChangePage.Proposal, page: SharedMealChangePage) async throws
@@ -39,6 +39,7 @@ extension HouseholdService: SharedMealChangesServing {}
     @Published private(set) var page: SharedMealChangePage?
     @Published private(set) var review: SharedMealChangeIntent?
     @Published private(set) var pending: SharedMealChangeIntent?
+    @Published private(set) var submitted: UUID?
     @Published private(set) var hasPending = false
     @Published private(set) var busy = false
     @Published private(set) var notice: String?
@@ -47,7 +48,7 @@ extension HouseholdService: SharedMealChangesServing {}
     }
     var live: Bool { runtime() == scope }
     var canPropose: Bool { live && !busy && !hasPending && epoch != nil && page?.shopper == false }
-    func invalidate() { generation = UUID(); page = nil; review = nil; pending = nil; epoch = nil; hasPending = false; savedCandidate = nil; busy = false; notice = nil; confirmed = [] }
+    func invalidate() { generation = UUID(); page = nil; review = nil; pending = nil; epoch = nil; hasPending = false; savedCandidate = nil; busy = false; notice = nil; submitted = nil; confirmed = [] }
     func cancelReview() { review = nil }
     private func current(_ start: UUID) -> Bool { live && generation == start }
     func refreshAfterBlockingPublication() async {
@@ -72,13 +73,13 @@ extension HouseholdService: SharedMealChangesServing {}
             }
         } catch { fail(error, start: start) }
     }
-    func prepare(occurrenceID: UUID, meal: SharedMeal, reason: String, evidence: SharedMealPreferenceEvidence? = nil) async {
+    func prepare(occurrenceID: UUID, meal: SharedMeal, reason: String, evidence: SharedMealPreferenceEvidence? = nil, invitationID: UUID? = nil) async {
         guard canPropose, let page else { return }
         let start = generation; busy = true; review = nil; notice = nil
         defer { if current(start) { busy = false } }
         do {
             try SharedMealGroupAmounts.validate(meal)
-            let intent = try await service.prepareSharedMealChange(page: page, occurrenceID: occurrenceID, meal: meal, reason: reason, evidence: evidence)
+            let intent = try await service.prepareSharedMealChange(page: page, occurrenceID: occurrenceID, meal: meal, reason: reason, evidence: evidence, invitationID: invitationID)
             guard current(start), scope.matches(intent) else { return }; review = intent
         } catch { fail(error, start: start) }
     }
@@ -114,7 +115,7 @@ extension HouseholdService: SharedMealChangesServing {}
         }
         try await store.finishMealChange(intent, expectedEpoch: epoch)
         guard current(start) else { return }
-        pending = nil; savedCandidate = nil; review = nil; hasPending = false
+        pending = nil; savedCandidate = nil; review = nil; hasPending = false; submitted = intent.id
         notice = ht("Proposal saved to the household. The meal and basket are unchanged until shopper review.")
         let updated = try await service.sharedMealChanges(shopID: scope.shopID)
         guard current(start) else { return }; page = updated

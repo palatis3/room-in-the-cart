@@ -18,19 +18,103 @@ final class PlanHistoryJourneyUITests: XCTestCase {
     }
 
     func testEnglishFreeBasketReturnsToTheSameTwoDinnerExample() {
-        exerciseFreeBasket(spanish: false)
+        exerciseFreeBasket(spanish: false, accessibilitySize: false)
     }
 
     func testSpanishLargeTypeFreeBasketReturnsToTheSameTwoDinnerExample() {
-        exerciseFreeBasket(spanish: true)
+        exerciseFreeBasket(spanish: true, accessibilitySize: true)
     }
 
-    private func exerciseFreeBasket(spanish: Bool) {
+    func testEnglishPlanFirstDinnerCarriesThroughListCreationAndRestoresManualValues() {
+        exerciseFirstDinner(spanish: false)
+    }
+
+    func testSpanishPlanFirstDinnerCarriesThroughListCreationAndRestoresManualValues() {
+        exerciseFirstDinner(spanish: true)
+    }
+
+    private func exerciseFirstDinner(spanish: Bool) {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages",
+                               spanish ? "(es-MX)" : "(en)", "-AppleLocale", spanish ? "es_MX" : "en_US"]
+        if spanish {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
+        if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
+        app.launch()
+        tap(app.tabBars.buttons[spanish ? "Cenas" : "Dinners"])
+        XCTAssertEqual(app.buttons["dinner.saveFirstRecipe"].label, spanish ? "Guardar una receta" : "Save a recipe")
+        let first = app.buttons["dinner.firstPlan"]
+        let shopName = app.descendants(matching: .any).matching(identifier: "ledgerShopName")
+            .matching(NSPredicate(format: "elementType IN %@", [XCUIElement.ElementType.textField.rawValue,
+                                                               XCUIElement.ElementType.textView.rawValue])).firstMatch
+        tap(first)
+        XCTAssertTrue(shopName.waitForExistence(timeout: 5))
+        tap(app.buttons[spanish ? "Cancelar" : "Cancel"])
+        tap(first)
+        tap(shopName)
+        shopName.typeText("Mercado")
+        tap(app.buttons["ledger.shopName.done"])
+        tap(app.buttons["ledgerCreateShop"])
+        let name = app.textFields["ledgerDinnerTitle"]
+        let servings = app.textFields["ledgerDinnerServings"]
+        let done = app.otherElements["dinnerFocusedKeyboardDoneBar"].buttons[spanish ? "Listo" : "Done"]
+        let meal = spanish ? "Tacos de frijoles" : "Bean tacos"
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        tap(name)
+        name.typeText(meal)
+        tap(done)
+        tap(servings)
+        servings.typeText("2")
+        tap(done)
+        let date = app.datePickers["dinner.manual.date"]
+        reveal(date)
+        func selectedDate() -> String {
+            if let value = date.value as? String, !value.isEmpty { return value }
+            let button = date.buttons.firstMatch
+            if let value = button.value as? String, !value.isEmpty { return value }
+            return button.label
+        }
+        let chosenDay = selectedDate()
+        XCTAssertTrue(chosenDay.contains(where: \.isNumber), chosenDay)
+        let review = app.buttons["ledgerReviewDinner"]
+        tap(review)
+        let previewBar = app.navigationBars[spanish ? "Vista previa de cenas" : "Dinner preview"]
+        XCTAssertTrue(previewBar.waitForExistence(timeout: 5))
+        let previewMeal = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'dinnerPreviewMeal-'"))
+        reveal(previewMeal.firstMatch)
+        XCTAssertEqual(previewMeal.count, 1)
+        XCTAssertTrue(previewMeal.firstMatch.label.contains(meal))
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'dinnerPreviewNeed-'")).firstMatch.exists)
+        tap(app.buttons["dinner.preview.cancel"])
+        reveal(name, towardTop: true)
+        XCTAssertEqual(name.value as? String, meal)
+        reveal(servings)
+        XCTAssertEqual(servings.value as? String, "2")
+        reveal(date)
+        XCTAssertEqual(selectedDate(), chosenDay)
+        tap(review)
+        tap(app.buttons["dinnerApply"])
+        let receipt = app.descendants(matching: .any).matching(identifier: "dinner.manual.saved").firstMatch
+        XCTAssertTrue(receipt.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["dinner.manual.savedDate"].exists)
+        tap(app.buttons["dinner.manual.done"])
+        tap(app.buttons["dinner.earlier"])
+        let finder = app.searchFields.firstMatch
+        tap(finder)
+        finder.typeText("Tacos\n")
+        let found = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dinnerOccurrence-'"))
+        reveal(found.firstMatch)
+        XCTAssertEqual(found.count, 1)
+        XCTAssertTrue(found.firstMatch.label.contains(meal))
+    }
+
+    private func exerciseFreeBasket(spanish: Bool, accessibilitySize: Bool) {
         continueAfterFailure = false
         app.launchArguments = ["--ui-testing", "--reset-test-workspace",
                                "-AppleLanguages", spanish ? "(es-MX)" : "(en)",
                                "-AppleLocale", spanish ? "es_MX" : "en_US"]
-        if spanish {
+        if accessibilitySize {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
         app.launch()
@@ -46,6 +130,8 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         tap(app.buttons["dinner.threeNightBasket"])
         tap(app.buttons["membership.sample"])
 
+        let example = app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", spanish ? "Compra de ejemplo" : "Example groceries")).firstMatch
+        XCTAssertTrue(example.waitForExistence(timeout: 8))
         let subtotal = app.descendants(matching: .any).matching(identifier: "membership.sample.subtotal").firstMatch
         reveal(subtotal)
         let tacos = subtotal.label + (subtotal.value as? String ?? "")
@@ -83,6 +169,35 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         image.name = spanish ? "Two-dinner sample after returning · es-MX · AX5" : "Two-dinner sample after returning · English"
         image.lifetime = .keepAlways
         add(image)
+
+        let sampleBar = app.navigationBars[spanish ? "Ejemplo de comparación de cenas" : "Dinner comparison example"]
+        // The dinner decision owns the basket. Its example is a separate sheet on iOS 17
+        // and a navigation push on later runtimes.
+        if #available(iOS 18, *) {
+            tap(sampleBar.buttons["BackButton"])
+        } else {
+            tap(sampleBar.buttons[spanish ? "Cerrar" : "Close"])
+        }
+        XCTAssertTrue(sampleBar.waitForNonExistence(timeout: 5))
+        let closeBasket = app.navigationBars.buttons["dinnerDecisionCancel"]
+        tap(closeBasket)
+        XCTAssertTrue(closeBasket.waitForNonExistence(timeout: 5))
+        let shopTab = app.tabBars.buttons[spanish ? "Compras" : "Shop"]
+        XCTAssertTrue(shopTab.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        shopTab.tap()
+        tap(app.buttons["openPickupList"])
+        tap(app.buttons["ledger.reuseList"])
+        tap(app.buttons[spanish ? "Revisar productos habituales" : "Review prior staples"])
+        let grocery = app.descendants(matching: .any).matching(identifier: "quickGrocery.name").firstMatch
+        XCTAssertTrue(grocery.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        grocery.tap()
+        grocery.typeText("Arroz")
+        let add = app.buttons[accessibilitySize ? "quickGrocery.keyboardAdd" : "quickGrocery.add"]
+        tap(add)
+        let receiptUndo = app.buttons["quickGrocery.undo"]
+        XCTAssertTrue(receiptUndo.waitForExistence(timeout: 8))
+        XCTAssertTrue(receiptUndo.label.contains("Arroz"))
+        XCTAssertFalse(app.buttons["membership.subscribe"].exists)
     }
 
     private func reveal(_ element: XCUIElement, towardTop: Bool = false, within content: CGRect? = nil,

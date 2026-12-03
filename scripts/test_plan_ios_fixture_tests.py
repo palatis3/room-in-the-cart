@@ -168,7 +168,8 @@ class PlanIOSFixtureTests(unittest.TestCase):
         self.assertEqual(set(delivery), set(DELIVERY_SHARDS))
         recovery = delivery["SharedDeliveryUITests-recovery-cook-and-closeout"]
         for method in ("testConfirmedOrderCancelAndLostReplyRecoverOnceAfterRestart",
-                       "testSpanishLargestTextConfirmedOrderCancelAndLostReplyRecoverOnceAfterRestart"):
+                       "testSpanishLargestTextConfirmedOrderCancelAndLostReplyRecoverOnceAfterRestart",
+                       "testMissingPlacedDinnerReturnsToCurrentCoverageInBothLanguages"):
             self.assertIn(f"{UI_TARGET}/SharedDeliveryUITests/{method}()", recovery)
 
     def test_delivery_partition_rejects_unassigned_or_stale_methods(self):

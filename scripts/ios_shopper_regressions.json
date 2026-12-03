@@ -14,9 +14,15 @@
   "02 · Review a bulk list and keep one duplicate amount": [
     "RoomInTheCartUITests/ContextualNavigationUITests/testLargeTextKeepsLongNativePasteEditableAndReviewReachable",
     "RoomInTheCartUITests/FreeJourneyUITests/testCancelledImportAndIngredientReturnPreserveLongFilteredListContext",
+    "RoomInTheCartUITests/FreeJourneyUITests/testRepairGrocerySentenceInEnglish",
+    "RoomInTheCartUITests/FreeJourneyUITests/testRepairGrocerySentenceInMexicanSpanish",
+    "RoomInTheCartTests/FirstListTests/testRepairKeepsOriginalAndAddsOnlyConfirmedGroceriesAfterReopen",
+    "RoomInTheCartTests/FirstListTests/testGroupRechecksUncertainAmountsMatchesAndVariantNamesInTheReceivingList",
+    "RoomInTheCartTests/FirstListTests/testUntraceableSkippedWordingStaysIndividualAcrossLaterRewrites",
     "RoomInTheCartUITests/FreeJourneyUITests/testStagedListCanReturnToOriginalAndMergeADuplicateAfterRestart",
     "RoomInTheCartUITests/RoomInTheCartUITests/testSpanishLongListSkipKeepsTheMangoVisibleAndOriginalYogurtWordingSeparate",
-    "RoomInTheCartUITests/RoomInTheCartUITests/testFirstListResumesAfterRelaunchAndCreatesOneUndoablePickupOnConfirmation"
+    "RoomInTheCartUITests/RoomInTheCartUITests/testEnglishFirstListSurvivesRelaunchAndUndoesItsImport",
+    "RoomInTheCartUITests/RoomInTheCartUITests/testMexicanSpanishFirstListSurvivesRelaunchAndUndoesItsImportAtLargestText"
   ],
   "03 · Carry the missing recipe ingredient into a named pickup": [
     "RoomInTheCartUITests/TonightUITests/testFirstSavedDinnerCarriesIntoNewPickupAndAddsOnlySelectedIngredient",

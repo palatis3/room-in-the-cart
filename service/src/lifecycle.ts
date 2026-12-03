@@ -9,6 +9,17 @@ import {digest,tokenHash,type Transaction} from './database.js';
 import {ServiceError,unavailable,accessEnded,refresh} from './errors.js';
 import {householdCreateSchema,inviteCreateSchema,invitePreviewSchema,inviteRedeemSchema,viewCreateSchema,viewUpdateSchema,viewProjectionSchema,proposalSchema,revocationSchema} from './contracts.js';
 const consentUnavailable=()=>new ServiceError(503,'consent_unavailable','Child enrollment is unavailable until verified guardian consent is configured.');
+export async function invitationDinnerTarget(ctx:Context,inviteId:string) {
+  const target=(await ctx.db.query(`SELECT i.dinner_shop_id,i.dinner_occurrence_id,i.expires_at,i.created_by,i.dinner_authority_epoch
+      FROM ritc.invite i JOIN ritc.member creator ON creator.household_id=i.household_id AND creator.member_id=i.created_by
+      WHERE i.household_id=$1 AND i.invite_id=$2 AND i.redeemed_by=$3 AND i.redeemed_at IS NOT NULL
+        AND i.kind='adult_contributor' AND i.dinner_shop_id IS NOT NULL AND i.revoked_at IS NULL
+        AND i.expires_at>clock_timestamp() AND creator.kind='adult' AND creator.state='active' AND creator.organizer`,
+      [ctx.householdId,inviteId,ctx.member.member_id])).rows[0];
+  if(!target)throw unavailable();
+  return target;
+}
+
 export class HouseholdLifecycle {
   constructor(readonly repo:HouseholdRepository){}
   organizer(ctx:Context){if(ctx.member.kind!=='adult'||!ctx.member.organizer)throw unavailable();}
@@ -63,13 +74,7 @@ export class HouseholdLifecycle {
   }
   async invitedDinner(ctx:Context,inviteId:string,moves:MealMoves){
     if(ctx.ownRequestsOnly||ctx.viewGrantId||ctx.member.kind!=='adult')throw unavailable();
-    const target=(await ctx.db.query(`SELECT i.dinner_shop_id,i.dinner_occurrence_id,i.expires_at,i.created_by,i.dinner_authority_epoch
-      FROM ritc.invite i JOIN ritc.member creator ON creator.household_id=i.household_id AND creator.member_id=i.created_by
-      WHERE i.household_id=$1 AND i.invite_id=$2 AND i.redeemed_by=$3 AND i.redeemed_at IS NOT NULL
-        AND i.kind='adult_contributor' AND i.dinner_shop_id IS NOT NULL AND i.revoked_at IS NULL
-        AND i.expires_at>clock_timestamp() AND creator.kind='adult' AND creator.state='active' AND creator.organizer`,
-      [ctx.householdId,inviteId,ctx.member.member_id])).rows[0];
-    if(!target)throw unavailable();
+    const target=await invitationDinnerTarget(ctx,inviteId);
     const {shop,shopper}=await moves.context(ctx,target.dinner_shop_id,true);
     if(shopper||shop.shopper_id!==target.created_by||shop.authority_epoch!==target.dinner_authority_epoch)throw unavailable();
     const occurrence=(await this.repo.meals(ctx,shop.shop_id)).find(row=>row.occurrenceId===target.dinner_occurrence_id);

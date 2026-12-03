@@ -551,26 +551,46 @@ final class PantryRepository {
         try requireAccess()
         let lot = try PantryPersistenceCodec.lot(head)
         guard lot.source.originID == originID else { throw Failure.wrongWorkspace }
-        var bytes = 0, count = 0
-        var history: [PantryUsageHistoryRow] = []
-        var seen = Set<UUID>()
-        try await visitEvents(lot, bytes: &bytes, count: &count) { event in
-            for row in try PantryUsageHistoryRow.entries(from: event) {
-                guard seen.insert(row.id).inserted else { throw Failure.invalidProvenance }
-                history.append(row)
-            }
-        }
         let cooked = try await cookUsageHistory(lotID: lotID, basis: basis)
+        var bytes = 0, count = 0
+        let history = try await usageRows(for: lot, cooked: cooked[lotID] ?? [], bytes: &bytes, count: &count)
+        let final = try await store.inventoryState()
         try requireAccess()
-        let archived = try await archivedActions?(lot).usage ?? []
+        guard final == basis else { throw PantryConsumptionFailure.stale }
+        return history
+    }
+
+    /// Resolve the latest explicit use for each batch from the same evidence as
+    /// its detail screen. Read cook corrections and undo once for the whole shelf.
+    func latestUses(in snapshot: Snapshot) async throws -> [PantryBatchUse] {
         try requireAccess()
-        for row in cooked + archived {
-            guard seen.insert(row.id).inserted else { throw Failure.invalidProvenance }
-            history.append(row)
+        let basis = snapshot.state
+        guard basis.workspaceID == originID, basis.active, try await store.inventoryState() == basis else {
+            throw PantryConsumptionFailure.stale
+        }
+        let cooked = try await cookUsageHistory(lotID: nil, basis: basis)
+        var bytes = 0, count = 0
+        var result: [PantryBatchUse] = []
+        for lot in snapshot.lots {
+            try Task.checkCancellation()
+            let rows = try await usageRows(for: lot, cooked: cooked[lot.id] ?? [], bytes: &bytes, count: &count)
+            if let latest = rows.first { result.append(.init(lot: lot, row: latest)) }
         }
         let final = try await store.inventoryState()
         try requireAccess()
         guard final == basis else { throw PantryConsumptionFailure.stale }
+        return result.sorted { ($0.row.occurredAt, $0.row.id.uuidString) > ($1.row.occurredAt, $1.row.id.uuidString) }
+    }
+
+    private func usageRows(for lot: InventoryLot, cooked: [PantryUsageHistoryRow], bytes: inout Int, count: inout Int) async throws -> [PantryUsageHistoryRow] {
+        try requireAccess()
+        let archived = try await archivedActions?(lot).usage ?? []
+        try requireAccess()
+        var history = cooked + archived
+        try await visitEvents(lot, bytes: &bytes, count: &count) { event in
+            history += try PantryUsageHistoryRow.entries(from: event)
+        }
+        guard Set(history.map(\.id)).count == history.count else { throw Failure.invalidProvenance }
         return history.sorted { ($0.occurredAt, $0.id.uuidString) > ($1.occurredAt, $1.id.uuidString) }
     }
 
@@ -1067,11 +1087,13 @@ final class PantryRepository {
 
     var permitsReceiptSource: Bool { authorize() }
 
-    func withSharedReceiptScope<T>(_ operation: (SharedCaptureInbox, SharedReceiptScope) async throws -> T) async throws -> T {
+    func withSharedReceiptScope<T>(waitForShelfRead: Bool = false, _ operation: (SharedCaptureInbox, SharedReceiptScope) async throws -> T) async throws -> T {
         try requireAccess()
         guard let aliasPersonaID, let gate = mutationGate else { throw Failure.unauthorized }
-        let lease = try gate.beginExclusiveWrite()
+        let lease = waitForShelfRead ? try await gate.beginShelfRead() : try gate.beginExclusiveWrite()
         defer { gate.endExclusiveWrite(lease) }
+        try Task.checkCancellation()
+        try requireAccess()
         guard try await store.inventoryOriginRetirement() == nil, try await store.inventoryState().active else { throw Failure.inactive }
         try requireAccess()
         let inbox = try PrivateReceiptInbox.open()

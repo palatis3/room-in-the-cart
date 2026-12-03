@@ -19,7 +19,8 @@ test('PostgreSQL durable billing / RLS / named seats contract', {skip:!runtimeUR
     async current(){return structuredClone(current);},
     async verifyNotification(){return {kind:'subscription',notificationID:'00000000-0000-4000-8000-000000000001',transaction:await this.verifyTransaction()};},
   };
-  const service=new BillingService(fakeApple);
+  const review={sandbox:fakeApple,householdIDs:new Set([hh])};
+  const service=new BillingService(fakeApple,review,undefined,hh);
   const run=async(actor,fn,household=hh,date=now)=>{
     const db=await runtime.connect();
     try{
@@ -41,6 +42,62 @@ test('PostgreSQL durable billing / RLS / named seats contract', {skip:!runtimeUR
       current.appAccountToken=token.appAccountToken;
       assert.equal((await run(purchaser,ctx=>service.prepare(ctx))).appAccountToken,token.appAccountToken);
       await assert.rejects(()=>run(child,ctx=>service.prepare(ctx)),error=>error.code==='access_ended');
+    });
+    await t.test('two browsing adults admit only one first checkout; cancellation and delayed delivery stay scoped', async () => {
+      const actors = [purchaser, second];
+      const identities = await Promise.all(actors.map(actor => run(actor, ctx => service.prepare(ctx))));
+      assert.notEqual(identities[0].appAccountToken, identities[1].appAccountToken);
+      assert.equal((await admin.query('SELECT 1 FROM ritc.billing_first_checkout WHERE household_id=$1',[hh])).rowCount,0);
+      await assert.rejects(() => run(purchaser, ctx => service.legacyContext(ctx)), e => e.code === 'purchase_context_not_purchaser');
+      const requests = actors.map(() => randomUUID());
+      const results = await Promise.allSettled(actors.map((actor,i) => run(actor, ctx => service.claim(ctx, requests[i]))));
+      const winners = results.flatMap((r,i) => r.status === 'fulfilled' ? [i] : []);
+      assert.equal(winners.length, 1);
+      const win = winners[0], lose = 1-win;
+      assert.equal(results[lose].reason.code,'household_checkout_pending');
+      assert.equal(results[win].value.requestID, requests[win]);
+      assert.notEqual(results[win].value.purchaseToken, identities[win].appAccountToken);
+      await assert.rejects(() => run(actors[win], ctx => service.claim(ctx,requests[win])), e => e.code === 'household_checkout_pending');
+      for (const actor of actors) {
+        const snapshot = await run(actor, ctx => service.snapshot(ctx), hh, new Date(timestamp + 30*86400_000));
+        assert.equal(snapshot.checkoutPending, true); assert.equal(snapshot.status, 'free'); assert.deepEqual(snapshot.seats,[]);
+        const identity = await run(actor, ctx => service.prepare(ctx));
+        assert.equal(identity.checkoutAccountToken, actor === actors[win] ? results[win].value.purchaseToken : undefined);
+      }
+      const restarted = new BillingService(fakeApple,review,undefined,hh);
+      const withTrialOff = new BillingService(fakeApple);
+      assert.equal((await run(foreignAdult,ctx=>withTrialOff.legacyContext(ctx),foreignHH)).checkoutAccountToken,undefined);
+      assert.equal((await run(foreignAdult,ctx=>withTrialOff.claim(ctx,randomUUID()),foreignHH)).requiresPermit,false);
+      assert.equal((await run(actors[win],ctx=>restarted.snapshot(ctx))).unopenedCheckoutToken,results[win].value.purchaseToken);
+      assert.equal((await run(actors[lose],ctx=>restarted.snapshot(ctx))).unopenedCheckoutToken,undefined);
+      await assert.rejects(() => run(actors[lose], ctx => restarted.admitSheet(ctx,requests[win])), e => e.code === 'household_checkout_pending');
+      await run(actors[lose], ctx => restarted.cancelClaim(ctx,requests[win]));
+      await run(actors[win], ctx => restarted.cancelClaim(ctx,randomUUID()));
+      current.appAccountToken = identities[lose].appAccountToken;
+      await assert.rejects(() => run(actors[lose], ctx => restarted.verify(ctx,'fixture')),e => e.code === 'purchase_already_bound');
+      await assert.rejects(() => run(actors[lose], ctx => restarted.claim(ctx,randomUUID())), e => e.code === 'household_checkout_pending');
+      await run(actors[win], ctx => restarted.cancelClaim(ctx,results[win].value.purchaseToken,true));
+      const nextRequest = randomUUID();
+      const next = await run(purchaser, ctx => restarted.claim(ctx,nextRequest));
+      await run(actors[win], ctx => restarted.cancelClaim(ctx,requests[win]));
+      await assert.rejects(() => run(second, ctx => restarted.claim(ctx,randomUUID())), e => e.code === 'household_checkout_pending');
+      assert.equal((await run(purchaser, ctx => restarted.snapshot(ctx))).checkoutPending,true);
+      assert.equal(next.requiresPermit,true);
+      assert.equal((await run(purchaser,ctx=>restarted.admitSheet(ctx,nextRequest))).requestID,nextRequest);
+      await assert.rejects(() => run(purchaser, ctx => restarted.admitSheet(ctx,nextRequest)), e => e.code === 'household_checkout_pending');
+      await run(purchaser,ctx=>restarted.cancelClaim(ctx,next.purchaseToken,true));
+      assert.equal((await run(purchaser,ctx=>restarted.snapshot(ctx))).unopenedCheckoutToken,undefined);
+      assert.equal((await run(purchaser,ctx=>restarted.snapshot(ctx))).checkoutPending,true);
+      await assert.rejects(() => run(second, ctx => withTrialOff.claim(ctx,randomUUID())), e => e.code === 'household_checkout_pending');
+      current.appAccountToken = next.purchaseToken;
+      // A signed notification can arrive after process loss, before local StoreKit redelivery.
+      await restarted.notification(runtime, 'fixture');
+      const committed = await run(purchaser,ctx=>restarted.snapshot(ctx));
+      assert.equal(committed.checkoutPending,undefined); assert.equal(committed.purchaserID,purchaser);
+      assert.deepEqual(committed.seats.map(s=>s.userID),[purchaser]);
+      assert.equal((await run(purchaser,ctx=>restarted.prepare(ctx))).checkoutAccountToken,next.purchaseToken);
+      await assert.rejects(() => run(purchaser, ctx => restarted.claim(ctx,randomUUID())), e => e.code === 'refresh_required');
+      await assert.rejects(() => run(second, ctx => restarted.claim(ctx,randomUUID())), e => e.code === 'purchase_context_not_purchaser');
     });
     await t.test('simultaneous delivery / replay yields one immutable receipt and one initial seat',async()=>{
       const [one,two]=await Promise.all([run(purchaser,ctx=>service.verify(ctx,'fixture')),run(purchaser,ctx=>service.verify(ctx,'fixture'))]);

@@ -581,7 +581,7 @@ private struct PantryToolsDirectory: View {
                 }.disabled(!model.canEdit).accessibilityIdentifier("pantry.voiceEntry")
             }
             NavigationLink {
-                PantryPackFind(model: model, origin: origin, allowsPackageReview: allowsPackageReview)
+                PantryPackFind(model: model, origin: origin, allowsPackageReview: allowsPackageReview, recoveredAccess: recoveredAccess)
             } label: {
                 WorkingRouteLabel(pantryText("Find a package I already have"), detail: pantryText("Look up food by barcode or name."), systemImage: "magnifyingglass")
             }.accessibilityIdentifier("pantry.findPack")
@@ -748,25 +748,61 @@ struct PantryLotEntryView: View {
     }
 }
 
+private struct LivePantryHouseholdKey: EnvironmentKey {
+    static let defaultValue: HouseholdModel? = nil
+}
+
+extension EnvironmentValues {
+    var livePantryHousehold: HouseholdModel? {
+        get { self[LivePantryHouseholdKey.self] }
+        set { self[LivePantryHouseholdKey.self] = newValue }
+    }
+}
+
 /// Resolves a result by immutable lot ID every time it opens, within its original private scope.
-struct PantrySavedLotLink: View {
+struct PantrySavedLotLink<Label: View>: View {
     @ObservedObject var model: PantryModel
     let lotID: UUID
     let scope: PantryDigestScope
-    let label: String
-    let identifier: String
+    @Binding var selection: PantrySavedLotRoute?
+    @ViewBuilder var label: () -> Label
     @Environment(\.pantryDigestAccess) private var access
 
     var body: some View {
         if let access, access.scope == scope, access.authorized(),
            model.snapshot?.state.workspaceID == scope.origin {
-            NavigationLink {
-                PantrySavedLotDestination(model: model, lotID: lotID, scope: scope)
+            Button {
+                guard access.authorized(), model.snapshot?.state.workspaceID == scope.origin else { return }
+                selection = PantrySavedLotRoute(lotID: lotID, opening: access)
             } label: {
-                Text(pantryText("Open saved batch"))
+                HStack {
+                    label()
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                }.contentShape(Rectangle())
             }
-            .accessibilityLabel(pantryText("Open saved batch") + " · " + label)
-            .accessibilityIdentifier(identifier)
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+struct PantrySavedLotRoute: Hashable {
+    let lotID: UUID
+    let opening: PantryDigestAccess
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.lotID == rhs.lotID && lhs.opening.scope == rhs.opening.scope }
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(lotID)
+        hasher.combine(opening.scope.origin)
+        hasher.combine(opening.scope.owner)
+    }
+}
+
+extension View {
+    // Present from the source screen so nested scans keep their place and a refreshing row can disappear.
+    func pantrySavedLotNavigation(model: PantryModel, selection: Binding<PantrySavedLotRoute?>) -> some View {
+        navigationDestination(item: selection) { route in
+            PantrySavedLotDestination(model: model, lotID: route.lotID, opening: route.opening)
         }
     }
 }
@@ -774,34 +810,56 @@ struct PantrySavedLotLink: View {
 private struct PantrySavedLotDestination: View {
     @ObservedObject var model: PantryModel
     let lotID: UUID
-    let scope: PantryDigestScope
+    let opening: PantryDigestAccess
+    @Environment(\.livePantryHousehold) private var household
     @Environment(\.pantryDigestAccess) private var access
+    @Environment(\.scenePhase) private var scene
     @State private var verified = false
     @State private var unavailable = false
 
+    private struct VerificationAccess: Equatable {
+        let holdsRoute: Bool
+        let authorized: Bool
+    }
+
     private var authorized: Bool {
-        access?.scope == scope && access?.authorized() == true && model.snapshot?.state.workspaceID == scope.origin
+        opening.authorized() && access?.scope == opening.scope && access?.authorized() == true && model.snapshot?.state.workspaceID == opening.scope.origin
+    }
+
+    private var holdsRoute: Bool {
+        authorized || (scene == .inactive && opening.retainsPresentation() && access?.scope == opening.scope) ||
+            (scene == .active && model.busy && opening.awaitingSnapshot() &&
+            model.snapshot?.state.workspaceID == opening.scope.origin && (access == nil || access?.scope == opening.scope))
     }
 
     var body: some View {
-        Group {
-            if !authorized || unavailable {
+        ZStack {
+            if !holdsRoute || unavailable {
                 Text(pantryText("This saved batch is no longer available."))
             } else if verified {
-                PantryLotEntryView(model: model, lotID: lotID, accessAllowed: authorized, originalShelf: scope)
+                PantryLotEntryView(model: model, lotID: lotID, accessAllowed: holdsRoute,
+                                   offersTonight: household != nil, household: household, originalShelf: opening.scope)
+                    .opacity(authorized ? 1 : 0)
+                    .accessibilityHidden(!authorized)
+                    .allowsHitTesting(authorized)
+                    .overlay { if !authorized { ProgressView(pantryText("Working…")) } }
             } else {
                 ProgressView(pantryText("Working…"))
             }
         }
         .privacySensitive()
-        .task(id: authorized) {
-            verified = false; unavailable = false
-            guard authorized, let lot = model.snapshot?.lots.first(where: { $0.id == lotID }) else {
+        // A permission prompt can keep this destination mounted before its first read.
+        // Verify on authorization return even when the route stayed mounted throughout.
+        .task(id: VerificationAccess(holdsRoute: holdsRoute, authorized: authorized)) {
+            guard holdsRoute else { verified = false; unavailable = true; return }
+            guard !verified, authorized else { return }
+            unavailable = false
+            guard let lot = model.snapshot?.lots.first(where: { $0.id == lotID }) else {
                 unavailable = true
                 return
             }
             do {
-                try await model.verifyDigestLot(lot, origin: scope.origin)
+                try await model.verifyDigestLot(lot, origin: opening.scope.origin)
                 guard !Task.isCancelled, authorized else { return }
                 verified = true
             } catch {
@@ -910,9 +968,12 @@ struct PantryEntryPresentation: ViewModifier {
                         sheetContent(value)
                     }
                 }
-                // Keep the actual editor mounted while reviewing its proposed stock change.
+                // The scan can open a batch and record a use inside this editor.
+                // Only a manual stock edit belongs on the editor's review screen.
                 .navigationDestination(isPresented: Binding(get: {
-                    accessAllowed && sheet?.isFoodEditor == true && (model.review != nil || model.pending != nil)
+                    guard accessAllowed, sheet?.isFoodEditor == true else { return false }
+                    if let pending = model.pending { return pending.consumption == nil }
+                    return model.review != nil
                 }, set: { shown in
                     if !shown && sheet?.isFoodEditor == true { model.cancelReview() }
                 })) {
@@ -1120,6 +1181,7 @@ private struct PantryLotView: View {
                         }
                     }
                     PantryStorageReadout(value: pantryPlacePath(lot.location, lot.namedPlace))
+                        .accessibilityIdentifier("pantry.lotLocation." + lot.id.uuidString)
                     if let source = lot.spreadsheetRow { PantrySpreadsheetEvidenceView(evidence: source) }
                     if let opened = lot.openedAt {
                         LabeledContent(pantryText("Opened"), value: opened.formatted(date: .abbreviated, time: .shortened))

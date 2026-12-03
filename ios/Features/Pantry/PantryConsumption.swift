@@ -209,6 +209,22 @@ struct PantryUsageHistoryRow: Identifiable, Equatable {
     }
 }
 
+struct PantryBatchUse: Identifiable {
+    let lot: InventoryLot
+    let row: PantryUsageHistoryRow
+    var id: UUID { lot.id }
+
+    var summary: String {
+        let action: String
+        switch row.kind {
+        case .measured(let quantity): action = pantryFormat("Used %@", pantryQuantity(quantity))
+        case .some: action = pantryText("Used some")
+        case .all: action = pantryText("Used all of the selected batch")
+        }
+        return action + " · " + row.occurredAt.formatted(date: .abbreviated, time: .shortened)
+    }
+}
+
 struct PantryDiscardRow: Identifiable, Sendable {
     let id: UUID
     let lotID: UUID

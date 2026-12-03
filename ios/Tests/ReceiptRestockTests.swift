@@ -27,14 +27,17 @@ import XCTest
         XCTAssertEqual(reopened.importBatches.count, 1)
         let later = try ReceiptRestockPreview.make(rows: [spice, stock], selected: [spice.id, stock.id], shop: reopened)
         XCTAssertNil(later.draft)
+        XCTAssertEqual(later.destination, .init(reopened))
         XCTAssertEqual(later.alreadyListed, ["5 spice", "Beans"])
     }
 
     func testDuplicateReceiptNamesAndDestinationAreBoundToTheReviewedList() throws {
         let rice = row("ARROZ", 0), otherRice = row("Arroz", 1), oil = row("Aceite", 2)
-        var market = ShoppingLedger(title: "Mercado"), other = ShoppingLedger(title: "Otra lista")
+        var market = ShoppingLedger(title: "Mercado"), other = ShoppingLedger(title: "Mercado")
         try market.commitImport(market.stageImport(text: "arroz"))
         let review = try ReceiptRestockPreview.make(rows: [rice, otherRice, oil], selected: [rice.id, otherRice.id, oil.id], shop: market)
+        XCTAssertEqual(review.destination.id, market.id)
+        XCTAssertNotEqual(review.destination.id, other.id)
         XCTAssertEqual(review.additions, ["Aceite"])
         XCTAssertEqual(review.alreadyListed, ["ARROZ"])
         let draft = try XCTUnwrap(review.draft)

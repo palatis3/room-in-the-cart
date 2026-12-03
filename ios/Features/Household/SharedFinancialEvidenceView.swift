@@ -35,11 +35,62 @@ extension ShopperFinancialEntry {
     }
 }
 
+struct SharedFinancialRecordRows: View {
+    let record: ShopperFinancialRecord
+    var focused: AccessibilityFocusState<UUID?>.Binding
+
+    var body: some View {
+        let credits = Dictionary(grouping: record.entries, by: \.creditId)
+        ForEach(record.entries.reversed()) { entry in
+            let related = entry.creditId.flatMap { credits[$0] } ?? []
+            let settlement = related.first { $0.kind == .postedCredit || $0.kind == .includedCredit }
+            let status = entry.recordedStatus(settled: settlement != nil)
+            DisclosureGroup {
+                LabeledContent(financialText("Receipt or statement evidence"), value: entry.sourceText)
+                if let key = entry.chargeEvidenceKey ?? entry.holdEvidenceKey,
+                   let original = record.entries.first(where: { $0.evidenceKey == key }) {
+                    settlementFact(entry.kind == .holdRelease ? pTr("Original payment hold") : pTr("Original posted charge"),
+                                   value: original.choice)
+                }
+                if entry.kind == .pendingCredit, let settlement {
+                    settlementFact(settlement.recordedStatus(settled: true), value: settlement.choice)
+                } else if entry.kind == .postedCredit || entry.kind == .includedCredit,
+                          let pending = related.first(where: { $0.kind == .pendingCredit }) {
+                    settlementFact(financialText("Credit being settled"), value: pending.choice)
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: status + " · " + entry.displayedAmount).font(.headline)
+                    Text(verbatim: entry.sourceText)
+                    Text(serviceDate(entry.occurredAt)?.formatted(date: .abbreviated, time: .shortened) ?? entry.occurredAt)
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }.accessibilityElement(children: .combine)
+            }
+            .id(entry.id)
+            .accessibilityIdentifier("financial.record." + entry.id.uuidString)
+            .accessibilityFocused(focused, equals: entry.id)
+        }
+    }
+}
+
+extension ShopperFinancialEntry {
+    func recordedStatus(settled: Bool) -> String {
+        switch kind {
+        case .pendingCredit: financialText(settled ? "Refund originally pending" : "Refund pending")
+        case .postedCredit: financialText("Refund posted")
+        default: kind.label
+        }
+    }
+}
+
 struct SharedFinancialEvidenceView: View {
     @ObservedObject var model: HouseholdShopModel
     let shopID: String
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var editing: ShopperFinancialRecord?
     @State private var closing: ShopperFinancialRecord?
+    @AccessibilityFocusState private var recordFocus: UUID?
+    @State private var savedEntryID: UUID?
     private var authorized: Bool { model.canManage && model.scope.shopId == shopID }
     private var record: ShopperFinancialRecord? {
         guard authorized, let record = model.financialRecord, record.shopID == UUID(uuidString: shopID) else { return nil }
@@ -47,19 +98,29 @@ struct SharedFinancialEvidenceView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in financialList(proxy) }
+    }
+
+    private func financialList(_ proxy: ScrollViewProxy) -> some View {
         JournalList {
             if authorized {
                 if let record {
                     if let totals = model.financialSummary {
                         Section(pTr("Actual money · separate from food")) {
-                            settlementFact(pTr("Paid so far"), value: pMoney(totals.paidSoFar)).accessibilityIdentifier("financial.paid")
-                            settlementFact(pTr("Pending credits · not deducted"), value: pMoney(totals.pendingCredits)).accessibilityIdentifier("financial.pending")
-                            settlementFact(pTr("Credits already included in charges"), value: pMoney(totals.includedCredits)).accessibilityIdentifier("financial.included")
-                            settlementFact(pTr("Payment holds · not spending"), value: pMoney(totals.paymentHolds))
+                            total(pTr("Paid so far"), value: pMoney(totals.paidSoFar)).accessibilityIdentifier("financial.paid")
+                            total(financialText("Refund pending"), value: pMoney(totals.pendingCredits)).accessibilityIdentifier("financial.pending")
+                            total(pTr("Credits already included in charges"), value: pMoney(totals.includedCredits)).accessibilityIdentifier("financial.included")
+                            total(pTr("Payment holds · not spending"), value: pMoney(totals.paymentHolds))
                         }
                     }
-                    if model.financialRetry != nil {
-                        Button(financialText("Retry the same financial action")) { Task { _ = await model.retryFinancial() } }
+                    if let retry = model.financialRetry {
+                        Button(financialText("Retry the same financial action")) {
+                            Task {
+                                if await model.retryFinancial(), case .append(let entry) = retry.action {
+                                    focusRecord(entry.id, in: proxy)
+                                }
+                            }
+                        }
                             .accessibilityIdentifier("financial.retry")
                     } else if let shop = model.shop, shop.placedRevision != nil, shop.shopRevision == record.version.shopRevision,
                               ["placed","closed"].contains(shop.phase) {
@@ -70,22 +131,7 @@ struct SharedFinancialEvidenceView: View {
                     }
                     Section(pTr("Saved financial records")) {
                         if record.entries.isEmpty { Text(ht("No financial evidence has been entered for this shop.")) }
-                        ForEach(record.entries.reversed()) { entry in
-                            VStack(alignment: .leading) {
-                                Text(entry.kind.label).font(.headline)
-                                Text(entry.displayedAmount); Text(entry.sourceText)
-                                Text(serviceDate(entry.occurredAt)?.formatted() ?? entry.occurredAt).font(.footnote)
-                                if let key = entry.chargeEvidenceKey ?? entry.holdEvidenceKey,
-                                   let original = record.entries.first(where: { $0.evidenceKey == key }) {
-                                    settlementFact(entry.kind == .holdRelease ? pTr("Original payment hold") : pTr("Original posted charge"),
-                                                   value: original.choice).font(.footnote)
-                                }
-                                if [.includedCredit, .postedCredit].contains(entry.kind), let credit = entry.creditId,
-                                   let pending = record.entries.first(where: { $0.kind == .pendingCredit && $0.creditId == credit }) {
-                                    settlementFact(financialText("Credit being settled"), value: pending.choice).font(.footnote)
-                                }
-                            }
-                        }
+                        SharedFinancialRecordRows(record: record, focused: $recordFocus)
                     }
                 }
                 if let notice = model.notice { Text(notice) }
@@ -97,14 +143,44 @@ struct SharedFinancialEvidenceView: View {
         .navigationTitle(ht("Shared financial evidence"))
         .navigationBarTitleDisplayMode(.inline)
         .task(id: shopID) { await refresh() }
-        .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
-            if let editing, authorized {
-                SharedFinancialEditor(model: model, reviewed: editing)
+        .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }), onDismiss: {
+            if let savedEntryID { focusRecord(savedEntryID, in: proxy) }
+            savedEntryID = nil
+        }) {
+            if let editing, authorized, editing == record {
+                SharedFinancialEditor(model: model, reviewed: editing) { entryID in
+                    savedEntryID = entryID
+                    self.editing = nil
+                }
+            } else if model.busy { ProgressView(ht("Checking service…")) }
+            else {
+                Button(ht("Done")) { editing = nil }
             }
+        }
+        .onChange(of: authorized) { _, allowed in
+            if !allowed { editing = nil; closing = nil; savedEntryID = nil }
         }
         .confirmationDialog(pTr("Close this pickup"), isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }), presenting: closing) { reviewed in
             Button(pTr("Close this pickup")) { Task { _ = await model.writeFinancial(.close, reviewed: reviewed) } }
         } message: { _ in Text(pTr("Closing preserves unresolved meal needs and pending credits for later correction. Feedback is optional.")) }
+    }
+
+    private func focusRecord(_ id: UUID, in proxy: ScrollViewProxy) {
+        guard record?.entries.contains(where: { $0.id == id }) == true else { return }
+        proxy.scrollTo(id, anchor: .center)
+        Task { @MainActor in
+            await Task.yield()
+            guard record?.entries.contains(where: { $0.id == id }) == true else { return }
+            recordFocus = id
+        }
+    }
+    @ViewBuilder private func total(_ label: String, value: String) -> some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(label)
+                Text(verbatim: value).monospacedDigit()
+            }.accessibilityElement(children: .combine)
+        } else { settlementFact(label, value: value) }
     }
 
     private func refresh() async {
@@ -121,6 +197,7 @@ private enum CreditSelection: Hashable {
 private struct SharedFinancialEditor: View {
     @ObservedObject var model: HouseholdShopModel
     let reviewed: ShopperFinancialRecord
+    let finish: (UUID?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var kind: ShopperFinancialEntry.Kind = .postedCharge
     @State private var amount = ""
@@ -145,7 +222,8 @@ private struct SharedFinancialEditor: View {
     private var originalHold: ShopperFinancialEntry? { holds.first { $0.evidenceKey == linked } }
     private var cents: Int? {
         if kind == .holdRelease { return originalHold?.amountMinor }
-        guard let money = try? ComparisonModel.money(amount), (0...1_000_000_000_000).contains(money.minorUnits) else { return nil }
+        guard let currency = Currency(rawValue: reviewed.currency),
+              let money = try? ComparisonModel.money(amount, currency: currency), (0...1_000_000_000_000).contains(money.minorUnits) else { return nil }
         return Int(money.minorUnits)
     }
     private var needsCreditSelection: Bool { kind != .pendingCredit && isCredit && !pendingCredits.isEmpty }
@@ -205,7 +283,7 @@ private struct SharedFinancialEditor: View {
                                          holdEvidenceKey: kind == .holdRelease ? linked : nil)
         Task {
             let saved = await model.writeFinancial(.append(entry), reviewed: reviewed)
-            if saved || model.financialRetry != nil || model.financialRecord != reviewed { dismiss() }
+            if saved || model.financialRetry != nil || model.financialRecord != reviewed { finish(saved ? entry.id : nil) }
         }
     }
 }

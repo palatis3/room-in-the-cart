@@ -204,15 +204,27 @@ import XCTest
             let review = language == "en" ? "review the message before choosing a recipient" :
                 "revisa el mensaje antes de elegir un destinatario"
             XCTAssertTrue(sharing.label.contains(review))
-            let quote = membership.staticTexts["membership.catalogPrice"]
-            if quote.exists {
-                reveal(quote, hitTarget: false, searchTowardStart: true, in: membership)
-                XCTAssertTrue(quote.label.contains(language == "en" ? "per year" : "al año"))
-            } else {
-                let guidance = membership.staticTexts["membership.priceGuidance"]
-                reveal(guidance, hitTarget: false, searchTowardStart: true, in: membership)
-                XCTAssertTrue(guidance.label.contains(language == "en" ? "App Store price is unavailable" : "precio del App Store no está disponible"))
-                XCTAssertTrue(guidance.label.contains(language == "en" ? "sign in" : "iniciar sesión"))
+            let price = membership.staticTexts.matching(NSPredicate(format: "identifier IN %@", [
+                "membership.catalogPrice", "membership.priceGuidance", "membership.storefrontGuidance"
+            ])).firstMatch
+            reveal(price, hitTarget: false, searchTowardStart: true, in: membership)
+            switch price.identifier {
+            case "membership.catalogPrice":
+                XCTAssertTrue(price.label.contains(language == "en" ? "per year" : "al año"))
+            case "membership.storefrontGuidance":
+                let expected = language == "en" ? [
+                    "Free planning is available in Mexico. Open your household to check your planning access.",
+                    "New annual subscriptions are unavailable on this storefront. You can keep planning for free."
+                ] : [
+                    "En México puedes planear gratis. Abre tu hogar para consultar tu acceso.",
+                    "Las suscripciones anuales nuevas no están disponibles en esta tienda. Puedes seguir planeando gratis."
+                ]
+                XCTAssertTrue(expected.contains(price.label), price.label)
+                XCTAssertFalse(membership.staticTexts["membership.catalogPrice"].exists)
+            default:
+                XCTAssertEqual(price.identifier, "membership.priceGuidance")
+                XCTAssertTrue(price.label.contains(language == "en" ? "App Store price is unavailable" : "precio del App Store no está disponible"))
+                XCTAssertTrue(price.label.contains(language == "en" ? "sign in" : "iniciar sesión"))
             }
             reveal(membership.buttons["membership.offlinePrivacy"], in: membership)
             XCTAssertFalse(app.buttons["membership.subscribe"].exists)

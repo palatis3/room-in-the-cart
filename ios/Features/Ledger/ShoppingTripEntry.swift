@@ -53,7 +53,27 @@ struct TripMeasure {
     }
 }
 
+extension ShoppingLine {
+    var hasPartialTripPick: Bool { !isChecked && (tripPick != nil || packagePick != nil) }
+}
+
 extension ShoppingLedger {
+    func pickReviewLabel(for line: ShoppingLine) -> String? {
+        if outcomeAtCurrentStop(line) != nil { return tripFormat("Review stop for %@", line.name) }
+        if line.hasPartialTripPick { return tripFormat("Review remaining amount for %@", line.name) }
+        return nil
+    }
+
+    func stopOutcomeLabel(for line: ShoppingLine) -> String? {
+        switch outcomeAtCurrentStop(line) {
+        case .unavailable:
+            let stop = currentStop.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return stop.isEmpty ? tripText("Couldn’t find it at this stop") : tripFormat("Couldn’t find it at %@", stop)
+        case .deferred: return tripText("Left for next time")
+        case nil: return nil
+        }
+    }
+
     /// Working rows show the remaining purchase. The detail retains the full pick history.
     func groceryRowAmount(_ line: ShoppingLine, measure: TripMeasure?) -> String? {
         guard let measure else { return shoppingRowQuantity(for: line) }
@@ -75,19 +95,56 @@ extension ShoppingLedger {
     }
 }
 
+/// Resolve the visit and the line again before exposing its correction controls.
+struct StopObservationReview: View {
+    @ObservedObject var model: LedgerModel
+    let shopID: UUID
+    let stopID: UUID
+    let lineID: UUID
+    let close: () -> Void
+
+    var body: some View {
+        Group {
+            if let shop = model.shop, shop.id == shopID, shop.currentStop.id == stopID,
+               let line = shop.lines.first(where: { $0.id == lineID }), shop.pickReviewLabel(for: line) != nil {
+                TripItemDetail(model: model, shopID: shopID, lineID: lineID, onSaved: { _ in }) { _, _ in EmptyView() }
+            } else {
+                Text(ledgerText("This pickup changed. Close these edits and reopen the current pickup details."))
+            }
+        }
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Done"), action: close) } }
+    }
+}
+
 struct TripItemDetail<SourceContent: View>: View {
+    private var dinnerPantry = ShoppingDinnerPantry()
     @ObservedObject var model: LedgerModel
     let shopID: UUID
     let lineID: UUID
     let onSaved: (UUID) -> Void
     var placeActions: InStorePlaceActions? = nil
     @ViewBuilder var sourceContent: (ShoppingLedger, ShoppingLine) -> SourceContent
+    @EnvironmentObject private var pickup: PickupModel
     @Environment(\.shoppingListAuthorization) private var authorize
+    private var canEditRequest: Bool {
+        authorize() && model.shop?.id == shopID && pickup.canEditPrivateShoppingList(shopID)
+    }
     @Environment(\.dismiss) private var dismiss
     @FocusState private var editing: Bool
     @State private var amount = ""
     @State private var editingPart = false
+    @State private var editingSource: LedgerContribution?
     @State private var reviewedRevision: UUID?
+
+    init(model: LedgerModel, shopID: UUID, lineID: UUID, onSaved: @escaping (UUID) -> Void,
+         placeActions: InStorePlaceActions? = nil, @ViewBuilder sourceContent: @escaping (ShoppingLedger, ShoppingLine) -> SourceContent) {
+        self.model = model
+        self.shopID = shopID
+        self.lineID = lineID
+        self.onSaved = onSaved
+        self.placeActions = placeActions
+        self.sourceContent = sourceContent
+    }
 
     var body: some View {
         WorkingForm {
@@ -114,7 +171,24 @@ struct TripItemDetail<SourceContent: View>: View {
                         }
                     }
                 }
+                if !line.isChecked, canEditRequest {
+                    Section {
+                        LedgerDepartmentPicker(model: model, shop: shop, line: line,
+                            labels: model.workspace.listLayout.departmentChoices(in: shop), authorize: { canEditRequest })
+                        if let source = shop.ordinaryQuantitySource(for: line, contributions: shop.contributions(forLineID: lineID),
+                                                                   typedItemBatches: shop.directEntryBatchIDs) {
+                            Button(tripText("Edit requested quantity")) { editingSource = source }
+                                .disabled(model.saving || model.hasPendingSave)
+                                .accessibilityIdentifier("trip.editRequestedQuantity")
+                        }
+                    }
+                }
                 if !line.isChecked && shop.outcomeAtCurrentStop(line) == nil {
+                    if line.hasPartialTripPick {
+                        Button(tripText("Pick the remaining amount")) { completePick(in: shop) }
+                            .disabled(model.saving || model.hasPendingSave)
+                            .accessibilityIdentifier("trip.pickRemaining")
+                    }
                     if let measure {
                         let remaining = try? shop.outstandingQuantity(forLineID: lineID)
                         let value = measure.physicalAmount(amount).flatMap { $0 <= (remaining?.amount ?? .zero) ? $0 : nil }
@@ -134,13 +208,18 @@ struct TripItemDetail<SourceContent: View>: View {
                         save(shop) { try $0.markUnavailable(lineID: lineID, expectedRevision: shop.revisionID) }
                     }.frame(minHeight: 44).accessibilityIdentifier("tripUnavailable")
                 }
-                if let outcome = shop.outcomeAtCurrentStop(line) {
-                    Label(tripText(outcome == .unavailable ? "Couldn’t find it at this stop" : "Left for next time"), systemImage: "clock")
+                if let reason = shop.stopOutcomeLabel(for: line) {
+                    Label(reason, systemImage: "clock")
                 }
                 if line.tripUndo != nil {
                     Button(tripFormat("Undo for %@", line.name)) {
                         save(shop) { try $0.undoTripChange(lineID: lineID, expectedRevision: shop.revisionID) }
                     }.frame(minHeight: 44)
+                }
+                if line.tripUndo == nil, shop.outcomeAtCurrentStop(line) != nil {
+                    Button(tripText("Return to picking")) {
+                        save(shop) { try $0.resumePicking(lineID: lineID, expectedRevision: shop.revisionID) }
+                    }
                 }
                 NavigationLink(tripText("Preferred stores")) {
                     TripStorePreferences(model: model, shop: shop, line: line)
@@ -154,6 +233,16 @@ struct TripItemDetail<SourceContent: View>: View {
                 LedgerSaveStatus(model: model, showsLastSave: false, onRetried: finish)
             }
         }.navigationTitle(tripText("Item details")).navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $editingSource) { source in
+            NavigationStack {
+                if canEditRequest, let shop = model.shop, shop.id == shopID,
+                   let line = shop.lines.first(where: { $0.id == lineID }),
+                   shop.ordinaryQuantitySource(for: line, contributions: shop.contributions(forLineID: lineID),
+                                               typedItemBatches: shop.directEntryBatchIDs)?.id == source.id {
+                    LedgerContributionEditor(model: model, shopID: shopID, contribution: source, authorize: { canEditRequest })
+                }
+            }
+        }
         .keyboardDoneAction(visible: editing, title: quickGroceryText("Dismiss keyboard"), identifier: "tripPartKeyboardDone") { editing = false }
     }
 
@@ -185,6 +274,23 @@ struct TripItemDetail<SourceContent: View>: View {
                     editing = true
                 }.frame(minHeight: 44).accessibilityIdentifier("tripPickPart")
             }
+        }
+    }
+
+    private func completePick(in shop: ShoppingLedger) {
+        Task {
+            let saved = await model.change(key: "pick-remaining-\(lineID)", reviewedPantryBasis: nil,
+                                          authorize: { authorize() && model.shop?.id == shopID }) { workspace in
+                guard workspace.selectedShopID == shopID, let index = workspace.shops.firstIndex(where: { $0.id == shopID }),
+                      workspace.shops[index].revisionID == shop.revisionID,
+                      let current = workspace.shops[index].lines.first(where: { $0.id == lineID }),
+                      current.hasPartialTripPick, !current.isTrashed, !current.isHandled, shop.outcomeAtCurrentStop(current) == nil,
+                      !dinnerPantry.status(in: shop, ledger: model).excludedFromBuying.contains(lineID)
+                else { throw LedgerError.stalePreview }
+                try workspace.shops[index].setChecked(lineID: lineID, checked: true)
+                workspace.listLayout.recordAislePick(for: lineID, in: workspace.shops[index])
+            }
+            if saved { finish() }
         }
     }
 

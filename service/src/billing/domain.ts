@@ -18,6 +18,7 @@ export interface VerifiedSubscription {
   status: Exclude<BillingStatus, 'free'>;
 }
 export interface EntitlementSnapshot {
+  checkoutPending?: true; unopenedCheckoutToken?: string;
   householdID: string; purchaserID: string; revision: number; status: BillingStatus;
   expiresAt: string | null; graceExpiresAt: string | null;
   verifiedAt: string; validUntil: string;

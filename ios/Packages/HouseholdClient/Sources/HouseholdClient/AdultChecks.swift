@@ -12,6 +12,11 @@ public enum AdultCheckAnswer: String, Codable, Sendable {
     }
 }
 
+public struct AttendanceReplyBasis: Codable, Equatable, Sendable {
+    public let id: SharedDemandID
+    public let revision: Int
+}
+
 public struct AdultCheckPage: Decodable, Sendable {
     public struct Choice: Decodable, Identifiable, Sendable {
         public let id: UUID
@@ -38,6 +43,12 @@ public struct AdultCheckPage: Decodable, Sendable {
         public let answer: AdultCheckAnswer?
         public let answeredAt: String?
         public let quantity: Quantity?
+        public let replyRevision: Int?
+        public let previousAnswer: AdultCheckAnswer?
+        public var attendanceBasis: AttendanceReplyBasis? {
+            guard kind == .attendance, answer != nil, let replyRevision, replyRevision > 0 else { return nil }
+            return .init(id: .init(id), revision: replyRevision)
+        }
         public let reviewed, canAnswer: Bool
         public var deadline: Date? { HistoryValidation.date(expiresAt) }
         fileprivate func valid(shopper: Bool) -> Bool {
@@ -45,6 +56,8 @@ public struct AdultCheckPage: Decodable, Sendable {
                   (answer == nil) == (answeredAt == nil),
                   !canAnswer || (!shopper && answer == nil),
                   !reviewed || answer != nil else { return false }
+            if replyRevision != nil && attendanceBasis == nil { return false }
+            if let previousAnswer, previousAnswer.kind != .attendance || previousAnswer == answer || (replyRevision ?? 0) < 2 { return false }
             if let answer, answer.kind != kind { return false }
             if let answeredAt, HistoryValidation.date(answeredAt) == nil { return false }
             if let quantity { return quantity.valid && (answer == .low || answer == .enough) }
@@ -73,7 +86,7 @@ extension HouseholdService {
         guard session.adultChecks, session.generation == generation, try currentHouseholdDeviceSession() == session.device else { throw ClientError.accessEnded }
         let shop = session.shopID.uuidString.lowercased()
         let page: AdultCheckPage = try await perform("shops/\(shop)/adult-checks", method: body == nil ? "GET" : "POST",
-                                                     body: try body.map(encoded), reportingShopID: shop)
+                                                     body: try body.map(encoded), query: [URLQueryItem(name: "replyProtocol", value: "2")], reportingShopID: shop)
         try page.validate(shop: session.shopID)
         return page
     }
@@ -95,6 +108,13 @@ extension HouseholdService {
         var body: [String: JSONValue] = ["action": .string("answer"), "id": .string(check.id.uuidString.lowercased()), "answer": .string(answer.rawValue)]
         if let quantity { body["quantity"] = .object(["value": .string(quantity.value), "unit": .string(quantity.unit)]) }
         return try await adultChecks(session, body: body)
+    }
+    public func correctAttendance(in session: AdultShopRequestSession, check: AdultCheckPage.Check,
+                                  answer: AdultCheckAnswer) async throws -> AdultCheckPage {
+        guard let basis = check.attendanceBasis, let previous = check.answer, answer.kind == .attendance,
+              answer != previous else { throw ClientError.configuration }
+        return try await adultChecks(session, body: ["action": .string("correct"), "id": .string(basis.id.string),
+            "revision": .integer(basis.revision), "previous": .string(previous.rawValue), "answer": .string(answer.rawValue)])
     }
     public func reviewAdultCheck(in session: AdultShopRequestSession, check: AdultCheckPage.Check) async throws -> AdultCheckPage {
         guard let answer = check.answer, let time = check.answeredAt else { throw ClientError.configuration }

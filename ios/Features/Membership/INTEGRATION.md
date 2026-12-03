@@ -6,7 +6,7 @@ The native module uses StoreKit 2 and an authenticated service adapter. No test 
 
 Construct `HTTPMembershipEntitlementService(baseURL:deviceToken:token:)` with an HTTPS service origin and closures for `HouseholdModel.deviceAccessToken()` and `adultAccessToken()`. The selected household must already be enrolled. Every billing request sends both `Authorization: Bearer …` and `X-Device-Token`. The default session is ephemeral, does not store cookies/cache, and refuses redirects.
 
-Request `purchaseContext(householdID:)`. Use its server-issued UUID in `MembershipContext.appAccountToken`. Catch **only** `MembershipFailure.notPurchaser` to build a context with a nil token for an authenticated adult viewing a shared named seat. Do not convert wrong-household, sign-in, access-denial, or transport failures into a nil-token context. The context's `purchaserID` is the current authenticated member ID; the snapshot's `purchaserID` identifies the actual subscription purchaser. Display names and household identity come from the authenticated projection.
+Request `purchaseContext(householdID:)`. Use its server-issued account token and any purchaser-scoped checkout token in `MembershipContext`. Catch **only** `MembershipFailure.notPurchaser` to build a context with a nil token for an authenticated adult viewing a shared named seat. Do not convert wrong-household, sign-in, access-denial, or transport failures into a nil-token context. The context's `purchaserID` is the current authenticated member ID; the snapshot's `purchaserID` identifies the actual subscription purchaser. Display names and household identity come from the authenticated projection.
 
 A nil-token context cannot purchase or manage seats and does not observe, submit, finish, or sync the purchaser's StoreKit transactions. It fetches its own service-authorized shared entitlement on start, refresh and Restore. An unseated adult remains Free.
 
@@ -16,7 +16,7 @@ The app root retains `@StateObject private var membership = MembershipCoordinato
 
 | Method and route | Request / response |
 | --- | --- |
-| POST `/v1/households/:id/billing/purchase-context` | `{}` → `{appAccountToken}`. An authenticated active adult who is not the existing purchaser receives 409 `purchase_context_not_purchaser`, mapped to `.notPurchaser`. |
+| POST `/v1/households/:id/billing/purchase-context` | `{purpose:"membership"}` returns the account token and any matching checkout token for browsing and restore. An authenticated active adult who is not the existing purchaser receives 409 `purchase_context_not_purchaser`, mapped to `.notPurchaser`. |
 | POST `/v1/billing/verify` | `{householdId,signedTransactionInfo}` → `{acceptedTransactionID,durable,snapshot}` after the repository transaction commits. |
 | GET `/v1/households/:id/entitlements` | `MembershipSnapshot` with camel-case native field names and ISO 8601 dates. |
 | GET `/v1/households/:id/billing/seat-candidates` | `{adults:[{userID,displayName,isAdult}]}` for the purchaser. |
@@ -24,6 +24,16 @@ The app root retains `@StateObject private var membership = MembershipCoordinato
 | POST `/v1/apple/notifications` | Apple V2 `{signedPayload}`; cryptographically verified, current status reconciled, then durable acknowledgement. |
 
 The adapter maps `purchase_already_bound` to `.wrongHousehold`, `refresh_required` to `.refreshRequired`, `membership_inactive` to `.membershipInactive`, and `access_ended`/`session_needed` to `.signInRequired`. Transient billing/storage/rate-limit failures remain retryable delivery failures. An inactive entitlement clears its paid projection while preserving local Free work. A failed restore remains visible even after a successful Free-status fetch.
+
+## Private two-account checkout trial
+
+Migration 094 supports a first-purchase trial for the single household in the time-limited closed App Review window. Deployment must explicitly select `APPLE_FIRST_CHECKOUT_REVIEW_TRIAL=1` in addition to that household's existing Sandbox configuration. The switch is unset by default. Ordinary households continue using the existing purchaser recheck. They can still encounter the interval between that check and binding. The trial covers cooperating native clients. It cannot control purchases initiated elsewhere in Apple.
+
+Opening Membership reads eligibility. Only Subscribe posts `{requestID,storefront}` to `billing/checkout-claim`. In the trial, one household reservation survives process loss. Its purchaser can abandon an unopened reservation from the access screen. `billing/checkout-admit` commits a single permit for that request before the app's final StoreKit quote and account checks. The protected path also requires a verified Sandbox app. Once admitted, an empty StoreKit queue, an elapsed interval, another account, or a Free projection cannot release it. The owning attempt can send exact cancellation before presenting StoreKit or after Apple's explicit cancellation. The client queues a failed confirmed-cancellation acknowledgement in device-local, backup-excluded caches. A later refresh under the same billing identity retries it. Cache eviction, uninstall, or loss of the app before recording Apple's result still requires reconciliation.
+
+The protected sheet uses a separate server-issued Apple account token. A matching signed transaction clears the outstanding request inside the same transaction that binds the original purchase and assigns the initial seat. Delayed notifications and unfinished delivery use the same mapping. Account erasure cascades from the existing billing account. The normal backup contains the outstanding row and the account mapping. After restoring an older backup, keep the trial closed until subsequent Apple outcomes have been reconciled. An older build in the trial household receives read-only access before first binding. Upgrade it to deliver an unfinished purchase. Ordinary legacy clients retain their existing access and Apple restore path.
+
+For an admitted attempt with no definitive Apple outcome, use Refresh household access, Restore Purchases and membership help. Support should check the purchasing Apple Account's subscriptions and proof of the relevant purchase. A confirmed billing conflict can be directed to Apple's subscription management and refund request route. Approval and refunds are Apple's decisions. A physical paired Sandbox exercise, abandonment and reinstalls, second-device restore, an authorized support recovery procedure, and storage/retention review remain prerequisites for any public rollout. [Apple refund requests](https://support.apple.com/en-us/118223)
 
 ## Trust and delivery
 

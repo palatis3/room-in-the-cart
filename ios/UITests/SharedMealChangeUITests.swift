@@ -31,7 +31,20 @@ import XCTest
             tap(app.navigationBars.buttons.element(boundBy: 0))
         }
         tap(app.buttons["Guest, ingredient, and serving-group proposals"])
-        tap(app.buttons["Fixture guest soup"])
+        let proposals = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@",
+            "meal-change-proposal.55555555-5555-4555-8555-555555555555."))
+        let proposal = proposals.firstMatch
+        reveal(proposal, fullyVisible: true)
+        XCTAssertEqual(proposals.count, 1)
+        XCTAssertTrue(proposal.label.contains("Fixture guest soup"), proposal.label)
+        let reference = String(proposal.identifier.dropFirst("meal-change-proposal.".count))
+        tap(proposal)
+        let details = app.buttons["meal-change-details." + reference]
+        tap(details)
+        XCTAssertEqual(details.value as? String, "Expanded")
+        assertText("Original reviewed meal")
+        assertText("Fixture shared soup")
+        tap(details)
         tap(element("meal-change-shopper-review"))
     }
     private func openFoodReview() {
@@ -43,7 +56,28 @@ import XCTest
         enableSwitch("I reviewed the changed meal and all retained food commitments")
         enableSwitch("I accept unresolved quantities or restrictions for this item")
         tap(app.buttons["sharedFood.preview"])
-        reveal(app.buttons["sharedFood.apply"]); XCTAssertFalse(app.buttons["sharedFood.apply"].isEnabled)
+        assertFoodApplyDisabled()
+    }
+    private func assertFoodApplyDisabled() {
+        for attempt in 0..<24 {
+            guard let screen = try? app.snapshot() else { continue }
+            let (bounds, area) = scrollGeometry(screen: screen)
+            var nodes = [screen]
+            var upward = attempt < 16
+            while let node = nodes.popLast() {
+                if node.elementType == .button && node.identifier == "sharedFood.apply" && !node.frame.isEmpty {
+                    if area.contains(CGPoint(x: node.frame.midX, y: node.frame.midY)) {
+                        XCTAssertFalse(node.isEnabled, "The shopper must acknowledge the review before applying")
+                        return
+                    }
+                    upward = node.frame.midY > area.midY
+                    break
+                }
+                nodes.append(contentsOf: node.children)
+            }
+            scrollContent(upward: upward, area: area, bounds: bounds)
+        }
+        XCTFail("The preview must show a disabled Apply before acknowledgement")
     }
     private func approveSharedDraft() {
         assertText("Entered soup packs")
@@ -125,11 +159,19 @@ import XCTest
     }
 
     func testSharedRepeatReviewLoadsWhenOpenedForTheFirstTime() {
+        let lastWeek = Calendar.current.date(byAdding: .day, value: -7, to: Date())!
+        let sourceDate = lastWeek.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: Locale(identifier: "en_US")))
         launch(repeatWeek: true)
         tap(element("fixture.s17.switch"))
         tap(app.buttons["Shared meal dates"])
-        tap(app.buttons["Repeat last week"])
-        enableSwitch("Fixture shared soup")
+        tap(app.buttons["week.series.open"])
+        let sourceID = "week.series.select.55555555-5555-4555-8555-555555555555"
+        let source = app.switches[sourceID]
+        reveal(source, fullyVisible: true)
+        XCTAssertTrue(source.label.contains("Fixture shared soup"), source.label)
+        XCTAssertTrue(source.label.contains(sourceDate), source.label)
+        XCTAssertEqual(source.value as? String, "0")
+        enableSwitch(sourceID)
         let save = app.buttons["week.series.stage"]
         reveal(save)
         XCTAssertTrue(save.isEnabled)
@@ -311,9 +353,15 @@ import XCTest
     }
     private func enterReasonAndPrepare(_ reason: String) {
         let field = element("meal-change-reason")
-        tap(field)
+        reveal(field, fullyVisible: true)
+        field.tap()
+        let doneID = "meal-change-keyboard-done"
+        let done = app.buttons[doneID]
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "The planner must be editing the proposal reason")
         field.typeText(reason)
         XCTAssertEqual(field.value as? String, reason)
+        tap(done)
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
         let review = app.buttons["meal-change-prepare"]
         reveal(review, fullyVisible: true)
         review.tap()
@@ -334,10 +382,10 @@ import XCTest
         }
         XCTAssertTrue(target.exists && target.isHittable, "Missing actionable UI element: \(target.debugDescription)")
     }
-    private func scrollGeometry() -> (bounds: CGRect, area: CGRect) {
+    private func scrollGeometry(screen: (any XCUIElementSnapshot)? = nil) -> (bounds: CGRect, area: CGRect) {
         // Opening a review can dismiss the keyboard between live XCUI queries.
         // Use one captured layout for the keyboard, navigation bars and drag.
-        let snapshot = try? app.snapshot()
+        let snapshot = screen ?? (try? app.snapshot())
         let bounds = snapshot?.frame ?? app.frame
         var keyboardTop = bounds.maxY
         var barBottom = bounds.minY + 88

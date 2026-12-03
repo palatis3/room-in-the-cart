@@ -55,14 +55,22 @@ import XCTest
             tap(returnToMembership)
             if existingAccountsOnly {
                 XCTAssertEqual(account.label, "Saved adult account options")
-                let quote = app.staticTexts["membership.catalogPrice"]
-                if quote.exists {
-                    XCTAssertTrue(quote.label.contains("per year"))
-                } else {
-                    let guidance = app.staticTexts["membership.priceGuidance"]
-                    XCTAssertTrue(guidance.waitForExistence(timeout: 12))
-                    XCTAssertTrue(guidance.label.contains("saved adult account"))
-                    XCTAssertTrue(guidance.label.contains("App Store price is unavailable"))
+                let price = app.staticTexts.matching(NSPredicate(format: "identifier IN %@", [
+                    "membership.catalogPrice", "membership.priceGuidance", "membership.storefrontGuidance"
+                ])).firstMatch
+                XCTAssertTrue(price.waitForExistence(timeout: 12))
+                switch price.identifier {
+                case "membership.catalogPrice":
+                    XCTAssertTrue(price.label.contains("per year"))
+                case "membership.storefrontGuidance":
+                    XCTAssertTrue(["Free planning is available in Mexico. Open your household to check your planning access.",
+                                   "New annual subscriptions are unavailable on this storefront. You can keep planning for free."].contains(price.label))
+                    XCTAssertFalse(app.staticTexts["membership.catalogPrice"].exists)
+                    XCTAssertFalse(app.buttons["membership.subscribe"].exists)
+                default:
+                    XCTAssertEqual(price.identifier, "membership.priceGuidance")
+                    XCTAssertTrue(price.label.contains("saved adult account"))
+                    XCTAssertTrue(price.label.contains("App Store price is unavailable"))
                 }
             }
         }
@@ -71,8 +79,11 @@ import XCTest
         XCTAssertGreaterThan(free.frame.minY, membershipBar.frame.maxY)
         XCTAssertTrue(app.windows.firstMatch.frame.contains(free.frame))
         XCTAssertTrue(free.isHittable, "Free must remain reachable after returning from account setup.")
+        XCTAssertEqual(free.label, "Back to Settings")
         free.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(membershipBar.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        tap(app.buttons["settings.done"])
         let historyBar = app.navigationBars["History"]
         XCTAssertTrue(historyBar.waitForExistence(timeout: 8))
         XCTAssertTrue(app.tabBars.buttons["History"].isSelected)
@@ -119,6 +130,14 @@ import XCTest
         tap(app.tabBars.buttons["Historial"])
         XCTAssertTrue(app.navigationBars["Historial"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["records.planTogether"].exists)
+
+        tap(app.buttons["settings"])
+        tap(app.buttons["Solicitudes del hogar"])
+        tap(app.buttons["household.planTogether"])
+        XCTAssertEqual(back.label, "Volver al hogar")
+        tap(back)
+        XCTAssertTrue(app.navigationBars["Hogar"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["household.planTogether"].exists)
     }
 
     private func openMembershipSample() {
@@ -728,7 +747,7 @@ import XCTest
         XCTAssertFalse(app.buttons["productBatch.cameraReject"].exists)
     }
 
-    func testShelfScanKeepsSecondLocationAndOpensExactSavedBatch() {
+    func testShelfScanKeepsSecondLocationAndOpensExactSavedBatch() throws {
         launch(reset: true)
         tap(app.pantryTab)
         tap(app.buttons["pantry.setup.apply"])
@@ -763,6 +782,9 @@ import XCTest
         XCTAssertTrue(freezer.label.contains("A19") && freezer.label.contains("Freezer") && freezer.label.contains("261206"), freezer.label)
         capture("Kitchen 4 - saved physical lots")
         tap(freezer)
+        let lotBar = app.navigationBars["Oat milk"]
+        XCTAssertTrue(lotBar.waitForExistence(timeout: 8),
+                      "Opening the second saved batch must show its detail.")
         let amount = element("pantry.lotSummary")
         reveal(amount)
         XCTAssertTrue(amount.label.contains("Oat milk"), amount.label)
@@ -771,17 +793,65 @@ import XCTest
         XCTAssertFalse(observation.label.isEmpty)
         let placement = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Added to Freezer")).firstMatch
         XCTAssertTrue(placement.waitForExistence(timeout: 8), observation.debugDescription)
+        let locationPrefix = "pantry.lotLocation."
+        let location = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", locationPrefix)).firstMatch
+        reveal(location)
+        let freezerLotID = try XCTUnwrap(UUID(uuidString: String(location.identifier.dropFirst(locationPrefix.count))))
+        let finishShelf = app.buttons["Finish shelf count"]
+        let usedSome = app.buttons["pantry.voiceUsedSome"]
+        reveal(usedSome)
+        XCTAssertTrue(usedSome.isEnabled && usedSome.isHittable, usedSome.debugDescription)
+        XCTAssertFalse(finishShelf.exists && finishShelf.isHittable, "The covered shelf must not receive taps through the batch detail.")
+        usedSome.tap()
+        tap(app.buttons["pantry.recordOneUse"])
+        tap(app.buttons["pantry.usageHistory"])
+        let count = element("pantry.usageCount")
+        XCTAssertTrue(count.waitForExistence(timeout: 8))
+        XCTAssertTrue(count.label.hasSuffix(", 1") || count.value as? String == "1", count.debugDescription)
+        XCTAssertFalse(element("pantry.usageEvent.1").exists)
+        tap(app.navigationBars["Usage history"].buttons.element(boundBy: 0))
+        XCTAssertTrue(lotBar.waitForExistence(timeout: 8))
+        reveal(location)
+        XCTAssertEqual(location.identifier, locationPrefix + freezerLotID.uuidString)
         let recount = app.buttons["pantry.recount"]
         reveal(recount)
         XCTAssertEqual(recount.label, "Record how much is left")
-        tap(app.navigationBars["Oat milk"].buttons["BackButton"])
+        tap(lotBar.buttons.element(boundBy: 0))
+        XCTAssertTrue(app.navigationBars["Scan products"].waitForExistence(timeout: 8))
         let fridge = app.buttons["productBatch.openLot.0"]
         reveal(fridge)
         XCTAssertTrue(fridge.label.contains("A12") && fridge.label.contains("Fridge") && fridge.label.contains("261202"), fridge.label)
         tap(app.buttons["productBatch.done"])
-        XCTAssertTrue(app.buttons["Finish shelf count"].waitForExistence(timeout: 10), app.debugDescription)
-        tap(app.buttons["Reviewed batches"])
-        XCTAssertTrue(app.staticTexts["Oat milk"].exists)
+        reveal(finishShelf)
+        XCTAssertTrue(finishShelf.isEnabled && finishShelf.isHittable, "The original shelf must be actionable again when the scan closes.")
+        let reviewed = app.buttons["pantry.shelf.reviewedBatches"]
+        reveal(reviewed)
+        XCTAssertEqual(reviewed.label, "Reviewed batches")
+        XCTAssertEqual(reviewed.value as? String, "Collapsed")
+        XCTAssertGreaterThanOrEqual(reviewed.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(reviewed.frame.width, 44)
+        reviewed.tap()
+        XCTAssertEqual(reviewed.value as? String, "Expanded")
+        XCTAssertTrue(app.staticTexts["Oat milk"].waitForExistence(timeout: 8))
+        restart()
+        tap(app.pantryTab)
+        tap(app.pantryToolButton("pantry.findPack"))
+        let barcode = app.textFields["pack.find.code"]
+        tap(barcode)
+        barcode.typeText("(01)04006381333931(10)A19")
+        tap(app.buttons["pack.find.resolve"])
+        let found = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pack.find.lot."))
+        reveal(found.firstMatch)
+        XCTAssertEqual(found.count, 2)
+        XCTAssertEqual(found.firstMatch.identifier, "pack.find.lot." + freezerLotID.uuidString,
+                       "The GS1 lot must reopen the same physical batch after relaunch.")
+        XCTAssertTrue(found.firstMatch.label.contains("Freezer") && found.firstMatch.label.contains("A19"))
+        tap(found.firstMatch)
+        tap(app.buttons["pantry.usageHistory"])
+        XCTAssertTrue(count.waitForExistence(timeout: 8))
+        XCTAssertTrue(count.label.hasSuffix(", 1") || count.value as? String == "1", count.debugDescription)
+        XCTAssertFalse(element("pantry.usageEvent.1").exists)
+
     }
 
     func testSameBarcodeWithDifferentLotGoesToSeparatePackageReview() {
@@ -2812,8 +2882,7 @@ import XCTest
         guard XCTWaiter.wait(for: [ready], timeout: 90) == .completed, let activity else {
             return XCTFail("The system share sheet did not load its destinations. " + self.app.debugDescription)
         }
-        print("REPLAY ACTIVITY", activity.debugDescription)
-        activity.tap()
+        tapSettledShareControl(activity)
         if !opensAppsList { return }
         let namedCells = app.cells.matching(NSPredicate(format: "label == %@", name))
         // In the iOS 17 Apps list the cell has no label. Its child text names the destination.
@@ -2828,11 +2897,11 @@ import XCTest
         guard destinations.count == 1 else {
             return XCTFail("Apps lists multiple Room in the Cart destinations. Run with only the tested app variant installed.")
         }
-        destinations.firstMatch.tap()
+        tapSettledShareControl(destinations.firstMatch)
     }
 
     private func tapSettledShareControl(_ control: XCUIElement) {
-        // The remote extension publishes its button while the sheet is still sliding into place.
+        // Both the system activity grid and the extension expose controls during presentation.
         var previousFrame: CGRect?
         let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             guard control.exists, control.isEnabled, control.isHittable,
@@ -2884,9 +2953,11 @@ import XCTest
         app.terminate()
         launch(reset: true, sharedReceiptToken: token)
         tap(app.pantryTab)
-        tap(app.buttons["pantry.setup.receipt"]); tap(app.buttons["receipt.document"])
+        tap(app.buttons["pantry.setup.receipt"])
+        let waiting = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "receipt.sharedWaiting.")).firstMatch
+        XCTAssertTrue(waiting.waitForExistence(timeout: 12), app.debugDescription)
+        tap(waiting)
         let open = app.buttons["Open shared receipt"].firstMatch
-        XCTAssertTrue(open.waitForExistence(timeout: 12), app.debugDescription); open.tap()
         let oats = app.switches["receipt.document.line.1.1"]
         XCTAssertTrue(oats.waitForExistence(timeout: 12), app.debugDescription)
         XCTAssertTrue(oats.label.contains("OATS"))
@@ -3177,6 +3248,11 @@ import XCTest
         let summary = element("pantry.lotSummary")
         reveal(summary)
         XCTAssertTrue(summary.label.contains("Jars"), summary.debugDescription)
+        receiptTap(app.buttons["pantry.voiceUsedSome"])
+        XCTAssertTrue(app.buttons["pantry.recordOneUse"].waitForExistence(timeout: 8))
+        receiptTap(app.buttons["pantry.voiceCancel"])
+        XCTAssertTrue(app.buttons["pantry.usageHistory"].waitForExistence(timeout: 8))
+
         receiptTap(app.navigationBars.buttons.firstMatch)
         reveal(openLot)
         XCTAssertEqual(openLot.label, savedRowLabel, "Back must return to the same committed receipt line.")
@@ -3406,12 +3482,17 @@ import XCTest
         receiptTap(review)
         receiptTap(apply)
         XCTAssertTrue(app.navigationBars["Shop again"].buttons["Done"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.buttons["receipt.restock.destination"].label, "Open Shopping list")
         receiptTap(app.navigationBars["Shop again"].buttons["Done"])
         receiptTap(open)
         checkReceiptSwitch("receipt.restock.food.0")
         receiptTap(review)
         XCTAssertTrue(app.staticTexts["No new items to add."].waitForExistence(timeout: 8))
         XCTAssertFalse(apply.exists)
+        receiptTap(app.buttons["receipt.restock.destination"])
+        app.assertSelectedShoppingList(named: "Shopping list")
+        XCTAssertTrue(app.tabBars.buttons["Shop"].isSelected)
+        XCTAssertTrue(app.buttons["Check Rolled oats"].waitForExistence(timeout: 8))
     }
 
     func testSpanishReviewedReceiptCopyPreviewsOnlyChosenDetailsAndCancels() {
@@ -4724,7 +4805,8 @@ import XCTest
         XCTAssertTrue(app.navigationBars["Pickup"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["Placement reported · original order locked"].waitForExistence(timeout: 10))
         tap(app.buttons["Record what came home"])
-        choose("Original order line", value: "Wraps")
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Original order line")).firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Wraps · ")).firstMatch)
         choose("What happened", value: "Partial fill")
         try fillReviewedFields([
             ("Physical amount received", "4"), ("Confirmed usable amount (optional)", "4"),
@@ -4864,7 +4946,8 @@ import XCTest
                 target.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
             }
             target.typeText(value)
-            let done = app.buttons["Done"]
+            let doneBar = app.otherElements["dinnerFocusedKeyboardDoneBar"]
+            let done = doneBar.exists ? doneBar.buttons["Done"] : app.buttons["Done"]
             if done.exists && done.isHittable {
                 // Synthesized typing briefly hides the keyboard. Its Return key can
                 // occupy the former position of Done as the keyboard slides back.
@@ -5282,6 +5365,77 @@ import XCTest
         capture("Free-urgent-Thursday-after-restart")
     }
 
+    func testRepairGrocerySentenceInEnglish() {
+        reviewRepairedGrocerySentence(spanish: false)
+    }
+
+    func testRepairGrocerySentenceInMexicanSpanish() {
+        reviewRepairedGrocerySentence(spanish: true)
+    }
+
+    private func reviewRepairedGrocerySentence(spanish: Bool) {
+        launch(reset: true, spanish: spanish, region: spanish ? "MX" : "US")
+        tap(app.tabBars.buttons[spanish ? "Compras" : "Shop"])
+        tap(app.buttons["shop.addFirstList"])
+        let original = spanish ? "tortillas, 2 leches y frijoles" : "tortillas, 2 milks and beans"
+        let corrected = spanish ? "tortillas\n1 leche\nfrijoles" : "tortillas\n1 milk\nbeans"
+        fill(original, into: "ledgerImportText")
+        tap(app.buttons["ledgerReviewImport"])
+        let commit = app.buttons["ledgerCommitImport"]
+        XCTAssertTrue(commit.waitForExistence(timeout: 8))
+        XCTAssertFalse(commit.isEnabled)
+        let repair = app.buttons["ledgerImportRepairSource"]
+        let singleRow = app.staticTexts["ledgerImportOriginal-1"]
+        reveal(singleRow)
+        XCTAssertTrue(singleRow.label.contains(original))
+        XCTAssertTrue(repair.isHittable)
+        XCTAssertEqual(repair.label, spanish ? "Editar texto original" : "Edit original text")
+        capture(spanish ? "Grocery repair - original sentence - es-MX" : "Grocery repair - original sentence - en-US")
+        tap(repair)
+        let field = app.textViews["ledgerImportText"]
+        replaceSelectedText(in: field, from: original, with: corrected)
+        tap(app.buttons["ledgerReviewImport"])
+        XCTAssertFalse(commit.isEnabled)
+        let include = app.buttons["ledgerImportInclude-1"]
+        let heading = app.staticTexts["ledgerImportReviewHeading"]
+        XCTAssertTrue(heading.wait(for: \.isHittable, toEqual: true, timeout: 8),
+                      "A rewritten review must start at its heading without scrolling.")
+        let navigation = app.navigationBars.firstMatch
+        XCTAssertGreaterThanOrEqual(heading.frame.minY, navigation.frame.maxY - 1)
+        XCTAssertTrue(include.isHittable && include.frame.midY < commit.frame.minY,
+                      "The first corrected grocery must be reachable immediately.")
+        XCTAssertFalse(app.buttons["ledgerImportResolution-1"].exists)
+        let pending = app.buttons["ledgerImportEdit-1"].value as? String
+        XCTAssertTrue(pending?.contains(spanish ? "Aún sin incluir" : "Not yet included") == true)
+        capture(spanish ? "Grocery repair - review entry - es-MX" : "Grocery repair - review entry - en-US")
+        include.tap()
+        XCTAssertFalse(commit.isEnabled)
+        let group = app.buttons["ledgerImportIncludeGroup"]
+        reveal(group)
+        XCTAssertEqual(group.label, spanish ? "Incluir estos 2 productos" : "Include these 2 groceries")
+        let groupHeading = app.staticTexts["ledgerImportGroupHeading"]
+        XCTAssertTrue(groupHeading.label.localizedCaseInsensitiveContains(spanish ? "Para incluir en" : "Ready to include in"))
+        capture(spanish ? "Grocery repair - individual and group inclusion - es-MX" : "Grocery repair - individual and group inclusion - en-US")
+        tap(group)
+        XCTAssertTrue(commit.isEnabled)
+        let disclosure = app.buttons["ledgerOriginalDisclosure"]
+        reveal(disclosure)
+        XCTAssertEqual(disclosure.label, spanish ? "Ver lista original" : "Show original list")
+        XCTAssertEqual(disclosure.value as? String, spanish ? "Contraído" : "Collapsed")
+        XCTAssertGreaterThanOrEqual(disclosure.frame.height, 44)
+        XCTAssertGreaterThan(disclosure.frame.width, app.frame.width * 0.5)
+        disclosure.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+        XCTAssertEqual(disclosure.value as? String, spanish ? "Expandido" : "Expanded")
+        reveal(app.staticTexts[original])
+        let firstSkip = app.buttons["ledgerImportSkip-1"]
+        reveal(firstSkip, initiallyUpward: false)
+        firstSkip.tap()
+        let summary = app.buttons["ledgerImportSummary"]
+        XCTAssertTrue((summary.value as? String)?.contains(spanish ? "Incluidos: 2" : "Selected: 2") == true)
+        tap(commit)
+        XCTAssertTrue(commit.waitForNonExistence(timeout: 8))
+    }
+
     func testStagedListCanReturnToOriginalAndMergeADuplicateAfterRestart() throws {
         launch(reset: true)
         shopRoot()
@@ -5499,11 +5653,20 @@ import XCTest
 
         // Search the complete list for the cancelled row; absence from a lazy
         // offscreen accessibility tree alone would not prove cancellation.
-        tap(search); search.press(forDuration: 1.2)
-        let menuItem = app.menuItems["Select All"]
-        let selectAll = menuItem.exists ? menuItem : app.buttons["Select All"]
-        XCTAssertTrue(selectAll.waitForExistence(timeout: 5))
-        selectAll.tap(); search.typeText("cancelled\n")
+        let clearSearch = app.buttons["ledgerClearSearch"]
+        tap(clearSearch)
+        XCTAssertTrue(clearSearch.waitForNonExistence(timeout: 5))
+        tap(search)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        // Each key changes the visible results. Verify the rendered prefix
+        // before sending another key into the live filter.
+        var query = ""
+        for character in "cancelled" {
+            query.append(character)
+            search.typeText(String(character))
+            XCTAssertEqual(search.value as? String, query)
+        }
+        search.typeText("\n")
         XCTAssertEqual(search.value as? String, "cancelled")
         let empty = app.staticTexts["No active items match your search."]
         XCTAssertTrue(empty.wait(for: \.isHittable, toEqual: true, timeout: 8))
@@ -6590,6 +6753,15 @@ import XCTest
         XCTAssertTrue(review.waitForNonExistence(timeout: 8), "Keep edits must return to the batch.")
     }
     private func tap(_ target: XCUIElement) { reveal(target); target.tap() }
+
+    private func replaceSelectedText(in field: XCUIElement, from original: String, with replacement: String,
+                                     file: StaticString = #filePath, line: UInt = #line) {
+        tap(field)
+        XCTAssertEqual(field.value as? String, original, file: file, line: line)
+        field.typeKey("a", modifierFlags: .command)
+        field.typeText(replacement)
+        XCTAssertEqual(field.value as? String, replacement, file: file, line: line)
+    }
     private func enableSwitch(_ label: String, diagnosticName: String? = nil, position: ((XCUIElement) -> Void)? = nil) {
         let control = app.switches[label]
         if let position { position(control) }

@@ -4,6 +4,12 @@ import SwiftUI
 import CoreDomain
 import LocalStore
 
+struct FirstListSourceRepair: Equatable, Codable {
+    let originalText: String
+    var candidateIDs: Set<UUID>
+    var includedTogether: Set<UUID> = []
+}
+
 struct FirstListContents: Equatable, Codable {
     var shopID = UUID()
     var importID = UUID()
@@ -17,6 +23,7 @@ struct FirstListContents: Equatable, Codable {
 
     // Optional so drafts created before source editing was resumable still decode.
     var editingOriginal: Bool? = nil
+    var sourceRepair: FirstListSourceRepair? = nil
 
     /// Carry forward only unambiguous, byte-identical source lines. A changed
     /// or repeated line needs a fresh decision, independent of its old position.
@@ -45,10 +52,87 @@ struct FirstListContents: Equatable, Codable {
         next.invalidAmounts = invalidAmounts.filter { retained.contains($0.key) }
         next.choices = LedgerImportReview.afterEdit(from: staged, to: refreshed, shop: shop,
             choices: choices.filter { retained.contains($0.key) }, explicitSeparate: next.explicitSeparate)
+        // A removed skip could correspond to any rewritten row. Keep those decisions
+        // individual, including after a second rewrite or a draft reopen.
+        let mayGroupNewRows = sameRevision && prior.lines.allSatisfy { row in
+            if retained.contains(row.id) { return true }
+            guard row.duplicateLineIDs.isEmpty, row.exclusions.isEmpty, row.capture == nil,
+                  row.pantryProductLink == nil, invalidAmounts[row.id] == nil else { return false }
+            if let choice = choices[row.id] { return choice == .addNew }
+            return sourceRepair?.candidateIDs.contains(row.id) == true
+        }
+        var repair = sourceRepair ?? FirstListSourceRepair(originalText: prior.originalText, candidateIDs: [])
+        repair.candidateIDs.formIntersection(retained)
+        repair.includedTogether.formIntersection(retained)
+        if mayGroupNewRows {
+            repair.candidateIDs.formUnion(refreshed.lines.map(\.id).filter { !retained.contains($0) })
+        }
+        next.sourceRepair = repair
         next.importID = refreshed.id
         next.preview = refreshed
         next.matchesAreCurrent = true
+        next.choices = next.currentChoices(in: shop)
+        next.sourceRepair?.includedTogether.formIntersection(next.choices.keys)
         return next
+    }
+
+    /// Group inclusion is offered only for names whose rewrite and current destination
+    /// are known. Similar products remain available for individual decisions.
+    func groupCandidates(in shop: ShoppingLedger) -> [StagedImportLine] {
+        guard let repair = sourceRepair, !repair.candidateIDs.isEmpty, let preview, matchesAreCurrent,
+              editingOriginal != true, preview.id == importID, preview.shopID == shopID, shop.id == shopID,
+              preview.baseRevision == shop.revision, preview.source == .typed || preview.source == .paste
+        else { return [] }
+
+        func nameKeys(_ name: String) -> Set<String> {
+            let words = GroceryNameSpelling.folded(name).split(whereSeparator: \.isWhitespace)
+            // Shared leading or trailing product words also cover qualified variants
+            // such as “leche entera” / “leche” and “oat milk” / “milk”.
+            let ends = [words.first, words.last].compactMap { $0 }.map(String.init)
+            var keys = Set(ends)
+            for word in ends {
+                for ending in GroceryNameSpelling.pluralEndings where word.hasSuffix(ending) && word.count >= ending.count + 3 {
+                    keys.insert(String(word.dropLast(ending.count)))
+                }
+            }
+            return keys
+        }
+
+        var seen: Set<String> = [], conflicts: Set<String> = []
+        for line in shop.lines where !line.isTrashed { seen.formUnion(nameKeys(line.name)) }
+        for row in preview.lines {
+            let keys = nameKeys(row.name)
+            conflicts.formUnion(seen.intersection(keys))
+            seen.formUnion(keys)
+        }
+        return preview.lines.filter { row in
+            guard repair.candidateIDs.contains(row.id), choices[row.id] != .skip, invalidAmounts[row.id] == nil,
+                  row.duplicateLineIDs.isEmpty, nameKeys(row.name).isDisjoint(with: conflicts),
+                  row.exclusions.isEmpty, row.csvRecord == nil, row.capture == nil, row.pantryProductLink == nil,
+                  row.originalPack == nil, row.reviewedPackages == nil, QuickGrocery.plainName(row.name) != nil
+            else { return false }
+            if let amount = row.quantity { return row.unresolvedReason == nil && amount.amount > .zero }
+            // The general parser also marks a bare product name as unknown. A
+            // number or an unrecognized unit in the source still needs a person.
+            return QuickGrocery.plainName(row.originalText) != nil
+        }
+    }
+
+    func groupOffer(in shop: ShoppingLedger) -> [StagedImportLine] {
+        groupCandidates(in: shop).filter { choices[$0.id] == nil }
+    }
+
+    mutating func includeTogether(_ shown: [StagedImportLine], previewID: UUID, in shop: ShoppingLedger) -> Bool {
+        guard previewID == importID, shown.count >= 2, shown == groupOffer(in: shop) else { return false }
+        for row in shown { choices[row.id] = .addNew }
+        sourceRepair?.includedTogether.formUnion(shown.map(\.id))
+        return true
+    }
+
+    func currentChoices(in shop: ShoppingLedger) -> [UUID: ImportResolution] {
+        guard let grouped = sourceRepair?.includedTogether, !grouped.isEmpty else { return choices }
+        let eligible = Set(groupCandidates(in: shop).map(\.id))
+        return choices.filter { $0.value != .addNew || !grouped.contains($0.key) || eligible.contains($0.key) }
     }
 
     func appending(_ wording: String, pantryFood: Bool, shop: ShoppingLedger, pantrySuggestedAmount: Quantity? = nil, pantryProductLink: UUID? = nil, checksDraftSize: Bool = true) throws -> Self {
@@ -68,6 +152,8 @@ struct FirstListContents: Equatable, Codable {
         for row in combined.lines.dropFirst(before.lines.count) where row.duplicateLineIDs.isEmpty {
             next.choices[row.id] = .addNew
         }
+        next.choices = next.currentChoices(in: shop)
+        next.sourceRepair?.includedTogether.formIntersection(next.choices.keys)
         if checksDraftSize, try JSONEncoder().encode(next).count > LedgerStore.maximumFirstListDraftBytes {
             throw LedgerStoreError.payloadTooLarge
         }
@@ -142,6 +228,11 @@ struct FirstListContents: Equatable, Codable {
         guard stale, authorize() else { return }
         var current = FirstListContents()
         current.original = content.original
+        if let prior = content.preview {
+            // The new pickup has no verified mapping to the old row decisions.
+            current.sourceRepair = FirstListSourceRepair(originalText: content.sourceRepair?.originalText ?? prior.originalText,
+                                                         candidateIDs: [])
+        }
         stale = false
         if await flush(current) == nil { stale = true }
     }

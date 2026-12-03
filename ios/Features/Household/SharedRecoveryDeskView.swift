@@ -18,6 +18,13 @@ func recoveryGroupNames(_ ids: [UUID], meal: SharedRecoveryMeal) -> String {
     return names.isEmpty ? sharedRecoveryText("Whole meal") : names.joined(separator: ", ")
 }
 
+extension SharedRecoveryPage {
+    func mealsForRepair(_ id: UUID?) -> [SharedRecoveryMeal] {
+        guard let id else { return meals }
+        return meals.filter { $0.id == id }
+    }
+}
+
 struct SharedRecoveryDeskView: View {
     @ObservedObject var model: HouseholdShopModel
     @ObservedObject var household: HouseholdModel
@@ -47,14 +54,20 @@ struct SharedRecoveryDeskView: View {
     var body: some View {
         JournalList {
             if allowed, let page = model.recoveryRecord, page.shopId == shopID, showsReviewedRecovery(page, model: model, household: household) {
-                if model.pendingMealRecovery {
+                let meals = page.mealsForRepair(selectedMealID)
+                let missingTarget = selectedMealID != nil && meals.isEmpty
+                if missingTarget {
+                    Text(sharedRecoveryText("This scheduled meal is no longer available."))
+                        .accessibilityIdentifier("recovery.targetUnavailable")
+                }
+                if model.pendingMealRecovery && !missingTarget {
                     Section(sharedRecoveryText("Pending meal replacement")) {
                         Button(sharedRecoveryText("Retry reviewed replacement")) { Task { await model.retry() } }
                             .disabled(model.busy).accessibilityIdentifier("recovery.retry")
                     }
                 }
                 if applied { Text(sharedRecoveryText("Meal replacement saved")).accessibilityIdentifier("recovery.saved") }
-                if shortfallMealID == nil, let delivery = model.deliveryRecord, delivery.recoveryRevision == page.base.recoveryRevision {
+                if shortfallMealID == nil || missingTarget, let delivery = model.deliveryRecord, delivery.recoveryRevision == page.base.recoveryRevision {
                     NavigationLink(sharedRecoveryText("Current meals and cook instructions")) {
                         SharedRecoveryCoverageView(model: model, household: household, delivery: delivery)
                     }.accessibilityIdentifier("recovery.currentCoverage")
@@ -65,7 +78,7 @@ struct SharedRecoveryDeskView: View {
                         fallbackSession = FallbackSession(page: page)
                     }.accessibilityIdentifier("recovery.fallbackLibrary")
                 }
-                ForEach(page.meals.filter { selectedMealID == nil || $0.id == selectedMealID }) { meal in
+                ForEach(meals) { meal in
                     Button { selection = Selection(meal: meal, page: page); applied = false } label: {
                         VStack(alignment: .leading) {
                             Text(verbatim: meal.title).font(.headline)
@@ -80,7 +93,7 @@ struct SharedRecoveryDeskView: View {
                         }.disabled(model.busy || model.pending != nil)
                     }
                 }
-                if page.meals.isEmpty { Text(sharedRecoveryText("No scheduled meals are available.")) }
+                if selectedMealID == nil && meals.isEmpty { Text(sharedRecoveryText("No scheduled meals are available.")) }
             } else if allowed && model.busy { ProgressView() }
             else { Text(sharedRecoveryText("Refresh the current meal record.")) }
             if allowed {
@@ -95,6 +108,8 @@ struct SharedRecoveryDeskView: View {
             if !current { selection = nil; fallbackSession = nil; undoDecision = nil }
         }
         .onChange(of: model.recoveryRecord?.base) { _, current in
+            if let selection, model.recoveryRecord != selection.page { self.selection = nil }
+            if let undoDecision, current != undoDecision.preview.base { self.undoDecision = nil }
             if let current, let fallbackSession, current != fallbackSession.page.base {
                 self.fallbackSession = nil
             }

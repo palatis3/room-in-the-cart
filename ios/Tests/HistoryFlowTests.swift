@@ -1,6 +1,6 @@
 import XCTest
 import CoreDomain
-import HouseholdClient
+@testable import HouseholdClient
 @testable import RoomInTheCart
 
 @MainActor final class HistoryFlowTests: XCTestCase {
@@ -437,6 +437,50 @@ import HouseholdClient
         guard case .permittedOnly = model.periodAnalysis else { return XCTFail("Expected only permitted subtotal") }
         XCTAssertNil(model.pending)
     }
+    func testPeriodSourceShowsItsDatedRefundAndRequiresTheSameEvidenceRevision() async throws {
+        let (model, service, _, _) = try await setup()
+        let version = HistorySourceVersion(shopRevision: 3, authorityEpoch: 1, financialRevision: 3)
+        let charge = ShopperFinancialEntry(kind: .postedCharge, amountMinor: 3800, occurredAt: "2025-01-03T10:00:00Z", sourceText: "Friday pickup")
+        let credit = UUID()
+        let pending = ShopperFinancialEntry(kind: .pendingCredit, amountMinor: 400, occurredAt: charge.occurredAt, sourceText: "Receipt",
+                                            creditId: credit, chargeEvidenceKey: charge.evidenceKey)
+        let posted = ShopperFinancialEntry(kind: .postedCredit, amountMinor: 400, occurredAt: "2025-01-05T10:00:00Z", sourceText: "Statement",
+                                           creditId: credit, chargeEvidenceKey: charge.evidenceKey)
+        let zero = HistoryMoneyRange(lowerMinor: 0, upperMinor: 0)
+        let net = HistoryMoneyRange(lowerMinor: 3400, upperMinor: 3400)
+        let shop = HistoryShopBudgetSummary(shopId: service.shop, sourceVersion: version, postedNetMinor: 3400,
+            pendingCreditsMinor: 0, includedCreditsMinor: 0, paymentHoldsMinor: 0, expectedUnpaid: zero,
+            projectedCommitment: net, reconciledEntered: true)
+        service.analysis = .permittedOnly(.init(shops: [shop], postedNetMinor: 3400, pendingCreditsMinor: 0, includedCreditsMinor: 0,
+            paymentHoldsMinor: 0, expectedUnpaid: zero, projectedCommitment: net))
+        let id = try XCTUnwrap(UUID(uuidString: service.shop))
+        service.source = .init(shopID: id, version: version, currency: "USD", entries: [charge, pending, posted])
+        await model.openPeriod(service.saved.periodId, analyze: true)
+        await model.openPeriodSource(service.shop, permitsAnalysis: { true })
+        XCTAssertEqual(model.periodSource?.entries.last, posted)
+        XCTAssertEqual(posted.recordedStatus(settled: true), financialText("Refund posted"))
+        XCTAssertEqual(pending.recordedStatus(settled: true), financialText("Refund originally pending"))
+        XCTAssertNil(model.selectedPeriod)
+        service.source = .init(shopID: id, version: .init(shopRevision: 3, authorityEpoch: 1, financialRevision: 4),
+                               currency: "USD", entries: [charge, pending, posted])
+        await model.openPeriodSource(service.shop, permitsAnalysis: { true })
+        XCTAssertNil(model.periodSource)
+        XCTAssertNil(model.periodAnalysis)
+        XCTAssertEqual(service.sourceReads, 2)
+    }
+
+    func testOpeningSourceAfterGrantLossClearsPeriodHeadingAndSkipsDeniedReceipt() async throws {
+        let (model, service, _, _) = try await setup()
+        await model.openPeriod(service.saved.periodId, analyze: true)
+        XCTAssertEqual(model.periods.first?.heading?.title, service.saved.period.title)
+        service.analysis = .permittedOnly(service.subtotal)
+        await model.openPeriodSource(service.shop, permitsAnalysis: { true })
+        XCTAssertNil(model.periods.first?.heading)
+        XCTAssertNil(model.selectedPeriod)
+        XCTAssertNil(model.periodSource)
+        XCTAssertEqual(service.sourceReads, 0)
+    }
+
     func testRefreshingPeriodListCannotKeepAnEarlierFullBalanceAfterAccessNarrows() async throws {
         let (model, service, _, _) = try await setup()
         let id = service.saved.periodId
@@ -643,9 +687,17 @@ private let nilKey = "initial"
         if let pack = packLabelsByID[observationID] { value.packLabel = pack }
         return value
     }
+    var source: ShopperFinancialRecord?
+    private(set) var sourceReads = 0
+    func historyFinancialRecord(shopID: String) async throws -> ShopperFinancialRecord {
+        sourceReads += 1
+        guard let source, source.shopID == UUID(uuidString: shopID) else { throw ClientError.invalidResponse }
+        return source
+    }
     func budgetPeriods(cursor: String?) async throws -> HistoryBudgetPeriodPage {
         beforePeriodList?()
-        return .init(periods: [.init(periodId: saved.periodId, revision: saved.revision, updatedAt: "2025-01-01T00:00:00Z")], nextCursor: nil)
+        let heading = HistoryBudgetPeriodReference.Heading(saved.period)
+        return .init(periods: [.init(periodId: saved.periodId, revision: saved.revision, updatedAt: "2025-01-01T00:00:00Z", heading: heading)], nextCursor: nil)
     }
     func budgetPeriod(periodID: String) async throws -> HistoryPeriodResponse { await beforePeriodRead?(); if let analysisError { throw analysisError }; return analysis }
     func savedBudgetPeriod(periodID: String) async throws -> HistorySavedBudgetPeriod { rawReads += 1; return saved }

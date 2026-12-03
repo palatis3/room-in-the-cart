@@ -938,6 +938,7 @@ struct RecordsView: View {
     var body: some View {
         JournalList {
             Section {
+                PantryFoodUseHistoryLink(pickup: pickup)
                 if pickup.pantryRouteAvailable {
                     NavigationLink {
                         PantrySetupView(pickup: pickup, ledger: ledger, destination: .receipts)
@@ -948,10 +949,17 @@ struct RecordsView: View {
                     }.accessibilityIdentifier("records.privateReceipts")
                 }
                 if model.ready, model.hasLoadedRecords, model.error == nil, let workspace = model.store?.workspaceID {
-                    NavigationLink(value: RestorableDestination.savedComparisons(
-                        actorID: access.localActorID, workspaceID: workspace)) {
-                        WorkingRouteLabel(recordsText("Find a saved comparison"), detail: recordsText("Search by item name"), systemImage: "magnifyingglass")
-                    }.accessibilityIdentifier("records.findComparison")
+                    if !model.records.isEmpty {
+                        NavigationLink(value: RestorableDestination.savedComparisons(
+                            actorID: access.localActorID, workspaceID: workspace)) {
+                            WorkingRouteLabel(recordsText("Find a saved comparison"), detail: recordsText("Search by item name"), systemImage: "magnifyingglass")
+                        }.accessibilityIdentifier("records.findComparison")
+                    } else if model.unavailableRecords.isEmpty {
+                        NavigationLink {
+                            NewComparisonDestination()
+                        } label: { Label(tr("Compare pack prices"), systemImage: "plus") }
+                        .accessibilityIdentifier("records.startComparison")
+                    }
                 }
                 if pickup.pantryRouteAvailable {
                     NavigationLink {
@@ -995,8 +1003,10 @@ struct RecordsView: View {
                     .privacySensitive()
                 }
             }
-            if model.error == nil && (!model.hasLoadedRecords || (model.records.isEmpty && model.unavailableRecords.isEmpty)) {
-                comparisonHistory
+            if model.error == nil && !model.hasLoadedRecords {
+                Section(recordsText("Saved comparisons")) {
+                    ProgressView(recordsText("Loading saved comparisons…"))
+                }
             }
             if !model.unavailableRecords.isEmpty {
                 Section(tr("Comparisons that need attention")) {
@@ -1063,20 +1073,6 @@ struct RecordsView: View {
         }.navigationTitle(tr("History")).settingsButton().task { await model.refresh() }
     }
 
-    private var comparisonHistory: some View {
-        Section(recordsText("Saved comparisons")) {
-            if !model.hasLoadedRecords {
-                ProgressView(recordsText("Loading saved comparisons…"))
-            } else {
-                Text(recordsText("No saved comparisons yet."))
-                    .font(.subheadline).foregroundStyle(Theme.secondary)
-                NavigationLink {
-                    NewComparisonDestination()
-                } label: { Label(tr("Compare pack prices"), systemImage: "plus") }
-                .accessibilityIdentifier("records.startComparison")
-            }
-        }
-    }
 }
 
 enum SettingsEntry: Hashable, Identifiable {
@@ -1098,7 +1094,6 @@ private struct SettingsButton: ViewModifier {
             }
         }.sheet(item: presented, onDismiss: { settingsPath = NavigationPath() }) { entry in
             NavigationStack(path: $settingsPath) { SettingsView(entry: entry) }
-                .environment(\.returnFromMembershipSettings, { presented.wrappedValue = nil })
         }
     }
 }
@@ -1208,7 +1203,7 @@ struct SettingsView: View {
             // Pushing membership from the Settings Form can loop in iOS 17 collection-cell layout.
             .sheet(isPresented: $showingMembership) {
                 NavigationStack {
-                    MembershipEntryView(household: household, usesSettingsPath: true)
+                    MembershipEntryView(household: household, usesSettingsPath: true, origin: .settings, onReturn: { showingMembership = false })
                         .navigationDestination(for: HouseholdSettingsDestination.self, destination: householdDestination)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
@@ -1267,7 +1262,7 @@ struct SettingsView: View {
 
     @ViewBuilder private func householdDestination(_ route: HouseholdSettingsDestination) -> some View {
         switch route {
-        case .membership: MembershipEntryView(household: household, usesSettingsPath: true)
+        case .membership: MembershipEntryView(household: household, usesSettingsPath: true, origin: .settings)
         case .adultSetup: HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true)
         }
     }

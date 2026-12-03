@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "This scheduled meal is no longer available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This scheduled meal is no longer available."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta comida programada ya no está disponible."
+          }
+        }
+      }
+    },
     "Add an ingredient": {
       "extractionState": "manual",
       "localizations": {

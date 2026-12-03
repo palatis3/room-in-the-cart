@@ -157,14 +157,14 @@ enum OfflineHelpEntry: Hashable {
         case .article(.pantry): "pantry inventory purchases receipts tickets scan storage price stock groceries fridge despensa inventario compras recibos tickets escanear guardar precios existencias refrigerador"
         case .article(.receiptDraft): "receipt receipts screenshot screenshots photo draft drafts lock locked resume saved ticket tickets recibo recibos captura foto borrador borradores bloqueo bloqueado retomar continuar guardado guardar"
         case .storage: "foodkeeper food storage fridge freezer quality check date alimento conservación refrigerar congelar refrigerador congelador fecha revisar"
-        case .article(.dinners): "meals dinners lunch recipe ingredients servings week cena comida almuerzo receta ingredientes porciones semana"
+        case .article(.dinners): "meals dinners lunch recipes paste saved ingredients servings week cena comida almuerzo recetas pegar guardada guardadas ingredientes porciones semana"
         case .article(.comparison): "compare package prices cost units currency comparar paquetes precio costo unidades moneda pesos dólares"
         case .article(.handoff): "pickup handoff order substitutions refund recoger pedido entrega sustituciones reembolso"
         case .article(.household): "household family sharing requests invite invitation join list copy compartir familia hogar solicitudes invitar invitación unirse lista copia"
         case .article(.lostDevice): "lost missing phone iphone device remove revoke access devices stolen offline lost access teléfono celular teléfono perdido perdí robaron quitar dispositivo dispositivos revocar acceso"
         case .article(.invitations): "invite invites invited invitation invitations link code lost missing expired revoked unavailable new adult organizer cook helper join invitar invitaron invitación invitaciones enlace código perdido perdida vencido vencida caducado caducada revocado revocada nueva adulto organizador cocina unirse"
         case .permissions: "child children guardian family permission account menor menores niña niño hijos familia tutor tutora permiso permisos cuenta"
-        case .article(.membership): "membership subscription free annual purchase restore cancel membership membresía suscripción gratis anual compra restaurar cancelar"
+        case .article(.membership): "membership subscription free annual purchase restore cancel assign planning seats planners membresía suscripción gratis anual compra restaurar cancelar asignar plaza plazas acceso planificación"
         case .article(.appearanceAndLanguage): "change settings appearance display language light dark system English Spanish cambiar ajustes configuración apariencia pantalla idioma claro oscuro sistema inglés español"
         case .article(.shortcuts): "capture photo camera reminders voice barcode widgets notifications permission shortcuts captura fotos cámara recordatorios voz código barras notificaciones permisos atajos"
         case .article(.records): "export recover backups delete restore files data history exportar recuperar respaldos copias seguridad datos borrar eliminar archivos historial registros"
@@ -265,6 +265,7 @@ private struct HelpArticleView: View {
             case .dinners:
                 paragraph(helpText("In Dinners, save a familiar meal with its portions, ingredients, source, exclusions and any known prep lead time. Review an idea before choosing it for this shop. Choosing an idea and assigning a night are separate steps."))
                 paragraph(helpText("You can type or paste a recipe in Dinners. When a pasted line needs your help, choose whether it is an ingredient, a cooking step or a note. Review the recipe before saving it. When planning a shop, choose the ingredients you still need."))
+                paragraph(helpText("To find a saved recipe, open Dinners. If a shopping list is selected, open Dinner library. With no list selected, your saved recipes appear in Dinners."))
                 paragraph(helpText("Open a planned dinner to change its day or servings. Review the ingredient amounts before saving. Your original recipe keeps its servings. Use the meal week for guests, nights away and lunches to set aside."))
                 paragraph(helpText("Count pantry or freezer food only after confirming its usable quantity and matching it to the need. If food falls short, protect lunch reservations and review each affected dinner. Leave an unresolved need open until you choose a repair."))
             case .handoff:
@@ -344,6 +345,7 @@ private struct HelpArticleView: View {
                 }
                 Section(mtr("What Household adds")) {
                     paragraph(mtr("Save dinner rotations and compare what two plans put on your shopping list. Household includes up to two named adult planners."))
+                    paragraph(helpText("The adult who bought Household can open Household membership to assign planning seats to eligible adults in that household."))
                     MembershipHelpAccess()
                 }
             }
@@ -424,7 +426,7 @@ private struct MembershipHelpAccess: View {
             } else {
                 Text(helpText("Open Household membership to check your current access."))
             }
-            NavigationLink(tr("Household membership")) { MembershipEntryView(household: household) }
+            NavigationLink(tr("Household membership")) { MembershipEntryView(household: household, origin: .help) }
                 .accessibilityIdentifier("help.openMembership")
         }
     }
@@ -434,7 +436,8 @@ private struct MembershipHelpControls: View {
     @ObservedObject var model: MembershipModel
 
     var body: some View {
-        if model.displayedAnnualOffer != nil {
+        if model.displayedAnnualOffer?.canQuoteNewSubscription(contact: model.renewalContactFailed ? nil : model.renewalContact,
+                                                            verifiedSandbox: model.verifiedSandboxRenewal) == true {
             Text(helpText("Open Household membership to see the App Store price and renewal period for this offer."))
         }
         if model.showsPurchaserControls {

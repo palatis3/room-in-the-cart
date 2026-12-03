@@ -27,7 +27,7 @@ import CoreDomain
             .init(occurrenceID: meal, contributionID: contributionID, groupID: lunch.id, quantity: try quantity(5), servings: lunch.servings)
         ],for: meal,ledger: shop,access: auth,at: now)
         var workspace = LedgerWorkspace(shops: [shop],selectedShopID: shop.id,dinnerPlanning: state)
-        if boundary {
+        if boundary || ProcessInfo.processInfo.arguments.contains("--ui-testing-basket-partial") {
             let lineID = shop.lines[0].id
             let need = try LedgerPackRequirement.review(shop: shop, lineID: lineID, bindings: state.portionBindings)
             let offer = PackOffer(id: "eight", label: "8", usableQuantity: try quantity(8), price: Money(minorUnits: 240))

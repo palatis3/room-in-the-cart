@@ -93,7 +93,7 @@ private final class S27Server: @unchecked Sendable {
                 let cs = try JSONDecoder().decode([StoreQuotePage.Commitment].self,from:JSONSerialization.data(withJSONObject:commitments))
                 let result = try SharedStoreQuoteMath.compare(options,commitments:cs,shopID:UUID(uuidString:Self.shop)!)
                 func minor(_ value: Money?) -> Any { value.map { Int($0.minorUnits) as Any } ?? NSNull() }
-                let comparison: [String:Any] = ["comparable":result.comparable,"firstCheckout":minor(result.first.checkout.total.exact),"secondCheckout":minor(result.second.checkout.total.exact),"firstTrip":minor(result.first.tripInclusive.total.exact),"secondTrip":minor(result.second.tripInclusive.total.exact),"itemDelta":minor(result.itemSubtotalChange),"checkoutDelta":minor(result.checkoutChange),"cashDelta":minor(result.tripCashChange),"minutesDelta":result.extraMinutesChange.map { $0 as Any } ?? NSNull(),"preferred":result.preferredByTotalCash.map { ($0 == SharedStoreQuoteMath.firstID ? "first":"second") as Any } ?? NSNull(),"secondBreakEven":minor(result.secondTripCashBreakEven)]
+                let comparison: [String:Any] = ["comparable":result.comparable,"firstCheckout":minor(result.first.checkout.total.exact),"secondCheckout":minor(result.second.checkout.total.exact),"firstTrip":minor(result.first.tripInclusive.total.exact),"secondTrip":minor(result.second.tripInclusive.total.exact),"itemDelta":minor(result.itemSubtotalChange),"checkoutDelta":minor(result.checkoutChange),"cashDelta":minor(result.tripCashChange),"minutesDelta":result.extraMinutesChange.map { $0 as Any } ?? NSNull(),"preferred":result.preferredByTotalCash.map { ($0 == SharedStoreQuoteMath.firstID ? "first":"second") as Any } ?? NSNull(),"firstBreakEven":minor(result.firstTripCashBreakEven),"secondBreakEven":minor(result.secondTripCashBreakEven)]
                 pairs.append(["pairId":key,"baseRevision":revision,"authorityEpoch":2,"grantRevision":shopper ? 0:1,"savedAt":ISO8601DateFormatter().string(from:Date()),"owner":shopper ? "shopper":"adult","commitments":commitments,"options":input["options"]!,"comparison":comparison,"proposals":[]])
             } else if action == "proposals" || action == "adoptions" {
                 guard let id = input["pairId"] as? String, let index = pairs.firstIndex(where: { ($0["pairId"] as? String)?.lowercased() == id.lowercased() }),
@@ -185,11 +185,50 @@ struct S27StoreQuotesFixtureRoot: View {
     @StateObject private var membership = MembershipCoordinator()
     @State private var shopperMode = false
     @State private var showsControls = false
+
+    var body: some View {
+        VStack(spacing: 2) {
+            if #available(iOS 18, *) {
+                controls
+            } else {
+                // Start the next fixture session only after the prior member closes their sheet.
+                S27MemberSwitch(shopperMode: $shopperMode)
+            }
+            if let adult = state.adult, let shopper = state.shopper {
+                NavigationStack {
+                    HouseholdSettingsView(model: shopperMode ? shopper : adult, storeQuoteFixtureControls: AnyView(controls))
+                }.id(shopperMode)
+                    .environmentObject(membership)
+            } else if let failure = state.failure { Text(failure).accessibilityIdentifier("fixture.failure") }
+            else { ProgressView("Opening isolated store quote fixture") }
+        }.tint(Theme.action).task { await state.start() }
+    }
+
+    private var controls: some View {
+        S27FixtureControls(state: state, shopperMode: $shopperMode, showsControls: $showsControls)
+    }
+}
+
+private struct S27MemberSwitch: View {
+    @Binding var shopperMode: Bool
+
+    var body: some View {
+        Button(shopperMode ? "Use budget adult" : "Use shopper") { shopperMode.toggle() }
+            .accessibilityIdentifier("fixture.s27.switch")
+            .dynamicTypeSize(.large)
+    }
+}
+
+private struct S27FixtureControls: View {
+    @ObservedObject var state: S27FixtureState
+    @Binding var shopperMode: Bool
+    @Binding var showsControls: Bool
+
     var body: some View {
         VStack(spacing: 2) {
             HStack { Text("Saves: \(state.saves)").accessibilityIdentifier("fixture.s27.saves"); Text("Proposals: \(state.proposals)").accessibilityIdentifier("fixture.s27.proposals"); Text("Adoptions: \(state.adoptions)").accessibilityIdentifier("fixture.s27.adoptions"); Text("POSTs: \(state.posts)").accessibilityIdentifier("fixture.s27.posts") }.font(.caption).dynamicTypeSize(.large)
             HStack {
-                Button(shopperMode ? "Use budget adult":"Use shopper") { shopperMode.toggle() }.accessibilityIdentifier("fixture.s27.switch")
+                if #available(iOS 18, *) { S27MemberSwitch(shopperMode: $shopperMode) }
                 Button("Fixture controls") { showsControls.toggle() }
                     .accessibilityIdentifier("fixture.s27.showControls")
                     .accessibilityValue(showsControls ? "Expanded" : "Collapsed")
@@ -202,12 +241,7 @@ struct S27StoreQuotesFixtureRoot: View {
                     fixtureAction("Revoke adult budget access", action: state.revoke)
                 }.buttonStyle(.bordered).dynamicTypeSize(.large)
             }
-            if let adult = state.adult, let shopper = state.shopper {
-                NavigationStack { HouseholdSettingsView(model:shopperMode ? shopper:adult) }.id(shopperMode)
-                    .environmentObject(membership)
-            } else if let failure = state.failure { Text(failure).accessibilityIdentifier("fixture.failure") }
-            else { ProgressView("Opening isolated store quote fixture") }
-        }.tint(Theme.action).task { await state.start() }
+        }
     }
 
     private func fixtureAction(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {

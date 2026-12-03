@@ -9,6 +9,7 @@ private struct PackLookupInput: View {
     @Binding var query: String
     @Binding var selected: ConfirmedPantryPack?
     @Binding var unmatched: CapturedBarcode?
+    var onRead: (CapturedBarcode?) -> Void = { _ in }
     var hasRecordedBatch = false
     var returnToReview: UUID? = nil
     @AccessibilityFocusState private var reviewFocused: Bool
@@ -115,7 +116,7 @@ private struct PackLookupInput: View {
         }
     }
     private func clearResult() {
-        selected = nil; unmatched = nil; status = nil
+        selected = nil; unmatched = nil; status = nil; onRead(nil)
     }
     private func submitBarcode() {
         guard authorized(), let candidate = lastScan ?? typed else { return }
@@ -130,6 +131,7 @@ private struct PackLookupInput: View {
             do {
                 selected = try memory.match(code, retailer: retailer, scope: access.scope)
                 if selected == nil { unmatched = code }
+                onRead(code)
             } catch {
                 status = pantryText("The match changed. Reopen this pack to review it.")
                 return
@@ -152,6 +154,7 @@ struct PantryPackFind: View {
     @ObservedObject var model: PantryModel
     let origin: UUID
     let allowsPackageReview: Bool
+    var recoveredAccess: (@MainActor () -> Bool)? = nil
     private struct PackageReview: Identifiable {
         let batch: PantryProductBatch
         let access: PantryDigestAccess
@@ -162,7 +165,10 @@ struct PantryPackFind: View {
     @State private var query = ""
     @State private var selected: ConfirmedPantryPack?
     @State private var unmatched: CapturedBarcode?
+    @State private var lookupScope: PantryDigestAccess?
+    @State private var readCode: CapturedBarcode?
     @State private var review: PackageReview?
+    @State private var selectedSavedLot: PantrySavedLotRoute?
     @State private var returnToReview: UUID?
     private var canReview: Bool { allowsPackageReview && model.canEdit && scene == .active && scoped != nil }
     private var authorized: Bool { model.phase == .ready && model.snapshot?.state.workspaceID == origin }
@@ -174,24 +180,38 @@ struct PantryPackFind: View {
     }
     var body: some View {
         WorkingForm {
-            if authorized {
+            if authorized && (scoped != nil || recoveredAccess?() == true) {
                 let recorded = recordedBarcodeBatches
                 PackLookupInput(workspaceID: origin, access: scoped, authorized: { authorized && scene == .active },
-                    query: $query, selected: $selected, unmatched: $unmatched, hasRecordedBatch: !recorded.isEmpty, returnToReview: returnToReview,
+                    query: $query, selected: $selected, unmatched: $unmatched, onRead: { readCode = $0 }, hasRecordedBatch: !recorded.isEmpty, returnToReview: returnToReview,
                     reviewUnmatched: canReview ? startReview : nil)
                     .id(presentationScope?.owner)
                 if let result = batchResults(recorded: recorded) {
                     Section(result.title) {
-                        if result.lots.isEmpty { Text(pantryText("No recorded batches.")).accessibilityIdentifier("pack.find.noBatches") }
-                        ForEach(result.lots) { lot in
-                            NavigationLink {
-                                PantryLotEntryView(model: model, lotID: lot.id, accessAllowed: authorized)
-                            } label: { PackLotLabel(lot: lot, access: scoped) }.accessibilityIdentifier("pack.find.lot." + lot.id.uuidString)
+                        if result.exact.isEmpty && result.lots.isEmpty { Text(pantryText("No recorded batches.")).accessibilityIdentifier("pack.find.noBatches") }
+                        if let number = readCode?.gs1?.lot, selected != nil || !recorded.isEmpty {
+                            Text(pantryFormat(result.exact.isEmpty ? "No recorded batch matches lot %@. Showing this product’s batches." : "Matches for lot %@ appear first.", number))
+                        }
+                        ForEach(result.exact + result.lots) { lot in
+                            Group {
+                                if let recoveredAccess {
+                                    NavigationLink {
+                                        PantryLotEntryView(model: model, lotID: lot.id, accessAllowed: authorized && recoveredAccess(),
+                                                           recoveredHistoryAccess: recoveredAccess)
+                                            .environment(\.pantryDigestAccess, nil)
+                                    } label: { PackLotLabel(lot: lot, access: nil) }
+                                } else if let scoped {
+                                    PantrySavedLotLink(model: model, lotID: lot.id, scope: scoped.scope, selection: $selectedSavedLot) {
+                                        PackLotLabel(lot: lot, access: scoped)
+                                    }
+                                }
+                            }.accessibilityIdentifier("pack.find.lot." + lot.id.uuidString)
                         }
                     }
                 }
             }
         }.privacySensitive().navigationTitle(pantryText("Find a package in Pantry"))
+        .pantrySavedLotNavigation(model: model, selection: $selectedSavedLot)
         .sheet(item: $review, onDismiss: {
             if canReview, unmatched != nil, recordedBarcodeBatches.isEmpty { returnToReview = UUID() }
         }) { review in
@@ -202,28 +222,43 @@ struct PantryPackFind: View {
             }
                 .environment(\.pantryDigestAccess, review.access.forPackReview(current: access, scene: scene, saving: model.busy))
         }
-        .onChange(of: presentationScope) { _, newScope in
-            selected = nil; unmatched = nil; query = ""
+        .onChange(of: presentationScope, initial: true) { _, newScope in
+            // During an authorized save the private snapshot briefly refreshes. Keep the
+            // query so Back returns to the same scan, with the newly verified amounts.
+            if newScope == nil, model.busy, let prior = lookupScope, prior.awaitingSnapshot() { return }
+            if newScope != lookupScope?.scope { selected = nil; unmatched = nil; readCode = nil; query = "" }
+            lookupScope = scoped
             if review?.access.scope != newScope { review = nil }
         }
     }
 
     // A counted package may have an unknown pack size. Local stickers additionally require a saved retailer match.
     private var recordedBarcodeBatches: [InventoryLot] {
-        guard allowsPackageReview, scoped != nil, let unmatched, unmatched.catalogGTIN != nil,
-              let gtin = unmatched.canonicalGTIN else { return [] }
-        return (model.snapshot?.lots ?? []).filter { $0.packageCode?.canonicalGTIN == gtin }
+        guard allowsPackageReview, scoped != nil, let readCode, readCode.catalogGTIN != nil,
+              let gtin = readCode.canonicalGTIN else { return [] }
+        let lots = model.snapshot?.lots ?? []
+        let codes = PantryPackageLookup.codes(for: lots)
+        return lots.filter { codes[$0.id]?.canonicalGTIN == gtin }
     }
 
-    private func batchResults(recorded: [InventoryLot]) -> (title: String, lots: [InventoryLot])? {
+    private func batchResults(recorded: [InventoryLot]) -> (title: String, exact: [InventoryLot], lots: [InventoryLot])? {
         let lots = model.snapshot?.lots ?? []
+        let title: String
+        let candidates: [InventoryLot]
         if let selected, let scoped,
            (try? PantryDigestStore.shared.packMemory.match(selected.barcode, retailer: selected.retailer, scope: scoped.scope)) == selected {
-            return (selected.label, lots.filter { $0.foodID == selected.id })
+            title = selected.label
+            let recordedIDs = Set(recorded.map(\.id))
+            candidates = lots.filter { $0.foodID == selected.id || recordedIDs.contains($0.id) }
+        } else if !recorded.isEmpty {
+            title = pantryText("Batches with this barcode")
+            candidates = recorded
+        } else {
+            guard !query.isEmpty else { return nil }
+            return (query, [], lots.filter { $0.name.localizedCaseInsensitiveContains(query) })
         }
-        if !recorded.isEmpty { return (pantryText("Batches with this barcode"), recorded) }
-        guard !query.isEmpty else { return nil }
-        return (query, lots.filter { $0.name.localizedCaseInsensitiveContains(query) })
+        let ranked = PantryPackageLookup.ranked(candidates, for: readCode, among: lots)
+        return (title, ranked.exact, ranked.other)
     }
 
     private func startReview(_ barcode: CapturedBarcode, retailer: String, typed: Bool, access: PantryDigestAccess) throws {
@@ -231,6 +266,39 @@ struct PantryPackFind: View {
         let batch = try PantryDigestStore.shared.packMemory.reviewUnmatched(barcode, retailer: retailer, productName: query,
             typed: typed, access: access, canEdit: canReview)
         review = PackageReview(batch: batch, access: access)
+    }
+}
+
+enum PantryPackageLookup {
+    static func ranked(_ candidates: [InventoryLot], for code: CapturedBarcode?, among lots: [InventoryLot])
+        -> (exact: [InventoryLot], other: [InventoryLot]) {
+        guard let code, let gtin = code.canonicalGTIN, let number = code.gs1?.lot else { return ([], candidates) }
+        let codes = codes(for: lots)
+        let exact = candidates.filter { codes[$0.id]?.canonicalGTIN == gtin && codes[$0.id]?.gs1?.lot == number }
+        let ids = Set(exact.map(\.id))
+        return (exact, candidates.filter { !ids.contains($0.id) })
+    }
+
+    /// A split portion can retain the original package identity without a barcode of its own.
+    static func codes(for lots: [InventoryLot]) -> [UUID: CapturedBarcode] {
+        let indexed = Dictionary(uniqueKeysWithValues: lots.map { ($0.id, $0) })
+        var codes: [UUID: CapturedBarcode] = [:]
+        var resolved = Set<UUID>()
+        for lot in lots where !resolved.contains(lot.id) {
+            var current = lot
+            var visited = Set<UUID>()
+            var code: CapturedBarcode?
+            while visited.insert(current.id).inserted {
+                code = current.packageCode ?? codes[current.id]
+                if code != nil || resolved.contains(current.id) { break }
+                guard let id = current.splitFromLotID, let parent = indexed[id],
+                      parent.foodID == lot.foodID, parent.source.originID == lot.source.originID else { break }
+                current = parent
+            }
+            resolved.formUnion(visited)
+            if let code { for id in visited { codes[id] = code } }
+        }
+        return codes
     }
 }
 

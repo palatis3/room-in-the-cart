@@ -69,8 +69,8 @@ extension PickupModel {
     /// The original offer, not the journey revision, is the edit precondition:
     /// unrelated receipt/stock activity must not overwrite or prevent an offer edit.
     @discardableResult
-    func saveReviewedOffer(_ offer: PickupOffer, journeyID: UUID, original: PickupOffer?) async -> Bool {
-        guard ready, !saving, !hasPendingSave else { return false }
+    func saveReviewedOffer(_ offer: PickupOffer, journeyID: UUID, original: PickupOffer?, authorize: (@MainActor () -> Bool)? = nil) async -> Bool {
+        guard ready, !saving, !hasPendingSave, authorize?() != false else { return false }
         guard let current = journey, current.id == journeyID,
               let line = current.pickup?.orderLines.first(where: { $0.id == offer.lineID }),
               original == nil || (original?.id == offer.id && original?.lineID == offer.lineID) else {
@@ -94,7 +94,7 @@ extension PickupModel {
             self.error = pTr("Check the offer amounts, original remaining quantity, price, and retailer deadline. Nothing was changed.")
             return false
         }
-        return await change { value in
+        return await change(authorize: authorize) { value in
             if let index = value.offers.firstIndex(where: { $0.id == offer.id }) { value.offers[index] = offer }
             else { value.offers.append(offer) }
         }

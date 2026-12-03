@@ -242,9 +242,11 @@ public struct SharedDemandMealEdit: Codable, Equatable, Sendable {
     public var proposalId: SharedDemandID?
     public var preferenceReview: SharedRecipeReview?
     public var repeatPlanId: SharedDemandID?
+    public var attendanceReply: AttendanceReplyBasis?
     public var dinnerSwap: Bool?
     public var changeProposalId: SharedDemandID?
-    public init(occurrenceId: SharedDemandID, baseMealRevision: Int?, meal: SharedMeal?, proposalId: SharedDemandID? = nil, changeProposalId: SharedDemandID? = nil, preferenceReview: SharedRecipeReview? = nil, dinnerSwap: Bool? = nil, repeatPlanId: SharedDemandID? = nil) {
+    public init(occurrenceId: SharedDemandID, baseMealRevision: Int?, meal: SharedMeal?, proposalId: SharedDemandID? = nil, changeProposalId: SharedDemandID? = nil, preferenceReview: SharedRecipeReview? = nil, dinnerSwap: Bool? = nil, repeatPlanId: SharedDemandID? = nil, attendanceReply: AttendanceReplyBasis? = nil) {
+        self.attendanceReply = attendanceReply
         self.repeatPlanId = repeatPlanId
         self.dinnerSwap = dinnerSwap
         self.preferenceReview = preferenceReview

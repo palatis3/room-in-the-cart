@@ -340,7 +340,7 @@ private extension PickupCheckoutMealSource {
 extension PantryRepository {
     /// Cook corrections and undo live on the latest journey head. Its original ingredient
     /// part is the use, even when a later correction identifies the batch or amount.
-    func cookUsageHistory(lotID: UUID, basis: InventoryState) async throws -> [PantryUsageHistoryRow] {
+    func cookUsageHistory(lotID: UUID?, basis: InventoryState) async throws -> [UUID: [PantryUsageHistoryRow]] {
         try requireAccess()
         let source = try await store.inventorySourceToken()
         try requireAccess()
@@ -348,7 +348,7 @@ extension PantryRepository {
         var cursor: UUID?
         var bytes = 0
         var heads = 0
-        var rows = [PantryUsageHistoryRow]()
+        var rows: [UUID: [PantryUsageHistoryRow]] = [:]
         let pageSize = 8
         repeat {
             let page = try await store.inventorySourcePage(token: source, after: cursor, limit: pageSize)
@@ -364,7 +364,9 @@ extension PantryRepository {
                     guard cook.draft.inventoryID == originID, cook.draft.inventoryRevision < basis.revision,
                           cook.resolutions?.last.map({ $0.inventoryRevision < basis.revision }) ?? true
                     else { throw Failure.invalidProvenance }
-                    rows += try cook.usageHistory(for: lotID)
+                    for (id, use) in try cook.batchUses(matching: lotID) {
+                        rows[id, default: []].append(use)
+                    }
                 }
             }
             cursor = page.count == pageSize ? page.last?.id : nil
@@ -378,26 +380,33 @@ extension PantryRepository {
 
 extension PantryCookRecord {
     func usageHistory(for lotID: UUID) throws -> [PantryUsageHistoryRow] {
+        try batchUses(matching: lotID).map { $0.row }
+    }
+
+    fileprivate func batchUses(matching filter: UUID?) throws -> [(lotID: UUID, row: PantryUsageHistoryRow)] {
         let amendments = Dictionary(uniqueKeysWithValues: (resolutions ?? []).map { ($0.eventID, $0.decision) })
         return try draft.parts.compactMap { part in
+            let lotID: UUID
             let used: Quantity?
             if let decision = amendments[part.id] {
-                guard decision.lotID == lotID else { return nil }
+                guard let id = decision.lotID, filter == nil || id == filter else { return nil }
+                lotID = id
                 switch decision {
                 case .alreadyIncluded(_, let amount), .recount(_, _, let amount): used = amount
                 case .deduct(_, let amount): used = amount
                 case .outsidePantry: return nil
                 }
             } else {
-                guard case .lot(let id, _, let amount) = part.use, id == lotID else { return nil }
+                guard case .lot(let id, _, let amount) = part.use, filter == nil || id == filter else { return nil }
+                lotID = id
                 used = amount
             }
             if let used {
                 try used.validate()
                 guard used.amount > .zero else { throw PantryRepository.Failure.invalidProvenance }
             }
-            return .init(id: part.id, occurredAt: draft.cookedAt, kind: used.map(InventoryUsage.Kind.measured) ?? .some,
-                         remainingWording: nil)
+            return (lotID, .init(id: part.id, occurredAt: draft.cookedAt, kind: used.map(InventoryUsage.Kind.measured) ?? .some,
+                                 remainingWording: nil))
         }
     }
 }
