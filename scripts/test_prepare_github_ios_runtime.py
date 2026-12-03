@@ -1440,11 +1440,24 @@ class RuntimeWorkflowTests(unittest.TestCase):
                     continue
                 seen.add((path.name, name))
                 prepare, = prepares
-                verify, = [s for s in steps if s.get("run") == "python3 scripts/prepare_github_ios_runtime.py verify"]
+                verify, = [s for s in steps if s.get("run") == "python3 scripts/prepare_github_ios_runtime.py verify"
+                           and s.get("name") != "Verify the imported runtime after the paired fixture"]
                 fixture_build = path.name == "ios-fixtures.yml" and name.startswith("build-")
                 producer = fixture_build or (path.name, name) == ("ci.yml", "ios-build")
-                native = next(s for s in steps if (
-                    "-enumerate-tests" if fixture_build else "bash scripts/run_ios_test_shard.sh") in s.get("run", ""))
+                core_build = (path.name, name) == ("ci.yml", "ios-build")
+                if core_build:
+                    native = next(s for s in steps if s.get("id") == "models")
+                    smoke = next(s for s in steps if s.get("id") == "draft-smoke")
+                    self.assertIn("bash scripts/run_ios_test_shard.sh", native["run"])
+                    self.assertEqual(native["if"], "needs.source-checks.outputs.core_scope == 'full'")
+                    self.assertIn("bash scripts/run_ios_test_shard.sh", smoke["run"])
+                    self.assertEqual(smoke["if"], "needs.source-checks.outputs.core_scope == 'draft-smoke'")
+                    self.assertEqual(smoke["timeout-minutes"], 20)
+                    self.assertLess(steps.index(prepare), steps.index(smoke))
+                    self.assertLess(steps.index(smoke), steps.index(verify))
+                else:
+                    native = next(s for s in steps if (
+                        "-enumerate-tests" if fixture_build else "bash scripts/run_ios_test_shard.sh") in s.get("run", ""))
                 selection = next(s for s in steps if "scripts/select_ci_iphone.py" in s.get("run", ""))
                 cleanup = next(s for s in steps if "--cleanup-owned" in s.get("run", ""))
                 self.assertEqual(prepare["if"], "runner.environment == 'github-hosted'")
@@ -1459,19 +1472,31 @@ class RuntimeWorkflowTests(unittest.TestCase):
                                      "${{ inputs.ios_scope != 'dinner' && matrix.expected_count > 1 && 50 || 40 }}")
                 elif not fixture_build:
                     self.assertEqual(native["timeout-minutes"], 40)
-                self.assertEqual(job["timeout-minutes"], 35 if fixture_build else 75)
+                if (path.name, name) == ("ios-fixtures.yml", "contributor-tests"):
+                    self.assertEqual(job["timeout-minutes"], "${{ matrix.paired_shard && 150 || 75 }}")
+                else:
+                    self.assertEqual(job["timeout-minutes"], 35 if fixture_build else 75)
                 if producer:
                     product_upload = next(s for s in steps if s.get("id") == "upload")
                     self.assertLess(steps.index(cleanup), steps.index(product_upload))
                     # Default success() gates artifact acceptance on strict verification/cleanup.
-                    self.assertNotIn("if", product_upload)
+                    if core_build:
+                        self.assertEqual(product_upload["if"], "needs.source-checks.outputs.core_scope == 'full'")
+                    else:
+                        self.assertNotIn("if", product_upload)
                     self.assertNotIn("continue-on-error", product_upload)
                     self.assertNotIn("continue-on-error", cleanup)
                     self.assertEqual(cleanup["if"], "always() && runner.environment == 'github-hosted'")
-                    self.assertEqual(job["env"]["TEST_SHARD"], "fixture-build" if fixture_build else "models")
+                    expected_shard = ("fixture-build" if fixture_build else
+                                      "${{ needs.source-checks.outputs.core_scope == 'draft-smoke' && 'draft-smoke' || 'models' }}")
+                    self.assertEqual(job["env"]["TEST_SHARD"], expected_shard)
                     for step in steps:
-                        self.assertEqual(step.get("env", {}).get("TEST_SHARD", job["env"]["TEST_SHARD"]),
-                                         job["env"]["TEST_SHARD"])
+                        shard = expected_shard
+                        if core_build and step is smoke:
+                            shard = "draft-smoke"
+                        elif core_build and step is native:
+                            shard = "models"
+                        self.assertEqual(step.get("env", {}).get("TEST_SHARD", expected_shard), shard)
                 upload = next(s for s in steps if s.get("name") == "Upload GitHub runtime evidence")
                 self.assertEqual(upload["with"]["path"].splitlines(),
                                  [".build/github-ios-runtime", ".build/test-simulator-ownership.json"])

@@ -1,44 +1,5 @@
 name: iOS deep checks
 on:
-  pull_request:
-    paths:
-      # Full core/UI coverage stays in ci.yml and ios-fixtures.yml. These
-      # specialist jobs run automatically for billing, shared packages and
-      # their build/test infrastructure; release-checks always runs them all.
-      - 'ios/Packages/**'
-      - 'ios/Features/Membership/**'
-      - 'ios/Features/Household/**'
-      - 'ios/App/MembershipCoordinator.swift'
-      - 'ios/App/MembershipEntryView.swift'
-      - 'ios/App/RoomInTheCartApp.swift'
-      - 'ios/Tests/MembershipTests.swift'
-      - 'ios/Configuration/**'
-      - 'ios/RoomInTheCart.xcodeproj/project.pbxproj'
-      - 'scripts/generate_xcode_project.py'
-      - 'scripts/app_configuration.py'
-      - 'scripts/check_ci_xcode27.sh'
-      - 'scripts/check_swift_syntax.py'
-      - 'scripts/select_ci_iphone.py'
-      - 'scripts/boot_ios_simulator.py'
-      - 'scripts/check_storekit_runtime_mount.py'
-      - 'scripts/prepare_github_storekit_runtime.py'
-      - 'scripts/test_prepare_github_storekit_runtime.py'
-      - 'scripts/is_storekit_launch_failure.py'
-      - 'scripts/test_storekit_workflow.py'
-      - 'scripts/ci_yaml_requirements.txt'
-      - 'shared/**'
-      - 'config/**'
-      - '.github/workflows/ios-deep.yml'
-      - 'scripts/check_ios_test_results.py'
-      - 'scripts/test_check_ios_test_results.py'
-      - 'scripts/ios_storekit_test_selectors.txt'
-      - 'scripts/check_swift_package_results.py'
-      - 'scripts/test_check_swift_package_results.py'
-      - 'scripts/swift_package_test_inventory.json'
-      - 'ios/Tests/StoreKitScenarioTests.swift'
-      - 'ios/Tests/LocalStoreKit.xctestplan'
-      - 'ios/Features/Membership/**'
-      - 'ios/RoomInTheCart.xcodeproj/xcshareddata/xcschemes/RoomInTheCart-LocalStoreKit.xcscheme'
   workflow_dispatch:
     inputs:
       require_current_storekit:
@@ -58,9 +19,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   sanitizers:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: sanitizers (${{ matrix.sanitizer }})
     runs-on: xcode-27
     timeout-minutes: 45
+    outputs:
+      thread: ${{ steps.package-tests.outputs.thread }}
+      address: ${{ steps.package-tests.outputs.address }}
     strategy:
       fail-fast: false
       matrix:
@@ -79,6 +44,7 @@ jobs:
       - name: Require the reviewed Xcode 27.1 toolchain
         run: bash scripts/check_ci_xcode27.sh
       - name: Check package tests for memory errors or data races
+        id: package-tests
         shell: bash
         run: |
           set -o pipefail
@@ -95,6 +61,7 @@ jobs:
             swift test --package-path "$package" --sanitize="$SANITIZER" list --skip-build > ".build/sanitizer-results/$name.inventory.txt"
           done
           python3 scripts/check_swift_package_results.py --results .build/sanitizer-results
+          echo "$SANITIZER=passed" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -115,6 +82,7 @@ jobs:
           .build/storekit-workflow-venv/bin/python scripts/test_storekit_workflow.py
           .build/storekit-workflow-venv/bin/python scripts/test_prepare_github_storekit_runtime.py
   storekit-build:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Build shared LocalStoreKit test products
     needs: storekit-plan
     runs-on: xcode-27
@@ -216,23 +184,26 @@ jobs:
   storekit:
     needs: storekit-build
     name: StoreKit ${{ matrix.locale }}
-    # Both locales use the shared products on fresh runners. Bitrise runs them in the same lane.
+    outputs:
+      en: ${{ steps.storekit-locale-gate.outputs.en }}
+      es: ${{ steps.storekit-locale-gate.outputs.es }}
+    # Use one Bitrise booking on ordinary trusted PRs. Each locale owns its simulator and result bundle.
     strategy:
       fail-fast: false
       matrix:
-        locale: [en, es]
+        locale: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.repository == 'palatis3/room-in-the-cart' && vars.RITC_GITHUB_MAC_ONLY != 'true' && !inputs.require_current_storekit && '["en-es"]' || '["en","es"]') }}
     concurrency:
-      group: ${{ vars.RITC_GITHUB_MAC_ONLY != 'true' && github.repository == 'palatis3/room-in-the-cart' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && 'ritc-bitrise-a2-slot-2' || format('ritc-github-job-ios-deep-storekit-{0}-{1}-{2}', github.run_id, github.run_attempt, matrix.locale) }}
+      group: ${{ format('ritc-github-job-ios-deep-storekit-{0}-{1}-{2}', github.run_id, github.run_attempt, matrix.locale) }}
       queue: max
       cancel-in-progress: false
     runs-on: ${{ vars.RITC_GITHUB_MAC_ONLY != 'true' && github.repository == 'palatis3/room-in-the-cart' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && 'bitrise-runner-A2' || 'xcode-27' }}
-    # Allow the 35-minute runtime setup, the 35-minute native step, and evidence handling.
-    timeout-minutes: 80
+    # Allow each session its original setup, test, and evidence budgets.
+    timeout-minutes: ${{ matrix.locale == 'en-es' && 160 || 80 }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
       CI_IPHONE_NAME: iPhone 17
-      STOREKIT_LOCALE: ${{ matrix.locale }}
-      STOREKIT_CONFIGURATION: ${{ matrix.locale == 'en' && 'US English — local StoreKit' || 'US Spanish app · Spanish (Mexico) offer · USA storefront' }}
+      STOREKIT_LOCALE: ${{ matrix.locale == 'en-es' && 'en' || matrix.locale }}
+      STOREKIT_CONFIGURATION: ${{ matrix.locale == 'es' && 'US Spanish app · Spanish (Mexico) offer · USA storefront' || 'US English — local StoreKit' }}
       REQUIRE_CURRENT_STOREKIT: ${{ inputs.require_current_storekit }}
       STOREKIT_IMPORTED_RUNTIME: ''
     steps:
@@ -281,10 +252,10 @@ jobs:
         id: storekit-runtime
         timeout-minutes: 35
         shell: bash
-        run: |
+        run: &storekit-runtime |
           set -o pipefail
-          mkdir -p .build
-          python3 - <<'PYCODE' 2>&1 | tee .build/StoreKitRuntime.log
+          mkdir -p ".build/storekit-$STOREKIT_LOCALE"
+          python3 - <<'PYCODE' 2>&1 | tee ".build/storekit-$STOREKIT_LOCALE/StoreKitRuntime.log"
           import json, os, subprocess
           from pathlib import Path
           from uuid import UUID
@@ -331,6 +302,7 @@ jobs:
           simulator = simctl("create", f"RITC-StoreKit-{locale}", device_type, target).strip()
           assert simulator.upper() not in {d["udid"].upper() for d in devices}, "Expected a new simulator"
           simulator = str(UUID(simulator)).upper()
+          assert simulator != os.environ.get("STOREKIT_PREVIOUS_SIMULATOR"), "StoreKit locales must own distinct simulators"
           print(f"Selected iPhone 17 {simulator}; installed iOS {actual['version']}/{actual['buildversion']}")
           with Path(os.environ["GITHUB_ENV"]).open("a") as output:
               output.write(f"CI_IPHONE_RUNTIME={runtime}\nSTOREKIT_OS_VERSION={version}\nSTOREKIT_OS_BUILD={build}\nSIMULATOR_ID={simulator}\n")
@@ -341,7 +313,7 @@ jobs:
         if: ${{ !cancelled() && steps.storekit-restore.outcome == 'success' && steps.storekit-runtime.outcome == 'success' }}
         timeout-minutes: 35
         shell: bash
-        run: |
+        run: &storekit-native |
           set -o pipefail
           output=".build/storekit-$STOREKIT_LOCALE"
           mkdir -p "$output"
@@ -390,7 +362,7 @@ jobs:
         id: storekit-results
         if: ${{ !cancelled() && steps.storekit-native.outcome != 'skipped' }}
         shell: bash
-        run: |
+        run: &storekit-results |
           test -d ".build/storekit-$STOREKIT_LOCALE/StoreKit.xcresult"
           xcrun xcresulttool get test-results summary --path ".build/storekit-$STOREKIT_LOCALE/StoreKit.xcresult" --compact > ".build/storekit-$STOREKIT_LOCALE/storekit-summary.json"
           xcrun xcresulttool get test-results tests --path ".build/storekit-$STOREKIT_LOCALE/StoreKit.xcresult" --compact > ".build/storekit-$STOREKIT_LOCALE/storekit-tests.json"
@@ -398,7 +370,7 @@ jobs:
         id: storekit-verify
         if: ${{ !cancelled() && steps.storekit-results.outcome == 'success' }}
         shell: bash
-        run: |
+        run: &storekit-verify |
           set -o pipefail
           python3 - <<'PYCODE'
           import json, os
@@ -485,50 +457,119 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: storekit-${{ matrix.locale }}-${{ github.run_attempt }}
+          name: storekit-${{ env.STOREKIT_LOCALE }}-${{ github.run_attempt }}
           include-hidden-files: true
           path: |
-            .build/storekit-${{ matrix.locale }}/
+            .build/storekit-${{ env.STOREKIT_LOCALE }}/
             .build/storekit-runtime-import/
-            .build/StoreKitRuntime.log
             .build/storekit-product-inventory.json
           retention-days: 7
-      - name: Remove the simulator created by this locale job
+      - name: Remove the simulator created by this locale
         if: ${{ always() && steps.storekit-runtime.outcome == 'success' && env.STOREKIT_CREATED_SIMULATOR != '' }}
-        run: xcrun simctl delete "$STOREKIT_CREATED_SIMULATOR"
-      - name: Require the complete StoreKit locale outcome
+        run: &storekit-cleanup xcrun simctl delete "$STOREKIT_CREATED_SIMULATOR"
+      - name: Start the independent Spanish session on the same Bitrise runner
+        id: spanish-session
+        if: ${{ !cancelled() && matrix.locale == 'en-es' && steps.storekit-restore.outcome == 'success' }}
+        shell: bash
+        run: |
+          test "$RUNNER_ENVIRONMENT" = self-hosted
+          {
+            echo 'STOREKIT_LOCALE=es'
+            echo 'STOREKIT_CONFIGURATION=US Spanish app · Spanish (Mexico) offer · USA storefront'
+            echo "STOREKIT_PREVIOUS_SIMULATOR=${STOREKIT_CREATED_SIMULATOR:-}"
+            echo 'STOREKIT_CREATED_SIMULATOR='
+            echo 'SIMULATOR_ID='
+            echo 'STOREKIT_OS_VERSION='
+            echo 'STOREKIT_OS_BUILD='
+          } >> "$GITHUB_ENV"
+      - name: Prepare and verify the Spanish StoreKit runtime
+        id: spanish-runtime
+        if: ${{ !cancelled() && steps.spanish-session.outcome == 'success' }}
+        timeout-minutes: 35
+        shell: bash
+        run: *storekit-runtime
+      - name: Run Spanish StoreKit scenarios
+        id: spanish-native
+        if: ${{ !cancelled() && steps.spanish-runtime.outcome == 'success' }}
+        timeout-minutes: 35
+        shell: bash
+        run: *storekit-native
+      - name: Export Spanish StoreKit results even after a failed scenario
+        id: spanish-results
+        if: ${{ !cancelled() && steps.spanish-native.outcome != 'skipped' }}
+        shell: bash
+        run: *storekit-results
+      - name: Verify the Spanish configuration and all scenario results
+        id: spanish-verify
+        if: ${{ !cancelled() && steps.spanish-results.outcome == 'success' }}
+        shell: bash
+        run: *storekit-verify
+      - name: Preserve the Spanish StoreKit evidence
+        if: ${{ always() && matrix.locale == 'en-es' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: storekit-es-${{ github.run_attempt }}
+          include-hidden-files: true
+          path: |
+            .build/storekit-es/
+            .build/storekit-product-inventory.json
+          retention-days: 7
+      - name: Remove the simulator created by the Spanish session
+        if: ${{ always() && steps.spanish-runtime.outcome == 'success' && env.STOREKIT_CREATED_SIMULATOR != '' }}
+        run: *storekit-cleanup
+      - name: Require every booked StoreKit locale to pass
         id: storekit-locale-gate
         if: always()
         env:
+          STOREKIT_BOOKING: ${{ matrix.locale }}
           STOREKIT_STEP_RESULTS: ${{ toJSON(steps) }}
         run: |
           python3 - <<'PYCODE'
           import json, os
+          booking = os.environ["STOREKIT_BOOKING"]
+          assert booking in ("en", "es", "en-es"), f"Unknown StoreKit booking {booking!r}"
           steps = json.loads(os.environ["STOREKIT_STEP_RESULTS"])
-          required = ["storekit-native", "storekit-results", "storekit-verify"]
-          if os.environ.get("STOREKIT_IMPORTED_RUNTIME") == "23C54":
-              required.append("storekit-import-stability")
-          failures = {name: steps.get(name, {}).get("outcome", "missing") for name in required
-                      if steps.get(name, {}).get("outcome") != "success"}
+          failures = {}
+          for index, locale in enumerate(booking.split("-")):
+              prefix = "storekit" if index == 0 else "spanish"
+              required = [f"{prefix}-{phase}" for phase in ("native", "results", "verify")]
+              if os.environ.get("STOREKIT_IMPORTED_RUNTIME") == "23C54":
+                  required.append(f"{prefix}-import-stability")
+              outcomes = {name: steps.get(name, {}).get("outcome", "missing") for name in required}
+              failed = {name: result for name, result in outcomes.items() if result != "success"}
+              if failed:
+                  failures[locale] = failed
+              print(f"StoreKit {locale}: {failed or 'passed'}")
           if failures:
               raise SystemExit(f"StoreKit locale checks did not pass: {failures}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              for locale in booking.split("-"):
+                  print(f"{locale}=passed", file=output)
           PYCODE
   storekit-gate:
     name: StoreKit build and both locales gate
-    needs: [storekit-plan, storekit-build, storekit]
+    needs: [storekit-plan, storekit-build, storekit, sanitizers]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
       JOB_RESULTS: ${{ toJSON(needs) }}
     steps:
-      - name: Require shared build and both locale runs to succeed
+      - name: Require the shared build, both locales and both package sanitizers
         run: |
           python3 - <<'PYCODE'
           import json, os
           jobs = json.loads(os.environ["JOB_RESULTS"])
-          assert set(jobs) == {"storekit-plan", "storekit-build", "storekit"}
-          failures = {name: job["result"] for name, job in jobs.items() if job["result"] != "success"}
+          required = {"storekit-plan", "storekit-build", "storekit", "sanitizers"}
+          if set(jobs) != required:
+              raise SystemExit(f"Expected deep jobs {sorted(required)}, received {sorted(jobs)}")
+          failures = {name: job.get("result", "missing") for name, job in jobs.items() if job.get("result") != "success"}
+          for job, legs in {"storekit": ("en", "es"), "sanitizers": ("thread", "address")}.items():
+              outputs = jobs[job].get("outputs", {})
+              for leg in legs:
+                  value = outputs.get(leg, "missing")
+                  if value != "passed":
+                      failures[f"{job}.{leg}"] = value
           if failures:
-              raise SystemExit(f"StoreKit checks did not pass: {failures}")
+              raise SystemExit(f"Deep checks did not pass: {failures}")
           PYCODE
