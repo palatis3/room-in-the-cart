@@ -355,7 +355,9 @@ import XCTest
         tap(entry)
         entry.typeText("Limes\n")
         XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: "quickGrocery.dismissKeyboard"))
         tap(app.buttons["quickGrocery.dismissKeyboard"])
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "quickGrocery.dismissKeyboard"))
         let id = app.buttons["Check Limes"].identifier.replacingOccurrences(of: "shop.check-", with: "")
         tap(app.buttons["shop.startPicking"])
         tap(app.buttons["tripDetails-" + id])
@@ -365,7 +367,10 @@ import XCTest
         let amount = app.textFields["Quantity (optional)"]
         tap(amount)
         app.typeText("3")
+        XCTAssertEqual(amount.value as? String, "3")
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: "ledgerSaveContributionChanges"))
         tap(app.buttons["ledgerSaveContributionChanges"])
+        XCTAssertTrue(app.buttons["ledgerSaveContributionChanges"].waitForNonExistence(timeout: 8))
         tap(app.buttons["tripUnavailable"])
         tap(app.buttons["tripReminders.finish"])
         let observation = app.buttons["shop.check-" + id]
