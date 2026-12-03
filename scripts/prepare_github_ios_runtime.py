@@ -203,8 +203,11 @@ def eligible_asset_recovery(first_errors, second_errors, catalog):
     return root
 
 
-def preferred_cryptex_twin(identifier, before, rows, catalog, *, previously_deleting=False):
-    """Bind a preferred-Unusable original to its new, same-asset Ready twin."""
+PREFERRED_SOURCE_FIELDS = ('path', 'runtimeIdentifier', 'build', 'version', 'platformIdentifier', 'kind', 'parentMountPath')
+
+
+def preferred_cryptex_twin(identifier, before, rows, catalog, *, previously_deleting=False, observe_pending=False):
+    """Validate a same-asset Cryptex twin; staging is observable only during retirement."""
     original, row = before[identifier], rows[identifier]
     root = original['path']
     assert re.fullmatch(r'/System/Library/AssetsV2/com_apple_MobileAsset_[A-Za-z0-9_]+SimulatorRuntime/[A-Za-z0-9]+\.asset/AssetData', root)
@@ -226,19 +229,34 @@ def preferred_cryptex_twin(identifier, before, rows, catalog, *, previously_dele
         assert row.get('unusableErrorDetail') == PREFERRED_CRYPTEX_ERROR
     else:
         assert original.get('state') == 'Ready'
-    fields = ('identifier', 'path', 'runtimeIdentifier', 'build', 'version', 'kind', 'parentMountPath', 'mountPath')
+    fields = (*PREFERRED_SOURCE_FIELDS, 'identifier', 'mountPath', 'runtimeBundlePath')
     assert all(row.get(k) == original.get(k) for k in fields), 'Preferred original identity changed'
     assert row.get('parentMountPath') == root
     assert row.get('state') == 'Unusable'
     assert row.get('unusableSubstate') == row.get('unusableErrorMessage') == 'Cryptex Mount Preferred'
     twins = {key: other for key, other in rows.items() if other.get('path') == root and key != identifier}
+    if observe_pending and not twins:
+        return None  # The original is still outstanding.
     assert len(twins) == 1, 'Preferred original requires exactly one same-asset twin'
     key, twin = next(iter(twins.items()))
-    assert key not in before and twin.get('state') == 'Ready', 'Preferred twin is not a new Ready registration'
+    assert key not in before, 'Preferred twin is not a new Ready registration'
     validate_original_rows({identifier: row, key: twin}, catalog)
-    assert all(twin.get(k) == original.get(k) for k in ('path', 'runtimeIdentifier', 'build', 'version', 'kind', 'parentMountPath'))
-    assert twin.get('mountPath', '').startswith('/private/var/run/com.apple.security.cryptexd/mnt/')
-    assert twin['mountPath'] != row.get('mountPath'), 'Preferred twin lacks a distinct Cryptex mount'
+    assert all(twin.get(k) == original.get(k) for k in PREFERRED_SOURCE_FIELDS)
+    staging = observe_pending and twin['state'] in ('Copying', 'Verifying', 'Mounting')
+    if staging:
+        assert not twin.get('mountPath')
+        mount = '/Library/Developer/CoreSimulator/Cryptex/Images/mnt/' + key
+    else:
+        assert twin['state'] == 'Ready', 'Preferred twin is not a new Ready registration'
+        mount = twin.get('mountPath', '')
+        assert mount.startswith('/private/var/run/com.apple.security.cryptexd/mnt/')
+        assert mount != row.get('mountPath'), 'Preferred twin lacks a distinct Cryptex mount'
+    if staging or original.get('runtimeBundlePath'):
+        recorded = original.get('runtimeBundlePath', '')
+        assert original.get('mountPath') and recorded.startswith(original['mountPath'] + '/')
+        bundle = recorded[len(original['mountPath']):]
+        assert bundle.startswith('/Library/Developer/CoreSimulator/Profiles/Runtimes/') and bundle.endswith('.simruntime')
+        assert twin.get('runtimeBundlePath') == mount + bundle, 'Preferred twin changed bundle'
     if previously_deleting:
         assert twin.get('platformIdentifier') == original['platformIdentifier']
         assert twin['mountPath'] == '/private/var/run/com.apple.security.cryptexd/mnt/tvOS_' + original['build']
@@ -411,6 +429,10 @@ def cleanup_original_images(current):
         until = started + remaining(210)
         attempt = 0
         stable_pair = None
+        observed_twins = {}
+        retired = set()
+        transient_ownership = False
+        previous_eligible = None
         while True:
             rows = observe(name + '-' + str(attempt))
             if retry_deleting_pair:
@@ -418,6 +440,15 @@ def cleanup_original_images(current):
                     stable_pair = rows
                 elif stable_pair != rows:
                     stable_pair = None
+            ready_pairs = {}
+            assert not retired.intersection(rows), 'Preferred registration returned after retirement'
+            for original, twin in observed_twins.items():
+                retired.update({original, twin} - rows.keys())
+                root = before[original]['path']
+                paths = {root, *catalog[root]['payloads']}
+                assert all(key in (original, twin) for key, row in rows.items() if row['path'] in paths), 'Preferred twin changed'
+                if twin in rows:
+                    assert all(rows[twin].get(k) == before[original].get(k) for k in PREFERRED_SOURCE_FIELDS), 'Preferred twin changed source'
             for key, row in rows.items():
                 if key in before:
                     assert all(row.get(k) == before[key].get(k) for k in ('identifier', 'path', 'runtimeIdentifier', 'build', 'version'))
@@ -442,12 +473,15 @@ def cleanup_original_images(current):
                         save()
                     elif row.get('state') != 'Deleting':
                         assert allow_preferred, 'Old registration did not enter Deleting'
-                        twin = preferred_cryptex_twin(key, before, rows, catalog)
-                        assert retained_preferred.get(key, twin) == twin, 'Preferred twin changed'
-                        assert key in retained_preferred or not retained_preferred, 'More than one preferred original/twin pair'
-                        retained_preferred[key] = twin
-                        receipt['retainedPreferredTwins'] = dict(retained_preferred)
-                        save()
+                        twin = preferred_cryptex_twin(key, before, rows, catalog, observe_pending=True)
+                        if twin is None:
+                            assert key in observed_twins, 'Preferred original lacks an observed same-asset twin'
+                        else:
+                            observed_twins[key] = twin
+                            if rows[twin]['state'] == 'Ready':
+                                ready_pairs[key] = twin
+                        if key not in ready_pairs:
+                            transient_ownership = True
                 else:
                     if not allow_recreated:
                         assert recreated_catalog is not None, 'Runtime recreated after final deletion; no further mutation permitted'
@@ -455,10 +489,21 @@ def cleanup_original_images(current):
             if recreated_catalog is not None:
                 assert len(set(rows) - set(before)) <= 1, 'Asset recovery exposed more than one registration'
             remaining_originals = set(before).intersection(rows)
-            if allow_preferred:
-                remaining_originals -= {key for key in retained_preferred if rows.get(key, {}).get('state') == 'Unusable'}
-            if not remaining_originals:
+            # Observe as many validated original assets as simdiskimaged is retiring,
+            # but carry at most one complete pair into the existing recovery scan.
+            unpaired = any(old not in rows and twin in rows for old, twin in observed_twins.items())
+            if len(observed_twins) > 1:
+                transient_ownership = True
+            sole_pair = len(ready_pairs) == 1 and remaining_originals == ready_pairs.keys()
+            eligible = not unpaired and (not remaining_originals or sole_pair)
+            # After staging or multiple pairs, confirm the eligible inventory on the next poll.
+            if eligible and (not transient_ownership or previous_eligible == rows):
+                if ready_pairs:
+                    retained_preferred.update(ready_pairs)
+                    receipt['retainedPreferredTwins'] = dict(retained_preferred)
+                    save()
                 return rows
+            previous_eligible = rows if eligible else None
             # simctl asked us to retry in at most 180s. Give ordinary retirement
             # the full 210s first. Revalidate the sole remaining pair again after scan.
             if (retry_deleting_pair and time.monotonic() >= started + 210 and not retained_preferred

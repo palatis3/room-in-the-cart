@@ -602,13 +602,104 @@ class CleanupTests(unittest.TestCase):
         self.assertEqual(self.elapsed, 70)  # Five seconds each for retirement/settling, then 60 absent.
 
     def test_multiple_otherwise_valid_preferred_pairs_fail_before_scan_or_second_delete(self):
-        self.preferred_first = self.preferred_multiple = True
-        with self.assertRaisesRegex(AssertionError, 'More than one'):
+        self.preferred_first = self.preferred_multiple = self.stuck_deleting = True
+        with self.assertRaisesRegex(AssertionError, '210 seconds'):
             subject.cleanup_original_images(self.initial)
         catalog = json.loads((self.evidence / 'original-payload-catalog.json').read_text())
         self.assertEqual(subject.preferred_cryptex_twin(TV, self.initial, self.rows, catalog), NEW_TV)
         self.assertEqual(subject.preferred_cryptex_twin(IOS, self.initial, self.rows, catalog), NEW_IOS)
         self.assertEqual((self.deletes, self.scans), (1, 0))
+
+    def mixed_preferred_inventory(self, next_poll):
+        self.preferred_first = self.preferred_multiple = True
+        bundle = '/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.0.simruntime'
+        self.initial[IOS]['runtimeBundlePath'] = self.initial[IOS]['mountPath'] + bundle
+        self.rows[IOS].update(self.initial[IOS])
+
+        def capture(name, **kwargs):
+            rows = self.capture(name, **kwargs)
+            if name.startswith('all-removal-wait-'):
+                rows[IOS] = {**self.initial[IOS], 'state': 'Unusable', 'unusableSubstate': 'Cryptex Mount Preferred',
+                             'unusableErrorMessage': 'Cryptex Mount Preferred'}
+                rows[NEW_IOS].pop('mountPath', None)
+                rows[NEW_IOS].update(state='Copying', runtimeBundlePath='/Library/Developer/CoreSimulator/Cryptex/Images/mnt/' + NEW_IOS + bundle)
+                if self.elapsed:
+                    next_poll(rows)
+            return rows
+
+        return patch.object(subject, 'capture', side_effect=capture)
+
+    def test_staged_pair_can_retire_before_one_stable_ready_pair_proceeds(self):
+        def retire(rows):
+            rows.pop(IOS)
+            rows.pop(NEW_IOS)
+
+        with self.mixed_preferred_inventory(retire):
+            subject.cleanup_original_images(self.initial)
+        self.assertEqual(self.receipt()['retainedPreferredTwins'], {TV: NEW_TV})
+        self.assertTrue((self.evidence / 'all-removal-wait-2.json').exists())
+        self.assertEqual((self.deletes, self.scans), (2, 2))
+
+    def test_single_staging_twin_can_become_ready_under_the_same_uuid(self):
+        self.preferred_first = True
+        bundle = '/Library/Developer/CoreSimulator/Profiles/Runtimes/tvOS 27.0.simruntime'
+        self.initial[TV]['runtimeBundlePath'] = self.initial[TV]['mountPath'] + bundle
+        self.rows[TV].update(self.initial[TV])
+
+        def capture(name, **kwargs):
+            rows = self.capture(name, **kwargs)
+            if self.deletes == 1:
+                rows[TV]['runtimeBundlePath'] = self.initial[TV]['runtimeBundlePath']
+                if name == 'all-removal-wait-0.json':
+                    rows[NEW_TV].pop('mountPath')
+                    rows[NEW_TV].update(state='Copying', runtimeBundlePath='/Library/Developer/CoreSimulator/Cryptex/Images/mnt/' + NEW_TV + bundle)
+                else:
+                    rows[NEW_TV]['runtimeBundlePath'] = rows[NEW_TV]['mountPath'] + bundle
+            return rows
+
+        with patch.object(subject, 'capture', side_effect=capture):
+            subject.cleanup_original_images(self.initial)
+        self.assertEqual(self.receipt()['retainedPreferredTwins'], {TV: NEW_TV})
+        self.assertTrue((self.evidence / 'all-removal-wait-2.json').exists())
+        self.assertEqual((self.deletes, self.scans), (2, 2))
+
+    def test_persistent_staging_or_unpaired_twin_cannot_authorize_scan(self):
+        for remove in (None, IOS, NEW_IOS):
+            with self.subTest(remove=remove):
+                self.elapsed = self.deletes = 0
+                self.rows = copy.deepcopy(self.initial)
+                with self.mixed_preferred_inventory(lambda rows: rows.pop(remove, None)):
+                    with self.assertRaisesRegex(AssertionError, '210 seconds'):
+                        subject.cleanup_original_images(self.initial)
+                self.assertEqual((self.elapsed, self.deletes, self.scans), (210, 1, 0))
+
+    def test_staged_twin_rejects_changed_uuid_identity_or_bundle(self):
+        def replace_uuid(rows):
+            rows[RECOVERY_ID] = {**rows.pop(NEW_IOS), 'identifier': RECOVERY_ID}
+
+        def wrong_ready_bundle(rows):
+            rows[NEW_IOS].update(state='Ready', mountPath='/private/var/run/com.apple.security.cryptexd/mnt/iOS_24A434',
+                                 runtimeBundlePath='/elsewhere')
+
+        for change in (replace_uuid, wrong_ready_bundle, lambda rows: rows[NEW_IOS].update(runtimeBundlePath='/elsewhere'),
+                       lambda rows: rows[NEW_IOS].update(parentMountPath='/foreign'),
+                       lambda rows: rows[NEW_IOS].update(build='other')):
+            with self.subTest(change=change):
+                self.elapsed = self.deletes = 0
+                self.rows = copy.deepcopy(self.initial)
+                with self.mixed_preferred_inventory(change), self.assertRaises(AssertionError):
+                    subject.cleanup_original_images(self.initial)
+                self.assertEqual((self.elapsed, self.deletes, self.scans), (5, 1, 0))
+
+    def test_retired_candidate_cannot_reappear_during_confirmation(self):
+        def retire_temporarily(rows):
+            if self.elapsed == 5:
+                rows.pop(IOS)
+                rows.pop(NEW_IOS)
+
+        with self.mixed_preferred_inventory(retire_temporarily), self.assertRaisesRegex(AssertionError, 'returned'):
+            subject.cleanup_original_images(self.initial)
+        self.assertEqual((self.elapsed, self.deletes, self.scans), (10, 1, 0))
 
     def test_preferred_transition_after_nonzero_first_delete_is_not_authorized(self):
         self.preferred_first = self.preferred_first_error = True
