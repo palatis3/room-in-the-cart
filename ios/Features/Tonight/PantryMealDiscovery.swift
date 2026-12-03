@@ -126,6 +126,11 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                     .accessibilityAddTraits(.isHeader).accessibilityIdentifier("pantryMeals.detail." + recipe.id.uuidString)
                                 MealFacts(recipe: recipe)
                                 MealStatus(idea: current).accessibilityIdentifier("pantryMeals.state." + recipe.id.uuidString)
+                                if let current, model.isBundledRecipe(recipe),
+                                   current.review.eligibility.unresolved.contains(.ingredientsUnknown) {
+                                    Text(pantryMealText("This recipe lists the main ingredients. Check the labels on your packages for your saved food restrictions before cooking."))
+                                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                                }
                             }.padding(.vertical, 4)
                             if let lot = model.selectedLot, let use = current?.review.projectedUse(from: lot) {
                                 LabeledContent(tonightText("Would use from this batch"), value: ledgerQuantity(use.used))

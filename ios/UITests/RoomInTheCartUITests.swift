@@ -2688,31 +2688,37 @@ final class RoomInTheCartUITests: XCTestCase {
     }
 
     private func revealComparisonInput(_ field: XCUIElement, scrollUpToFind: Bool) {
-        let form = app.collectionViews.firstMatch
         for _ in 0..<12 {
-            let viewport = visibleFormArea(in: form.exists ? form.frame : app.frame)
+            let viewport = comparisonInputViewport()
             guard viewport.height > 44 else { break }
             let frame = field.exists ? field.frame : .zero
-            if !frame.isEmpty, field.isHittable, viewport.contains(frame) { return }
+            if !frame.isEmpty, field.isHittable,
+               viewport.contains(frame) || (frame.height > viewport.height && viewport.contains(CGPoint(x: frame.midX, y: frame.midY))) {
+                return
+            }
             app.scrollForm(in: viewport.insetBy(dx: 12, dy: 4),
                            upward: frame.isEmpty ? scrollUpToFind : frame.midY > viewport.midY, besideFields: true)
         }
         XCTFail("The comparison input must be visible above the tab bar or keyboard: \(field)")
     }
 
-    private func focusComparisonInput(_ field: XCUIElement, id: String) {
-        if ["itemCap", "aLabel", "bLabel"].contains(id) {
-            // A just-expanded Form row can report hittability below the tab bar on iOS 17.
-            revealComparisonInput(field, scrollUpToFind: true)
-        } else {
-            reveal(field)
+    private func comparisonInputViewport() -> CGRect {
+        let form = app.collectionViews.firstMatch
+        var area = visibleFormArea(in: form.exists ? form.frame : app.frame)
+        let compareAboveKeyboard = app.buttons["comparison.compareWhileEditing"]
+        if compareAboveKeyboard.exists, compareAboveKeyboard.isHittable {
+            area.size.height = max(0, min(area.maxY, compareAboveKeyboard.frame.minY) - area.minY)
         }
-        if id == "itemName" {
-            // Tap the center of the multiline name on both TextView and TextField runtimes.
-            field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        } else {
-            field.tap()
-        }
+        return area
+    }
+
+    private func focusComparisonInput(_ field: XCUIElement) {
+        // On compact iOS 17, the Form reports a field as hittable even when
+        // only its caption is visible. Scroll the actual input above the
+        // keyboard and tab bar, then tap inside its editable bounds.
+        reveal(field)
+        revealComparisonInput(field, scrollUpToFind: true)
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     private func dismissComparisonKeyboard(_ identifier: String) {
@@ -2747,17 +2753,16 @@ final class RoomInTheCartUITests: XCTestCase {
             let field = comparisonInput(id)
             // A partially exposed row can be hittable underneath the software keyboard.
             if let previousDone {
-                let keyboard = app.keyboards.firstMatch
                 if app.buttons[previousDone].exists &&
-                    (!field.exists || !field.isHittable || (keyboard.exists && field.frame.midY >= keyboard.frame.minY)) {
+                    (!field.exists || !field.isHittable || !comparisonInputViewport().contains(field.frame)) {
                     dismissComparisonKeyboard(previousDone)
                 }
             }
-            focusComparisonInput(field, id: id)
+            focusComparisonInput(field)
             let fieldDone = app.buttons["comparison.done." + id]
             if !fieldDone.exists && !fieldDone.waitForExistence(timeout: 3) {
                 if let previousDone, app.buttons[previousDone].exists { dismissComparisonKeyboard(previousDone) }
-                focusComparisonInput(field, id: id)
+                focusComparisonInput(field)
                 guard fieldDone.exists || fieldDone.waitForExistence(timeout: 3) else {
                     XCTFail("The comparison field must own keyboard focus before typing: " + id)
                     return

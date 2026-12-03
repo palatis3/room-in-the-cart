@@ -868,6 +868,23 @@
         }
       }
     },
+    "This recipe lists the main ingredients. Check the labels on your packages for your saved food restrictions before cooking.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipe lists the main ingredients. Check the labels on your packages for your saved food restrictions before cooking."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta receta indica los ingredientes principales. Antes de cocinar, revisa las etiquetas de los productos para comprobar que cumplen con tus restricciones alimentarias."
+          }
+        }
+      }
+    },
     "Time unknown": {
       "extractionState": "manual",
       "localizations": {
