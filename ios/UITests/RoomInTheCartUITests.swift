@@ -2687,19 +2687,28 @@ final class RoomInTheCartUITests: XCTestCase {
         )).element
     }
 
-    private func revealComparisonInput(_ field: XCUIElement, scrollUpToFind: Bool) {
+    private func revealComparisonInput(_ field: XCUIElement, scrollUpToFind: Bool, forCenteredTap: Bool = false) {
         for _ in 0..<12 {
             let viewport = comparisonInputViewport()
             guard viewport.height > 44 else { break }
             let frame = field.exists ? field.frame : .zero
-            if !frame.isEmpty, field.isHittable,
-               viewport.contains(frame) || (frame.height > viewport.height && viewport.contains(CGPoint(x: frame.midX, y: frame.midY))) {
-                return
+            // AX5 can expose a whole Form row as one text-field element. For
+            // a center tap, keep a complete 44-point target on screen; tests
+            // tapping the edge of a price box still require its entire frame.
+            let tapArea = forCenteredTap ? frame.insetBy(dx: max(0, (frame.width - 44) / 2),
+                                                         dy: max(0, (frame.height - 44) / 2)) : frame
+            if !frame.isEmpty, field.isHittable, viewport.contains(tapArea) { return }
+            var dragArea = viewport.insetBy(dx: 12, dy: 4)
+            if !frame.isEmpty {
+                // scrollForm drags between 20% and 80% of this area. A
+                // proportional drag avoids overshooting a partially visible row.
+                let height = min(dragArea.height, max(72, abs(frame.midY - viewport.midY) / 0.6))
+                dragArea = dragArea.insetBy(dx: 0, dy: (dragArea.height - height) / 2)
             }
-            app.scrollForm(in: viewport.insetBy(dx: 12, dy: 4),
+            app.scrollForm(in: dragArea,
                            upward: frame.isEmpty ? scrollUpToFind : frame.midY > viewport.midY, besideFields: true)
         }
-        XCTFail("The comparison input must be visible above the tab bar or keyboard: \(field)")
+        XCTFail("The comparison input \(field) at \(field.exists ? field.frame : .zero) must be reachable in \(comparisonInputViewport())")
     }
 
     private func comparisonInputViewport() -> CGRect {
@@ -2717,8 +2726,10 @@ final class RoomInTheCartUITests: XCTestCase {
         // only its caption is visible. Scroll the actual input above the
         // keyboard and tab bar, then tap inside its editable bounds.
         reveal(field)
-        revealComparisonInput(field, scrollUpToFind: true)
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        revealComparisonInput(field, scrollUpToFind: true, forCenteredTap: true)
+        XCTContext.runActivity(named: "Tap the visible editor at \(field.frame)") { _ in
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
     }
 
     private func dismissComparisonKeyboard(_ identifier: String) {

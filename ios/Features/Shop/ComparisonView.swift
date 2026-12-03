@@ -188,8 +188,10 @@ struct ComparisonView: View {
                 editor
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         if focusedPrice != nil || inputFocused != nil {
-                            Button(compareActionTitle, action: updateResult)
+                            Button(typeSize.isAccessibilitySize && !model.draft.usesSinglePack ? changeText("Compare") : compareActionTitle,
+                                   action: updateResult)
                                 .buttonStyle(PrimaryAction())
+                                .accessibilityLabel(compareActionTitle)
                                 .accessibilityIdentifier("comparison.compareWhileEditing")
                                 .padding(.horizontal, 16).padding(.vertical, 4)
                                 .background(Theme.canvas)
@@ -443,13 +445,19 @@ struct ComparisonView: View {
             }), id: prefix + "Unit")
             let priceID = prefix + "Price"
             let priceLabel = groceryCurrencyLabel("Price for one pack (%@)", model.draft.currency)
-            WorkingField(priceLabel) {
-                ComparisonPriceInput(id: priceID, label: priceLabel, text: price, active: $focusedPrice)
-                    .modifier(WorkingInputBorder(isFocused: focusedPrice == priceID))
+            if typeSize.isAccessibilitySize {
+                // Keep the large editor in the Form's own focus system as the
+                // decimal keyboard changes the available viewport.
+                entry(priceLabel, text: price, id: priceID, keyboard: .decimalPad)
+            } else {
+                WorkingField(priceLabel) {
+                    ComparisonPriceInput(id: priceID, label: priceLabel, text: price, active: $focusedPrice)
+                        .modifier(WorkingInputBorder(isFocused: focusedPrice == priceID))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .simultaneousGesture(TapGesture().onEnded { focusedPrice = priceID })
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .simultaneousGesture(TapGesture().onEnded { focusedPrice = priceID })
             PackConversionControl(packLabel: label.wrappedValue.isEmpty ? tr(title) : label.wrappedValue,
                                   sourceUnit: unit.wrappedValue, targetUnit: model.draft.unit,
                                   conversion: conversion, identifier: prefix + "Conversion")
