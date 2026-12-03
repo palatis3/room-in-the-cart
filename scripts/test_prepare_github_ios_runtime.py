@@ -349,6 +349,7 @@ class CleanupTests(unittest.TestCase):
         self.failure_disk_capture = False
         self.single_purge = False
         self.asset_recovery = False
+        self.asset_scan_starts_empty = False
         self.asset_pending_forever = False
         self.asset_change = None
         self.asset_multiple = False
@@ -458,7 +459,7 @@ class CleanupTests(unittest.TestCase):
             self.assertLessEqual(self.scans, 3 if self.asset_recovery else 2)
             if self.scans == 1 and not self.clean_first and not self.single_purge:
                 self.rows[NEW_IOS] = self.recreated_ios(pending=True)
-            if self.scans == 2 and self.asset_recovery:
+            if self.scans == 2 and self.asset_recovery and not self.asset_scan_starts_empty:
                 self.rows = copy.deepcopy(RECOVERY_PENDING)
                 if self.asset_multiple:
                     self.rows[NEW_TV] = {**self.rows[RECOVERY_ID], 'identifier': NEW_TV}
@@ -558,7 +559,7 @@ class CleanupTests(unittest.TestCase):
             if ((self.scans >= 2 and self.attachment_until is not None and self.elapsed < self.attachment_until)
                     or (self.late_attachment and self.scans == 2 and self.elapsed >= self.scan_time + 10)):
                 images.append({'image-path': self.attachment_path or self.payload_for[ORIGINAL[WATCH]['path']],
-                               'system-entities': [{'dev-entry': '/dev/disk22s1', 'mount-point': self.attachment_mount}]})
+                               'system-entities': [{'dev-entry': '/dev/disk22s1', **({'mount-point': self.attachment_mount} if self.attachment_mount else {})}]})
             return plistlib.dumps({'images': images})
         self.assertEqual(command, ['/sbin/mount'])
         mounts = ('/dev/disk22s1 on ' + self.attachment_mount + ' (apfs, sealed, read-only)\n'
@@ -1017,6 +1018,51 @@ class CleanupTests(unittest.TestCase):
                 self.deletes = 0; self.scans = 0; self.elapsed = 0
                 self.rows = copy.deepcopy(self.initial)
                 self.payloads = set(self.payload_for.values())
+
+    def test_purge_completed_without_registration_waits_for_physical_retirement(self):
+        self.configure_asset_recovery()
+        self.asset_scan_starts_empty = True
+        self.residual_payload = False
+        self.attachment_until = 150
+        self.attachment_path = self.payload_for[RECOVERY_ERRORS[0]['path']]
+        self.attachment_mount = ''
+        _, observations = subject.cleanup_original_images(self.initial)
+        self.assertEqual((self.deletes, self.scans), (2, 3))
+        self.assertGreaterEqual(observations, 13)
+        self.assertGreaterEqual(self.elapsed, self.attachment_until + 60)
+        self.assertFalse((self.evidence / 'delete-recovered-asset-before.json').exists())
+
+    def test_initially_empty_asset_can_register_late_for_exact_retry(self):
+        self.configure_asset_recovery()
+        self.asset_scan_starts_empty = True
+        self.residual_payload = False
+        def capture(name, **kwargs):
+            # Publish a pending UUID with five seconds left in the 120s window.
+            self.asset_pending_forever = name == 'asset-recovery-settle-23.json'
+            if self.asset_pending_forever:
+                self.rows = copy.deepcopy(RECOVERY_PENDING)
+            return self.capture(name, **kwargs)
+        with patch.object(subject, 'capture', side_effect=capture):
+            _, observations = subject.cleanup_original_images(self.initial)
+        self.assertEqual((self.deletes, self.scans), (3, 3))
+        self.assertGreaterEqual(observations, 13)
+        self.assertIn(['xcrun', 'simctl', 'runtime', 'delete', RECOVERY_ID], self.commands)
+
+    def test_empty_asset_recovery_does_not_accept_a_persistent_attachment(self):
+        self.configure_asset_recovery()
+        self.asset_scan_starts_empty = True
+        self.residual_payload = False
+        self.attached = True
+        with self.assertRaisesRegex(AssertionError, 'physical cleanup did not settle'):
+            subject.cleanup_original_images(self.initial)
+        self.assertEqual((self.deletes, self.scans), (2, 3))
+
+    def test_empty_asset_recovery_cannot_skip_a_remaining_payload(self):
+        self.configure_asset_recovery()
+        self.asset_scan_starts_empty = True
+        with self.assertRaisesRegex(AssertionError, 'Asset recovery did not settle'):
+            subject.cleanup_original_images(self.initial)
+        self.assertEqual((self.deletes, self.scans), (2, 2))
 
     def test_multiple_pending_rows_prevent_exact_retry(self):
         self.configure_asset_recovery()

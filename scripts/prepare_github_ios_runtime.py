@@ -476,17 +476,22 @@ def cleanup_original_images(current):
                 known = all(all(r.get(k) for k in ('runtimeIdentifier', 'build', 'version')) for r in recovered.values())
                 if recovered and known and all_ready(recovered):
                     break
-                assert time.monotonic() < until, 'Asset recovery did not settle within 120 seconds'
+                if time.monotonic() >= until:
+                    # A late registration can still authorize the exact retry. After
+                    # the full window an absent asset goes to physical verification.
+                    assert not recovered and not missing_payloads(), 'Asset recovery did not settle within 120 seconds'
+                    break
                 time.sleep(max(0, min(5, until - time.monotonic(), remaining(5))))
                 count += 1
-            exact = observe('delete-recovered-asset-current')
-            assert len(exact) == 1 and set(exact) == set(recovered), 'Recovered UUID changed before deletion'
-            validate_original_rows(exact, scoped_catalog)
-            assert all_ready(exact)
-            for key, row in exact.items():
-                assert all(row.get(k) == recovered[key].get(k) for k in ('identifier', 'path', 'runtimeIdentifier', 'build', 'version'))
-            command('delete-recovered-asset', ['xcrun', 'simctl', 'runtime', 'delete', next(iter(exact))], before=exact)
-            wait_retired(exact, 'asset-recovery-removal-wait', allow_recreated=False)
+            if recovered:
+                exact = observe('delete-recovered-asset-current')
+                assert len(exact) == 1 and set(exact) == set(recovered), 'Recovered UUID changed before deletion'
+                validate_original_rows(exact, scoped_catalog)
+                assert all_ready(exact)
+                for key, row in exact.items():
+                    assert all(row.get(k) == recovered[key].get(k) for k in ('identifier', 'path', 'runtimeIdentifier', 'build', 'version'))
+                command('delete-recovered-asset', ['xcrun', 'simctl', 'runtime', 'delete', next(iter(exact))], before=exact)
+                wait_retired(exact, 'asset-recovery-removal-wait', allow_recreated=False)
         assert not observe('all-before-confirmation'), 'Runtime remains before confirmation'
         command('confirm-removal-scan', ['xcrun', 'simctl', 'runtime', 'scan-and-mount'])
         receipt['stage'] = 'physical-settle'; save()
