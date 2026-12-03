@@ -709,6 +709,21 @@ import StoreKitTest
     func testRenewalKeepsOriginalPurchaseAndNoLocalUnlock() async throws {
         let (storefront, model) = try await loadedModel()
         defer { model.stop() }
+        // A scheduled renewal can outlive clearTransactions() and reach the next test.
+        // Stop this subscription while its original transaction still identifies it.
+        addTeardownBlock { @MainActor in
+            let purchases = self.session.allTransactions().filter { $0.productIdentifier == self.productID }
+            guard let last = purchases.max(by: { $0.identifier < $1.identifier }) else { return }
+            try self.session.disableAutoRenewForTransaction(identifier: last.identifier)
+            try await self.eventually("The accelerated subscription has stopped renewing and expired before reset",
+                                      timeout: .seconds(30)) {
+                let history = self.session.allTransactions()
+                guard let latest = history.filter({ $0.originalTransactionIdentifier == last.originalTransactionIdentifier })
+                    .max(by: { $0.identifier < $1.identifier }),
+                      !latest.autoRenewingEnabled, let expiry = latest.expirationDate, expiry <= Date() else { return false }
+                return await storefront.currentTransactions().isEmpty
+            }
+        }
         // Let StoreKit renew on its own clock after completing the first term.
         session.timeRate = .oneRenewalEveryTenSeconds
         let original = try await session.buyProduct(identifier: productID, options: [.appAccountToken(accountToken)])
