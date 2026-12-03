@@ -19,6 +19,8 @@ build = '24A434'
 # on these exact iOS 27.0/24A434 arm64 bytes.
 PAYLOAD_BYTES = 8067000161
 PAYLOAD_SHA256 = '5136453f500b73dc3518f262d8a51e4be0c136e38a550998febf7759de6ba0fd'
+PREFERRED_CRYPTEX_ERROR = ('Error Domain=SimDiskImageErrorDomain Code=7 "Cryptex Mount Preferred" '
+                           'UserInfo={NSLocalizedDescription=Cryptex Mount Preferred, unusableErrorDetail=}')
 
 def capture(name, timeout=30):
     command = ['xcrun', 'simctl', 'runtime', 'list', '-j']
@@ -77,8 +79,6 @@ def classify_bulk_result(status, detail, before):
         assert not detail.strip(), 'Unexpected successful bulk-delete output'
         return []
     assert status == 1 and detail.strip(), 'Unknown aggregate-delete exit'
-    preferred_detail = ('Error Domain=SimDiskImageErrorDomain Code=7 "Cryptex Mount Preferred" '
-                        'UserInfo={NSLocalizedDescription=Cryptex Mount Preferred, unusableErrorDetail=}')
     classified = []
     seen = set()
     for line in detail.splitlines():
@@ -98,7 +98,7 @@ def classify_bulk_result(status, detail, before):
                 re.escape('s, if the image is not removed)'), line)
             purging = (prefix + '(Ready): Removed the runtime, but did not reclaim its MobileAsset: ' +
                        row['path'].rstrip('/') + '/')
-            preferred_purging = (prefix + '(Unusable - Cryptex Mount Preferred: ' + preferred_detail +
+            preferred_purging = (prefix + '(Unusable - Cryptex Mount Preferred: ' + PREFERRED_CRYPTEX_ERROR +
                                  '): Removed the runtime, but did not reclaim its MobileAsset: ' + row['path'] + '/')
             if deleting and int(deleting[1]) <= 180:
                 matches.append('already-deleting')
@@ -108,7 +108,7 @@ def classify_bulk_result(status, detail, before):
                 matches.append('mobileasset-not-reclaimed')
             elif (line == preferred_purging and row.get('state') == 'Unusable' and row.get('deletable') is True and
                   row.get('unusableSubstate') == row.get('unusableErrorMessage') == 'Cryptex Mount Preferred' and
-                  row.get('unusableErrorDetail') == preferred_detail and row.get('parentMountPath') == row['path'] and
+                  row.get('unusableErrorDetail') == PREFERRED_CRYPTEX_ERROR and row.get('parentMountPath') == row['path'] and
                   platform_name in ('iOS', 'xrOS', 'tvOS', 'watchOS') and
                   row.get('platformIdentifier') == {'iOS': 'com.apple.platform.iphonesimulator',
                       'xrOS': 'com.apple.platform.xrsimulator', 'tvOS': 'com.apple.platform.appletvsimulator',
@@ -223,9 +223,7 @@ def preferred_cryptex_twin(identifier, before, rows, catalog, *, previously_dele
         assert original['platformIdentifier'] == 'com.apple.platform.appletvsimulator'
         assert original['runtimeIdentifier'] == 'com.apple.CoreSimulator.SimRuntime.tvOS-' + original['version'].replace('.', '-')
         assert root.startswith('/System/Library/AssetsV2/com_apple_MobileAsset_appleTVOSSimulatorRuntime/')
-        assert row.get('unusableErrorDetail') == (
-            'Error Domain=SimDiskImageErrorDomain Code=7 "Cryptex Mount Preferred" '
-            'UserInfo={NSLocalizedDescription=Cryptex Mount Preferred, unusableErrorDetail=}')
+        assert row.get('unusableErrorDetail') == PREFERRED_CRYPTEX_ERROR
     else:
         assert original.get('state') == 'Ready'
     fields = ('identifier', 'path', 'runtimeIdentifier', 'build', 'version', 'kind', 'parentMountPath', 'mountPath')
@@ -248,6 +246,58 @@ def preferred_cryptex_twin(identifier, before, rows, catalog, *, previously_dele
         assert original['runtimeBundlePath'] == original['mountPath'] + bundle
         assert twin.get('runtimeBundlePath') == twin['mountPath'] + bundle
     return key
+
+def verify_image_mount(disk_state, payload, mount, retired_mount):
+    """Require hdiutil and mount to agree on one read-only mount of the captured DMG."""
+    disks, mounts = disk_state
+    images = disks['images']
+    matches = [image for image in images if image.get('image-path') == payload]
+    assert len(matches) == 1, 'Expected one attachment of the original payload'
+    image = matches[0]
+    assert image.get('writeable') is False and image.get('image-type') == 'read-only disk image'
+    mounted = [e for e in image['system-entities'] if e.get('mount-point')]
+    assert len(mounted) == 1 and mounted[0]['mount-point'] == mount
+    device = mounted[0]['dev-entry']
+    assert re.fullmatch(r'/dev/disk[0-9]+s[0-9]+', device)
+    for other in images:
+        if other is not image:
+            assert all(e.get('mount-point') not in (mount, retired_mount) and e.get('dev-entry') != device
+                       for e in other.get('system-entities', [])), 'Another disk claims the runtime mount or device'
+    claims = [line for line in mounts.splitlines() if line.startswith(device + ' on ') or
+              any(' on ' + path + ' (' in line for path in (mount, retired_mount))]
+    assert len(claims) == 1 and claims[0].startswith(device + ' on ' + mount + ' (') and claims[0].endswith(')')
+    flags = claims[0].rsplit(' (', 1)[1][:-1].split(', ')
+    assert {'apfs', 'sealed', 'read-only'}.issubset(flags) and not {'rw', 'read-write'}.intersection(flags)
+
+
+def verify_converged_twin(key, twin, before, retained, rows, catalog, original_disks, current_disks):
+    """A scan may move the retained alias onto the already verified twin's mount."""
+    assert set(rows) == {key, twin} and rows[twin] == retained[twin], 'Preferred twin changed after scan'
+    original, ready = retained[key], retained[twin]
+    root = original['path']
+    transition = {'state', 'unusableErrorDetail', 'unusableErrorMessage', 'unusableSubstate'}
+    assert {k: v for k, v in before[key].items() if k not in transition} == {
+        k: v for k, v in original.items() if k not in transition}, 'Original registration changed before scan'
+    assert len(catalog[root]['payloads']) == 1
+    payload = catalog[root]['payloads'][0]
+    assert Path(payload).is_file() and str(Path(payload).resolve()) == payload
+    platform = original['runtimeIdentifier'].split('.SimRuntime.', 1)[1].split('-', 1)[0]
+    assert platform in ('watchOS', 'tvOS', 'iOS', 'xrOS')
+    assert original['runtimeIdentifier'] == 'com.apple.CoreSimulator.SimRuntime.' + platform + '-' + original['version'].replace('.', '-')
+    expected_platform = {'watchOS': 'watchsimulator', 'tvOS': 'appletvsimulator',
+                         'iOS': 'iphonesimulator', 'xrOS': 'xrsimulator'}[platform]
+    assert original['platformIdentifier'] == ready['platformIdentifier'] == 'com.apple.platform.' + expected_platform
+    assert original.get('unusableErrorDetail') == PREFERRED_CRYPTEX_ERROR
+    name = platform + '_' + original['build']
+    legacy, cryptex = original['mountPath'], ready['mountPath']
+    assert legacy == '/Library/Developer/CoreSimulator/Volumes/' + name
+    assert cryptex == '/private/var/run/com.apple.security.cryptexd/mnt/' + name
+    bundle = '/Library/Developer/CoreSimulator/Profiles/Runtimes/' + platform + ' ' + original['version'] + '.simruntime'
+    assert original['runtimeBundlePath'] == legacy + bundle and ready['runtimeBundlePath'] == cryptex + bundle
+    assert rows[key] == {**original, 'mountPath': cryptex, 'runtimeBundlePath': cryptex + bundle}, 'Preferred alias changed identity'
+    verify_image_mount(original_disks, payload, legacy, cryptex)
+    verify_image_mount(current_disks, payload, cryptex, legacy)
+
 
 def cleanup_original_images(current):
     """Two bulk deletions and at most one documented, asset-specific UUID recovery."""
@@ -340,9 +390,19 @@ def cleanup_original_images(current):
 
     retained_preferred = {}
 
-    def validate_retained(rows, before):
+    def validate_retained(rows, before, stage):
+        if 'convergedPreferredTwin' in receipt:
+            key, twin = receipt['convergedPreferredTwin']
+            assert set(rows) == {key, twin} and rows[key]['mountPath'] == rows[twin]['mountPath']
+
         for key in set(before).intersection(rows):
             assert key in retained_preferred, 'Original UUID returned after retirement'
+            if before[key]['state'] == 'Ready' and rows[key].get('mountPath') != before[key].get('mountPath'):
+                twin = retained_preferred[key]
+                verify_converged_twin(key, twin, before, retained, rows, catalog, original_disks, disk_state(stage + '-mount'))
+                receipt['convergedPreferredTwin'] = [key, twin]
+                save()
+                continue
             twin = preferred_cryptex_twin(key, before, rows, catalog, previously_deleting=before[key].get('state') == 'Deleting')
             assert twin == retained_preferred[key], 'Preferred twin changed'
 
@@ -427,13 +487,13 @@ def cleanup_original_images(current):
 
     try:
         save()
-        disk_state('disks-before-removal')
+        original_disks = disk_state('disks-before-removal')
         command('delete-all-dry-run', ['xcrun', 'simctl', 'runtime', 'delete', 'all', '--dry-run'])
         first = observe('delete-all-current')
         validate_original_rows(first, catalog)
         assert first, 'Runtime inventory disappeared before command'
         first_errors = command('delete-all', ['xcrun', 'simctl', 'runtime', 'delete', 'all'], before=first)
-        wait_retired(first, 'all-removal-wait', allow_recreated=True, allow_preferred=not first_errors,
+        retained = wait_retired(first, 'all-removal-wait', allow_recreated=True, allow_preferred=not first_errors,
                      deleting_errors={e['identifier'] for e in first_errors if e['classification'] == 'already-deleting'},
                      retry_deleting_pair=bool(first_errors) and all(e['classification'] == 'already-deleting' for e in first_errors))
         command('purge-recovery-scan', ['xcrun', 'simctl', 'runtime', 'scan-and-mount'])
@@ -441,7 +501,7 @@ def cleanup_original_images(current):
         count = 0
         while True:
             rows = observe('recovery-settle-' + str(count))
-            validate_retained(rows, first)
+            validate_retained(rows, first, 'recovery-settle-' + str(count))
             # Pending identities are observable but can never authorize deletion.
             known = all(all(r.get(k) for k in ('runtimeIdentifier', 'build', 'version')) for r in rows.values())
             if known and all_ready(rows) and payloads_registered(rows):
@@ -454,7 +514,9 @@ def cleanup_original_images(current):
         if rows:
             second = observe('delete-recreated-current')
             assert second, 'Recreated inventory disappeared before second deletion'
-            validate_retained(second, first)
+            validate_retained(second, first, 'delete-recreated-current')
+            if 'convergedPreferredTwin' in receipt:
+                assert observe('delete-recreated-after-mount-check') == second, 'Runtime inventory changed during mount verification'
             assert all_ready(second) and payloads_registered(second), 'Recovery changed before second deletion'
             second_errors = command('delete-recreated-originals', ['xcrun', 'simctl', 'runtime', 'delete', 'all'], before=second)
             if any(e['classification'] == 'mobileasset-not-reclaimed' for e in second_errors):

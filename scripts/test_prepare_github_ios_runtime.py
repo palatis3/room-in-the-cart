@@ -623,6 +623,94 @@ class CleanupTests(unittest.TestCase):
         self.assertEqual((self.deletes, self.scans), (1, 1))
         self.assertEqual(self.elapsed, 125)
 
+    def replay_converged_mount(self, *, disk_change=None, row_change=None):
+        self.preferred_first = True
+        _, pair, _ = preferred_pair()
+        legacy = self.initial[TV]['mountPath']
+        cryptex = pair[NEW_TV]['mountPath']
+        bundle = '/Library/Developer/CoreSimulator/Profiles/Runtimes/tvOS 27.0.simruntime'
+        metadata = {'platformIdentifier': 'com.apple.platform.appletvsimulator', 'runtimeBundlePath': legacy + bundle}
+        self.initial[TV].update(metadata)
+        self.rows[TV].update(metadata)
+        payload = self.payload_for[self.initial[TV]['path']]
+
+        def capture(name, **kwargs):
+            rows = self.capture(name, **kwargs)
+            if self.deletes == 1:
+                rows[TV].update(metadata, unusableErrorDetail=(
+                    'Error Domain=SimDiskImageErrorDomain Code=7 "Cryptex Mount Preferred" '
+                    'UserInfo={NSLocalizedDescription=Cryptex Mount Preferred, unusableErrorDetail=}'))
+                rows[NEW_TV].update(metadata, runtimeBundlePath=cryptex + bundle)
+                if self.scans == 1:
+                    rows[TV].update(mountPath=cryptex, runtimeBundlePath=cryptex + bundle)
+                    rows.pop(NEW_IOS, None)
+                    self.payloads.discard(self.payload_for[ORIGINAL[IOS]['path']])
+                    if row_change:
+                        row_change(name, rows)
+            return rows
+
+        def disks(command, **kwargs):
+            if self.deletes >= 2:
+                return self.read_command(command, **kwargs)
+            mount, device = (cryptex, '/dev/disk6s1') if self.scans else (legacy, '/dev/disk16s1')
+            info = {'images': [{'image-path': payload, 'writeable': False, 'image-type': 'read-only disk image',
+                                'system-entities': [{'dev-entry': device, 'mount-point': mount}]}]}
+            table = f'{device} on {mount} (apfs, sealed, local, read-only)\n'
+            if self.scans and disk_change:
+                table = disk_change(info, table)
+            return plistlib.dumps(info) if command[0] == 'hdiutil' else table
+
+        with patch.object(subject, 'capture', side_effect=capture), patch.object(subject.subprocess, 'check_output', side_effect=disks):
+            return subject.cleanup_original_images(self.initial)
+
+    def test_same_payload_proves_scan_moved_alias_to_existing_twin_mount(self):
+        mounts, observations = self.replay_converged_mount()
+        self.assertEqual(self.receipt()['convergedPreferredTwin'], [TV, NEW_TV])
+        self.assertEqual((self.deletes, self.scans), (2, 2))
+        self.assertGreaterEqual(observations, 13)
+        self.assertTrue({ORIGINAL[TV]['mountPath'], '/private/var/run/com.apple.security.cryptexd/mnt/tvOS_24J360'} <= mounts)
+        self.assertTrue((self.evidence / 'delete-recreated-current-mount.plist').exists())
+
+    def test_foreign_image_claiming_converged_mount_prevents_second_delete(self):
+        def conflict(info, table):
+            info['images'].append({**info['images'][0], 'image-path': '/foreign.dmg'})
+            return table
+        with self.assertRaisesRegex(AssertionError, 'Another disk claims'):
+            self.replay_converged_mount(disk_change=conflict)
+        self.assertEqual(self.deletes, 1)
+
+    def test_conflicting_device_in_mount_table_prevents_second_delete(self):
+        with self.assertRaises(AssertionError):
+            self.replay_converged_mount(disk_change=lambda _, table: table.replace('/dev/disk6s1', '/dev/disk40s1'))
+        self.assertEqual(self.deletes, 1)
+
+    def test_changed_twin_bundle_cannot_authorize_convergence(self):
+        def drift(name, rows):
+            if name.startswith('recovery-settle-'):
+                rows[NEW_TV]['runtimeBundlePath'] += '/other'
+        with self.assertRaisesRegex(AssertionError, 'Preferred twin changed'):
+            self.replay_converged_mount(row_change=drift)
+        self.assertEqual(self.deletes, 1)
+
+    def test_still_mounted_legacy_path_prevents_second_delete(self):
+        legacy = ORIGINAL[TV]['mountPath']
+        with self.assertRaises(AssertionError):
+            self.replay_converged_mount(disk_change=lambda _, table: table + '/dev/disk16s1 on ' + legacy + ' (apfs, sealed, read-only)\n')
+        self.assertEqual(self.deletes, 1)
+
+    def test_writable_converged_mount_prevents_second_delete(self):
+        with self.assertRaises(AssertionError):
+            self.replay_converged_mount(disk_change=lambda _, table: table.replace('read-only', 'read-write'))
+        self.assertEqual(self.deletes, 1)
+
+    def test_registry_drift_during_final_mount_check_prevents_delete(self):
+        def drift(name, rows):
+            if name == 'delete-recreated-after-mount-check.json':
+                rows[NEW_TV]['state'] = 'Deleting'
+        with self.assertRaisesRegex(AssertionError, 'inventory changed'):
+            self.replay_converged_mount(row_change=drift)
+        self.assertEqual(self.deletes, 1)
+
     def test_preferred_twin_is_revalidated_after_scan(self):
         self.preferred_first = self.preferred_twin_drift = True
         with self.assertRaisesRegex(AssertionError, 'new Ready'):
