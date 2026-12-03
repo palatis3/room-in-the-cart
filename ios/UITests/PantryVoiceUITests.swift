@@ -735,7 +735,7 @@ import XCTest
         XCTAssertTrue(directoryReceipt.label.contains(name), directoryReceipt.label)
         app.terminate()
         openPantry(reset: false, spanish: spanish)
-        tap(app.buttons[lotID])
+        tapPantryEntry(app.buttons[lotID], above: app.buttons["pantry.add"])
         tap(app.buttons["pantry.usageHistory"])
         let count = element("pantry.usageCount")
         XCTAssertTrue(count.waitForExistence(timeout: 8))
