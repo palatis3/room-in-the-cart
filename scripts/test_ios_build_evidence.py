@@ -16,6 +16,7 @@ SIMULATOR_ID = "8C9F4118-331E-4250-B1FC-194972BA6726"
 CASES = (
     ("ci.yml", "ios-build", "REQUESTED_IOS_SCOPE", "full", None),
     ("ci.yml", "ios-build", "REQUESTED_IOS_SCOPE", "dinner", None),
+    ("ci.yml", "ios-build", "REQUESTED_IOS_SCOPE", "draft-smoke", None),
     ("ios-fixtures.yml", "build-contributor", "FIXTURE_PROFILE", "contributor",
      "DEBUG CONTRIBUTOR_CAPTURE_UI_FIXTURE STOCK_REVIEW_UI_FIXTURE AWAY_CARRYOVER_UI_FIXTURE"),
     ("ios-fixtures.yml", "build-dinner", "FIXTURE_PROFILE", "dinner", "DEBUG DINNER_DECISION_UI_FIXTURE"),
@@ -236,8 +237,10 @@ exit "$FAKE_BUILD_EXIT"
         })
         core = self.steps("ci.yml", "ios-build")
         requested_scope = "REQUESTED_IOS_SCOPE"
-        self.assertEqual(next(step for step in core if step.get("id") == "build")["env"][requested_scope],
-                         next(step for step in core if step.get("id") == "plan")["env"][requested_scope])
+        full_scope = next(step for step in core if step.get("id") == "plan")["env"][requested_scope]
+        receipt_scope = next(step for step in core if step.get("id") == "build")["env"][requested_scope]
+        self.assertEqual(receipt_scope, full_scope.replace(
+            "${{ ", "${{ needs.source-checks.outputs.core_scope == 'draft-smoke' && 'draft-smoke' || ", 1))
 
 
 if __name__ == "__main__":

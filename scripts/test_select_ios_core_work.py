@@ -186,9 +186,9 @@ class SelectCoreWorkTests(unittest.TestCase):
         self.assertEqual(model['env'], {'TEST_SHARD': 'models',
                          'EXPECTED_TEST_COUNT': '${{ steps.plan.outputs.model_count }}'})
         self.assertEqual(producer['outputs']['model_result'], '${{ steps.models.outcome }}')
-        self.assertEqual(jobs['ios-tests']['needs'], 'ios-build')
+        self.assertEqual(jobs['ios-tests']['needs'], ['source-checks', 'ios-build'])
         report = jobs['ios-model-results']
-        self.assertEqual(report['needs'], 'ios-build')
+        self.assertEqual(report['needs'], ['source-checks', 'ios-build'])
         self.assertEqual(report['runs-on'], 'ubuntu-24.04')
         step, = report['steps']
         self.assertEqual(step['env']['MODEL_OUTCOME'], '${{ needs.ios-build.outputs.model_result }}')
@@ -200,11 +200,14 @@ class SelectCoreWorkTests(unittest.TestCase):
         gate = jobs['ci-gate']
         code = gate['steps'][0]['run'].split("<<'PY'\n", 1)[1].rsplit('\nPY', 1)[0]
         results = {name: {'result': 'success'} for name in gate['needs']}
-        results['source-checks']['outputs'] = {'ios_provider': 'github'}
+        results['source-checks']['outputs'] = {'ios_provider': 'github', 'core_scope': 'full'}
+        for name in ('pr-deep', 'pr-fixtures'):
+            results[name]['result'] = 'skipped'
         results['ios-build']['outputs'] = {'model_result': 'success'}
         def execute(value):
             return subprocess.run([sys.executable, '-c', code], capture_output=True, text=True,
-                                  env={**os.environ, 'JOB_RESULTS': json.dumps(value)})
+                                  env={**os.environ, 'GITHUB_EVENT_NAME': 'push', 'PR_METADATA_EDIT': 'false',
+                                       'JOB_RESULTS': json.dumps(value)})
         self.assertEqual(execute(results).returncode, 0)
         for outcome in ('failure', 'cancelled', 'skipped', '', None):
             with self.subTest(outcome=outcome):

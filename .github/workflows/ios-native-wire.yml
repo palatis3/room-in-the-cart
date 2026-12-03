@@ -9,6 +9,7 @@ on:
       - 'ios/Packages/HouseholdClient/**'
       - 'service/**'
       - 'shared/**'
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
   workflow_dispatch:
   workflow_call:
 
@@ -16,11 +17,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-native-wire-${{ github.workflow }}-${{ github.ref }}
+  group: ios-native-wire-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'pull_request' && github.event.action == 'edited' && !github.event.changes.base && '-metadata' || '' }}
   cancel-in-progress: true
 
 jobs:
   native-wire:
+    name: ${{ github.event_name == 'pull_request' && github.event.action == 'edited' && !github.event.changes.base && 'Native wire PR metadata' || 'native-wire' }}
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base))
     runs-on: xcode-27
     timeout-minutes: 25
     env:

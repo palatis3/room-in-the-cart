@@ -76,6 +76,7 @@ jobs:
       contents: read
       actions: read
       statuses: read
+      pull-requests: read
       security-events: write
     uses: ./.github/workflows/ci.yml
     with:

@@ -16,15 +16,19 @@ GITHUB_JOB_PREFIX = 'ritc-github-job-'
 # Keep the old namespace reserved so a new job cannot bring back a fixed GitHub queue.
 LEGACY_GITHUB_SLOT_PREFIX = 'ritc-macos-slot-'
 GITHUB_RUNNERS = ('xcode-27', 'macos-15')
-A1_SLOT_PREFIX = 'ritc-bitrise-a1-slot-'
 A1_LABEL = 'bitrise-runner-A1'
-A2_SLOT_PREFIX = 'ritc-bitrise-a2-slot-'
 A2_LABEL = 'bitrise-runner-A2'
 A3_LABEL = 'bitrise-runner-a3'
 SWIFT_PACKAGES_JOB = ('ci.yml', 'swift-packages')
 CORE_BUILD_JOB = ('ci.yml', 'ios-build')
 RELEASE_BUILD_JOB = ('ci.yml', 'ios-release')
 STOREKIT_JOB = ('ios-deep.yml', 'storekit')
+SWIFT_CODEQL_JOB = ('ci.yml', 'ios-swift-codeql')
+ARM_CODEQL_PROBE = ('ios-swift-codeql-qualification.yml', 'apple-silicon')
+STOREKIT_LOCALES = ("${{ fromJSON(github.event_name == 'pull_request' && "
+                   "github.event.pull_request.head.repo.full_name == github.repository && "
+                   "github.repository == 'palatis3/room-in-the-cart' && vars.RITC_GITHUB_MAC_ONLY != 'true' && "
+                   "!inputs.require_current_storekit && '[\"en-es\"]' || '[\"en\",\"es\"]') }}")
 A2_JOBS = {CORE_BUILD_JOB, RELEASE_BUILD_JOB, STOREKIT_JOB}
 PRODUCER_JOBS = {SWIFT_PACKAGES_JOB, CORE_BUILD_JOB, RELEASE_BUILD_JOB,
                  ('ios-fixtures.yml', 'build-contributor'), ('ios-fixtures.yml', 'build-dinner')}
@@ -43,13 +47,14 @@ FIXTURE_CONSUMER_RUNNER = ("${{ " + FIXTURE_TRUSTED +
 QUEUE_ERROR = 'unexpected key "queue" for "concurrency" section. expected one of "cancel-in-progress", "group"'
 # Every native leaf job must remain represented; new native job definitions require review.
 # Provider admission lets build and package jobs use any free machine in their pool.
-# Integers retain fixed consumer lanes. Matrices retain their reviewed identities
-# and producers. GitHub-only leaves use the platform's five macOS slots directly.
+# Matrices retain their reviewed identities and producers. GitHub-only leaves
+# use the platform's five macOS slots directly.
 POLICY = {
     SWIFT_PACKAGES_JOB: 'provider',
     RELEASE_BUILD_JOB: 'provider',
     ('ios-staging.yml', 'staging-iphone'): None,
-    ('ci.yml', 'ios-swift-codeql'): None,
+    SWIFT_CODEQL_JOB: None,
+    ARM_CODEQL_PROBE: None,
     CORE_BUILD_JOB: 'provider',
     ('ci.yml', 'ios-tests'): ('${{ fromJSON(needs.ios-build.outputs.test_matrix) }}', ('shard',)),
     ('ios-fixtures.yml', 'build-contributor'): 'provider',
@@ -61,7 +66,7 @@ POLICY = {
     ('ios-performance.yml', 'performance-tests'): ('${{ fromJSON(needs.performance-build.outputs.test_matrix) }}', ('case',)),
     ('ios-deep.yml', 'sanitizers'): ([('thread', 0), ('address', 1)], 'sanitizer'),
     ('ios-deep.yml', 'storekit-build'): None,
-    STOREKIT_JOB: 2,
+    STOREKIT_JOB: (STOREKIT_LOCALES, ('locale',)),
     ('ios-native-wire.yml', 'native-wire'): None,
     ('ios-toggle-diagnostic.yml', 'control'): None,
 }
@@ -78,17 +83,13 @@ def github_job_group(identity, matrix_fields=()):
 
 
 def bitrise_group(identity, expected):
-    if identity == ('ci.yml', 'ios-tests'):
-        return "${{ " + github_job_group(identity, ('shard',)) + " }}"
+    if identity in (('ci.yml', 'ios-tests'), STOREKIT_JOB):
+        return "${{ " + github_job_group(identity, expected[1]) + " }}"
     if expected == 'provider':
         workflow, job = identity
         route = (f"format('ritc-bitrise-producer-{workflow.removesuffix('.yml')}-{job}-{{0}}-{{1}}', "
                  "github.run_id, github.run_attempt)")
         fields = ()
-    elif type(expected) is int:
-        prefix = A2_SLOT_PREFIX if identity in A2_JOBS else A1_SLOT_PREFIX
-        route = f"'{prefix}{expected}'"
-        fields = ('locale',) if identity == STOREKIT_JOB else ()
     else:
         route = ("(" + A3_ROUTE + " && format('ritc-bitrise-a3-slot-{0}', matrix.pool_slot)" +
                  " || matrix.provider == 'bitrise-A2' && format('ritc-bitrise-a2-slot-{0}', matrix.pool_slot)" +
@@ -171,7 +172,7 @@ def native_job(job):
         labels = [labels]
     require(isinstance(labels, list) and all(isinstance(label, str) and '${{' not in label for label in labels),
             'Review dynamic or grouped runs-on before changing the native-job inventory')
-    return any(re.match(r'^(?:(?:macos|xcode)(?:-|$)|bitrise-runner-)', label, re.I) for label in labels)
+    return any(re.match(r'^(?:self-hosted$|(?:macos|xcode)(?:-|$)|bitrise-runner-)', label, re.I) for label in labels)
 
 
 def nonleaf_group_is_disjoint(group):
@@ -184,7 +185,7 @@ def nonleaf_group_is_disjoint(group):
     if not isinstance(group, str) or not group:
         return False
     folded = group.casefold()
-    reserved = (LEGACY_GITHUB_SLOT_PREFIX, GITHUB_JOB_PREFIX, "ritc-bitrise-", A1_SLOT_PREFIX, A2_SLOT_PREFIX)
+    reserved = (LEGACY_GITHUB_SLOT_PREFIX, GITHUB_JOB_PREFIX, "ritc-bitrise-")
     if any(prefix in folded for prefix in reserved):
         return False
     prefix = folded.split('${{', 1)[0]
@@ -194,8 +195,8 @@ def nonleaf_group_is_disjoint(group):
 def validate_native_matrix(job, identity, expected):
     strategy = job.get('strategy', {})
     if identity == STOREKIT_JOB:
-        require(strategy == {'fail-fast': False, 'matrix': {'locale': ['en', 'es']}},
-                'Both StoreKit locale jobs must retain their reviewed identities')
+        require(strategy == {'fail-fast': False, 'matrix': {'locale': STOREKIT_LOCALES}},
+                'StoreKit must keep both locales on every route and use the reviewed booking matrix')
     elif isinstance(expected, tuple):
         matrix = strategy.get('matrix')
         if isinstance(expected[0], str):
@@ -244,7 +245,8 @@ def validate_workflows(paths, policy=POLICY):
             expected = policy[identity]
             validate_native_matrix(job, identity, expected)
             if identity not in ROUTED_NATIVE_JOBS:
-                runners = ('macos-15-intel',) if identity == ('ci.yml', 'ios-swift-codeql') else GITHUB_RUNNERS
+                runners = {SWIFT_CODEQL_JOB: ('macos-15-intel',), ARM_CODEQL_PROBE: ('macos-15',)}.get(
+                    identity, GITHUB_RUNNERS)
                 require(job.get('runs-on') in runners, f'Expected standard GitHub runner: {identity}')
                 require('concurrency' not in job, f'GitHub native job must use provider admission: {identity}')
                 continue

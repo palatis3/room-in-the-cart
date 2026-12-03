@@ -333,6 +333,23 @@ class OwnedSimulatorWorkflowTests(unittest.TestCase):
             for job_name, job in workflow['jobs'].items():
                 key = (path.name, job_name)
                 steps = job.get('steps', [])
+                if key in {('ios-fixtures.yml', 'contributor-tests'), ('ios-fixtures.yml', 'dinner-tests')}:
+                    # The optional second booking has an independent workspace and receipt.
+                    start = next(i for i, step in enumerate(steps) if step.get('id') == 'paired_device')
+                    paired = steps[start:]
+                    steps = steps[:start]
+                    create, = [step for step in paired if '--create-owned' in step.get('run', '')]
+                    clean, = [step for step in paired if '--cleanup-owned' in step.get('run', '')]
+                    native, = [step for step in paired if 'scripts/run_ios_test_shard.sh' in step.get('run', '')]
+                    self.assertTrue(create['run'].strip().endswith('--create-owned .build/test-simulator-ownership.json'))
+                    self.assertIn('cd .build/fixture-pair', create['run'])
+                    self.assertIn('--cleanup-owned .build/fixture-pair/.build/test-simulator-ownership.json', clean['run'])
+                    self.assertLess(paired.index(create), paired.index(native))
+                    self.assertLess(paired.index(native), paired.index(clean))
+                    for i, step in enumerate(paired):
+                        if 'actions/upload-artifact@' in step.get('uses', ''):
+                            self.assertLess(paired.index(clean), i)
+                            self.assertIn('.build/fixture-pair/.build/test-*.json', step['with']['path'].splitlines())
                 create = [i for i, s in enumerate(steps) if '--create-owned' in s.get('run', '')]
                 clean = [i for i, s in enumerate(steps) if '--cleanup-owned' in s.get('run', '')]
                 if key not in expected:
