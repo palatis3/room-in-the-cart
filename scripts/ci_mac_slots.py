@@ -31,7 +31,7 @@ BITRISE_POOLS = ("A1", "A2")
 BITRISE_SLOTS_PER_POOL = 6
 
 
-def with_bitrise_slots(rows, identity_fields, estimated_seconds, *, first_pool="A1", a3_enabled=False):
+def with_bitrise_slots(rows, identity_fields, estimated_seconds, *, first_pool="A1", a3_enabled=False, queued_seconds=None):
     """Assign whole jobs longest-first across the enabled provider lanes.
 
     Row order, identity and GitHub fallback metadata are preserved. Durations
@@ -56,7 +56,12 @@ def with_bitrise_slots(rows, identity_fields, estimated_seconds, *, first_pool="
         # combined lanes with one of the six separately budgeted M2 machines.
         m4_lanes = lanes[:BITRISE_SLOTS_PER_POOL]
         lanes = [lane for slot, m4 in enumerate(m4_lanes) for lane in (m4, ("A3", slot))]
-    totals = [0] * len(lanes)
+    queued = {} if queued_seconds is None else queued_seconds
+    if not isinstance(queued, dict):
+        raise ValueError("Expected queued durations keyed by Bitrise lane")
+    if any(lane not in lanes or type(seconds) is not int or seconds < 0 for lane, seconds in queued.items()):
+        raise ValueError("Invalid prior work for an enabled Bitrise lane")
+    totals = [queued.get(lane, 0) for lane in lanes]
     result = [dict(row) for row in rows]
     for index in sorted(range(len(rows)), key=lambda i: (-estimated_seconds[i], identities[i])):
         lane = min(range(len(lanes)), key=totals.__getitem__)

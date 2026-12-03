@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from plan_ios_fixture_tests import (
     BALANCED_SUITES, DELIVERY_SHARDS, ISOLATED_SUITES, LIBRARY_PRIVACY_HELPER, MICROPHONE_PROBE,
-    UI_SOURCES, UI_TARGET, make_plan, matrix, source_inventory, suites_for, write_plan,
+    UI_SOURCES, UI_TARGET, fixture_job_estimates, make_plan, matrix, source_inventory, suites_for, write_plan,
 )
 
 
@@ -32,6 +32,18 @@ class PlanIOSFixtureTests(unittest.TestCase):
 
     def enabled_for(self, profile):
         return sorted(test for suite in suites_for(profile) for test in self.inventory[suite])
+
+    def test_long_jobs_are_admitted_first_on_every_runner_family(self):
+        estimates = fixture_job_estimates(self.inventory)
+        self.assertEqual(estimates["contributor-balanced-05"], 2254)
+        for options in ({}, {"a3_enabled": True}, {"github_mac_only": True}):
+            order = [row["shard"] for row in matrix(self.inventory, **options)["include"]]
+            self.assertEqual(order, sorted(estimates, key=lambda name: (-estimates[name], name)))
+            self.assertTrue(all(name.startswith("contributor-balanced-") for name in order[:5]))
+        inventory = {suite: set(methods) for suite, methods in self.inventory.items()}
+        inventory["SharedMealIdeaUITests"].add(f"{UI_TARGET}/SharedMealIdeaUITests/testAnotherIdea")
+        estimates = fixture_job_estimates(inventory)
+        self.assertGreater(estimates["SharedMealIdeaUITests-testAnotherIdea"], 0)
 
     def test_every_source_fixture_method_maps_to_exactly_one_job(self):
         actual = [entry["shard"] for entry in matrix()["include"]]

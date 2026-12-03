@@ -1,8 +1,9 @@
 import copy
+import json
 import unittest
 
 from plan_ios_fixture_tests import matrix
-from select_ios_fixture_work import check_job_results, select_work
+from select_ios_fixture_work import PAIR, check_job_results, select_work
 
 
 class FixtureWorkSelectionTests(unittest.TestCase):
@@ -57,6 +58,29 @@ class FixtureWorkSelectionTests(unittest.TestCase):
             with self.subTest(event=event), self.assertRaises(ValueError):
                 select_work(event, shard, self.full)
 
+    def test_matched_diagnostic_keeps_both_members_on_the_same_profile_and_lane(self):
+        for options in ({}, {"a3_enabled": True}, {"github_mac_only": True}):
+            full = matrix(**options)
+            control = select_work("workflow_dispatch", "", full, "pair-control")
+            shared = select_work("workflow_dispatch", "", full, "pair-shared")
+            self.assertFalse(control["build_dinner"] or shared["build_dinner"])
+            group = control["contributor_matrix"]["include"]
+            self.assertEqual([r["shard"] for r in group], list(PAIR))
+            self.assertEqual([{k: v for k, v in r.items() if k != "shard"} for r in group],
+                             [{k: v for k, v in group[0].items() if k != "shard"}] * 2)
+            self.assertTrue(all(r["fresh_simulator"] for r in group))
+            self.assertEqual(shared["contributor_matrix"]["include"], [{**group[0], "paired_shard": PAIR[1]}])
+            self.assertTrue(all("paired_shard" not in r and "fresh_simulator" not in r for r in full["include"]))
+
+    def test_pair_diagnostics_cannot_override_existing_retry_or_reusable_coverage(self):
+        for event, shard, layout in (("pull_request", "", "pair-shared"), ("workflow_call", "", "pair-control"),
+                                     ("workflow_dispatch", PAIR[0], "pair-shared"), ("workflow_dispatch", "", "other")):
+            with self.subTest(event=event, shard=shard, layout=layout), self.assertRaises(ValueError):
+                select_work(event, shard, self.full, layout)
+        incomplete = {"include": [row for row in self.full["include"] if row["shard"] != PAIR[0]]}
+        with self.assertRaises(ValueError):
+            select_work("workflow_dispatch", "", incomplete, "pair-shared")
+
     def test_invalid_or_ambiguous_selection_fails_before_building(self):
         invalid = ("contributor-balanced-01,missing", "contributor-balanced-01,",
                    "contributor-balanced-01,contributor-balanced-01", "missing", "*",
@@ -72,39 +96,55 @@ class FixtureWorkSelectionTests(unittest.TestCase):
 
 
 class FixtureJobGateTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        full = matrix()
+        cls.full = select_work("workflow_call", "", full)
+        cls.manual = [select_work("workflow_dispatch", row["shard"], full)
+                      for row in (full["include"][0], next(r for r in full["include"] if r["profile"] == "dinner"))]
+        cls.pair = select_work("workflow_dispatch", "", full, "pair-shared")
+
     @staticmethod
-    def results(contributor=True, dinner=True):
+    def results(work):
         jobs = {"fixture-plan": {"result": "success", "outputs": {}}}
-        for profile, selected in (("contributor", contributor), ("dinner", dinner)):
+        for profile in ("contributor", "dinner"):
+            selected = work[f"build_{profile}"]
             jobs["fixture-plan"]["outputs"][f"build_{profile}"] = str(selected).lower()
+            jobs["fixture-plan"]["outputs"][f"{profile}_matrix"] = json.dumps(work[f"{profile}_matrix"])
             for name in (f"build-{profile}", f"{profile}-tests"):
                 jobs[name] = {"result": "success" if selected else "skipped"}
         return jobs
 
-    def test_full_and_each_focused_profile_can_pass(self):
-        for selected in ((True, True), (True, False), (False, True)):
-            check_job_results(self.results(*selected))
+    def test_full_and_explicit_manual_scopes_pass_only_their_intended_jobs(self):
+        for work in [self.full, *self.manual, self.pair]:
+            check_job_results(self.results(work), work)
+        for work in [*self.manual, self.pair]:
+            with self.assertRaises(ValueError):
+                check_job_results(self.results(work), self.full)
+        jobs = self.results(self.full)
+        # Both profiles succeeded, but the contributor matrix omitted some groups.
+        jobs["fixture-plan"]["outputs"]["contributor_matrix"] = json.dumps(self.manual[0]["contributor_matrix"])
+        with self.assertRaises(ValueError):
+            check_job_results(jobs, self.full)
 
     def test_failed_cancelled_or_unexpectedly_skipped_required_job_fails(self):
-        for selected in ((True, True), (True, False), (False, True)):
-            original = self.results(*selected)
+        for work in [self.full, *self.manual, self.pair]:
+            original = self.results(work)
             for name, job in original.items():
                 for outcome in ("failure", "cancelled", "skipped", "success"):
                     if outcome == job["result"]:
                         continue
                     jobs = copy.deepcopy(original)
                     jobs[name]["result"] = outcome
-                    with self.subTest(selected=selected, name=name, outcome=outcome), self.assertRaises(ValueError):
-                        check_job_results(jobs)
+                    with self.subTest(scope=work["scope"], name=name, outcome=outcome), self.assertRaises(ValueError):
+                        check_job_results(jobs, work)
 
-    def test_missing_or_empty_selection_cannot_pass(self):
-        with self.assertRaises(ValueError):
-            check_job_results(self.results(False, False))
-        for value in (None, True, "", "unknown"):
-            jobs = self.results()
+    def test_missing_or_invalid_selection_cannot_pass(self):
+        for value in (None, True, "", "unknown", "false"):
+            jobs = self.results(self.full)
             jobs["fixture-plan"]["outputs"]["build_dinner"] = value
             with self.subTest(value=value), self.assertRaises(ValueError):
-                check_job_results(jobs)
+                check_job_results(jobs, self.full)
 
 
 if __name__ == "__main__":

@@ -1,13 +1,77 @@
 import os
+import json
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
 from check_ci_workflows import FIXTURE_CONSUMER_RUNNER, FIXTURE_RUNNER, POLICY, bitrise_group, parse_workflow
+from prepare_ios_fixture_member import expected_count
+from select_ios_fixture_work import PAIR
 
 
 class FixtureDependencyTests(unittest.TestCase):
+    def test_paired_shard_keeps_products_and_isolates_receipts_selectors_and_results(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            plan = root / ".build/test-plan"
+            plan.mkdir(parents=True)
+            (root / "scripts").mkdir()
+            products = root / ".build/DerivedData/Build/Products"
+            products.mkdir(parents=True)
+            rows = {}
+            for index, shard in enumerate(PAIR, 1):
+                cases = [f"RoomInTheCartUITests/FixtureTests/testCase{i}()" for i in range(index)]
+                rows[shard] = {"test_identifiers": cases, "selector_file": f"{shard}.txt"}
+                (plan / f"{shard}.txt").write_text("".join(case[:-2] + "\n" for case in cases))
+            (plan / "manifest.json").write_text(json.dumps({"profile": "contributor", "shards": rows}))
+            prior_receipt = root / ".build/test-simulator-ownership.json"
+            prior_receipt.write_text("first simulator")
+            self.assertEqual(expected_count(root, "contributor", PAIR[0]), 1)
+            with self.assertRaises(ValueError):
+                expected_count(root, "dinner", PAIR[1], paired=True)
+            with self.assertRaises(ValueError):
+                expected_count(root, "contributor", PAIR[0], paired=True)
+            self.assertEqual(expected_count(root, "contributor", PAIR[1], paired=True), 2)
+            member = root / ".build/fixture-pair"
+            self.assertEqual((member / ".build/DerivedData/Build/Products").resolve(), products)
+            self.assertEqual((member / "scripts").resolve(), root / "scripts")
+            self.assertFalse((member / ".build/test-simulator-ownership.json").exists())
+            self.assertEqual(prior_receipt.read_text(), "first simulator")
+            self.assertEqual(expected_count(member, "contributor", PAIR[1]), 2)
+            self.assertFalse((member / f".build/test-plan/{PAIR[0]}.txt").exists())
+            (member / f".build/test-plan/{PAIR[1]}.txt").write_text("different\n")
+            with self.assertRaises(ValueError):
+                expected_count(member, "contributor", PAIR[1])
+            self.assertEqual(expected_count(root, "contributor", PAIR[1]), 2)
+
+    def test_second_member_continues_after_first_failure_and_keeps_its_own_artifact(self):
+        path = Path(__file__).resolve().parents[1] / ".github/workflows/ios-fixtures.yml"
+        workflow = parse_workflow(path)[0]
+        steps = workflow["jobs"]["contributor-tests"]["steps"]
+        by_id = {step["id"]: step for step in steps if "id" in step}
+        self.assertIn("steps.fixture_test_toolchain.outcome == 'success'", by_id["fixture_download"]["if"])
+        self.assertEqual(by_id["paired_device"]["if"],
+                         "${{ !cancelled() && matrix.paired_shard && steps.fixture_products.outcome == 'success' }}")
+        self.assertIn("--create-owned", by_id["paired_device"]["run"])
+        self.assertIn("steps.paired_device.outcome == 'success'", by_id["paired_boot"]["if"])
+        native = next(step for step in steps if step.get("name") == "Run the paired fixture and verify its complete selection")
+        self.assertEqual(native["if"], "${{ !cancelled() && steps.paired_boot.outcome == 'success' }}")
+        self.assertEqual(native["env"]["TEST_SHARD"], "${{ matrix.paired_shard }}")
+        self.assertEqual(native["working-directory"], ".build/fixture-pair")
+        self.assertEqual(native["run"], "bash scripts/run_ios_test_shard.sh")
+        self.assertNotIn("continue-on-error", native)
+        cleanup = next(step for step in steps if step.get("name") == "Clean up the paired fixture iPhone")
+        self.assertIn("--cleanup-owned .build/fixture-pair/.build/test-simulator-ownership.json", cleanup["run"])
+        self.assertLess(steps.index(native), steps.index(cleanup))
+        self.assertLess(steps.index(cleanup), steps.index(by_id["paired_upload"]))
+        self.assertIn("matrix.paired_shard", by_id["paired_upload"]["with"]["name"])
+        self.assertTrue(all(path.startswith(".build/fixture-pair/.build/")
+                            for path in by_id["paired_upload"]["with"]["path"].splitlines()))
+        retry = next(step for step in steps if step.get("name") == "Retry the paired fixture result upload")
+        self.assertEqual(retry["with"]["path"], by_id["paired_upload"]["with"]["path"])
+        self.assertNotIn("continue-on-error", retry)
+
     def test_profiles_wait_only_for_their_own_build_and_keep_the_same_runner(self):
         workflow, _, _ = parse_workflow(Path(__file__).resolve().parents[1] /
                                        ".github/workflows/ios-fixtures.yml")

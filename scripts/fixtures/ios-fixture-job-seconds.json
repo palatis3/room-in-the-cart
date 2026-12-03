@@ -1,0 +1,33 @@
+{
+  "source": "Successful fixture jobs, started_at to completed_at in seconds. Columns correspond to GitHub Actions run IDs.",
+  "run_ids": [46996498237, 46697488122, 46559469989],
+  "seconds": {
+    "DinnerDecisionSheetUITests": [645, 436, 335],
+    "RecordsMediaUITests": [551, 383, 507],
+    "SharedCreatedMealUndoUITests-testCreatedDinnerUndoCancelRelaunchExactRetryKeepsLunchLaterMealAndStaple": [388, 428, 369],
+    "SharedCreatedMealUndoUITests-testSpanishCreatedDinnerUndoCancelRelaunchExactRetryKeepsLunchLaterMealAndStaple": [448, 435, 346],
+    "SharedDeliveryUITests-recovery-cook-and-closeout": [797, 763, 780],
+    "SharedDeliveryUITests-stock-and-purchase": [759, 638, 580],
+    "SharedFallbackUITests": [334, 406, 329],
+    "SharedFoodEditorUITests-testExpiredQuoteCancelApplyAndRelaunchRetryPreserveExactFoodAndMoney": [414, 359, 375],
+    "SharedFoodEditorUITests-testSharedQuoteLineSummaryRestoresTheSamePackAndPriceInBothLanguages": [172, 160, null],
+    "SharedFoodEditorUITests-testSpanishExpiredQuoteCancelApplyAndRelaunchRetryPreserveExactFoodAndMoney": [443, 444, 381],
+    "SharedMealIdeaUITests-testAdultFractionalIdeaCancelApproveThenSeparateProposalAndShopperReview": [619, 409, 390],
+    "SharedMealIdeaUITests-testApprovedProposalStaysReadyAfterParentDisappearsAndOnReturn": [292, 338, 217],
+    "SharedOperationUndoUITests-testSavedChangeCancelApplyRelaunchExactRetryAndLaterFoodSurvives": [298, 321, 354],
+    "SharedOperationUndoUITests-testSkippedDinnerUndoCancelRelaunchRetryKeepsProtectedLunchAndLaterStaple": [464, 387, 327],
+    "SharedOperationUndoUITests-testSpanishSavedChangeCancelApplyRelaunchExactRetryAndLaterFoodSurvives": [353, 306, 342],
+    "SharedOperationUndoUITests-testSpanishSkippedDinnerUndoCancelRelaunchRetryKeepsProtectedLunchAndLaterStaple": [491, 416, 351],
+    "SharedRecordsUITests": [589, 557, 510],
+    "SharedStoreQuoteUITests-testFilledFinancialFieldsRetainVisibleMeaningAndGrantActionNamesAdult": [265, 177, 172],
+    "SharedStoreQuoteUITests-testKnownTripUnknownBreakEvenPrivateProposalAndExplicitShopperAdoption": [492, 517, 397],
+    "SharedStoreQuoteUITests-testLostReplyRelaunchRestoresExactRetryWithoutDuplicatingPrivateSave": [323, 286, 349],
+    "SharedStoreQuoteUITests-testSpanishLargestTextKeepsRealQuoteEntryDiscoverable": [183, 244, 201],
+    "SharedStoreQuoteUITests-testStaleReviewedSaveCannotBeRebasedAndLockedShopHasNoNewComparisonAction": [327, 322, 295],
+    "contributor-balanced-01": [2194, 2257, 2122],
+    "contributor-balanced-02": [1321, 1773, 1729],
+    "contributor-balanced-03": [1789, 1650, 1284],
+    "contributor-balanced-04": [2072, 1748, 1970],
+    "contributor-balanced-05": [2299, 2195, 2254]
+  }
+}
