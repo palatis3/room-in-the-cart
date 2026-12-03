@@ -103,11 +103,11 @@ class CircleGateTests(unittest.TestCase):
         gate = self.workflow['jobs']['ci-gate']
         self.assertIn("'CircleCI-assisted CI gate'", gate['name'])
         self.assertEqual(gate['if'], 'always()')
-        self.assertEqual(gate['permissions'], {'contents': 'read', 'statuses': 'read', 'pull-requests': 'read'})
+        self.assertEqual(gate['permissions'], {'contents': 'read', 'statuses': 'read', 'pull-requests': 'read',
+                                               'actions': 'read'})
         circle = next(s for s in gate['steps'] if s.get('run') == 'python3 scripts/check_circleci_core_gate.py')
         self.assertEqual(circle['if'], "needs.source-checks.outputs.ios_provider == 'circleci'")
-        freshness = gate['steps'][-1]
-        self.assertEqual(freshness['run'], 'python3 scripts/core_pr_qualification.py verify')
+        freshness = next(s for s in gate['steps'] if s.get('run') == 'python3 scripts/core_pr_qualification.py record-full')
         self.assertEqual(set(freshness['if'].split(' && ')),
                          {"github.event_name == 'pull_request'", "needs.source-checks.outputs.core_scope == 'full'"})
         self.assertLess(gate['steps'].index(circle), gate['steps'].index(freshness))

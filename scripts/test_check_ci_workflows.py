@@ -1,3 +1,4 @@
+import copy
 import json
 from pathlib import Path
 import subprocess
@@ -7,7 +8,8 @@ from unittest.mock import patch
 from check_ci_workflows import (A1_LABEL, A2_LABEL, A3_LABEL, A2_RUNNER, CORE_BUILD_JOB, RELEASE_BUILD_JOB,
                                 STOREKIT_JOB, STOREKIT_LOCALES, ARM_CODEQL_PROBE, SWIFT_CODEQL_JOB, PRODUCER_JOBS,
                                 FIXTURE_CONSUMER_RUNNER, FIXTURE_RUNNER, ROUTED_NATIVE_JOBS, POLICY, QUEUE_ERROR,
-                                bitrise_group, lint_workflows, parse_workflow, validate_workflows)
+                                bitrise_group, lint_workflows, parse_workflow, validate_pr_qualification_artifact,
+                                validate_workflows)
 
 ROOT = Path(__file__).resolve().parents[1]
 TEXT = '''name: Safe fixture
@@ -58,6 +60,27 @@ class WorkflowGuardTests(unittest.TestCase):
         data, _, _ = parse_workflow(self.path)
         self.assertIn('on', data)
         self.assertEqual(data['concurrency'], {'group': 'original-pr-${{ github.ref }}', 'cancel-in-progress': True})
+
+    def test_qualification_artifact_cannot_be_published_before_verification_or_by_a_metadata_gate(self):
+        workflow = parse_workflow(ROOT / '.github/workflows/ci.yml')[0]
+        gate = workflow['jobs']['ci-gate']
+        record = next(i for i, step in enumerate(gate['steps']) if step.get('name') == 'Record full PR qualification')
+        upload = next(i for i, step in enumerate(gate['steps']) if step.get('name') == 'Upload full PR qualification')
+        for index in (record, upload):
+            for override in ({'if': 'always()'}, {'continue-on-error': True}):
+                with self.subTest(step=index, override=override), self.assertRaises(ValueError):
+                    changed = copy.deepcopy(gate)
+                    changed['steps'][index].update(override)
+                    validate_pr_qualification_artifact(changed)
+        for options in ({'name': 'ci-full-qualification'}, {'path': '.build/'}, {'if-no-files-found': 'warn'}):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                changed = copy.deepcopy(gate)
+                changed['steps'][upload]['with'].update(options)
+                validate_pr_qualification_artifact(changed)
+        changed = copy.deepcopy(gate)
+        changed['steps'].insert(0, changed['steps'].pop(upload))
+        with self.assertRaises(ValueError):
+            validate_pr_qualification_artifact(changed)
 
     def test_provider_routes_keep_fallback_jobs_independent(self):
         def evaluate(expression, context):

@@ -2,6 +2,7 @@ import copy
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -173,6 +174,55 @@ class CoreQualificationTests(unittest.TestCase):
             source = (ROOT / "ios/UITests" / f"{suite}.swift").read_text()
             self.assertIn(f"func {test}()", source)
 
+    def test_ready_metadata_uses_the_required_gate_and_never_books_a_mac(self):
+        workflow = parse_workflow(ROOT / ".github/workflows/ci.yml")[0]
+        jobs = workflow["jobs"]
+        gate = jobs["ci-gate"]
+        self.assertEqual(gate["runs-on"], "ubuntu-24.04")
+        checkout = next(s for s in gate["steps"] if s.get("uses", "").startswith("actions/checkout@"))
+        verify = next(s for s in gate["steps"] if s.get("run") == "python3 scripts/core_pr_qualification.py verify-metadata")
+        self.assertEqual(verify["env"]["GH_TOKEN"], "${{ github.token }}")
+        self.assertNotIn("continue-on-error", verify)
+        self.assertLess(gate["steps"].index(checkout), gate["steps"].index(verify))
+        for action, draft, label, retarget, name, uses_proof in (
+            ("edited", False, "", False, "CI gate", True),
+            ("labeled", False, "ci:smoke", False, "CI gate", True),
+            ("labeled", False, "documentation", False, "CI gate", True),
+            ("edited", True, "", False, "PR metadata checks", False),
+            ("labeled", True, "documentation", False, "PR metadata checks", False),
+            ("labeled", True, "ci:smoke", False, "Draft native checkpoint", False),
+            ("edited", False, "", True, "CI gate", False),
+            ("ready_for_review", False, "", False, "CI gate", False),
+        ):
+            with self.subTest(action=action, draft=draft, label=label, retarget=retarget):
+                event = {**pr_event(action, draft), "label": {"name": label}}
+                if retarget:
+                    event["changes"] = {"base": {"ref": {"from": "previous-target"}}}
+                scope = scope_for("pull_request", event)
+                context = {
+                    "github.event_name": "pull_request", "github.event.action": action,
+                    "github.event.pull_request.draft": draft, "github.event.label.name": label,
+                    "github.event.changes.base": retarget, "inputs.ios_provider": "", "inputs.ios_scope": "",
+                    "needs.source-checks.outputs.core_scope": "" if scope == "metadata" else scope,
+                    "needs.source-checks.outputs.ios_provider": "" if scope == "metadata" else "github",
+                    "needs.source-checks.outputs.pr_deep": "", "needs.source-checks.outputs.pr_fixtures": "",
+                }
+
+                def evaluate(condition):
+                    expr = condition.removeprefix("${{ ").removesuffix(" }}")
+                    for token, value in context.items():
+                        expr = expr.replace(token, repr(value))
+                    expr = re.sub(r"!(?!=)", " not ", expr).replace("&&", "and").replace("||", "or")
+                    return eval(expr.strip(), {"__builtins__": {}})
+
+                context["env.PR_METADATA_EDIT"] = "true" if evaluate(gate["env"]["PR_METADATA_EDIT"]) else "false"
+                self.assertEqual(evaluate(gate["name"]), name)
+                self.assertEqual(evaluate(verify["if"]), uses_proof)
+                self.assertEqual(evaluate(gate["timeout-minutes"]), 185 if uses_proof else 95)
+                if uses_proof:
+                    self.assertTrue(evaluate(checkout["if"]))
+                    self.assertEqual([job for job in jobs if job != "ci-gate" and evaluate(jobs[job]["if"])], [])
+
     def test_smoke_selection_reaches_strict_runner_and_is_diagnostic_only(self):
         workflow = parse_workflow(ROOT / ".github/workflows/ci.yml")[0]
         jobs = workflow["jobs"]
@@ -192,7 +242,8 @@ class CoreQualificationTests(unittest.TestCase):
         self.assertIn("'draft-checkpoint'", workflow["concurrency"]["group"])
         for expr in (workflow["concurrency"]["group"], gate["name"]):
             self.assertIn("github.event.label.name == 'ci:smoke' && github.event.pull_request.draft", expr)
-        self.assertEqual(gate["steps"][-2]["run"], "python3 scripts/core_pr_qualification.py verify-draft")
+        verify = next(s for s in gate["steps"] if s.get("run") == "python3 scripts/core_pr_qualification.py verify-draft")
+        self.assertEqual(verify["if"], "github.event.action == 'labeled' && needs.source-checks.outputs.core_scope == 'draft-smoke'")
         code = gate["steps"][0]["run"]
         results = {name: {"result": "skipped"} for name in gate["needs"]}
         for job in ("typescript", "service-postgres", "source-checks", "ios-build"):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate native job admission and bridge only actionlint 1.7.12's queue-key gap."""
+"""Validate native job admission, PR qualification artifacts and actionlint queue exceptions."""
 import argparse
 import copy
 import hashlib
@@ -214,6 +214,32 @@ def validate_native_matrix(job, identity, expected):
         require('matrix' not in strategy, f'Unreviewed native matrix: {identity}')
 
 
+def validate_pr_qualification_artifact(gate):
+    """Only a successful full PR gate can publish the proof consumed by metadata runs."""
+    steps = gate['steps']
+    require(steps and steps[0].get('name') == 'Verify GitHub build and test results for the selected providers' and
+            'if' not in steps[0] and not steps[0].get('continue-on-error') and not gate.get('continue-on-error'),
+            'The qualification gate must first require the selected build and test results')
+    full = "github.event_name == 'pull_request' && needs.source-checks.outputs.core_scope == 'full'"
+    artifact = 'ci-full-qualification-${{ github.run_id }}-${{ github.run_attempt }}'
+    record = [step for step in steps if step.get('run') == 'python3 scripts/core_pr_qualification.py record-full']
+    uploads = [step for step in steps if step.get('with', {}).get('name') == artifact]
+    require(len(record) == len(uploads) == 1, 'Require one full qualification record and one attempt-specific upload')
+    record, upload = record[0], uploads[0]
+    require((record.get('name'), upload.get('name')) == ('Record full PR qualification', 'Upload full PR qualification'),
+            'The metadata verifier requires the two full qualification step names')
+    require(all(step.get('if') == full and not step.get('continue-on-error') for step in (record, upload)),
+            'The qualification record and upload must require a successful full PR gate')
+    circle = [step for step in steps if step.get('run') == 'python3 scripts/check_circleci_core_gate.py']
+    require(len(circle) == 1 and steps.index(circle[0]) < steps.index(record) < steps.index(upload),
+            'The full qualification upload must follow provider and live PR verification')
+    options = upload['with']
+    require(re.fullmatch(r'actions/upload-artifact@[0-9a-f]{40}', upload.get('uses', '')) and
+            options.get('path') == '.build/ci-full-qualification.json' and options.get('include-hidden-files') is True and
+            options.get('if-no-files-found') == 'error',
+            'Upload the required qualification file from the full PR gate with a pinned action')
+
+
 def validate_workflows(paths, policy=POLICY):
     allowed = {}
     actual = set()
@@ -229,6 +255,9 @@ def validate_workflows(paths, policy=POLICY):
         elif root_concurrency is not None:
             require(nonleaf_group_is_disjoint(root_concurrency), 'Workflow cannot own or compute an ambiguous native slot')
         require(isinstance(data.get('jobs'), dict), f'Missing workflow jobs: {path}')
+        if path.name == 'ci.yml' and policy == POLICY:
+            require('ci-gate' in data['jobs'], 'The core workflow must include its qualification gate')
+            validate_pr_qualification_artifact(data['jobs']['ci-gate'])
         for name, job in data['jobs'].items():
             require(isinstance(job, dict), f'Invalid job: {name}')
             identity = (path.name, name)

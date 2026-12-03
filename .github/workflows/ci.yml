@@ -4,7 +4,8 @@ run-name: >-
   (github.event.action == 'labeled' || github.event_name == 'pull_request' && github.event.action == 'edited' && !github.event.changes.base) && 'PR metadata' ||
   github.event_name == 'workflow_dispatch' && inputs.ios_scope == 'dinner' && 'Dinner diagnostic (all models + 2 original UI journeys)' ||
   inputs.ios_provider == 'circleci' && 'CircleCI-assisted full suite' ||
-  github.event.pull_request.draft && (github.event.action == 'opened' && 'draft native smoke' || 'draft Linux checks') || 'full suite' }}
+  github.event.pull_request.draft && (github.event.action == 'opened' && 'draft native smoke' || 'draft Linux checks') ||
+  github.event_name == 'pull_request' && format('full suite (PR #{0})', github.event.number) || 'full suite' }}
 on:
   push:
     branches: [main]
@@ -1008,14 +1009,15 @@ jobs:
   ci-gate:
     name: >-
       ${{ github.event.action == 'labeled' && github.event.label.name == 'ci:smoke' && github.event.pull_request.draft && 'Draft native checkpoint' ||
-      (github.event.action == 'labeled' || github.event_name == 'pull_request' && github.event.action == 'edited' && !github.event.changes.base) && 'PR metadata checks' ||
+      github.event.pull_request.draft && (github.event.action == 'labeled' || github.event.action == 'edited' && !github.event.changes.base) && 'PR metadata checks' ||
       github.event_name == 'workflow_dispatch' && inputs.ios_scope == 'dinner' && 'Dinner diagnostic gate' ||
       inputs.ios_provider == 'circleci' && 'CircleCI-assisted CI gate' || 'CI gate' }}
     needs: [typescript, service-postgres, source-checks, swift-packages, ios-release, ios-swift-codeql, ios-build, ios-tests, pr-deep, pr-fixtures]
     if: always()
     runs-on: ubuntu-24.04
-    timeout-minutes: 95
+    timeout-minutes: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && (github.event.action == 'labeled' || github.event.action == 'edited' && !github.event.changes.base) && 185 || 95 }}
     permissions:
+      actions: read
       contents: read
       statuses: read
       pull-requests: read
@@ -1041,7 +1043,7 @@ jobs:
           if secondary and not checkpoint:
               if scope or any(job["result"] != "skipped" for job in jobs.values()):
                   raise SystemExit("Unexpected qualification work for a metadata-only event")
-              print("Only PR metadata changed. Existing candidate checks continue independently.")
+              print("The PR metadata event scheduled no additional build or test jobs.")
               raise SystemExit(0)
           if scope in ("draft-smoke", "draft-linux"):
               draft_jobs = {"typescript", "service-postgres", "source-checks"}
@@ -1085,8 +1087,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: >-
           github.event_name == 'pull_request' && (needs.source-checks.outputs.core_scope == 'full' ||
-          github.event.action == 'labeled' && needs.source-checks.outputs.core_scope == 'draft-smoke') ||
-          needs.source-checks.outputs.ios_provider == 'circleci'
+          github.event.action == 'labeled' && needs.source-checks.outputs.core_scope == 'draft-smoke' ||
+          env.PR_METADATA_EDIT == 'true' && !github.event.pull_request.draft) || needs.source-checks.outputs.ios_provider == 'circleci'
         with:
           persist-credentials: false
       - name: Require complete CircleCI core results on this commit
@@ -1101,9 +1103,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/core_pr_qualification.py verify-draft
-      - name: Confirm the tested pull request is still ready on the same head and base
+      - name: Record full PR qualification
         if: github.event_name == 'pull_request' && needs.source-checks.outputs.core_scope == 'full'
         timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/core_pr_qualification.py verify
+        run: python3 scripts/core_pr_qualification.py record-full
+      - name: Upload full PR qualification
+        if: github.event_name == 'pull_request' && needs.source-checks.outputs.core_scope == 'full'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ci-full-qualification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .build/ci-full-qualification.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 90
+      - name: Verify the full qualification for this ready PR after a metadata change
+        if: env.PR_METADATA_EDIT == 'true' && !github.event.pull_request.draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/core_pr_qualification.py verify-metadata

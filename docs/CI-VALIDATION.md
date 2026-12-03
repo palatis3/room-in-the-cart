@@ -6,6 +6,8 @@ The [shopper regression guide](ci/shopper-regressions.md) covers required iPhone
 
 Open work in a draft PR for one focused iPhone run and the Linux checks. Additional pushes to a draft run the Linux checks. If you change a shopper journey and want another iPhone run before review, apply the `ci:smoke` label. Remove and reapply it to request a checkpoint on a later revision. Mark the PR ready for review to start full qualification on its current head and base. Draft and diagnostic results cannot qualify a merge.
 
+Editing a ready PR’s title or description, or adding a label, starts a Linux-only `CI gate`. It checks the successful full run’s qualification artifact against the current PR, head, base and merged source tree. If full CI is still running, the gate waits for its result. A different target branch triggers full qualification.
+
 The ready run schedules applicable payment and fixture tests under the core workflow. A normal Bitrise payment job uses one machine with separate English and Mexican Spanish simulator sessions. To compare fixture layouts manually, dispatch the iOS fixtures workflow twice on the same revision using `pair-control` and `pair-shared`. Compare both original groups' executed selectors and the wall and runner times. Full qualification uses all applicable groups on independent bookings.
 
 When a GitHub Mac fails before XCTest starts, select `runtime-probe` in the **iOS fixture checks** workflow and leave the shard field empty. One fresh Mac verifies the pinned Xcode toolchain and iOS runtime and saves its cleanup evidence. Use the report to distinguish a runner setup failure from an app test failure before scheduling another full build.
