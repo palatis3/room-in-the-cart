@@ -735,6 +735,25 @@ import XCTest
         XCTAssertTrue(directoryReceipt.label.contains(name), directoryReceipt.label)
         app.terminate()
         openPantry(reset: false, spanish: spanish)
+        let shelfBar = app.navigationBars[spanish ? "Mi despensa" : "My Pantry"]
+        let tools = shelfBar.buttons["pantry.moreTools"]
+        let meals = shelfBar.buttons["pantry.discoverMeals"]
+        let mealTitle = spanish ? "¿Qué puedo preparar?" : "What can I make?"
+        XCTAssertTrue(meals.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertEqual(meals.label, mealTitle)
+        XCTAssertEqual(tools.label, spanish ? "Herramientas de la despensa" : "Pantry tools")
+        XCTAssertTrue(tools.isHittable)
+        capture(spanish ? "Despensa con fecha, ideas y herramientas" : "Dated pantry, meal ideas and tools")
+        meals.tap()
+        let dinnerList = app.navigationBars[mealTitle]
+        XCTAssertTrue(dinnerList.waitForExistence(timeout: 8))
+        dinnerList.buttons.firstMatch.tap()
+        XCTAssertTrue(shelfBar.waitForExistence(timeout: 8))
+        tools.tap()
+        let directory = app.pantryToolsNavigationBar
+        XCTAssertTrue(directory.waitForExistence(timeout: 8))
+        directory.buttons.firstMatch.tap()
+        XCTAssertTrue(shelfBar.waitForExistence(timeout: 8))
         tapPantryEntry(app.buttons[lotID], above: app.buttons["pantry.add"])
         tap(app.buttons["pantry.usageHistory"])
         let count = element("pantry.usageCount")

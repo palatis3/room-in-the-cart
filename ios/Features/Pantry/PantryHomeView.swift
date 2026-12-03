@@ -54,6 +54,7 @@ enum PantrySheet: Identifiable {
 /// Composition owns authorization and migration. This surface never activates a database.
 struct PantryHomeView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.pantryDigestAccess) private var digestAccess
     @ObservedObject var model: PantryModel
     let accessAllowed: Bool
@@ -160,6 +161,7 @@ struct PantryHomeView: View {
 
     var body: some View {
         let checks = homeChecks
+        let showsMealShortcut = offersTonight && !checks.isEmpty && !typeSize.isAccessibilitySize
         return shelf(checks: checks)
             .navigationDestination(isPresented: $openMealIdeas) {
                 TonightEntry(pantryDiscovery: true)
@@ -187,10 +189,10 @@ struct PantryHomeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if accessAllowed && model.phase == .ready && openToolsScope == nil {
-                    if offersTonight, !checks.isEmpty, !typeSize.isAccessibilitySize {
-                        ToolbarItem(placement: .topBarTrailing) {
+                    if showsMealShortcut {
+                        ToolbarItem(placement: .topBarLeading) {
                             Button { openMealIdeas = true } label: {
-                                Text(pantryMealText("Meal ideas"))
+                                Text(pantryText("Meal ideas"))
                             }
                             .accessibilityLabel(pantryText("What can I make?"))
                             .accessibilityIdentifier("pantry.discoverMeals")
@@ -200,7 +202,7 @@ struct PantryHomeView: View {
                         Button {
                             openToolsScope = toolsScope
                         } label: {
-                            if typeSize.isAccessibilitySize {
+                            if typeSize.isAccessibilitySize || widthClass == .compact {
                                 Image(systemName: "slider.horizontal.3")
                             } else {
                                 Text(pantryText("Pantry tools"))

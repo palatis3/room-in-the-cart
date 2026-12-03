@@ -1,6 +1,24 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Meal ideas": {
+      "extractionState": "manual",
+      "comment": "Short button title for the pantry toolbar.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meal ideas"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué cocinar"
+          }
+        }
+      }
+    },
     "What can I make?": {
       "extractionState": "manual",
       "localizations": {
