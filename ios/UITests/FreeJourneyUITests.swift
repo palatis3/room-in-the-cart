@@ -7044,21 +7044,28 @@ import XCTest
     }
     private func returnToVisibleAnchor(_ target: XCUIElement, rootTitles: [String] = []) {
         for _ in 0..<8 {
-            let activeBar = app.navigationBars.allElementsBoundByAccessibilityElement.last(where: { $0.isHittable })
+            let activeBar = app.navigationBars.allElementsBoundByAccessibilityElement.last(where: { $0.exists && $0.isHittable })
             let back = activeBar.flatMap { bar -> XCUIElement? in
-                // Bind the control to its source screen. A leading index can resolve
-                // to Settings on the root while the previous screen is disappearing.
-                let source = app.navigationBars.matching(NSPredicate(format: "identifier == %@", bar.identifier)).firstMatch
-                let nativeBack = source.buttons["BackButton"].firstMatch
-                if nativeBack.exists && nativeBack.isHittable { return nativeBack }
+                // A tab reselect can remove Back between two accessibility queries. Choose
+                // its identity and position from the same bar snapshot, then bind it by name.
+                guard let snapshot = try? bar.snapshot() else { return nil }
+                var pending = snapshot.children
+                var buttons: [any XCUIElementSnapshot] = []
+                while let child = pending.popLast() {
+                    if child.elementType == .button, child.isEnabled, child.frame.intersects(snapshot.frame),
+                       child.identifier != "settings", !child.identifier.isEmpty || !child.label.isEmpty {
+                        buttons.append(child)
+                    }
+                    pending.append(contentsOf: child.children)
+                }
                 // Older navigation bars can expose Back under its destination title.
-                let leading = source.buttons.matching(NSPredicate(format: "identifier != %@", "settings"))
-                    .allElementsBoundByAccessibilityElement.filter { $0.isHittable && $0.frame.midX < app.frame.midX }
-                    .min { $0.frame.minX < $1.frame.minX }
-                guard let leading, let snapshot = try? leading.snapshot(), snapshot.identifier != "settings",
-                      !snapshot.identifier.isEmpty || !snapshot.label.isEmpty else { return nil }
-                return source.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@",
+                let candidate = buttons.first(where: { $0.identifier == "BackButton" }) ??
+                    buttons.filter { $0.frame.midX < snapshot.frame.midX }.min { $0.frame.minX < $1.frame.minX }
+                guard let candidate else { return nil }
+                let source = app.navigationBars.matching(NSPredicate(format: "identifier == %@ AND label == %@",
                     snapshot.identifier, snapshot.label)).firstMatch
+                return source.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@",
+                    candidate.identifier, candidate.label)).firstMatch
             }
             if !rootTitles.isEmpty {
                 let rootBar = app.navigationBars.matching(NSPredicate(format: "identifier IN %@ OR label IN %@", rootTitles, rootTitles)).firstMatch
@@ -7086,10 +7093,9 @@ import XCTest
                 }
                 if target.isHittable { return }
             }
-            guard let back, back.exists && back.isHittable else {
-                XCTFail("No visible back control while returning to \(target)")
-                return
-            }
+            // The transition may already have reached its destination. Inspect it again
+            // instead of asking XCTest to act on a vanished control or its replacement.
+            guard let back, back.exists, back.isHittable else { continue }
             back.tap()
             // A previous and next screen may share a title. Re-evaluate the
             // destination even if that screen keeps an identically named Back.
