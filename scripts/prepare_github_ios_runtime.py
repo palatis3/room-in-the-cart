@@ -203,13 +203,31 @@ def eligible_asset_recovery(first_errors, second_errors, catalog):
     return root
 
 
-def preferred_cryptex_twin(identifier, before, rows, catalog):
-    """Bind the observed Ready-to-preferred-Unusable transition to one new asset twin."""
+def preferred_cryptex_twin(identifier, before, rows, catalog, *, previously_deleting=False):
+    """Bind a preferred-Unusable original to its new, same-asset Ready twin."""
     original, row = before[identifier], rows[identifier]
     root = original['path']
     assert re.fullmatch(r'/System/Library/AssetsV2/com_apple_MobileAsset_[A-Za-z0-9_]+SimulatorRuntime/[A-Za-z0-9]+\.asset/AssetData', root)
     assert catalog[root]['payloads'], 'Preferred twin lacks a recorded original payload'
-    assert original.get('state') == 'Ready' and original.get('kind') == 'Patchable Cryptex Disk Image'
+    assert original.get('kind') == 'Patchable Cryptex Disk Image'
+    if previously_deleting:
+        # The timeout in 144246939303 retained one of two original registrations for
+        # this asset. Its original Ready peer must be gone, and the mounts must match.
+        assert original.get('state') == 'Deleting'
+        peers = [r for key, r in before.items() if key != identifier and r.get('path') == root]
+        assert len(peers) == 1 and peers[0].get('state') == 'Ready' and peers[0]['identifier'] not in rows
+        fields = ('path', 'kind', 'runtimeIdentifier', 'version', 'build', 'platformIdentifier',
+                  'mountPath', 'parentMountPath', 'runtimeBundlePath')
+        assert all(original.get(k) and original[k] == peers[0].get(k) == row.get(k) for k in fields)
+        assert original['mountPath'] == '/Library/Developer/CoreSimulator/Volumes/tvOS_' + original['build']
+        assert original['platformIdentifier'] == 'com.apple.platform.appletvsimulator'
+        assert original['runtimeIdentifier'] == 'com.apple.CoreSimulator.SimRuntime.tvOS-' + original['version'].replace('.', '-')
+        assert root.startswith('/System/Library/AssetsV2/com_apple_MobileAsset_appleTVOSSimulatorRuntime/')
+        assert row.get('unusableErrorDetail') == (
+            'Error Domain=SimDiskImageErrorDomain Code=7 "Cryptex Mount Preferred" '
+            'UserInfo={NSLocalizedDescription=Cryptex Mount Preferred, unusableErrorDetail=}')
+    else:
+        assert original.get('state') == 'Ready'
     fields = ('identifier', 'path', 'runtimeIdentifier', 'build', 'version', 'kind', 'parentMountPath', 'mountPath')
     assert all(row.get(k) == original.get(k) for k in fields), 'Preferred original identity changed'
     assert row.get('parentMountPath') == root
@@ -223,6 +241,12 @@ def preferred_cryptex_twin(identifier, before, rows, catalog):
     assert all(twin.get(k) == original.get(k) for k in ('path', 'runtimeIdentifier', 'build', 'version', 'kind', 'parentMountPath'))
     assert twin.get('mountPath', '').startswith('/private/var/run/com.apple.security.cryptexd/mnt/')
     assert twin['mountPath'] != row.get('mountPath'), 'Preferred twin lacks a distinct Cryptex mount'
+    if previously_deleting:
+        assert twin.get('platformIdentifier') == original['platformIdentifier']
+        assert twin['mountPath'] == '/private/var/run/com.apple.security.cryptexd/mnt/tvOS_' + original['build']
+        bundle = '/Library/Developer/CoreSimulator/Profiles/Runtimes/tvOS ' + original['version'] + '.simruntime'
+        assert original['runtimeBundlePath'] == original['mountPath'] + bundle
+        assert twin.get('runtimeBundlePath') == twin['mountPath'] + bundle
     return key
 
 def cleanup_original_images(current):
@@ -319,13 +343,21 @@ def cleanup_original_images(current):
     def validate_retained(rows, before):
         for key in set(before).intersection(rows):
             assert key in retained_preferred, 'Original UUID returned after retirement'
-            assert preferred_cryptex_twin(key, before, rows, catalog) == retained_preferred[key], 'Preferred twin changed'
+            twin = preferred_cryptex_twin(key, before, rows, catalog, previously_deleting=before[key].get('state') == 'Deleting')
+            assert twin == retained_preferred[key], 'Preferred twin changed'
 
-    def wait_retired(before, name, *, allow_recreated, recreated_catalog=None, allow_preferred=False, deleting_errors=()):
-        until = time.monotonic() + remaining(210)
+    def wait_retired(before, name, *, allow_recreated, recreated_catalog=None, allow_preferred=False, deleting_errors=(), retry_deleting_pair=False):
+        started = time.monotonic()
+        until = started + remaining(210)
         attempt = 0
+        stable_pair = None
         while True:
             rows = observe(name + '-' + str(attempt))
+            if retry_deleting_pair:
+                if attempt == 0 and len(rows) == 2:
+                    stable_pair = rows
+                elif stable_pair != rows:
+                    stable_pair = None
             for key, row in rows.items():
                 if key in before:
                     assert all(row.get(k) == before[key].get(k) for k in ('identifier', 'path', 'runtimeIdentifier', 'build', 'version'))
@@ -367,6 +399,16 @@ def cleanup_original_images(current):
                 remaining_originals -= {key for key in retained_preferred if rows.get(key, {}).get('state') == 'Unusable'}
             if not remaining_originals:
                 return rows
+            # simctl asked us to retry in at most 180s. Give ordinary retirement
+            # the full 210s first. Revalidate the sole remaining pair again after scan.
+            if (retry_deleting_pair and time.monotonic() >= started + 210 and not retained_preferred
+                    and stable_pair is not None and len(remaining_originals) == 1 and remaining_originals <= deleting_errors):
+                key = next(iter(remaining_originals))
+                if rows[key].get('state') == 'Unusable' and before[key].get('platformIdentifier') == 'com.apple.platform.appletvsimulator':
+                    retained_preferred[key] = preferred_cryptex_twin(key, before, rows, catalog, previously_deleting=True)
+                    receipt['retainedPreferredTwins'] = dict(retained_preferred)
+                    save()
+                    return rows
             assert time.monotonic() < until, 'Original deletion did not retire within 210 seconds'
             time.sleep(max(0, min(5, until - time.monotonic(), remaining(5))))
             attempt += 1
@@ -392,7 +434,8 @@ def cleanup_original_images(current):
         assert first, 'Runtime inventory disappeared before command'
         first_errors = command('delete-all', ['xcrun', 'simctl', 'runtime', 'delete', 'all'], before=first)
         wait_retired(first, 'all-removal-wait', allow_recreated=True, allow_preferred=not first_errors,
-                     deleting_errors={e['identifier'] for e in first_errors if e['classification'] == 'already-deleting'})
+                     deleting_errors={e['identifier'] for e in first_errors if e['classification'] == 'already-deleting'},
+                     retry_deleting_pair=bool(first_errors) and all(e['classification'] == 'already-deleting' for e in first_errors))
         command('purge-recovery-scan', ['xcrun', 'simctl', 'runtime', 'scan-and-mount'])
         until = time.monotonic() + remaining(120)
         count = 0

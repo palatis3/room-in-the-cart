@@ -647,6 +647,62 @@ class CleanupTests(unittest.TestCase):
         self.initial[WATCH]['state'] = 'Deleting'
         self.rows[WATCH]['state'] = 'Deleting'
 
+    def configure_reported_tv_twin(self):
+        # 144246939303: simctl explicitly reported this UUID already deleting
+        # while a Ready original registered the same tvOS bundle at the same mount.
+        self.preferred_first = self.stuck_deleting = True
+        old = self.initial[TV]
+        bundle = '/Library/Developer/CoreSimulator/Profiles/Runtimes/tvOS 27.0.simruntime'
+        old.update(state='Deleting', platformIdentifier='com.apple.platform.appletvsimulator',
+                   runtimeBundlePath=old['mountPath'] + bundle)
+        peer = '4D9D7F5E-3E35-437D-B789-A1838F48AD67'
+        self.initial[peer] = {**old, 'identifier': peer, 'state': 'Ready'}
+        self.rows = copy.deepcopy(self.initial)
+        def run(command, **kwargs):
+            if command[-1] == 'scan-and-mount' and self.scans == 0:
+                self.assertEqual(self.elapsed, 210)
+            result = self.run_command(command, **kwargs)
+            if self.deletes == 1 and command[-3:] == ['runtime', 'delete', 'all']:
+                twin_mount = '/private/var/run/com.apple.security.cryptexd/mnt/tvOS_24J360'
+                self.rows = {
+                    TV: {**old, 'state': 'Unusable', 'unusableSubstate': 'Cryptex Mount Preferred',
+                         'unusableErrorMessage': 'Cryptex Mount Preferred',
+                         'unusableErrorDetail': 'Error Domain=SimDiskImageErrorDomain Code=7 "Cryptex Mount Preferred" '
+                                                'UserInfo={NSLocalizedDescription=Cryptex Mount Preferred, unusableErrorDetail=}'},
+                    NEW_TV: {**old, 'identifier': NEW_TV, 'state': 'Ready', 'mountPath': twin_mount,
+                             'runtimeBundlePath': twin_mount + bundle},
+                }
+                kwargs['stdout'].write(f'Error deleting P: {TV} tvOS (27.0 - 24J360) (Deleting): '
+                                       f'Attempting to delete image: {TV} (Please retry in 174s, if the image is not removed)\n')
+                return subprocess.CompletedProcess(command, 1)
+            return result
+        return run
+
+    def test_timed_out_reported_tv_twin_uses_existing_verified_cleanup(self):
+        with patch.object(subject.subprocess, 'run', side_effect=self.configure_reported_tv_twin()):
+            _, observations = subject.cleanup_original_images(self.initial)
+        self.assertEqual((self.deletes, self.scans), (2, 2))
+        self.assertGreaterEqual(observations, 13)
+        self.assertEqual(self.receipt()['retainedPreferredTwins'], {TV: NEW_TV})
+
+    def test_changing_observations_do_not_authorize_retry_after_timeout(self):
+        def capture(name, **kwargs):
+            rows = self.capture(name, **kwargs)
+            if name == 'all-removal-wait-10.json':
+                rows[NEW_TV]['state'] = 'Verifying'
+            return rows
+        with patch.object(subject.subprocess, 'run', side_effect=self.configure_reported_tv_twin()), \
+                patch.object(subject, 'capture', side_effect=capture), self.assertRaisesRegex(AssertionError, '210 seconds'):
+            subject.cleanup_original_images(self.initial)
+        self.assertEqual((self.deletes, self.scans), (1, 0))
+
+    def test_timed_out_reported_tv_twin_requires_its_recorded_original_bundle(self):
+        run = self.configure_reported_tv_twin()
+        self.initial[TV]['runtimeBundlePath'] += '/mismatched'
+        with patch.object(subject.subprocess, 'run', side_effect=run), self.assertRaises(AssertionError):
+            subject.cleanup_original_images(self.initial)
+        self.assertEqual((self.deletes, self.scans), (1, 0))
+
     def test_observed_deleting_to_preferred_waits_for_real_uuid_retirement(self):
         self.configure_pending_preferred_retirement()
         subject.cleanup_original_images(self.initial)
