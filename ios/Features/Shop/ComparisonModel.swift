@@ -14,6 +14,10 @@ func comparisonCurrencyText(_ currency: Currency) -> String {
     groceryCurrencyLabel("Currency: %@", currency)
 }
 
+func packFormat(_ key: String, _ values: CVarArg...) -> String {
+    String(format: changeText(key), locale: .current, arguments: values)
+}
+
 /// An ingredient-specific equality reviewed for one offer, before normalization.
 struct ComparisonConversion: Codable, Equatable {
     var sourceLiteral: String
@@ -213,19 +217,84 @@ extension CoreDomain.ComparisonResult {
     }
 }
 
+extension ComparisonRequest {
+    func verdictName(for offer: PackOffer) -> String {
+        let fallback = tr(offer.id == offerA.id ? "Pack A" : "Pack B")
+        guard !offer.label.isEmpty else { return fallback }
+        if let offerB, offerA.label.localizedCaseInsensitiveCompare(offerB.label) == .orderedSame {
+            return fallback + " · " + offer.label
+        }
+        return offer.label
+    }
+}
+
 /// One usable unit in the requested measure. Rates can be smaller than one cent.
 func comparisonUnitPriceText(_ cents: Rational, in unit: UnitOfMeasure, currency: Currency, locale: Locale) -> String {
+    comparisonRateLabel(cents, basis: "1 " + unit.comparisonLabel(for: .one), currency: currency, locale: locale).text
+}
+
+private func comparisonRateLabel(_ cents: Rational, basis: String, currency: Currency, locale: Locale) -> (amount: String, text: String) {
     let style = groceryMoneyStyle(currency, locale: locale)
         .precision(.fractionLength(2...4)).rounded(rule: .toNearestOrAwayFromZero)
-    let unitLabel = unit.comparisonLabel(for: .one)
     if cents > .zero, cents.numerator <= (cents.denominator - 1) / 100 {
-        return message("Less than %@ per 1 %@", (Decimal(1) / 10_000).formatted(style), unitLabel)
+        let threshold = (Decimal(1) / 10_000).formatted(style)
+        return (threshold, packFormat("Less than %1$@ per %2$@", threshold, basis))
     }
     let dollars = Decimal(cents.numerator) / Decimal(cents.denominator) / 100
     // A reduced fraction in cents terminates within four dollar decimals
     // precisely when its denominator divides 100.
-    let key = 100 % cents.denominator == 0 ? "%@ per 1 %@" : "About %@ per 1 %@"
-    return message(key, dollars.formatted(style), unitLabel)
+    let key = 100 % cents.denominator == 0 ? "%1$@ per %2$@" : "About %1$@ per %2$@"
+    let amount = dollars.formatted(style)
+    return (amount, packFormat(key, amount, basis))
+}
+
+/// Keep the same readable denominator for both shelf prices. Compare the original
+/// rational rates, even when two different prices round to the same display value.
+struct ComparisonShelfRates {
+    let first: String?
+    let second: String?
+    let verdict: String?
+
+    init(inputs: ComparisonRequest, result: CoreDomain.ComparisonResult, currency: Currency, locale: Locale) {
+        guard let unit = result.unit else { first = nil; second = nil; verdict = nil; return }
+        let a = inputs.unitPrice(of: inputs.offerA)
+        let b = inputs.offerB.flatMap { inputs.unitPrice(of: $0) }
+        let scale: (basis: String, factor: Rational)?
+        switch unit {
+        case .gram, .milliliter:
+            scale = (unit == .gram ? "100 g" : "100 mL", try! Rational(100))
+        case .kilogram, .liter:
+            scale = (unit == .kilogram ? "100 g" : "100 mL", try! Rational(1, 10))
+        default: scale = nil
+        }
+        var basis = "1 " + unit.comparisonLabel(for: .one)
+        var firstRate = a, secondRate = b
+        if let scale {
+            // Extreme, valid inputs may only fit in the original denominator.
+            if let scaled = try? (a.map { try $0.multiplied(by: scale.factor) },
+                                  b.map { try $0.multiplied(by: scale.factor) }) {
+                basis = scale.basis
+                (firstRate, secondRate) = scaled
+            }
+        }
+        let aLabel = firstRate.map { comparisonRateLabel($0, basis: basis, currency: currency, locale: locale) }
+        let bLabel = secondRate.map { comparisonRateLabel($0, basis: basis, currency: currency, locale: locale) }
+        first = aLabel?.text
+        second = bLabel?.text
+        guard let a, let b, let aLabel, let bLabel, let other = inputs.offerB,
+              result.offerA.isResolved, result.offerB?.isResolved == true,
+              result.offerA.packsToBuy != 0 else { verdict = nil; return }
+        if a == b {
+            verdict = packFormat("Same unit price · %@", aLabel.text)
+        } else {
+            let name = inputs.verdictName(for: a < b ? inputs.offerA : other)
+            if aLabel.amount == bLabel.amount {
+                verdict = packFormat("%@ has the lower unit price before rounding.", name)
+            } else {
+                verdict = packFormat("Lower unit price · %1$@ · %2$@", name, a < b ? aLabel.text : bLabel.text)
+            }
+        }
+    }
 }
 
 /// Keep ordinary cooking fractions exact. Long conversion fractions need a readable

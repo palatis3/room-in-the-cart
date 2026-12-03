@@ -6,6 +6,78 @@ import SQLite3
 @testable import RoomInTheCart
 
 final class AppModelTests: XCTestCase {
+    @MainActor
+    func testShelfRatesAndSingleSizeCheckoutForRiceWithAndWithoutStock() throws {
+        var draft = ComparisonDraft(currency: .usd)
+        draft.item = "Rice"
+        draft.unit = .gram
+        draft.aLabel = "Small"
+        draft.aQuantity = "500"
+        draft.aPrice = "4.50"
+        draft.bLabel = "Large"
+        draft.setPackUnit(.kilogram, for: .b)
+        draft.bQuantity = "0.750"
+        draft.bPrice = "6.30"
+        let locale = Locale(identifier: "en_US")
+        // At 1,250 g a mixed purchase could cost $10.80; this calculator compares one size at a time.
+        for (need, winner, centsA, centsB, leftoverA, leftoverB) in [
+            ("300", "a", 450, 630, 200, 450), ("700", "b", 900, 630, 300, 50),
+            ("1250", "b", 1350, 1260, 250, 250)
+        ] {
+            draft.needed = need
+            let request = try ComparisonModel(draft: draft).request()
+            let result = try PackComparison.evaluate(request)
+            XCTAssertEqual(result.preferredOfferID, winner)
+            XCTAssertEqual(result.offerA.totalCost?.minorUnits, Int64(centsA))
+            XCTAssertEqual(result.offerB?.totalCost?.minorUnits, Int64(centsB))
+            XCTAssertEqual(result.offerA.leftover, try Rational(Int64(leftoverA)))
+            XCTAssertEqual(result.offerB?.leftover, try Rational(Int64(leftoverB)))
+            let rates = ComparisonShelfRates(inputs: request, result: result, currency: .usd, locale: locale)
+            XCTAssertEqual(rates.first, packFormat("%1$@ per %2$@", "$0.90", "100 g"))
+            XCTAssertEqual(rates.second, packFormat("%1$@ per %2$@", "$0.84", "100 g"))
+            XCTAssertTrue(try XCTUnwrap(rates.verdict).contains("Large"))
+        }
+        draft.needed = "300"
+        draft.stock = "300"
+        draft.bPrice = ""
+        let covered = try ComparisonModel(draft: draft).request()
+        let noPurchase = try PackComparison.evaluate(covered)
+        XCTAssertEqual(noPurchase.offerA.totalCost?.minorUnits, 0)
+        XCTAssertEqual(noPurchase.offerB?.packsToBuy, 0)
+        XCTAssertNil(ComparisonShelfRates(inputs: covered, result: noPurchase, currency: .usd, locale: locale).verdict)
+        draft.stock = ""
+        let missing = try ComparisonModel(draft: draft).request()
+        let unknown = try PackComparison.evaluate(missing)
+        XCTAssertNil(unknown.preferredOfferID)
+        XCTAssertNil(ComparisonShelfRates(inputs: missing, result: unknown, currency: .usd, locale: locale).verdict)
+    }
+
+    @MainActor
+    func testShelfRateVerdictDistinguishesRoundingAndFreePackTies() throws {
+        var draft = ComparisonDraft(currency: .mxn)
+        draft.needed = "1"
+        draft.aLabel = "Azul"
+        draft.aQuantity = "3000"
+        draft.aPrice = "1.00"
+        draft.bLabel = "Rojo"
+        draft.bQuantity = "3001"
+        draft.bPrice = "1.00"
+        let locale = Locale(identifier: "es_MX")
+        let request = try ComparisonModel(draft: draft).request()
+        let result = try PackComparison.evaluate(request)
+        XCTAssertNil(result.preferredOfferID)
+        let rates = ComparisonShelfRates(inputs: request, result: result, currency: .mxn, locale: locale)
+        XCTAssertEqual(rates.first, rates.second)
+        XCTAssertEqual(rates.verdict, packFormat("%@ has the lower unit price before rounding.", "Rojo"))
+        draft.aPrice = "0"
+        draft.bPrice = "0"
+        let free = try ComparisonModel(draft: draft).request()
+        let tied = try PackComparison.evaluate(free)
+        XCTAssertEqual(tied.offerA.packsToBuy, 1)
+        let freeRates = ComparisonShelfRates(inputs: free, result: tied, currency: .mxn, locale: locale)
+        XCTAssertEqual(freeRates.verdict, packFormat("Same unit price · %@", try XCTUnwrap(freeRates.first)))
+    }
+
     func testPesoAndDollarReadbackAcrossUSAndMexicanLocales() {
         for identifier in ["en_US", "es_US", "es_MX", "en_MX"] {
             let locale = Locale(identifier: identifier)

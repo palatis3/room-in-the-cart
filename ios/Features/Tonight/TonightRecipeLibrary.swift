@@ -149,7 +149,10 @@ extension TonightRecipeLibrary {
         let rows = try read(file(scope))
         guard rows.allSatisfy({ $0.key.pantryID == scope.pantry && $0.key.owner == scope.owner }) else { throw TonightMealModel.Failure.unavailable }
         guard let workspace, !rows.isEmpty else { return rows }
-        let available = Dictionary(grouping: workspace.mealTemplates + workspace.dinnerPlanning.acceptedDinners.map(\.template), by: \.id)
+        let saved = workspace.mealTemplates + workspace.dinnerPlanning.acceptedDinners.map(\.template)
+        let savedIDs = Set(saved.map(\.id))
+        let catalog = DinnerPatternCatalog.patterns.filter { !savedIDs.contains($0.id) }
+        let available = Dictionary(grouping: saved + catalog, by: \.id)
         let current = rows.filter { row in
             available[row.key.recipeID]?.contains { recipe in
                 recipe.revision == row.recipeRevision && recipe.ingredients.contains { $0.id == row.key.ingredientID }

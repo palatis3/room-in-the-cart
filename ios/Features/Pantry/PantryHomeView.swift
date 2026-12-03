@@ -54,6 +54,7 @@ enum PantrySheet: Identifiable {
 /// Composition owns authorization and migration. This surface never activates a database.
 struct PantryHomeView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.pantryDigestAccess) private var digestAccess
     @ObservedObject var model: PantryModel
     let accessAllowed: Bool
@@ -61,6 +62,7 @@ struct PantryHomeView: View {
     var offersStaplePrompts = false
     var allowsPackageReview = false
     var household: HouseholdModel?
+    var mealPreview: PantryDinnerShelfPreview? = nil
     var holdsLoadedReview: () -> Bool = { false }
     var recoveredHistoryAccess: (@MainActor () -> Bool)? = nil
     var initialSheet: Binding<PantrySheet?>? = nil
@@ -68,6 +70,7 @@ struct PantryHomeView: View {
     var openShelfLot: ((UUID) -> Void)? = nil
     @State private var sheet: PantrySheet?
     @State private var selectedLocation: InventoryLocation?
+    @State private var openMealIdeas = false
     @ObservedObject private var digestStore = PantryDigestStore.shared
     @Environment(\.scenePhase) private var scene
     @State private var clock = Date()
@@ -107,9 +110,9 @@ struct PantryHomeView: View {
     @AccessibilityFocusState private var checkFocused: Bool
     @AccessibilityFocusState private var focusedLot: UUID?
 
-    private var shelf: some View {
+    private func shelf(checks: [PantryDigestDocument.HomeCheck]) -> some View {
         ScrollViewReader { reader in
-            pantryList.modifier(PantryEntryPresentation(model: model, accessAllowed: accessAllowed, sheet: $sheet,
+            pantryList(checks: checks).modifier(PantryEntryPresentation(model: model, accessAllowed: accessAllowed, sheet: $sheet,
                 holdsLoadedReview: holdsLoadedReview, handlesReview: sheet != nil, revealSavedLot: { id in
                     revealLot(id, reader: reader)
                 }))
@@ -157,8 +160,14 @@ struct PantryHomeView: View {
     }
 
     var body: some View {
-        shelf
+        let checks = homeChecks
+        let showsMealShortcut = offersTonight && !checks.isEmpty && !typeSize.isAccessibilitySize
+        return shelf(checks: checks)
+            .navigationDestination(isPresented: $openMealIdeas) {
+                TonightEntry(pantryDiscovery: true)
+            }
             .onChange(of: toolsScope) { _, scope in
+                openMealIdeas = false
                 if openToolsScope != scope { openToolsScope = nil }
                 toolResult = nil
                 selectedLocation = nil
@@ -180,11 +189,20 @@ struct PantryHomeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if accessAllowed && model.phase == .ready && openToolsScope == nil {
+                    if showsMealShortcut {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button { openMealIdeas = true } label: {
+                                Text(pantryText("Meal ideas"))
+                            }
+                            .accessibilityLabel(pantryText("What can I make?"))
+                            .accessibilityIdentifier("pantry.discoverMeals")
+                        }
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             openToolsScope = toolsScope
                         } label: {
-                            if typeSize.isAccessibilitySize {
+                            if typeSize.isAccessibilitySize || widthClass == .compact {
                                 Image(systemName: "slider.horizontal.3")
                             } else {
                                 Text(pantryText("Pantry tools"))
@@ -391,7 +409,12 @@ struct PantryHomeView: View {
         }
     }
 
-    private var pantryList: some View {
+    private var homeChecks: [PantryDigestDocument.HomeCheck] {
+        guard let basis = digestBasis, let digest, digest.basis == basis, let lots = model.snapshot?.lots else { return [] }
+        return digest.document.earliestHomeChecks(lots: lots, now: clock, zone: .current, location: selectedLocation)
+    }
+
+    private func pantryList(checks: [PantryDigestDocument.HomeCheck]) -> some View {
         Group {
             if accessAllowed {
                 JournalList {
@@ -422,10 +445,18 @@ struct PantryHomeView: View {
                             .padding(.vertical, 4)
                             .listRowBackground(Theme.canvas)
                         }
-                        if let digestAccess, let basis = digestBasis, let digest, digest.basis == basis {
-                            let checks = digest.document.earliestHomeChecks(lots: snapshot.lots, now: clock, zone: .current, location: selectedLocation)
-                            if let first = checks.first {
-                                Section { checkCard(first, checks: checks, access: digestAccess) }
+                        if let digestAccess, let first = checks.first {
+                            Section { checkCard(first, checks: checks, access: digestAccess) }
+                        }
+                        if offersTonight, checks.isEmpty || typeSize.isAccessibilitySize {
+                            Section {
+                                Button { openMealIdeas = true } label: {
+                                    HStack {
+                                        if let mealPreview { mealPreview } else { PantryDinnerLabel() }
+                                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                                            .foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                                    }.contentShape(Rectangle())
+                                }.buttonStyle(.plain).accessibilityIdentifier("pantry.discoverMeals")
                             }
                         }
                         Section {

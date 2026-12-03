@@ -93,8 +93,14 @@ public enum MealEligibilityPolicy {
         }
         if let available = settings.availableAppliances {
             if let required = evidence?.requiredAppliances {
-                let kitchen = Set(available.map(normalized))
-                let missing = required.filter { !kitchen.contains(normalized($0)) }
+                // The bundled recipes publish this appliance as “Stovetop” and “Estufa”.
+                // A saved kitchen remains usable after changing the app language.
+                func applianceKey(_ label: String) -> String {
+                    let key = normalized(label)
+                    return key == "estufa" ? "stovetop" : key
+                }
+                let kitchen = Set(available.map(applianceKey))
+                let missing = required.filter { !kitchen.contains(applianceKey($0)) }
                 if !missing.isEmpty { result.blocked.append(.appliancesUnavailable(missing)) }
             } else { result.unresolved.append(.appliancesUnknown) }
         }
@@ -138,7 +144,13 @@ public enum MealEligibilityPolicy {
         return evaluate(profile: .init(revision: profile.revision, settings: food), ingredients: labels, evidence: evidence)
     }
     public static func evaluate(profile: MealPreferenceProfile?, template: MealTemplate) -> Result {
-        evaluate(profile: profile, ingredients: template.ingredients.map(\.name), evidence: template.eligibilityEvidence,
-                 reviewedElapsedMinutes: template.leadTimeMinutes)
+        let names = template.ingredients.flatMap { ingredient -> [String] in
+            // An edited line cannot inherit aliases for a food the author replaced.
+            guard let forms = ingredient.formNames,
+                  forms.contains(where: { normalized($0) == normalized(ingredient.name) }) else { return [ingredient.name] }
+            return forms
+        }
+        return evaluate(profile: profile, ingredients: names, evidence: template.eligibilityEvidence,
+                        reviewedElapsedMinutes: template.leadTimeMinutes)
     }
 }

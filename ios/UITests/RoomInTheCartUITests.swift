@@ -179,6 +179,9 @@ final class RoomInTheCartUITests: XCTestCase {
         let dinners = app.navigationBars["Dinners"]
         XCTAssertTrue(dinners.waitForExistence(timeout: 8))
         tapVisibleControl(app.buttons["dinner.tonight"])
+        let discovery = app.navigationBars["What can I make?"]
+        XCTAssertTrue(discovery.waitForExistence(timeout: 8))
+        tap(app.buttons["pantryMeals.library"])
         XCTAssertTrue(chooser.waitForExistence(timeout: 8))
         tapVisibleControl(app.buttons["tonight.addRecipe"])
         let editor = app.navigationBars["Enter a recipe"]
@@ -186,9 +189,12 @@ final class RoomInTheCartUITests: XCTestCase {
         tapVisibleControl(editor.buttons["Cancel"])
         XCTAssertTrue(editor.waitForNonExistence(timeout: 8))
         XCTAssertTrue(chooser.waitForExistence(timeout: 8))
-        let returnToDinners = chooser.buttons.matching(NSPredicate(format: "label IN %@", ["Dinners", "Close"])).firstMatch
-        tapVisibleControl(returnToDinners)
+        tapVisibleControl(chooser.buttons.firstMatch)
         XCTAssertTrue(chooser.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(discovery.waitForExistence(timeout: 8))
+        let returnToDinners = discovery.buttons.matching(NSPredicate(format: "label IN %@", ["Dinners", "Close"])).firstMatch
+        tapVisibleControl(returnToDinners)
+        XCTAssertTrue(discovery.waitForNonExistence(timeout: 8))
         XCTAssertTrue(dinners.waitForExistence(timeout: 8))
     }
 
@@ -1741,7 +1747,7 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(unitSummary.label.contains("$0.40 per 1 item"))
         XCTAssertTrue(element("bCostSummary").label.contains("$0.3333 per 1 item"))
         let decision = app.descendants(matching: .any).matching(identifier: "comparisonDecision").firstMatch
-        XCTAssertTrue(decision.waitForExistence(timeout: 5) && decision.isHittable)
+        revealFullyInComparison(decision)
         XCTAssertTrue(decision.label.contains("Pack B"))
         assertScope("Item-only comparison")
         assertContains("whole pickup fits your budget")
@@ -1799,6 +1805,37 @@ final class RoomInTheCartUITests: XCTestCase {
         picker.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         app.selectGroceryCurrency(code: "USD", label: "Dólares estadounidenses (USD)")
         XCTAssertEqual(picker.value as? String, "Dólares estadounidenses (USD)")
+    }
+
+    func testMexicanSpanishPackVerdictSeparatesCheckoutAndUnitPriceAtLargestText() {
+        launch(language: "es", region: "MX", largeDark: true)
+        openEmptyComparison()
+        for entry in [("itemName", "Huevos"), ("needed", "6"), ("aQuantity", "6"), ("aPrice", "32"),
+                      ("bQuantity", "12"), ("bPrice", "48")] {
+            type([entry])
+        }
+        compare()
+
+        let scope = element("comparisonPackScope")
+        revealFullyInComparison(scope)
+        XCTAssertTrue(scope.label.localizedCaseInsensitiveContains("un solo tamaño"), scope.label)
+        let checkout = element("comparisonDecision")
+        revealFullyInComparison(checkout)
+        XCTAssertTrue(checkout.label.localizedCaseInsensitiveContains("Paquete A"), checkout.label)
+        XCTAssertTrue(checkout.label.contains("MXN"), checkout.label)
+        XCTAssertTrue(checkout.label.contains("32.00"), checkout.label)
+        screenshot("Seis huevos — gasto de hoy — es-MX AX5")
+
+        let unitPrice = element("comparisonUnitDecision")
+        revealFullyInComparison(unitPrice)
+        XCTAssertTrue(unitPrice.label.localizedCaseInsensitiveContains("Paquete B"), unitPrice.label)
+        XCTAssertTrue(unitPrice.label.contains("4.00"), unitPrice.label)
+        screenshot("Menor precio por unidad — es-MX AX5")
+        let largerPack = element("bCostSummary")
+        reveal(largerPack)
+        XCTAssertTrue(largerPack.label.contains("48.00"), largerPack.label)
+        XCTAssertTrue(largerPack.label.contains("4.00"), largerPack.label)
+        screenshot("Precio por huevo del paquete de doce — es-MX AX5")
     }
 
     func testPesoComparisonReopensInEnglishAfterSpanishUSSelection() {
@@ -1924,6 +1961,7 @@ final class RoomInTheCartUITests: XCTestCase {
         firstPrice.typeText(XCUIKeyboardKey.delete.rawValue + "5")
         XCTAssertEqual(firstPrice.value as? String, "3.45")
         dismissComparisonKeyboard("comparison.done.aPrice")
+        tap(app.buttons["comparisonItemLimitDisclosure"])
         type([("itemCap", "5.50")])
         compare()
 
@@ -2503,6 +2541,8 @@ final class RoomInTheCartUITests: XCTestCase {
     }
 
     private func launch(language: String = "en", region: String = "US", reset: Bool = true, largeDark: Bool = false, contentSize: UIContentSizeCategory? = nil) {
+        // On iOS 17, XCTest's in-app snapshot logging can crash in the log-quarantine callback.
+        if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
         app.launchArguments = ["--ui-testing", "-AppleLanguages", "(\(language))", "-AppleLocale", "\(language)_\(region)",
                                "-appearance", largeDark ? "dark" : "light"]
         if reset { app.launchArguments.append("--reset-test-workspace") }
@@ -2548,7 +2588,10 @@ final class RoomInTheCartUITests: XCTestCase {
             if groupPackFields { type(fields) }
             else { for field in fields { type([field]) } }
         }
-        if let cap { type([("itemCap", cap)]) }
+        if let cap {
+            tap(app.buttons["comparisonItemLimitDisclosure"])
+            type([("itemCap", cap)])
+        }
     }
 
     private func compare() {
@@ -2644,26 +2687,48 @@ final class RoomInTheCartUITests: XCTestCase {
         )).element
     }
 
-    private func revealComparisonInput(_ field: XCUIElement, scrollUpToFind: Bool) {
-        let form = app.collectionViews.firstMatch
+    private func revealComparisonInput(_ field: XCUIElement, scrollUpToFind: Bool, forCenteredTap: Bool = false) {
         for _ in 0..<12 {
-            let viewport = visibleFormArea(in: form.exists ? form.frame : app.frame)
+            let viewport = comparisonInputViewport()
             guard viewport.height > 44 else { break }
             let frame = field.exists ? field.frame : .zero
-            if !frame.isEmpty, field.isHittable, viewport.contains(frame) { return }
-            app.scrollForm(in: viewport.insetBy(dx: 12, dy: 4),
+            // AX5 can expose a whole Form row as one text-field element. For
+            // a center tap, keep a complete 44-point target on screen; tests
+            // tapping the edge of a price box still require its entire frame.
+            let tapArea = forCenteredTap ? frame.insetBy(dx: max(0, (frame.width - 44) / 2),
+                                                         dy: max(0, (frame.height - 44) / 2)) : frame
+            if !frame.isEmpty, field.isHittable, viewport.contains(tapArea) { return }
+            var dragArea = viewport.insetBy(dx: 12, dy: 4)
+            if !frame.isEmpty {
+                // scrollForm drags between 20% and 80% of this area. A
+                // proportional drag avoids overshooting a partially visible row.
+                let height = min(dragArea.height, max(72, abs(frame.midY - viewport.midY) / 0.6))
+                dragArea = dragArea.insetBy(dx: 0, dy: (dragArea.height - height) / 2)
+            }
+            app.scrollForm(in: dragArea,
                            upward: frame.isEmpty ? scrollUpToFind : frame.midY > viewport.midY, besideFields: true)
         }
-        XCTFail("The comparison input must be visible above the tab bar or keyboard: \(field)")
+        XCTFail("The comparison input \(field) at \(field.exists ? field.frame : .zero) must be reachable in \(comparisonInputViewport())")
     }
 
-    private func focusComparisonInput(_ field: XCUIElement, id: String) {
+    private func comparisonInputViewport() -> CGRect {
+        let form = app.collectionViews.firstMatch
+        var area = visibleFormArea(in: form.exists ? form.frame : app.frame)
+        let compareAboveKeyboard = app.buttons["comparison.compareWhileEditing"]
+        if compareAboveKeyboard.exists, compareAboveKeyboard.isHittable {
+            area.size.height = max(0, min(area.maxY, compareAboveKeyboard.frame.minY) - area.minY)
+        }
+        return area
+    }
+
+    private func focusComparisonInput(_ field: XCUIElement) {
+        // On compact iOS 17, the Form reports a field as hittable even when
+        // only its caption is visible. Scroll the actual input above the
+        // keyboard and tab bar, then tap inside its editable bounds.
         reveal(field)
-        if id == "itemName" {
-            // Tap the center of the multiline name on both TextView and TextField runtimes.
+        revealComparisonInput(field, scrollUpToFind: true, forCenteredTap: true)
+        XCTContext.runActivity(named: "Tap the visible editor at \(field.frame)") { _ in
             field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        } else {
-            field.tap()
         }
     }
 
@@ -2699,17 +2764,16 @@ final class RoomInTheCartUITests: XCTestCase {
             let field = comparisonInput(id)
             // A partially exposed row can be hittable underneath the software keyboard.
             if let previousDone {
-                let keyboard = app.keyboards.firstMatch
                 if app.buttons[previousDone].exists &&
-                    (!field.exists || !field.isHittable || (keyboard.exists && field.frame.midY >= keyboard.frame.minY)) {
+                    (!field.exists || !field.isHittable || !comparisonInputViewport().contains(field.frame)) {
                     dismissComparisonKeyboard(previousDone)
                 }
             }
-            focusComparisonInput(field, id: id)
+            focusComparisonInput(field)
             let fieldDone = app.buttons["comparison.done." + id]
             if !fieldDone.exists && !fieldDone.waitForExistence(timeout: 3) {
                 if let previousDone, app.buttons[previousDone].exists { dismissComparisonKeyboard(previousDone) }
-                focusComparisonInput(field, id: id)
+                focusComparisonInput(field)
                 guard fieldDone.exists || fieldDone.waitForExistence(timeout: 3) else {
                     XCTFail("The comparison field must own keyboard focus before typing: " + id)
                     return

@@ -149,12 +149,11 @@ import XCTest
     private func enterNewBatch(name: String, amount: String) {
         let nameField = app.textFields["Actual food or freezer batch"]
         tap(nameField); nameField.typeText(name)
-        let done = app.buttons["Done"]
-        XCTAssertTrue(done.waitForExistence(timeout: 5) && done.isHittable)
-        done.tap()
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"))
+        XCTAssertEqual(nameField.value as? String, name)
+        // Keep the adjacent fields in one editing session before reviewing the switch.
         let amountField = app.textFields["Confirmed usable amount"]
         tap(amountField); amountField.typeText(amount)
+        let done = app.buttons["Done"]
         XCTAssertTrue(done.waitForExistence(timeout: 5) && done.isHittable)
         done.tap()
         XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"))
@@ -288,7 +287,7 @@ import XCTest
             let area = scrollableArea(), frame = control.frame
             let center = CGPoint(x: frame.minX + frame.width * 0.92, y: frame.midY)
             if control.isHittable && area.insetBy(dx: 0, dy: 8).contains(center) { break }
-            scroll(upward: center.y > area.maxY)
+            scroll(upward: center.y > area.maxY, in: area)
         }
         XCTAssertTrue(control.isHittable)
         if control.value as? String == "0" { control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() }
@@ -301,20 +300,26 @@ import XCTest
     private func reveal(_ target: XCUIElement) {
         for attempt in 0..<24 {
             if target.exists && target.isHittable { return }
-            let upward = target.exists && !target.frame.isEmpty ? target.frame.midY > scrollableArea().midY : attempt < 16
-            scroll(upward: upward)
+            let area = scrollableArea()
+            let upward = target.exists && !target.frame.isEmpty ? target.frame.midY > area.midY : attempt < 16
+            scroll(upward: upward, in: area)
         }
         XCTAssertTrue(target.exists && target.isHittable, target.debugDescription)
     }
     private func scrollableArea() -> CGRect {
-        let bounds = app.frame
-        let keyboard = app.keyboards.allElementsBoundByIndex.filter { $0.exists }.map { $0.frame.minY }.min() ?? bounds.maxY
-        let bar = app.navigationBars.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }.map { $0.frame.maxY }.max() ?? bounds.minY + 200
-        let top = max(bounds.minY + 200, min(bar + 12, keyboard - 140)), bottom = min(bounds.maxY - 70, keyboard - 16)
-        return CGRect(x: bounds.minX + 24, y: top, width: bounds.width - 48, height: max(80, bottom - top))
+        let screen = app.frame
+        let form = app.collectionViews.firstMatch
+        let viewport = form.exists ? form.frame.intersection(screen) : screen
+        let bar = app.navigationBars.firstMatch
+        let top = bar.exists ? max(viewport.minY, bar.frame.maxY + 12) : viewport.minY + 12
+        // The prediction strip and the full-width Done bar intercept drags above the keyboard.
+        let obstructions = [app.buttons["Done"], app.otherElements["SystemInputAssistantView"], app.keyboards.firstMatch]
+        let coveredFrom = obstructions.filter { $0.exists }.map { $0.frame.minY }.min() ?? viewport.maxY
+        let bottom = min(viewport.maxY - 16, screen.maxY - 70, coveredFrom - 16)
+        return CGRect(x: viewport.minX + 24, y: top, width: viewport.width - 48, height: max(1, bottom - top))
     }
-    private func scroll(upward: Bool) {
-        let area = scrollableArea(), origin = app.coordinate(withNormalizedOffset: .zero), bounds = app.frame
+    private func scroll(upward: Bool, in area: CGRect) {
+        let bounds = app.frame, origin = app.coordinate(withNormalizedOffset: .zero)
         let high = area.minY + area.height * 0.2, low = area.minY + area.height * 0.8
         origin.withOffset(CGVector(dx: area.midX - bounds.minX, dy: (upward ? low : high) - bounds.minY))
             .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: area.midX - bounds.minX, dy: (upward ? high : low) - bounds.minY)))

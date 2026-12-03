@@ -61,6 +61,11 @@ import RecordArchive
         }
         let current = await restore(read())
         XCTAssertEqual(current, foodID)
+        var countedZero = read(lots: [])
+        countedZero.confirmedZeroFoods = [foodID]
+        let knownEmpty = await restore(countedZero)
+        XCTAssertEqual(knownEmpty, foodID)
+        XCTAssertEqual(reopened.reviews.first?.ingredients.first?.confirmedShoppingShortfall?.amount, q(2).amount)
         let smaller = ConfirmedStockLot(id: UUID(), foodID: foodID, name: "Wraps", usable: q(1), confirmedAt: now)
         let lowerStock = await restore(read(lots: [smaller]))
         XCTAssertEqual(lowerStock, foodID)
@@ -485,5 +490,238 @@ import RecordArchive
         XCTAssertTrue(model.followingMeals.isEmpty)
         XCTAssertTrue(model.suggestions.isEmpty)
         XCTAssertTrue(changed.freeLots.isEmpty); XCTAssertTrue(changed.unresolvedFoods.contains(food))
+    }
+}
+
+extension TonightMealModelTests {
+    private func freshPantry(_ rows: [(String, Quantity)], workspace: LedgerWorkspace = LedgerWorkspace(),
+                             useFirst: Set<Int> = []) -> TonightMealModel.Input {
+        var foods: [TonightMealModel.Food] = []
+        var lots: [ConfirmedStockLot] = []
+        for (i, row) in rows.enumerated() {
+            let id = UUID()
+            foods.append(.init(id: id, name: row.0, detail: "", productUnit: row.1.unit))
+            lots.append(.init(id: UUID(), foodID: id, name: row.0, usable: row.1, confirmedAt: now, useFirst: useFirst.contains(i)))
+        }
+        return .init(workspace: workspace, ledgerRevision: 1,
+            basis: .init(originID: UUID(), inventoryRevision: 1, sourceHeads: []),
+            foods: foods, freeLots: lots, unresolvedFoods: [], sources: [])
+    }
+
+    func testFreshCatalogConfirmsExactFormsTogetherChecksEquipmentAndNeverUsesARecipeSlot() async throws {
+        let recipe = DinnerPatternCatalog.patterns[0]
+        let rows = Array(zip(["Arroz cocido", "Frijoles cocidos", "Granos de elote"], try recipe.ingredients.map { try XCTUnwrap($0.quantity) }))
+        let pantry = freshPantry(rows + [("Dry rice", q(99)), ("Rice", q(99))])
+        let model = TonightMealModel()
+        await model.refresh(authorize: { true }, load: { pantry })
+        XCTAssertEqual(model.pantryIdeas.count, 3)
+        XCTAssertEqual(model.pantryIdeas.first?.id, recipe.id)
+        XCTAssertTrue(model.savedRecipes.isEmpty)
+        XCTAssertTrue(model.suggestions.isEmpty)
+        XCTAssertFalse(model.pantryIdeas.contains { $0.readiness == .ready })
+        XCTAssertTrue(model.matches.isEmpty)
+        var links: [UUID:UUID] = [:]
+        for (index, ingredient) in recipe.ingredients.enumerated() {
+            let candidates = model.suggestedFoods(for: ingredient, in: recipe)
+            XCTAssertEqual(candidates.map(\.id), [pantry.foods[index].id])
+            links[ingredient.id] = candidates.first?.id
+        }
+        try model.confirmSuggestions(links, for: recipe)
+        XCTAssertTrue(model.pantryIdeas.first?.review.allIngredientsCovered == true)
+        XCTAssertEqual(model.pantryIdeas.first?.readiness, .needsReview)
+        try model.confirmEquipment(for: recipe)
+        XCTAssertEqual(model.pantryIdeas.first?.readiness, .ready)
+        XCTAssertEqual(model.input?.workspace, pantry.workspace)
+        XCTAssertTrue(model.isBundledRecipe(recipe))
+        model.invalidate()
+        XCTAssertTrue(model.pantryIdeas.isEmpty)
+        XCTAssertFalse(model.isBundledRecipe(recipe))
+        await model.refresh(authorize: { true }, load: { pantry })
+        XCTAssertTrue(model.matches.isEmpty)
+        XCTAssertTrue(model.requiresEquipmentCheck(for: recipe))
+    }
+
+    func testCatalogShortageSeparatesPartialConfirmedAbsenceUnknownAndAmbiguity() async throws {
+        let recipe = DinnerPatternCatalog.patterns[1]
+        let pea = recipe.ingredients[2], sauce = recipe.ingredients[1]
+        var rows = try recipe.ingredients.map { ($0.name, try XCTUnwrap($0.quantity)) }
+        rows[1].1 = Quantity(amount: try Rational(3, 4), unit: .cup, originalLiteral: "3/4")
+        rows.append((pea.name, q(8)))
+        var pantry = freshPantry(rows)
+        let model = TonightMealModel()
+        await model.refresh(authorize: { true }, load: { pantry })
+        let foodIDs = pantry.foods.map(\.id)
+        let allLinks = Dictionary(uniqueKeysWithValues: zip(recipe.ingredients.map(\.id), foodIDs))
+        XCTAssertThrowsError(try model.confirmSuggestions(allLinks, for: recipe))
+        XCTAssertTrue(model.matches.isEmpty, "An ambiguous group must not partially apply")
+        try model.confirmSuggestions([recipe.ingredients[0].id: foodIDs[0], sauce.id: foodIDs[1]], for: recipe)
+        try model.confirmEquipment(for: recipe)
+        @MainActor func idea() throws -> TonightMealModel.PantryIdea { try XCTUnwrap(model.pantryIdeas.first { $0.id == recipe.id }) }
+        XCTAssertEqual(try idea().uncertainIngredients.map(\.id), [pea.id])
+        XCTAssertEqual(try idea().missingIngredients.map(\.id), [sauce.id])
+        XCTAssertEqual(try XCTUnwrap(try idea().missingIngredients.first?.confirmedShoppingShortfall).amount, try Rational(1,4))
+        try model.confirmAbsent(recipeID: recipe.id, ingredientID: pea.id)
+        XCTAssertEqual(try idea().readiness, .missingSeveral)
+        XCTAssertTrue(model.isConfirmedAbsent(recipeID: recipe.id, ingredientID: pea.id))
+        try model.match(recipeID: recipe.id, ingredientID: pea.id, foodID: foodIDs[2])
+        XCTAssertEqual(try idea().readiness, .missingOne)
+        XCTAssertFalse(model.isConfirmedAbsent(recipeID: recipe.id, ingredientID: pea.id))
+        pantry.partiallyUncountedFoods = [foodIDs[1]]
+        await model.refresh(authorize: { true }, load: { pantry })
+        XCTAssertTrue(model.matches.isEmpty)
+        try model.confirmSuggestions([sauce.id: foodIDs[1]], for: recipe)
+        let unknown = try XCTUnwrap(try idea().uncertainIngredients.first { $0.id == sauce.id })
+        XCTAssertTrue(unknown.hasUnresolvedStock)
+        XCTAssertNil(unknown.confirmedShoppingShortfall)
+        XCTAssertTrue(try idea().missingIngredients.isEmpty)
+    }
+
+    func testGeneralBrowseRanksReadyFirstAndFocusedBatchKeepsItsOwnOrder() async throws {
+        let readyIngredient = MealIngredient(name: "Local ready", quantity: q(2))
+        let priorityIngredient = MealIngredient(name: "Use first", quantity: q(4))
+        var ready = MealTemplate(title: "First dinner", ingredients: [readyIngredient])
+        var usesBatch = MealTemplate(title: "Second dinner", ingredients: [priorityIngredient])
+        var facts = MealEligibilityEvidence(); facts.requiredAppliances = []
+        ready.eligibilityEvidence = facts; usesBatch.eligibilityEvidence = facts
+        let pantry = freshPantry([(readyIngredient.name,q(2)), (priorityIngredient.name,q(1))],
+                                workspace: LedgerWorkspace(mealTemplates: [ready, usesBatch]), useFirst: [1])
+        let useFirst = pantry.freeLots[1]
+        for model in [TonightMealModel(), TonightMealModel(batch: .init(originID: pantry.basis.originID, lotID: useFirst.id))] {
+            await model.refresh(authorize: { true }, load: { pantry })
+            try model.match(recipeID: ready.id, ingredientID: readyIngredient.id, foodID: pantry.foods[0].id)
+            try model.match(recipeID: usesBatch.id, ingredientID: priorityIngredient.id, foodID: useFirst.foodID)
+            XCTAssertEqual(model.suggestions.first?.id, usesBatch.id)
+            XCTAssertEqual(model.pantryIdeas.first?.id, model.batch == nil ? ready.id : usesBatch.id)
+            if model.batch != nil { XCTAssertEqual(model.pantryIdeas.map(\.id), [usesBatch.id]) }
+        }
+    }
+
+    func testReadyWithMeasuredFoodAndHandCheckedSeasoningKeepsUnmeasuredFact() async throws {
+        let beans = MealIngredient(name: "Prepared beans", quantity: q(2))
+        let salt = MealIngredient(name: "Salt to taste", quantity: nil, checkedWithoutAmount: true)
+        var recipe = MealTemplate(title: "Seasoned beans", ingredients: [beans, salt])
+        var kitchen = MealEligibilityEvidence()
+        kitchen.requiredAppliances = []
+        recipe.eligibilityEvidence = kitchen
+        let stock = freshPantry([(beans.name, q(2))], workspace: .init(mealTemplates: [recipe]))
+        let model = TonightMealModel()
+        await model.refresh(authorize: { true }, load: { stock })
+        try model.match(recipeID: recipe.id, ingredientID: beans.id, foodID: stock.foods[0].id)
+        let idea = try XCTUnwrap(model.pantryIdeas.first { $0.id == recipe.id })
+        XCTAssertEqual(idea.readiness, .ready)
+        XCTAssertTrue(TonightMealModel.canChoose(idea.review))
+        XCTAssertTrue(idea.review.hasHandCheckedIngredients)
+        XCTAssertFalse(idea.review.allIngredientsCovered)
+        XCTAssertTrue(idea.uncertainIngredients.isEmpty)
+        XCTAssertTrue(idea.missingIngredients.isEmpty)
+        XCTAssertNil(idea.review.ingredients.first { $0.id == salt.id }?.coverage)
+    }
+
+    func testReviewedStovetopAndEstufaSurviveLanguageChangesWithoutSubstitutingAnotherAppliance() {
+        let english = DinnerPatternCatalog.templates { $0 }[1]
+        let spanish = DinnerPatternCatalog.templates { $0 == "Stovetop" ? "Estufa" : $0 }[1]
+        for (available, recipe) in [("Estufa", english), ("Stovetop", spanish)] {
+            var settings = MealPreferenceSettings()
+            settings.availableAppliances = [available]
+            let saved = MealPreferenceProfile(settings: settings)
+            XCTAssertTrue(MealEligibilityPolicy.evaluate(profile: saved, template: recipe).eligible)
+            XCTAssertEqual(saved.settings.availableAppliances, [available])
+            settings.availableAppliances = ["Microwave"]
+            XCTAssertFalse(MealEligibilityPolicy.evaluate(profile: .init(settings: settings), template: recipe).eligible)
+        }
+    }
+
+    func testOptInCatalogBindingReopensWithoutSavedRecipeAndCannotTransferToPersonalCopy() async throws {
+        let recipe = DinnerPatternCatalog.patterns[0]
+        let rice = recipe.ingredients[0]
+        var input = freshPantry([(rice.name, try XCTUnwrap(rice.quantity))])
+        let owner = String(repeating: "b", count: 64)
+        input.feedbackOwner = owner
+        let model = TonightMealModel()
+        await model.refresh(authorize: { true }, load: { input })
+        try model.confirmSuggestions([rice.id: input.foods[0].id], for: recipe)
+        let memory = try XCTUnwrap(model.rememberedCandidate(recipe: recipe, ingredient: rice))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = TonightProductMemory(folder: folder)
+        let scope = TonightProductMemory.Scope(ledger: UUID(), pantry: input.basis.originID, owner: owner)
+        XCTAssertTrue(try store.records(scope).isEmpty)
+        try store.replace(nil, with: memory, scope: scope, authorized: { true })
+        input.rememberedProducts = try store.records(scope, in: input.workspace)
+        model.invalidate()
+        await model.refresh(authorize: { true }, load: { input })
+        XCTAssertEqual(model.matches[recipe.id]?[rice.id], input.foods[0].id)
+        let copy = TonightMealModel.Input(workspace: .init(mealTemplates: [recipe]), ledgerRevision: 2,
+            basis: input.basis, foods: input.foods, freeLots: input.freeLots, unresolvedFoods: [], sources: [],
+            feedbackOwner: owner, rememberedProducts: [memory])
+        await model.refresh(authorize: { true }, load: { copy })
+        XCTAssertNil(model.matches[recipe.id]?[rice.id])
+        XCTAssertFalse(model.isBundledRecipe(recipe))
+    }
+
+    func testMorePossibleFormsRanksPastaFirstWithoutCreditingAnyUnreviewedFood() async throws {
+        let pasta = DinnerPatternCatalog.patterns[1]
+        let amounts = try pasta.ingredients.map { try XCTUnwrap($0.quantity) }
+        let pantry = freshPantry(Array(zip(["Pasta corta seca", "Salsa de tomate", "Chícharos"], amounts)) +
+                                 [("Granos de maíz", amounts[2]), ("Tortilla", q(4))])
+        let model = TonightMealModel()
+        await model.refresh(authorize: { true }, load: { pantry })
+        XCTAssertEqual(model.pantryIdeas.map(\.suggestedMatchCount), [3, 1, 1])
+        XCTAssertEqual(model.pantryIdeas.first?.id, DinnerPatternCatalog.patterns[1].id)
+        XCTAssertFalse(model.pantryIdeas.contains { $0.review.hasConfirmedPantryFood || $0.readiness == .ready })
+    }
+
+    func testCatalogAliasesCanExcludeAFormButCannotClearWheatOrGlutenRestrictions() async throws {
+        let recipe = DinnerPatternCatalog.patterns[2]
+        var settings = MealPreferenceSettings()
+        settings.exclusions = ["gluten", "wheat"]
+        var workspace = LedgerWorkspace()
+        try workspace.dinnerPlanning.updateMealPreferences(settings, expectedRevision: nil)
+        let pantry = freshPantry(try recipe.ingredients.map { ($0.name, try XCTUnwrap($0.quantity)) }, workspace: workspace)
+        let model = TonightMealModel()
+        await model.refresh(authorize: { true }, load: { pantry })
+        let links = Dictionary(uniqueKeysWithValues: zip(recipe.ingredients.map(\.id), pantry.foods.map(\.id)))
+        try model.confirmSuggestions(links, for: recipe)
+        let review = try XCTUnwrap(model.pantryIdeas.first { $0.id == recipe.id })
+        XCTAssertEqual(review.readiness, .needsReview)
+        XCTAssertTrue(review.review.eligibility.unresolved.contains(.ingredientsUnknown))
+        XCTAssertFalse(TonightMealModel.canChoose(review.review))
+        XCTAssertFalse(MealEligibilityPolicy.evaluate(profile: workspace.dinnerPlanning.privateMealPreferences, template: recipe).eligible)
+        settings.exclusions = ["repollo"]
+        let exclusions = MealEligibilityPolicy.evaluate(profile: .init(settings: settings), template: recipe)
+        XCTAssertTrue(exclusions.blocked.contains(.excluded("repollo")))
+        XCTAssertTrue(exclusions.unresolved.contains(.ingredientsUnknown))
+        var reviewed = recipe
+        reviewed.eligibilityEvidence?.reviewedIngredientDetails = ["wheat flour"]
+        settings.exclusions = ["wheat"]
+        XCTAssertTrue(MealEligibilityPolicy.evaluate(profile: .init(settings: settings), template: reviewed).blocked.contains(.excluded("wheat")))
+    }
+
+    func testPublishedCatalogFactsHaveStableLineIDsAndSavedIDCollisionKeepsItsOwnFacts() async throws {
+        let english = DinnerPatternCatalog.templates { $0 }
+        let localized = DinnerPatternCatalog.templates { "localized " + $0 }
+        for (left, right) in zip(english, localized) {
+            try left.validate()
+            try right.validate()
+            XCTAssertEqual(left.revision, 1)
+            XCTAssertEqual(left.id, right.id)
+            XCTAssertNotEqual(left.title, right.title)
+            XCTAssertEqual(left.ingredients.map(\.id), right.ingredients.map(\.id))
+            XCTAssertEqual(left.ingredients.map(\.quantity), right.ingredients.map(\.quantity))
+            XCTAssertEqual(left.recipeSteps?.count, 2)
+        }
+        let original = DinnerPatternCatalog.patterns[0]
+        var edited = original
+        edited.title = "Edited local meal"
+        edited.ingredients[0].name = "Unrelated food"
+        let pantry = freshPantry([("Arroz cocido", q(2))], workspace: .init(mealTemplates: [edited]))
+        let model = TonightMealModel()
+        await model.refresh(authorize: { true }, load: { pantry })
+        XCTAssertFalse(model.isBundledRecipe(original))
+        XCTAssertFalse(model.isBundledRecipe(edited))
+        XCTAssertEqual(model.pantryIdeas.filter { $0.id == original.id }.map(\.review.recipe), [edited])
+        XCTAssertTrue(model.suggestedFoods(for: edited.ingredients[0], in: edited).isEmpty)
+        await model.refresh(authorize: { false }, load: { pantry })
+        XCTAssertTrue(model.pantryIdeas.isEmpty)
     }
 }

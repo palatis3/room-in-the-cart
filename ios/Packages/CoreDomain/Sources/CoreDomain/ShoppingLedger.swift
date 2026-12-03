@@ -170,6 +170,9 @@ public struct MealIngredient: Codable, Equatable, Sendable, Identifiable {
     public var quantity: Quantity?
     public var notes: String
     public var exclusions: [String]
+    /// Alternate names for the same ingredient form, such as cooked rice / arroz cocido.
+    /// These are names only. They cannot establish the contents of a packaged food.
+    public var formNames: [String]? = nil
     /// Verbatim ingredient line in an imported recipe, including any unconfirmed package or range.
     public var originalWording: String?
     /// Older blank amounts remain unresolved. Only an explicit review can set this flag.
@@ -227,6 +230,10 @@ public struct MealTemplate: Codable, Equatable, Sendable, Identifiable {
         try uniqueIDs(ingredients.map(\.id)); try uniqueIDs(servingGroups.map(\.id))
         for ingredient in ingredients {
             try ledgerText(ingredient.name, nonempty: true, maximum: 512)
+            if let names = ingredient.formNames {
+                guard names.count <= 16 else { throw LedgerError.invalid("ingredientNames") }
+                try MealEligibilityPolicy.validateTerms(names)
+            }
             if let original = ingredient.originalWording { try ledgerText(original, maximum: 32768) }
             guard ingredient.checkedWithoutAmount != true || ingredient.quantity == nil else { throw LedgerError.invalid("ingredientReview") }
             try ledgerText(ingredient.notes); try ingredient.quantity?.validate(); try validateExclusions(ingredient.exclusions)

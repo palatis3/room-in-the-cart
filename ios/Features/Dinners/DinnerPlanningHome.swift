@@ -312,7 +312,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             switch sheet.destination {
             case .tonight:
                 NavigationStack {
-                    TonightEntry().toolbar {
+                    TonightEntry(pantryDiscovery: true).toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button(ledgerText("Close")) { plannerSheet = nil }
                         }
@@ -524,7 +524,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     private var tonightLink: some View {
         Group {
             if #available(iOS 18, *) {
-                NavigationLink { TonightEntry() } label: { tonightLabel }
+                NavigationLink { TonightEntry(pantryDiscovery: true) } label: { tonightLabel }
             } else {
                 // Pushing from this observed list can stall during layout on iOS 17.
                 Button { plannerSheet = PlannerSheet(destination: .tonight) } label: { tonightLabel }
@@ -534,7 +534,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
 
     private var tonightLabel: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label(dinnerText("Match my recipes to My Pantry"), systemImage: "carrot")
+            Label(pantryText("What can I make?"), systemImage: "fork.knife")
             if needsPantrySetup { Text(dinnerText("Set up My Pantry to use food you have at home.")).font(.footnote).foregroundStyle(Theme.secondary) }
         }
     }

@@ -20,11 +20,11 @@ struct NewComparisonDestination: View {
         } else if appeared {
             ComparisonView(draft: draft)
         } else {
-            ProgressView(tr("Compare pack prices"))
+            ProgressView(changeText("Compare pack prices"))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.canvas)
                 .background { ComparisonAppearanceObserver { appeared = true } }
-                .navigationTitle(tr("Compare pack prices"))
+                .navigationTitle(changeText("Compare pack prices"))
                 .navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -136,9 +136,13 @@ struct ComparisonView: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var stockExpanded: Bool
+    @State private var limitExpanded: Bool
+    @State private var firstNameExpanded: Bool
+    @State private var secondNameExpanded: Bool
     private enum MissingInput: Hashable, Identifiable {
         case price(ComparisonPack)
         case amount(ComparisonPack)
+        case conversion(ComparisonPack)
         var id: Self { self }
     }
     @State private var missingInput: MissingInput?
@@ -159,6 +163,9 @@ struct ComparisonView: View {
         _model = StateObject(wrappedValue: model)
         _reviewing = State(initialValue: saved != nil)
         _stockExpanded = State(initialValue: !draft.stock.isEmpty || !draft.protected.isEmpty)
+        _limitExpanded = State(initialValue: !draft.cap.isEmpty)
+        _firstNameExpanded = State(initialValue: !draft.aLabel.isEmpty)
+        _secondNameExpanded = State(initialValue: !draft.bLabel.isEmpty)
     }
 
     var body: some View {
@@ -179,6 +186,17 @@ struct ComparisonView: View {
                     }
             } else {
                 editor
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if focusedPrice != nil || inputFocused != nil {
+                            Button(typeSize.isAccessibilitySize && !model.draft.usesSinglePack ? changeText("Compare") : compareActionTitle,
+                                   action: updateResult)
+                                .buttonStyle(PrimaryAction())
+                                .accessibilityLabel(compareActionTitle)
+                                .accessibilityIdentifier("comparison.compareWhileEditing")
+                                .padding(.horizontal, 16).padding(.vertical, 4)
+                                .background(Theme.canvas)
+                        }
+                    }
                     .toolbar {
                         if let field = focusedPrice ?? inputFocused {
                             ToolbarItem(placement: .topBarTrailing) {
@@ -212,7 +230,7 @@ struct ComparisonView: View {
             Text(error)
         }
         .workingSurface()
-        .navigationTitle(tr("Compare pack prices"))
+        .navigationTitle(changeText("Compare pack prices"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.canvas, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
@@ -269,6 +287,18 @@ struct ComparisonView: View {
                 model.draft.setUsableAmount(literal, unit: unit, for: pack)
                 updateResult()
             }
+        case .conversion(let pack):
+            let first = pack == .a
+            let label = first ? model.draft.aLabel : model.draft.bLabel
+            PackConversionEditor(packLabel: label.isEmpty ? tr(first ? "Pack A" : "Pack B") : label,
+                                 sourceUnit: first ? model.draft.aUnit : model.draft.bUnit,
+                                 targetUnit: model.draft.unit, conversion: Binding(
+                get: { first ? model.draft.aConversion : model.draft.bConversion },
+                set: { conversion in
+                    if first { model.draft.aConversion = conversion } else { model.draft.bConversion = conversion }
+                    updateResult()
+                }
+            ))
         }
     }
 
@@ -303,9 +333,17 @@ struct ComparisonView: View {
     }
 
     private var editor: some View {
+        ScrollViewReader { scroll in
+            editorFields.onChange(of: limitExpanded) { _, expanded in
+                if expanded { scroll.scrollTo("comparisonLimitEntry") }
+            }
+        }
+    }
+
+    private var editorFields: some View {
         WorkingForm {
             Section {
-                Text(tr("What are you buying?")).marketJournalTitle()
+                Text(changeText("Compare packs")).marketJournalTitle()
                 WorkingField(tr("Item name")) {
                     TextField(tr("Item name"), text: $model.draft.item, prompt: Text(verbatim: ""), axis: .vertical)
                         .textFieldStyle(WorkingInputStyle())
@@ -321,7 +359,7 @@ struct ComparisonView: View {
                 if model.draft.hasMoneyEntries {
                     Text(changeText("Clear both pack prices and the item spending limit to change currency."))
                 } else {
-                    Text(tr("For example, if you need 500 g of oats, enter 500 and choose grams. Then enter the weight and price of each box."))
+                    Text(changeText("Enter how much you need, then check the usable amount and price on each pack."))
                 }
             }
             offerSection("Pack A", label: $model.draft.aLabel, quantity: $model.draft.aQuantity, unit: $model.draft.aUnit, price: $model.draft.aPrice, conversion: $model.draft.aConversion, prefix: "a")
@@ -337,8 +375,15 @@ struct ComparisonView: View {
                 offerSection("Pack B", label: $model.draft.bLabel, quantity: $model.draft.bQuantity, unit: $model.draft.bUnit, price: $model.draft.bPrice, conversion: $model.draft.bConversion, prefix: "b")
             }
             Section {
-                entry(groceryCurrencyLabel("Item spending limit (%@, optional)", model.draft.currency), text: $model.draft.cap, id: "itemCap", keyboard: .decimalPad)
-            } footer: { Text(tr("This limit covers this item only. Other groceries, fees and taxes are not included.")) }
+                let title = changeText("Spending limit for this item")
+                DisclosureGroup(isExpanded: $limitExpanded) {
+                    entry(groceryCurrencyLabel("Item spending limit (%@, optional)", model.draft.currency), text: $model.draft.cap, id: "itemCap", keyboard: .decimalPad)
+                        .id("comparisonLimitEntry")
+                    Text(tr("This limit covers this item only. Other groceries, fees and taxes are not included."))
+                        .font(.footnote).foregroundStyle(Theme.secondary)
+                } label: { Text(title) }
+                .disclosureGroupStyle(LabeledFormDisclosureStyle(label: title, identifier: "comparisonItemLimitDisclosure"))
+            }
             Section {
                 DisclosureGroup(isExpanded: $stockExpanded) {
                     entry(tr("Available at home"), text: $model.draft.stock, id: "stock")
@@ -353,11 +398,15 @@ struct ComparisonView: View {
             }
             if let error = model.error { errorRow(error) }
             Section {
-                Button(model.draft.usesSinglePack ? ledgerText("Review this pack only") : tr("Compare enough food"), action: updateResult)
+                Button(compareActionTitle, action: updateResult)
                 .buttonStyle(PrimaryAction()).accessibilityIdentifier("compare")
                 .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             }
         }
+    }
+
+    private var compareActionTitle: String {
+        model.draft.usesSinglePack ? ledgerText("Review this pack only") : changeText("Compare packs")
     }
 
     private func entry(_ label: String, text: Binding<String>, id: String, keyboard: UIKeyboardType = .numbersAndPunctuation) -> some View {
@@ -396,30 +445,43 @@ struct ComparisonView: View {
             }), id: prefix + "Unit")
             let priceID = prefix + "Price"
             let priceLabel = groceryCurrencyLabel("Price for one pack (%@)", model.draft.currency)
-            WorkingField(priceLabel) {
-                ComparisonPriceInput(id: priceID, label: priceLabel, text: price, active: $focusedPrice)
-                    .modifier(WorkingInputBorder(isFocused: focusedPrice == priceID))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .simultaneousGesture(TapGesture().onEnded { focusedPrice = priceID })
-            WorkingField(tr("Pack name (optional)")) {
-                TextField(tr("Pack name (optional)"), text: label, prompt: Text(verbatim: ""), axis: .vertical)
-                    .textFieldStyle(WorkingInputStyle())
-                    .focused($inputFocused, equals: prefix + "Label").accessibilityIdentifier(prefix + "Label")
-                    .frame(minHeight: 44)
+            if typeSize.isAccessibilitySize {
+                // Keep the large editor in the Form's own focus system as the
+                // decimal keyboard changes the available viewport.
+                entry(priceLabel, text: price, id: priceID, keyboard: .decimalPad)
+            } else {
+                WorkingField(priceLabel) {
+                    ComparisonPriceInput(id: priceID, label: priceLabel, text: price, active: $focusedPrice)
+                        .modifier(WorkingInputBorder(isFocused: focusedPrice == priceID))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .simultaneousGesture(TapGesture().onEnded { focusedPrice = priceID })
             }
             PackConversionControl(packLabel: label.wrappedValue.isEmpty ? tr(title) : label.wrappedValue,
                                   sourceUnit: unit.wrappedValue, targetUnit: model.draft.unit,
                                   conversion: conversion, identifier: prefix + "Conversion")
+            let nameTitle = tr("Pack name (optional)")
+            DisclosureGroup(isExpanded: prefix == "a" ? $firstNameExpanded : $secondNameExpanded) {
+                TextField(nameTitle, text: label, axis: .vertical)
+                    .textFieldStyle(WorkingInputStyle())
+                    .focused($inputFocused, equals: prefix + "Label").accessibilityIdentifier(prefix + "Label")
+                    .frame(minHeight: 44)
+            } label: { Text(nameTitle) }
+            .disclosureGroupStyle(LabeledFormDisclosureStyle(label: nameTitle, identifier: prefix + "PackName"))
             if let identity = priceIdentity {
                 let scope = PantryDigestScope(origin: priceAccess?.scope.origin ?? identity.actorID, identity: identity)
                 PackPaidPriceEditor(product: model.draft.item, currency: model.draft.currency, packLabel: label.wrappedValue, quantity: quantity,
                                     unit: unit, price: price, access: priceAccess, current: { priceIdentity == identity }, prefix: prefix)
                     .id(scope.owner + scope.origin.uuidString + prefix + model.draft.currency.rawValue)
             }
-        } header: { Text(tr(title)) } footer: {
-            Text(tr("Enter the usable amount, not just the printed pack size. Leave an unknown weight, yield or price blank."))
+        } header: {
+            Text(tr(title)).font(.system(.title3, design: .serif, weight: .semibold))
+                .textCase(nil).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+        } footer: {
+            if prefix == "a" {
+                Text(changeText("For a deal such as 2 for $5, check what one pack costs on its own. Leave the price blank if you don’t know."))
+            }
         }
     }
 
@@ -441,48 +503,37 @@ struct ComparisonView: View {
     }
 
     private func resultList(_ result: CoreDomain.ComparisonResult, inputs: ComparisonRequest) -> some View {
-        List {
+        let rates = ComparisonShelfRates(inputs: inputs, result: result, currency: model.draft.currency, locale: locale)
+        return List {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(tr("Item-only comparison")).font(.subheadline.weight(.semibold))
                     Text(model.draft.item.isEmpty ? tr("One item") : model.draft.item).marketJournalTitle()
                         .accessibilityFocused($resultFocused, equals: .summary)
-                    if let summary = result.purchaseSummary {
-                        Text(summary).font(.headline).accessibilityIdentifier("comparisonPurchaseSummary")
-                    } else if inputs.offerB == nil, let cost = result.offerA.totalCost {
-                        Text(message("Item cost to buy enough: %@", moneyText(cost, locale: locale)))
-                            .font(.headline).accessibilityIdentifier("comparison.singleTotal")
-                    } else if let preferred = result.preferredOfferID, let offer = preferred == inputs.offerA.id ? inputs.offerA : inputs.offerB {
-                        let name = offer.label.isEmpty ? tr(preferred == inputs.offerA.id ? "Pack A" : "Pack B") : offer.label
-                        Label(message("%@ costs less for this need", name), systemImage: "checkmark.circle")
-                            .font(.headline).accessibilityElement(children: .combine)
-                            .accessibilityIdentifier("comparisonDecision")
-                    } else {
-                        Label(tr("Cost unresolved"), systemImage: "questionmark.circle").font(.headline)
+                    if let need = inputs.needed {
+                        Text(message("Total need: %@ %@", need.originalLiteral, need.unit.comparisonLabel(for: need.amount)))
+                            .font(.subheadline.weight(.medium)).monospacedDigit()
                     }
-                    if let preferred = result.preferredOfferID, let choice = preferred == inputs.offerA.id ? result.offerA : result.offerB {
-                        if let count = choice.wholePacksText, let amount = choice.purchasedAmount, let unit = result.unit {
-                            Text(verbatim: count + " · " + comparisonAmountText(amount, locale: locale) + " " + unit.comparisonLabel(for: amount))
-                                .font(.subheadline.weight(.semibold)).accessibilityIdentifier("comparisonPurchaseCount")
-                        }
-                        if let headroom = choice.itemLimitText {
-                            Text(verbatim: headroom).font(.subheadline).accessibilityIdentifier("comparisonPurchaseHeadroom")
-                        }
+                    Text(changeText("Buying one pack size")).font(.subheadline.weight(.semibold))
+                        .accessibilityIdentifier("comparisonPackScope")
+                    checkoutDecision(result, inputs: inputs)
+                    if let verdict = rates.verdict {
+                        comparisonLabel(verdict, icon: "ruler", id: "comparisonUnitDecision")
+                            .font(.subheadline.weight(.medium)).monospacedDigit()
                     }
-                    Divider()
-                    Text(tr("Cost in whole packs")).font(.subheadline.weight(.semibold))
+                    Divider().padding(.vertical, 2)
                     Text(comparisonCurrencyText(model.draft.currency)).font(.subheadline)
                     if let cap = inputs.itemCap {
                         Text(message("Item spending limit: %@", moneyText(cap, locale: locale)))
                             .font(.subheadline).monospacedDigit()
                             .accessibilityIdentifier("comparisonItemLimit")
                     }
-                    costLine(inputs.offerA, result: result.offerA, fallback: tr("Pack A"), unitPrice: inputs.unitPrice(of: inputs.offerA), unit: result.unit)
+                    costLine(inputs.offerA, result: result.offerA, fallback: tr("Pack A"), rate: rates.first, unit: result.unit)
                     if let offer = inputs.offerB, let second = result.offerB {
-                        costLine(offer, result: second, fallback: tr("Pack B"), unitPrice: inputs.unitPrice(of: offer), unit: result.unit)
+                        Divider()
+                        costLine(offer, result: second, fallback: tr("Pack B"), rate: rates.second, unit: result.unit)
                     }
                 }
-                .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
+                .fixedSize(horizontal: false, vertical: true).padding(.vertical, 8)
                 .foregroundStyle(Theme.ink)
                 .listRowBackground(Theme.surface)
                 recoveryActions(for: .a, result: result.offerA)
@@ -491,11 +542,9 @@ struct ComparisonView: View {
                 if let second = inputs.offerB { setAsidePicker(inputs, second: second) }
             }
             Section {
+                Text(tr("Item-only comparison")).font(.headline).accessibilityAddTraits(.isHeader)
                 Text(tr("Other groceries, fees and taxes are not included. This does not establish whether the whole pickup fits your budget."))
                     .foregroundStyle(Theme.secondary)
-                if let need = inputs.needed {
-                    ComparisonMetric(message("Total need: %@ %@", need.originalLiteral, need.unit.comparisonLabel(for: need.amount)))
-                }
                 let stock = inputs.confirmedAtHome
                 let stockText = stock.map { pQuantity($0.originalLiteral, unit: $0.unit, singular: $0.amount == .one, language: nil) }
                 ComparisonMetric(ledgerFormat("Confirmed at home for this need: %@", stockText ?? recordsText("Not entered")),
@@ -542,12 +591,73 @@ struct ComparisonView: View {
         .accessibilityIdentifier("comparisonResultsScroll")
     }
 
+    private func checkoutDecision(_ result: CoreDomain.ComparisonResult, inputs: ComparisonRequest) -> some View {
+        let resolved = result.offerA.isResolved && (result.offerB?.isResolved ?? true)
+        return VStack(alignment: .leading, spacing: 4) {
+            if result.offerA.packsToBuy == 0 {
+                comparisonLabel(tr("No packs needed for this item."), icon: "checkmark.circle", id: "comparisonPurchaseSummary")
+                    .font(.headline)
+                if let cost = result.offerA.totalCost {
+                    Text(message("Item cost to buy enough: %@", moneyText(cost, locale: locale)))
+                        .font(.subheadline).accessibilityIdentifier("comparison.singleTotal")
+                }
+            } else if let summary = result.purchaseSummary {
+                comparisonLabel(summary, icon: "equal.circle", id: "comparisonPurchaseSummary").font(.headline)
+            } else if inputs.offerB == nil, let cost = result.offerA.totalCost {
+                comparisonLabel(message("Item cost to buy enough: %@", moneyText(cost, locale: locale)),
+                                icon: "basket", id: "comparison.singleTotal").font(.headline)
+            } else if let id = result.preferredOfferID, let second = inputs.offerB, let b = result.offerB,
+                      let aCost = result.offerA.totalCost, let bCost = b.totalCost {
+                let firstWins = id == inputs.offerA.id
+                let offer = firstWins ? inputs.offerA : second
+                let choice = firstWins ? result.offerA : b
+                let cost = firstWins ? aCost : bCost
+                let otherCost = firstWins ? bCost : aCost
+                let fallback = tr(firstWins ? "Pack A" : "Pack B")
+                let name = offer.label.isEmpty ? packTitle(offer, fallback: fallback) : inputs.verdictName(for: offer)
+                comparisonLabel(packFormat("%1$@ today · %2$@", moneyText(cost, locale: locale), name),
+                                icon: "checkmark.circle", id: "comparisonDecision").font(.headline)
+                if let difference = try? otherCost.subtracting(cost) {
+                    Text(packFormat("%@ less than buying the other option.", moneyText(difference, locale: locale)))
+                        .font(.subheadline).accessibilityIdentifier("comparisonCheckoutDifference")
+                }
+                if let count = choice.wholePacksText, let amount = choice.purchasedAmount, let unit = result.unit {
+                    Text(count + " · " + comparisonAmountText(amount, locale: locale) + " " + unit.comparisonLabel(for: amount))
+                        .font(.subheadline).accessibilityIdentifier("comparisonPurchaseCount")
+                }
+                if let headroom = choice.itemLimitText {
+                    Text(headroom).font(.subheadline).accessibilityIdentifier("comparisonPurchaseHeadroom")
+                }
+            } else {
+                Label(tr("Cost unresolved"), systemImage: "questionmark.circle").font(.headline)
+            }
+        }
+        .monospacedDigit()
+        .foregroundStyle(resolved ? Theme.onSelection : Theme.warning)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(resolved ? Theme.selection : Theme.warningSurface, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    // On iOS 17 Label can pass its identifier to both the symbol and the
+    // title. The full spoken verdict belongs to the text alone.
+    private func comparisonLabel(_ title: String, icon: String, id: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: icon).accessibilityHidden(true)
+            Text(verbatim: title).accessibilityIdentifier(id)
+        }
+    }
+
     @ViewBuilder private func recoveryActions(for pack: ComparisonPack, result: OfferResult) -> some View {
         if result.issues.contains(.priceUnknown) {
             recoveryAction(pack.priceTitle, id: pack.rawValue + "AddPrice") { missingInput = .price(pack) }
         }
         if result.issues.contains(.usableQuantityUnknown) {
             recoveryAction(pack.amountTitle, id: pack.rawValue + "AddAmount") { missingInput = .amount(pack) }
+        }
+        if result.issues.contains(.usableConversionUnknown) {
+            let title = tr(pack == .a ? "Pack A" : "Pack B") + " · " + tr("Add ingredient conversion")
+            recoveryAction(title, id: pack.rawValue + "AddConversion") { missingInput = .conversion(pack) }
         }
     }
 
@@ -571,8 +681,8 @@ struct ComparisonView: View {
     }
 
     private func costLine(_ offer: PackOffer, result: OfferResult, fallback: String,
-                          unitPrice: Rational?, unit: UnitOfMeasure?) -> some View {
-        let title = offer.label.isEmpty ? fallback : fallback + " · " + offer.label
+                          rate: String?, unit: UnitOfMeasure?) -> some View {
+        let title = packTitle(offer, fallback: fallback)
         let cost = result.totalCost.map { moneyText($0, locale: locale) } ?? tr("Cost unresolved")
         return VStack(alignment: .leading, spacing: 3) {
             ViewThatFits(in: .horizontal) {
@@ -591,19 +701,24 @@ struct ComparisonView: View {
                     .font(.subheadline)
             }
             if let packs = result.packsToBuy, packs > 0, let price = offer.price {
-                WholePackCalculation(count: packs, price: price)
+                WholePackCalculation(count: packs, price: price, total: result.totalCost)
             }
             if let unit, let leftover = result.leftover {
                 Text(message("Left over: %@ %@", comparisonAmountText(leftover, locale: locale), unit.comparisonLabel(for: leftover)))
                     .font(.subheadline).monospacedDigit()
             }
-            if let unitPrice, let unit {
-                Text(verbatim: comparisonUnitPriceText(unitPrice, in: unit, currency: model.draft.currency, locale: locale))
-                    .font(.subheadline).monospacedDigit()
+            if let rate {
+                Text(verbatim: rate).font(.subheadline).monospacedDigit()
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(offer.id + "CostSummary")
+    }
+
+    private func packTitle(_ offer: PackOffer, fallback: String) -> String {
+        if !offer.label.isEmpty { return fallback + " · " + offer.label }
+        guard let size = offer.usableQuantity else { return fallback }
+        return fallback + " · " + size.originalLiteral + " " + size.unit.comparisonLabel(for: size.amount)
     }
 
     private func remainingQuantity(_ amount: Rational) -> String {
@@ -660,11 +775,13 @@ private extension ComparisonPack {
 struct WholePackCalculation: View {
     let count: Int64
     let price: Money
+    var total: Money? = nil
     @Environment(\.locale) private var locale
 
     var body: some View {
         Label {
-            Text(tripFormat(count == 1 ? "%lld pack × %@" : "%lld packs × %@", count, moneyText(price, locale: locale)))
+            let equation = tripFormat(count == 1 ? "%lld pack × %@" : "%lld packs × %@", count, moneyText(price, locale: locale))
+            Text(total.map { packFormat("%1$@ = %2$@", equation, moneyText($0, locale: locale)) } ?? equation)
                 .monospacedDigit()
         } icon: {
             Image(systemName: "shippingbox").accessibilityHidden(true)
