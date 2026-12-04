@@ -1418,17 +1418,36 @@ import XCTest
         XCTAssertFalse(app.buttons["packageDate.remove"].exists)
         reveal(fullDate)
         XCTAssertEqual(fullDate.value as? String, "0")
-        let explicitWording = "Consumo preferente 15 de diciembre de 2028"
-        fill(explicitWording, into: "packageDate.wording")
-        reveal(printedSuggestion)
-        XCTAssertTrue(printedSuggestion.label.contains("2028"))
-        XCTAssertEqual(fullDate.value as? String, "0", "Transcribing the wording alone must not accept a date")
-        tapVisibleFormRow(printedSuggestion, marker: "CHOOSE_TRANSCRIBED_DATE")
-        XCTAssertEqual(fullDate.value as? String, "1")
-        tap(app.buttons["packageDate.save"])
+        let wordingField = editableElement("packageDate.wording")
+        let firstWording = "Consumo preferente 16 de diciembre de 2028"
+        let finalWording = "Consumo preferente 15 de diciembre de 2028"
+        let firstDay = try XCTUnwrap(DateComponents(calendar: Calendar(identifier: .gregorian), timeZone: .gmt,
+                                                    year: 2028, month: 12, day: 16).date)
         let december = try XCTUnwrap(DateComponents(calendar: Calendar(identifier: .gregorian), timeZone: .gmt,
                                                     year: 2028, month: 12, day: 15).date)
+        func chooseWhileTyping(_ day: Date) {
+            let center = CGVector(dx: 0.5, dy: 0.5)
+            reveal(printedSuggestion, requiredHit: center)
+            XCTAssertTrue(printedSuggestion.label.contains(formatter.string(from: day)), printedSuggestion.label)
+            XCTAssertEqual(fullDate.value as? String, "0", "Changed wording requires explicit date confirmation")
+            let keyboard = app.keyboards.firstMatch
+            XCTAssertTrue(keyboard.exists && keyboard.frame.intersects(app.frame))
+            printedSuggestion.coordinate(withNormalizedOffset: center).tap()
+            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "packageDate.done"))
+            XCTAssertFalse(printedSuggestion.exists)
+            XCTAssertEqual(fullDate.value as? String, "1")
+        }
+        reveal(wordingField, initiallyUpward: false)
+        wordingField.tap()
+        wordingField.typeText(firstWording)
+        XCTAssertEqual(wordingField.value as? String, firstWording)
+        chooseWhileTyping(firstDay)
+        reveal(wordingField, initiallyUpward: false)
+        replaceSelectedText(in: wordingField, from: firstWording, with: finalWording)
+        chooseWhileTyping(december)
+        tap(app.buttons["packageDate.save"])
         reveal(detailRow("Fecha impresa en el envase", showing: formatter.string(from: december)))
+        reveal(detailRow("Texto impreso original", showing: finalWording))
     }
 
     func testPantryManualCheckDateRemainsAvailableWhenDigestPermissionIsDenied() {
@@ -3134,12 +3153,19 @@ import XCTest
         let wording = app.textViews["scan.sourceEditor"]
         receiptTap(wording)
         wording.typeText(lines)
-        if app.buttons["scan.sourceDone"].exists { app.buttons["scan.sourceDone"].tap() }
+        let doneID = "scan.sourceDone"
+        let done = app.buttons[doneID]
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: doneID))
+        done.tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
         let label = app.textFields["scan.receipt.store"]
         receiptTap(label)
         label.typeText("Market")
-        if app.buttons["scan.sourceDone"].exists { app.buttons["scan.sourceDone"].tap() }
-        receiptTap(app.buttons["Review printed lines"])
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: doneID))
+        done.tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
+        tapReceiptFormCenter(app.buttons["Review printed lines"])
+        XCTAssertTrue(element("scan.receipt.printedHeading").waitForExistence(timeout: 8))
         let checked = app.switches["I checked the printed lines."]
         let missingCheck = app.buttons["scan.receipt.review"]
         reveal(missingCheck)
@@ -5565,17 +5591,22 @@ import XCTest
         }
         func revealPreviewControl(_ control: XCUIElement, upward: Bool) {
             let form = app.collectionViews["ledgerImportForm"]
-            let top = app.navigationBars["Add groceries"].frame.maxY
+            let summary = app.buttons["ledgerImportSummary"]
             for _ in 0..<8 {
-                let bottom = commit.frame.minY
-                if control.exists && control.isHittable && control.frame.midY > top + 8 && control.frame.midY < bottom - 8 { return }
-                let origin = app.coordinate(withNormalizedOffset: .zero)
-                let x = form.frame.maxX - 12
-                let high = origin.withOffset(CGVector(dx: x, dy: top + (bottom - top) * 0.25))
-                let low = origin.withOffset(CGVector(dx: x, dy: top + (bottom - top) * 0.75))
-                (upward ? low : high).press(forDuration: 0.05, thenDragTo: upward ? high : low)
+                let top = app.navigationBars["Add groceries"].frame.maxY + 8
+                let commitTop = commit.frame.minY
+                let bottom = (summary.exists ? min(commitTop, summary.frame.minY) : commitTop) - 8
+                guard bottom > top else { continue }
+                let margin = CGRect(x: form.frame.maxX - 24, y: top, width: 24, height: bottom - top)
+                var offset = margin.height * (upward ? 0.4 : -0.4)
+                if control.exists {
+                    let center = control.frame.midY
+                    if (top..<bottom).contains(center) && control.isHittable { return }
+                    offset = center - margin.midY
+                }
+                scrollContent(upward: offset > 0, area: margin, positioningDistance: abs(offset))
             }
-            XCTFail("Review control did not reach the visible area above Add reviewed list: " + control.debugDescription)
+            XCTFail("Review control did not reach the visible area between the navigation bar and review actions: " + control.debugDescription)
         }
         func openChoices(_ number: Int) {
             let picker = app.buttons["ledgerImportResolution-\(number)"]

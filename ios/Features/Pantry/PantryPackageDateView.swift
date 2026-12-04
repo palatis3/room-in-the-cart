@@ -114,6 +114,7 @@ struct PantryPackageDateSection: View {
                 Section(pantryText("Review the label")) {
                     WorkingField(pantryText("Original printed wording")) {
                         workingTextField(pantryText("Printed wording"), text: Binding(get: { wording }, set: { text in
+                            guard text != wording else { return }
                             wording = text; pendingMonthDay = nil; printedYear = ""
                             if selectedAI == nil { hasDay = false; confirmingCalendar = false }
                         }), axis: .vertical)
