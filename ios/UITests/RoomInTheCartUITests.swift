@@ -98,7 +98,14 @@ final class RoomInTheCartUITests: XCTestCase {
         editor.typeText("Milk\nLimes")
         tap(app.buttons["ledgerReviewImport"])
         tap(app.buttons["ledgerCommitImport"])
-        XCTAssertTrue(app.fullListGrocery(labeled: "Inspect Milk").waitForExistence(timeout: 10))
+        let count = app.staticTexts["ledger.outstandingCount"]
+        XCTAssertTrue(count.wait(for: \.label, toEqual: "2 to buy", timeout: 10))
+        let milk = app.fullListGrocery(labeled: "Inspect Milk")
+        let limes = app.fullListGrocery(labeled: "Inspect Limes")
+        reveal(milk)
+        let milkID = milk.identifier
+        reveal(limes)
+        let limesID = limes.identifier
         XCTAssertFalse(app.fullListGrocery(labeled: "Inspect Unsent oats").exists)
         tap(app.navigationBars.firstMatch.buttons.firstMatch)
         XCTAssertTrue(batch.waitForExistence(timeout: 8))
@@ -116,8 +123,13 @@ final class RoomInTheCartUITests: XCTestCase {
         editor.typeText("Red peppers")
         tap(app.buttons["ledgerReviewImport"])
         tap(app.buttons["ledgerCommitImport"])
-        XCTAssertTrue(app.fullListGrocery(labeled: "Inspect Red peppers").waitForExistence(timeout: 10))
-        XCTAssertTrue(app.fullListGrocery(labeled: "Inspect Milk").exists)
+        XCTAssertTrue(count.wait(for: \.label, toEqual: "3 to buy", timeout: 10))
+        verifyDraft()
+        reveal(milk)
+        XCTAssertEqual(milk.identifier, milkID)
+        reveal(limes)
+        XCTAssertEqual(limes.identifier, limesID)
+        reveal(app.fullListGrocery(labeled: "Inspect Red peppers"))
         XCTAssertFalse(app.fullListGrocery(labeled: "Inspect Unsent oats").exists)
     }
 
