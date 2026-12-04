@@ -273,7 +273,10 @@ import XCTest
         app.terminate()
         app.launch()
         tap(app.tabBars.buttons["Shop"])
-        tap(app.buttons["openPickupList"])
+        // Shop restores the already-open list selected before the second relaunch.
+        let restoredList = app.buttons["ledgerShopPicker"]
+        XCTAssertTrue(restoredList.waitForExistence(timeout: 8))
+        XCTAssertEqual(restoredList.label, "Shopping list")
         reveal(coffee)
         XCTAssertEqual(cornRows.count, 0)
     }
