@@ -3605,6 +3605,23 @@
         }
       }
     },
+    "Choose %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir %@"
+          }
+        }
+      }
+    },
     "Choose printed date": {
       "localizations": {
         "en": {

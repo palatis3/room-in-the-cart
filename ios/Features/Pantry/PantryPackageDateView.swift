@@ -103,9 +103,11 @@ struct PantryPackageDateSection: View {
         do { try value.validate(); return value } catch { return nil }
     }
     var body: some View {
+        let gs1 = authorized && loaded ? encodedCode?.gs1 : nil
+        let suggestedDay = gs1 == nil && !hasDay && !confirmingCalendar && pendingMonthDay == nil
+            ? PrintedPackageDate.proposedDay(in: wording, zone: zone) : nil
         WorkingForm {
             if authorized && loaded {
-                let gs1 = encodedCode?.gs1
                 let reviewingSource = gs1 != nil || preview != nil || busy
                 Section {
                     PantryBatchHeading(lot: lot)
@@ -130,7 +132,7 @@ struct PantryPackageDateSection: View {
                         LabeledContent(value.sourceLabel, value: dinnerDay(day))
                         Button(pantryText("Review a printed date instead")) { choosePrinted() }
                     } else {
-                        printedControls(showsDateSuggestion: gs1 == nil)
+                        printedControls(suggestedDay: suggestedDay)
                     }
                     LabeledContent(pantryText("Label source"), value: proposal?.selectedAI != nil ? pantryText("Encoded package date") : (photoText == nil ? pantryText("Entered by hand") : pantryText("Selected label photo")))
                     if let photoText {
@@ -185,7 +187,31 @@ struct PantryPackageDateSection: View {
         .navigationTitle(pantryText(proposal?.selectedAI == nil ? "Package date" : "Encoded package date"))
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
-        .keyboardDoneAction(visible: editing != nil, title: ledgerText("Done"), identifier: "packageDate.done") { editing = nil }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if editing != nil {
+                HStack(spacing: 12) {
+                    if authorized, loaded, editing == .wording, let day = suggestedDay, let chosen = day.date,
+                       let timeZone = TimeZone(identifier: day.timeZoneIdentifier) {
+                        let shortDate = chosen.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted,
+                                                                         locale: locale, timeZone: timeZone))
+                        Button {
+                            acceptPrintedDay(day)
+                        } label: {
+                            Text(verbatim: pantryFormat("Choose %@", shortDate))
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                                .frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(pantryText("Choose printed date") + " · " + dinnerDay(day))
+                        .accessibilityIdentifier("packageDate.chooseWhileTyping")
+                    }
+                    Spacer(minLength: 0)
+                    Button { editing = nil } label: {
+                        Text(ledgerText("Done")).fixedSize(horizontal: true, vertical: true)
+                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }.accessibilityIdentifier("packageDate.done")
+                }.font(.body.weight(.semibold)).padding(.horizontal).background(.bar)
+            }
+        }
         .onAppear { visible = true; if !loaded { load() } }
         .onChange(of: currentAccess) { _, allowed in if allowed && !loaded { load() } }
         .onDisappear { if !camera { visible = false; cancelRead() } }
@@ -210,7 +236,14 @@ struct PantryPackageDateSection: View {
         if let printed { date = printed }
     }
 
-    @ViewBuilder private func printedControls(showsDateSuggestion: Bool) -> some View {
+    private func acceptPrintedDay(_ day: MealDay) {
+        guard authorized, let chosen = day.date, PrintedPackageDate.proposedDay(in: wording, zone: zone) == day else { return }
+        date = chosen
+        hasDay = true
+        editing = nil
+    }
+
+    @ViewBuilder private func printedControls(suggestedDay: MealDay?) -> some View {
         ForEach(PrintedPackageDate.monthDayChoices(in: wording), id: \.self) { choice in
             Button(choice.label(locale: locale)) {
                 hasDay = false; selectedAI = nil; pendingMonthDay = choice; printedYear = ""; confirmingCalendar = false
@@ -235,10 +268,9 @@ struct PantryPackageDateSection: View {
                 }.buttonStyle(.bordered).accessibilityIdentifier("packageDate.confirmYear")
             }
         } else {
-            if !hasDay, !confirmingCalendar, showsDateSuggestion,
-               let printed = PrintedPackageDate.proposedDay(in: wording, zone: zone), let chosen = printed.date {
+            if editing != .wording, let printed = suggestedDay {
                 Button(pantryText("Choose printed date") + " · " + dinnerDay(printed)) {
-                    date = chosen; hasDay = true; editing = nil
+                    acceptPrintedDay(printed)
                 }.buttonStyle(.bordered).accessibilityIdentifier("packageDate.choosePrintedDay")
             }
             Toggle(pantryText("The full calendar date is clear"), isOn: Binding(

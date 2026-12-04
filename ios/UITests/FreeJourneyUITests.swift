@@ -1426,15 +1426,26 @@ import XCTest
         let december = try XCTUnwrap(DateComponents(calendar: Calendar(identifier: .gregorian), timeZone: .gmt,
                                                     year: 2028, month: 12, day: 15).date)
         func chooseWhileTyping(_ day: Date) {
-            let center = CGVector(dx: 0.5, dy: 0.5)
-            reveal(printedSuggestion, requiredHit: center)
-            XCTAssertTrue(printedSuggestion.label.contains(formatter.string(from: day)), printedSuggestion.label)
-            XCTAssertEqual(fullDate.value as? String, "0", "Changed wording requires explicit date confirmation")
+            let id = "packageDate.chooseWhileTyping"
+            let suggestion = app.buttons[id]
+            let done = app.buttons["packageDate.done"]
+            guard suggestion.wait(for: \.isHittable, toEqual: true, timeout: 8) else {
+                return XCTFail("New wording must require explicit confirmation of its date in the focused editor.")
+            }
+            XCTAssertTrue(suggestion.label.contains(formatter.string(from: day)), suggestion.label)
+            if fullDate.exists { XCTAssertEqual(fullDate.value as? String, "0") }
             let keyboard = app.keyboards.firstMatch
-            XCTAssertTrue(keyboard.exists && keyboard.frame.intersects(app.frame))
-            printedSuggestion.coordinate(withNormalizedOffset: center).tap()
+            if keyboard.exists && keyboard.frame.intersects(app.frame) {
+                XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: id))
+            }
+            XCTAssertTrue(done.isHittable && app.frame.contains(suggestion.frame))
+            XCTAssertFalse(suggestion.frame.intersects(done.frame))
+            if day == firstDay { capture("Spanish printed date available while typing") }
+            suggestion.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "packageDate.done"))
+            XCTAssertFalse(suggestion.exists)
             XCTAssertFalse(printedSuggestion.exists)
+            reveal(fullDate)
             XCTAssertEqual(fullDate.value as? String, "1")
         }
         reveal(wordingField, initiallyUpward: false)
