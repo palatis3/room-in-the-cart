@@ -340,6 +340,23 @@
           }
         }
       }
+    },
+    "Undo removal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo removal"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deshacer eliminación"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

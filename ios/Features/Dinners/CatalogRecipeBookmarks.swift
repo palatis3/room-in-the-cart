@@ -32,6 +32,7 @@ struct CatalogRecipeBookmarkButton: View {
     let recipe: MealTemplate
     private var access = BookmarkAccess()
     @State private var removeFor: CatalogRecipeBookmark?
+    @State private var removed: CatalogRecipeBookmark?
     @State private var notice: String?
     @State private var saving = false
 
@@ -42,13 +43,14 @@ struct CatalogRecipeBookmarkButton: View {
             let reference = CatalogRecipeBookmark(owner: origin.adult.mealFeedbackOwner, recipeID: recipe.id, revision: recipe.revision)
             let saved = access.ledger.workspace.catalogRecipeBookmarks.contains(reference)
             let current = BundledDinnerRegistry.contains(recipe, in: DinnerPatternCatalog.patterns, workspace: access.ledger.workspace)
-            if current || (saved && reference.recipe(in: DinnerPatternCatalog.readableEditions, workspace: access.ledger.workspace) == recipe) {
+            if current || ((saved || removed == reference) && reference.recipe(in: DinnerPatternCatalog.readableEditions, workspace: access.ledger.workspace) == recipe) {
                 VStack(alignment: .leading, spacing: 6) {
                     Button {
                         if saved { removeFor = reference }
                         else { Task { await change(reference, origin: origin, removing: false) } }
                     } label: {
-                        Label(bookmarkText(saved ? "Saved recipe" : "Save recipe"), systemImage: saved ? "bookmark.fill" : "bookmark")
+                        Label(bookmarkText(saved ? "Saved recipe" : removed == reference ? "Undo removal" : "Save recipe"),
+                              systemImage: saved ? "bookmark.fill" : "bookmark")
                             .frame(minHeight: 44, alignment: .leading)
                     }.buttonStyle(.borderless)
                         .accessibilityAddTraits(saved ? [.isSelected] : [])
@@ -69,7 +71,7 @@ struct CatalogRecipeBookmarkButton: View {
                     if notice != nil && access.ledger.hasPendingSave {
                         LedgerSaveStatus(model: access.ledger, showsLastSave: false)
                     }
-                }.onChange(of: access.scope) { _, _ in notice = nil; removeFor = nil }
+                }.onChange(of: access.scope) { _, _ in notice = nil; removeFor = nil; removed = nil }
             }
         }
     }
@@ -82,9 +84,13 @@ struct CatalogRecipeBookmarkButton: View {
         let success = await ledger.change(key: "catalog-bookmark-" + recipe.id.uuidString,
             reviewedPantryBasis: nil, authorize: { access.scope == origin }) { workspace in
                 if removing { try workspace.removeCatalogRecipe(reference, owner: origin.adult.mealFeedbackOwner) }
-                else { try workspace.saveCatalogRecipe(recipe, owner: origin.adult.mealFeedbackOwner, currentCatalog: DinnerPatternCatalog.patterns) }
+                else if removed == reference {
+                    try workspace.restoreCatalogRecipe(reference, owner: origin.adult.mealFeedbackOwner,
+                                                       readableCatalog: DinnerPatternCatalog.readableEditions)
+                } else { try workspace.saveCatalogRecipe(recipe, owner: origin.adult.mealFeedbackOwner, currentCatalog: DinnerPatternCatalog.patterns) }
             }
         guard access.scope == origin else { return }
+        if success { removed = removing ? reference : nil }
         notice = success ? bookmarkText(removing ? "Removed from Saved recipes." : "Saved privately in Dinners → Saved recipes.") :
             (ledger.error ?? bookmarkText("Couldn’t save this change. Try again."))
         UIAccessibility.post(notification: .announcement, argument: notice)

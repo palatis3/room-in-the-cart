@@ -28,7 +28,17 @@ public extension LedgerWorkspace {
         guard BundledDinnerRegistry.contains(recipe, in: currentCatalog, workspace: self) else {
             throw DinnerPlanningError.stalePreview
         }
-        let bookmark = CatalogRecipeBookmark(owner: owner, recipeID: recipe.id, revision: recipe.revision)
+        try addCatalogBookmark(CatalogRecipeBookmark(owner: owner, recipeID: recipe.id, revision: recipe.revision))
+    }
+
+    /// Undo an explicit removal while the exact published edition remains readable.
+    mutating func restoreCatalogRecipe(_ bookmark: CatalogRecipeBookmark, owner: String, readableCatalog: [MealTemplate]) throws {
+        guard bookmark.owner == owner else { throw DinnerPlanningError.forbidden }
+        guard bookmark.recipe(in: readableCatalog, workspace: self) != nil else { throw DinnerPlanningError.stalePreview }
+        try addCatalogBookmark(bookmark)
+    }
+
+    private mutating func addCatalogBookmark(_ bookmark: CatalogRecipeBookmark) throws {
         guard !catalogRecipeBookmarks.contains(bookmark) else { return }
         try Self.validateBookmark(bookmark)
         guard catalogRecipeBookmarks.count < 2000 else { throw LedgerError.invalid("catalogRecipeBookmarks") }
