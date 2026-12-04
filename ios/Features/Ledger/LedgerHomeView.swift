@@ -148,27 +148,6 @@ struct LedgerHomeView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                     .frame(minHeight: 44)
                             }.accessibilityIdentifier("ledgerInStore")
-                            if let batch = shop.importBatches.last(where: { $0.undoneAt == nil }) {
-                                let entries = shop.remainingEntries(in: batch)
-                                if !entries.isEmpty {
-                                    Button(role: .destructive) {
-                                        Task {
-                                            _ = await model.editShop(key: "undo-\(batch.id)", shopID: shop.id) { current in
-                                                guard current.revisionID == shop.revisionID else { throw LedgerError.stalePreview }
-                                                try current.undoImport(batchID: batch.id)
-                                            }
-                                            focus = model.error == nil ? .result : .error
-                                        }
-                                    } label: {
-                                        Label(ledgerFormat(entries.count == 1 ? "Undo last import · %lld entry" : "Undo last import · %lld entries", Int64(entries.count)), systemImage: "arrow.uturn.backward")
-                                            .multilineTextAlignment(.leading)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                                            .contentShape(Rectangle())
-                                    }.buttonStyle(.borderless).disabled(model.saving || model.hasPendingSave)
-                                        .accessibilityIdentifier("ledgerUndoImport")
-                                }
-                            }
                         }
                         let checked = shop.recentlyChecked.filter { !$0.isHandled }
                         if let last = checked.first {
@@ -262,6 +241,30 @@ struct LedgerHomeView: View {
         }
     }
 
+    @ViewBuilder private func lastImportUndo(in shop: ShoppingLedger) -> some View {
+        if let batch = shop.importBatches.last(where: { $0.undoneAt == nil }) {
+            let entries = shop.remainingEntries(in: batch)
+            if !entries.isEmpty {
+                Button(role: .destructive) {
+                    Task {
+                        _ = await model.editShop(key: "undo-\(batch.id)", shopID: shop.id) { current in
+                            guard current.revisionID == shop.revisionID else { throw LedgerError.stalePreview }
+                            try current.undoImport(batchID: batch.id)
+                        }
+                        focus = model.error == nil ? .result : .error
+                    }
+                } label: {
+                    Label(ledgerFormat(entries.count == 1 ? "Undo last import · %lld entry" : "Undo last import · %lld entries", Int64(entries.count)), systemImage: "arrow.uturn.backward")
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.borderless).disabled(model.saving || model.hasPendingSave)
+                    .accessibilityIdentifier("ledgerUndoImport")
+            }
+        }
+    }
+
     @ViewBuilder private func grocerySections(in shop: ShoppingLedger, groups: [LedgerListLayout.Group],
                                             dinner: ShoppingDinnerPantry.Status, hasExcludedLines: Bool,
                                             hasCheckedItems: Bool) -> some View {
@@ -269,26 +272,35 @@ struct LedgerHomeView: View {
         let packages = shop.itemPackages
         let typedBatches = shop.directEntryBatchIDs
         let departmentChoices = model.workspace.listLayout.departmentChoices(in: shop)
+        let groceryRow = { (line: ShoppingLine) in
+            row(line, shop: shop, packages: packages[line.id] ?? [], typedBatches: typedBatches,
+                exclusions: exclusions[line.id], departmentChoices: departmentChoices)
+                .id(line.id)
+        }
         if model.search.isEmpty {
             DinnerReservedPurchaseSection(shop: shop, excluding: dinner.excludedFromBuying)
         }
         DinnerPantryReviewSection(shopID: shop.id, reviews: dinner.pending,
             matching: model.search.isEmpty || dinner.pending.isEmpty ? nil : Set(shop.search(model.search).map(\.id)))
-        if groups.allSatisfy({ $0.lines.isEmpty }) {
+        let firstBuyingID = groups.first(where: { !$0.lines.isEmpty })?.lines.first?.id
+        if firstBuyingID == nil {
             Section(ledgerText("To buy")) {
                 Text(model.search.isEmpty && (hasCheckedItems || hasExcludedLines) ? quickGroceryText("No active items.") :
                     ledgerText(model.search.isEmpty ? "Add your first grocery." : "No active items match your search."))
                     .foregroundStyle(Theme.secondary)
                     .id(SearchAnchor.empty)
+                lastImportUndo(in: shop)
                 if !hasCheckedItems { recentHistory(count: 0) }
             }
         } else {
             ForEach(groups) { group in
                 Section(group.aisle.isEmpty ? ledgerText(model.workspace.listLayout.layout(for: shop).mode == .aisle ? "No aisle assigned" : "To buy") : group.aisle) {
-                    ForEach(group.lines) { line in
-                        row(line, shop: shop, packages: packages[line.id] ?? [], typedBatches: typedBatches,
-                            exclusions: exclusions[line.id], departmentChoices: departmentChoices)
-                            .id(line.id)
+                    if let first = group.lines.first, first.id == firstBuyingID {
+                        groceryRow(first)
+                        lastImportUndo(in: shop)
+                        ForEach(group.lines.dropFirst(), content: groceryRow)
+                    } else {
+                        ForEach(group.lines, content: groceryRow)
                     }
                 }
             }
