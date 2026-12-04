@@ -137,6 +137,24 @@
         }
       }
     },
+    "Create an empty list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create an empty list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear una lista vacía"
+          }
+        }
+      }
+    },
+
     "Create a named list": {
       "extractionState": "manual",
       "localizations": {
