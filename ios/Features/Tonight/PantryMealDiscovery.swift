@@ -213,7 +213,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                     forKitchen(current)
                                     if current.readiness == .missingOne, let row = current.missingIngredients.first, actionIssue == nil {
                                         Button(pantryMealText("Review missing amount for shopping")) {
-                                            if authorize(), self.idea?.review == current.review { shop(current.review, row) }
+                                            shop(current.review, row)
                                         }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantryMeals.reviewShortfall")
                                     }
                                 }
@@ -364,7 +364,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                         }
                         if current.missingIngredients.contains(where: { $0.id == row.id }) {
                             Button {
-                                if authorize(), self.idea?.review == current.review { shop(current.review, row) }
+                                shop(current.review, row)
                             } label: {
                                 Label(pantryMealText("Review missing amount for shopping"), systemImage: "cart.badge.plus")
                                     .frame(minHeight: 44, alignment: .leading)

@@ -752,14 +752,15 @@ struct TonightEntry: View {
                 discoveryRecipeID = nil
                 beginChoice(recipe)
             }, shop: { review, row in
-                guard let original, scope == original, let basis = model.input?.basis, basis == currentPantryBasis else { return }
+                guard let original, scope == original, canLoadRecipes, let basis = model.input?.basis else { return }
                 let absent: Set<UUID> = model.isConfirmedAbsent(recipeID: recipe.id, ingredientID: row.id) ? [row.id] : []
                 let route = GroceryRoute(recipe: recipe, ingredient: row.id, scope: original, discoveryMatch: review,
                                          basis: basis, confirmedAbsent: absent)
-                if canLoadRecipes, currentShortfall(route) {
-                    groceryReturn = nil
-                    groceryRoute = route
-                }
+                // Opening the sheet is a read. A successful addition has changed the ledger,
+                // but its original owner can still reopen the published receipt. The handoff
+                // revalidates currentShortfall before preparing or applying any new addition.
+                groceryReturn = nil
+                groceryRoute = route
             }, edit: { recipeToReview = $0 }, inspectFood: openFoodReview,
             recount: { lot, ingredient in
                 guard scope == original, let idea = model.pantryIdeas.first(where: { $0.review.recipe == recipe }) else { return }
