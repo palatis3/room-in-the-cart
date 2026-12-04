@@ -710,6 +710,34 @@ import XCTest
         XCTAssertFalse(app.buttons["ledgerCommitImport"].exists)
     }
 
+    func testBrowsingAnEmptyShoppingListAndCancellingCreationDoesNotCreateAPickup() {
+        launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
+        tap(app.buttons["openPickupList"])
+        let create = app.buttons["shop.createEmptyList"]
+        let picker = app.buttons["ledgerShopPicker"]
+        XCTAssertTrue(create.waitForExistence(timeout: 8))
+        XCTAssertFalse(picker.exists)
+        tap(create)
+        XCTAssertEqual(element("ledgerShopName").value as? String, "Shopping list")
+        tap(app.buttons["Cancel"])
+        XCTAssertTrue(create.waitForExistence(timeout: 8))
+
+        app.terminate()
+        launch(reset: false)
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        XCTAssertFalse(picker.exists, "Browsing, cancelling and restoring must leave the workspace without a pickup.")
+        let entry = element("quickGrocery.name")
+        tap(entry)
+        entry.typeText("Limes\n")
+        XCTAssertTrue(picker.waitForExistence(timeout: 12))
+        XCTAssertEqual(picker.label, "Shopping list")
+        app.terminate()
+        launch(reset: false)
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.fullListGrocery(labeled: "Inspect Limes").waitForExistence(timeout: 8))
+    }
+
     private func launch(reset: Bool) {
         app.launchArguments = ["--ui-testing", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if reset { app.launchArguments.append("--reset-test-workspace") }
