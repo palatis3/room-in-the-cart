@@ -206,7 +206,8 @@ import XCTest
         tap(bowlCard)
         tap(app.buttons["pantryMeals.confirmEquipment"])
         let state = app.descendants(matching: .any).matching(identifier: "pantryMeals.state." + bowlID).firstMatch
-        reveal(state)
+        let visible = NSPredicate(format: "exists == true AND hittable == true")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visible, object: state)], timeout: 8), .completed)
         XCTAssertTrue(state.label.contains("Still needed: ¼ cup") && state.label.contains("Corn kernels"), state.label)
         capture("Rice bowls — measured shortage from a three-food pantry")
         tap(app.buttons["pantryMeals.shortfall." + cornID])

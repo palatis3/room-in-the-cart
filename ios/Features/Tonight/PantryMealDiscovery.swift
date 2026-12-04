@@ -167,7 +167,8 @@ struct PantryMealIdeaDetail<Memory: View>: View {
     @ViewBuilder let memory: (MealIngredient) -> Memory
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var focusedStep: Int?
-    private enum Anchor: Hashable { case step(Int) }
+    @AccessibilityFocusState private var summaryFocused: Bool
+    private enum Anchor: Hashable { case summary, step(Int) }
     @EnvironmentObject private var pickup: PickupModel
     @EnvironmentObject private var ledger: LedgerModel
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -206,7 +207,8 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 12))
                                         .accessibilityHidden(true)
                                 }
-                                MealStatus(idea: current).accessibilityIdentifier("pantryMeals.state." + recipe.id.uuidString)
+                                MealStatus(idea: current).accessibilityFocused($summaryFocused)
+                                    .accessibilityIdentifier("pantryMeals.state." + recipe.id.uuidString)
                                 if let current {
                                     forKitchen(current)
                                     if current.readiness == .missingOne, let row = current.missingIngredients.first, actionIssue == nil {
@@ -221,7 +223,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                     Text(pantryMealText("This recipe lists the main ingredients. Check the labels on your packages for your saved food restrictions before cooking."))
                                         .font(.subheadline).foregroundStyle(Theme.secondary)
                                 }
-                            }.padding(.vertical, 4)
+                            }.padding(.vertical, 4).id(Anchor.summary)
                             if let lot = model.selectedLot, let use = current?.review.projectedUse(from: lot) {
                                 LabeledContent(tonightText("Would use from this batch"), value: ledgerQuantity(use.used))
                                 LabeledContent(tonightText("Unreserved amount left afterward"), value: ledgerQuantity(use.remaining))
@@ -270,7 +272,15 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                 SavedDinnerHandoffView(recipe: recipe, isCatalog: true)
                             }.accessibilityIdentifier("pantryMeals.planByDate")
                         }
-                        if let current { kitchen(current) }
+                        if let current {
+                            kitchen(current) {
+                                Task { @MainActor in
+                                    await Task.yield()
+                                    scroll.scrollTo(Anchor.summary, anchor: .top)
+                                    if UIAccessibility.isVoiceOverRunning { summaryFocused = true }
+                                }
+                            }
+                        }
                         if let error { Text(verbatim: error).foregroundStyle(Theme.error) }
                     } else {
                         Text(tonightText("Refresh before reviewing this match."))
@@ -489,13 +499,16 @@ struct PantryMealIdeaDetail<Memory: View>: View {
         }
     }
 
-    @ViewBuilder private func kitchen(_ current: TonightMealModel.PantryIdea) -> some View {
+    @ViewBuilder private func kitchen(_ current: TonightMealModel.PantryIdea, showResult: @escaping () -> Void) -> some View {
         Section(pantryMealText("Kitchen and preferences")) {
             if let required = recipe.eligibilityEvidence?.requiredAppliances, !required.isEmpty {
                 Text(verbatim: mealFormat("Equipment: %@", required.formatted(.list(type: .and))))
                 if model.requiresEquipmentCheck(for: recipe) {
                     Button(pantryMealText("I have this equipment")) {
-                        change { try model.confirmEquipment(for: recipe) }
+                        change {
+                            try model.confirmEquipment(for: recipe)
+                            showResult()
+                        }
                     }.accessibilityIdentifier("pantryMeals.confirmEquipment")
                 }
             }
