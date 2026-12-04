@@ -504,6 +504,7 @@ struct PantryMealRecount: View {
     @ObservedObject var model: PantryModel
     let lot: InventoryLot
     let ingredient: MealIngredient
+    let covered: [MealIngredient]
     let accessAllowed: Bool
     let currentLot: () -> Bool
     let allowsRecipePreview: () -> Bool
@@ -536,6 +537,11 @@ struct PantryMealRecount: View {
                     LabeledContent(pantryText("Previously recorded"), value: pantryCount(lot.count))
                     Text(verbatim: mealFormat("Recipe needs %@", ingredient.reviewedAmountLabel))
                     Text(pantryMealText("Measure the total in this container. You’ll review the pantry update before saving it."))
+                }
+                if allowsRecipePreview(), !covered.isEmpty {
+                    Section(pantryMealText("Already covered")) {
+                        ForEach(covered) { item in LabeledContent(item.name, value: item.reviewedAmountLabel) }
+                    }
                 }
                 Section {
                     if let required = ingredient.quantity, lot.unit == required.unit {

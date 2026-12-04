@@ -34,6 +34,7 @@ struct TonightEntry: View {
         let scope: Scope
         let lot: InventoryLot
         let ingredient: MealIngredient
+        let covered: [MealIngredient]
         let model: PantryModel
         let links: TonightMealModel.RecountLinks?
     }
@@ -199,7 +200,7 @@ struct TonightEntry: View {
             .sheet(item: $recountRoute) { route in
                 if scope == route.scope {
                     NavigationStack {
-                        PantryMealRecount(model: route.model, lot: route.lot, ingredient: route.ingredient,
+                        PantryMealRecount(model: route.model, lot: route.lot, ingredient: route.ingredient, covered: route.covered,
                             accessAllowed: scope == route.scope, currentLot: {
                                 scope == route.scope && pickup.pantrySnapshot?.lots.first(where: { $0.id == route.lot.id }) == route.lot
                             }, allowsRecipePreview: {
@@ -698,6 +699,15 @@ struct TonightEntry: View {
                 showsPhoto: first && pantryMealHasPhoto(recipe, bundled: bundled)) {
                     discoveryRecipeID = recipe.id
                 }.accessibilityFocused($focusedIdea, equals: recipe.id)
+            if !catalogOnly, let idea, idea.uncertainIngredients.count == 1,
+               let row = idea.uncertainIngredients.first, let food = row.foodID {
+                let lots = pickup.pantrySnapshot?.lots.filter { $0.foodID == food && $0.count.quantity == nil } ?? []
+                if lots.count == 1, let lot = lots.first {
+                    Button(String(format: pantryMealText("Check %@"), locale: .current, row.ingredient.name)) {
+                        beginRecount(lot, ingredient: row.ingredient, idea: idea)
+                    }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantryMeals.cardRecount." + recipe.id.uuidString)
+                }
+            }
             if bundled { CatalogRecipeBookmarkButton(recipe: recipe) }
         }.id(recipe.id)
     }
@@ -752,15 +762,22 @@ struct TonightEntry: View {
                 }
             }, edit: { recipeToReview = $0 }, inspectFood: openFoodReview,
             recount: { lot, ingredient in
-                guard let original, scope == original, currentDiscoveryRead,
-                      model.input?.basis == currentPantryBasis, pickup.pantrySnapshot?.lots.contains(lot) == true,
-                      model.matches[recipe.id]?[ingredient.id] == lot.foodID, let pantry = pickup.makePantryModel() else { return }
-                recountRoute = RecountRoute(scope: original, lot: lot, ingredient: ingredient, model: pantry,
-                    links: model.recountLinks(for: recipe))
+                guard scope == original, let idea = model.pantryIdeas.first(where: { $0.review.recipe == recipe }) else { return }
+                beginRecount(lot, ingredient: ingredient, idea: idea)
             }, memory: { ingredient in productMemory(recipe, ingredient: ingredient) })
         } else {
             Text(tonightText("Refresh before reviewing this match."))
         }
+    }
+
+    private func beginRecount(_ lot: InventoryLot, ingredient: MealIngredient, idea: TonightMealModel.PantryIdea) {
+        guard let scope, currentDiscoveryRead, model.input?.basis == currentPantryBasis,
+              model.pantryIdeas.contains(idea), idea.uncertainIngredients.contains(where: { $0.id == ingredient.id && $0.foodID == lot.foodID }),
+              pickup.pantrySnapshot?.lots.contains(lot) == true, lot.count.quantity == nil,
+              let pantry = pickup.makePantryModel() else { return }
+        recountRoute = RecountRoute(scope: scope, lot: lot, ingredient: ingredient,
+            covered: idea.review.ingredients.filter(\.covered).map(\.ingredient), model: pantry,
+            links: model.recountLinks(for: idea.review.recipe))
     }
 
     private func openFoodReview(_ food: TonightMealModel.Food) {

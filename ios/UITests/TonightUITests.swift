@@ -127,11 +127,11 @@ import XCTest
         XCTAssertTrue(card.label.contains(spanish ? "1 taza" : "1 cup"), card.label)
         XCTAssertTrue(card.label.contains(spanish ? "2 porciones" : "2 servings"), card.label)
         XCTAssertTrue(card.label.localizedCaseInsensitiveContains(spanish ? "frijoles" : "beans"), card.label)
-        tap(card)
-        let check = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pantryMeals.recount.")).firstMatch
+        let check = app.buttons["pantryMeals.cardRecount." + bowl]
         tap(check)
         tap(app.buttons[spanish ? "Todavía no lo sé" : "I’m not sure yet"])
-        tap(check)
+        tap(card)
+        tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pantryMeals.recount.")).firstMatch)
         tap(app.buttons["pantryMeals.differentAmount"])
         let amount = app.textFields["pantry.amount"]
         tap(amount, at: CGVector(dx: 0.5, dy: 0.72))

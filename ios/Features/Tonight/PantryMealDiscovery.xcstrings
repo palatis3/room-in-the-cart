@@ -120,6 +120,23 @@
         }
       }
     },
+    "Already covered": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already covered"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingredientes que ya tienes"
+          }
+        }
+      }
+    },
     "Back to pantry ideas": {
       "extractionState": "manual",
       "localizations": {
