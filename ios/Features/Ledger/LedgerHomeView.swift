@@ -109,6 +109,7 @@ struct LedgerHomeView: View {
                 }
             }
             .onChange(of: model.error) { _, error in if error != nil { focus = .error } }
+            .environmentObject(model)
     }
 
     private var ledgerContent: some View {
