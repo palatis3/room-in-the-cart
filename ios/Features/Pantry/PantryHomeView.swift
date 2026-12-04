@@ -1539,6 +1539,11 @@ private struct PantryReviewView: View {
                 ProgressView(pantryText("Saving your change…"))
                     .accessibilityIdentifier("pantry.saveProgress")
             } else if accessAllowed, let review = model.review {
+                if let recipePreview {
+                    Section(pantryMealText("For this recipe if you save")) {
+                        Text(verbatim: recipePreview).accessibilityIdentifier("pantryMeals.recountPreview")
+                    }
+                }
                 Section {
                     PantryLotSummary(lot: review.proposedLot,
                         availability: review.proposedAvailability.lots.first { $0.id == review.command.lotID },

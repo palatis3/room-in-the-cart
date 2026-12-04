@@ -52,6 +52,23 @@
         }
       }
     },
+    "%@ cup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ cup"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ de taza"
+          }
+        }
+      }
+    },
     "%lld ingredients still needed": {
       "extractionState": "manual",
       "localizations": {

@@ -47,7 +47,10 @@ func pantryMealStatus(_ idea: TonightMealModel.PantryIdea?) -> String {
 @MainActor private func pantryCardEvidence(_ idea: TonightMealModel.PantryIdea) -> [String] {
     let recipe = idea.review.recipe
     func cookingQuantity(_ quantity: Quantity) -> String {
-        cookingAmount(quantity.amount) + " " + pantryUnit(quantity.unit, singular: quantity.amount > .zero && quantity.amount <= .one)
+        if quantity.unit == .cup, quantity.amount > .zero, quantity.amount < .one {
+            return mealFormat("%@ cup", cookingAmount(quantity.amount))
+        }
+        return cookingAmount(quantity.amount) + " " + pantryUnit(quantity.unit, singular: quantity.amount > .zero && quantity.amount <= .one)
     }
 
     var lines: [String] = []
