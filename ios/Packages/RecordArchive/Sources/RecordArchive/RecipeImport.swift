@@ -83,9 +83,11 @@ public struct ImportedRecipe: Codable, Equatable, Sendable, Identifiable {
                 if tokens.count == 1 { pieces.formUnion(fruit) }
             }
             // Count named slices, keeping the piece in the name. One slice is not one loaf.
-            let shortName = tokens.map { $0.lowercased() }
-            if shortName == ["slice", "bread"] || shortName == ["slices", "bread"] {
-                tokens.insert("of", at: tokens.index(after: tokens.startIndex))
+            if measure.unit == nil, tokens.count == 2, let piece = tokens.first?.lowercased(),
+               ["slice", "slices"].contains(piece), let food = tokens.last, food.lowercased() == "bread" {
+                // Keep the slice in the reviewed measure. A measured slice is not a loaf.
+                return MealIngredient(name: food, quantity: Quantity(amount: number, unit: .count, originalLiteral: original),
+                                      originalWording: original)
             }
             let breadPiece = tokens.prefix(3).map { $0.lowercased() }
             let isSlice = breadPiece == ["rebanada", "de", "pan"] || breadPiece == ["rebanadas", "de", "pan"]

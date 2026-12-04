@@ -42,7 +42,8 @@ func mealIngredientShortfall(_ quantity: Quantity, ingredient: String) -> String
     if quantity.unit == .cup && quantity.amount > .zero && quantity.amount < .one {
         return pantryFormat("Still needed: %1$@ cup of %2$@", cookingAmount(quantity.amount), ingredient)
     }
-    return pantryFormat("Still needed: %1$@ of %2$@", pantryQuantity(quantity), ingredient)
+    let amount = quantity.reviewedGroceryCountLabel(named: ingredient) ?? pantryQuantity(quantity)
+    return pantryFormat("Still needed: %1$@ of %2$@", amount, ingredient)
 }
 
 func pantryPrintedQuantity(_ literal: String, unit: UnitOfMeasure) -> String {
