@@ -32,7 +32,9 @@ import XCTest
         reveal(original)
         XCTAssertTrue(original.label.contains("Tazones de arroz con frijoles y maíz"))
         tap(original)
-        reveal(app.staticTexts["Calienta el arroz cocido, los frijoles cocidos y los granos de maíz en un sartén."])
+        let step = app.descendants(matching: .any)["dinner.bookmark.step.0"]
+        reveal(step)
+        XCTAssertTrue(step.label.contains("Calienta el arroz cocido, los frijoles cocidos y los granos de maíz en un sartén."), step.label)
         tap(app.buttons["dinner.bookmark.plan"])
         XCTAssertTrue(app.buttons["dinner.handoff.startPickup"].waitForExistence(timeout: 5))
         tap(app.buttons["dinner.handoff.done"])

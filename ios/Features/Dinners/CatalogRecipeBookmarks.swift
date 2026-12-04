@@ -230,6 +230,7 @@ struct SavedCatalogRecipeDetail: View {
                         Text("\(index + 1)").bold()
                         Text(verbatim: step.instruction)
                     }.accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("dinner.bookmark.step." + String(index))
                 }
             }
             Section {
