@@ -611,15 +611,15 @@ private struct DinnerPurchaseChoices: View {
                     .marketJournalTitle(.title3)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("dinner.allocation.result")
-                lineGroup(dinnerPlanText("From home for this dinner"), lines: shop.lines.filter { covered.contains($0.id) })
-                remainingGroceries(buying)
-                pendingNotice(status.pendingIDs.count)
                 Button(dinnerPlanText("Put this dinner’s ingredients back on the list")) {
                     Task { await undo(covered) }
                 }.disabled(busy)
                     .accessibilityIdentifier("dinner.allocation.restore")
                 Text(dinnerPlanText("Putting them back restores only these purchases. The pantry amounts stay set aside."))
                     .font(.footnote).foregroundStyle(Theme.secondary)
+                lineGroup(dinnerPlanText("From home for this dinner"), lines: shop.lines.filter { covered.contains($0.id) })
+                remainingGroceries(buying)
+                pendingNotice(status.pendingIDs.count)
                 NavigationLink(tr("Review checkout")) { LedgerCheckoutEntry(ledger: ledger, pickup: pickup) }
             } else if let review, review.isCurrent(ledger: ledger, pickup: pickup) {
                 let buying = buyingLines(excluding: status.excludedFromBuying)
