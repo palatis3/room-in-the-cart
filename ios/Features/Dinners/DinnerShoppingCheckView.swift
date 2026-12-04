@@ -520,6 +520,20 @@ private struct DinnerPurchaseChoices: View {
     @State private var failed = false
     @State private var busy = false
 
+    init(ledger: LedgerModel, pickup: PickupModel, shop: ShoppingLedger, occurrenceID: UUID,
+         linked: Set<UUID>, identity: CapturePrivateIdentity, needsAmounts: Binding<Bool>,
+         correctAmount: @escaping (LedgerContribution) -> Void, authorize: @escaping @MainActor () -> Bool) {
+        self.ledger = ledger
+        self.pickup = pickup
+        self.shop = shop
+        self.occurrenceID = occurrenceID
+        self.linked = linked
+        self.identity = identity
+        _needsAmounts = needsAmounts
+        self.correctAmount = correctAmount
+        self.authorize = authorize
+    }
+
     var body: some View {
         Section(dinnerText("Use food at home")) {
             let status = shoppingPantry.status(in: shop, ledger: ledger)
@@ -796,6 +810,11 @@ struct DinnerReservedPurchaseSection: View {
     let excluding: Set<UUID>
     @EnvironmentObject private var ledger: LedgerModel
     private var pantry = ShoppingDinnerPantry()
+
+    init(shop: ShoppingLedger, excluding: Set<UUID>) {
+        self.shop = shop
+        self.excluding = excluding
+    }
 
     var body: some View {
         let meals = pantry.reservedMeals(in: shop, ledger: ledger, excluding: excluding)
