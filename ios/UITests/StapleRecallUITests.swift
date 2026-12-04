@@ -9,7 +9,9 @@ import XCTest
         continueAfterFailure = false
         launch(fresh: true)
         let start = ProcessInfo.processInfo.systemUptime
-        app.buttons["ledger.reuseList"].tap()
+        let reuse = app.buttons["ledger.reuseList"]
+        show(reuse)
+        reuse.tap()
         app.buttons["Review prior staples"].tap()
         let coffee = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Coffee", "School lunches")).firstMatch
         XCTAssertTrue(coffee.waitForExistence(timeout: 8))
