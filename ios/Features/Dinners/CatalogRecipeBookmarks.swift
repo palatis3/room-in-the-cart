@@ -131,9 +131,7 @@ private struct SavedCatalogRecipesView: View {
                         Section(bookmarkText("Saved privately")) {
                             ForEach(rows.reversed(), id: \.self) { reference in
                                 if let recipe = reference.recipe(in: DinnerPatternCatalog.readableEditions, workspace: access.ledger.workspace) {
-                                    NavigationLink {
-                                        SavedCatalogRecipeDestination(origin: origin, reference: reference)
-                                    } label: {
+                                    NavigationLink(value: reference) {
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(verbatim: recipe.title).font(.headline)
                                             Text(dinnerFormat("Servings: %@", amountText(recipe.servings))).font(.subheadline)
@@ -168,6 +166,9 @@ private struct SavedCatalogRecipesView: View {
                     }
             } else { Text(bookmarkText("Reopen Saved recipes in your private workspace.")) }
         }.navigationTitle(bookmarkText("Saved recipes")).privacySensitive()
+            .navigationDestination(for: CatalogRecipeBookmark.self) { reference in
+                SavedCatalogRecipeDestination(origin: origin, reference: reference)
+            }
     }
 }
 
