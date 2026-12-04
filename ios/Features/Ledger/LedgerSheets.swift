@@ -470,7 +470,9 @@ struct LedgerImportView: View {
                             correctionScope: CaptureCorrectionScope(profileID: "local:" + binding.workspaceID.uuidString, localeIdentifier: binding.captureLanguage),
                             currentPickup: pickups.first { $0.id == binding.shopID }, availablePickups: pickups,
                             authorizePickup: { liveCaptureBinding == binding && availablePickup($0) },
-                            authorize: { liveCaptureBinding == binding }, onReviewed: { receiveCapture($0, binding: binding) })
+                            authorize: { liveCaptureBinding == binding }, onCancel: {
+                                if capturePresentation?.id == presentation.id { capturePresentation = nil }
+                            }, onReviewed: { receiveCapture($0, binding: binding) })
                     }
                 }
                 .onChange(of: firstDraft == nil ? nil : firstContents) { _, next in if let next { firstDraft?.update(next) } }

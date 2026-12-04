@@ -26,6 +26,7 @@ func captureText(_ key: String) -> String { String(localized: String.Localizatio
     let dismissOnReview: Bool
     let correctionScope: CaptureCorrectionScope?
     let authorize: () -> Bool
+    let onCancel: (() -> Void)?
     let onReviewed: (ReviewedCapture) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -40,7 +41,8 @@ func captureText(_ key: String) -> String { String(localized: String.Localizatio
     init(initialText: String = "", initialSource: CaptureSource = .typed, localeIdentifier: String = CaptureCorrectionScope.appLanguage(),
          destination: String = captureText("This pickup"), requestMode: Bool = false, dismissOnReview: Bool = true, startsDictation: Bool = false, existingCapture: ReviewedCapture? = nil, correctionScope: CaptureCorrectionScope? = nil,
          currentPickup: CapturePickup? = nil, availablePickups: [CapturePickup] = [],
-         authorizePickup: @escaping (CapturePickup) -> Bool = { _ in false }, authorize: @escaping () -> Bool, onReviewed: @escaping (ReviewedCapture) -> Void) {
+         authorizePickup: @escaping (CapturePickup) -> Bool = { _ in false }, authorize: @escaping () -> Bool,
+         onCancel: (() -> Void)? = nil, onReviewed: @escaping (ReviewedCapture) -> Void) {
         let evidence = existingCapture.map { CaptureEvidence(text: $0.originalText, source: $0.source,
             uncertainLines: [], sourceImageData: $0.sourceImageData, previewImageData: $0.previewImageData) }
             ?? (initialSource == .paste && !initialText.isEmpty ? CaptureEvidence(text: initialText, source: .paste,
@@ -60,6 +62,7 @@ func captureText(_ key: String) -> String { String(localized: String.Localizatio
         self.availablePickups = availablePickups
         self.authorizePickup = authorizePickup
         self.startsDictation = startsDictation
+        self.onCancel = onCancel
         self.onReviewed = onReviewed
         self.destination = destination; self.requestMode = requestMode; self.dismissOnReview = dismissOnReview; self.correctionScope = correctionScope; self.authorize = authorize
     }
@@ -249,21 +252,21 @@ func captureText(_ key: String) -> String { String(localized: String.Localizatio
         .navigationTitle(captureText(requestMode ? "Capture a request" : "Capture a list"))
         .scrollDismissesKeyboard(.interactively)
         .toolbar { ToolbarItem(placement: .cancellationAction) {
-            Button(captureText("Cancel")) { close(); dismiss() }
+            Button(captureText("Cancel")) { cancelCapture() }
         } }
         .task(id: correctionScope) { await corrections.bind(correctionScope) }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard !Task.isCancelled else { return }
-                if !authorize() { close(); dismiss(); return }
+                if !authorize() { cancelCapture(); return }
             }
         }
         .onChange(of: model.text) { _, _ in stagingIssue = nil }
         .onChange(of: model.naturalListMode) { _, _ in stagingIssue = nil }
         .onChange(of: availablePickups) { _, pickups in naturalBatch?.refreshPickups(pickups) }
         .onChange(of: photo) { _, item in load(item) }
-        .onChange(of: scenePhase) { _, phase in if phase == .background { close(); dismiss() } }
+        .onChange(of: scenePhase) { _, phase in if phase == .background { cancelCapture() } }
         .sheet(item: $voiceSelection) { selection in
             let language = Locale(identifier: model.localeIdentifier).language.languageCode?.identifier ?? ""
             AssistedVoiceListView(language: language, authorized: {
@@ -330,6 +333,11 @@ func captureText(_ key: String) -> String { String(localized: String.Localizatio
         catch StructuredCaptureFailure.timingReviewRequired { stagingIssue = .timing }
         catch { stagingIssue = .invalid }
     }
+    private func cancelCapture() {
+        close()
+        if let onCancel { onCancel() } else { dismiss() }
+    }
+
     private func close() {
         photoTask?.cancel()
         photoTask = nil
