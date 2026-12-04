@@ -56,6 +56,11 @@ enum GroceryCountMeasure: Equatable {
 }
 
 extension MealIngredient {
+    public var reviewedGroceryCountLabel: String? {
+        guard let quantity else { return nil }
+        return groceryCountMeasure.label(for: quantity.amount)
+    }
+
     var groceryCountMeasure: GroceryCountMeasure {
         guard let quantity, quantity.unit == .count else { return .plain }
         let current = GroceryCountMeasure(quantity: quantity, literal: quantity.originalLiteral, name: name)
