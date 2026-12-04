@@ -114,16 +114,19 @@ struct LedgerHomeView: View {
     private var ledgerContent: some View {
         VStack(spacing: 0) {
             if model.ready, let shop = model.shop {
-                if !dynamicTypeSize.isAccessibilitySize { controls(shop) }
+                let dinner = dinnerPantry.status(in: shop, ledger: model)
+                let excluded = dinner.excludedFromBuying
+                let layout = model.workspace.listLayout
+                let fullGroups = layout.groups(shop: shop, excluding: excluded)
+                let outstanding = fullGroups.reduce(0) { $0 + $1.lines.count }
+                let count = groceryBuyingCount(outstanding, pending: dinner.pendingIDs.count)
+                if !dynamicTypeSize.isAccessibilitySize { controls(shop, count: count) }
                 ScrollViewReader { reader in
-                    let dinner = dinnerPantry.status(in: shop, ledger: model)
-                    let covered = dinner.covered
-                    let reviewIDs = Set(dinner.pending.flatMap { $0.lines.map(\.id) })
-                    let groups = model.workspace.listLayout.groups(shop: shop, search: model.search, excluding: covered.union(reviewIDs))
+                    let groups = model.search.isEmpty ? fullGroups : layout.groups(shop: shop, search: model.search, excluding: excluded)
                     JournalList {
                         if dynamicTypeSize.isAccessibilitySize {
                             Section {
-                                shopPicker(shop).buttonStyle(.borderless)
+                                namedListHeading(shop, count: count).buttonStyle(.borderless)
                             }
                         }
                         if model.error != nil || model.hasPendingSave {
@@ -141,7 +144,7 @@ struct LedgerHomeView: View {
                             }
                         }
                         grocerySections(in: shop, groups: groups, dinner: dinner,
-                                        hasExcludedLines: !covered.isEmpty || !reviewIDs.isEmpty,
+                                        hasExcludedLines: !excluded.isEmpty,
                                         hasCheckedItems: !checked.isEmpty)
                         Section {
                             if let batch = shop.importBatches.last(where: { $0.undoneAt == nil }) {
@@ -208,7 +211,7 @@ struct LedgerHomeView: View {
                         guard !model.search.isEmpty else { return }
                         if let first = groups.first(where: { !$0.lines.isEmpty })?.lines.first {
                             reader.scrollTo(first.id, anchor: .top)
-                        } else if let first = shop.search(model.search).first(where: { covered.contains($0.id) || reviewIDs.contains($0.id) }) {
+                        } else if let first = shop.search(model.search).first(where: { excluded.contains($0.id) }) {
                             reader.scrollTo(first.id, anchor: .top)
                         } else {
                             reader.scrollTo(SearchAnchor.empty, anchor: .top)
@@ -270,6 +273,9 @@ struct LedgerHomeView: View {
         let packages = shop.itemPackages
         let typedBatches = shop.directEntryBatchIDs
         let departmentChoices = model.workspace.listLayout.departmentChoices(in: shop)
+        if model.search.isEmpty {
+            DinnerReservedPurchaseSection(shop: shop, excluding: dinner.excludedFromBuying)
+        }
         DinnerPantryReviewSection(shopID: shop.id, reviews: dinner.pending,
             matching: model.search.isEmpty || dinner.pending.isEmpty ? nil : Set(shop.search(model.search).map(\.id)))
         if groups.allSatisfy({ $0.lines.isEmpty }) {
@@ -350,10 +356,19 @@ struct LedgerHomeView: View {
         }
     }
 
-    private func controls(_ shop: ShoppingLedger) -> some View {
+    private func namedListHeading(_ shop: ShoppingLedger, count: Text) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            shopPicker(shop)
+            count.font(.subheadline).foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("ledger.outstandingCount")
+        }
+    }
+
+    private func controls(_ shop: ShoppingLedger, count: Text) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center) {
-                shopPicker(shop)
+                namedListHeading(shop, count: count)
                 Spacer()
                 listOptions(shop)
             }

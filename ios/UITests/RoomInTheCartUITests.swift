@@ -744,11 +744,14 @@ final class RoomInTheCartUITests: XCTestCase {
         launch(language: language, region: region, largeDark: language == "es")
         let add = app.buttons["shop.addFirstList"]
         let destination = language == "en" ? "Shopping list" : "Lista de compras"
-        let firstDestination = app.staticTexts["quickGrocery.firstDestination"]
+        let firstDestination = app.staticTexts["quickGrocery.destinationTitle"]
         XCTAssertTrue(firstDestination.waitForExistence(timeout: 10))
-        XCTAssertEqual(firstDestination.label, language == "en" ? "Works offline without an account." : "Funciona sin conexión y sin cuenta.")
-        XCTAssertLessThanOrEqual(firstDestination.frame.maxY, add.frame.minY,
-                                 "Show the list destination before optional entry methods.")
+        XCTAssertEqual(firstDestination.label, destination)
+        XCTAssertTrue(shopViewport.contains(firstDestination.frame))
+        XCTAssertLessThanOrEqual(firstDestination.frame.maxY, element("quickGrocery.name").frame.minY,
+                                 "Show the actual destination before the grocery field.")
+        let offline = app.staticTexts["quickGrocery.firstDestination"]
+        XCTAssertEqual(offline.label, language == "en" ? "Works offline without an account." : "Funciona sin conexión y sin cuenta.")
         XCTAssertEqual(add.label, language == "en" ? "Type or paste a list" : "Escribir o pegar una lista")
         tap(add)
         let close = app.buttons[language == "en" ? "Close" : "Cerrar"]
@@ -851,6 +854,13 @@ final class RoomInTheCartUITests: XCTestCase {
         let pickup = app.buttons["ledgerShopPicker"]
         XCTAssertTrue(pickup.wait(for: \.isHittable, toEqual: true, timeout: 8))
         XCTAssertEqual(pickup.label, destination)
+        let count = app.staticTexts["ledger.outstandingCount"]
+        XCTAssertTrue(count.waitForExistence(timeout: 8))
+        XCTAssertEqual(count.label, language == "en" ? "2 to buy" : "2 por comprar")
+        let viewport = visibleFormArea(in: app.windows.firstMatch.frame)
+        XCTAssertTrue(viewport.contains(pickup.frame), "The actual named destination should fit above the tabs.")
+        XCTAssertTrue(viewport.contains(count.frame))
+        XCTAssertLessThanOrEqual(pickup.frame.maxY, count.frame.minY + 1)
         let undo = app.buttons["ledgerUndoImport"]
         tapVisibleImportUndo(undo, expectedLabel: language == "en" ? "Undo last import · 2 entries" : "Deshacer la última importación · 2 entradas")
         XCTAssertTrue(undo.waitForNonExistence(timeout: 10))
@@ -865,6 +875,7 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(shopTab.isSelected)
         reveal(pickup)
         XCTAssertEqual(pickup.label, destination)
+        XCTAssertEqual(count.label, language == "en" ? "0 to buy" : "0 por comprar")
         reveal(empty)
         XCTAssertTrue(empty.isHittable, "The reopened list should have neither imported grocery.")
     }
@@ -894,11 +905,18 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Shopping list"].waitForExistence(timeout: 8))
         XCTAssertTrue(tabButton("Shop", symbol: "cart").isSelected)
         XCTAssertEqual(picker.label, "Thursday market")
+        XCTAssertEqual(app.staticTexts["ledger.outstandingCount"].label, "1 to buy")
         let oats = app.fullListGrocery(labeled: "Inspect Oats")
         reveal(oats)
         XCTAssertTrue(oats.isHittable)
         XCTAssertFalse(app.fullListGrocery(labeled: "Inspect Limes").exists)
         XCTAssertFalse(app.fullListGrocery(labeled: "Inspect Milk").exists)
+        let search = app.textFields["ledgerSearch"]
+        tap(search)
+        search.typeText("No match\n")
+        XCTAssertTrue(app.staticTexts["No active items match your search."].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.staticTexts["ledger.outstandingCount"].label, "1 to buy")
+        tap(app.buttons["ledgerClearSearch"])
         tap(app.navigationBars.firstMatch.buttons.firstMatch)
         let count = app.staticTexts["shop.outstandingCount"]
         let namedLink = app.buttons["openPickupList"]

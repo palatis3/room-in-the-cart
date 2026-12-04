@@ -11,6 +11,12 @@ func quickGroceryFormat(_ key: String, _ values: CVarArg...) -> String {
     String(format: quickGroceryText(key), locale: .current, arguments: values)
 }
 
+func groceryBuyingCount(_ count: Int, pending: Int) -> Text {
+    let toBuy = quickGroceryFormat("%lld to buy", Int64(count))
+    let summary = pending == 0 ? toBuy : toBuy + " · " + quickGroceryFormat("%lld to review", Int64(pending))
+    return Text(verbatim: summary)
+}
+
 private struct ReviewedQuickGroceryDraftKey: EnvironmentKey {
     static let defaultValue: FirstListDraftVersion? = nil
 }
@@ -547,7 +553,9 @@ private struct QuickGroceryField: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(ledgerText("Open shopping list")).font(.subheadline)
                         Text(verbatim: listTitle).font(.system(.title2, design: .serif, weight: .semibold))
-                        outstandingCount(activeRows.count, pending: dinner?.pendingIDs.count ?? 0)
+                        groceryBuyingCount(activeRows.count, pending: dinner?.pendingIDs.count ?? 0)
+                            .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("shop.outstandingCount")
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.forward").accessibilityHidden(true)
@@ -564,8 +572,11 @@ private struct QuickGroceryField: View {
                     Text(listTitle)
                         .marketJournalTitle(populated ? .title : .largeTitle)
                         .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("quickGrocery.destinationTitle")
                     if model.shop != nil {
-                        outstandingCount(activeRows.count, pending: dinner?.pendingIDs.count ?? 0)
+                        groceryBuyingCount(activeRows.count, pending: dinner?.pendingIDs.count ?? 0)
+                            .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("shop.outstandingCount")
                             .foregroundStyle(Theme.secondary)
                     }
                 }
@@ -580,14 +591,6 @@ private struct QuickGroceryField: View {
                 }
             }
         }
-    }
-
-    private func outstandingCount(_ count: Int, pending: Int) -> some View {
-        let toBuy = quickGroceryFormat("%lld to buy", Int64(count))
-        let summary = pending == 0 ? toBuy : toBuy + " · " + quickGroceryFormat("%lld to review", Int64(pending))
-        return Text(verbatim: summary)
-            .font(.subheadline).fixedSize(horizontal: false, vertical: true)
-            .accessibilityIdentifier("shop.outstandingCount")
     }
 
     private var keyboardAvailability: QuickGroceryKeyboardAvailability? {
