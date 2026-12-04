@@ -84,6 +84,36 @@ final class CookCompletionTests: XCTestCase {
         XCTAssertThrowsError(try evaluate(excess, shop, stock, holds))
     }
 
+    func testRecordedCookRetainsNamedBatchAndRemainingReservationMeasures() throws {
+        let (shop, meal) = try makeMeal(), ids = meal.ingredientContributionIDs
+        func named(_ value: Int64, _ literal: String) throws -> Quantity {
+            Quantity(amount: try Rational(value), unit: .count, originalLiteral: literal)
+        }
+        let id = UUID()
+        let original = try InventoryLot(id: id, foodID: UUID(), name: "Cilantro", source: .manual(originID: origin, sourceID: id),
+            revision: 1, location: .fridge, unit: .count, count: .exact(named(4, "4 manojos de cilantro")),
+            observationID: UUID(), confirmedAt: now, updatedAt: now)
+        let claim = try InventoryReservation(id: UUID(), originID: origin, revision: 1, foodID: original.foodID, lotID: id,
+            name: "Tacos", amount: named(2, "2 bunches of cilantro"))
+        func cook(_ quantity: Quantity) throws -> CookCompletion.Review {
+            let draft = CookCompletionDraft(inventoryID: origin, inventoryRevision: 6, ledgerID: ledger, shop: shop, meal: meal,
+                cookedAt: now, servingsMade: .one, parts: [
+                    .init(contributionID: ids[0], use: .lot(id: id, revision: 1, amount: quantity)),
+                    .init(contributionID: ids[1], use: .notUsed), .init(contributionID: ids[2], use: .notUsed)
+                ], leftovers: [])
+            return try evaluate(draft, shop, [original], [claim], owned: [ids[0]: [claim.id]])
+        }
+        let result = try cook(named(1, "1 manojo"))
+        let updated = try XCTUnwrap(result.changes.first?.lot)
+        let stored = try JSONDecoder().decode(InventoryLot.self, from: JSONEncoder().encode(updated))
+        XCTAssertEqual(stored.count.quantity?.originalLiteral, "3 manojos")
+        XCTAssertEqual(result.reservations.first?.amount?.originalLiteral, "1 bunch")
+        let available = try InventoryProjection.build(originID: origin, lots: [stored], reservations: result.reservations, at: now)
+        XCTAssertEqual(available.lots.first?.free?.originalLiteral, "2 manojos")
+        XCTAssertThrowsError(try cook(q(1)))
+        XCTAssertThrowsError(try cook(named(1, "1 box")))
+    }
+
     func testOwnClaimCanBeFulfilledOnceAndOtherReservationsCannotBeSpent() throws {
         let (shop, meal) = try makeMeal(), ids = meal.ingredientContributionIDs
         let wraps = try lot("Wraps", count: 4)

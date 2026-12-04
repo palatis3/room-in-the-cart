@@ -76,7 +76,7 @@ extension MealIngredient {
 extension Quantity {
     /// Rebase the measure from the original observation before changing its amount.
     /// An unrecognized count must not become a verified piece or package downstream.
-    func projectedBalance(_ value: Rational, named name: String) -> Quantity {
+    public func projectedBalance(_ value: Rational, named name: String) -> Quantity {
         guard value != amount || unit != .count else { return self }
         var wording = value.description
         if unit == .count {

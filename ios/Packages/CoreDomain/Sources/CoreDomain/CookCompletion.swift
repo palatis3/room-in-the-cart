@@ -198,6 +198,11 @@ public enum CookCompletion {
                     guard amount.amount > .zero, let available = lot.count.quantity,
                           let value = try amount.converted(to: lot.unit, using: amount.confirmedConversion ?? available.confirmedConversion)
                     else { throw InventoryError.invalid("cookCountOrConversion") }
+                    if amount.unit == .count && available.unit == .count {
+                        let used = GroceryCountMeasure(quantity: amount, literal: amount.originalLiteral, name: lot.name)
+                        let source = GroceryCountMeasure(quantity: available, literal: available.originalLiteral, name: lot.name)
+                        guard used.agrees(with: source) else { throw InventoryError.invalid("cookCountOrConversion") }
+                    }
                     uses[id, default: UsedLot()].measured = try (uses[id]?.measured ?? .zero).adding(value)
                     perLot[id] = try (perLot[id] ?? .zero).adding(value)
                 }
@@ -229,7 +234,7 @@ public enum CookCompletion {
                     throw InventoryError.invalid("cookUseExceedsAvailable")
                 }
                 let left = try quantity.amount.subtracting(use.measured)
-                count = .exact(Quantity(amount: left, unit: lot.unit, originalLiteral: left.description, confirmedConversion: quantity.confirmedConversion))
+                count = .exact(quantity.projectedBalance(left, named: lot.name))
             }
             if use.unmeasured { count = .unknown }
             let command = InventoryCommand(id: draft.id, originID: inventoryID, lotID: id, eventID: draft.derived("event", for: id),
@@ -253,7 +258,8 @@ public enum CookCompletion {
             guard let spent = fulfilled[claim.id], let need = claim.amount, spent > .zero else { continue }
             guard claim.revision < Int64.max else { throw DomainError.overflow }
             let left = try need.amount.subtracting(spent)
-            let amount = left == .zero ? need : Quantity(amount: left, unit: need.unit, originalLiteral: left.description, confirmedConversion: need.confirmedConversion)
+            let lotName = before.allocations.first(where: { $0.needID == claim.id }).flatMap { stock[$0.lotID]?.name } ?? claim.name
+            let amount = left == .zero ? need : need.projectedBalance(left, named: lotName)
             changedClaims.append(.init(id: claim.id, originID: inventoryID, revision: claim.revision + 1, foodID: claim.foodID, lotID: claim.lotID,
                 name: claim.name, amount: amount, priority: claim.priority, state: left == .zero ? .released : .active))
         }

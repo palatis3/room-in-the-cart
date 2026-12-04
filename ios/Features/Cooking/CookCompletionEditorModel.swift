@@ -272,7 +272,9 @@ import CoreDomain
                         let amount: Quantity?
                         if part.use == .measured {
                             guard let known = try LedgerEntry.quantity(part.amount, part.unit), known.amount > .zero else { throw Failure.incomplete }
-                            amount = known
+                            if known.unit == .count, let source = lot.count.quantity, source.reviewedGroceryCountLabel(named: lot.name) != nil {
+                                amount = source.projectedBalance(known.amount, named: lot.name)
+                            } else { amount = known }
                         } else { amount = nil }
                         use = .lot(id: lot.id, revision: lot.revision, amount: amount)
                     }
