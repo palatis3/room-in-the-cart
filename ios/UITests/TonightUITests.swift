@@ -249,6 +249,33 @@ import XCTest
         let saveRecipe = app.buttons["dinner.saveFirstRecipe"]
         reveal(saveRecipe)
         XCTAssertEqual(saveRecipe.label, "Save a recipe")
+
+        // Reopen the persisted receipt through the recipe whose shortage was added.
+        tap(app.pantryTab)
+        tap(app.buttons["pantry.discoverMeals"])
+        tap(app.buttons["pantryMeals.checkPossible"])
+        tap(bowlCard)
+        tap(app.buttons["pantryMeals.confirmMatches"])
+        tap(app.buttons["pantryMeals.confirmEquipment"])
+        tap(app.buttons["pantryMeals.reviewShortfall"])
+        reveal(amount)
+        XCTAssertTrue(amount.label.contains("Added ¼ cup of Corn kernels to "), amount.label)
+        let undo = app.buttons["dinner.handoff.undoAddition"]
+        tap(undo)
+        let undone = NSPredicate(format: "label CONTAINS %@", "Addition undone")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: undone, object: saved)], timeout: 10), .completed)
+        XCTAssertFalse(undo.exists)
+        tap(app.buttons["dinner.handoff.openList"])
+        let coffee = app.fullListCheck(labeled: "Check Coffee")
+        reveal(coffee)
+        XCTAssertEqual(cornRows.count, 0)
+
+        app.terminate()
+        app.launch()
+        tap(app.tabBars.buttons["Shop"])
+        tap(app.buttons["openPickupList"])
+        reveal(coffee)
+        XCTAssertEqual(cornRows.count, 0)
     }
 
     func testNewManualRecipeWarnsBeforeDiscardAndKeepsTheEnteredFields() {
