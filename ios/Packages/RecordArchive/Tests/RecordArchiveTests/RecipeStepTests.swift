@@ -16,7 +16,10 @@ final class RecipeStepTests: XCTestCase {
             ("0,5 kg de lentejas", "lentejas", try Rational(1, 2), .kilogram),
             ("2 eggs", "eggs", try Rational(2), .count),
             ("1 rebanada de pan integral", "rebanada de pan integral", .one, .count),
-            ("2 slices of bread", "slices of bread", try Rational(2), .count)
+            ("2 slices of bread", "slices of bread", try Rational(2), .count),
+            ("2 slices bread", "slices of bread", try Rational(2), .count),
+            ("1 slice bread", "slice of bread", .one, .count),
+            ("2 rebanadas de pan", "rebanadas de pan", try Rational(2), .count)
         ] {
             let row = ImportedRecipe.ingredientDraft(text)
             XCTAssertEqual(row.name, name)
@@ -26,7 +29,7 @@ final class RecipeStepTests: XCTestCase {
             XCTAssertNil(row.checkedWithoutAmount)
         }
         for text in ["cilantro al gusto", "salt to taste", "1–2 cups rice", "entre 1 y 2 tazas de arroz",
-                     "2 cans beans", "2 paquetes de tortillas", "2 jars pesto", "1,000 g harina", "1–2 rebanadas de pan", "1 bolsa de pan integral"] {
+                     "2 cans beans", "2 paquetes de tortillas", "2 jars pesto", "1,000 g harina", "1–2 rebanadas de pan", "1 bolsa de pan integral", "2 slices cheese", "1–2 slices bread"] {
             let row = ImportedRecipe.ingredientDraft(text)
             XCTAssertNil(row.quantity, text)
             XCTAssertNil(row.checkedWithoutAmount, text)
