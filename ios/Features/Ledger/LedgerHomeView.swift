@@ -299,6 +299,9 @@ struct LedgerHomeView: View {
                         DinnerPurchaseLine(shop: shop, line: line)
                     }.id(line.id)
                 }
+                if model.search.isEmpty {
+                    DinnerHomePurchaseLinks(shop: shop, covered: dinner.atHome)
+                }
             }
         }
         if !dinner.used.isEmpty {
@@ -734,19 +737,12 @@ struct ShopGroceryPreview: View {
             if model.error != nil || model.hasPendingSave {
                 LedgerSaveStatus(model: model, showsLastSave: false)
             }
-            if !visible.isEmpty || !dinner.pending.isEmpty {
-                Text(ledgerText("To buy"))
+            if !visible.isEmpty {
+                Text(activeRows.isEmpty ? quickGroceryText("Recently checked groceries") : ledgerText("To buy"))
                     .marketJournalTitle(.title2)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.top, 8)
                     .padding(.bottom, 4)
-            }
-            ForEach(dinner.pending) { review in
-                VStack(alignment: .leading) {
-                    Text(verbatim: review.mealTitle).font(.headline)
-                    Text(verbatim: review.lines.map(\.name).formatted(.list(type: .and)))
-                    DinnerShoppingCheckLink(shopID: shop.id, occurrenceID: review.id, linkedProducts: true)
-                }
             }
             ForEach(visible) { line in
                 let measure = TripMeasure(shop, line: line, packages: packages[line.id] ?? [])
@@ -821,6 +817,18 @@ struct ShopGroceryPreview: View {
             if !activeRows.isEmpty, !visible.isEmpty, visible.allSatisfy(\.isChecked) {
                 Button(quickGroceryText("Show next groceries"), action: releaseRows)
                     .frame(minHeight: 44).foregroundStyle(Theme.action)
+            }
+            if !dinner.pending.isEmpty {
+                Text(dinnerText("Review before buying"))
+                    .marketJournalTitle(.headline)
+                    .padding(.top, 8)
+                ForEach(dinner.pending) { review in
+                    VStack(alignment: .leading) {
+                        Text(verbatim: review.mealTitle).font(.headline)
+                        Text(verbatim: review.lines.map(\.name).formatted(.list(type: .and)))
+                        DinnerShoppingCheckLink(shopID: shop.id, occurrenceID: review.id, linkedProducts: true)
+                    }
+                }
             }
             if !dinner.atHome.isEmpty {
                 DisclosureGroup(dinnerText("Using food at home")) {

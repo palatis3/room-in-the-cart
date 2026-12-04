@@ -922,7 +922,7 @@ final class RoomInTheCartUITests: XCTestCase {
                 undo.tap()
                 return
             }
-            app.scrollForm(in: viewport, upward: bounds.isEmpty || bounds.minY >= viewport.minY, besideFields: true)
+            app.scrollForm(in: viewport.insetBy(dx: 16, dy: 0), upward: bounds.isEmpty || bounds.minY >= viewport.minY, besideFields: true)
         }
         XCTFail("Import Undo must be fully visible above the tabs.", file: file, line: line)
     }
