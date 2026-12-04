@@ -24,8 +24,9 @@ struct LedgerHomeView: View {
     @State private var stapleRecallShopID: UUID?
     private enum Focus: Hashable { case result, error, undo, line(UUID), amount(UUID) }
     @State private var editedAmountID: UUID?
-    private enum SearchAnchor { case empty, field }
-    @State private var requestedSearch = false
+    private enum SearchAnchor { case empty }
+    @State private var showingSearch = false
+    @FocusState private var searchFocused: Bool
     @State private var submittedSearch = false
     @State private var returnToLine: UUID?
     @State private var checkCue: GroceryCheckCue?
@@ -44,9 +45,10 @@ struct LedgerHomeView: View {
             .background(Theme.canvas)
             .toolbar {
                 if model.ready, let shop = model.shop, dynamicTypeSize.isAccessibilitySize {
+                    ToolbarItem(placement: .topBarTrailing) { searchButton }
                     ToolbarItem(placement: .topBarTrailing) { listOptions(shop) }
                 }
-                if model.ready, model.shop != nil, !model.search.isEmpty {
+                if model.ready, model.shop != nil, !model.search.isEmpty, !dynamicTypeSize.isAccessibilitySize {
                     ToolbarItem(placement: .topBarTrailing) {
                         importButton(compact: true)
                     }
@@ -121,7 +123,12 @@ struct LedgerHomeView: View {
                 let fullGroups = layout.groups(shop: shop, excluding: excluded)
                 let outstanding = fullGroups.reduce(0) { $0 + $1.lines.count }
                 let count = groceryBuyingCount(outstanding, pending: dinner.pendingIDs.count)
-                if !dynamicTypeSize.isAccessibilitySize { controls(shop, count: count) }
+                if dynamicTypeSize.isAccessibilitySize {
+                    if searchExpanded {
+                        searchField.padding(.horizontal)
+                            .onAppear { if showingSearch { searchFocused = true } }
+                    }
+                } else { controls(shop, count: count) }
                 ScrollViewReader { reader in
                     let groups = model.search.isEmpty ? fullGroups : layout.groups(shop: shop, search: model.search, excluding: excluded)
                     JournalList {
@@ -174,15 +181,6 @@ struct LedgerHomeView: View {
                         grocerySections(in: shop, groups: groups, dinner: dinner,
                                         hasExcludedLines: !excluded.isEmpty,
                                         hasCheckedItems: !checked.isEmpty)
-                        if dynamicTypeSize.isAccessibilitySize {
-                            Section {
-                                Text(ledgerText("Search active items"))
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .listRowSeparator(.hidden, edges: .bottom)
-                                    .accessibilityHidden(true)
-                                searchField.id(SearchAnchor.field).listRowSeparator(.hidden, edges: .top)
-                            }
-                        }
                         Section {
                             if model.search.isEmpty {
                                 importButton(compact: false)
@@ -205,9 +203,6 @@ struct LedgerHomeView: View {
                             Section { LedgerSaveStatus(model: model).accessibilityFocused($focus, equals: .result) }
                         }
                     }.listStyle(.plain)
-                    .onChange(of: requestedSearch) { _, _ in
-                        reader.scrollTo(SearchAnchor.field, anchor: .center)
-                    }
                     .onChange(of: submittedSearch) { _, _ in
                         guard !model.search.isEmpty else { return }
                         if let first = groups.first(where: { !$0.lines.isEmpty })?.lines.first {
@@ -404,8 +399,10 @@ struct LedgerHomeView: View {
         }
         .accessibilityIdentifier("ledgerListOptions")
         .confirmationDialog(ledgerText("List options"), isPresented: $showingListOptions, titleVisibility: .visible) {
-            if dynamicTypeSize.isAccessibilitySize {
-                Button(ledgerText("Search active items")) { requestedSearch.toggle() }
+            if dynamicTypeSize.isAccessibilitySize, !model.search.isEmpty {
+                Button(ledgerText("Type or paste a list")) { sheet = .entry }
+                    .disabled(model.saving || model.hasPendingSave)
+                    .accessibilityIdentifier("ledgerImport")
             }
             Button(ledgerText("Import shopping CSV")) { sheet = .shoppingCSV(shop.id) }
                 .accessibilityIdentifier("ledger.shoppingCSV")
@@ -436,16 +433,40 @@ struct LedgerHomeView: View {
         }
     }
 
+    private var searchExpanded: Bool { showingSearch || !model.search.isEmpty }
+
+    private var searchButton: some View {
+        Button {
+            if searchExpanded {
+                searchFocused = false
+                showingSearch = false
+                model.search = ""
+            } else {
+                showingSearch = true
+            }
+        } label: {
+            Label(ledgerText(searchExpanded ? "Close search" : "Search active items"),
+                  systemImage: searchExpanded ? "xmark" : "magnifyingglass")
+                .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+        }
+        .accessibilityIdentifier("ledgerToggleSearch")
+    }
+
     private var searchField: some View {
         let title = ledgerText("Search active items")
-        let prompt = dynamicTypeSize.isAccessibilitySize ? Text(verbatim: "") : Text(title).foregroundStyle(Theme.secondary)
+        let prompt = dynamicTypeSize.isAccessibilitySize ? ledgerText("Search") : title
         return HStack {
-            TextField(title, text: $model.search, prompt: prompt)
+            TextField(title, text: $model.search, prompt: Text(prompt).foregroundStyle(Theme.secondary))
+                .focused($searchFocused)
                 .submitLabel(.search)
-                .onSubmit { submittedSearch.toggle() }
+                .onSubmit { searchFocused = false; submittedSearch.toggle() }
                 .textFieldStyle(.roundedBorder).accessibilityLabel(title).accessibilityIdentifier("ledgerSearch")
             if !model.search.isEmpty {
-                Button { model.search = "" } label: {
+                Button {
+                    if dynamicTypeSize.isAccessibilitySize { showingSearch = true }
+                    model.search = ""
+                    searchFocused = true
+                } label: {
                     Image(systemName: "xmark.circle.fill")
                         .frame(minWidth: 44, minHeight: 44)
                 }

@@ -472,20 +472,43 @@ import UIKit
         XCTAssertTrue(commit.wait(for: \.isHittable, toEqual: true, timeout: 5) && commit.isEnabled)
         commit.tap()
         XCTAssertTrue(navigation.waitForNonExistence(timeout: 20), "Adding the edited list must finish the review")
-        XCTAssertTrue(app.textFields["ledgerSearch"].waitForExistence(timeout: 8))
+        app.assertSelectedShoppingList(named: "Shopping list")
+        let searchButton = app.buttons["ledgerToggleSearch"]
+        XCTAssertTrue(searchButton.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertEqual(searchButton.label, "Search active items")
+        XCTAssertEqual(app.staticTexts["ledger.outstandingCount"].label, "500 to buy")
 
         app.terminate()
         launch(reset: false, largestText: true)
+        if !app.navigationBars["Shopping list"].waitForExistence(timeout: 3) { tap(element("openPickupList")) }
+        app.assertSelectedShoppingList(named: "Shopping list")
+        XCTAssertTrue(searchButton.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        searchButton.tap()
         let search = app.textFields["ledgerSearch"]
-        if !search.waitForExistence(timeout: 3) { tap(element("openPickupList")) }
+        XCTAssertTrue(search.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertEqual(search.label, "Search active items")
+        XCTAssertEqual(searchButton.label, "Close search")
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "Opening Search must focus the field")
         let editedName = String(try XCTUnwrap(originalLine.split(separator: " ", maxSplits: 1).last))
         let uniqueToken = String(try XCTUnwrap(editedName.split(separator: " ").last))
-        fill(uniqueToken + "\n", into: "ledgerSearch")
+        search.typeText(uniqueToken + "\n")
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "Return must dismiss the search keyboard before revealing the saved grocery")
         let saved = app.fullListGrocery(labeled: "Inspect " + editedName)
         revealContent(saved)
         XCTAssertEqual(saved.value as? String, originalAmount + originalAmount + " items")
         capture("S02-cold-reopened-edited-grocery")
+
+        tap(app.buttons["ledgerClearSearch"])
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        search.typeText("zzzznoresult\n")
+        let noResults = app.staticTexts["No active items match your search."]
+        XCTAssertTrue(noResults.waitForExistence(timeout: 8))
+        searchButton.tap()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(noResults.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(searchButton.label, "Search active items")
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        revealContent(app.collectionViews.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledgerInspect-")).firstMatch)
     }
 
     func testDinnerOnlyCapAndCancelledSlotChangeSurviveRelaunch() {

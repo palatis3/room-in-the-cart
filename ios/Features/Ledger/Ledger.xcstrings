@@ -4180,6 +4180,18 @@
         }
       }
     },
+    "Search": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Search" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Buscar" } }
+      }
+    },
+    "Close search": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Close search" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Cerrar búsqueda" } }
+      }
+    },
     "Search active items": {
       "localizations": {
         "en": {
