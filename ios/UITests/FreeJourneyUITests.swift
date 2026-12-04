@@ -4703,7 +4703,7 @@ import XCTest
             XCTFail("No visible center for reviewed field: \(name)")
             return nil
         }
-        func fillReviewedFields(_ fields: [(String, String)], doneIdentifier: String = "Done") throws {
+        func fillReviewedFields(_ fields: [(String, String)], doneIdentifier: String = "Done", doneContainer: XCUIElement? = nil) throws {
             for (name, value) in fields {
                 guard let focused = try focusReviewedField(name) else { return }
                 let identity = focused.identity
@@ -4711,8 +4711,11 @@ import XCTest
                     XCTAssertTrue(identity.hasPrefix("ingredient."), "Retain the concrete ingredient field")
                 }
                 app.typeText(value)
-                let done = app.buttons.matching(identifier: doneIdentifier).firstMatch
-                XCTAssertTrue((done.exists || done.waitForExistence(timeout: 5)) && done.isHittable, "Done must be reachable from \(name)")
+                let done = (doneContainer ?? app).buttons.matching(identifier: doneIdentifier).firstMatch
+                guard done.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
+                    XCTFail("Done must be reachable from \(name)")
+                    return
+                }
                 if doneIdentifier == "ledger.pack.keyboardDone" {
                     guard app.waitForDoneAboveKeyboard(identifier: doneIdentifier) else {
                         XCTFail("The pack editor's Done button did not settle above the keyboard for \(name)")
@@ -4740,13 +4743,14 @@ import XCTest
         tap(app.tabBars.buttons["Dinners"])
         tap(app.buttons["dinnerLibrary"])
         tap(app.buttons["ledgerNewTemplate"])
+        let dinnerDoneBar = app.otherElements["dinnerFocusedKeyboardDoneBar"]
         try fillReviewedFields([
             ("ledgerDinnerTitle", "Wrap dinner"), ("ledgerDinnerServings", "6"),
             ("Ingredient name", "Wraps"), ("Amount, optional", "6"),
             ("Ingredient exclusions, one per line", "No sesame"),
-        ])
+        ], doneContainer: dinnerDoneBar)
         tap(app.buttons["Add serving group"])
-        try fillReviewedFields([("Group name", "Lunch"), ("Group servings", "2")])
+        try fillReviewedFields([("Group name", "Lunch"), ("Group servings", "2")], doneContainer: dinnerDoneBar)
         enableSwitch("Protected group")
         tap(app.buttons["ledgerReviewDinner"])
         assertText("Lunch")
