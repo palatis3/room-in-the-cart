@@ -1966,15 +1966,19 @@ import XCTest
             let choice = app.buttons[source]
             XCTAssertTrue(choice.waitForExistence(timeout: 8))
             tap(choice)
+            let done = app.buttons["prices.done"]
             for (field, text) in [("prices.name", name), ("prices.variant", "Unsalted"),
                                   ("prices.store", "South Market"), ("prices.total", amount), ("prices.quantity", "2")] {
                 let input = app.textFields[field]
-                tap(input); input.typeText(text)
-                let done = app.buttons["prices.done"]
+                tapVisibleFormRow(input, marker: "PRIVATE_PRICE_FIELD", above: field == "prices.name" ? nil : done.frame.minY)
+                input.typeText(text)
+                XCTAssertEqual(input.value as? String, text)
                 XCTAssertTrue(done.waitForExistence(timeout: 4))
-                done.tap()
-                XCTAssertTrue(done.waitForNonExistence(timeout: 4))
             }
+            XCTAssertTrue(done.isHittable)
+            done.tap()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 4))
+            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "prices.done", timeout: 4))
             tap(app.buttons["prices.review"])
             tap(app.buttons["prices.confirm"])
             XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch.waitForExistence(timeout: 8))
