@@ -114,6 +114,7 @@ private struct SavedCatalogRecipesView: View {
     let origin: BookmarkScope
     private var access = BookmarkAccess()
     @State private var removeUnavailable: CatalogRecipeBookmark?
+    @State private var opened: CatalogRecipeBookmark?
 
     init(origin: BookmarkScope) { self.origin = origin }
 
@@ -131,12 +132,16 @@ private struct SavedCatalogRecipesView: View {
                         Section(bookmarkText("Saved privately")) {
                             ForEach(rows.reversed(), id: \.self) { reference in
                                 if let recipe = reference.recipe(in: DinnerPatternCatalog.readableEditions, workspace: access.ledger.workspace) {
-                                    NavigationLink(value: reference) {
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            Text(verbatim: recipe.title).font(.headline)
-                                            Text(dinnerFormat("Servings: %@", amountText(recipe.servings))).font(.subheadline)
-                                        }
-                                    }.accessibilityIdentifier("dinner.savedRecipe." + recipe.id.uuidString)
+                                    Button { opened = reference } label: {
+                                        HStack {
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                Text(verbatim: recipe.title).font(.headline)
+                                                Text(dinnerFormat("Servings: %@", amountText(recipe.servings))).font(.subheadline)
+                                            }
+                                            Spacer()
+                                            Image(systemName: "chevron.right").foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                                        }.frame(minHeight: 44).contentShape(Rectangle())
+                                    }.buttonStyle(.plain).accessibilityIdentifier("dinner.savedRecipe." + recipe.id.uuidString)
                                 } else {
                                     VStack(alignment: .leading) {
                                         Text(bookmarkText("This recipe version is unavailable."))
@@ -166,7 +171,7 @@ private struct SavedCatalogRecipesView: View {
                     }
             } else { Text(bookmarkText("Reopen Saved recipes in your private workspace.")) }
         }.navigationTitle(bookmarkText("Saved recipes")).privacySensitive()
-            .navigationDestination(for: CatalogRecipeBookmark.self) { reference in
+            .navigationDestination(item: $opened) { reference in
                 SavedCatalogRecipeDestination(origin: origin, reference: reference)
             }
     }
