@@ -297,13 +297,6 @@ struct LedgerImportView: View {
                             : "Edit one grocery per line. Paste replaces this text."))
                             .font(.footnote).foregroundStyle(Theme.secondary)
                     }.disabled(model.saving || model.hasPendingSave)
-                    if let inputLimit {
-                        Section {
-                            Text(ledgerImportLimitMessage(inputLimit))
-                                .accessibilityFocused($focus, equals: .inputLimit)
-                                .accessibilityIdentifier("ledgerImportSizeError")
-                        }
-                    }
                     Section {
                         if !pantryFoodPrefill, let binding = reminderCopyBinding {
                             if firstDraft == nil {
@@ -341,6 +334,15 @@ struct LedgerImportView: View {
                 if displayedPreview == nil {
                     reviewListButton
                         .padding(.horizontal, 16).padding(.vertical, 8)
+                    if let inputLimit {
+                        Text(ledgerImportLimitMessage(inputLimit))
+                            .font(.subheadline).foregroundStyle(Theme.warning)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16).padding(.bottom, 8)
+                            .accessibilityFocused($focus, equals: .inputLimit)
+                            .accessibilityIdentifier("ledgerImportSizeError")
+                            .onAppear { focus = .inputLimit }
+                    }
                 }
                 form
             }

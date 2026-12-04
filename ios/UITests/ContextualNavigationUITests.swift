@@ -306,9 +306,17 @@ import UIKit
         let feedback = app.staticTexts["ledgerImportSizeError"]
         XCTAssertTrue(feedback.waitForExistence(timeout: 8), "An oversized source must stay in the editable list form")
         XCTAssertTrue(feedback.label.contains("nonblank items"), feedback.label)
+        XCTAssertGreaterThan(feedback.frame.height, 0)
+        XCTAssertTrue(app.frame.contains(feedback.frame), "The size limit should be visible when Review list is tapped")
         XCTAssertEqual(editor.value as? String, original)
         XCTAssertFalse(element("ledgerCommitImport").exists)
 
+        tap(app.navigationBars["Add groceries"].buttons["Close"])
+        tap(element("ledgerImport"))
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        XCTAssertEqual(editor.value as? String, original, "Reopening the private draft should restore every pasted line")
+        tap(review)
+        XCTAssertTrue(feedback.waitForExistence(timeout: 8))
         UIPasteboard.general.string = "3 pears"
         pasteAndReview("3 pears")
         XCTAssertFalse(feedback.exists)
