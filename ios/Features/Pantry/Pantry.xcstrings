@@ -7270,6 +7270,40 @@
         }
       }
     },
+    "Still needed: %1$@ cup of %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still needed: %1$@ cup of %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te falta %1$@ de taza de %2$@"
+          }
+        }
+      }
+    },
+    "Still needed: %1$@ of %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still needed: %1$@ of %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por conseguir: %1$@ de %2$@"
+          }
+        }
+      }
+    },
     "Storage location": {
       "extractionState": "manual",
       "localizations": {

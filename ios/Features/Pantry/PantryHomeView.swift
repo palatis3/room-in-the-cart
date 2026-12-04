@@ -1524,9 +1524,12 @@ private struct PantryReviewView: View {
     var availabilityNeedsReview = false
     var returnsToFoodEditor = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var acknowledged = false
     @State private var confirming = false
     private var saving: Bool { confirming || (model.busy && model.pending != nil) }
+
+    private var showsTitleInForm: Bool { typeSize >= .xLarge && accessAllowed && model.review != nil && !saving }
 
     var body: some View {
         WorkingForm {
@@ -1534,7 +1537,7 @@ private struct PantryReviewView: View {
                 ProgressView(pantryText("Saving your change…"))
                     .accessibilityIdentifier("pantry.saveProgress")
             } else if accessAllowed, let review = model.review {
-                Section(pantryText("Proposed food record")) {
+                Section {
                     PantryLotSummary(lot: review.proposedLot,
                         availability: review.proposedAvailability.lots.first { $0.id == review.command.lotID },
                         availabilityNeedsReview: availabilityNeedsReview)
@@ -1546,6 +1549,14 @@ private struct PantryReviewView: View {
                     if let before = review.before.lots.first(where: { $0.id == review.command.lotID }) {
                         LabeledContent(pantryText("Previously recorded"), value: pantryCount(before.count))
                         LabeledContent(pantryText("Previous location"), value: pantryLocationName(before.location))
+                    }
+                } header: {
+                    if showsTitleInForm {
+                        Text(pantryText("Review food"))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("pantry.reviewHeading")
+                    } else {
+                        Text(pantryText("Proposed food record"))
                     }
                 }
                 if case let .revise(edit) = review.command.change, let portion = edit.portion {
@@ -1614,7 +1625,7 @@ private struct PantryReviewView: View {
             }
 
         }
-        .navigationTitle(pantryText("Review food")).navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(showsTitleInForm ? "" : pantryText("Review food")).navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(returnsToFoodEditor)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
