@@ -13,7 +13,8 @@
     "hosted_20261118_core_ui": "104 ordinary UI selectors measured in all ten strict-passing shards of each of three successful Build and test runs on Bitrise M4 and M2 Pro, Xcode 27.1, iPhone 17, iOS 27.0 (24A434). PR run 44341681407, head 75abd20c, checkout ddd78b0535eb1da782b694aacc8465097661eec0; PR run 44388152775, head 33f923f8, checkout 1100edca8ed2a6d0a2ae911568b14e3e4b78d196; and main run 44398916752 at a83d742eb92a9508b497f020ab672f006ebba647. Each weight is the median of three XCTest case durationInSeconds values, rounded up. The GitHub SHA-256 of each result archive, its selection, strict warning report, and one passing execution per selector in its native log were checked. These are scheduling estimates. Other selectors retain their previous weights or fallback.",
     "hosted_20261119_ordinary_ui": "Eleven previously unmeasured selectors from PR #79 ordinary iPhone 17 jobs in runs 44509150207 and 44519631549. Rounded up the median native XCTest duration for each selector across successful shards that passed selection and runtime-warning verification. Nine selectors had two measurements; the largest-text quick grocery and system share-sheet cases had one each.",
     "hosted_20261129_ordinary_ui": "All 208 compiled UI selectors, including the dedicated accessibility audit. Rounded up the median native XCTest case duration per selector across 516 passing executions on iPhone 17 with Xcode 27.1 (27A9275). Samples come from the successful shards in GitHub Actions runs 46281788085 (main 76668256, latest results at attempt 2), 46303119303 (PR 8ff27a9d, attempt 1), and 46311923893 (PR ce50b6ba, attempt 1). Each of the 28 included shards verified its complete selection, one passing execution per selector, and zero runtime warnings. Native log durations were cross-checked against the XCResult timing reports. These weights are scheduling estimates.",
-    "hosted_20261202_ordinary_ui": "GitHub Actions runs 46869902941 (PR #149, successful jobs including the ui-03 retry) and 46895092188 (merge commit 3f0813c9 on main) recorded 245 ordinary iPhone 17 UI tests each with Xcode 27.1 and iOS 27.0. All eleven groups in each sample verified one passing execution per selected test and zero XCTest runtime warnings. Each weight is the median of the two native XCTest log durations, rounded up to a whole second."
+    "hosted_20261202_ordinary_ui": "GitHub Actions runs 46869902941 (PR #149, successful jobs including the ui-03 retry) and 46895092188 (merge commit 3f0813c9 on main) recorded 245 ordinary iPhone 17 UI tests each with Xcode 27.1 and iOS 27.0. All eleven groups in each sample verified one passing execution per selected test and zero XCTest runtime warnings. Each weight is the median of the two native XCTest log durations, rounded up to a whole second.",
+    "hosted_20261203_pantry_ui": "GitHub Actions run 47260893362 for PR #153 at 53b7cf2e measured three new UI tests with Xcode 27.1 (27A9275). Both ui-04 and ui-10 passed all 27 selected tests with zero XCTest runtime warnings. The hosted weights round each passing native log duration up to a whole second."
   },
   "default_seconds": 300,
   "local_multiplier": 4,
@@ -147,6 +148,7 @@
     "RoomInTheCartUITests/LedgerConfirmedStockPackUITests/testTwelveNeededEightConfirmedEightPerPackReviewsOneWholePack": 169,
     "RoomInTheCartUITests/MealLanguageUITests/testCustomerWordsSelectOnlyAReviewedReplacementInTheOrdinarySwapEditor": 22,
     "RoomInTheCartUITests/MealLanguageUITests/testOptedInAdultReviewsSoftPreferenceAndFeedbackInBothLanguagesBeforeSaving": 75,
+    "RoomInTheCartUITests/NavigationRestorationUITests/testBrowsingAnEmptyShoppingListAndCancellingCreationDoesNotCreateAPickup": 39,
     "RoomInTheCartUITests/NavigationRestorationUITests/testColdCaptureShortcutOpensEntryForTheCurrentPickup": 26,
     "RoomInTheCartUITests/NavigationRestorationUITests/testExistingGroceryStockLookupReturnsToTheUncheckedRowWithInactivePantry": 28,
     "RoomInTheCartUITests/NavigationRestorationUITests/testFourAdultDestinationsAndPantryRestoreWithoutEnablingInventory": 34,
@@ -241,6 +243,7 @@
     "RoomInTheCartUITests/RoomInTheCartUITests/testStandaloneOnePackShowsWholePackCostAndNoCompetitor": 67,
     "RoomInTheCartUITests/RoomInTheCartUITests/testTypedContainerOfGroceriesCanBeReviewedCorrectedAndReopenedInBothLanguages": 81,
     "RoomInTheCartUITests/RoomInTheCartUITests/testUnknownPackAmountRemainsUnresolvedAfterSaveAndRestart": 75,
+    "RoomInTheCartUITests/TonightUITests/testBookmarkOriginalBeforePantrySetupReopensInSpanish": 41,
     "RoomInTheCartUITests/TonightUITests/testBothPrivateTonightEntriesWorkWithoutShopAndCancelCreatesNothing": 96,
     "RoomInTheCartUITests/TonightUITests/testClassifiedFamilyRecipeReachesShopAndCookAfterRelaunchInEnglish": 98,
     "RoomInTheCartUITests/TonightUITests/testClassifiedFamilyRecipeReachesShopAndCookAfterRelaunchInSpanish": 103,
@@ -257,6 +260,7 @@
     "RoomInTheCartUITests/TonightUITests/testPastedBreadRecipeTimerCanReturnToFirstStepWithoutRestarting": 46,
     "RoomInTheCartUITests/TonightUITests/testPastedFamilyNotePlansTomorrowAndChangesOccurrenceBeforeColdReturn": 76,
     "RoomInTheCartUITests/TonightUITests/testPlanSavedEggsForTwoInNamedPickupAndReopenDinner": 121,
+    "RoomInTheCartUITests/TonightUITests/testRecountUnknownBeansFromDinnerAndReviewQuarterCupInEnglish": 158,
     "RoomInTheCartUITests/TonightUITests/testSecondNightKeepsOptionalFoodOffReceiptInEnglish": 136,
     "RoomInTheCartUITests/TonightUITests/testSecondNightKeepsOptionalFoodOffReceiptInMexicanSpanish": 133,
     "RoomInTheCartUITests/TonightUITests/testSpanishDinnerEntryShowsEntireActionAtAccessibilityLarge": 15,
