@@ -481,6 +481,15 @@ import XCTest
         tap(review)
         let save = app.buttons["dinner.allocation.reserve"]
         XCTAssertTrue(save.waitForExistence(timeout: 8))
+        let scope = app.descendants(matching: .any)["dinner.allocation.checkoutScope"]
+        XCTAssertTrue(scope.label.contains("all 4 buying entries"))
+        let otherEntries = app.buttons["dinner.allocation.otherDraftEntries"]
+        tap(otherEntries)
+        for name in ["Milk", "Oats", "Cheese"] {
+            let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", name)).firstMatch
+            XCTAssertTrue(row.exists, "The reservation draft includes the full shopping list.")
+        }
+        tap(otherEntries)
         tap(save)
         let reviewFood = app.buttons["dinner.allocation.reviewList"]
         XCTAssertTrue(reviewFood.waitForExistence(timeout: 10))
