@@ -28,15 +28,17 @@ enum GroceryCountMeasure: Equatable {
     }()
 
     init(quantity: Quantity, literal: String, name: String) {
-        let text = normalizedProduct(literal), food = normalizedProduct(name)
-        guard quantity.unit == .count, !text.isEmpty, text != food else { self = .plain; return }
-        var words = ListQuantityParser.itemTokens(text)
+        guard quantity.unit == .count else { self = .plain; return }
+        let food = normalizedProduct(name)
+        var words = ListQuantityParser.itemTokens(literal.lowercased())
+        guard !words.isEmpty else { self = .unresolved; return }
+        if normalizedProduct(literal) == food { self = .plain; return }
         let number = try? ListQuantityParser.takeAmount(from: &words, allowingWords: true, allowingDecimalComma: true)
-        let remainder = words.joined(separator: " ")
+        let remainder = normalizedProduct(words.joined(separator: " "))
         if number != nil && (words.isEmpty || remainder == food) { self = .plain; return }
         guard number == quantity.amount, let first = words.popFirst() else { self = .unresolved; return }
         if let next = words.first, next == "de" || next == "of" { words = words.dropFirst() }
-        guard words.isEmpty || words.joined(separator: " ") == food else { self = .unresolved; return }
+        guard words.isEmpty || normalizedProduct(words.joined(separator: " ")) == food else { self = .unresolved; return }
         if ["count", "ct", "each", "unit", "units", "unidad", "unidades"].contains(first) { self = .plain }
         else { self = Self.measures[first] ?? .unresolved }
     }
@@ -72,6 +74,18 @@ extension MealIngredient {
 }
 
 extension Quantity {
+    /// Rebase the measure from the original observation before changing its amount.
+    /// An unrecognized count must not become a verified piece or package downstream.
+    func projectedBalance(_ value: Rational, named name: String) -> Quantity {
+        guard value != amount || unit != .count else { return self }
+        var wording = value.description
+        if unit == .count {
+            let source = GroceryCountMeasure(quantity: self, literal: originalLiteral, name: name)
+            wording = source == .unresolved ? "" : source.label(for: value) ?? wording
+        }
+        return Quantity(amount: value, unit: unit, originalLiteral: wording, confirmedConversion: confirmedConversion)
+    }
+
     public func reviewedGroceryCountLabel(named name: String) -> String? {
         GroceryCountMeasure(quantity: self, literal: originalLiteral, name: name).label(for: amount)
     }

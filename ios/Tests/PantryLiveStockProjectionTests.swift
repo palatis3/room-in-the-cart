@@ -63,6 +63,36 @@ import LocalStore
         return result.current
     }
 
+    func testRecordedBunchCountReachesTonightAfterAReservationAndFocusedMeal() async throws {
+        let food = UUID()
+        var journey = PickupJourney(id: UUID(), savedAt: now)
+        journey.stockLots = [.init(id: food, foodID: food, name: "Cilantro",
+            usable: .init(amount: try Rational(3), unit: .count, originalLiteral: "3 manojos de cilantro"), confirmedAt: now)]
+        journey.stockNeeds = [.init(id: UUID(), foodID: food, name: "Lunch",
+            amount: .init(amount: .one, unit: .count, originalLiteral: "1 bunch of cilantro"), priority: .protected)]
+        let fixture = try await activate([journey])
+        let snapshot = try await fixture.repository.load(at: now)
+        let shop = ShoppingLedger(title: "Groceries")
+        let input = try TonightMealModel.input(workspace: .init(shops: [shop], selectedShopID: shop.id), ledgerRevision: 0,
+            context: .init(snapshot: snapshot, mapping: fixture.mapping, asOf: now), sources: [])
+        let lot = try XCTUnwrap(input.freeLots.first)
+        XCTAssertEqual(lot.usable.originalLiteral, "2 manojos")
+
+        func review(_ literal: String, from lots: [ConfirmedStockLot]) throws -> PantryMealMatcher.Review {
+            let ingredient = MealIngredient(name: "Cilantro", quantity: .init(amount: .one, unit: .count, originalLiteral: literal))
+            return try PantryMealMatcher.review(recipe: .init(title: "Dinner", ingredients: [ingredient]),
+                reviewedFoods: [ingredient.id: lot.foodID], globallyFreeLots: lots, unresolvedFoods: input.unresolvedFoods,
+                profile: nil, firstLotID: lot.id, projectRemainder: true)
+        }
+        XCTAssertTrue(try XCTUnwrap(review("1", from: input.freeLots).ingredients.first).needsShoppingCountReview)
+        let first = try review("1 bunch", from: input.freeLots)
+        XCTAssertTrue(first.allIngredientsCovered)
+        let remaining = try XCTUnwrap(first.stockAfterMeal)
+        XCTAssertEqual(remaining.first?.usable.originalLiteral, "1 manojo")
+        XCTAssertTrue(try review("1 bunch", from: remaining).allIngredientsCovered)
+        XCTAssertTrue(try XCTUnwrap(review("1", from: remaining).ingredients.first).needsShoppingCountReview)
+    }
+
     func testTripStockRequiresReviewedIdentityAndPreservesUnknownIncompatibleAndReservedAmounts() async throws {
         let (first, second, food, _) = manualJourneys()
         let fixture = try await activate([first, second])

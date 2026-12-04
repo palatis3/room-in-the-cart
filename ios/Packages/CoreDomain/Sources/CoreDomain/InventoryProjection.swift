@@ -105,9 +105,20 @@ public struct InventoryProjection: Equatable, Sendable {
             return try ConfirmedCarryoverAllocator.allocate(lots: available.filter { foods.contains($0.foodID) }, needs: needs,
                 reservations: claims.compactMap { claim in claim.lotID.map { ConfirmedStockReservation(needID: claim.id, lotID: $0) } })
         }
+        let activeByID = Dictionary(uniqueKeysWithValues: active.map { ($0.id, $0) })
+        func incompatibleCountFoods(_ result: StockAllocationResult) -> Set<UUID> {
+            Set(result.allocations.compactMap { edge in
+                guard edge.amount > .zero, let lot = indexedLots[edge.lotID], let physical = lot.count.quantity,
+                      let requested = activeByID[edge.needID]?.amount,
+                      physical.unit == .count || requested.unit == .count else { return nil }
+                let supply = GroceryCountMeasure(quantity: physical, literal: physical.originalLiteral, name: lot.name)
+                let claim = GroceryCountMeasure(quantity: requested, literal: requested.originalLiteral, name: lot.name)
+                return supply.agrees(with: claim) ? nil : lot.foodID
+            })
+        }
         let first = try allocate(protectedPins, from: stock, protectedPinStage: true)
         let firstUncertainFoods = Set(first.demands.filter { !$0.issues.isEmpty }.map(\.foodID) +
-            first.remainingLots.filter { !$0.issues.isEmpty }.compactMap { indexedLots[$0.lotID]?.foodID })
+            first.remainingLots.filter { !$0.issues.isEmpty }.compactMap { indexedLots[$0.lotID]?.foodID }).union(incompatibleCountFoods(first))
         func used(_ edges: [StockAllocationEdge], by lot: ConfirmedStockLot) throws -> Rational {
             try edges.filter { $0.lotID == lot.id }.reduce(.zero) { total, edge in
                 let amount = Quantity(amount: edge.amount, unit: edge.unit, originalLiteral: edge.amount.description)
@@ -119,12 +130,11 @@ public struct InventoryProjection: Equatable, Sendable {
         }
         let remaining = try stock.filter { !firstUncertainFoods.contains($0.foodID) }.map { lot in
             ConfirmedStockLot(id: lot.id, foodID: lot.foodID, name: lot.name,
-                usable: Quantity(amount: try lot.usable.amount.subtracting(used(first.allocations, by: lot)), unit: lot.usable.unit,
-                                 originalLiteral: lot.usable.originalLiteral, confirmedConversion: lot.usable.confirmedConversion),
+                usable: lot.usable.projectedBalance(try lot.usable.amount.subtracting(used(first.allocations, by: lot)), named: lot.name),
                 confirmedAt: lot.confirmedAt, source: lot.source, useFirst: lot.useFirst == true)
         }
         let second = try allocate(other, from: remaining)
-        let uncertainFoods = firstUncertainFoods.union(second.demands.filter { !$0.issues.isEmpty }.map(\.foodID))
+        let uncertainFoods = firstUncertainFoods.union(incompatibleCountFoods(second)).union(second.demands.filter { !$0.issues.isEmpty }.map(\.foodID))
             .union(second.remainingLots.filter { !$0.issues.isEmpty }.compactMap { indexedLots[$0.lotID]?.foodID })
         let edges = first.allocations + second.allocations
         let coverage = Dictionary(uniqueKeysWithValues: (first.demands + second.demands).map { ($0.id, $0) })
@@ -141,7 +151,7 @@ public struct InventoryProjection: Equatable, Sendable {
             let free: Quantity?
             if issues.isEmpty, let quantity = lot.count.quantity {
                 let balance = try quantity.amount.subtracting(amount)
-                free = Quantity(amount: balance, unit: quantity.unit, originalLiteral: balance.description, confirmedConversion: quantity.confirmedConversion)
+                free = quantity.projectedBalance(balance, named: lot.name)
             } else { free = nil }
             return InventoryLotAvailability(id: lot.id, revision: lot.revision, count: lot.count,
                 remaining: lot.count.quantity, held: heldAmount, free: free, issues: issues)
@@ -156,7 +166,7 @@ public struct InventoryProjection: Equatable, Sendable {
             if uncertainFoods.contains(claim.foodID) || !result.issues.isEmpty { issues.append(.conversionUnknown) }
             let unknownBacking = relevant.contains { $0.count.quantity == nil || blocked($0) }
             if unknownBacking && result.shortfall != .zero { issues.append(.reservationUnresolved) }
-            let backed = result.allocated.map { Quantity(amount: $0, unit: result.unit, originalLiteral: $0.description) }
+            let backed = uncertainFoods.contains(claim.foodID) ? nil : result.allocated.map { Quantity(amount: $0, unit: result.unit, originalLiteral: $0.description) }
             let shortfall = issues.isEmpty ? result.shortfall.map { Quantity(amount: $0, unit: result.unit, originalLiteral: $0.description) } : nil
             return InventoryReservationCoverage(id: claim.id, requested: requested, backed: backed, shortfall: shortfall, issues: issues)
         }

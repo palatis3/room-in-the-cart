@@ -148,13 +148,12 @@ public enum PantryMealMatcher {
             let normalized = Quantity(amount: balance.remainingUnallocated, unit: balance.unit,
                                       originalLiteral: balance.remainingUnallocated.description)
             guard let amount = try normalized.converted(to: lot.usable.unit, using: lot.usable.confirmedConversion) else { return nil }
-            return Quantity(amount: amount, unit: lot.usable.unit, originalLiteral: amount.description,
-                            confirmedConversion: lot.usable.confirmedConversion)
+            return lot.usable.projectedBalance(amount, named: lot.name)
         }
         let batchUse = try residual(lot).map { remaining in
             let amount = try lot.usable.amount.subtracting(remaining.amount)
             return BatchUse(lotID: firstLotID,
-                used: Quantity(amount: amount, unit: lot.usable.unit, originalLiteral: amount.description),
+                used: lot.usable.projectedBalance(amount, named: lot.name),
                 remaining: remaining)
         }
         var result = Review(recipe: recipe, preferenceRevision: profile?.revision, eligibility: eligibility, ingredients: reviews,
