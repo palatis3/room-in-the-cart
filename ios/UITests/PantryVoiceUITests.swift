@@ -798,6 +798,8 @@ import XCTest
         review.tap()
         XCTAssertTrue(confirm.wait(for: \.isHittable, toEqual: true, timeout: 10), app.debugDescription)
         XCTAssertTrue(edit.isHittable)
+        XCTAssertFalse(app.staticTexts["pantryMeals.recountPreview"].exists,
+                       "An ordinary pantry addition has no recipe-specific preview.")
         if spanish {
             let heading = app.staticTexts["pantry.reviewHeading"]
             XCTAssertTrue(heading.isHittable)
@@ -841,7 +843,7 @@ import XCTest
         XCTAssertEqual(lots.count, 2)
         XCTAssertTrue(lot(first).label.localizedCaseInsensitiveContains(unknown))
         XCTAssertTrue(lot("Tortillas").label.contains(spanish ? "4 unidades" : "4 units"))
-        tap(lot("Tortillas"))
+        tapPantryEntry(lot("Tortillas"), above: add)
         tap(app.buttons["pantry.recount"])
         XCTAssertTrue(amount.waitForExistence(timeout: 8))
         XCTAssertEqual(amount.value as? String, "4")
