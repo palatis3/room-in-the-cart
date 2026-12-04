@@ -5352,13 +5352,15 @@ import XCTest
     }
 
     private func enterNeed(food: String, meal: String, required: String, available: String) {
-        // Enter a need in one editing session, then dismiss the keyboard for review.
-        for (label, value) in [("Ingredient", food), ("Meal or purpose", meal),
-                               ("Amount the meal needs", required), ("Amount you can use now", available)] {
+        let inputs = [("Ingredient", food), ("Meal or purpose", meal),
+                      ("Amount the meal needs", required), ("Amount you can use now", available)]
+        tap(app.textFields["Ingredient"])
+        for (index, input) in inputs.enumerated() {
+            let (label, value) = input
             let field = app.textFields[label]
-            tap(field)
             field.typeText(value)
             XCTAssertEqual(field.value as? String, value, "Review the entered value for \(label)")
+            if index < inputs.count - 1 { app.typeText("\n") }
         }
         let done = app.buttons.matching(NSPredicate(format: "identifier == %@", "Done")).firstMatch
         tap(done)
