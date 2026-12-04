@@ -258,6 +258,24 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(viewList.frame.height, 44)
     }
 
+    func testLargestTextQuickGroceryDoneDismissesKeyboardAndKeepsDraft() {
+        launch(language: "es", largeDark: true)
+        let field = element("quickGrocery.name")
+        tap(field)
+        field.typeText("peras")
+
+        let identifier = "quickGrocery.keyboardDone"
+        let done = app.buttons[identifier]
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: identifier))
+        XCTAssertTrue(done.isHittable)
+        XCTAssertGreaterThanOrEqual(done.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(done.frame.height, 44)
+        done.tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: identifier))
+        XCTAssertEqual(field.value as? String, "peras")
+        XCTAssertTrue(app.buttons["shop.addFirstList"].exists)
+    }
+
     func testPrivateQuickEntrySurvivesAnOrdinaryBackgroundInterruption() {
         launch()
         let field = element("quickGrocery.name")
@@ -1297,11 +1315,17 @@ final class RoomInTheCartUITests: XCTestCase {
         let name = element("quickGrocery.name")
         tap(name)
         name.typeText("peras")
-        let dismiss = app.buttons["quickGrocery.keyboardDone"]
-        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: "quickGrocery.keyboardDone"))
-        XCTAssertTrue(dismiss.isHittable)
-        dismiss.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(name.value as? String, "peras")
+
+        // Start the family settings journey from a cold-restored private Shop draft.
+        app.terminate()
+        launch(language: "es", reset: false, largeDark: true)
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "peras"), object: name)
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 10), .completed)
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "quickGrocery.keyboardDone"))
+        XCTAssertTrue(name.isHittable)
+        XCTAssertTrue(app.buttons["quickGrocery.add"].isEnabled)
+        XCTAssertTrue(app.buttons["shop.addFirstList"].exists)
 
         let family = app.shopToolButton("shop.familySharing")
         XCTAssertTrue(family.wait(for: \.isHittable, toEqual: true, timeout: 8))
