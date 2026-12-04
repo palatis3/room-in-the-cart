@@ -1,0 +1,73 @@
+import Foundation
+
+/// A count retains its reviewed measure. Sharing a food ID establishes the
+/// ingredient, but does not establish how many pieces are in a bunch or box.
+enum GroceryCountMeasure: Equatable {
+    case plain
+    case named(key: String, singular: String, plural: String)
+    case unresolved
+
+    private static let measures: [String: GroceryCountMeasure] = {
+        let names = [
+            ("bunch", "bunches", "manojo", "manojos"), ("box", "boxes", "caja", "cajas"),
+            ("slice", "slices", "rebanada", "rebanadas"), ("bag", "bags", "bolsa", "bolsas"),
+            ("bottle", "bottles", "botella", "botellas"), ("carton", "cartons", "cartón", "cartones"),
+            ("can", "cans", "lata", "latas"), ("pack", "packs", "paquete", "paquetes")
+        ]
+        var result: [String: GroceryCountMeasure] = [:]
+        for (singular, plural, spanish, spanishPlural) in names {
+            for pair in [(singular, plural), (spanish, spanishPlural)] {
+                let measure = GroceryCountMeasure.named(key: singular, singular: pair.0, plural: pair.1)
+                result[pair.0] = measure
+                result[pair.1] = measure
+            }
+        }
+        result["package"] = .named(key: "pack", singular: "package", plural: "packages")
+        result["packages"] = result["package"]
+        return result
+    }()
+
+    init(quantity: Quantity, literal: String, name: String) {
+        let text = normalizedProduct(literal), food = normalizedProduct(name)
+        guard quantity.unit == .count, !text.isEmpty, text != food else { self = .plain; return }
+        var words = ListQuantityParser.itemTokens(text)
+        let number = try? ListQuantityParser.takeAmount(from: &words, allowingWords: true, allowingDecimalComma: true)
+        let remainder = words.joined(separator: " ")
+        if number != nil && (words.isEmpty || remainder == food) { self = .plain; return }
+        guard number == quantity.amount, let first = words.popFirst() else { self = .unresolved; return }
+        if let next = words.first, next == "de" || next == "of" { words = words.dropFirst() }
+        guard words.isEmpty || words.joined(separator: " ") == food else { self = .unresolved; return }
+        if ["count", "ct", "each", "unit", "units", "unidad", "unidades"].contains(first) { self = .plain }
+        else { self = Self.measures[first] ?? .unresolved }
+    }
+
+    func agrees(with other: Self) -> Bool {
+        switch (self, other) {
+        case (.plain, .plain): true
+        case let (.named(first, _, _), .named(second, _, _)): first == second
+        default: false
+        }
+    }
+
+    func label(for amount: Rational) -> String? {
+        guard case let .named(_, singular, plural) = self else { return nil }
+        return amount.description + " " + (amount > .zero && amount <= .one ? singular : plural)
+    }
+}
+
+extension MealIngredient {
+    var groceryCountMeasure: GroceryCountMeasure {
+        guard let quantity, quantity.unit == .count else { return .plain }
+        let current = GroceryCountMeasure(quantity: quantity, literal: quantity.originalLiteral, name: name)
+        guard let originalWording, originalWording != quantity.originalLiteral else { return current }
+        let original = GroceryCountMeasure(quantity: quantity, literal: originalWording, name: name)
+        if current == .plain { return original }
+        return original == .plain || current.agrees(with: original) ? current : .unresolved
+    }
+}
+
+extension Quantity {
+    public func reviewedGroceryCountLabel(named name: String) -> String? {
+        GroceryCountMeasure(quantity: self, literal: originalLiteral, name: name).label(for: amount)
+    }
+}

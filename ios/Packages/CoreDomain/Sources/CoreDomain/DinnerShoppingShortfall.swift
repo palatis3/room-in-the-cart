@@ -7,6 +7,15 @@ extension PantryMealMatcher.IngredientReview {
         guard foodID != nil, !hasUnresolvedStock, ingredient.checkedWithoutAmount != true,
               let coverage, coverage.issues.isEmpty, coverage.allocated != nil,
               let shortage = coverage.shortfall, shortage > .zero else { return nil }
+        if let original = ingredient.quantity, coverage.unit == .count {
+            let measure = ingredient.groceryCountMeasure
+            if let wording = measure.label(for: shortage) {
+                return Quantity(amount: shortage, unit: .count, originalLiteral: wording)
+            }
+            // With no positive stock applied, the entire reviewed need is still due.
+            if coverage.allocated == .zero, shortage == original.amount { return original }
+            if measure == .unresolved { return nil }
+        }
         return Quantity(amount: shortage, unit: coverage.unit, originalLiteral: shortage.description)
     }
 }
@@ -34,11 +43,14 @@ public struct DinnerShoppingShortfall: Sendable {
             ingredient.quantity = shortage
             // Imported wording can contain the full recipe amount. The original
             // recipe retains that wording; the new shopping line has its own amount.
-            ingredient.originalWording = nil
+            if shortage.unit != .count || row.coverage?.allocated != .zero { ingredient.originalWording = nil }
         } else {
             guard confirmedAbsent.contains(id), row.foodID == nil, !row.hasUnresolvedStock,
                   row.ingredient.checkedWithoutAmount != true, let quantity = ingredient.quantity,
                   quantity.amount > .zero else { return nil }
+            if let wording = ingredient.groceryCountMeasure.label(for: quantity.amount) {
+                ingredient.quantity = Quantity(amount: quantity.amount, unit: .count, originalLiteral: wording)
+            }
         }
         return ingredient
     }

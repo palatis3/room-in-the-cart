@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Check how %1$@ is counted at home and in the recipe before adding a shortage.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Check how %1$@ is counted at home and in the recipe before adding a shortage."}}, "es": {"stringUnit": {"state": "translated", "value": "Antes de agregar lo que falta, revisa cómo se cuenta %1$@ en casa y en la receta."}}}},
     "Grocery review": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Grocery review"}}, "es": {"stringUnit": {"state": "translated", "value": "Revisar compras"}}}},
     "Grocery receipt": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Grocery receipt"}}, "es": {"stringUnit": {"state": "translated", "value": "Registro de la lista"}}}},
     "Needed for this recipe · %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Needed for this recipe · %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Falta para esta receta · %@"}}}},

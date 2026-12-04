@@ -275,6 +275,10 @@ struct SavedDinnerHandoffView: View {
                 shortfallReceipt(receipt, shop: shop)
             } else if !authorized || (shortfall != nil && !sourceIsCurrent) || (savedReceipt == nil && (!hasCurrentShortfall() || startingSelection != ledger.workspace.selectedShopID || (destinationID != nil && destination == nil))) {
                 Text(dinnerText("The pickup or dinner plan changed. Make a new preview before applying."))
+            } else if let row = shortfall?.match.ingredients.first(where: {
+                shortfallEvidence?.reviewedIngredientIDs.contains($0.id) == true && $0.needsShoppingCountReview
+            }) {
+                Text(groceryReceiptText("Check how %1$@ is counted at home and in the recipe before adding a shortage.", row.ingredient.name))
             } else if let review, let savedReceipt {
                 Section {
                     Label(review.plansDinner ? dinnerText(isTonight(review) ? "Dinner planned for tonight" : "Dinner planned") : dinnerText("Groceries added"), systemImage: "checkmark.circle.fill")
@@ -855,23 +859,7 @@ func groceryReceiptSourceAmount(_ source: LedgerContribution) -> String {
 
 func groceryReceiptAmount(_ quantity: Quantity?, named name: String? = nil) -> String {
     guard let quantity else { return pantryText("Amount unknown") }
-    // A reviewed count may carry an explicit measure in its source literal.
-    // Aggregated and derived amounts have no such qualifier. Never borrow one
-    // from the full recipe or an adjacent shopping contribution.
-    if quantity.unit == .count, let name {
-        var words = ListQuantityParser.itemTokens(quantity.originalLiteral)
-        if (try? ListQuantityParser.takeAmount(from: &words, allowingWords: true, allowingDecimalComma: true)) == quantity.amount,
-           let measure = words.popFirst(), measure.allSatisfy(\.isLetter) {
-            if let first = words.first, ["of", "de"].contains(first.lowercased()) { words = words.dropFirst() }
-            let countUnits = ["bunch", "bunches", "manojo", "manojos", "slice", "slices", "rebanada", "rebanadas",
-                              "bag", "bags", "bolsa", "bolsas", "bottle", "bottles", "botella", "botellas",
-                              "carton", "cartons", "cartón", "cartones"]
-            if (ListQuantityParser.isPackMarker(measure) && measure.lowercased() != "x" || countUnits.contains(measure.lowercased())),
-               words.isEmpty || words.joined(separator: " ").localizedCaseInsensitiveCompare(name) == .orderedSame {
-                return cookingAmount(quantity.amount) + " " + measure
-            }
-        }
-    }
+    if let name, let label = quantity.reviewedGroceryCountLabel(named: name) { return label }
     if quantity.unit == .cup, quantity.amount > .zero, quantity.amount < .one {
         return groceryReceiptText("%@ cup", cookingAmount(quantity.amount))
     }
