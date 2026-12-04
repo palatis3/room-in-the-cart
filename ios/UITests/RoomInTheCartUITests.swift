@@ -849,11 +849,34 @@ final class RoomInTheCartUITests: XCTestCase {
         assertSummary(onlyOne)
         XCTAssertFalse(app.textFields["ledgerImportAmount-2"].exists)
         XCTAssertFalse(advisory.exists)
-        tap(app.buttons["ledgerImportInclude-2"])
+        let includeSecond = form.buttons["ledgerImportInclude-2"]
+        let edit = form.buttons["ledgerImportEdit-2"]
+        let footer = summary.frame.minY < confirm.frame.minY ? summary : confirm
+        if compact {
+            let area = reviewActionViewport(above: footer)
+            guard area.height > 44, area.width > 0 else { return XCTFail("The pinned totals cover the review form.") }
+            let visible = area.insetBy(dx: 0, dy: 8)
+            func isVisible(_ action: XCUIElement) -> Bool {
+                guard action.exists, action.isHittable else { return false }
+                let frame = action.frame
+                return !frame.isEmpty && visible.contains(CGPoint(x: frame.midX, y: frame.midY))
+            }
+            // The repeat shortcut and advisory disappear together. The shopper
+            // must stay on the skipped second grocery without hunting for it.
+            let retainsRow = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                isVisible(edit) || isVisible(includeSecond)
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [retainsRow], timeout: 5), .completed)
+            if !isVisible(includeSecond) { app.scrollForm(in: area, upward: true, besideFields: true) }
+            XCTAssertTrue(isVisible(includeSecond), "Include on the skipped grocery must be reachable within one scroll.")
+        } else {
+            revealReviewAction(includeSecond, above: footer, initiallyUpward: false)
+        }
+        XCTAssertTrue(includeSecond.isEnabled)
+        includeSecond.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         assertSummary(both)
         if compact { XCTAssertEqual(confirm.value as? String, both) }
         XCTAssertTrue(confirm.isHittable && confirm.isEnabled)
-        let edit = app.buttons["ledgerImportEdit-2"]
         if compact {
             // Including the row can leave the large-type form below its groceries.
             // Use the repeat shortcut to return to this row from the earlier section.
@@ -2940,17 +2963,26 @@ final class RoomInTheCartUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
-    private func revealReviewAction(_ target: XCUIElement, above summary: XCUIElement,
-                                    file: StaticString = #filePath, line: UInt = #line) {
+    private func reviewActionViewport(above footer: XCUIElement) -> CGRect {
         let form = app.collectionViews["ledgerImportForm"]
         let top = max(form.frame.minY, app.navigationBars.firstMatch.frame.maxY)
-        let area = CGRect(x: form.frame.minX + 18, y: top, width: form.frame.width - 36,
-                          height: summary.frame.minY - top)
-        XCTAssertGreaterThan(area.height, 44, file: file, line: line)
-        for _ in 0..<36 {
+        return CGRect(x: form.frame.minX + 18, y: top, width: max(0, form.frame.width - 36),
+                      height: max(0, footer.frame.minY - top))
+    }
+
+    private func revealReviewAction(_ target: XCUIElement, above summary: XCUIElement, initiallyUpward: Bool = true,
+                                    file: StaticString = #filePath, line: UInt = #line) {
+        let area = reviewActionViewport(above: summary)
+        guard area.width > 0, area.height > 44 else {
+            XCTFail("The review form has no usable space above its pinned totals.", file: file, line: line)
+            return
+        }
+        for attempt in 0..<36 {
             let frame = target.exists ? target.frame : .zero
-            if !frame.isEmpty && (area.minY...area.maxY).contains(frame.midY) && target.isHittable { return }
-            app.scrollForm(in: area, upward: frame.isEmpty || frame.midY > area.minY, besideFields: true)
+            let center = CGPoint(x: frame.midX, y: frame.midY)
+            if !frame.isEmpty && area.insetBy(dx: 0, dy: 8).contains(center) && target.isHittable { return }
+            let upward = frame.isEmpty ? (attempt < 18 ? initiallyUpward : !initiallyUpward) : frame.midY > area.midY
+            app.scrollForm(in: area, upward: upward, besideFields: true)
         }
         XCTFail("Could not reach the review action above the pinned totals: \(target)", file: file, line: line)
     }

@@ -895,7 +895,9 @@ struct LedgerImportView: View {
         if UIAccessibility.isVoiceOverRunning {
             UIAccessibility.post(notification: .announcement, argument: review.selectionTotals(for: preview, destination: shop.title).summary)
         }
-        if value == .skip, preview.lines.count == 1 || !isManualReview(preview) { skippedRowToShow = id }
+        if value == .skip, typeSize.isAccessibilitySize || preview.lines.count == 1 || !isManualReview(preview) {
+            skippedRowToShow = id
+        }
     }
 
     private func refreshMatches() {
