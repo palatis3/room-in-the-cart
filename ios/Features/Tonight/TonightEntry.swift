@@ -1334,7 +1334,12 @@ struct TonightEntry: View {
         guard scope == route.scope, let links = route.links else { savedRecount = nil; return }
         guard currentDiscoveryRead, let basis = model.input?.basis, basis.inventoryRevision >= revision else { return }
         savedRecount = nil
-        try? model.restoreAfterRecount(links, savedRevision: revision)
+        do {
+            try model.restoreAfterRecount(links, savedRevision: revision)
+            if discoveryRecipeID == nil, pantryDiscovery { discoveryRecipeID = links.recipe.id }
+        } catch {
+            // A later counter, changed source, or different scope keeps the fresh unresolved state.
+        }
     }
     private var destinationZone: TimeZone {
         let zone = ledger.workspace.shops.first(where: { $0.id == destination })?.basis.timeZoneIdentifier
