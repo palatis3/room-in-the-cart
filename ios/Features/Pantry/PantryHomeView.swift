@@ -1394,6 +1394,31 @@ private struct PantryFoodEditor: View {
         }
     }
 
+    @ViewBuilder private var foodIdentityFields: some View {
+        if let reviewedFood {
+            LabeledContent(pantryText("Food identity"), value: reviewedFood.name)
+        } else {
+            if !foods.isEmpty {
+                Picker(pantryText("Food"), selection: $existingFoodID) {
+                    Text(pantryText("New food")).tag(nil as UUID?)
+                    ForEach(foods) { food in
+                        Text(food.name + " · " + food.foodID.uuidString.suffix(8)).tag(Optional(food.foodID))
+                    }
+                }
+            }
+            if existingFoodID == nil {
+                WorkingField(pantryText("Food name")) {
+                    TextField("", text: $name)
+                        .textFieldStyle(WorkingInputStyle())
+                        .focused($editing, equals: .name)
+                        .accessibilityIdentifier("pantry.foodName")
+                }
+                .contentShape(Rectangle())
+                .simultaneousGesture(TapGesture().onEnded { editing = .name })
+            }
+        }
+    }
+
     private var editorTitle: String {
         pantryText(purchase != nil ? "Review recent purchase" : lotID == nil ? "Add food" : "Recount food")
     }
@@ -1406,45 +1431,14 @@ private struct PantryFoodEditor: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("pantry.foodEditorHeading")
                 }
-                if lotID == nil {
-                    if reviewedFood == nil, let origin = model.snapshot?.state.workspaceID {
-                        if #available(iOS 18, *) {
-                            NavigationLink {
-                                PantryProductBatchView(model: model, workspaceID: origin, sourceShelf: sourceShelf, didFinishWithLot: finishScanFromEmptyEditor)
-                            } label: { scanProductsLabel }
-                        } else {
-                            // Present independently of the editor’s form on iOS 17.
-                            Button { productScan = ProductScan(id: origin) } label: { scanProductsLabel }
-                        }
-                    }
-                    Section {
-                        if let reviewedFood {
-                            LabeledContent(pantryText("Food identity"), value: reviewedFood.name)
-                        } else {
-                            if !foods.isEmpty {
-                                Picker(pantryText("Food"), selection: $existingFoodID) {
-                                    Text(pantryText("New food")).tag(nil as UUID?)
-                                    ForEach(foods) { food in
-                                        Text(food.name + " · " + food.foodID.uuidString.suffix(8)).tag(Optional(food.foodID))
-                                    }
-                                }
-                            }
-                            if existingFoodID == nil {
-                                WorkingField(pantryText("Food name")) {
-                                    TextField("", text: $name)
-                                        .textFieldStyle(WorkingInputStyle())
-                                        .focused($editing, equals: .name)
-                                        .accessibilityIdentifier("pantry.foodName")
-                                }
-                                .contentShape(Rectangle())
-                                .simultaneousGesture(TapGesture().onEnded { editing = .name })
-                            }
-                        }
-                        storagePicker
-                    } footer: {
-                        if !foods.isEmpty && reviewedFood == nil {
-                            Text(pantryText("Choose the same food to add another batch of it."))
-                        }
+                if lotID == nil, reviewedFood == nil, let origin = model.snapshot?.state.workspaceID {
+                    if #available(iOS 18, *) {
+                        NavigationLink {
+                            PantryProductBatchView(model: model, workspaceID: origin, sourceShelf: sourceShelf, didFinishWithLot: finishScanFromEmptyEditor)
+                        } label: { scanProductsLabel }
+                    } else {
+                        // Present independently of the editor’s form on iOS 17.
+                        Button { productScan = ProductScan(id: origin) } label: { scanProductsLabel }
                     }
                 }
                 if let lot, purchase == nil {
@@ -1461,6 +1455,7 @@ private struct PantryFoodEditor: View {
                     }
                 }
                 Section {
+                    if lotID == nil { foodIdentityFields }
                     WorkingField(pantryText(purchase == nil ? "Amount, if known" : "Amount remaining")) {
                         TextField("", text: $amount)
                             .textFieldStyle(WorkingInputStyle())
@@ -1477,7 +1472,11 @@ private struct PantryFoodEditor: View {
                             ForEach(UnitOfMeasure.allCases, id: \.self) { Text(pantryUnit($0)).tag($0) }
                         }.accessibilityIdentifier("pantry.foodUnit")
                     }
+                    if lotID == nil { storagePicker }
                 } footer: {
+                    if lotID == nil, !foods.isEmpty, reviewedFood == nil {
+                        Text(pantryText("Choose the same food to add another batch of it."))
+                    }
                     Text(pantryText("Leave blank if unknown. Enter 0 only for confirmed none. Count means individual units, not an assumed package size."))
                 }
                 if let notice = model.notice { Text(pantryNotice(notice)) }

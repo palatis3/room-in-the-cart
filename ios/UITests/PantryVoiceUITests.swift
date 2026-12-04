@@ -829,8 +829,13 @@ import XCTest
         XCTAssertEqual(amount.value as? String ?? "", "")
         tap(name)
         name.typeText("Tortillas")
-        tap(amount)
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.exists)
+        reveal(amount, fullyVisible: true)
+        XCTAssertTrue(keyboard.exists, "The amount must be reachable with the keyboard open.")
+        amount.tap()
         amount.typeText("4")
+        XCTAssertEqual(amount.value as? String, "4")
         review.tap()
         let location = element("pantry.reviewLocation")
         XCTAssertTrue(location.waitForExistence(timeout: 8))
@@ -1222,16 +1227,20 @@ import XCTest
             if !needsTap && control.exists { return }
             // A dismissing sheet can remove a navigation bar between indexed queries.
             let snapshot = try? app.snapshot()
+            let bounds = snapshot?.frame ?? app.frame
             var nodes = snapshot.map { [$0] } ?? []
-            var top = snapshot?.frame.minY ?? app.frame.minY
+            var navigationBottom: CGFloat?
+            var bottom = tabBar.exists && (fullyVisible || tabBar.isHittable) ? tabBar.frame.minY : app.frame.maxY
             while let node = nodes.popLast() {
-                if node.elementType == .navigationBar, !node.frame.isEmpty {
-                    top = node.frame.maxY
-                    break
+                if !node.frame.isEmpty && node.frame.intersects(bounds) {
+                    if navigationBottom == nil && node.elementType == .navigationBar { navigationBottom = node.frame.maxY }
+                    if node.elementType == .keyboard || node.identifier == "SystemInputAssistantView" {
+                        bottom = min(bottom, node.frame.minY)
+                    }
                 }
                 nodes.append(contentsOf: node.children)
             }
-            let bottom = tabBar.exists && (fullyVisible || tabBar.isHittable) ? tabBar.frame.minY : app.frame.maxY
+            let top = navigationBottom ?? app.frame.minY
             guard top >= app.frame.minY, bottom <= app.frame.maxY, bottom - top >= 100 else { continue }
             let area = CGRect(x: app.frame.minX + 12, y: top, width: app.frame.width - 24, height: bottom - top)
             if control.exists, control.isHittable {
