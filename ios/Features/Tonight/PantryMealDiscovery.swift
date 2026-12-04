@@ -544,6 +544,7 @@ struct PantryMealRecount: View {
                     Text(verbatim: lot.name).marketJournalTitle(.title2)
                     LabeledContent(pantryText("Storage location"), value: pantryLocationName(lot.location))
                     LabeledContent(pantryText("Previously recorded"), value: pantryCount(lot.count))
+                        .accessibilityElement(children: .combine).accessibilityIdentifier("pantryMeals.previousCount")
                     Text(verbatim: mealFormat("Recipe needs %@", ingredient.reviewedAmountLabel))
                     Text(pantryMealText("Measure the total in this container. You’ll review the pantry update before saving it."))
                 }

@@ -142,8 +142,10 @@ import XCTest
         XCTAssertTrue(preview.label.contains("¼"), preview.label)
         tap(app.buttons["pantry.cancelReview"])
         tap(app.buttons[spanish ? "Cancelar" : "Cancel"])
-        let previous = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", spanish ? "Cantidad desconocida" : "Amount unknown")).firstMatch
+        let previous = app.descendants(matching: .any).matching(identifier: "pantryMeals.previousCount").firstMatch
         reveal(previous)
+        let recorded = [previous.label, previous.value as? String ?? ""].joined(separator: " ")
+        XCTAssertTrue(recorded.localizedCaseInsensitiveContains(spanish ? "Cantidad desconocida" : "Amount unknown"), recorded)
         tap(app.buttons["pantryMeals.differentAmount"])
         tap(amount, at: CGVector(dx: 0.5, dy: 0.72))
         XCTAssertFalse((amount.value as? String)?.contains("3/4") == true, "Cancelled review must leave this batch unmeasured.")
