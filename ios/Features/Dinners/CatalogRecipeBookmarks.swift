@@ -188,9 +188,11 @@ struct SavedCatalogRecipeDetail: View {
     let idea: TonightMealModel.PantryIdea?
     let currentEdition: Bool
     let checkPantry: () -> Void
+    @EnvironmentObject private var ledger: LedgerModel
     @State private var planning = false
 
     var body: some View {
+        let preferences = MealEligibilityPolicy.evaluate(profile: ledger.workspace.dinnerPlanning.privateMealPreferences, template: recipe)
         List {
             Section {
                 Text(verbatim: recipe.title).marketJournalTitle(.title).accessibilityAddTraits(.isHeader)
@@ -205,7 +207,12 @@ struct SavedCatalogRecipeDetail: View {
                 ForEach(recipe.ingredients) { ingredient in
                     LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
                 }
-                Text(verbatim: pantryMealStatus(idea)).foregroundStyle(Theme.secondary)
+                if !preferences.blocked.isEmpty {
+                    Text(dinnerText("Review ingredient and appliance details against your meal preferences."))
+                        .foregroundStyle(Theme.secondary)
+                } else {
+                    Text(verbatim: pantryMealStatus(idea)).foregroundStyle(Theme.secondary)
+                }
                 if idea != nil {
                     Button(bookmarkText("Review pantry amounts"), action: checkPantry)
                 }
@@ -219,7 +226,9 @@ struct SavedCatalogRecipeDetail: View {
                 }
             }
             Section {
-                if currentEdition {
+                if currentEdition && !preferences.eligible {
+                    NavigationLink(tonightText("Private meal preferences")) { PrivateMealPreferencesEntry(ledger: ledger) }
+                } else if currentEdition {
                     Button(dinnerText("Plan this dinner")) { planning = true }
                         .buttonStyle(PrimaryAction()).accessibilityIdentifier("dinner.bookmark.plan")
                 } else {
