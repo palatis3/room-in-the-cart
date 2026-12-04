@@ -220,11 +220,13 @@ import XCTest
             input.typeText(text)
             tap(app.buttons["inStoreAmountDone"])
         }
-        func pick(_ grocery: String) {
+        @discardableResult func pick(_ grocery: String) -> String {
             let check = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
                                                          "inStoreCheck-", "Check " + grocery)).element
             XCTAssertTrue(check.wait(for: \.isHittable, toEqual: true, timeout: 8), check.debugDescription)
+            let lineID = String(check.identifier.dropFirst("inStoreCheck-".count))
             check.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            return lineID
         }
         pick("Beans")
         tap(app.buttons["inStoreLastPrice"])
@@ -239,7 +241,7 @@ import XCTest
         tap(app.buttons["inStoreLastPrice"])
         enter("3.00", into: "inStoreAmount")
         tap(app.buttons["Save price"])
-        pick("Milk")
+        let milkID = pick("Milk")
 
         func verifySubtotal() {
             let subtotal = app.staticTexts["inStoreSubtotal"]
@@ -249,11 +251,14 @@ import XCTest
         verifySubtotal()
         app.terminate()
         launch(reset: false)
-        if !app.navigationBars["Shop in store"].exists {
-            if !app.buttons["ledgerInStore"].exists { tap(app.buttons["openPickupList"]) }
-            tap(app.buttons["ledgerInStore"])
-        }
+        // The list is restored after the tab bar appears. Its in-store sheet opens on request.
+        XCTAssertTrue(app.buttons["ledgerShopPicker"].waitForExistence(timeout: 15))
+        tap(app.buttons["ledgerInStore"])
         verifySubtotal()
+        let milkPrice = app.buttons["inStorePrice-" + milkID]
+        reveal(milkPrice)
+        XCTAssertEqual(milkPrice.label, "Enter price for Milk")
+        XCTAssertTrue((milkPrice.value as? String)?.contains("Price unknown") == true)
     }
 
     func testExistingGroceryStockLookupReturnsToTheUncheckedRowWithInactivePantry() {
