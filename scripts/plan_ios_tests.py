@@ -47,18 +47,20 @@ def estimated_test_seconds(identifiers, durations):
     local = durations["local_seconds"]
     multiplier = durations["local_multiplier"]
     default = durations["default_seconds"]
+    floors = durations.get("scheduling_floor_seconds", {})
     if any(type(seconds) is not int or seconds <= 0
-           for seconds in (multiplier, default, *hosted.values(), *local.values())):
+           for seconds in (multiplier, default, *hosted.values(), *local.values(), *floors.values())):
         raise ValueError("Test durations and the local multiplier must be positive integers")
     estimates = {}
     for identifier in identifiers:
         test_selector = selector(identifier)
         if test_selector in hosted:
-            estimates[identifier] = hosted[test_selector]
+            seconds = hosted[test_selector]
         elif test_selector in local:
-            estimates[identifier] = local[test_selector] * multiplier
+            seconds = local[test_selector] * multiplier
         else:
-            estimates[identifier] = default
+            seconds = default
+        estimates[identifier] = max(seconds, floors.get(test_selector, 0))
 
     return estimates
 
