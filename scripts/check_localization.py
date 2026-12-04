@@ -27,7 +27,10 @@ TABLES = {'tr': 'Localizable', 'message': 'Localizable',
           'shoppingText': 'ShoppingLists', 'shoppingFormat': 'ShoppingLists',
           'shelfText': 'InStoreBudget', 'shelfFormat': 'InStoreBudget', 'shelfPhotoText': 'PantryShelfPhotos',
           'pantryText': 'Pantry', 'pantryFormat': 'Pantry', 'putawayText': 'ReceiptPutaway',
-          'cookCompletionText': 'CookCompletion', 'tonightText': 'Tonight'}
+          'cookCompletionText': 'CookCompletion', 'tonightText': 'Tonight',
+          'bookmarkText': 'CatalogRecipeBookmarks', 'pantryMealText': 'PantryMealDiscovery',
+          'mealFormat': 'PantryMealDiscovery', 'quickGroceryText': 'QuickGrocery',
+          'quickGroceryFormat': 'QuickGrocery'}
 UI_CALLS = {'Text', 'Label', 'Button', 'Toggle', 'Section', 'Picker',
             'NavigationLink', 'ContentUnavailableView'}
 STRING = re.compile(r'"(?:\\.|[^"\\])*"')
