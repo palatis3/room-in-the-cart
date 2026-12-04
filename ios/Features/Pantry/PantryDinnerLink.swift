@@ -96,9 +96,7 @@ struct PantryDinnerLabel: View {
                     return input
                 }
                 guard !Task.isCancelled, current == basis,
-                      let idea = model.pantryIdeas.first(where: {
-                          $0.review.hasConfirmedPantryFood || $0.suggestedMatchCount > 0
-                      }) else { return }
+                      let idea = model.recommendedPantryIdeas.first else { return }
                 let reason: String
                 switch idea.readiness {
                 case .ready:

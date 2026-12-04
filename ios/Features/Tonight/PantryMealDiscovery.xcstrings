@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%1$@ available for this ingredient · %2$@ needed for %3$@ serving.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ available for this ingredient · %2$@ needed for %3$@ serving."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disponible para este ingrediente: %1$@. Necesitas %2$@ para %3$@ porción."
+          }
+        }
+      }
+    },
+    "%1$@ available for this ingredient · %2$@ needed for %3$@ servings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ available for this ingredient · %2$@ needed for %3$@ servings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disponible para este ingrediente: %1$@. Necesitas %2$@ para %3$@ porciones."
+          }
+        }
+      }
+    },
     "%1$@ → %2$@": {
       "extractionState": "manual",
       "localizations": {
@@ -69,6 +103,23 @@
         }
       }
     },
+    "Back to pantry ideas": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to pantry ideas"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a las ideas de la despensa"
+          }
+        }
+      }
+    },
     "Batch planning tools": {
       "extractionState": "manual",
       "localizations": {
@@ -86,6 +137,23 @@
         }
       }
     },
+    "Browse recipes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browse recipes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explorar recetas"
+          }
+        }
+      }
+    },
     "Browse the recipes now. Set up My Pantry to check your ingredients.": {
       "extractionState": "manual",
       "localizations": {
@@ -99,6 +167,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Puedes ver las recetas ahora. Configura Mi despensa para revisar tus ingredientes."
+          }
+        }
+      }
+    },
+    "Check %1$@ · %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check %1$@ · %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar %1$@ · %2$@"
           }
         }
       }
@@ -154,6 +239,108 @@
         }
       }
     },
+    "Check possible ingredient matches": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check possible ingredient matches"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar posibles coincidencias de ingredientes"
+          }
+        }
+      }
+    },
+    "Check that the frozen food is in the form the recipe calls for. After it is ready to use, update that batch’s storage in My Pantry and return here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check that the frozen food is in the form the recipe calls for. After it is ready to use, update that batch’s storage in My Pantry and return here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba que el alimento congelado esté en la forma que pide la receta. Cuando ya se pueda usar, actualiza en Mi despensa dónde guardas ese lote y vuelve aquí."
+          }
+        }
+      }
+    },
+    "Check the amount of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the amount of %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa cuánto tienes de %@"
+          }
+        }
+      }
+    },
+    "Check the equipment: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the equipment: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa el equipo: %@"
+          }
+        }
+      }
+    },
+    "Check the frozen ingredient before cooking.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the frozen ingredient before cooking."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa el ingrediente congelado antes de cocinar."
+          }
+        }
+      }
+    },
+    "Check the kitchen equipment.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the kitchen equipment."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa el equipo de cocina."
+          }
+        }
+      }
+    },
     "Check the pantry amount.": {
       "extractionState": "manual",
       "localizations": {
@@ -205,6 +392,23 @@
         }
       }
     },
+    "Confirm the ingredient form": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm the ingredient form"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirma la forma del ingrediente"
+          }
+        }
+      }
+    },
     "Confirm these food matches": {
       "extractionState": "manual",
       "localizations": {
@@ -218,6 +422,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Confirmar estas coincidencias"
+          }
+        }
+      }
+    },
+    "Cooking instructions incomplete.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cooking instructions incomplete."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las instrucciones de preparación están incompletas."
+          }
+        }
+      }
+    },
+    "Covered by your pantry: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covered by your pantry: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya tienes en tu despensa: %@"
           }
         }
       }
@@ -290,6 +528,57 @@
         }
       }
     },
+    "For %1$@ serving, you need %2$@ of %3$@. Check how much is available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For %1$@ serving, you need %2$@ of %3$@. Check how much is available."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para %1$@ porción necesitas %2$@ de %3$@. Revisa cuánto tienes."
+          }
+        }
+      }
+    },
+    "For %1$@ servings, you need %2$@ of %3$@. Check how much is available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For %1$@ servings, you need %2$@ of %3$@. Check how much is available."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para %1$@ porciones necesitas %2$@ de %3$@. Revisa cuánto tienes."
+          }
+        }
+      }
+    },
+    "For this recipe if you save": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For this recipe if you save"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para esta receta si guardas el cambio"
+          }
+        }
+      }
+    },
     "Free in this batch: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -358,6 +647,23 @@
         }
       }
     },
+    "I checked: this is %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I checked: this is %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya revisé: es %@"
+          }
+        }
+      }
+    },
     "I have none of this ingredient": {
       "extractionState": "manual",
       "localizations": {
@@ -392,6 +698,23 @@
         }
       }
     },
+    "I measured a different amount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I measured a different amount"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medí una cantidad diferente"
+          }
+        }
+      }
+    },
     "Ingredients": {
       "extractionState": "manual",
       "localizations": {
@@ -405,6 +728,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ingredientes"
+          }
+        }
+      }
+    },
+    "I’m not sure yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I’m not sure yet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todavía no lo sé"
           }
         }
       }
@@ -439,6 +779,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ideas para cocinar"
+          }
+        }
+      }
+    },
+    "Measure the total in this container. You’ll review the pantry update before saving it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measure the total in this container. You’ll review the pantry update before saving it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mide el total en este recipiente. Podrás revisar la cantidad antes de guardarla en la despensa."
           }
         }
       }
@@ -524,6 +881,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "No hay pasos guardados."
+          }
+        }
+      }
+    },
+    "No dinner ideas match the foods in your pantry yet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No dinner ideas match the foods in your pantry yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todavía no hay cenas que coincidan con los alimentos de tu despensa."
           }
         }
       }
@@ -715,6 +1089,23 @@
         }
       }
     },
+    "Review a measured %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review a measured %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar la cantidad medida: %@"
+          }
+        }
+      }
+    },
     "Review missing amount for shopping": {
       "extractionState": "manual",
       "localizations": {
@@ -868,6 +1259,23 @@
         }
       }
     },
+    "This amount would cover %@ for this recipe.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This amount would cover %@ for this recipe."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta cantidad alcanzaría para el ingrediente %@ de esta receta."
+          }
+        }
+      }
+    },
     "This recipe lists the main ingredients. Check the labels on your packages for your saved food restrictions before cooking.": {
       "extractionState": "manual",
       "localizations": {
@@ -953,6 +1361,23 @@
         }
       }
     },
+    "Which pantry food is %@?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which pantry food is %@?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué alimento de tu despensa usarás para %@?"
+          }
+        }
+      }
+    },
     "You can read this saved recipe. Planning or shopping from it requires Household.": {
       "extractionState": "manual",
       "localizations": {
@@ -983,6 +1408,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Confirmaste que no tienes este ingrediente."
+          }
+        }
+      }
+    },
+    "Your entry is %1$@. This recipe calls for %2$@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your entry is %1$@. This recipe calls for %2$@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registraste %1$@. La receta pide %2$@."
           }
         }
       }

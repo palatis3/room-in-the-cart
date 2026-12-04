@@ -958,6 +958,7 @@ struct PantryEntryPresentation: ViewModifier {
     // The list owns its add and purchase sheets. A pushed lot owns its own actions.
     var handlesReview = true
     var availabilityNeedsReview = false
+    var recipePreview: String? = nil
     var revealSavedLot: (UUID) -> Void = { _ in }
     var didSave: () -> Void = {}
     @State private var lotToReveal: UUID?
@@ -1009,7 +1010,7 @@ struct PantryEntryPresentation: ViewModifier {
                     if !shown && sheet?.isFoodEditor == true { model.cancelReview() }
                 })) {
                     PantryReviewView(model: model, accessAllowed: accessAllowed, availabilityNeedsReview: availabilityNeedsReview,
-                                     returnsToFoodEditor: true)
+                                     returnsToFoodEditor: true, recipePreview: recipePreview)
                 }
             }
         }
@@ -1031,7 +1032,7 @@ struct PantryEntryPresentation: ViewModifier {
         case .aliases: PantryReceiptAliasList(model: model)
         case .prices: PantryReceiptHistory(model: model)
         case .review: PantryReviewView(model: model, accessAllowed: accessAllowed,
-                                       availabilityNeedsReview: availabilityNeedsReview)
+                                       availabilityNeedsReview: availabilityNeedsReview, recipePreview: recipePreview)
         }
     }
 
@@ -1523,6 +1524,7 @@ private struct PantryReviewView: View {
     let accessAllowed: Bool
     var availabilityNeedsReview = false
     var returnsToFoodEditor = false
+    var recipePreview: String? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var acknowledged = false

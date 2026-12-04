@@ -1542,7 +1542,7 @@ import XCTest
         reveal(date)
         let entry = app.buttons["pantry.discoverMeals"]
         let title = "¿Qué puedo preparar?"
-        let bowl = app.buttons["pantryMeals.idea.60FAD324-EDB2-472A-B387-829051D60100"]
+        let heading = app.descendants(matching: .any).matching(identifier: "pantryMeals.heading").firstMatch
         // Tap just inside each edge of the real control, including the wrapped label's last line.
         let edges: [CGVector] = [.init(dx: 0.5, dy: 0), .init(dx: 0.5, dy: 1),
                                  .init(dx: 0, dy: 0.5), .init(dx: 1, dy: 0.5)]
@@ -1557,7 +1557,7 @@ import XCTest
             let point = entry.coordinate(withNormalizedOffset: edge).withOffset(
                 .init(dx: (0.5 - edge.dx) * 8, dy: (0.5 - edge.dy) * 8))
             point.tap()
-            XCTAssertTrue(bowl.waitForExistence(timeout: 8), "Open the dinner list directly from edge \(edge).")
+            XCTAssertTrue(heading.waitForExistence(timeout: 8), "Open the dinner list directly from edge \(edge).")
             if index + 1 < edges.count { tap(app.navigationBars[title].buttons.firstMatch) }
         }
     }
