@@ -67,7 +67,7 @@ import LocalStore
         let food = UUID()
         var journey = PickupJourney(id: UUID(), savedAt: now)
         journey.stockLots = [.init(id: food, foodID: food, name: "Cilantro",
-            usable: .init(amount: try Rational(3), unit: .count, originalLiteral: "3 manojos de cilantro"), confirmedAt: now)]
+            usable: .init(amount: try Rational(3), unit: .count, originalLiteral: "3 manojos de cilantro"), confirmedAt: now, source: .pantry)]
         journey.stockNeeds = [.init(id: UUID(), foodID: food, name: "Lunch",
             amount: .init(amount: .one, unit: .count, originalLiteral: "1 bunch of cilantro"), priority: .protected)]
         let fixture = try await activate([journey])

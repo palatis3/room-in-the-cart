@@ -52,11 +52,17 @@ import CoreDomain
             }
             lotID = lot?.id
             needsNewMeasurement = false
-            guard let lot else { return }
             let previousCountMeasure = selectedCountMeasure
-            selectedCountMeasure = lot.unit == .count ? lot.count.quantity.map {
-                GroceryCountMeasure(quantity: $0, literal: $0.originalLiteral, name: lot.name)
-            } ?? .unresolved : .plain
+            if let lot, lot.unit == .count {
+                selectedCountMeasure = lot.count.quantity.map {
+                    GroceryCountMeasure(quantity: $0, literal: $0.originalLiteral, name: lot.name)
+                } ?? .unresolved
+            } else { selectedCountMeasure = .plain }
+            guard let lot else {
+                amount = ""
+                unit = .count
+                return
+            }
             if amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 unit = lot.unit
                 return

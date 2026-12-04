@@ -438,6 +438,14 @@ import LocalStore
         guard case .lot(let batch, _, let used) = row.use else { return XCTFail("Expected the selected batch") }
         XCTAssertEqual(batch, f.lots[2])
         XCTAssertEqual(used?.originalLiteral, "2 manojos")
+        editor.selectBatch(nil, ingredientID: ingredient, partID: part)
+        XCTAssertEqual(editor.ingredients[0].parts[0].amount, "")
+        editor.ingredients[0].parts[0].amount = "2"
+        editor.selectBatch(f.lots[2], ingredientID: ingredient, partID: part)
+        XCTAssertTrue(editor.ingredients[0].parts[0].needsNewMeasurement)
+        XCTAssertEqual(editor.ingredients[0].parts[0].amount, "")
+        XCTAssertThrowsError(try editor.makeDraft())
+        editor.ingredients[0].parts[0].amount = "2"
         editor.selectBatch(f.lots[0], ingredientID: ingredient, partID: part)
         XCTAssertTrue(editor.ingredients[0].parts[0].needsNewMeasurement)
         XCTAssertEqual(editor.ingredients[0].parts[0].amount, "")
