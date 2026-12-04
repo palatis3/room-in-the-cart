@@ -678,6 +678,26 @@ extension TonightMealModelTests {
         }
     }
 
+    func testUngroundedCountMeasureIsACheckWithOriginalWordingInsteadOfAReadyDishOrShortfall() async throws {
+        let ingredient = MealIngredient(name: "Parsley", quantity: .init(amount: try Rational(2), unit: .count,
+            originalLiteral: "2 bunches"))
+        var recipe = MealTemplate(title: "Parsley dish", ingredients: [ingredient], recipeSteps: [.init("Prepare and serve.")])
+        var equipment = MealEligibilityEvidence()
+        equipment.requiredAppliances = []
+        recipe.eligibilityEvidence = equipment
+        for count in [Int64(1), 2] {
+            let pantry = freshPantry([("Parsley", q(count))], workspace: .init(mealTemplates: [recipe]))
+            let model = TonightMealModel()
+            await model.refresh(authorize: { true }, load: { pantry })
+            try model.match(recipeID: recipe.id, ingredientID: ingredient.id, foodID: pantry.foods[0].id)
+            let idea = try XCTUnwrap(model.recommendedPantryIdeas.first { $0.id == recipe.id })
+            XCTAssertEqual(idea.readiness, .needsReview)
+            XCTAssertTrue(idea.missingIngredients.isEmpty)
+            XCTAssertTrue(try XCTUnwrap(idea.uncertainIngredients.first).needsShoppingCountReview)
+            XCTAssertEqual(ingredient.reviewedAmountLabel, "2 bunches")
+        }
+    }
+
     func testReadyWithMeasuredFoodAndHandCheckedSeasoningKeepsUnmeasuredFact() async throws {
         let beans = MealIngredient(name: "Prepared beans", quantity: q(2))
         let salt = MealIngredient(name: "Salt to taste", quantity: nil, checkedWithoutAmount: true)

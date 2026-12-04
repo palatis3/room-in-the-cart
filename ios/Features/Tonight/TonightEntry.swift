@@ -5,7 +5,7 @@ import DeviceSurfaces
 
 extension MealIngredient {
     var reviewedAmountLabel: String {
-        checkedWithoutAmount == true ? tonightText("Checked by hand · unmeasured") : ledgerQuantity(quantity)
+        checkedWithoutAmount == true ? tonightText("Checked by hand · unmeasured") : reviewedGroceryCountLabel ?? ledgerQuantity(quantity)
     }
 }
 
@@ -700,7 +700,7 @@ struct TonightEntry: View {
                     discoveryRecipeID = recipe.id
                 }.accessibilityFocused($focusedIdea, equals: recipe.id)
             if !catalogOnly, let idea, idea.uncertainIngredients.count == 1,
-               let row = idea.uncertainIngredients.first, let food = row.foodID {
+               let row = idea.uncertainIngredients.first, !row.needsShoppingCountReview, let food = row.foodID {
                 let lots = pickup.pantrySnapshot?.lots.filter { $0.foodID == food && $0.count.quantity == nil } ?? []
                 if lots.count == 1, let lot = lots.first {
                     Button(String(format: pantryMealText("Check %@"), locale: .current, row.ingredient.name)) {
@@ -772,7 +772,7 @@ struct TonightEntry: View {
 
     private func beginRecount(_ lot: InventoryLot, ingredient: MealIngredient, idea: TonightMealModel.PantryIdea) {
         guard let scope, currentDiscoveryRead, model.input?.basis == currentPantryBasis,
-              model.pantryIdeas.contains(idea), idea.uncertainIngredients.contains(where: { $0.id == ingredient.id && $0.foodID == lot.foodID }),
+              model.pantryIdeas.contains(idea), idea.uncertainIngredients.contains(where: { $0.id == ingredient.id && !$0.needsShoppingCountReview && $0.foodID == lot.foodID }),
               pickup.pantrySnapshot?.lots.contains(lot) == true, lot.count.quantity == nil,
               let pantry = pickup.makePantryModel() else { return }
         recountRoute = RecountRoute(scope: scope, lot: lot, ingredient: ingredient,

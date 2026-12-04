@@ -256,6 +256,23 @@
         }
       }
     },
+    "Check how %@ is counted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check how %@ is counted."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa cómo se cuenta el ingrediente %@."
+          }
+        }
+      }
+    },
     "Check meal preferences": {
       "extractionState": "manual",
       "localizations": {
@@ -1102,6 +1119,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "La receta requiere %@"
+          }
+        }
+      }
+    },
+    "Recipe needs %@. Check that the pantry count uses the same measure.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recipe needs %@. Check that the pantry count uses the same measure."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La receta pide %@. Revisa que en tu despensa se use la misma medida."
           }
         }
       }

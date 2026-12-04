@@ -21,6 +21,9 @@ func pantryMealStatus(_ idea: TonightMealModel.PantryIdea?) -> String {
         return mealFormat("%lld ingredients still needed", Int64(idea.missingIngredients.count))
     case .needsReview:
         if !idea.review.eligibility.eligible { return pantryMealText("Check meal preferences") }
+        if let row = idea.uncertainIngredients.first(where: \.needsShoppingCountReview) {
+            return mealFormat("Check how %@ is counted.", row.ingredient.name)
+        }
         if idea.needsThawCheck { return pantryMealText("Check the frozen ingredient before cooking.") }
         if idea.uncertainIngredients.count == 1, let row = idea.uncertainIngredients.first, row.foodID != nil {
             return mealFormat("Check the amount of %@", row.ingredient.name)
@@ -54,7 +57,10 @@ func pantryMealStatus(_ idea: TonightMealModel.PantryIdea?) -> String {
     }
 
     var lines: [String] = []
-    if let row = idea.uncertainIngredients.first(where: { $0.foodID != nil }), let needed = row.ingredient.quantity {
+    if let row = idea.uncertainIngredients.first(where: \.needsShoppingCountReview) {
+        lines.append(mealFormat("Recipe needs %@. Check that the pantry count uses the same measure.", row.ingredient.reviewedAmountLabel))
+    }
+    if let row = idea.uncertainIngredients.first(where: { $0.foodID != nil && !$0.needsShoppingCountReview }), let needed = row.ingredient.quantity {
         let key = recipe.servings == .one ? "For %1$@ serving, you need %2$@ of %3$@. Check how much is available." :
             "For %1$@ servings, you need %2$@ of %3$@. Check how much is available."
         lines.append(mealFormat(key,
@@ -63,7 +69,9 @@ func pantryMealStatus(_ idea: TonightMealModel.PantryIdea?) -> String {
     for row in idea.missingIngredients {
         guard let shortage = row.confirmedShoppingShortfall ?? (row.foodID == nil ? row.ingredient.quantity : nil) else { continue }
         if idea.readiness != .missingOne { lines.append(mealIngredientShortfall(shortage, ingredient: row.ingredient.name)) }
-        if let coverage = row.coverage, !row.hasUnresolvedStock, coverage.issues.isEmpty,
+        if let count = row.ingredient.reviewedGroceryCountLabel {
+            lines.append(mealFormat("Recipe needs %@", count))
+        } else if let coverage = row.coverage, !row.hasUnresolvedStock, coverage.issues.isEmpty,
            let available = coverage.allocated, let required = coverage.needed {
             let free = Quantity(amount: available, unit: coverage.unit, originalLiteral: available.description)
             let need = Quantity(amount: required, unit: coverage.unit, originalLiteral: required.description)
@@ -295,7 +303,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                 $0.ingredient.reviewedAmountLabel + " " + $0.ingredient.name
             }.formatted(.list(type: .and)))).font(.subheadline)
         }
-        if let row = idea.uncertainIngredients.first(where: { $0.foodID != nil }),
+        if let row = idea.uncertainIngredients.first(where: { $0.foodID != nil && !$0.needsShoppingCountReview }),
            let food = row.foodID, row.ingredient.quantity != nil {
             let lots = pickup.pantrySnapshot?.lots.filter { $0.foodID == food && $0.count.quantity == nil } ?? []
             if !lots.isEmpty {
@@ -381,6 +389,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
 
     private func evidence(_ row: PantryMealMatcher.IngredientReview) -> String {
         if row.ingredient.checkedWithoutAmount == true { return tonightText("Checked by hand · unmeasured") }
+        if row.needsShoppingCountReview { return mealFormat("Check how %@ is counted.", row.ingredient.name) }
         if model.isConfirmedAbsent(recipeID: recipe.id, ingredientID: row.id) { return pantryMealText("You confirmed none is available.") }
         guard let foodID = row.foodID else { return pantryMealText("Choose the matching pantry food.") }
         guard !row.hasUnresolvedStock, row.covered || model.input?.partiallyUncountedFoods.contains(foodID) != true, let coverage = row.coverage, coverage.issues.isEmpty, let amount = coverage.allocated else {
