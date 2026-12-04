@@ -45,17 +45,17 @@ func pantryMealStatus(_ idea: TonightMealModel.PantryIdea?) -> String {
     }
 }
 
+private func cookingQuantity(_ quantity: Quantity) -> String {
+    if quantity.unit == .cup, quantity.amount > .zero, quantity.amount < .one {
+        return mealFormat("%@ cup", cookingAmount(quantity.amount))
+    }
+    return cookingAmount(quantity.amount) + " " + pantryUnit(quantity.unit, singular: quantity.amount > .zero && quantity.amount <= .one)
+}
+
 /// Use the same reviewed rows on the feed and detail. A question about the stove
 /// must never erase a measured deficit, and an uncertain stock total has no deficit.
 @MainActor private func pantryCardEvidence(_ idea: TonightMealModel.PantryIdea) -> [String] {
     let recipe = idea.review.recipe
-    func cookingQuantity(_ quantity: Quantity) -> String {
-        if quantity.unit == .cup, quantity.amount > .zero, quantity.amount < .one {
-            return mealFormat("%@ cup", cookingAmount(quantity.amount))
-        }
-        return cookingAmount(quantity.amount) + " " + pantryUnit(quantity.unit, singular: quantity.amount > .zero && quantity.amount <= .one)
-    }
-
     var lines: [String] = []
     if let row = idea.uncertainIngredients.first(where: \.needsShoppingCountReview) {
         lines.append(mealFormat("Recipe needs %@. Check that the pantry count uses the same measure.", row.ingredient.reviewedAmountLabel))
@@ -137,7 +137,8 @@ struct PantryMealIdeaRow: View {
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(verbatim: recipe.title).font(.system(.title3, design: .serif, weight: .semibold))
-                        .foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
+                        .foregroundStyle(Theme.ink).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.action).accessibilityHidden(true)
                 }
@@ -195,6 +196,8 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                         Section {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(verbatim: recipe.title).marketJournalTitle(.title)
+                                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                     .accessibilityAddTraits(.isHeader).accessibilityIdentifier("pantryMeals.detail." + recipe.id.uuidString)
                                 MealFacts(recipe: recipe)
                                 if pantryMealHasPhoto(recipe, bundled: bundled) {
@@ -299,9 +302,18 @@ struct PantryMealIdeaDetail<Memory: View>: View {
         }
         let covered = idea.review.ingredients.filter(\.covered)
         if !covered.isEmpty {
-            Text(verbatim: mealFormat("Covered by your pantry: %@", covered.map {
-                $0.ingredient.reviewedAmountLabel + " " + $0.ingredient.name
-            }.formatted(.list(type: .and)))).font(.subheadline)
+            let foods = covered.map { row -> String in
+                let ingredient = row.ingredient
+                guard let quantity = ingredient.quantity else { return ingredient.name }
+                if quantity.unit == .count && ingredient.reviewedGroceryCountLabel == nil {
+                    return cookingAmount(quantity.amount) + " " + ingredient.name
+                }
+                let amount = ingredient.reviewedGroceryCountLabel ?? cookingQuantity(quantity)
+                return mealFormat("%1$@ of %2$@", amount, ingredient.name)
+            }
+            Text(verbatim: mealFormat("Covered by your pantry: %@", foods.formatted(.list(type: .and))))
+                .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("pantryMeals.covered")
         }
         if let row = idea.uncertainIngredients.first(where: { $0.foodID != nil && !$0.needsShoppingCountReview }),
            let food = row.foodID, row.ingredient.quantity != nil {

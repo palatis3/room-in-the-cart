@@ -160,6 +160,14 @@ import XCTest
         XCTAssertTrue(card.label.contains("¼") && card.label.contains("¾"), card.label)
         XCTAssertTrue(card.label.contains(spanish ? "1 taza" : "1 cup"), card.label)
         tap(card)
+        let title = app.staticTexts["pantryMeals.detail." + bowl]
+        reveal(title)
+        if spanish && app.frame.width <= 440 {
+            XCTAssertGreaterThan(title.frame.height, 43, "The full Spanish dish title needs two lines at this width.")
+        }
+        let covered = app.staticTexts["pantryMeals.covered"]
+        XCTAssertTrue(covered.label.contains(spanish ? "2 tazas de" : "2 cups of"), covered.label)
+        XCTAssertTrue(covered.label.contains(spanish ? "½ de taza de" : "½ cup of"), covered.label)
         let shop = app.buttons["pantryMeals.reviewShortfall"]
         reveal(shop)
         capture(spanish ? "Frijoles medidos — falta un cuarto de taza" : "Measured beans — one quarter cup short")
