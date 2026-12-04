@@ -299,15 +299,9 @@ struct LedgerHomeView: View {
         }
         if !dinner.atHome.isEmpty {
             Section(dinnerText("Using food at home")) {
-                ForEach(shop.search(model.search).filter { dinner.atHome.contains($0.id) }) { line in
-                    HStack(alignment: .top) {
-                        Image(systemName: "house").foregroundStyle(Theme.secondary).accessibilityHidden(true)
-                        DinnerPurchaseLine(shop: shop, line: line)
-                    }.id(line.id)
-                }
-                if model.search.isEmpty {
-                    DinnerHomePurchaseLinks(shop: shop, covered: dinner.atHome)
-                }
+                DinnerCoveredGroceryGroups(shop: shop,
+                    lines: shop.search(model.search).filter { dinner.atHome.contains($0.id) },
+                    showReviewLinks: model.search.isEmpty)
             }
         }
         if !dinner.used.isEmpty {

@@ -861,6 +861,17 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(viewport.contains(pickup.frame), "The actual named destination should fit above the tabs.")
         XCTAssertTrue(viewport.contains(count.frame))
         XCTAssertLessThanOrEqual(pickup.frame.maxY, count.frame.minY + 1)
+        let entry = element("quickGrocery.name")
+        XCTAssertTrue(entry.exists && entry.isHittable && viewport.contains(entry.frame))
+        let groceries = app.collectionViews.firstMatch
+        let firstGrocery = groceries.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledgerInspect-")).firstMatch
+        let buyingArea = visibleFormArea(in: groceries.frame)
+        if !firstGrocery.exists || !firstGrocery.isHittable || !buyingArea.contains(firstGrocery.frame) {
+            app.scrollForm(in: buyingArea.insetBy(dx: 16, dy: 0), upward: true, besideFields: true)
+        }
+        XCTAssertTrue(firstGrocery.exists && firstGrocery.isHittable && buyingArea.contains(firstGrocery.frame),
+                      "The first grocery must fit on screen within one ordinary scroll.")
+        XCTAssertTrue(firstGrocery.label.localizedCaseInsensitiveContains(language == "en" ? "apple" : "manzana"))
         let undo = app.buttons["ledgerUndoImport"]
         tapVisibleImportUndo(undo, expectedLabel: language == "en" ? "Undo last import · 2 entries" : "Deshacer la última importación · 2 entradas")
         XCTAssertTrue(undo.waitForNonExistence(timeout: 10))
