@@ -755,7 +755,8 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
         return try quantity(for: line, members: contributions(forLineID: lineID), edges: allocations)
     }
 
-    private func quantity(for line: ShoppingLine, members: [LedgerContribution], edges: [AllocationEdge]) throws -> Quantity? {
+    private func quantity(for line: ShoppingLine, members: [LedgerContribution], edges: [AllocationEdge],
+                          validatingStoredPick: Bool = false) throws -> Quantity? {
         let required = members.filter { !$0.isHandCheckedUnmeasuredIngredient }
         guard let unit = required.first?.quantity?.unit else { return nil }
         let activeIDs = Set(required.map(\.id))
@@ -773,7 +774,23 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
             guard let amount = try edge.quantity.converted(to: unit) else { return nil }
             total = try total.subtracting(amount)
         }
-        return Quantity(amount: total, unit: unit, originalLiteral: "\(total) \(line.name)")
+        let aggregate = Quantity(amount: total, unit: unit, originalLiteral: "\(total) \(line.name)")
+        // Existing trip picks already recorded their numeric balance. A new list
+        // quantity or purchase review must also establish a common count measure.
+        guard unit == .count, !validatingStoredPick else { return aggregate }
+        let measures = required.filter { ($0.quantity?.amount ?? .zero) > .zero }.map(\.checkoutCountMeasure)
+        guard let first = measures.first else { return aggregate }
+        if measures.count == 1 && first == .unresolved {
+            return Quantity(amount: total, unit: .count, originalLiteral: "")
+        }
+        guard measures.allSatisfy(first.agrees(with:)) else { return nil }
+        if let wording = first.label(for: total) {
+            return Quantity(amount: total, unit: .count, originalLiteral: wording)
+        }
+        // The ordinary historical form is "12 Wraps". Never introduce a package
+        // measure solely by appending a display name such as "Bunches of cilantro".
+        return GroceryCountMeasure(quantity: aggregate, literal: aggregate.originalLiteral, name: line.name) == .plain
+            ? aggregate : Quantity(amount: total, unit: .count, originalLiteral: total.description)
     }
 
     /// Construct one review of the list, including source notes and effective quantities.
@@ -1542,7 +1559,7 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
                     throw LedgerError.invalid("atHomeIngredient")
                 }
             }
-            let requested = try quantity(for: line, members: members, edges: edgesByLine[line.id] ?? [])
+            let requested = try quantity(for: line, members: members, edges: edgesByLine[line.id] ?? [], validatingStoredPick: true)
             try line.packagePick?.validate(members: members, physical: line.tripPick, checkedAt: line.checkedAt)
             try line.tripUndo?.packagePick?.validate(members: members, physical: line.tripUndo?.pick, checkedAt: line.tripUndo?.checkedAt)
             if let actual = line.tripPick {

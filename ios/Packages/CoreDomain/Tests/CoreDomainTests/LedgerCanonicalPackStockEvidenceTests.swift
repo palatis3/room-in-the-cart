@@ -116,6 +116,19 @@ final class LedgerCanonicalPackStockEvidenceTests: XCTestCase {
         }
     }
 
+    func testNamedPhysicalCountCannotSatisfyPlainDemandWhenTheMeasureAppearsInTheDisplayName() throws {
+        for (name, label) in [("Bunches of cilantro", "12 bunches of cilantro"), ("Manojos de cilantro", "12 manojos de cilantro"),
+                              ("Boxes", "12 boxes"), ("Cajas", "cajas")] {
+            let quantity = Quantity(amount: try Rational(12), unit: .count, originalLiteral: label)
+            let f = try fixture(count: .exact(quantity), lotName: name)
+            XCTAssertNotNil(quantity.reviewedGroceryCountLabel(named: name))
+            let proof = try evidence(f), choice = try choose(f, evidence: proof)
+            XCTAssertTrue(proof.allocations.isEmpty)
+            XCTAssertNil(choice.request.confirmedAtHome)
+            XCTAssertFalse(choice.isNoPurchase)
+        }
+    }
+
     func testUnknownHeldAndIneligibleReceiptBackingNeverCreatesNoPurchase() throws {
         let unknown = try fixture(count: .someLeft), unknownEvidence = try evidence(unknown)
         let unknownChoice = try choose(unknown, evidence: unknownEvidence)
