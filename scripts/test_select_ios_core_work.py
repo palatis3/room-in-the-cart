@@ -25,7 +25,7 @@ class SelectCoreWorkTests(unittest.TestCase):
         original = copy.deepcopy(INVENTORY)
         full, selected = select_work(INVENTORY, DURATIONS, 'workflow_dispatch', 'dinner')
         self.assertEqual(INVENTORY, original)
-        self.assertEqual(full, make_plan(INVENTORY, DURATIONS, 10))
+        self.assertEqual(full, make_plan(INVENTORY, DURATIONS, 11))
         self.assertEqual(selected['shards']['models'], full['shards']['models'])
         self.assertEqual(selected['shards']['ui-01']['test_identifiers'], sorted(DINNER))
         self.assertEqual(selected['include'], [
@@ -63,7 +63,7 @@ class SelectCoreWorkTests(unittest.TestCase):
     def test_actual_cli_preserves_full_evidence_and_writes_exact_selection_once(self):
         with tempfile.TemporaryDirectory() as folder:
             plan_dir, output = Path(folder) / 'plan', Path(folder) / 'output'
-            full = make_plan(INVENTORY, DURATIONS, 10)
+            full = make_plan(INVENTORY, DURATIONS, 11)
             write_plan(full, plan_dir)
             (plan_dir / 'test-enumeration.json').write_text(json.dumps(INVENTORY))
             command = [sys.executable, str(ROOT / 'scripts/select_ios_core_work.py'),
@@ -106,7 +106,7 @@ class SelectCoreWorkTests(unittest.TestCase):
     def test_full_cli_keeps_compiled_plan_and_only_reassigns_reviewed_consumers(self):
         with tempfile.TemporaryDirectory() as folder:
             plan_dir, output = Path(folder) / 'plan', Path(folder) / 'output'
-            full = make_plan(INVENTORY, DURATIONS, 10)
+            full = make_plan(INVENTORY, DURATIONS, 11)
             write_plan(full, plan_dir)
             (plan_dir / 'test-enumeration.json').write_text(json.dumps(INVENTORY))
             original = {p.name: p.read_bytes() for p in plan_dir.iterdir()}
@@ -118,15 +118,15 @@ class SelectCoreWorkTests(unittest.TestCase):
             outputs = dict(line.split('=', 1) for line in output.read_text().splitlines())
             self.assertEqual(outputs['model_count'], str(len(MODELS)))
             consumers = json.loads(outputs['matrix'])['include']
-            self.assertEqual(full['shards']['ui-11']['test_identifiers'], [ACCESSIBILITY_AUDIT])
-            self.assertEqual([r['expected_count'] for r in consumers if r['shard'] == 'ui-11'], [1])
+            self.assertEqual(full['shards']['ui-12']['test_identifiers'], [ACCESSIBILITY_AUDIT])
+            self.assertEqual([r['expected_count'] for r in consumers if r['shard'] == 'ui-12'], [1])
             original_ui = [row for row in full['include'] if row['shard'] != 'models']
             def test_selection(row):
                 return {k: v for k, v in row.items() if k not in ('provider', 'macos_slot', 'pool_slot')}
             self.assertEqual([test_selection(row) for row in consumers],
                              [test_selection(row) for row in original_ui])
             self.assertEqual({r['provider'] for r in consumers}, {'bitrise-A1', 'bitrise-A2'})
-            self.assertEqual(len({(r['provider'], r['pool_slot']) for r in consumers}), 11)
+            self.assertEqual(len({(r['provider'], r['pool_slot']) for r in consumers}), 12)
             self.assertTrue(all(type(r['pool_slot']) is int and 0 <= r['pool_slot'] < 6 for r in consumers))
             self.assertTrue(all('m4_slot' not in r for r in consumers))
             self.assertEqual({p.name: p.read_bytes() for p in plan_dir.iterdir()}, original)
@@ -149,7 +149,7 @@ class SelectCoreWorkTests(unittest.TestCase):
             outputs = dict(line.split('=', 1) for line in output.read_text().splitlines())
             a3_consumers = json.loads(outputs['matrix'])['include']
             self.assertEqual([test_selection(row) for row in a3_consumers], [test_selection(row) for row in consumers])
-            self.assertEqual(sum(row['provider'] == 'bitrise-A3' for row in a3_consumers), 5)
+            self.assertEqual(sum(row['provider'] == 'bitrise-A3' for row in a3_consumers), 6)
             self.assertEqual({p.name: p.read_bytes() for p in plan_dir.iterdir()}, original)
 
     def test_circleci_consumer_checks_full_shard_membership_before_running_its_selection(self):

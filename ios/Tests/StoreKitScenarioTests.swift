@@ -512,7 +512,8 @@ import StoreKitTest
         // Seed a previously completed local purchase. An unfinished purchase would
         // be replayed by StoreKit when this customer later attempts to repurchase.
         await original.finish()
-        let (storefront, model) = try await loadedModel()
+        let trace = TracingStorefront(trace: { _ in })
+        let (storefront, model) = try await loadedModel(tracing: trace)
         defer { model.stop() }
         await model.restore()
         try await eventually("Restore sees the same previously completed subscription") {
@@ -546,15 +547,36 @@ import StoreKitTest
         assertFree(model)
         try await session.setSimulatedError(nil, forAPI: .purchase)
         // StoreKit can queue the new payment behind the cancelled repurchase before marking it pending.
-        try await declineNewPurchase(storefront: storefront, model: model, pendingTimeout: .seconds(30))
+        trace.purchaseStage = .beforeStorefront
+        try await declineNewPurchase(storefront: storefront, model: model, pendingTimeout: .seconds(30), trace: trace)
     }
 
     private func declineNewPurchase(storefront: StoreKitMembershipStorefront, model: MembershipModel,
-                                    pendingTimeout: Duration = .seconds(10)) async throws {
+                                    pendingTimeout: Duration = .seconds(10), trace: TracingStorefront? = nil) async throws {
         session.askToBuyEnabled = true
         let purchase = beginPurchase(model)
-        try await eventually("A real Ask to Buy request reaches pending approval", timeout: pendingTimeout) {
-            self.session.allTransactions().contains { $0.pendingAskToBuyConfirmation }
+        do {
+            try await eventually("A real Ask to Buy request reaches pending approval", timeout: pendingTimeout) {
+                self.session.allTransactions().contains { $0.pendingAskToBuyConfirmation }
+            }
+        } catch {
+            if let trace {
+                // Snapshot this attempt before teardown. Reports can still describe the earlier cancellation.
+                let records = session.allTransactions()
+                let diagnostic = [
+                    "stage=\(trace.purchaseStage.rawValue)", "modelReturned=\(purchase.finished)",
+                    "busy=\(model.isBusy)", "paid=\(model.hasPaidAccess)",
+                    "reportPending=\(model.purchaseReport == .pending)", "reportCancelled=\(model.purchaseReport == .cancelled)",
+                    "reportUnavailable=\(model.purchaseReport == .failed(.unavailable))",
+                    "total=\(records.count)", "pending=\(records.filter { $0.pendingAskToBuyConfirmation }.count)",
+                    "deferred=\(records.filter { $0.state == .deferred }.count)", "failed=\(records.filter { $0.state == .failed }.count)",
+                    "purchased=\(records.filter { $0.state == .purchased }.count)"
+                ].joined(separator: " ")
+                FileHandle.standardError.write(Data(("StoreKitRepurchasePendingTimeout " + diagnostic + "\n").utf8))
+                let attachment = XCTAttachment(string: diagnostic)
+                attachment.name = "Restored repurchase pending timeout"; attachment.lifetime = .keepAlways; add(attachment)
+            }
+            throw error
         }
         let request = try XCTUnwrap(session.allTransactions().first { $0.pendingAskToBuyConfirmation })
         let pendingEntitlements = await storefront.currentTransactions()
@@ -635,7 +657,7 @@ import StoreKitTest
 
     func testSimulatedPurchaseCancellationGrantsNothing() async throws {
         traceCancellation("body.begin")
-        let storefront = CancellationTracingStorefront(trace: traceCancellation)
+        let storefront = TracingStorefront(trace: traceCancellation)
         let model = makeModel(storefront: storefront)
         traceCancellation("model.start.begin")
         await model.start()
@@ -808,9 +830,10 @@ import StoreKitTest
         assertFree(model)
     }
 
-    private func loadedModel() async throws -> (StoreKitMembershipStorefront, MembershipModel) {
-        let storefront = StoreKitMembershipStorefront()
-        let model = makeModel(storefront: storefront)
+    private func loadedModel(tracing: TracingStorefront? = nil) async throws -> (StoreKitMembershipStorefront, MembershipModel) {
+        let storefront = tracing?.base ?? StoreKitMembershipStorefront()
+        let adapter: any MembershipStorefront = if let tracing { tracing } else { storefront }
+        let model = makeModel(storefront: adapter)
         await model.start() // Production coordinator starts observation before the user can purchase.
         await Task.yield() // Let the observer enter Transaction.updates before initiating a purchase.
         _ = try XCTUnwrap(model.offer, "The local fixture must load before checking transaction state")
@@ -819,8 +842,10 @@ import StoreKitTest
 
     // One forwarding call in the original task for each StoreKit operation.
     // Returning the original update stream avoids adding a consumer/task/retry.
-    @MainActor private final class CancellationTracingStorefront: MembershipStorefront {
-        private let base = StoreKitMembershipStorefront()
+    @MainActor private final class TracingStorefront: MembershipStorefront {
+        enum PurchaseStage: String { case beforeStorefront, checkingOffer, authorizationRejected, authorizedForStoreKit }
+        var purchaseStage = PurchaseStage.beforeStorefront
+        let base = StoreKitMembershipStorefront()
         private let trace: (StaticString) -> Void
         init(trace: @escaping (StaticString) -> Void) { self.trace = trace }
 
@@ -834,8 +859,13 @@ import StoreKitTest
                       stillAuthorized: @MainActor () -> Bool) async throws -> MembershipPurchaseOutcome {
             trace("storefront.purchase.begin")
             defer { trace("storefront.purchase.end") }
+            purchaseStage = .checkingOffer
             return try await base.purchase(appAccountToken: appAccountToken, quotedStorefront: quotedStorefront,
-                                           sandboxOnly: sandboxOnly, stillAuthorized: stillAuthorized)
+                                           sandboxOnly: sandboxOnly) {
+                let allowed = stillAuthorized()
+                self.purchaseStage = allowed ? .authorizedForStoreKit : .authorizationRejected
+                return allowed
+            }
         }
         func currentTransactions() async -> [MembershipPurchaseOutcome] {
             trace("storefront.current.begin")

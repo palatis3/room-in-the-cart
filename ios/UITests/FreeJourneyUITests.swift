@@ -633,7 +633,7 @@ import XCTest
 
         tap(app.tabBars.buttons["Shop"])
         tap(app.buttons["openPickupList"])
-        // Creating the first pickup finishes before its shopping-list destination appears.
+        app.createEmptyShoppingList { tap($0) }
         let inStore = app.buttons["ledgerInStore"]
         guard inStore.waitForExistence(timeout: 10), inStore.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
             return XCTFail("Shop in store must be available on the opened pickup list.")
@@ -1418,17 +1418,47 @@ import XCTest
         XCTAssertFalse(app.buttons["packageDate.remove"].exists)
         reveal(fullDate)
         XCTAssertEqual(fullDate.value as? String, "0")
-        let explicitWording = "Consumo preferente 15 de diciembre de 2028"
-        fill(explicitWording, into: "packageDate.wording")
-        reveal(printedSuggestion)
-        XCTAssertTrue(printedSuggestion.label.contains("2028"))
-        XCTAssertEqual(fullDate.value as? String, "0", "Transcribing the wording alone must not accept a date")
-        tapVisibleFormRow(printedSuggestion, marker: "CHOOSE_TRANSCRIBED_DATE")
-        XCTAssertEqual(fullDate.value as? String, "1")
-        tap(app.buttons["packageDate.save"])
+        let wordingField = editableElement("packageDate.wording")
+        let firstWording = "Consumo preferente 16 de diciembre de 2028"
+        let finalWording = "Consumo preferente 15 de diciembre de 2028"
+        let firstDay = try XCTUnwrap(DateComponents(calendar: Calendar(identifier: .gregorian), timeZone: .gmt,
+                                                    year: 2028, month: 12, day: 16).date)
         let december = try XCTUnwrap(DateComponents(calendar: Calendar(identifier: .gregorian), timeZone: .gmt,
                                                     year: 2028, month: 12, day: 15).date)
+        func chooseWhileTyping(_ day: Date) {
+            let id = "packageDate.chooseWhileTyping"
+            let suggestion = app.buttons[id]
+            let done = app.buttons["packageDate.done"]
+            guard suggestion.wait(for: \.isHittable, toEqual: true, timeout: 8) else {
+                return XCTFail("New wording must require explicit confirmation of its date in the focused editor.")
+            }
+            XCTAssertTrue(suggestion.label.contains(formatter.string(from: day)), suggestion.label)
+            if fullDate.exists { XCTAssertEqual(fullDate.value as? String, "0") }
+            let keyboard = app.keyboards.firstMatch
+            if keyboard.exists && keyboard.frame.intersects(app.frame) {
+                XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: id))
+            }
+            XCTAssertTrue(done.isHittable && app.frame.contains(suggestion.frame))
+            XCTAssertFalse(suggestion.frame.intersects(done.frame))
+            if day == firstDay { capture("Spanish printed date available while typing") }
+            suggestion.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "packageDate.done"))
+            XCTAssertFalse(suggestion.exists)
+            XCTAssertFalse(printedSuggestion.exists)
+            reveal(fullDate)
+            XCTAssertEqual(fullDate.value as? String, "1")
+        }
+        reveal(wordingField, initiallyUpward: false)
+        wordingField.tap()
+        wordingField.typeText(firstWording)
+        XCTAssertEqual(wordingField.value as? String, firstWording)
+        chooseWhileTyping(firstDay)
+        reveal(wordingField, initiallyUpward: false)
+        replaceSelectedText(in: wordingField, from: firstWording, with: finalWording)
+        chooseWhileTyping(december)
+        tap(app.buttons["packageDate.save"])
         reveal(detailRow("Fecha impresa en el envase", showing: formatter.string(from: december)))
+        reveal(detailRow("Texto impreso original", showing: finalWording))
     }
 
     func testPantryManualCheckDateRemainsAvailableWhenDigestPermissionIsDenied() {
@@ -1542,7 +1572,7 @@ import XCTest
         reveal(date)
         let entry = app.buttons["pantry.discoverMeals"]
         let title = "¿Qué puedo preparar?"
-        let bowl = app.buttons["pantryMeals.idea.60FAD324-EDB2-472A-B387-829051D60100"]
+        let heading = app.descendants(matching: .any).matching(identifier: "pantryMeals.heading").firstMatch
         // Tap just inside each edge of the real control, including the wrapped label's last line.
         let edges: [CGVector] = [.init(dx: 0.5, dy: 0), .init(dx: 0.5, dy: 1),
                                  .init(dx: 0, dy: 0.5), .init(dx: 1, dy: 0.5)]
@@ -1557,7 +1587,7 @@ import XCTest
             let point = entry.coordinate(withNormalizedOffset: edge).withOffset(
                 .init(dx: (0.5 - edge.dx) * 8, dy: (0.5 - edge.dy) * 8))
             point.tap()
-            XCTAssertTrue(bowl.waitForExistence(timeout: 8), "Open the dinner list directly from edge \(edge).")
+            XCTAssertTrue(heading.waitForExistence(timeout: 8), "Open the dinner list directly from edge \(edge).")
             if index + 1 < edges.count { tap(app.navigationBars[title].buttons.firstMatch) }
         }
     }
@@ -1947,15 +1977,19 @@ import XCTest
             let choice = app.buttons[source]
             XCTAssertTrue(choice.waitForExistence(timeout: 8))
             tap(choice)
+            let done = app.buttons["prices.done"]
             for (field, text) in [("prices.name", name), ("prices.variant", "Unsalted"),
                                   ("prices.store", "South Market"), ("prices.total", amount), ("prices.quantity", "2")] {
                 let input = app.textFields[field]
-                tap(input); input.typeText(text)
-                let done = app.buttons["prices.done"]
+                tapVisibleFormRow(input, marker: "PRIVATE_PRICE_FIELD", above: field == "prices.name" ? nil : done.frame.minY)
+                input.typeText(text)
+                XCTAssertEqual(input.value as? String, text)
                 XCTAssertTrue(done.waitForExistence(timeout: 4))
-                done.tap()
-                XCTAssertTrue(done.waitForNonExistence(timeout: 4))
             }
+            XCTAssertTrue(done.isHittable)
+            done.tap()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 4))
+            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "prices.done", timeout: 4))
             tap(app.buttons["prices.review"])
             tap(app.buttons["prices.confirm"])
             XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch.waitForExistence(timeout: 8))
@@ -2165,6 +2199,7 @@ import XCTest
         launch(reset: false)
         tap(app.tabBars.buttons["Shop"])
         tap(app.buttons["openPickupList"])
+        app.createEmptyShoppingList { tap($0) }
         tap(app.buttons["ledgerInStore"])
         tap(app.buttons["inStoreTripOptions"])
         tap(app.buttons["shelfPhotos.open"])
@@ -3133,12 +3168,19 @@ import XCTest
         let wording = app.textViews["scan.sourceEditor"]
         receiptTap(wording)
         wording.typeText(lines)
-        if app.buttons["scan.sourceDone"].exists { app.buttons["scan.sourceDone"].tap() }
+        let doneID = "scan.sourceDone"
+        let done = app.buttons[doneID]
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: doneID))
+        done.tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
         let label = app.textFields["scan.receipt.store"]
         receiptTap(label)
         label.typeText("Market")
-        if app.buttons["scan.sourceDone"].exists { app.buttons["scan.sourceDone"].tap() }
-        receiptTap(app.buttons["Review printed lines"])
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: doneID))
+        done.tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: doneID))
+        tapReceiptFormCenter(app.buttons["Review printed lines"])
+        XCTAssertTrue(element("scan.receipt.printedHeading").waitForExistence(timeout: 8))
         let checked = app.switches["I checked the printed lines."]
         let missingCheck = app.buttons["scan.receipt.review"]
         reveal(missingCheck)
@@ -4162,6 +4204,7 @@ import XCTest
 
         launch(reset: true)
         openShoppingList()
+        app.createEmptyShoppingList { tap($0) }
         app.renameSelectedPickup("Fictional microphone pickup")
         tap(element("ledgerImport"))
         fill("2 Wraps", into: "ledgerImportText")
@@ -4214,8 +4257,9 @@ import XCTest
         tap(element("ledgerCommitImport"))
         restart()
         openShoppingList()
-        reveal(app.fullListGrocery(labeled: "Inspect Wraps"))
-        assertText("3 items")
+        let savedWraps = app.fullListGrocery(labeled: "Inspect Wraps")
+        reveal(savedWraps)
+        XCTAssertEqual(savedWraps.value as? String, "3 items")
         capture("B09-typed-amount-reopened-after-microphone-refusal")
     }
 
@@ -4291,11 +4335,11 @@ import XCTest
     func testPesoPickupCapSurvivesColdRelaunch() {
         launch(reset: true, region: "MX")
         openShoppingList()
-        startAnotherPickupFromList()
+        tap(element("shop.createEmptyList"))
         let picker = app.groceryCurrencyPicker("ledgerShopCurrency")
         reveal(picker)
         assertGroceryCurrency("MXN", in: picker)
-        fill("Mercado", into: "ledgerShopName")
+        fill("Mercado", into: "ledgerShopName", replacing: true)
         tap(app.buttons["ledgerCreateShop"])
 
         let facts = app.buttons["ledgerFacts"]
@@ -4324,6 +4368,7 @@ import XCTest
     func testNaturalListReviewsTimingThenAddsOnlyToChosenPickup() {
         launch(reset: true)
         openShoppingList()
+        app.createEmptyShoppingList { tap($0) }
         app.renameSelectedPickup("Next week groceries")
         startAnotherPickupFromList()
         fill("Friday groceries", into: "ledgerShopName")
@@ -4658,7 +4703,7 @@ import XCTest
             XCTFail("No visible center for reviewed field: \(name)")
             return nil
         }
-        func fillReviewedFields(_ fields: [(String, String)], doneIdentifier: String = "Done") throws {
+        func fillReviewedFields(_ fields: [(String, String)], doneIdentifier: String = "Done", doneContainer: XCUIElement? = nil) throws {
             for (name, value) in fields {
                 guard let focused = try focusReviewedField(name) else { return }
                 let identity = focused.identity
@@ -4666,8 +4711,11 @@ import XCTest
                     XCTAssertTrue(identity.hasPrefix("ingredient."), "Retain the concrete ingredient field")
                 }
                 app.typeText(value)
-                let done = app.buttons.matching(identifier: doneIdentifier).firstMatch
-                XCTAssertTrue((done.exists || done.waitForExistence(timeout: 5)) && done.isHittable, "Done must be reachable from \(name)")
+                let done = (doneContainer ?? app).buttons.matching(identifier: doneIdentifier).firstMatch
+                guard done.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
+                    XCTFail("Done must be reachable from \(name)")
+                    return
+                }
                 if doneIdentifier == "ledger.pack.keyboardDone" {
                     guard app.waitForDoneAboveKeyboard(identifier: doneIdentifier) else {
                         XCTFail("The pack editor's Done button did not settle above the keyboard for \(name)")
@@ -4690,17 +4738,19 @@ import XCTest
         enableSwitch("Offer optional feedback after a pickup")
         tap(app.buttons["Done"])
         openShoppingList()
+        app.createEmptyShoppingList { tap($0) }
         XCTAssertTrue(app.buttons["ledgerImport"].waitForExistence(timeout: 10))
         tap(app.tabBars.buttons["Dinners"])
         tap(app.buttons["dinnerLibrary"])
         tap(app.buttons["ledgerNewTemplate"])
+        let dinnerDoneBar = app.otherElements["dinnerFocusedKeyboardDoneBar"]
         try fillReviewedFields([
             ("ledgerDinnerTitle", "Wrap dinner"), ("ledgerDinnerServings", "6"),
             ("Ingredient name", "Wraps"), ("Amount, optional", "6"),
             ("Ingredient exclusions, one per line", "No sesame"),
-        ])
+        ], doneContainer: dinnerDoneBar)
         tap(app.buttons["Add serving group"])
-        try fillReviewedFields([("Group name", "Lunch"), ("Group servings", "2")])
+        try fillReviewedFields([("Group name", "Lunch"), ("Group servings", "2")], doneContainer: dinnerDoneBar)
         enableSwitch("Protected group")
         tap(app.buttons["ledgerReviewDinner"])
         assertText("Lunch")
@@ -5485,7 +5535,6 @@ import XCTest
         XCTAssertTrue(pickup.waitForExistence(timeout: 10))
         XCTAssertTrue(pickup.label.contains("Open shopping list"), pickup.label)
         tap(pickup)
-        XCTAssertTrue(app.textFields["ledgerSearch"].waitForExistence(timeout: 10))
         tap(element("ledgerImport"))
         fill("2 wraps", into: "ledgerImportText")
         tap(element("ledgerReviewImport"))
@@ -5493,6 +5542,7 @@ import XCTest
         XCTAssertEqual(element("ledgerImportText").value as? String, "2 wraps")
         tap(element("ledgerReviewImport"))
         tap(element("ledgerCommitImport"))
+        XCTAssertTrue(app.textFields["ledgerSearch"].waitForExistence(timeout: 10))
         let line = app.fullListGrocery(labeled: "Inspect wraps")
         XCTAssertTrue(line.wait(for: \.isHittable, toEqual: true, timeout: 8), "The first reviewed grocery must be actionable when the import sheet closes.")
         let id = line.identifier
@@ -5561,17 +5611,22 @@ import XCTest
         }
         func revealPreviewControl(_ control: XCUIElement, upward: Bool) {
             let form = app.collectionViews["ledgerImportForm"]
-            let top = app.navigationBars["Add groceries"].frame.maxY
+            let summary = app.buttons["ledgerImportSummary"]
             for _ in 0..<8 {
-                let bottom = commit.frame.minY
-                if control.exists && control.isHittable && control.frame.midY > top + 8 && control.frame.midY < bottom - 8 { return }
-                let origin = app.coordinate(withNormalizedOffset: .zero)
-                let x = form.frame.maxX - 12
-                let high = origin.withOffset(CGVector(dx: x, dy: top + (bottom - top) * 0.25))
-                let low = origin.withOffset(CGVector(dx: x, dy: top + (bottom - top) * 0.75))
-                (upward ? low : high).press(forDuration: 0.05, thenDragTo: upward ? high : low)
+                let top = app.navigationBars["Add groceries"].frame.maxY + 8
+                let commitTop = commit.frame.minY
+                let bottom = (summary.exists ? min(commitTop, summary.frame.minY) : commitTop) - 8
+                guard bottom > top else { continue }
+                let margin = CGRect(x: form.frame.maxX - 24, y: top, width: 24, height: bottom - top)
+                var offset = margin.height * (upward ? 0.4 : -0.4)
+                if control.exists {
+                    let center = control.frame.midY
+                    if (top..<bottom).contains(center) && control.isHittable { return }
+                    offset = center - margin.midY
+                }
+                scrollContent(upward: offset > 0, area: margin, positioningDistance: abs(offset))
             }
-            XCTFail("Review control did not reach the visible area above Add reviewed list: " + control.debugDescription)
+            XCTFail("Review control did not reach the visible area between the navigation bar and review actions: " + control.debugDescription)
         }
         func openChoices(_ number: Int) {
             let picker = app.buttons["ledgerImportResolution-\(number)"]

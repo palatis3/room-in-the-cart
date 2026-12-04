@@ -36,6 +36,16 @@ func pantryQuantity(_ quantity: Quantity?) -> String {
     // The exact fraction and original unit stay intact; no floating-point stock math.
     return "\(quantity.amount.description) \(pantryUnit(quantity.unit, amount: quantity.amount))"
 }
+/// A fractional cooking cup reads as “¾ de taza” in Spanish. Keep the
+/// original US unit and exact rational available in the ingredient review.
+func mealIngredientShortfall(_ quantity: Quantity, ingredient: String) -> String {
+    if quantity.unit == .cup && quantity.amount > .zero && quantity.amount < .one {
+        return pantryFormat("Still needed: %1$@ cup of %2$@", cookingAmount(quantity.amount), ingredient)
+    }
+    let amount = quantity.reviewedGroceryCountLabel(named: ingredient) ?? pantryQuantity(quantity)
+    return pantryFormat("Still needed: %1$@ of %2$@", amount, ingredient)
+}
+
 func pantryPrintedQuantity(_ literal: String, unit: UnitOfMeasure) -> String {
     guard !literal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return pantryText("Unknown") }
     let measured = try? ComparisonModel.quantity(literal, unit)

@@ -18,7 +18,8 @@ import LocalStore
         let shop: ShoppingLedger
         let food: UUID
     }
-    private func fixture(otherShop: Bool = false) async throws -> Fixture {
+    private func fixture(otherShop: Bool = false, name: String = "Wraps", demand: Quantity? = nil,
+                         lunch: Quantity? = nil, stockName: String = "Wraps at home", stock: Quantity? = nil) async throws -> Fixture {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let cleanup = SQLiteFixtureDirectory(directory, test: self), instant = now
@@ -29,13 +30,13 @@ import LocalStore
         await ledger.open(); await producer.load()
         var shop = ShoppingLedger(title: "Canonical packs", basis: .init(branch: "Main", mode: .pickup,
             slot: now, timeZoneIdentifier: "America/New_York"))
-        let food = try shop.addManualLine(name: "Wraps", quantity: q(12))
+        let food = try shop.addManualLine(name: name, quantity: demand ?? q(12))
         let contribution = try XCTUnwrap(shop.contributions(forLineID: food).first)
-        try shop.addProtectedNeed(name: "Wraps", quantity: q(4), purpose: "Lunch", within: contribution.id)
+        try shop.addProtectedNeed(name: name, quantity: lunch ?? q(4), purpose: "Lunch", within: contribution.id)
         let saved = await ledger.change(key: "fixture") { $0.shops = [shop]; $0.selectedShopID = shop.id }; XCTAssertTrue(saved)
         let checkout = try LedgerCheckoutAdapter.review(shop: shop, workspaceRevision: ledger.revision, previous: nil)
         let started = try await LedgerCheckoutAdapter.apply(checkout, ledger: ledger, pickup: producer); XCTAssertTrue(started)
-        let stocked = await producer.saveStockLot(.init(id: food, foodID: food, name: "Wraps at home", usable: q(12),
+        let stocked = await producer.saveStockLot(.init(id: food, foodID: food, name: stockName, usable: stock ?? q(12),
             confirmedAt: now, source: .freezer), in: shop.id); XCTAssertTrue(stocked)
         if otherShop {
             let id = UUID(), need = UUID()
@@ -92,6 +93,45 @@ import LocalStore
         XCTAssertFalse(try old.hasSameMaterial(as: current))
         XCTAssertFalse(try choice.isCurrent(in: f.shop, workspaceID: XCTUnwrap(f.ledger.sourceWorkspaceID), currentCanonicalEvidence: current))
         XCTAssertEqual(f.producer.journeys.first(where: { $0.id == f.shop.id })?.stockLots.first?.usable.amount, try Rational(12))
+    }
+
+    func testCheckoutKeepsCountMeasuresThroughAProtectedLunchAndUnassignedRemainder() async throws {
+        let named = Quantity(amount: try Rational(2), unit: .count, originalLiteral: "2 bunches of cilantro")
+        let lunch = Quantity(amount: .one, unit: .count, originalLiteral: "1 manojo de cilantro")
+        let f = try await fixture(name: "Cilantro", demand: named, lunch: lunch, stockName: "Cilantro in fridge", stock: q(2))
+        let needs = try XCTUnwrap(f.producer.journeys.first { $0.id == f.shop.id }).plannedNeeds
+        XCTAssertEqual(needs.first { $0.priority == .protected }?.amount.originalLiteral, "1 manojo")
+        XCTAssertEqual(needs.first { $0.priority == .required }?.amount.originalLiteral, "1 bunch")
+        let requirement = try LedgerPackRequirement.review(shop: f.shop, lineID: f.food)
+        XCTAssertEqual(requirement.quantity.originalLiteral, "2 bunches")
+        let plain = try proof(f, context: await context(f))
+        XCTAssertTrue(plain.allocations.isEmpty)
+        XCTAssertNil(try plain.confirmedQuantity(for: requirement))
+        try await recount(f, count: .exact(.init(amount: try Rational(2), unit: .count, originalLiteral: "2 manojos")))
+        let matched = try proof(f, context: await context(f))
+        XCTAssertEqual(try matched.confirmedQuantity(for: requirement)?.amount, try Rational(2))
+        XCTAssertEqual(matched.allocations.count, 2)
+
+        let namedLot = try await fixture(name: "Cilantro", demand: q(2), lunch: q(1),
+            stockName: "Bunches of cilantro", stock: named)
+        let other = try proof(namedLot, context: await context(namedLot))
+        XCTAssertTrue(other.allocations.isEmpty)
+        XCTAssertNil(try other.confirmedQuantity(for: LedgerPackRequirement.review(shop: namedLot.shop, lineID: namedLot.food)))
+    }
+
+    func testCheckoutAsksForOneCountMeasureWhenTheSameLineContainsBoxesAndBunches() throws {
+        var shop = ShoppingLedger(title: "Groceries")
+        let line = try shop.addManualLine(name: "Cilantro",
+            quantity: .init(amount: try Rational(2), unit: .count, originalLiteral: "2 bunches"))
+        let source = try XCTUnwrap(shop.contributions(forLineID: line).first)
+        try shop.addProtectedNeed(name: "Cilantro", quantity: .init(amount: .one, unit: .count, originalLiteral: "1 box"),
+            purpose: "Lunch", within: source.id)
+        XCTAssertNoThrow(try shop.validate())
+        XCTAssertNil(try shop.quantity(forLineID: line))
+        XCTAssertThrowsError(try LedgerPackRequirement.review(shop: shop, lineID: line))
+        XCTAssertThrowsError(try LedgerCheckoutAdapter.review(shop: shop, workspaceRevision: 1, previous: nil)) {
+            XCTAssertEqual($0 as? LedgerCheckoutError, .missingQuantity)
+        }
     }
 
     func testUnknownCountKeepsGrossPurchaseAndActivePantryCannotUseLegacyEvidence() async throws {

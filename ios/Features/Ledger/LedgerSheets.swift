@@ -170,7 +170,7 @@ struct LedgerImportView: View {
                         if let appendError { Text(appendError).foregroundStyle(Theme.warning) }
                     }
                 }
-                if let firstDraft, displayedPreview.map(isManualReview) != true {
+                if let firstDraft, let preview = displayedPreview, !isManualReview(preview) {
                     FirstListDraftStatus(editor: firstDraft, contents: firstContents, blocked: model.saving || model.hasPendingSave)
                 }
                 if showingImportStatus {
@@ -261,8 +261,7 @@ struct LedgerImportView: View {
                                 inputFocus = nil
                             }
                         }
-                        Text(ledgerText("List text")).font(.subheadline.weight(.semibold))
-                            .accessibilityHidden(true)
+                        sourceEditorHeading
                         TextEditor(text: $original)
                             .overlay(alignment: .topLeading) {
                                 if original.isEmpty {
@@ -277,16 +276,6 @@ struct LedgerImportView: View {
                             .focused($inputFocus, equals: .original)
                             .id(LedgerImportField.original)
                             .accessibilityLabel(ledgerText("List to review")).accessibilityIdentifier("ledgerImportText")
-                        PasteButton(payloadType: String.self) { values in
-                            let pasted = values.joined(separator: "\n")
-                            guard !pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                                pastedBlankText = true
-                                return
-                            }
-                            pastedBlankText = false
-                            original = pasted
-                            source = .paste
-                        }.accessibilityLabel(ledgerText("Paste list"))
                         if pastedBlankText {
                             Text(ledgerText("The copied text is blank. Copy a grocery list or type one here."))
                                 .foregroundStyle(Theme.warning)
@@ -297,12 +286,8 @@ struct LedgerImportView: View {
                             : "Edit one grocery per line. Paste replaces this text."))
                             .font(.footnote).foregroundStyle(Theme.secondary)
                     }.disabled(model.saving || model.hasPendingSave)
-                    if let inputLimit {
-                        Section {
-                            Text(ledgerImportLimitMessage(inputLimit))
-                                .accessibilityFocused($focus, equals: .inputLimit)
-                                .accessibilityIdentifier("ledgerImportSizeError")
-                        }
+                    if let firstDraft {
+                        FirstListDraftStatus(editor: firstDraft, contents: firstContents, blocked: model.saving || model.hasPendingSave)
                     }
                     Section {
                         if !pantryFoodPrefill, let binding = reminderCopyBinding {
@@ -341,6 +326,15 @@ struct LedgerImportView: View {
                 if displayedPreview == nil {
                     reviewListButton
                         .padding(.horizontal, 16).padding(.vertical, 8)
+                    if let inputLimit {
+                        Text(ledgerImportLimitMessage(inputLimit))
+                            .font(.subheadline).foregroundStyle(Theme.warning)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16).padding(.bottom, 8)
+                            .accessibilityFocused($focus, equals: .inputLimit)
+                            .accessibilityIdentifier("ledgerImportSizeError")
+                            .onAppear { focus = .inputLimit }
+                    }
                 }
                 form
             }
@@ -476,7 +470,9 @@ struct LedgerImportView: View {
                             correctionScope: CaptureCorrectionScope(profileID: "local:" + binding.workspaceID.uuidString, localeIdentifier: binding.captureLanguage),
                             currentPickup: pickups.first { $0.id == binding.shopID }, availablePickups: pickups,
                             authorizePickup: { liveCaptureBinding == binding && availablePickup($0) },
-                            authorize: { liveCaptureBinding == binding }, onReviewed: { receiveCapture($0, binding: binding) })
+                            authorize: { liveCaptureBinding == binding }, onCancel: {
+                                if capturePresentation?.id == presentation.id { capturePresentation = nil }
+                            }, onReviewed: { receiveCapture($0, binding: binding) })
                     }
                 }
                 .onChange(of: firstDraft == nil ? nil : firstContents) { _, next in if let next { firstDraft?.update(next) } }
@@ -655,6 +651,26 @@ struct LedgerImportView: View {
         .accessibilityLabel(ledgerText("Preview selected list"))
         .accessibilityValue(Text(verbatim: summary))
         .accessibilityIdentifier("ledgerImportSummary")
+    }
+
+    private var sourceEditorHeading: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            Text(ledgerText("List text")).font(.subheadline.weight(.semibold))
+                .accessibilityHidden(true)
+            PasteButton(payloadType: String.self) { values in
+                let pasted = values.joined(separator: "\n")
+                guard !pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    pastedBlankText = true
+                    return
+                }
+                pastedBlankText = false
+                original = pasted
+                source = .paste
+            }.accessibilityLabel(ledgerText("Paste list"))
+        }
     }
 
     private var reviewListButton: some View {
@@ -879,7 +895,9 @@ struct LedgerImportView: View {
         if UIAccessibility.isVoiceOverRunning {
             UIAccessibility.post(notification: .announcement, argument: review.selectionTotals(for: preview, destination: shop.title).summary)
         }
-        if value == .skip, preview.lines.count == 1 || !isManualReview(preview) { skippedRowToShow = id }
+        if value == .skip, typeSize.isAccessibilitySize || preview.lines.count == 1 || !isManualReview(preview) {
+            skippedRowToShow = id
+        }
     }
 
     private func refreshMatches() {

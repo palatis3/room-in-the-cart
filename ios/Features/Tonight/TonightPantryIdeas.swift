@@ -3,7 +3,7 @@ import CoreDomain
 
 extension TonightMealModel {
     enum PantryIdeaReadiness: Int {
-        case ready, needsReview, missingOne, missingSeveral
+        case ready, missingOne, needsReview, missingSeveral
     }
 
     struct PantryIdea: Identifiable, Equatable {
@@ -12,11 +12,21 @@ extension TonightMealModel {
         let missingIngredients: [PantryMealMatcher.IngredientReview]
         let uncertainIngredients: [PantryMealMatcher.IngredientReview]
         let suggestedMatchCount: Int
+        let hasKitchenLead: Bool
+        let needsThawCheck: Bool
+        let needsEquipmentCheck: Bool
+        let needsMethod: Bool
         var id: UUID { review.id }
+    }
+
+    /// Keep browse-only results available for a deliberately opened recipe or a bookmark.
+    var recommendedPantryIdeas: [PantryIdea] {
+        pantryIdeas.filter(\.hasKitchenLead)
     }
 
     func rankPantryIdeas(_ reviews: [PantryMealMatcher.Review], input: Input) -> [PantryIdea] {
         if batch != nil && selectedLot == nil { return [] }
+        let frozenFoods = Set(input.freeLots.filter { $0.source == .freezer }.map(\.foodID))
         var ideas: [PantryIdea] = []
         for review in reviews where review.eligibility.blocked.isEmpty {
             var missing: [PantryMealMatcher.IngredientReview] = []
@@ -46,19 +56,41 @@ extension TonightMealModel {
             if let selectedLot, review.batchUse?.lotID != selectedLot.id && !suggestedBatch &&
                 !review.ingredients.contains(where: { $0.foodID == selectedLot.foodID }) { continue }
 
+            // A frozen ingredient needs a preparation check until the method records its usable form.
+            let frozenRows = review.ingredients.filter { $0.hasConfirmedStock && $0.foodID.map(frozenFoods.contains) == true }
+            var needsThawCheck = false
+            if !frozenRows.isEmpty {
+                let otherLots = input.freeLots.filter { $0.source != .freezer }
+                let unfrozen = try? evaluate([review.recipe], lots: otherLots, input: input).first
+                needsThawCheck = frozenRows.contains { row in
+                    let other = unfrozen?.ingredients.first { $0.id == row.id }
+                    return other?.coverage?.allocated != row.coverage?.allocated || other?.hasUnresolvedStock != false
+                }
+            }
+            let steps = review.recipe.recipeSteps ?? []
+            let hasMethod = !steps.isEmpty && steps.allSatisfy {
+                !$0.instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            let knownEquipment = review.recipe.eligibilityEvidence?.requiredAppliances != nil && !requiresEquipmentCheck(for: review.recipe)
+            let hasKitchenLead = review.hasConfirmedPantryFood ||
+                uncertain.contains { $0.foodID != nil } ||
+                (review.ingredients.isEmpty && review.recipe.ingredients.contains {
+                    matches[review.id]?[$0.id] != nil
+                })
             let readiness: PantryIdeaReadiness
-            if !review.eligibility.eligible || !uncertain.isEmpty {
+            if !review.eligibility.eligible || !uncertain.isEmpty || !knownEquipment || !hasMethod || needsThawCheck {
                 readiness = .needsReview
             } else if !missing.isEmpty {
                 readiness = missing.count == 1 ? .missingOne : .missingSeveral
-            } else if review.measuredIngredientsCovered && review.canChooseUsingPantry &&
-                review.recipe.eligibilityEvidence?.requiredAppliances != nil && !requiresEquipmentCheck(for: review.recipe) {
+            } else if review.measuredIngredientsCovered && review.canChooseUsingPantry {
                 readiness = .ready
             } else {
                 readiness = .needsReview
             }
             ideas.append(.init(review: review, readiness: readiness, missingIngredients: missing,
-                               uncertainIngredients: uncertain, suggestedMatchCount: suggestedCount))
+                               uncertainIngredients: uncertain, suggestedMatchCount: suggestedCount,
+                               hasKitchenLead: hasKitchenLead, needsThawCheck: needsThawCheck,
+                               needsEquipmentCheck: !knownEquipment, needsMethod: !hasMethod))
         }
         let feedback = input.feedbackOwner.map { input.workspace.mealFeedbackSignals(owner: $0, at: Date()) } ?? [:]
         let ordered: [PantryMealMatcher.Review]
@@ -76,13 +108,16 @@ extension TonightMealModel {
             case let (first?, second?): return first < second
             case (_?, nil): return true
             case (nil, _?): return false
-            case (nil, nil): return left.suggestedMatchCount > right.suggestedMatchCount
+            case (nil, nil):
+                if left.suggestedMatchCount != right.suggestedMatchCount { return left.suggestedMatchCount > right.suggestedMatchCount }
+                if left.uncertainIngredients.count != right.uncertainIngredients.count { return left.uncertainIngredients.count < right.uncertainIngredients.count }
+                return left.id.uuidString < right.id.uuidString
             }
         }
         // When a cook has several versions with the same display name, show other
         // dishes with the same readiness before those alternates.
         guard batch == nil else { return sorted }
-        return [PantryIdeaReadiness.ready, .needsReview, .missingOne, .missingSeveral].flatMap { group in
+        return [PantryIdeaReadiness.ready, .missingOne, .needsReview, .missingSeveral].flatMap { group in
             var seen = Set<String>(), unique: [PantryIdea] = [], alternates: [PantryIdea] = []
             for idea in sorted where idea.readiness == group {
                 let title = idea.review.recipe.title.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: .current)

@@ -28,9 +28,14 @@ public enum InventoryPortionAction: Codable, Equatable, Sendable {
         try amount.validate()
         guard let physical = lot.count.quantity, physical.unit.dimension == amount.unit.dimension,
               amount.amount > .zero, let used = try amount.converted(to: physical.unit), used <= physical.amount else { throw InventoryError.invalid("portion") }
-        let balance = try physical.amount.subtracting(used)
-        return .exact(Quantity(amount: balance, unit: physical.unit, originalLiteral: balance.description,
-                               confirmedConversion: physical.confirmedConversion))
+        if amount.unit == .count {
+            // A bare number here is a portion of this explicitly selected batch.
+            // An explicitly named measure must describe the same physical unit.
+            let portion = GroceryCountMeasure(quantity: amount, literal: amount.originalLiteral, name: lot.name)
+            let source = GroceryCountMeasure(quantity: physical, literal: physical.originalLiteral, name: lot.name)
+            guard portion == .plain || portion.agrees(with: source) else { throw InventoryError.invalid("portion") }
+        }
+        return .exact(physical.projectedBalance(try physical.amount.subtracting(used), named: lot.name))
     }
 }
 

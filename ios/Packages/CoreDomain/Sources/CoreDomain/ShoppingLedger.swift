@@ -540,6 +540,7 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
     /// Present only in a locally created workspace awaiting its first accepted dinner.
     public var firstDinnerFeedbackOrigin: UUID?
     public var dinnerPlanning: DinnerPlanningState
+    public internal(set) var catalogRecipeBookmarks: [CatalogRecipeBookmark] = []
     public internal(set) var cookSoonPins: [CookSoonPin] = []
     public internal(set) var privateMealFeedback: [PrivateMealFeedback] = []
     public var shoppingLists = PrivateShoppingLists()
@@ -551,9 +552,10 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
         self.dinnerPlanning = dinnerPlanning
         self.packSelections = packSelections
     }
-    private enum CodingKeys: String, CodingKey { case cookSoonPins, shops, mealTemplates, selectedShopID, dinnerPlanning, packSelections, listLayout, privateMealFeedback, shoppingLists, firstDinnerFeedbackOrigin }
+    private enum CodingKeys: String, CodingKey { case catalogRecipeBookmarks, cookSoonPins, shops, mealTemplates, selectedShopID, dinnerPlanning, packSelections, listLayout, privateMealFeedback, shoppingLists, firstDinnerFeedbackOrigin }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
+        if !catalogRecipeBookmarks.isEmpty { try c.encode(catalogRecipeBookmarks, forKey: .catalogRecipeBookmarks) }
         if !cookSoonPins.isEmpty { try c.encode(cookSoonPins, forKey: .cookSoonPins) }
         try c.encodeIfPresent(firstDinnerFeedbackOrigin, forKey: .firstDinnerFeedbackOrigin)
         if shoppingLists != PrivateShoppingLists() { try c.encode(shoppingLists, forKey: .shoppingLists) }
@@ -568,6 +570,7 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        catalogRecipeBookmarks = try c.decodeIfPresent([CatalogRecipeBookmark].self, forKey: .catalogRecipeBookmarks) ?? []
         cookSoonPins = try c.decodeIfPresent([CookSoonPin].self, forKey: .cookSoonPins) ?? []
         firstDinnerFeedbackOrigin = try c.decodeIfPresent(UUID.self, forKey: .firstDinnerFeedbackOrigin)
         shoppingLists = try c.decodeIfPresent(PrivateShoppingLists.self, forKey: .shoppingLists) ?? PrivateShoppingLists()
@@ -603,6 +606,7 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
         for shop in shops { try shop.validate() }
         try validateCouponDiscounts()
         for meal in mealTemplates { try meal.validate() }
+        try validateCatalogRecipeBookmarks()
         guard cookSoonPins.count <= 2000, Set(cookSoonPins).count == cookSoonPins.count else { throw LedgerError.invalid("cookSoonPins") }
         for pin in cookSoonPins { try validateRecipePin(pin) }
         guard privateMealFeedback.count <= 10_000 else { throw LedgerError.invalid("mealFeedback") }
@@ -751,7 +755,8 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
         return try quantity(for: line, members: contributions(forLineID: lineID), edges: allocations)
     }
 
-    private func quantity(for line: ShoppingLine, members: [LedgerContribution], edges: [AllocationEdge]) throws -> Quantity? {
+    private func quantity(for line: ShoppingLine, members: [LedgerContribution], edges: [AllocationEdge],
+                          validatingStoredPick: Bool = false) throws -> Quantity? {
         let required = members.filter { !$0.isHandCheckedUnmeasuredIngredient }
         guard let unit = required.first?.quantity?.unit else { return nil }
         let activeIDs = Set(required.map(\.id))
@@ -769,7 +774,23 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
             guard let amount = try edge.quantity.converted(to: unit) else { return nil }
             total = try total.subtracting(amount)
         }
-        return Quantity(amount: total, unit: unit, originalLiteral: "\(total) \(line.name)")
+        let aggregate = Quantity(amount: total, unit: unit, originalLiteral: "\(total) \(line.name)")
+        // Existing trip picks already recorded their numeric balance. A new list
+        // quantity or purchase review must also establish a common count measure.
+        guard unit == .count, !validatingStoredPick else { return aggregate }
+        let measures = required.filter { ($0.quantity?.amount ?? .zero) > .zero }.map(\.checkoutCountMeasure)
+        guard let first = measures.first else { return aggregate }
+        if measures.count == 1 && first == .unresolved {
+            return Quantity(amount: total, unit: .count, originalLiteral: "")
+        }
+        guard measures.allSatisfy(first.agrees(with:)) else { return nil }
+        if let wording = first.label(for: total) {
+            return Quantity(amount: total, unit: .count, originalLiteral: wording)
+        }
+        // The ordinary historical form is "12 Wraps". Never introduce a package
+        // measure solely by appending a display name such as "Bunches of cilantro".
+        return GroceryCountMeasure(quantity: aggregate, literal: aggregate.originalLiteral, name: line.name) == .plain
+            ? aggregate : Quantity(amount: total, unit: .count, originalLiteral: total.description)
     }
 
     /// Construct one review of the list, including source notes and effective quantities.
@@ -1129,6 +1150,12 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
         guard contributions[index].removedAt == nil else { return }
         try mutate("removeContribution", at: at) { next in
             try next.removeSources([contributionID], at: at)
+        }
+    }
+
+    mutating func removeDinnerAddition(_ source: UUID, receiptID: UUID, at date: Date) throws {
+        try mutate("withdrawDinnerAddition:" + receiptID.uuidString, at: date) { next in
+            try next.removeSources([source], at: date)
         }
     }
 
@@ -1532,7 +1559,7 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
                     throw LedgerError.invalid("atHomeIngredient")
                 }
             }
-            let requested = try quantity(for: line, members: members, edges: edgesByLine[line.id] ?? [])
+            let requested = try quantity(for: line, members: members, edges: edgesByLine[line.id] ?? [], validatingStoredPick: true)
             try line.packagePick?.validate(members: members, physical: line.tripPick, checkedAt: line.checkedAt)
             try line.tripUndo?.packagePick?.validate(members: members, physical: line.tripUndo?.pick, checkedAt: line.tripUndo?.checkedAt)
             if let actual = line.tripPick {

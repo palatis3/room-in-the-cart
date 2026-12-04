@@ -23,7 +23,7 @@ import LocalStore
     }
     private func quantity(_ n: Int64) throws -> Quantity { .init(amount: try Rational(n), unit: .count, originalLiteral: String(n)) }
     private func fixture(firstUnit: UnitOfMeasure = .count, secondUnit: UnitOfMeasure = .count,
-                         firstConversion: UnitBasis? = nil, duplicatePlannedName: Bool = false) async throws -> Fixture {
+                         firstConversion: UnitBasis? = nil, duplicatePlannedName: Bool = false, countWordings: [String] = []) async throws -> Fixture {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let cleanup = SQLiteFixtureDirectory(directory, test: self), now = Date().addingTimeInterval(-60)
@@ -51,7 +51,7 @@ import LocalStore
             let unit = index == 0 ? firstUnit : secondUnit
             let seed = InventoryLotSeed(foodID: UUID(), name: names[index],
                 source: .manual(originID: store.workspaceID, sourceID: lot), location: index == 0 ? .cupboard : .freezer,
-                unit: unit, count: .exact(Quantity(amount: try Rational(4), unit: unit, originalLiteral: "4",
+                unit: unit, count: .exact(Quantity(amount: try Rational(4), unit: unit, originalLiteral: countWordings.indices.contains(index) ? countWordings[index] : "4",
                     confirmedConversion: index == 0 ? firstConversion : nil)))
             let command = InventoryCommand(id: UUID(), originID: store.workspaceID, lotID: lot, eventID: UUID(),
                 expectedRevision: nil, occurredAt: now, change: .create(seed, observationID: UUID()))
@@ -409,6 +409,47 @@ import LocalStore
         let saved = try await f.session.load(shopID: f.shop, mealID: f.meal)
         XCTAssertEqual(saved.inventory.lots.first { $0.id == gramBatch.id }?.count, gramBatch.count)
         XCTAssertEqual(saved.inventory.lots.first { $0.id == kiloBatch.id }?.count.quantity?.amount, try Rational(1999, 500))
+    }
+
+    func testChangingNamedCountBatchesRequiresMeasurementUnlessTheirMeasuresAgree() async throws {
+        let f = try await fixture(duplicatePlannedName: true, countWordings: ["4 boxes", "4 bunches", "4 manojos"])
+        let editor = f.editor
+        explicitNoUse(editor)
+        editor.ingredients[0].use = .used
+        editor.ingredients[0].parts[0].use = .measured
+        editor.ingredients[0].parts[0].relation = .ingredient
+        let ingredient = editor.ingredients[0].id, part = editor.ingredients[0].parts[0].id
+        editor.ingredients[0].parts[0].amount = "2"
+        editor.selectBatch(f.lots[0], ingredientID: ingredient, partID: part)
+        XCTAssertTrue(editor.ingredients[0].parts[0].needsNewMeasurement, "An unqualified count cannot become two boxes.")
+        XCTAssertEqual(editor.ingredients[0].parts[0].amount, "")
+        editor.ingredients[0].parts[0].amount = "2"
+        let bunches = try XCTUnwrap(editor.suggestions(for: ingredient).first { $0.id == f.lots[1] })
+        try editor.chooseSuggestion(bunches, ingredientID: ingredient, partID: part)
+        XCTAssertTrue(editor.ingredients[0].parts[0].needsNewMeasurement)
+        XCTAssertEqual(editor.ingredients[0].parts[0].amount, "")
+        XCTAssertThrowsError(try editor.makeDraft())
+        editor.ingredients[0].parts[0].amount = "2"
+        editor.selectBatch(f.lots[2], ingredientID: ingredient, partID: part)
+        XCTAssertFalse(editor.ingredients[0].parts[0].needsNewMeasurement)
+        XCTAssertEqual(editor.ingredients[0].parts[0].amount, "2")
+        editor.ingredients[0].parts[0].relation = .ingredient
+        let row = try XCTUnwrap(try editor.makeDraft().parts.first)
+        guard case .lot(let batch, _, let used) = row.use else { return XCTFail("Expected the selected batch") }
+        XCTAssertEqual(batch, f.lots[2])
+        XCTAssertEqual(used?.originalLiteral, "2 manojos")
+        editor.selectBatch(nil, ingredientID: ingredient, partID: part)
+        XCTAssertEqual(editor.ingredients[0].parts[0].amount, "")
+        editor.ingredients[0].parts[0].amount = "2"
+        editor.selectBatch(f.lots[2], ingredientID: ingredient, partID: part)
+        XCTAssertTrue(editor.ingredients[0].parts[0].needsNewMeasurement)
+        XCTAssertEqual(editor.ingredients[0].parts[0].amount, "")
+        XCTAssertThrowsError(try editor.makeDraft())
+        editor.ingredients[0].parts[0].amount = "2"
+        editor.selectBatch(f.lots[0], ingredientID: ingredient, partID: part)
+        XCTAssertTrue(editor.ingredients[0].parts[0].needsNewMeasurement)
+        XCTAssertEqual(editor.ingredients[0].parts[0].amount, "")
+        XCTAssertThrowsError(try editor.makeDraft())
     }
 
     func testChangingBatchWithIncompatibleUnitsRequiresANewMeasurement() async throws {

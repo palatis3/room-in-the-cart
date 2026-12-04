@@ -28,6 +28,46 @@ final class InventoryTests: XCTestCase {
         try InventoryProjection.build(originID: origin, lots: lots, reservations: reservations, at: now)
     }
 
+    func testReviewedCountMeasureSurvivesBothReservationStagesAndFocusedMealRemainders() throws {
+        func amount(_ value: Int64, _ wording: String) throws -> Quantity {
+            Quantity(amount: try Rational(value), unit: .count, originalLiteral: wording)
+        }
+        let cases = [("4 manojos de wraps", "1 bunch", "2 manojos", "1 manojo"),
+                     ("4 cartons of Wraps", "1 cartón", "2 cartons", "1 carton"),
+                     ("4 cartones de Wraps", "1 carton", "2 cartones", "1 cartón")]
+        for (source, request, afterReservations, afterMeal) in cases {
+            let original = try lot(.exact(amount(4, source)))
+            let first = try claim(original, amount: amount(1, request), priority: .protected)
+            let second = try claim(nil, amount: amount(1, request))
+            let projection = try project([original], [first, second])
+            let balance = try XCTUnwrap(projection.lots.first?.free)
+            XCTAssertEqual(balance.originalLiteral, afterReservations)
+            XCTAssertTrue(projection.reservations.allSatisfy { !$0.unresolved && $0.backed?.amount == .one })
+            let stock = ConfirmedStockLot(id: original.id, foodID: food, name: original.name, usable: balance, confirmedAt: now)
+            func meal(_ wording: String, from lots: [ConfirmedStockLot]) throws -> PantryMealMatcher.Review {
+                let ingredient = try MealIngredient(name: original.name, quantity: amount(1, wording))
+                return try PantryMealMatcher.review(recipe: .init(title: "Dinner", ingredients: [ingredient]),
+                    reviewedFoods: [ingredient.id: food], globallyFreeLots: lots, unresolvedFoods: [], profile: nil,
+                    firstLotID: original.id, projectRemainder: true)
+            }
+            XCTAssertTrue(try XCTUnwrap(meal("1", from: [stock]).ingredients.first).needsShoppingCountReview)
+            let next = try XCTUnwrap(meal(request, from: [stock]).stockAfterMeal)
+            XCTAssertEqual(next.first?.usable.originalLiteral, afterMeal)
+            XCTAssertTrue(try meal(request, from: next).allIngredientsCovered)
+            XCTAssertTrue(try XCTUnwrap(meal("1", from: next).ingredients.first).needsShoppingCountReview)
+            for wrong in [try claim(nil, amount: amount(1, "1 box")), claim(original, amount: q(1), priority: .protected)] {
+                let unresolved = try project([original], [wrong])
+                XCTAssertNil(unresolved.lots.first?.free)
+                XCTAssertNil(unresolved.reservations.first?.backed)
+                XCTAssertTrue(try XCTUnwrap(unresolved.reservations.first).unresolved)
+            }
+        }
+        for wording in ["", "1 box", "4 mystery units"] {
+            let unknown = try amount(4, wording).projectedBalance(.one, named: "Wraps")
+            XCTAssertEqual(GroceryCountMeasure(quantity: unknown, literal: unknown.originalLiteral, name: "Wraps"), .unresolved)
+        }
+    }
+
     func testDiscardIsDistinctFromUseAndOnlyUndoesTheReviewedBatchRevision() throws {
         let initial = try lot(.exact(q(8)))
         let discard = InventoryPortionAction.discard(amount: q(2), reason: "Spoiled")

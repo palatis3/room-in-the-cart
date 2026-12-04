@@ -7,6 +7,7 @@ public enum PantryMealMatcher {
         public let foodID: UUID?
         public let coverage: StockDemandCoverage?
         public let hasUnresolvedStock: Bool
+        public let needsShoppingCountReview: Bool
         public var id: UUID { ingredient.id }
         public var hasConfirmedStock: Bool {
             guard !hasUnresolvedStock, let coverage, coverage.issues.isEmpty, let amount = coverage.allocated else { return false }
@@ -117,10 +118,22 @@ public enum PantryMealMatcher {
         }
         let allocation = try ConfirmedStockAllocator.allocate(lots: lots, needs: needs, firstLotID: firstLotID)
         let demandByID = Dictionary(uniqueKeysWithValues: allocation.demands.map { ($0.id, $0) })
+        let lotsByID = Dictionary(uniqueKeysWithValues: lots.map { ($0.id, $0) })
+        let byIngredient = Dictionary(uniqueKeysWithValues: recipe.ingredients.map { ($0.id, $0) })
+        // A mismatched allocation may have displaced a second need for the same
+        // food. Hold every affected need for review before reporting any deficit.
+        let countChecks = Set(allocation.allocations.compactMap { edge -> UUID? in
+            guard edge.amount > .zero, let need = byIngredient[edge.needID], let lot = lotsByID[edge.lotID],
+                  need.quantity?.unit == .count || lot.usable.unit == .count else { return nil }
+            let supply = GroceryCountMeasure(quantity: lot.usable, literal: lot.usable.originalLiteral, name: lot.name)
+            return need.groceryCountMeasure.agrees(with: supply) ? nil : edge.foodID
+        })
         let reviews = recipe.ingredients.map { ingredient in
             let food = ingredient.checkedWithoutAmount == true ? nil : reviewedFoods[ingredient.id]
+            let countCheck = food.map(countChecks.contains) ?? false
             return IngredientReview(ingredient: ingredient, foodID: food, coverage: demandByID[ingredient.id],
-                                    hasUnresolvedStock: food.map(unresolvedFoods.contains) ?? false)
+                                    hasUnresolvedStock: countCheck || (food.map(unresolvedFoods.contains) ?? false),
+                                    needsShoppingCountReview: countCheck)
         }
         let useFirst = Set(lots.filter { $0.useFirst == true }.map(\.id))
         let supported = Set(reviews.filter { !$0.hasUnresolvedStock && $0.coverage?.issues.isEmpty == true }.map(\.id))
@@ -135,13 +148,12 @@ public enum PantryMealMatcher {
             let normalized = Quantity(amount: balance.remainingUnallocated, unit: balance.unit,
                                       originalLiteral: balance.remainingUnallocated.description)
             guard let amount = try normalized.converted(to: lot.usable.unit, using: lot.usable.confirmedConversion) else { return nil }
-            return Quantity(amount: amount, unit: lot.usable.unit, originalLiteral: amount.description,
-                            confirmedConversion: lot.usable.confirmedConversion)
+            return lot.usable.projectedBalance(amount, named: lot.name)
         }
         let batchUse = try residual(lot).map { remaining in
             let amount = try lot.usable.amount.subtracting(remaining.amount)
             return BatchUse(lotID: firstLotID,
-                used: Quantity(amount: amount, unit: lot.usable.unit, originalLiteral: amount.description),
+                used: lot.usable.projectedBalance(amount, named: lot.name),
                 remaining: remaining)
         }
         var result = Review(recipe: recipe, preferenceRevision: profile?.revision, eligibility: eligibility, ingredients: reviews,

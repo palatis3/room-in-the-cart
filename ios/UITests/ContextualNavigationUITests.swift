@@ -306,9 +306,19 @@ import UIKit
         let feedback = app.staticTexts["ledgerImportSizeError"]
         XCTAssertTrue(feedback.waitForExistence(timeout: 8), "An oversized source must stay in the editable list form")
         XCTAssertTrue(feedback.label.contains("nonblank items"), feedback.label)
+        XCTAssertGreaterThan(feedback.frame.height, 0)
+        XCTAssertTrue(app.frame.contains(feedback.frame), "The size limit should be visible when Review list is tapped")
         XCTAssertEqual(editor.value as? String, original)
+        XCTAssertTrue(paste.isHittable && app.frame.contains(paste.frame))
+        XCTAssertLessThanOrEqual(paste.frame.maxY, editor.frame.minY, "Replacing a long list must not require scrolling through its editor")
         XCTAssertFalse(element("ledgerCommitImport").exists)
 
+        tap(app.navigationBars["Add groceries"].buttons["Close"])
+        tap(element("ledgerImport"))
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        XCTAssertEqual(editor.value as? String, original, "Reopening the private draft should restore every pasted line")
+        tap(review)
+        XCTAssertTrue(feedback.waitForExistence(timeout: 8))
         UIPasteboard.general.string = "3 pears"
         pasteAndReview("3 pears")
         XCTAssertFalse(feedback.exists)
@@ -343,7 +353,7 @@ import UIKit
         let initialHeight = editor.frame.height
         XCTAssertGreaterThan(initialHeight, 0)
         let paste = app.buttons["Paste list"]
-        revealContent(paste)
+        revealContent(paste, initiallyUpward: false)
         XCTAssertTrue(paste.isEnabled)
         // At the largest text size the Form can remove the editor from its
         // accessibility tree while Paste is visible. Measure the visible row.
@@ -358,7 +368,7 @@ import UIKit
         // Bring the editor back to its original height before reading its contents.
         for _ in 0..<4 {
             if editor.exists && abs(editor.frame.height - initialHeight) <= 1 { break }
-            app.scrollForm(in: scrollableArea(), upward: false, besideFields: true)
+            app.scrollForm(in: scrollableArea(), upward: true, besideFields: true)
         }
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         XCTAssertEqual(editor.value as? String, fixture, "Native Paste must preserve all 500 lines")
@@ -390,9 +400,9 @@ import UIKit
                     }
                 }
                 guard attempt < 3, content.height >= 100 else { break }
-                // The editor precedes Paste in the form. It can unmount after the
-                // native paste scrolls. Use the form margin to scroll back to it.
-                app.scrollForm(in: content, upward: false, besideFields: true)
+                // The editor follows Paste. Drag beside the text to scroll the
+                // form down to it without moving the insertion point.
+                app.scrollForm(in: content, upward: true, besideFields: true)
             }
             XCTFail("Pasted editor text must have an unobscured focus tap point in Add groceries")
         }
@@ -464,25 +474,49 @@ import UIKit
         XCTAssertTrue(commit.wait(for: \.isHittable, toEqual: true, timeout: 5) && commit.isEnabled)
         commit.tap()
         XCTAssertTrue(navigation.waitForNonExistence(timeout: 20), "Adding the edited list must finish the review")
-        XCTAssertTrue(app.textFields["ledgerSearch"].waitForExistence(timeout: 8))
+        app.assertSelectedShoppingList(named: "Shopping list")
+        let searchButton = app.buttons["ledgerToggleSearch"]
+        XCTAssertTrue(searchButton.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertEqual(searchButton.label, "Search active items")
+        XCTAssertEqual(app.staticTexts["ledger.outstandingCount"].label, "500 to buy")
 
         app.terminate()
         launch(reset: false, largestText: true)
+        if !app.navigationBars["Shopping list"].waitForExistence(timeout: 3) { tap(element("openPickupList")) }
+        app.assertSelectedShoppingList(named: "Shopping list")
+        XCTAssertTrue(searchButton.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        searchButton.tap()
         let search = app.textFields["ledgerSearch"]
-        if !search.waitForExistence(timeout: 3) { tap(element("openPickupList")) }
+        XCTAssertTrue(search.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertEqual(search.label, "Search active items")
+        XCTAssertEqual(searchButton.label, "Close search")
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "Opening Search must focus the field")
         let editedName = String(try XCTUnwrap(originalLine.split(separator: " ", maxSplits: 1).last))
         let uniqueToken = String(try XCTUnwrap(editedName.split(separator: " ").last))
-        fill(uniqueToken + "\n", into: "ledgerSearch")
+        search.typeText(uniqueToken + "\n")
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "Return must dismiss the search keyboard before revealing the saved grocery")
         let saved = app.fullListGrocery(labeled: "Inspect " + editedName)
         revealContent(saved)
         XCTAssertEqual(saved.value as? String, originalAmount + originalAmount + " items")
         capture("S02-cold-reopened-edited-grocery")
+
+        tap(app.buttons["ledgerClearSearch"])
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        search.typeText("zzzznoresult\n")
+        let noResults = app.staticTexts["No active items match your search."]
+        XCTAssertTrue(noResults.waitForExistence(timeout: 8))
+        searchButton.tap()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(noResults.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(searchButton.label, "Search active items")
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        revealContent(app.collectionViews.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledgerInspect-")).firstMatch)
     }
 
     func testDinnerOnlyCapAndCancelledSlotChangeSurviveRelaunch() {
         launch(reset: true)
         shopRoot(); tap(element("openPickupList"))
+        app.createEmptyShoppingList { tap($0) }
         let details = element("ledgerFacts")
         func openDetails() {
             revealContent(details); details.tap()
@@ -532,6 +566,7 @@ import UIKit
     func testChangedPickupTermsKeepEarlierFeesAndPreviewUnderTheirOriginalBranch() {
         launchRetailerHistoryWalk()
         tap(element("openPickupList"))
+        app.createEmptyShoppingList { tap($0) }
         func openFacts() {
             tap(element("ledgerFacts"))
             XCTAssertTrue(app.navigationBars["Describe this pickup"].waitForExistence(timeout: 5))

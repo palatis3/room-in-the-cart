@@ -252,11 +252,16 @@ private struct CookCompletionPartView: View {
             }
         }
         if let lot = model.context?.inventory.lots.first(where: { $0.id == part.lotID }) {
-            Text(pantryCount(lot.count))
+            Text(lot.count.quantity?.reviewedGroceryCountLabel(named: lot.name) ?? pantryCount(lot.count))
             Text(lot.confirmedAt.formatted(date: .abbreviated, time: .shortened)).font(.caption)
         }
         if part.use == .measured {
             LedgerQuantityFields(amount: $part.amount, unit: $part.unit)
+            if part.unit == .count, let lot = model.context?.inventory.lots.first(where: { $0.id == part.lotID }),
+               let source = lot.count.quantity, let value = try? LedgerEntry.rational(part.amount),
+               let measured = source.projectedBalance(value, named: lot.name).reviewedGroceryCountLabel(named: lot.name) {
+                LabeledContent(cookCompletionText("Actual amount used"), value: measured)
+            }
             if part.needsNewMeasurement && part.amount.isEmpty {
                 Text(cookCompletionText("The previous amount could not be converted. Enter how much you used from this batch."))
             }
@@ -524,11 +529,13 @@ private struct CookCompletionNotice: View {
 }
 private func cookUseText(_ use: CookCompletionDraft.Part.Use, lots: [InventoryLot], recorded: Bool = false) -> String {
     switch use {
-    case .notUsed: cookCompletionText("Not used")
-    case .untracked: cookCompletionText(recorded ? "Food was untracked when cooking; see any later ingredient-use correction." : "Used food not tracked in this pantry — unresolved")
+    case .notUsed: return cookCompletionText("Not used")
+    case .untracked: return cookCompletionText(recorded ? "Food was untracked when cooking; see any later ingredient-use correction." : "Used food not tracked in this pantry — unresolved")
     case .lot(let id, _, let amount):
-        (lots.first(where: { $0.id == id })?.name ?? cookCompletionText("Selected batch")) + " · " +
-            (amount.map { pantryQuantity($0) } ?? cookCompletionText(recorded ? "Use was unmeasured when cooking; see any later ingredient-use correction." : "Used an unmeasured amount — remaining count becomes unknown"))
+        let name = lots.first(where: { $0.id == id })?.name ?? cookCompletionText("Selected batch")
+        let quantity = amount.map { $0.reviewedGroceryCountLabel(named: name) ?? pantryQuantity($0) }
+        let unmeasured = recorded ? "Use was unmeasured when cooking; see any later ingredient-use correction." : "Used an unmeasured amount — remaining count becomes unknown"
+        return name + " · " + (quantity ?? cookCompletionText(unmeasured))
     }
 }
 func cookNoticeText(_ notice: CookCompletionEditorModel.Notice, text: (String) -> String = cookCompletionText) -> String {

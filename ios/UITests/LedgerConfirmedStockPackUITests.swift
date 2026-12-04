@@ -31,7 +31,7 @@ import XCTest
         assertText("Purchased usable amount: 8")
         tap(app.buttons["Apply reviewed checkout copy"])
         app.terminate(); launch(reset: false); shopRoot()
-        openFullList()
+        openSavedList()
         let preview = app.scrollViews["shopContentScroll"].buttons["Inspect wraps"]
         let previewCovered = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false OR hittable == false"), object: preview)
         XCTAssertEqual(XCTWaiter.wait(for: [previewCovered], timeout: 8), .completed,
@@ -155,13 +155,13 @@ import XCTest
         assertText("Protected: School lunch")
 
         app.terminate(); launch(reset: false); shopRoot()
-        openFullList(); tap(app.fullListGrocery(labeled: "Inspect wraps"))
+        openSavedList(); tap(app.fullListGrocery(labeled: "Inspect wraps"))
         assertText("Protected: School lunch")
         reveal(total)
         XCTAssertEqual(total.label, "12 items")
     }
 
-    private func openFullList() {
+    private func openSavedList() {
         tap(element("openPickupList"))
         XCTAssertTrue(app.navigationBars["Shopping list"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["ledgerShopPicker"].wait(for: \.isHittable, toEqual: true, timeout: 8))
@@ -170,13 +170,16 @@ import XCTest
     private func createWrapList() {
         launch(reset: true)
         tap(app.tabBars.buttons["Shop"])
-        openFullList()
+        tap(element("openPickupList"))
+        XCTAssertTrue(app.buttons["shop.createEmptyList"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["ledgerShopPicker"].exists)
         tap(element("ledgerImport"))
         let original = editableElement("ledgerImportText")
         tap(original); app.typeText("12 wraps")
         dismissKeyboard()
         XCTAssertEqual(original.value as? String, "12 wraps")
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
+        app.assertSelectedShoppingList(named: "Shopping list")
         XCTAssertTrue(app.fullListGrocery(labeled: "Inspect wraps").wait(for: \.isHittable, toEqual: true, timeout: 8),
                       "The reviewed wraps must be actionable when the import sheet closes.")
     }
@@ -185,7 +188,7 @@ import XCTest
         createWrapList()
         shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
         tap(app.buttons["Apply reviewed checkout copy"])
-        shopRoot(); openFullList(); tap(app.fullListGrocery(labeled: "Inspect wraps"))
+        shopRoot(); openSavedList(); tap(app.fullListGrocery(labeled: "Inspect wraps"))
         tap(app.buttons["Confirm pantry or freezer food"])
         fill("Checked freezer wraps", into: "Actual food or freezer batch")
         let usableAmount = editableElement("Confirmed usable amount")

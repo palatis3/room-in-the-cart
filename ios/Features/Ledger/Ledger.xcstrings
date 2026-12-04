@@ -137,6 +137,24 @@
         }
       }
     },
+    "Create an empty list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create an empty list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear una lista vacía"
+          }
+        }
+      }
+    },
+
     "Create a named list": {
       "extractionState": "manual",
       "localizations": {
@@ -4160,6 +4178,18 @@
             "value": "Guardando…"
           }
         }
+      }
+    },
+    "Search": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Search" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Buscar" } }
+      }
+    },
+    "Close search": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Close search" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Cerrar búsqueda" } }
       }
     },
     "Search active items": {

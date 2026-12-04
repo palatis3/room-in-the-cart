@@ -105,7 +105,11 @@ struct DinnerShoppingCheckView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(verbatim: check.recipe.title).marketJournalTitle(.title2)
                             .accessibilityAddTraits(.isHeader)
-                        Label(shop.title, systemImage: "cart")
+                        if let day = shop.mealOccurrences.first(where: { $0.id == occurrenceID })?.scheduledDay {
+                            Text(verbatim: DinnerWeekDate.label(day, locale: .current))
+                                .font(.subheadline)
+                        }
+                        Label(dinnerDestinationLabel(shop, in: ledger.workspace), systemImage: "cart")
                             .font(.subheadline).foregroundStyle(Theme.secondary)
                     }.padding(.vertical, 4)
                 }
@@ -349,13 +353,38 @@ struct ShoppingDinnerPantry: DynamicProperty {
         var excludedFromBuying: Set<UUID> { covered.union(pendingIDs) }
     }
 
-    @MainActor func status(in shop: ShoppingLedger, ledger: LedgerModel) -> Status {
+    @MainActor private func localIdentity(in shop: ShoppingLedger, ledger: LedgerModel) -> CapturePrivateIdentity? {
         guard scene == .active, UIApplication.shared.isProtectedDataAvailable, child?.presented != true,
               !household.guardianChildOnly, household.projection?.grantId == nil,
               let identity = CapturePrivateIdentity.current(access: access, household: household),
               identity.subject == nil, identity.householdID == nil, identity.actorID == pickup.currentDinnerActorID,
               ledger.ready, !ledger.saving, !ledger.hasPendingSave, !ledger.hasPendingPantryProjection,
-              ledger.shop == shop, let id = ledger.sourceWorkspaceID else { return .init() }
+              ledger.shop == shop else { return nil }
+        return identity
+    }
+
+    @MainActor func reservedMeals(in shop: ShoppingLedger, ledger: LedgerModel, excluding: Set<UUID>) -> [MealOccurrence] {
+        guard let identity = localIdentity(in: shop, ledger: ledger),
+              let journey = pickup.journeys.first(where: { $0.id == shop.id }),
+              journey.ledgerSourceRevisionID == shop.revisionID, journey.basket?.phase == .draft,
+              let workspaceID = ledger.sourceWorkspaceID, let originID = pickup.sourceWorkspaceID else { return [] }
+        let eligible = ledger.workspace.dinnerPantryLines(shop: shop, workspaceID: workspaceID, originID: originID,
+            actorID: identity.actorID.uuidString)
+        let owners = shop.contributions.reduce(into: [UUID: Set<UUID>]()) { result, source in
+            if source.removedAt == nil, eligible.contains(source.lineID), case .meal(let id) = source.source {
+                result[id, default: []].insert(source.lineID)
+            }
+        }
+        return shop.mealOccurrences.filter { meal in
+            let linked = owners[meal.id] ?? []
+            guard !linked.subtracting(excluding).isEmpty else { return false }
+            return (try? DinnerPurchaseDecision(ledger: ledger, pickup: pickup, shop: shop,
+                occurrenceID: meal.id, identity: identity, linked: linked)) != nil
+        }
+    }
+
+    @MainActor func status(in shop: ShoppingLedger, ledger: LedgerModel) -> Status {
+        guard let identity = localIdentity(in: shop, ledger: ledger), let id = ledger.sourceWorkspaceID else { return .init() }
         let atHome = DinnerPantryPurchases.lines(ledger: ledger, pickup: pickup, shop: shop, identity: identity)
         guard let journey = pickup.journeys.first(where: { $0.id == shop.id }),
               journey.cookedMeals != nil || ledger.workspace.packSelections.contains(where: { $0.shopID == shop.id && $0.isNoPurchase }),
@@ -484,23 +513,55 @@ private struct DinnerPurchaseChoices: View {
     @Binding var needsAmounts: Bool
     let correctAmount: (LedgerContribution) -> Void
     let authorize: @MainActor () -> Bool
+    private var shoppingPantry = ShoppingDinnerPantry()
     @State private var servingReview: DinnerServingAllocationReview?
     @State private var allocation: DinnerAllocationChoice?
     @State private var review: DinnerPurchaseDecision?
     @State private var failed = false
     @State private var busy = false
 
+    init(ledger: LedgerModel, pickup: PickupModel, shop: ShoppingLedger, occurrenceID: UUID,
+         linked: Set<UUID>, identity: CapturePrivateIdentity, needsAmounts: Binding<Bool>,
+         correctAmount: @escaping (LedgerContribution) -> Void, authorize: @escaping @MainActor () -> Bool) {
+        self.ledger = ledger
+        self.pickup = pickup
+        self.shop = shop
+        self.occurrenceID = occurrenceID
+        self.linked = linked
+        self.identity = identity
+        _needsAmounts = needsAmounts
+        self.correctAmount = correctAmount
+        self.authorize = authorize
+    }
+
     var body: some View {
         Section(dinnerText("Use food at home")) {
-            let covered = DinnerPantryPurchases.lines(ledger: ledger, pickup: pickup, shop: shop, identity: identity,
-                occurrenceID: occurrenceID)
+            let status = shoppingPantry.status(in: shop, ledger: ledger)
+            let covered = status.atHome.intersection(linked)
             if !pickup.journeys.contains(where: { $0.id == shop.id }) {
                 if let allocation {
-                    Text(dinnerFormat("Save a draft checkout for %@ with these needs. This sets aside available food without changing physical counts.", shop.title))
-                    ForEach(allocation.checkout.lines) { line in
-                        LabeledContent(line.name, value: ledgerQuantity(line.quantity))
+                    Text(dinnerPlanFormat("Save a checkout draft for %@ with all %lld buying entries. It sets aside available pantry food for the list’s needs. Every purchase stays on the shopping list.", shop.title, Int64(allocation.checkout.lines.count)))
+                        .accessibilityIdentifier("dinner.allocation.checkoutScope")
+                    Text(dinnerPlanText("Pantry matches for this dinner")).marketJournalTitle(.headline)
+                    ForEach(allocation.checkout.lines.filter { linked.contains($0.id) }) { line in
+                        LabeledContent(line.name, value: groceryReceiptAmount(line.quantity, named: line.name))
                     }
-                    Button(dinnerText("Save meal allocations")) {
+                    let others = allocation.checkout.lines.filter { !linked.contains($0.id) }
+                    if !others.isEmpty {
+                        DisclosureGroup(dinnerPlanFormat("Other entries in this draft (%lld)", Int64(others.count))) {
+                            ForEach(others) { entry in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(verbatim: entry.name).font(.headline)
+                                    Text(verbatim: groceryReceiptAmount(entry.quantity, named: entry.name))
+                                    if let line = shop.lines.first(where: { $0.id == entry.id }) {
+                                        DinnerGrocerySourceCaption(shop: shop, line: line)
+                                    }
+                                }.accessibilityElement(children: .combine)
+                            }
+                        }
+                        .accessibilityIdentifier("dinner.allocation.otherDraftEntries")
+                    }
+                    Button(dinnerPlanText("Save draft and set aside food")) {
                         Task {
                             guard !busy else { return }
                             busy = true
@@ -509,6 +570,7 @@ private struct DinnerPurchaseChoices: View {
                             busy = false; self.allocation = nil; failed = saved != true
                         }
                     }.buttonStyle(PrimaryAction()).disabled(busy)
+                        .accessibilityIdentifier("dinner.allocation.reserve")
                     Button(ledgerText("Cancel")) { self.allocation = nil }.disabled(busy)
                 } else {
                     Button(dinnerText("Review shopping allocations")) {
@@ -548,7 +610,7 @@ private struct DinnerPurchaseChoices: View {
                         }
                     }.buttonStyle(PrimaryAction()).disabled(busy)
                 } else {
-                    Text(dinnerText("Review this list’s checkout copy to allocate confirmed pantry food to its meal needs. Saving the copy keeps pantry counts intact."))
+                    Text(dinnerPlanFormat("%@ changed. Review the current grocery amounts before using food from home for this dinner.", shop.title))
                 }
                 NavigationLink(dinnerText("Review shopping allocations")) {
                     LedgerCheckoutEntry(ledger: ledger, pickup: pickup)
@@ -558,28 +620,39 @@ private struct DinnerPurchaseChoices: View {
                         occurrenceID: occurrenceID, identity: identity, linked: linked)
                 }
             } else if !covered.isEmpty && covered == linked {
-                Text(dinnerText("Putting these back restores the purchases. The meal keeps its allocation in the checkout copy."))
-                ForEach(shop.lines.filter { covered.contains($0.id) }) { line in
-                    LabeledContent(line.name, value: dinnerText("Using food at home"))
-                }
-                NavigationLink(tr("Review checkout")) { LedgerCheckoutEntry(ledger: ledger, pickup: pickup) }
-                Button(dinnerText("Put these ingredients back on the shopping list")) {
+                let buying = buyingLines(excluding: status.excludedFromBuying)
+                Text(dinnerPlanFormat("%@ now has %lld to buy.", shop.title, Int64(buying.count)))
+                    .marketJournalTitle(.title3)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("dinner.allocation.result")
+                Button(dinnerPlanText("Put this dinner’s ingredients back on the list")) {
                     Task { await undo(covered) }
                 }.disabled(busy)
-            } else if let review {
-                Text(dinnerFormat("Remove the following purchases from %@ using the confirmed food allocated to this dinner.", shop.title))
-                ForEach(review.selections) { selection in
-                    LabeledContent(selection.request.itemName, value: ledgerQuantity(selection.request.needed))
-                    if let proof = selection.canonicalStockEvidence {
-                        ForEach(proof.lots.filter { batch in proof.allocations.contains { $0.lotID == batch.lot.id } }, id: \.lot.id) { batch in
-                            let lot = batch.lot
-                            Text(verbatim: lot.name + " · " + lot.confirmedAt.formatted(date: .abbreviated, time: .shortened) + " · " + lot.id.uuidString.suffix(6))
-                                .font(.caption)
+                    .accessibilityIdentifier("dinner.allocation.restore")
+                Text(dinnerPlanText("Putting them back restores only these purchases. The pantry amounts stay set aside."))
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+                lineGroup(dinnerPlanText("From home for this dinner"), lines: shop.lines.filter { covered.contains($0.id) })
+                remainingGroceries(buying)
+                pendingNotice(status.pendingIDs.count)
+                NavigationLink(tr("Review checkout")) { LedgerCheckoutEntry(ledger: ledger, pickup: pickup) }
+            } else if let review, review.isCurrent(ledger: ledger, pickup: pickup) {
+                let buying = buyingLines(excluding: status.excludedFromBuying)
+                let moving = Set(review.selections.map(\.lineID))
+                let remaining = buying.filter { !moving.contains($0.id) }
+                countComparison(before: buying.count, after: remaining.count)
+                lineGroup(dinnerPlanText("Use from home"), lines: shop.lines.filter { moving.contains($0.id) })
+                remainingGroceries(remaining)
+                pendingNotice(status.pendingIDs.subtracting(moving).count)
+                DisclosureGroup(dinnerPlanText("Pantry batches")) {
+                    ForEach(review.selections) { selection in
+                        if let proof = selection.canonicalStockEvidence {
+                            ForEach(proof.lots, id: \.lot.id) { batch in
+                                Text(verbatim: batch.lot.name + " · " + batch.lot.confirmedAt.formatted(date: .abbreviated, time: .shortened) + " · " + batch.lot.id.uuidString.suffix(6))
+                            }
                         }
                     }
                 }
-                Text(dinnerText("Every meal ingredient stays in the plan. Cooking records the amount actually used."))
-                Button(dinnerText("Use the allocated food")) {
+                Button(dinnerPlanFormat("Use %lld from home", Int64(moving.count))) {
                     Task {
                         guard !busy else { return }
                         busy = true
@@ -589,16 +662,29 @@ private struct DinnerPurchaseChoices: View {
                         failed = !saved
                     }
                 }.buttonStyle(PrimaryAction()).disabled(busy)
-                Button(ledgerText("Cancel")) { self.review = nil }.disabled(busy)
+                    .accessibilityIdentifier("dinner.allocation.confirmHome")
+                Button(dinnerPlanText("Keep list as is")) { self.review = nil }.disabled(busy)
+                    .accessibilityIdentifier("dinner.allocation.keepList")
+            } else if let decision = try? DinnerPurchaseDecision(ledger: ledger, pickup: pickup, shop: shop,
+                occurrenceID: occurrenceID, identity: identity, linked: linked) {
+                Text(dinnerPlanText("Reserved for this dinner"))
+                    .marketJournalTitle(.title3)
+                    .accessibilityAddTraits(.isHeader)
+                let moving = Set(decision.selections.map(\.lineID))
+                Text(dinnerPlanFormat(moving.isDisjoint(with: status.pendingIDs)
+                    ? "These ingredients are still on %@. Review what you’ll buy before you shop."
+                    : "Review the earlier buying decisions on %@ before using these ingredients from home.", shop.title))
+                    .accessibilityIdentifier("dinner.allocation.reserved")
+                ForEach(shop.lines.filter { moving.contains($0.id) }) { line in DinnerPurchaseLine(shop: shop, line: line) }
+                Button(dinnerPlanText("Review shopping list")) {
+                    guard authorize() else { return }
+                    review = decision
+                    failed = false
+                }.buttonStyle(PrimaryAction())
+                    .accessibilityIdentifier("dinner.allocation.reviewList")
             } else {
-                Button(dinnerText("Review food to use at home")) {
-                    do {
-                        guard authorize() else { throw DinnerPlanningError.forbidden }
-                        review = try DinnerPurchaseDecision(ledger: ledger, pickup: pickup, shop: shop,
-                            occurrenceID: occurrenceID, identity: identity, linked: linked)
-                        failed = false
-                    } catch { failed = true }
-                }
+                Text(dinnerText("Check the product, available amount and other list commitments before trying again."))
+                NavigationLink(tr("Review checkout")) { LedgerCheckoutEntry(ledger: ledger, pickup: pickup) }
             }
             if failed || needsAmounts {
                 let unresolved = needsAmounts ? shop.purchaseReviewLines.filter {
@@ -627,6 +713,62 @@ private struct DinnerPurchaseChoices: View {
         }
     }
 
+    private func buyingLines(excluding ids: Set<UUID>) -> [ShoppingLine] {
+        ledger.workspace.listLayout.groups(shop: shop, excluding: ids).flatMap(\.lines)
+    }
+
+    @ViewBuilder private func pendingNotice(_ count: Int) -> some View {
+        if count > 0 {
+            Label(dinnerPlanFormat("Still waiting for a buying decision: %lld", Int64(count)),
+                  systemImage: "exclamationmark.circle")
+                .font(.footnote).foregroundStyle(Theme.secondary)
+        }
+    }
+
+    private func countComparison(before: Int, after: Int) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 24) {
+                countLabel(dinnerPlanText("To buy now"), before)
+                countLabel(dinnerPlanText("After confirming"), after)
+            }.fixedSize(horizontal: true, vertical: true)
+            VStack(alignment: .leading, spacing: 12) {
+                countLabel(dinnerPlanText("To buy now"), before)
+                countLabel(dinnerPlanText("After confirming"), after)
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.action, in: RoundedRectangle(cornerRadius: 12))
+        .foregroundStyle(Theme.onAction)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(dinnerPlanFormat("%lld to buy now, %lld after confirming.", Int64(before), Int64(after)))
+        .accessibilityIdentifier("dinner.allocation.counts")
+    }
+
+    private func countLabel(_ label: String, _ count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: String(count)).font(.system(.title, design: .serif))
+            Text(verbatim: label).font(.subheadline)
+        }
+    }
+
+    @ViewBuilder private func remainingGroceries(_ lines: [ShoppingLine]) -> some View {
+        lineGroup(dinnerPlanText("Still to buy"), lines: Array(lines.prefix(3)))
+        if lines.count > 3 {
+            DisclosureGroup(dinnerPlanFormat("Show %lld more", Int64(lines.count - 3))) {
+                ForEach(lines.dropFirst(3)) { line in DinnerPurchaseLine(shop: shop, line: line) }
+            }
+        }
+    }
+
+    @ViewBuilder private func lineGroup(_ title: String, lines: [ShoppingLine]) -> some View {
+        Text(verbatim: title).marketJournalTitle(.headline).accessibilityAddTraits(.isHeader)
+        if lines.isEmpty {
+            Text(dinnerPlanText("No items to buy")).foregroundStyle(Theme.secondary)
+        } else {
+            ForEach(lines) { line in DinnerPurchaseLine(shop: shop, line: line) }
+        }
+    }
+
     private func undo(_ covered: Set<UUID>) async {
         guard !busy else { return }
         busy = true
@@ -634,6 +776,133 @@ private struct DinnerPurchaseChoices: View {
             pickup: pickup, identity: identity, authorize: authorize)
         busy = false
         failed = !saved
+    }
+}
+
+struct DinnerPurchaseLine: View {
+    let shop: ShoppingLedger
+    let line: ShoppingLine
+    var showsSource = true
+
+    var body: some View {
+        let quantity = groceryReceiptAmount(try? shop.quantity(forLineID: line.id), named: line.name)
+        VStack(alignment: .leading, spacing: 3) {
+            Text(verbatim: line.name).font(.headline)
+            Text(verbatim: quantity).foregroundStyle(Theme.secondary)
+            if showsSource {
+                DinnerGrocerySourceCaption(shop: shop, line: line)
+            }
+        }.fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            .accessibilityRepresentation {
+                VStack(alignment: .leading) {
+                    Text(verbatim: line.name)
+                    Text(verbatim: quantity)
+                    DinnerGrocerySourceCaption(shop: shop, line: line)
+                }.accessibilityElement(children: .combine)
+            }
+            .accessibilityIdentifier("dinner.allocation.line." + line.id.uuidString)
+    }
+}
+
+struct DinnerReservedPurchaseSection: View {
+    let shop: ShoppingLedger
+    let excluding: Set<UUID>
+    @EnvironmentObject private var ledger: LedgerModel
+    private var pantry = ShoppingDinnerPantry()
+
+    init(shop: ShoppingLedger, excluding: Set<UUID>) {
+        self.shop = shop
+        self.excluding = excluding
+    }
+
+    var body: some View {
+        let meals = pantry.reservedMeals(in: shop, ledger: ledger, excluding: excluding)
+        if !meals.isEmpty {
+            Section(dinnerPlanText("Reserved at home")) {
+                Text(dinnerPlanText("These groceries are still on your buying list until you confirm using food from home."))
+                    .font(.subheadline)
+                ForEach(meals) { meal in reviewPurchaseLink(meal, in: shop) }
+            }
+        }
+    }
+}
+
+@MainActor @ViewBuilder private func reviewPurchaseLink(_ meal: MealOccurrence, in shop: ShoppingLedger) -> some View {
+    NavigationLink {
+        DinnerShoppingCheckView(shopID: shop.id, occurrenceID: meal.id)
+    } label: {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(dinnerPlanFormat("Review purchases for %@", meal.title))
+            if let day = meal.scheduledDay {
+                Text(verbatim: DinnerWeekDate.label(day, locale: .current)).font(.footnote)
+            }
+        }.frame(minHeight: 44).accessibilityElement(children: .combine)
+    }.accessibilityIdentifier("dinner.homeReview." + meal.id.uuidString)
+}
+
+/// Only group groceries whose active contributions belong exclusively to one visible meal.
+struct DinnerCoveredGroceryGroups: View {
+    let shop: ShoppingLedger
+    let lines: [ShoppingLine]
+    let showReviewLinks: Bool
+
+    var body: some View {
+        let ids = Set(lines.map(\.id))
+        let sources = Dictionary(grouping: shop.contributions.filter { $0.removedAt == nil && ids.contains($0.lineID) },
+                                 by: \.lineID)
+        let meals = shop.mealOccurrences.filter { !$0.isHidden && $0.removedAt == nil }
+        let visibleIDs = Set(meals.map(\.id))
+        let owned = Dictionary(grouping: lines) { line -> UUID? in
+            guard let members = sources[line.id], let first = members.first,
+                  case .meal(let owner) = first.source, visibleIDs.contains(owner),
+                  members.allSatisfy({ $0.source == first.source }) else { return nil }
+            return owner
+        }
+        ForEach(meals.filter { owned[$0.id] != nil }) { meal in
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: meal.title).font(.headline)
+                if let day = meal.scheduledDay {
+                    Text(verbatim: DinnerWeekDate.label(day, locale: .current)).font(.subheadline)
+                }
+            }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+            ForEach(owned[meal.id] ?? []) { line in
+                DinnerPurchaseLine(shop: shop, line: line, showsSource: false)
+            }
+            if showReviewLinks { reviewPurchaseLink(meal, in: shop) }
+        }
+        ForEach(owned[nil] ?? []) { line in DinnerPurchaseLine(shop: shop, line: line) }
+    }
+}
+
+struct DinnerGrocerySourceCaption: View {
+    let shop: ShoppingLedger
+    let line: ShoppingLine
+
+    @EnvironmentObject private var ledger: LedgerModel
+    @EnvironmentObject private var access: WorkspaceAccess
+    @EnvironmentObject private var household: HouseholdModel
+    @Environment(\.guardianChildCoordinator) private var child
+    @Environment(\.scenePhase) private var scene
+
+    private var identity: CapturePrivateIdentity? {
+        guard scene == .active, UIApplication.shared.isProtectedDataAvailable, child?.presented != true,
+              !household.guardianChildOnly, household.projection?.grantId == nil, ledger.ready,
+              !ledger.hasPendingLedgerDeletion, !ledger.hasPendingPantryProjection, ledger.shop?.id == shop.id
+        else { return nil }
+        return CapturePrivateIdentity.current(access: access, household: household)
+    }
+
+    var body: some View {
+        ForEach(shop.contributions(forLineID: line.id)) { source in
+            let label = dinnerGroceryOrigin(source, in: shop, identity: identity, workspaceID: ledger.sourceWorkspaceID)
+            if case .meal(let id) = source.source,
+               let day = shop.mealOccurrences.first(where: { $0.id == id && !$0.isHidden && $0.removedAt == nil })?.scheduledDay {
+                Text(verbatim: label + " · " + DinnerWeekDate.label(day, locale: .current)).font(.footnote)
+            } else {
+                Text(verbatim: label).font(.footnote)
+            }
+        }
     }
 }
 
@@ -809,6 +1078,12 @@ extension PantryPackStockReview.Context {
             guard selection.isNoPurchase else { throw DinnerPlanningError.reviewRequired("pantryProduct") }
             return selection
         }
+    }
+
+    func isCurrent(ledger: LedgerModel, pickup: PickupModel) -> Bool {
+        guard ledger.workspace == workspace, ledger.sourceWorkspaceID == workspaceID,
+              let context = try? pickup.quickGroceryPantryContext(ledgerWorkspaceID: workspaceID) else { return false }
+        return context.dinnerBasis == basis
     }
 
     static func restore(_ covered: Set<UUID>, shop: ShoppingLedger, occurrenceID: UUID, ledger: LedgerModel, pickup: PickupModel,

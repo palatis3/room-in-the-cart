@@ -14,7 +14,7 @@ final class DinnerShoppingCheckTests: XCTestCase {
         _ = try shop.addManualLine(name: "Coffee", quantity: q(1, .count))
         let servings = try Rational(3), now = Date()
         let day = try MealDay(date: now, timeZoneIdentifier: shop.basis.timeZoneIdentifier)
-        let access = DinnerAccessContext(scope: .local(workspaceID: UUID()), actorID: "adult", shopID: shop.id,
+        let access = DinnerAccessContext(scope: .local(workspaceID: UUID()), actorID: "adult", receiptOwner: String(repeating: "a", count: 64), shopID: shop.id,
             assignedShopperID: "adult", canPlan: true, canReadBudget: false, hasPaidTools: false, roleRevision: 0,
             verifiedAt: now, validUntil: now.addingTimeInterval(30))
         var workspace = LedgerWorkspace(shops: [shop], mealTemplates: [recipe], selectedShopID: shop.id)
@@ -111,7 +111,7 @@ extension DinnerShoppingCheckTests {
                         ConfirmedStockLot(id: UUID(), foodID: rice, name: names[2], usable: q(3), confirmedAt: now)]
             let reviewed = try PantryMealMatcher.review(recipe: recipe, reviewedFoods: [recipe.ingredients[0].id: lentils,
                 recipe.ingredients[1].id: rice], globallyFreeLots: lots, unresolvedFoods: [], profile: nil)
-            let access = DinnerAccessContext(scope: .local(workspaceID: ledgerID), actorID: "adult", shopID: destination.id,
+            let access = DinnerAccessContext(scope: .local(workspaceID: ledgerID), actorID: "adult", receiptOwner: String(repeating: "a", count: 64), shopID: destination.id,
                 assignedShopperID: "adult", canPlan: true, canReadBudget: false, hasPaidTools: false, roleRevision: 0,
                 verifiedAt: now, validUntil: now.addingTimeInterval(30))
             let plan = try SavedDinnerReview(recipe: recipe, action: .plan(day: MealDay(date: now, timeZoneIdentifier:
@@ -181,7 +181,7 @@ extension DinnerShoppingCheckTests {
         var shop = ShoppingLedger(title: "After work market")
         _ = try shop.addManualLine(name: "Coffee", quantity: q(1, .count))
         var workspace = LedgerWorkspace(shops: [shop], mealTemplates: [recipe], selectedShopID: shop.id)
-        let access = DinnerAccessContext(scope: .local(workspaceID: ledgerID), actorID: "adult", shopID: shop.id,
+        let access = DinnerAccessContext(scope: .local(workspaceID: ledgerID), actorID: "adult", receiptOwner: String(repeating: "a", count: 64), shopID: shop.id,
             assignedShopperID: "adult", canPlan: true, canReadBudget: false, hasPaidTools: false, roleRevision: 0, verifiedAt: now,
             validUntil: now.addingTimeInterval(30))
         let review = try PantryMealMatcher.review(recipe: recipe, reviewedFoods: [recipe.ingredients[0].id: food],
@@ -243,7 +243,7 @@ extension DinnerShoppingCheckTests {
         try archived.shops[0].removeMeal(occurrenceID: meal.id)
         let later = ShoppingLedger(title: "Later market")
         archived.shops.append(later); archived.selectedShopID = later.id
-        let laterAccess = DinnerAccessContext(scope: .local(workspaceID: ledgerID), actorID: "adult", shopID: later.id,
+        let laterAccess = DinnerAccessContext(scope: .local(workspaceID: ledgerID), actorID: "adult", receiptOwner: String(repeating: "a", count: 64), shopID: later.id,
             assignedShopperID: "adult", canPlan: true, canReadBudget: false, hasPaidTools: false, roleRevision: 0, verifiedAt: now,
             validUntil: now.addingTimeInterval(30))
         let next = try SavedDinnerReview(recipe: recipe, action: .planTonight, workspace: archived, access: laterAccess,
@@ -276,7 +276,7 @@ extension DinnerShoppingCheckTests {
         let a = ShoppingLedger(title: "Earlier list"), b = ShoppingLedger(title: "Later list")
         var original = LedgerWorkspace(shops: [a, b], mealTemplates: [meal], selectedShopID: a.id)
         func access(_ shop: ShoppingLedger) -> DinnerAccessContext {
-            .init(scope: .local(workspaceID: ledgerID), actorID: "adult", shopID: shop.id, assignedShopperID: "adult",
+            .init(scope: .local(workspaceID: ledgerID), actorID: "adult", receiptOwner: String(repeating: "a", count: 64), shopID: shop.id, assignedShopperID: "adult",
                   canPlan: true, canReadBudget: false, hasPaidTools: false, roleRevision: 0,
                   verifiedAt: now, validUntil: now.addingTimeInterval(30))
         }
@@ -328,7 +328,7 @@ extension DinnerShoppingCheckTests {
             var shop = ShoppingLedger(title: "Market")
             let coffee = try shop.addManualLine(name: "Coffee", quantity: q(2, .count))
             var workspace = LedgerWorkspace(shops: [shop], mealTemplates: [recipe], selectedShopID: shop.id)
-            let access = DinnerAccessContext(scope: .local(workspaceID: ledgerID), actorID: "adult", shopID: shop.id,
+            let access = DinnerAccessContext(scope: .local(workspaceID: ledgerID), actorID: "adult", receiptOwner: String(repeating: "a", count: 64), shopID: shop.id,
                 assignedShopperID: "adult", canPlan: true, canReadBudget: false, hasPaidTools: false, roleRevision: 0,
                 verifiedAt: now, validUntil: now.addingTimeInterval(30))
             let match = try PantryMealMatcher.review(recipe: recipe, reviewedFoods: [ingredient.id: product], globallyFreeLots: [

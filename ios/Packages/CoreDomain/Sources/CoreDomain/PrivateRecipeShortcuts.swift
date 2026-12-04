@@ -83,6 +83,7 @@ public extension LedgerWorkspace {
     func withoutRecipeShortcuts() -> Self {
         var copy = self
         copy.cookSoonPins = []
+        copy.catalogRecipeBookmarks = []
         return copy
     }
 }

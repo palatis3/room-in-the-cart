@@ -63,6 +63,36 @@ import LocalStore
         return result.current
     }
 
+    func testRecordedBunchCountReachesTonightAfterAReservationAndFocusedMeal() async throws {
+        let food = UUID()
+        var journey = PickupJourney(id: UUID(), savedAt: now)
+        journey.stockLots = [.init(id: food, foodID: food, name: "Cilantro",
+            usable: .init(amount: try Rational(3), unit: .count, originalLiteral: "3 manojos de cilantro"), confirmedAt: now, source: .pantry)]
+        journey.stockNeeds = [.init(id: UUID(), foodID: food, name: "Lunch",
+            amount: .init(amount: .one, unit: .count, originalLiteral: "1 bunch of cilantro"), priority: .protected)]
+        let fixture = try await activate([journey])
+        let snapshot = try await fixture.repository.load(at: now)
+        let shop = ShoppingLedger(title: "Groceries")
+        let input = try TonightMealModel.input(workspace: .init(shops: [shop], selectedShopID: shop.id), ledgerRevision: 0,
+            context: .init(snapshot: snapshot, mapping: fixture.mapping, asOf: now), sources: [])
+        let lot = try XCTUnwrap(input.freeLots.first)
+        XCTAssertEqual(lot.usable.originalLiteral, "2 manojos")
+
+        func review(_ literal: String, from lots: [ConfirmedStockLot]) throws -> PantryMealMatcher.Review {
+            let ingredient = MealIngredient(name: "Cilantro", quantity: .init(amount: .one, unit: .count, originalLiteral: literal))
+            return try PantryMealMatcher.review(recipe: .init(title: "Dinner", ingredients: [ingredient]),
+                reviewedFoods: [ingredient.id: lot.foodID], globallyFreeLots: lots, unresolvedFoods: input.unresolvedFoods,
+                profile: nil, firstLotID: lot.id, projectRemainder: true)
+        }
+        XCTAssertTrue(try XCTUnwrap(review("1", from: input.freeLots).ingredients.first).needsShoppingCountReview)
+        let first = try review("1 bunch", from: input.freeLots)
+        XCTAssertTrue(first.allIngredientsCovered)
+        let remaining = try XCTUnwrap(first.stockAfterMeal)
+        XCTAssertEqual(remaining.first?.usable.originalLiteral, "1 manojo")
+        XCTAssertTrue(try review("1 bunch", from: remaining).allIngredientsCovered)
+        XCTAssertTrue(try XCTUnwrap(review("1", from: remaining).ingredients.first).needsShoppingCountReview)
+    }
+
     func testTripStockRequiresReviewedIdentityAndPreservesUnknownIncompatibleAndReservedAmounts() async throws {
         let (first, second, food, _) = manualJourneys()
         let fixture = try await activate([first, second])
@@ -393,6 +423,37 @@ import LocalStore
         XCTAssertEqual(Set(scope.allocations.compactMap(\.receiptKey)).subtracting(Set(keys)), [])
         let free = try scope.globallyFreeLots.reduce(Rational.zero) { try $0.adding($1.usable.amount) }
         XCTAssertEqual(free, try Rational(11), "Seventeen current wraps minus six allocated, not twenty-four old wraps.")
+    }
+
+    func testMeasuredSplitAndDiscardKeepBothNamedBatchesAndTheOriginalHold() async throws {
+        let fixture = try await activate([])
+        let initial = try await fixture.repository.load(at: now)
+        let source = UUID(), child = UUID(), food = UUID()
+        let stock = Quantity(amount: try Rational(4), unit: .count, originalLiteral: "4 manojos de cilantro")
+        _ = try await fixture.repository.apply(.init(id: UUID(), originID: fixture.store.workspaceID, lotID: source,
+            eventID: UUID(), expectedRevision: nil, occurredAt: now,
+            change: .create(.init(foodID: food, name: "Cilantro", source: .manual(originID: fixture.store.workspaceID, sourceID: source),
+                                  location: .fridge, unit: .count, count: .exact(stock)), observationID: UUID())),
+            reviewedInventoryRevision: initial.state.revision, at: now)
+        let claim = UUID()
+        var current = try await change(source, .reservation(.reserve(id: claim, purpose: "Lunch",
+            amount: .init(amount: .one, unit: .count, originalLiteral: "1 bunch"), day: nil)), fixture: fixture)
+        let split = InventoryPortionAction.split(amount: q(1), destination: .freezer, lotID: child, eventID: UUID(), observationID: UUID())
+        let discard = InventoryPortionAction.discard(amount: q(1), reason: nil)
+        for portion in [split, discard] {
+            let lot = try XCTUnwrap(current.lots.first { $0.id == source })
+            let reading = InventoryCountRevision(count: try portion.remainder(of: lot), observationID: UUID(), observedAt: now)
+            current = try await change(source, .revise(.init(observation: reading, portion: portion)), fixture: fixture)
+        }
+        let reloaded = try await fixture.repository.load(at: now)
+        XCTAssertEqual(reloaded.lots.first { $0.id == source }?.count.quantity?.originalLiteral, "2 manojos")
+        XCTAssertEqual(reloaded.lots.first { $0.id == child }?.count.quantity?.originalLiteral, "1 manojo")
+        let hold = try XCTUnwrap(reloaded.availability.reservations.first { $0.id == claim })
+        XCTAssertFalse(hold.unresolved)
+        XCTAssertEqual(hold.backed?.amount, .one)
+        XCTAssertEqual(reloaded.availability.lots.first { $0.id == source }?.free?.originalLiteral, "1 manojo")
+        let incompatible = InventoryPortionAction.discard(amount: .init(amount: .one, unit: .count, originalLiteral: "1 box"), reason: nil)
+        XCTAssertThrowsError(try incompatible.remainder(of: XCTUnwrap(reloaded.lots.first { $0.id == source })))
     }
 
     func testSplitOfUnresolvedReceiptCannotBecomeEligibleManualStock() async throws {

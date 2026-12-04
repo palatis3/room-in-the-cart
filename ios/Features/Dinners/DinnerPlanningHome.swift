@@ -518,7 +518,10 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     }
 
     @ViewBuilder private var availableTonightLink: some View {
-        if let liveLedger, liveLedger.ready, model.store === liveLedger { tonightLink }
+        if let liveLedger, liveLedger.ready, model.store === liveLedger {
+            tonightLink
+            SavedCatalogRecipesLink()
+        }
     }
 
     private var tonightLink: some View {

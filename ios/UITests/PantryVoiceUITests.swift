@@ -763,6 +763,99 @@ import XCTest
         XCTAssertFalse(element("pantry.usageEvent.1").exists)
     }
 
+    func testFirstFoodReviewWithKeyboardAndFreshConsecutiveAdd() {
+        checkFirstFoodAndConsecutiveAdd(spanish: false)
+    }
+
+    func testSpanishFirstFoodReviewWithKeyboardAndFreshConsecutiveAdd() {
+        checkFirstFoodAndConsecutiveAdd(spanish: true)
+    }
+
+    private func checkFirstFoodAndConsecutiveAdd(spanish: Bool) {
+        let first = spanish ? "Repollo" : "Cabbage"
+        let unknown = spanish ? "cantidad desconocida" : "amount unknown"
+        let cupboard = spanish ? "Alacena" : "Cupboard"
+        let fridge = spanish ? "Refrigerador" : "Fridge"
+        let cancel = spanish ? "Cancelar" : "Cancel"
+        let name = app.textFields["pantry.foodName"]
+        let amount = app.textFields["pantry.amount"]
+        let review = app.buttons["pantry.review"]
+        let edit = app.buttons["pantry.cancelReview"]
+        let confirm = app.buttons["pantry.confirm"]
+        let add = app.buttons["pantry.add"]
+        let lots = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pantry.lot."))
+
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", spanish ? "(es)" : "(en)",
+            "-AppleLocale", spanish ? "es_MX" : "en_US", "-UIPreferredContentSizeCategoryName",
+            (spanish ? UIContentSizeCategory.extraLarge : UIContentSizeCategory.large).rawValue]
+        app.launch()
+        tap(app.pantryTab)
+        tap(app.buttons["pantry.setup.firstFood"])
+        tap(name)
+        name.typeText(first)
+        XCTAssertEqual(name.value as? String, first)
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        review.tap()
+        XCTAssertTrue(confirm.wait(for: \.isHittable, toEqual: true, timeout: 10), app.debugDescription)
+        XCTAssertTrue(edit.isHittable)
+        XCTAssertFalse(app.staticTexts["pantryMeals.recountPreview"].exists,
+                       "An ordinary pantry addition has no recipe-specific preview.")
+        if spanish {
+            let heading = app.staticTexts["pantry.reviewHeading"]
+            XCTAssertTrue(heading.isHittable)
+            XCTAssertEqual(heading.label, "Revisar alimento")
+        }
+        let summary = element("pantry.lotSummary")
+        XCTAssertTrue(summary.label.localizedCaseInsensitiveContains(unknown), summary.debugDescription)
+        tap(edit)
+        XCTAssertEqual(name.value as? String, first)
+        XCTAssertEqual(amount.value as? String ?? "", "")
+        tap(app.navigationBars.buttons[cancel])
+        XCTAssertTrue(add.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        XCTAssertEqual(lots.count, 0)
+
+        // Repeat from the activated empty shelf. Leave the keyboard up until Review.
+        add.tap()
+        tap(element("pantry.foodLocation"))
+        tap(app.buttons[fridge])
+        tap(name)
+        name.typeText(first)
+        review.tap()
+        tap(confirm)
+        XCTAssertTrue(add.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        add.tap()
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        XCTAssertEqual(name.value as? String ?? "", "")
+        XCTAssertEqual(amount.value as? String ?? "", "")
+        tap(name)
+        name.typeText("Tortillas")
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.exists)
+        reveal(amount, fullyVisible: true)
+        XCTAssertTrue(keyboard.exists, "The amount must be reachable with the keyboard open.")
+        amount.tap()
+        amount.typeText("4")
+        XCTAssertEqual(amount.value as? String, "4")
+        review.tap()
+        let location = element("pantry.reviewLocation")
+        XCTAssertTrue(location.waitForExistence(timeout: 8))
+        XCTAssertTrue((location.label + (location.value as? String ?? "")).contains(cupboard))
+        XCTAssertTrue(summary.label.contains("4"), summary.debugDescription)
+        tap(confirm)
+        XCTAssertTrue(lot("Tortillas").waitForExistence(timeout: 10))
+        app.terminate()
+        openPantry(reset: false, spanish: spanish, locale: spanish ? "es_MX" : "en_US")
+        XCTAssertEqual(lots.count, 2)
+        XCTAssertTrue(lot(first).label.localizedCaseInsensitiveContains(unknown))
+        XCTAssertTrue(lot("Tortillas").label.contains(spanish ? "4 unidades" : "4 units"))
+        tapPantryEntry(lot("Tortillas"), above: add)
+        tap(app.buttons["pantry.recount"])
+        XCTAssertTrue(amount.waitForExistence(timeout: 8))
+        XCTAssertEqual(amount.value as? String, "4")
+        XCTAssertFalse(name.exists)
+        tap(app.navigationBars.buttons[cancel])
+    }
+
     func testSpanishFirstFoodRecordsOneUnmeasuredUseAndKeepsMonthOnlyLabel() {
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(es)", "-AppleLocale", "es_MX"]
         app.launch()
@@ -1134,16 +1227,20 @@ import XCTest
             if !needsTap && control.exists { return }
             // A dismissing sheet can remove a navigation bar between indexed queries.
             let snapshot = try? app.snapshot()
+            let bounds = snapshot?.frame ?? app.frame
             var nodes = snapshot.map { [$0] } ?? []
-            var top = snapshot?.frame.minY ?? app.frame.minY
+            var navigationBottom: CGFloat?
+            var bottom = tabBar.exists && (fullyVisible || tabBar.isHittable) ? tabBar.frame.minY : app.frame.maxY
             while let node = nodes.popLast() {
-                if node.elementType == .navigationBar, !node.frame.isEmpty {
-                    top = node.frame.maxY
-                    break
+                if !node.frame.isEmpty && node.frame.intersects(bounds) {
+                    if navigationBottom == nil && node.elementType == .navigationBar { navigationBottom = node.frame.maxY }
+                    if node.elementType == .keyboard || node.identifier == "SystemInputAssistantView" {
+                        bottom = min(bottom, node.frame.minY)
+                    }
                 }
                 nodes.append(contentsOf: node.children)
             }
-            let bottom = tabBar.exists && (fullyVisible || tabBar.isHittable) ? tabBar.frame.minY : app.frame.maxY
+            let top = navigationBottom ?? app.frame.minY
             guard top >= app.frame.minY, bottom <= app.frame.maxY, bottom - top >= 100 else { continue }
             let area = CGRect(x: app.frame.minX + 12, y: top, width: app.frame.width - 24, height: bottom - top)
             if control.exists, control.isHittable {
