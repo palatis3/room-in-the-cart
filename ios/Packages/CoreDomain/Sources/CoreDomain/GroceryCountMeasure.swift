@@ -113,6 +113,16 @@ extension Quantity {
 extension LedgerContribution {
     var checkoutCountMeasure: GroceryCountMeasure {
         guard let quantity else { return .unresolved }
+        if quantity.unit == .count, let packCount = originalPack?.count ?? capture?.packCount, packCount > 0,
+           let contents = originalPack?.amountPerPack ?? capture?.amountPerPack, contents.unit == .count {
+            let contentsMeasure = GroceryCountMeasure(quantity: contents, literal: contents.originalLiteral, name: productName)
+            // The generated total for "one two-pack of peppers" describes two
+            // edible units. Its outer package label is not their measure.
+            let generated = originalPack?.total ?? (capture?.declaredQuantity == nil ? try? capture?.resolvedQuantity() : nil)
+            if quantity == generated { return contentsMeasure }
+            let edited = GroceryCountMeasure(quantity: quantity, literal: quantity.originalLiteral, name: productName)
+            return edited.agrees(with: contentsMeasure) ? edited : .unresolved
+        }
         return .reviewed(quantity, name: productName, originalWording: originalText)
     }
 
