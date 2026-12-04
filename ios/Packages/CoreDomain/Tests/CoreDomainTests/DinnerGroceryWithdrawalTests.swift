@@ -83,6 +83,19 @@ final class DinnerGroceryWithdrawalTests: XCTestCase {
         }
     }
 
+    func testRecipeOriginRequiresTheSameContributionAdultAndWorkspace() throws {
+        let (workspace, review, _) = try fixture()
+        let shop = workspace.shops[0], context = access(shop)
+        let source = try XCTUnwrap(shop.contributions.first { $0.id == review.receipt.changes[0].contributionID })
+        let lime = try XCTUnwrap(shop.contributions.first { $0.productName == "Lime" })
+        XCTAssertEqual(shop.recipeAdditionReceipt(for: source, workspaceID: workspaceID,
+            actor: context.actorID, owner: context.receiptOwner)?.id, review.id)
+        XCTAssertNil(shop.recipeAdditionReceipt(for: lime, workspaceID: workspaceID, actor: context.actorID, owner: context.receiptOwner))
+        XCTAssertNil(shop.recipeAdditionReceipt(for: source, workspaceID: UUID(), actor: context.actorID, owner: context.receiptOwner))
+        XCTAssertNil(shop.recipeAdditionReceipt(for: source, workspaceID: workspaceID, actor: "other", owner: context.receiptOwner))
+        XCTAssertNil(shop.recipeAdditionReceipt(for: source, workspaceID: workspaceID, actor: context.actorID, owner: nil))
+    }
+
     func testUnboundLegacyReceiptKeepsLedgerButCannotAuthorizeDetailOrUndo() throws {
         let (data, review, line) = try fixture()
         let shop = data.shops[0], context = access(shop)
@@ -101,6 +114,8 @@ final class DinnerGroceryWithdrawalTests: XCTestCase {
             let legacyShop = legacy.shops[0]
             XCTAssertNil(legacy.dinnerGroceryDetail(shopID: shop.id, receiptID: review.id,
                 ingredientID: review.ingredients[0].id, workspaceID: workspaceID, actor: context.actorID, owner: owner))
+            let source = try XCTUnwrap(legacyShop.contributions.first { $0.id == review.receipt.changes[0].contributionID })
+            XCTAssertNil(legacyShop.recipeAdditionReceipt(for: source, workspaceID: workspaceID, actor: context.actorID, owner: owner))
             var copy = legacyShop
             XCTAssertThrowsError(try copy.withdrawDinnerAddition(receiptID: review.id, expectedRevision: legacyShop.revisionID,
                 access: access(shop, owner: owner), phase: .draft, at: now))

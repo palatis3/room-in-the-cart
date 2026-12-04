@@ -530,7 +530,7 @@ private struct DinnerPurchaseChoices: View {
                         .accessibilityIdentifier("dinner.allocation.checkoutScope")
                     Text(dinnerPlanText("Pantry matches for this dinner")).marketJournalTitle(.headline)
                     ForEach(allocation.checkout.lines.filter { linked.contains($0.id) }) { line in
-                        LabeledContent(line.name, value: ledgerQuantity(line.quantity))
+                        LabeledContent(line.name, value: groceryReceiptAmount(line.quantity, named: line.name))
                     }
                     let others = allocation.checkout.lines.filter { !linked.contains($0.id) }
                     if !others.isEmpty {
@@ -538,7 +538,7 @@ private struct DinnerPurchaseChoices: View {
                             ForEach(others) { entry in
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(verbatim: entry.name).font(.headline)
-                                    Text(verbatim: ledgerQuantity(entry.quantity))
+                                    Text(verbatim: groceryReceiptAmount(entry.quantity, named: entry.name))
                                     if let line = shop.lines.first(where: { $0.id == entry.id }) {
                                         DinnerGrocerySourceCaption(shop: shop, line: line)
                                     }
@@ -771,7 +771,7 @@ struct DinnerPurchaseLine: View {
     var showsSource = true
 
     var body: some View {
-        let quantity = ledgerQuantity(try? shop.quantity(forLineID: line.id))
+        let quantity = groceryReceiptAmount(try? shop.quantity(forLineID: line.id), named: line.name)
         VStack(alignment: .leading, spacing: 3) {
             Text(verbatim: line.name).font(.headline)
             Text(verbatim: quantity).foregroundStyle(Theme.secondary)
@@ -860,9 +860,23 @@ struct DinnerGrocerySourceCaption: View {
     let shop: ShoppingLedger
     let line: ShoppingLine
 
+    @EnvironmentObject private var ledger: LedgerModel
+    @EnvironmentObject private var access: WorkspaceAccess
+    @EnvironmentObject private var household: HouseholdModel
+    @Environment(\.guardianChildCoordinator) private var child
+    @Environment(\.scenePhase) private var scene
+
+    private var identity: CapturePrivateIdentity? {
+        guard scene == .active, UIApplication.shared.isProtectedDataAvailable, child?.presented != true,
+              !household.guardianChildOnly, household.projection?.grantId == nil, ledger.ready,
+              !ledger.hasPendingLedgerDeletion, !ledger.hasPendingPantryProjection, ledger.shop?.id == shop.id
+        else { return nil }
+        return CapturePrivateIdentity.current(access: access, household: household)
+    }
+
     var body: some View {
         ForEach(shop.contributions(forLineID: line.id)) { source in
-            let label = ledgerSourceLabel(source, shop: shop)
+            let label = dinnerGroceryOrigin(source, in: shop, identity: identity, workspaceID: ledger.sourceWorkspaceID)
             if case .meal(let id) = source.source,
                let day = shop.mealOccurrences.first(where: { $0.id == id && !$0.isHidden && $0.removedAt == nil })?.scheduledDay {
                 Text(verbatim: label + " · " + DinnerWeekDate.label(day, locale: .current)).font(.footnote)

@@ -5,6 +5,23 @@ extension ShoppingLedger {
         case available, withdrawn, pickedUp, changed
     }
 
+    /// A manual-shaped row may have come from an older recipe, kit or manual entry.
+    /// Only a current contribution and its owner-bound receipt prove the recipe origin.
+    public func recipeAdditionReceipt(for source: LedgerContribution, workspaceID: UUID,
+                                      actor: String, owner: String?) -> DinnerGroceryReceipt? {
+        guard source.source == .manual, source.removedAt == nil,
+              contributions.contains(source) else { return nil }
+        let matches = revisions.compactMap { revision -> DinnerGroceryReceipt? in
+            guard let receipt = revision.savedDinnerReceipt, receipt.id == revision.id,
+                  revision.operation == "savedDinnerGroceries", receipt.occurrenceID == nil,
+                  receipt.belongs(to: actor, owner: owner, workspaceID: workspaceID),
+                  receipt.changes.contains(where: { $0.contributionID == source.id && $0.lineID == source.lineID })
+            else { return nil }
+            return receipt
+        }
+        return matches.count == 1 ? matches[0] : nil
+    }
+
     /// A grocery-only receipt identifies an additive source. A dinner plan must
     /// go through the planner so its meal occurrence and commitments stay linked.
     public func dinnerAdditionStatus(receiptID: UUID, access: DinnerAccessContext,

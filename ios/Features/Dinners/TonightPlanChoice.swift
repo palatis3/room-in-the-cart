@@ -703,15 +703,8 @@ struct SavedDinnerHandoffView: View {
            let day = meal.scheduledDay {
             return meal.title + " · " + DinnerWeekDate.label(day, locale: .current)
         }
-        if source.source == .manual, let originalIdentity, let ledgerID,
-           let receipt = shop.revisions.lazy.compactMap(\.savedDinnerReceipt).first(where: { saved in
-               saved.belongs(to: originalIdentity.actorID.uuidString, owner: originalIdentity.mealFeedbackOwner, workspaceID: ledgerID) &&
-                   saved.changes.contains(where: { $0.contributionID == source.id })
-           }) {
-            if receipt.recipeID == recipe.id && receipt.recipeRevision == recipe.revision { return recipe.title }
-            return groceryReceiptText("Earlier recipe addition")
-        }
-        return ledgerSourceLabel(source, shop: shop)
+        return dinnerGroceryOrigin(source, in: shop, identity: authorized ? originalIdentity : nil,
+                                  workspaceID: ledgerID, recipe: recipe)
     }
 
     @ViewBuilder private func shortfallReceipt(_ receipt: DinnerGroceryReceipt, shop: ShoppingLedger) -> some View {
@@ -852,6 +845,21 @@ struct SavedDinnerHandoffView: View {
     }
 }
 
+func dinnerGroceryOrigin(_ source: LedgerContribution, in shop: ShoppingLedger, identity: CapturePrivateIdentity?,
+                        workspaceID: UUID?, recipe: MealTemplate? = nil) -> String {
+    guard source.source == .manual else { return ledgerSourceLabel(source, shop: shop) }
+    guard let identity, let workspaceID,
+          let receipt = shop.recipeAdditionReceipt(for: source, workspaceID: workspaceID,
+              actor: identity.actorID.uuidString, owner: identity.mealFeedbackOwner) else {
+        return groceryReceiptText("On this list")
+    }
+    if let recipe, receipt.recipeID == recipe.id, receipt.recipeRevision == recipe.revision { return recipe.title }
+    if receipt.fromCatalog == true, let edition = DinnerPatternCatalog.readableEditions.first(where: {
+        $0.id == receipt.recipeID && $0.revision == receipt.recipeRevision
+    }) { return edition.title }
+    return groceryReceiptText("Earlier recipe addition")
+}
+
 func groceryReceiptSourceAmount(_ source: LedgerContribution) -> String {
     guard source.reviewedPackages == nil, let amount = source.quantity else { return source.sourceQuantityLabel }
     return groceryReceiptAmount(amount, named: source.productName)
@@ -861,6 +869,7 @@ func groceryReceiptAmount(_ quantity: Quantity?, named name: String? = nil) -> S
     guard let quantity else { return pantryText("Amount unknown") }
     if let name, let label = quantity.reviewedGroceryCountLabel(named: name) { return label }
     if quantity.unit == .cup, quantity.amount > .zero, quantity.amount < .one {
+        if quantity.amount.numerator == 1 && quantity.amount.denominator == 2 { return groceryReceiptText("½ cup") }
         return groceryReceiptText("%@ cup", cookingAmount(quantity.amount))
     }
     return pantryQuantity(quantity)

@@ -7,6 +7,8 @@
     "Needed for this recipe · %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Needed for this recipe · %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Falta para esta receta · %@"}}}},
     "Already listed · %1$@ · %2$@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Already listed · %1$@ · %2$@"}}, "es": {"stringUnit": {"state": "translated", "value": "Ya en la lista · %1$@ · %2$@"}}}},
     "This grocery row after adding · %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This grocery row after adding · %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Total de este renglón al agregar · %@"}}}},
+    "On this list": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "On this list"}}, "es": {"stringUnit": {"state": "translated", "value": "En esta lista"}}}},
+    "½ cup": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "½ cup"}}, "es": {"stringUnit": {"state": "translated", "value": "½ taza"}}}},
     "Earlier recipe addition": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Earlier recipe addition"}}, "es": {"stringUnit": {"state": "translated", "value": "De una receta anterior"}}}},
     "Addition undone": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Addition undone"}}, "es": {"stringUnit": {"state": "translated", "value": "Se deshizo lo agregado"}}}},
     "Saved addition": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Saved addition"}}, "es": {"stringUnit": {"state": "translated", "value": "Se agregó a la lista"}}}},
