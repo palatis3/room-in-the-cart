@@ -4257,8 +4257,9 @@ import XCTest
         tap(element("ledgerCommitImport"))
         restart()
         openShoppingList()
-        reveal(app.fullListGrocery(labeled: "Inspect Wraps"))
-        assertText("3 items")
+        let savedWraps = app.fullListGrocery(labeled: "Inspect Wraps")
+        reveal(savedWraps)
+        XCTAssertEqual(savedWraps.value as? String, "3 items")
         capture("B09-typed-amount-reopened-after-microphone-refusal")
     }
 
