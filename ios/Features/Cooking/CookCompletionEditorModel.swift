@@ -24,6 +24,7 @@ import CoreDomain
         }
         var unit: UnitOfMeasure = .count
         private(set) var needsNewMeasurement = false
+        private var selectedCountMeasure = GroceryCountMeasure.plain
         var relation: Relation = .undecided {
             didSet { suggestedFoodID = nil }
         }
@@ -51,11 +52,22 @@ import CoreDomain
             }
             lotID = lot?.id
             needsNewMeasurement = false
-            guard let lot, unit != lot.unit else { return }
+            guard let lot else { return }
+            let previousCountMeasure = selectedCountMeasure
+            selectedCountMeasure = lot.unit == .count ? lot.count.quantity.map {
+                GroceryCountMeasure(quantity: $0, literal: $0.originalLiteral, name: lot.name)
+            } ?? .unresolved : .plain
             if amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 unit = lot.unit
                 return
             }
+            if unit == .count && !previousCountMeasure.agrees(with: selectedCountMeasure) {
+                amount = ""
+                unit = lot.unit
+                needsNewMeasurement = true
+                return
+            }
+            guard unit != lot.unit else { return }
             // Keep the cook's original measurement. The review converts it to the
             // batch unit using the same confirmed basis that governs the deduction.
             if unit.dimension == lot.unit.dimension { return }

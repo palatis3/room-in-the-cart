@@ -2,7 +2,7 @@ import Foundation
 
 /// A count retains its reviewed measure. Sharing a food ID establishes the
 /// ingredient, but does not establish how many pieces are in a bunch or box.
-enum GroceryCountMeasure: Equatable {
+public enum GroceryCountMeasure: Equatable, Sendable {
     case plain
     case named(key: String, singular: String, plural: String)
     case unresolved
@@ -27,7 +27,7 @@ enum GroceryCountMeasure: Equatable {
         return result
     }()
 
-    init(quantity: Quantity, literal: String, name: String) {
+    public init(quantity: Quantity, literal: String, name: String) {
         guard quantity.unit == .count else { self = .plain; return }
         let food = normalizedProduct(name)
         var words = ListQuantityParser.itemTokens(literal.lowercased())
@@ -43,7 +43,7 @@ enum GroceryCountMeasure: Equatable {
         else { self = Self.measures[first] ?? .unresolved }
     }
 
-    func agrees(with other: Self) -> Bool {
+    public func agrees(with other: Self) -> Bool {
         switch (self, other) {
         case (.plain, .plain): true
         case let (.named(first, _, _), .named(second, _, _)): first == second
