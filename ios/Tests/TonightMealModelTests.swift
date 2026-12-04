@@ -697,6 +697,31 @@ extension TonightMealModelTests {
         XCTAssertTrue(MealEligibilityPolicy.evaluate(profile: .init(settings: settings), template: reviewed).blocked.contains(.excluded("wheat")))
     }
 
+    func testSavedPublishedEditionRetainsLocalizedIngredientsAndMethodAfterAnUpdate() throws {
+        let english = try XCTUnwrap(DinnerPatternCatalog.originalLanguagePatterns.first)
+        let bundleURL = try XCTUnwrap(Bundle.main.url(forResource: "es", withExtension: "lproj"))
+        let spanishBundle = try XCTUnwrap(Bundle(url: bundleURL))
+        let spanish = try XCTUnwrap(DinnerPatternCatalog.templates {
+            spanishBundle.localizedString(forKey: $0, value: nil, table: "Dinners")
+        }.first)
+        var updated = spanish
+        updated.revision += 1
+        updated.recipeSteps = [RecipeStep("Nueva versión")]
+        let owner = String(repeating: "a", count: 64)
+        var workspace = LedgerWorkspace()
+        try workspace.saveCatalogRecipe(english, owner: owner, currentCatalog: [english])
+        let saved = try XCTUnwrap(workspace.catalogRecipeBookmarks.first)
+        let editions = DinnerPatternCatalog.editionsForReading(current: [updated], retained: [spanish])
+        let reopened = try XCTUnwrap(saved.recipe(in: editions, workspace: workspace))
+        XCTAssertEqual(reopened.title, "Tazones de arroz con frijoles y maíz")
+        XCTAssertEqual(reopened.ingredients.map(\.quantity), english.ingredients.map(\.quantity))
+        XCTAssertEqual(reopened.recipeSteps?.map(\.instruction), [
+            "Calienta el arroz cocido, los frijoles cocidos y los granos de maíz en un sartén.", "Reparte la mezcla en dos tazones."
+        ])
+        let withdrawn = DinnerPatternCatalog.editionsForReading(current: [], retained: [spanish])
+        XCTAssertNil(saved.recipe(in: withdrawn, workspace: workspace))
+    }
+
     func testPublishedCatalogFactsHaveStableLineIDsAndSavedIDCollisionKeepsItsOwnFacts() async throws {
         let english = DinnerPatternCatalog.templates { $0 }
         let localized = DinnerPatternCatalog.templates { "localized " + $0 }
