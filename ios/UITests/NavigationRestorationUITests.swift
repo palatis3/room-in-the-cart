@@ -502,6 +502,7 @@ import XCTest
         launch(reset: true)
         tap(app.tabBars.buttons["Shop"])
         tap(app.buttons["openPickupList"])
+        app.createEmptyShoppingList { tap($0) }
         let picker = app.buttons["ledgerShopPicker"]
         XCTAssertTrue(picker.waitForExistence(timeout: 8))
         let firstName = picker.label
@@ -646,6 +647,7 @@ import XCTest
         launch(reset: true)
         tap(app.tabBars.buttons["Shop"])
         tap(element("openPickupList"))
+        app.createEmptyShoppingList { tap($0) }
         let pickupName = "Restoration Saturday pickup"
         app.renameSelectedPickup(pickupName)
         app.assertSelectedShoppingList(named: pickupName)
@@ -696,6 +698,7 @@ import XCTest
         launch(reset: true)
         tap(app.tabBars.buttons["Shop"])
         tap(app.buttons["openPickupList"])
+        app.createEmptyShoppingList { tap($0) }
         XCTAssertTrue(app.buttons["ledgerShopPicker"].waitForExistence(timeout: 8))
         tap(app.tabBars.buttons["Pantry"])
         XCTAssertTrue(app.tabBars.buttons["Pantry"].isSelected)
@@ -926,6 +929,15 @@ extension XCUIApplication {
         collectionViews.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH %@ AND label == %@", "ledgerCheck-", label
         )).element
+    }
+
+    /// Use on the first list screen when the errand needs a saved, empty pickup.
+    func createEmptyShoppingList(file: StaticString = #filePath, line: UInt = #line,
+                                 using tap: (XCUIElement) -> Void) {
+        tap(buttons["shop.createEmptyList"])
+        tap(buttons["ledgerCreateShop"])
+        XCTAssertTrue(buttons["ledgerShopPicker"].waitForExistence(timeout: 8),
+                      "Creating the list should open the selected pickup.", file: file, line: line)
     }
 
     func assertSelectedShoppingList(named name: String, file: StaticString = #filePath, line: UInt = #line) {

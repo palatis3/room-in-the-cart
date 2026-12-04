@@ -633,7 +633,7 @@ import XCTest
 
         tap(app.tabBars.buttons["Shop"])
         tap(app.buttons["openPickupList"])
-        // Creating the first pickup finishes before its shopping-list destination appears.
+        app.createEmptyShoppingList { tap($0) }
         let inStore = app.buttons["ledgerInStore"]
         guard inStore.waitForExistence(timeout: 10), inStore.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
             return XCTFail("Shop in store must be available on the opened pickup list.")
@@ -2165,6 +2165,7 @@ import XCTest
         launch(reset: false)
         tap(app.tabBars.buttons["Shop"])
         tap(app.buttons["openPickupList"])
+        app.createEmptyShoppingList { tap($0) }
         tap(app.buttons["ledgerInStore"])
         tap(app.buttons["inStoreTripOptions"])
         tap(app.buttons["shelfPhotos.open"])
@@ -4162,6 +4163,7 @@ import XCTest
 
         launch(reset: true)
         openShoppingList()
+        app.createEmptyShoppingList { tap($0) }
         app.renameSelectedPickup("Fictional microphone pickup")
         tap(element("ledgerImport"))
         fill("2 Wraps", into: "ledgerImportText")
@@ -4291,11 +4293,11 @@ import XCTest
     func testPesoPickupCapSurvivesColdRelaunch() {
         launch(reset: true, region: "MX")
         openShoppingList()
-        startAnotherPickupFromList()
+        tap(element("shop.createEmptyList"))
         let picker = app.groceryCurrencyPicker("ledgerShopCurrency")
         reveal(picker)
         assertGroceryCurrency("MXN", in: picker)
-        fill("Mercado", into: "ledgerShopName")
+        fill("Mercado", into: "ledgerShopName", replacing: true)
         tap(app.buttons["ledgerCreateShop"])
 
         let facts = app.buttons["ledgerFacts"]
@@ -4324,6 +4326,7 @@ import XCTest
     func testNaturalListReviewsTimingThenAddsOnlyToChosenPickup() {
         launch(reset: true)
         openShoppingList()
+        app.createEmptyShoppingList { tap($0) }
         app.renameSelectedPickup("Next week groceries")
         startAnotherPickupFromList()
         fill("Friday groceries", into: "ledgerShopName")
@@ -4690,6 +4693,7 @@ import XCTest
         enableSwitch("Offer optional feedback after a pickup")
         tap(app.buttons["Done"])
         openShoppingList()
+        app.createEmptyShoppingList { tap($0) }
         XCTAssertTrue(app.buttons["ledgerImport"].waitForExistence(timeout: 10))
         tap(app.tabBars.buttons["Dinners"])
         tap(app.buttons["dinnerLibrary"])
@@ -5485,7 +5489,6 @@ import XCTest
         XCTAssertTrue(pickup.waitForExistence(timeout: 10))
         XCTAssertTrue(pickup.label.contains("Open shopping list"), pickup.label)
         tap(pickup)
-        XCTAssertTrue(app.textFields["ledgerSearch"].waitForExistence(timeout: 10))
         tap(element("ledgerImport"))
         fill("2 wraps", into: "ledgerImportText")
         tap(element("ledgerReviewImport"))
@@ -5493,6 +5496,7 @@ import XCTest
         XCTAssertEqual(element("ledgerImportText").value as? String, "2 wraps")
         tap(element("ledgerReviewImport"))
         tap(element("ledgerCommitImport"))
+        XCTAssertTrue(app.textFields["ledgerSearch"].waitForExistence(timeout: 10))
         let line = app.fullListGrocery(labeled: "Inspect wraps")
         XCTAssertTrue(line.wait(for: \.isHittable, toEqual: true, timeout: 8), "The first reviewed grocery must be actionable when the import sheet closes.")
         let id = line.identifier

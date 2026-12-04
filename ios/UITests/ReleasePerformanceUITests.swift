@@ -220,6 +220,7 @@ final class ReleasePerformanceUITests: XCTestCase {
         XCTAssertTrue(startShop.waitForExistence(timeout: 10))
         XCTAssertTrue(startShop.label.contains("Open shopping list"), "Install the Release app on a fresh simulator for each pickup test")
         tap(startShop)
+        app.createEmptyShoppingList { tap($0) }
         app.renameSelectedPickup("Fictional weekly pickup")
         // The test runner acts as the app the shopper copied the list from.
         // Keep the fictional clipboard item on this simulator.

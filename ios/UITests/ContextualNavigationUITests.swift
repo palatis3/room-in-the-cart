@@ -483,6 +483,7 @@ import UIKit
     func testDinnerOnlyCapAndCancelledSlotChangeSurviveRelaunch() {
         launch(reset: true)
         shopRoot(); tap(element("openPickupList"))
+        app.createEmptyShoppingList { tap($0) }
         let details = element("ledgerFacts")
         func openDetails() {
             revealContent(details); details.tap()
@@ -532,6 +533,7 @@ import UIKit
     func testChangedPickupTermsKeepEarlierFeesAndPreviewUnderTheirOriginalBranch() {
         launchRetailerHistoryWalk()
         tap(element("openPickupList"))
+        app.createEmptyShoppingList { tap($0) }
         func openFacts() {
             tap(element("ledgerFacts"))
             XCTAssertTrue(app.navigationBars["Describe this pickup"].waitForExistence(timeout: 5))
