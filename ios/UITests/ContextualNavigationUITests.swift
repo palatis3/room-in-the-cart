@@ -309,6 +309,8 @@ import UIKit
         XCTAssertGreaterThan(feedback.frame.height, 0)
         XCTAssertTrue(app.frame.contains(feedback.frame), "The size limit should be visible when Review list is tapped")
         XCTAssertEqual(editor.value as? String, original)
+        XCTAssertTrue(paste.isHittable && app.frame.contains(paste.frame))
+        XCTAssertLessThanOrEqual(paste.frame.maxY, editor.frame.minY, "Replacing a long list must not require scrolling through its editor")
         XCTAssertFalse(element("ledgerCommitImport").exists)
 
         tap(app.navigationBars["Add groceries"].buttons["Close"])
@@ -351,7 +353,7 @@ import UIKit
         let initialHeight = editor.frame.height
         XCTAssertGreaterThan(initialHeight, 0)
         let paste = app.buttons["Paste list"]
-        revealContent(paste)
+        revealContent(paste, initiallyUpward: false)
         XCTAssertTrue(paste.isEnabled)
         // At the largest text size the Form can remove the editor from its
         // accessibility tree while Paste is visible. Measure the visible row.
@@ -366,7 +368,7 @@ import UIKit
         // Bring the editor back to its original height before reading its contents.
         for _ in 0..<4 {
             if editor.exists && abs(editor.frame.height - initialHeight) <= 1 { break }
-            app.scrollForm(in: scrollableArea(), upward: false, besideFields: true)
+            app.scrollForm(in: scrollableArea(), upward: true, besideFields: true)
         }
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         XCTAssertEqual(editor.value as? String, fixture, "Native Paste must preserve all 500 lines")
@@ -398,9 +400,9 @@ import UIKit
                     }
                 }
                 guard attempt < 3, content.height >= 100 else { break }
-                // The editor precedes Paste in the form. It can unmount after the
-                // native paste scrolls. Use the form margin to scroll back to it.
-                app.scrollForm(in: content, upward: false, besideFields: true)
+                // The editor follows Paste. Drag beside the text to scroll the
+                // form down to it without moving the insertion point.
+                app.scrollForm(in: content, upward: true, besideFields: true)
             }
             XCTFail("Pasted editor text must have an unobscured focus tap point in Add groceries")
         }
