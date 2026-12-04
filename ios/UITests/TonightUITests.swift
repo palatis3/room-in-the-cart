@@ -14,6 +14,31 @@ import XCTest
         }
         app.terminate()
     }
+    func testBookmarkOriginalBeforePantrySetupReopensInSpanish() {
+        let bowl = "60FAD324-EDB2-472A-B387-829051D60100"
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        tap(app.pantryTab)
+        tap(app.buttons["pantry.discoverMeals"])
+        tap(app.buttons["dinner.bookmark." + bowl])
+        XCTAssertTrue(app.staticTexts["Saved privately in Dinners → Saved recipes."].waitForExistence(timeout: 8))
+
+        app.terminate()
+        app.launchArguments = ["--ui-testing", "-AppleLanguages", "(es-MX)", "-AppleLocale", "es_MX"]
+        app.launch()
+        tap(app.tabBars.buttons["Cenas"])
+        tap(app.buttons["dinner.savedRecipes"])
+        let original = app.buttons["dinner.savedRecipe." + bowl]
+        reveal(original)
+        XCTAssertTrue(original.label.contains("Tazones de arroz con frijoles y maíz"))
+        tap(original)
+        reveal(app.staticTexts["Calienta el arroz cocido, los frijoles cocidos y los granos de maíz en un sartén."])
+        tap(app.buttons["dinner.bookmark.plan"])
+        XCTAssertTrue(app.buttons["dinner.handoff.startPickup"].waitForExistence(timeout: 5))
+        tap(app.buttons["dinner.handoff.done"])
+        XCTAssertTrue(app.buttons["dinner.bookmark." + bowl].exists)
+    }
+
     func testFreshPantryOpensDinnerIdeasAndStepsWithoutSavingARecipe() {
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()

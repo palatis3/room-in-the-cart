@@ -540,6 +540,7 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
     /// Present only in a locally created workspace awaiting its first accepted dinner.
     public var firstDinnerFeedbackOrigin: UUID?
     public var dinnerPlanning: DinnerPlanningState
+    public internal(set) var catalogRecipeBookmarks: [CatalogRecipeBookmark] = []
     public internal(set) var cookSoonPins: [CookSoonPin] = []
     public internal(set) var privateMealFeedback: [PrivateMealFeedback] = []
     public var shoppingLists = PrivateShoppingLists()
@@ -551,9 +552,10 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
         self.dinnerPlanning = dinnerPlanning
         self.packSelections = packSelections
     }
-    private enum CodingKeys: String, CodingKey { case cookSoonPins, shops, mealTemplates, selectedShopID, dinnerPlanning, packSelections, listLayout, privateMealFeedback, shoppingLists, firstDinnerFeedbackOrigin }
+    private enum CodingKeys: String, CodingKey { case catalogRecipeBookmarks, cookSoonPins, shops, mealTemplates, selectedShopID, dinnerPlanning, packSelections, listLayout, privateMealFeedback, shoppingLists, firstDinnerFeedbackOrigin }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
+        if !catalogRecipeBookmarks.isEmpty { try c.encode(catalogRecipeBookmarks, forKey: .catalogRecipeBookmarks) }
         if !cookSoonPins.isEmpty { try c.encode(cookSoonPins, forKey: .cookSoonPins) }
         try c.encodeIfPresent(firstDinnerFeedbackOrigin, forKey: .firstDinnerFeedbackOrigin)
         if shoppingLists != PrivateShoppingLists() { try c.encode(shoppingLists, forKey: .shoppingLists) }
@@ -568,6 +570,7 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        catalogRecipeBookmarks = try c.decodeIfPresent([CatalogRecipeBookmark].self, forKey: .catalogRecipeBookmarks) ?? []
         cookSoonPins = try c.decodeIfPresent([CookSoonPin].self, forKey: .cookSoonPins) ?? []
         firstDinnerFeedbackOrigin = try c.decodeIfPresent(UUID.self, forKey: .firstDinnerFeedbackOrigin)
         shoppingLists = try c.decodeIfPresent(PrivateShoppingLists.self, forKey: .shoppingLists) ?? PrivateShoppingLists()
@@ -603,6 +606,7 @@ public struct LedgerWorkspace: Codable, Equatable, Sendable {
         for shop in shops { try shop.validate() }
         try validateCouponDiscounts()
         for meal in mealTemplates { try meal.validate() }
+        try validateCatalogRecipeBookmarks()
         guard cookSoonPins.count <= 2000, Set(cookSoonPins).count == cookSoonPins.count else { throw LedgerError.invalid("cookSoonPins") }
         for pin in cookSoonPins { try validateRecipePin(pin) }
         guard privateMealFeedback.count <= 10_000 else { throw LedgerError.invalid("mealFeedback") }

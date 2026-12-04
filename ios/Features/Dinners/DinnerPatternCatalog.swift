@@ -48,7 +48,7 @@ enum DinnerPatternCatalog {
         let usesStovetop: Bool
     }
 
-    private static let originals: [Pattern] = {
+    private static let revisionOne: [Pattern] = {
         let two = try! Rational(2), four = try! Rational(4), six = try! Rational(6), half = try! Rational(1,2)
         return [
             Pattern(number: 1, title: "Rice bowls with beans and corn",
@@ -75,7 +75,21 @@ enum DinnerPatternCatalog {
     static let originalLanguagePatterns = templates { $0 }
 
     static func templates(localize: (String) -> String) -> [MealTemplate] {
-        originals.map { pattern in
+        revisionOneTemplates(localize: localize)
+    }
+
+    // Retain released facts and localizations when publishing a later revision.
+    // Withdraw a specific edition by removing it from the readable editions.
+    static let readableEditions = editionsForReading(current: patterns, retained: revisionOneTemplates(localize: dinnerText))
+
+    static func editionsForReading(current: [MealTemplate], retained: [MealTemplate]) -> [MealTemplate] {
+        current + retained.filter { previous in
+            current.contains { $0.id == previous.id && $0.revision > previous.revision }
+        }
+    }
+
+    private static func revisionOneTemplates(localize: (String) -> String) -> [MealTemplate] {
+        revisionOne.map { pattern in
             let ingredients = pattern.lines.enumerated().map { index, line in
                 var ingredient = MealIngredient(id: id(pattern.number, UInt8(index + 1)), name: localize(line.form.rawValue),
                     quantity: Quantity(amount: line.amount, unit: line.unit, originalLiteral: line.amount.description))

@@ -219,7 +219,7 @@ private struct RecordsPlanningProjection: Codable {
             normalized = try canonical(value)
         case .ledger:
             let workspace = try ledger(bytes)
-            guard workspace.cookSoonPins.isEmpty else { throw ArchiveError.unsupportedRecord }
+            guard workspace.cookSoonPins.isEmpty, workspace.catalogRecipeBookmarks.isEmpty else { throw ArchiveError.unsupportedRecord }
             if record.id == "shopping-library" {
                 guard shoppingLibrary(workspace) == workspace, record.title == "Shopping kits and standing list",
                       record.helperLines.isEmpty, record.media?.isEmpty != false else { throw ArchiveError.invalidIdentity }

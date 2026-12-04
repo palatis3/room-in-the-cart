@@ -322,6 +322,8 @@ struct SavedDinnerHandoffView: View {
             } else if let review, review.isApplied(in: ledger.workspace) {
                 Text(dinnerText("This grocery detail is unavailable."))
             } else {
+            } else if !sourceIsCurrent {
+                Text(bookmarkText("The original recipe is unavailable. No dinner or groceries were added."))
                 Section {
                     Text(verbatim: recipe.title).font(.system(.title2, design: .serif, weight: .semibold))
                     if selectingGroceries {
@@ -352,9 +354,7 @@ struct SavedDinnerHandoffView: View {
                             .accessibilityIdentifier("dinner.handoff.previousReceipt")
                     }
                 }
-                if !sourceIsCurrent {
-                    Text(dinnerText("Your saved recipe changed. Open the current version to continue."))
-                } else if destinationID == nil {
+                if destinationID == nil {
                     Section {
                         Text(dinnerText(selectingGroceries ? "Name your shopping list, then choose the ingredients to add." : "Name the shopping list for this dinner’s ingredients."))
                         Button(dinnerText("Name your shopping list")) { startingPickup = true }.buttonStyle(PrimaryAction())
@@ -383,7 +383,7 @@ struct SavedDinnerHandoffView: View {
                         } else {
                             Text(dinnerText("Only the selected groceries go on this list. Your dinner schedule stays as it is."))
                         }
-                        Button(review.plansDinner ? dinnerText(isTonight(review) ? "Plan for tonight" : "Plan for this day") : countLabel(review)) {
+                        Button(confirmationLabel(review)) {
                             Task { await apply(review) }
                         }.buttonStyle(PrimaryAction()).accessibilityIdentifier("dinner.handoff.confirm")
                         if review.plansDinner { shopInstead }
@@ -643,6 +643,12 @@ struct SavedDinnerHandoffView: View {
                 requested = .plan(day: day, servings: plannedServings)
             }
             review = try SavedDinnerReview(recipe: recipe, action: requested, workspace: ledger.workspace, access: access,
+    private func confirmationLabel(_ review: SavedDinnerReview) -> String {
+        guard review.plansDinner else { return countLabel(review) }
+        guard isCatalog else { return dinnerText(isTonight(review) ? "Plan for tonight" : "Plan for this day") }
+        return String(format: bookmarkText("Plan dinner · %lld ingredients"), locale: .current, Int64(review.receipt.changes.count))
+    }
+
                 phase: TonightPlanChoice.phase(pickup, shopID: access.shopID), at: now,
                 pantryReview: productChoice.map { ($0.match, $0.basis.originID) }, reservedFoods: productChoice?.reservedFoods ?? [],
                 omittedIngredientIDs: omitted, rememberChoices: rememberChoices, newList: newList, catalog: catalog, shortfall: shortfallEvidence)

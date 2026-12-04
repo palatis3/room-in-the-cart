@@ -25,6 +25,7 @@ struct TonightEntry: View {
 
     let pantryDiscovery: Bool
     let showDiscoveryLink: Bool
+    let savedCatalogRecipe: MealTemplate?
     @State private var discoveryRecipeID: UUID?
     @State private var returnToIdea: UUID?
     @State private var showAllIdeas = false
@@ -33,7 +34,8 @@ struct TonightEntry: View {
     @State private var loadedScope: Scope?
     @State private var discoveryRead: DiscoveryRead?
 
-    init(batch: TonightMealModel.Batch? = nil, pantryDiscovery: Bool = false, showDiscoveryLink: Bool = true) {
+    init(batch: TonightMealModel.Batch? = nil, pantryDiscovery: Bool = false, showDiscoveryLink: Bool = true,
+         savedCatalogRecipe: MealTemplate? = nil) {
         self.pantryDiscovery = pantryDiscovery
         self.showDiscoveryLink = showDiscoveryLink
         _model = StateObject(wrappedValue: TonightMealModel(batch: batch))
@@ -47,6 +49,7 @@ struct TonightEntry: View {
         let index: Int
     }
     private struct IngredientAnchor: Hashable {
+        self.savedCatalogRecipe = savedCatalogRecipe
         let recipe: UUID
         let ingredient: UUID
     }
@@ -260,7 +263,7 @@ struct TonightEntry: View {
 
     private var workspaceLifecycle: some View {
         workspaceContent
-            .navigationTitle(pantryDiscovery ? discoveryTitle : tonightText("Tonight"))
+            .navigationTitle(savedCatalogRecipe != nil ? bookmarkText("Saved recipes") : pantryDiscovery ? discoveryTitle : tonightText("Tonight"))
             .navigationDestination(item: $discoveryRecipeID) { id in discoveryDetail(id) }
             .privacySensitive()
             .onChange(of: query) { _, _ in closeRecipe() }
@@ -296,7 +299,13 @@ struct TonightEntry: View {
 
     private var workspaceContent: some View {
         Group {
-            if model.batch == nil, recipeAuthor != nil, !pickup.pantryIsActive {
+            if let savedCatalogRecipe, recipeAuthor != nil {
+                let current = BundledDinnerRegistry.contains(savedCatalogRecipe, in: DinnerPatternCatalog.patterns, workspace: ledger.workspace)
+                let idea = current && currentDiscoveryRead ? model.pantryIdeas.first { $0.review.recipe == savedCatalogRecipe } : nil
+                SavedCatalogRecipeDetail(recipe: savedCatalogRecipe, idea: idea, currentEdition: current) {
+                    discoveryRecipeID = savedCatalogRecipe.id
+                }
+            } else if model.batch == nil, recipeAuthor != nil, !pickup.pantryIsActive {
                 pantrySetupContent
             } else if currentAdult != nil, ledger.opening || (!pickup.ready && pickup.error == nil && !pickup.pantryRouteAvailable && !pickup.pantryRestartAvailable) {
                 ProgressView(tonightText("Refreshing recipes and pantry…"))
