@@ -1297,8 +1297,9 @@ final class RoomInTheCartUITests: XCTestCase {
         let name = element("quickGrocery.name")
         tap(name)
         name.typeText("peras")
-        let dismiss = app.buttons["quickGrocery.dismissKeyboard"]
-        revealFullyInShop(dismiss)
+        let dismiss = app.buttons["quickGrocery.keyboardDone"]
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: "quickGrocery.keyboardDone"))
+        XCTAssertTrue(dismiss.isHittable)
         dismiss.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
 
@@ -2002,6 +2003,7 @@ final class RoomInTheCartUITests: XCTestCase {
         let price = app.textFields["aPrice"]
         XCTAssertTrue(app.buttons["comparison.done.aPrice"].waitForExistence(timeout: 5))
         price.typeText("3")
+        dismissComparisonKeyboard("comparison.done.aPrice")
         tap(app.buttons["comparison.updatePrice"])
         XCTAssertTrue(price.waitForNonExistence(timeout: 5))
         assertScope("Item-only comparison")
