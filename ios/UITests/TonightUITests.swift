@@ -118,30 +118,28 @@ import XCTest
         tap(app.buttons["pantryMeals.confirmEquipment"])
         let state = app.descendants(matching: .any).matching(identifier: "pantryMeals.state." + bowlID).firstMatch
         reveal(state)
-        XCTAssertTrue(state.label.contains("Still needed: 1/4") && state.label.contains("Corn kernels"), state.label)
+        XCTAssertTrue(state.label.contains("Still needed: ¼ cup") && state.label.contains("Corn kernels"), state.label)
         capture("Rice bowls — measured shortage from a three-food pantry")
         tap(app.buttons["pantryMeals.shortfall." + cornID])
 
-        let choices = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinner.handoff.ingredient."))
-        let corn = choices.matching(identifier: "dinner.handoff.ingredient." + cornID).firstMatch
-        reveal(corn)
-        XCTAssertEqual(choices.count, 1)
-        XCTAssertEqual(corn.value as? String, "1")
-        tap(app.buttons["dinner.handoff.review"])
         let amount = app.descendants(matching: .any).matching(identifier: "dinner.handoff.amount." + cornID).firstMatch
         reveal(amount)
-        XCTAssertTrue(amount.label.contains("Corn kernels"), amount.label)
-        XCTAssertTrue(amount.label.contains("Adding 1/4 cups · Total 1/4 cups"), amount.label)
+        XCTAssertTrue(amount.label.contains("Needed for this recipe · ¼ cup"), amount.label)
         let confirm = app.buttons["dinner.handoff.confirm"]
         reveal(confirm)
-        XCTAssertTrue(confirm.label.hasPrefix("Add 1 ingredient to "), confirm.label)
+        XCTAssertTrue(confirm.label.hasPrefix("Add ¼ cup of Corn kernels to "), confirm.label)
         capture("Reviewed shopping addition from a bundled pantry dinner")
         tap(confirm)
         let saved = app.descendants(matching: .any).matching(identifier: "dinner.handoff.saved").firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 10))
         reveal(amount)
-        XCTAssertTrue(amount.label.contains("Added 1/4 cups · Total at save 1/4 cups"), amount.label)
+        XCTAssertTrue(amount.label.contains("Added ¼ cup of Corn kernels to "), amount.label)
         capture("Saved shopping receipt — one quarter cup of corn")
+        tap(app.buttons["dinner.handoff.done"])
+        tap(app.buttons["pantryMeals.shortfall." + cornID])
+        XCTAssertTrue(saved.waitForExistence(timeout: 8))
+        XCTAssertFalse(confirm.exists)
+        XCTAssertTrue(app.buttons["dinner.handoff.undoAddition"].exists)
 
         app.terminate()
         app.launchArguments.removeAll { $0 == "--reset-test-workspace" }

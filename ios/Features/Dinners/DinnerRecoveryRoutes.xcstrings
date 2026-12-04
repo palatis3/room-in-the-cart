@@ -1,6 +1,25 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Grocery review": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Grocery review"}}, "es": {"stringUnit": {"state": "translated", "value": "Revisar compras"}}}},
+    "Grocery receipt": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Grocery receipt"}}, "es": {"stringUnit": {"state": "translated", "value": "Registro de la lista"}}}},
+    "Needed for this recipe · %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Needed for this recipe · %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Falta para esta receta · %@"}}}},
+    "Already listed · %1$@ · %2$@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Already listed · %1$@ · %2$@"}}, "es": {"stringUnit": {"state": "translated", "value": "Ya en la lista · %1$@ · %2$@"}}}},
+    "This grocery row after adding · %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This grocery row after adding · %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Total de este renglón al agregar · %@"}}}},
+    "Earlier recipe addition": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Earlier recipe addition"}}, "es": {"stringUnit": {"state": "translated", "value": "De una receta anterior"}}}},
+    "Addition undone": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Addition undone"}}, "es": {"stringUnit": {"state": "translated", "value": "Se deshizo lo agregado"}}}},
+    "Saved addition": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Saved addition"}}, "es": {"stringUnit": {"state": "translated", "value": "Se agregó a la lista"}}}},
+    "Added %1$@ of %2$@ to %3$@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Added %1$@ of %2$@ to %3$@"}}, "es": {"stringUnit": {"state": "translated", "value": "Se agregó %1$@ de %2$@ a %3$@"}}}},
+    "Add %1$@ of %2$@ to %3$@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Add %1$@ of %2$@ to %3$@"}}, "es": {"stringUnit": {"state": "translated", "value": "Agregar %1$@ de %2$@ a %3$@"}}}},
+    "Grocery row total at save · %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Grocery row total at save · %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Total de este renglón al guardar · %@"}}}},
+    "Current grocery row total · %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Current grocery row total · %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Total actual de este renglón · %@"}}}},
+    "Undo this addition": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Undo this addition"}}, "es": {"stringUnit": {"state": "translated", "value": "Deshacer lo agregado"}}}},
+    "This grocery has been picked up. Review the current list.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This grocery has been picked up. Review the current list."}}, "es": {"stringUnit": {"state": "translated", "value": "Ya se recogió parte o todo este producto. Revisa la lista actual."}}}},
+    "This list changed. Review the current grocery before making another change.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This list changed. Review the current grocery before making another change."}}, "es": {"stringUnit": {"state": "translated", "value": "La lista cambió. Revisa el producto antes de hacer otro cambio."}}}},
+    "View %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "View %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Ver %@"}}}},
+    "Review a separate addition": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Review a separate addition"}}, "es": {"stringUnit": {"state": "translated", "value": "Revisar otra cantidad para agregar"}}}},
+    "Previous addition. Opening this receipt adds nothing.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Previous addition. Opening this receipt adds nothing."}}, "es": {"stringUnit": {"state": "translated", "value": "Este registro corresponde a una operación anterior. Consultarlo no agrega nada."}}}},
+    "%@ cup": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ cup"}}, "es": {"stringUnit": {"state": "translated", "value": "%@ de taza"}}}},
     "Current dinners could not be verified. Reopen the same pickup and review its saved changes.": {
       "localizations": {
         "en": {

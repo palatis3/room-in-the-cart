@@ -1136,6 +1136,12 @@ public struct ShoppingLedger: Codable, Equatable, Sendable, Identifiable {
         }
     }
 
+    mutating func removeDinnerAddition(_ source: UUID, receiptID: UUID, at date: Date) throws {
+        try mutate("withdrawDinnerAddition:" + receiptID.uuidString, at: date) { next in
+            try next.removeSources([source], at: date)
+        }
+    }
+
     public mutating func unlinkContribution(contributionID: UUID, at: Date = Date()) throws {
         _ = try contributionIndex(contributionID)
         try mutate("unlinkContribution", at: at) { next in
