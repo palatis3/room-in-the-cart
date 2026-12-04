@@ -852,18 +852,79 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(pickup.wait(for: \.isHittable, toEqual: true, timeout: 8))
         XCTAssertEqual(pickup.label, destination)
         let undo = app.buttons["ledgerUndoImport"]
-        reveal(undo)
-        XCTAssertEqual(undo.label, language == "en" ? "Undo last import · 2 entries" : "Deshacer la última importación · 2 entradas")
-        tap(undo)
+        tapVisibleImportUndo(undo, expectedLabel: language == "en" ? "Undo last import · 2 entries" : "Deshacer la última importación · 2 entradas")
         XCTAssertTrue(undo.waitForNonExistence(timeout: 10))
+        let shopTab = tabButton(language == "en" ? "Shop" : "Compras", symbol: "cart")
+        XCTAssertTrue(shopTab.isSelected)
         let empty = app.staticTexts[language == "en" ? "Add your first grocery." : "Añade tu primer producto."]
-        // Undo is in the footer below the shopping rows.
-        let list = app.collectionViews.firstMatch
-        for _ in 0..<8 {
-            if empty.exists && empty.isHittable { break }
-            list.swipeDown()
+        reveal(empty)
+        XCTAssertTrue(empty.isHittable)
+        app.terminate()
+        launch(language: language, region: region, reset: false, largeDark: language == "es")
+        XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10))
+        XCTAssertTrue(shopTab.isSelected)
+        reveal(pickup)
+        XCTAssertEqual(pickup.label, destination)
+        reveal(empty)
+        XCTAssertTrue(empty.isHittable, "The reopened list should have neither imported grocery.")
+    }
+
+    func testImportUndoKeepsAnEarlierManualGroceryOnTheSameList() {
+        launch()
+        let field = element("quickGrocery.name")
+        tap(field)
+        field.typeText("Oats\n")
+        XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
+        openListAfterQuickEntry()
+        app.renameSelectedPickup("Thursday market")
+        tap(app.buttons["ledgerImport"])
+        let original = app.textViews["ledgerImportText"]
+        tap(original)
+        original.typeText("Limes\nMilk")
+        tap(app.buttons["ledgerReviewImport"])
+        tap(app.buttons["ledgerCommitImport"])
+        let picker = app.buttons["ledgerShopPicker"]
+        let undo = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@",
+            "ledgerUndoImport", "Undo last import · 2 entries")).firstMatch
+        tapVisibleImportUndo(undo)
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(tabButton("Shop", symbol: "cart").isSelected)
+        app.terminate()
+        launch(reset: false)
+        XCTAssertTrue(app.navigationBars["Shopping list"].waitForExistence(timeout: 8))
+        XCTAssertTrue(tabButton("Shop", symbol: "cart").isSelected)
+        XCTAssertEqual(picker.label, "Thursday market")
+        let oats = app.fullListGrocery(labeled: "Inspect Oats")
+        reveal(oats)
+        XCTAssertTrue(oats.isHittable)
+        XCTAssertFalse(app.fullListGrocery(labeled: "Inspect Limes").exists)
+        XCTAssertFalse(app.fullListGrocery(labeled: "Inspect Milk").exists)
+        tap(app.navigationBars.firstMatch.buttons.firstMatch)
+        let count = app.staticTexts["shop.outstandingCount"]
+        let namedLink = app.buttons["openPickupList"]
+        if count.waitForExistence(timeout: 3) {
+            XCTAssertEqual(count.label, "1 to buy")
+        } else {
+            XCTAssertTrue(namedLink.label.contains("Thursday market"))
+            XCTAssertTrue(namedLink.label.contains("1 to buy"))
         }
-        XCTAssertTrue(empty.exists && empty.isHittable)
+    }
+
+    private func tapVisibleImportUndo(_ undo: XCUIElement, expectedLabel: String = "Undo last import · 2 entries", file: StaticString = #filePath, line: UInt = #line) {
+        let list = app.collectionViews.firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 8), file: file, line: line)
+        for _ in 0..<24 {
+            let viewport = visibleFormArea(in: list.frame)
+            let bounds = undo.exists ? undo.frame : .zero
+            if !bounds.isEmpty && viewport.contains(bounds) && undo.isHittable {
+                XCTAssertEqual(undo.label, expectedLabel, file: file, line: line)
+                XCTAssertGreaterThanOrEqual(bounds.height, 44, file: file, line: line)
+                undo.tap()
+                return
+            }
+            app.scrollForm(in: viewport, upward: bounds.isEmpty || bounds.minY >= viewport.minY, besideFields: true)
+        }
+        XCTFail("Import Undo must be fully visible above the tabs.", file: file, line: line)
     }
 
     func testCompactReviewRetainsBothSkipsAndInStoreDetailsDoesNotPick() {

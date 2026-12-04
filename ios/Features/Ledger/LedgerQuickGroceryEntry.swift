@@ -130,6 +130,7 @@ private struct QuickGroceryKeyboardActions {
     let availability: QuickGroceryKeyboardAvailability
     let add: () -> Void
     let paste: (() -> Void)?
+    let done: () -> Void
 }
 
 @Observable private final class QuickGroceryKeyboard {
@@ -158,6 +159,12 @@ struct QuickGroceryKeyboardInset: ViewModifier {
                         .accessibilityIdentifier("quickGrocery.keyboardPaste")
                         .disabled(actions.availability.canPaste != true)
                     }
+                    Button(action: actions.done) {
+                        Image(systemName: "keyboard.chevron.compact.down")
+                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(ledgerText("Done"))
+                    .accessibilityIdentifier("quickGrocery.keyboardDone")
                     Spacer()
                     Button(action: actions.add) {
                         Label(quickGroceryText("Add"), systemImage: "plus")
@@ -179,9 +186,16 @@ struct QuickGroceryKeyboardInset: ViewModifier {
 /// This entry exists only on the adult's local Shop and private ledger surfaces.
 /// Household requests continue through the household inbox and approval flow.
 struct LedgerQuickGroceryEntry: View {
+    private var dinnerPantry = ShoppingDinnerPantry()
     @ObservedObject var model: LedgerModel
-    var prominent = false
-    var openBatch: (() -> Void)? = nil
+    let prominent: Bool
+    let openBatch: (() -> Void)?
+
+    init(model: LedgerModel, prominent: Bool = false, openBatch: (() -> Void)? = nil) {
+        self.model = model
+        self.prominent = prominent
+        self.openBatch = openBatch
+    }
 
     static func destinationTitle(list: String?, householdMember: Bool) -> String {
         if let list {
@@ -201,7 +215,14 @@ struct LedgerQuickGroceryEntry: View {
            let identity = CapturePrivateIdentity.current(access: access, household: household) {
             if let owner = try? firstListOwner(identity), let workspaceID = model.sourceWorkspaceID {
                 let available = scene == .active && model.firstListStore != nil
-                QuickGroceryField(model: model, workspaceID: workspaceID, owner: owner, prominent: prominent, openBatch: openBatch, available: available, householdMember: household.projection != nil, authorize: {
+                let shop = prominent && available ? model.shop : nil
+                let dinner = shop.map { dinnerPantry.status(in: $0, ledger: model) }
+                let activeRows = shop.map {
+                    model.workspace.listLayout.groups(shop: $0, excluding: dinner?.excludedFromBuying ?? []).flatMap(\.lines)
+                } ?? []
+                QuickGroceryField(model: model, workspaceID: workspaceID, owner: owner, prominent: prominent,
+                    openBatch: openBatch, available: available, householdMember: household.projection != nil,
+                    dinner: dinner, activeRows: activeRows, authorize: {
                     UIApplication.shared.isProtectedDataAvailable && UIApplication.shared.applicationState == .active &&
                     child?.presented != true && household.projection?.grantId == nil &&
                     CapturePrivateIdentity.current(access: access, household: household) == identity &&
@@ -230,7 +251,10 @@ private struct QuickGroceryField: View {
     let openBatch: (() -> Void)?
     let available: Bool
     let householdMember: Bool
+    let dinner: ShoppingDinnerPantry.Status?
+    let activeRows: [ShoppingLine]
     let authorize: @MainActor () -> Bool
+    @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.grocerySpeechPermission) private var speechPermission
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(QuickGroceryKeyboard.self) private var keyboard: QuickGroceryKeyboard?
@@ -281,7 +305,9 @@ private struct QuickGroceryField: View {
         return shop.importBatches.last { $0.id == receipt.batchID && $0.undoneAt == nil }
     }
     private var populated: Bool { model.shop?.lines.contains(where: { !$0.isTrashed && !$0.isHandled }) == true }
-    private var inlineBatch: Bool { prominent && populated && !typeSize.isAccessibilitySize && openBatch != nil }
+    private var inlineBatch: Bool {
+        prominent && populated && !typeSize.isAccessibilitySize && openBatch != nil && !showsBrandedLink
+    }
 
     private var listTitle: String {
         LedgerQuickGroceryEntry.destinationTitle(list: model.shop?.title, householdMember: householdMember)
@@ -319,34 +345,28 @@ private struct QuickGroceryField: View {
         draft.update(updated, revision: model.revision, originalSpelling: originalSpelling)
     }
 
+    private var overview: Bool {
+        prominent && !typeSize.isAccessibilitySize && (widthClass == .regular || model.workspace.shops.count > 1)
+    }
+
+    private var showsBrandedLink: Bool { overview && model.shop != nil && !editing }
+
     var body: some View {
+        let shop = prominent ? model.shop : nil
         VStack(alignment: .leading, spacing: 8) {
             if prominent {
-                HStack(alignment: .center, spacing: 8) {
-                    Text(listTitle)
-                        .marketJournalTitle(populated ? .title : .largeTitle)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 0)
-                    if inlineBatch {
-                        batchEntry(compact: true)
-                    } else if !typeSize.isAccessibilitySize && !populated {
-                        Image(decorative: "MarketGroceries")
-                            .resizable().scaledToFit().frame(width: 110, height: 68)
-                            .accessibilityRepresentation { EmptyView() }
-                            .allowsHitTesting(false)
-                    }
-                }
+                listHeading
             } else if householdMember {
                 Text(listTitle)
                     .font(.headline).accessibilityAddTraits(.isHeader)
             }
-            if typeSize.isAccessibilitySize {
+            if typeSize.isAccessibilitySize && model.shop == nil {
                 Text(quickGroceryText("Grocery name"))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
                     .accessibilityRepresentation { EmptyView() }
             }
-            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 8))
+            let stackEntry = typeSize >= .accessibility3 || (typeSize.isAccessibilitySize && model.shop == nil)
+            let layout = stackEntry ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
                 TextField("", text: groceryInput, axis: .vertical)
                     .textFieldStyle(.plain).font(.body)
@@ -360,8 +380,8 @@ private struct QuickGroceryField: View {
                     .accessibilityLabel(quickGroceryText("Grocery name"))
                     .accessibilityIdentifier("quickGrocery.name")
                     .overlay(alignment: .leading) {
-                        if text.isEmpty && !typeSize.isAccessibilitySize {
-                            Text(quickGroceryText("Add a grocery"))
+                        if text.isEmpty && (!typeSize.isAccessibilitySize || model.shop != nil) {
+                            Text(quickGroceryText(typeSize.isAccessibilitySize ? "Grocery" : "Add a grocery"))
                                 .font(.body).foregroundStyle(Theme.secondary)
                                 .accessibilityRepresentation { EmptyView() }
                                 .allowsHitTesting(false)
@@ -437,8 +457,9 @@ private struct QuickGroceryField: View {
                 QuickGroceryAtHome(name: name, branch: model.shop?.basis.branch ?? "", ledgerWorkspaceID: workspaceID,
                                    authorize: authorize, addingDisabled: busy, keepOnList: { submit() })
             }
-            if prominent, let shop = model.shop {
-                ShopGroceryPreview(model: model, shop: shop, showsListLink: confirmedBatch == nil, authorize: authorize)
+            if let shop, let dinner {
+                ShopGroceryPreview(model: model, shop: shop, dinner: dinner, activeRows: activeRows,
+                    showsListLink: confirmedBatch == nil && !showsBrandedLink, authorize: authorize)
                     .id(shop.id)
                     .preference(key: ShopListLinkProvided.self, value: available ? shop.id : nil)
                 // Checking a grocery advances the revision and dismisses an earlier
@@ -483,7 +504,7 @@ private struct QuickGroceryField: View {
             // invalidate each other during focus. Only update this screen's controls on transitions.
             if let availability {
                 keyboard?.actions = QuickGroceryKeyboardActions(fieldID: keyboardFieldID, availability: availability,
-                    add: { submit() }, paste: openBatch == nil ? nil : prepareBatch)
+                    add: { submit() }, paste: openBatch == nil ? nil : prepareBatch, done: { editing = false })
             } else {
                 keyboard?.clear(fieldID: keyboardFieldID)
             }
@@ -516,6 +537,57 @@ private struct QuickGroceryField: View {
             .environment(\.directListDictation, original.startsDictation)
             .environment(\.reviewedQuickGroceryDraft, original.version)
         }
+    }
+
+    @ViewBuilder private var listHeading: some View {
+        if showsBrandedLink {
+            RestorableShoppingListLink {
+                HStack(spacing: 12) {
+                    Image(systemName: "checklist").font(.title2).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(ledgerText("Open shopping list")).font(.subheadline)
+                        Text(verbatim: listTitle).font(.system(.title2, design: .serif, weight: .semibold))
+                        outstandingCount(activeRows.count, pending: dinner?.pendingIDs.count ?? 0)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.forward").accessibilityHidden(true)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(12).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                .foregroundStyle(Theme.onAction)
+                .background(Theme.action, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .buttonStyle(.plain)
+        } else {
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(listTitle)
+                        .marketJournalTitle(populated ? .title : .largeTitle)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if model.shop != nil {
+                        outstandingCount(activeRows.count, pending: dinner?.pendingIDs.count ?? 0)
+                            .foregroundStyle(Theme.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                if inlineBatch {
+                    batchEntry(compact: true)
+                } else if !typeSize.isAccessibilitySize && !populated {
+                    Image(decorative: "MarketGroceries")
+                        .resizable().scaledToFit().frame(width: 110, height: 68)
+                        .accessibilityRepresentation { EmptyView() }
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+    }
+
+    private func outstandingCount(_ count: Int, pending: Int) -> some View {
+        let toBuy = quickGroceryFormat("%lld to buy", Int64(count))
+        let summary = pending == 0 ? toBuy : toBuy + " · " + quickGroceryFormat("%lld to review", Int64(pending))
+        return Text(verbatim: summary)
+            .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("shop.outstandingCount")
     }
 
     private var keyboardAvailability: QuickGroceryKeyboardAvailability? {
@@ -607,7 +679,7 @@ private struct QuickGroceryField: View {
                     .foregroundStyle(Theme.onSelection)
                     .accessibilityLabel(quickGroceryFormat("Undo adding %@", batch.originalText))
                     .disabled(busy || shop.revisionID != receipt.revisionID).accessibilityIdentifier("quickGrocery.undo")
-                    if prominent {
+                    if prominent && !showsBrandedLink {
                         RestorableShoppingListLink {
                             Text(quickGroceryText("View shopping list")).underline()
                                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
