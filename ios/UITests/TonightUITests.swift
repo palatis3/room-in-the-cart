@@ -456,18 +456,36 @@ import XCTest
             XCTAssertFalse(app.buttons["Set amount for " + name].exists)
         }
         tap(review)
-        let save = app.buttons["Save meal allocations"]
+        let save = app.buttons["dinner.allocation.reserve"]
         XCTAssertTrue(save.waitForExistence(timeout: 8))
         tap(save)
-        let reviewFood = app.buttons["Review food to use at home"]
+        let reviewFood = app.buttons["dinner.allocation.reviewList"]
         XCTAssertTrue(reviewFood.waitForExistence(timeout: 10))
         XCTAssertFalse(save.exists)
+        capture("allocation-01-reserved-and-still-on-the-list")
         tap(reviewFood)
-        tap(app.buttons["Use the allocated food"])
-        let restorePurchase = app.buttons["Put these ingredients back on the shopping list"]
-        XCTAssertTrue(restorePurchase.waitForExistence(timeout: 10),
-                      "This dinner should now have a saved at-home purchase decision.")
-        let savedAllocation = app.collectionViews.containing(.button, identifier: restorePurchase.label).element
+        let counts = app.descendants(matching: .any)["dinner.allocation.counts"]
+        XCTAssertEqual(counts.label, "4 to buy now, 3 after confirming.")
+        capture("allocation-02-before-and-after")
+        tap(app.buttons["dinner.allocation.keepList"])
+        XCTAssertTrue(reviewFood.waitForExistence(timeout: 8))
+        tap(reviewFood)
+        let useHome = app.buttons["dinner.allocation.confirmHome"]
+        tap(useHome)
+        let restorePurchase = app.buttons["dinner.allocation.restore"]
+        XCTAssertTrue(restorePurchase.waitForExistence(timeout: 10))
+        let result = app.descendants(matching: .any)["dinner.allocation.result"]
+        XCTAssertTrue(result.label.hasSuffix("3 to buy."))
+        capture("allocation-03-purchases-after-using-home-food")
+        tap(restorePurchase)
+        XCTAssertTrue(reviewFood.waitForExistence(timeout: 10))
+        tap(reviewFood)
+        XCTAssertEqual(counts.label, "4 to buy now, 3 after confirming.",
+                       "Restoring the purchase must keep the stock reserved and restore only this dinner's bread.")
+        capture("allocation-04-scoped-restore-and-retained-reservation")
+        tap(useHome)
+        XCTAssertTrue(restorePurchase.waitForExistence(timeout: 10))
+        let savedAllocation = app.collectionViews.containing(.button, identifier: "dinner.allocation.restore").element
         tap(savedAllocation.buttons["Shopping list"])
         let listPicker = app.buttons["ledgerShopPicker"]
         XCTAssertTrue(listPicker.waitForExistence(timeout: 8))
@@ -482,7 +500,8 @@ import XCTest
         let shoppingList = app.collectionViews.containing(NSPredicate(format: "identifier BEGINSWITH %@", "ledgerCheck-")).element
         let home = shoppingList.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Using food at home")).element
         reveal(home)
-        let reservedBread = shoppingList.staticTexts["Bread"]
+        let reservedBread = shoppingList.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "dinner.allocation.line.", "Bread")).firstMatch
         reveal(reservedBread)
         XCTAssertFalse(checkBread.exists)
     }
