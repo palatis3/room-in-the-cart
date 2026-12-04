@@ -739,6 +739,31 @@ struct DinnerPurchaseLine: View {
     }
 }
 
+struct DinnerHomePurchaseLinks: View {
+    let shop: ShoppingLedger
+    let covered: Set<UUID>
+
+    var body: some View {
+        let owners = Set(shop.contributions.compactMap { source -> UUID? in
+            guard source.removedAt == nil, covered.contains(source.lineID),
+                  case .meal(let id) = source.source else { return nil }
+            return id
+        })
+        ForEach(shop.mealOccurrences.filter { owners.contains($0.id) && !$0.isHidden && $0.removedAt == nil }) { meal in
+            NavigationLink {
+                DinnerShoppingCheckView(shopID: shop.id, occurrenceID: meal.id)
+            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(dinnerPlanFormat("Review purchases for %@", meal.title))
+                    if let day = meal.scheduledDay {
+                        Text(verbatim: DinnerWeekDate.label(day, locale: .current)).font(.footnote)
+                    }
+                }.frame(minHeight: 44).accessibilityElement(children: .combine)
+            }.accessibilityIdentifier("dinner.homeReview." + meal.id.uuidString)
+        }
+    }
+}
+
 struct DinnerGrocerySourceCaption: View {
     let shop: ShoppingLedger
     let line: ShoppingLine

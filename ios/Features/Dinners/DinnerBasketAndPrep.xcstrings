@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Review purchases for %@": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Review purchases for %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Revisar compras de %@"}}}},
     "%@ changed. Review the current grocery amounts before using food from home for this dinner.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ changed. Review the current grocery amounts before using food from home for this dinner."}}, "es": {"stringUnit": {"state": "translated", "value": "La lista %@ cambió. Revisa las cantidades actuales antes de usar los alimentos de casa para esta cena."}}}},
     "Still waiting for a buying decision: %lld": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Still waiting for a buying decision: %lld"}}, "es": {"stringUnit": {"state": "translated", "value": "Aún falta decidir si comprar: %lld"}}}},
     "Set aside these amounts for dinner. They stay on %@ until you confirm using them from home.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Set aside these amounts for dinner. They stay on %@ until you confirm using them from home."}}, "es": {"stringUnit": {"state": "translated", "value": "Aparta estas cantidades para la cena. Seguirán en %@ hasta que confirmes que usarás los alimentos de casa."}}}},
