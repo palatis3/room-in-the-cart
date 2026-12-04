@@ -135,19 +135,12 @@ struct LedgerHomeView: View {
                         }
                         Section {
                             LedgerQuickGroceryEntry(model: model)
-                        }
-                        let checked = shop.recentlyChecked.filter { !$0.isHandled }
-                        if let last = checked.first {
-                            Section {
-                                checkedResult(last, shop: shop)
-                                    .listRowBackground(Theme.selection)
-                                recentHistory(count: checked.count)
-                            }
-                        }
-                        grocerySections(in: shop, groups: groups, dinner: dinner,
-                                        hasExcludedLines: !excluded.isEmpty,
-                                        hasCheckedItems: !checked.isEmpty)
-                        Section {
+                            Button { sheet = .inStore(shop.id) } label: {
+                                Label(shoppingText("Shop in store"), systemImage: "cart")
+                                    .font(.headline)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(minHeight: 44)
+                            }.accessibilityIdentifier("ledgerInStore")
                             if let batch = shop.importBatches.last(where: { $0.undoneAt == nil }) {
                                 let entries = shop.remainingEntries(in: batch)
                                 if !entries.isEmpty {
@@ -170,6 +163,17 @@ struct LedgerHomeView: View {
                                 }
                             }
                         }
+                        let checked = shop.recentlyChecked.filter { !$0.isHandled }
+                        if let last = checked.first {
+                            Section {
+                                checkedResult(last, shop: shop)
+                                    .listRowBackground(Theme.selection)
+                                recentHistory(count: checked.count)
+                            }
+                        }
+                        grocerySections(in: shop, groups: groups, dinner: dinner,
+                                        hasExcludedLines: !excluded.isEmpty,
+                                        hasCheckedItems: !checked.isEmpty)
                         if dynamicTypeSize.isAccessibilitySize {
                             Section {
                                 Text(ledgerText("Search active items"))
@@ -187,10 +191,6 @@ struct LedgerHomeView: View {
                         }
                         Section {
                             TripDepartureLink(model: model, shop: shop)
-                            Button { sheet = .inStore(shop.id) } label: {
-                                Label(shoppingText("Shop in store"), systemImage: "cart")
-                                    .font(.headline).frame(minHeight: 44)
-                            }.accessibilityIdentifier("ledgerInStore")
                         }
                         Section {
                             factsSummary(shop)
