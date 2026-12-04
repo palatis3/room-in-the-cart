@@ -5,8 +5,8 @@ final class DinnerGroceryWithdrawalTests: XCTestCase {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let workspaceID = UUID()
 
-    private func access(_ shop: ShoppingLedger, actor: String = "adult", scope: UUID? = nil) -> DinnerAccessContext {
-        .init(scope: .local(workspaceID: scope ?? workspaceID), actorID: actor, shopID: shop.id,
+    private func access(_ shop: ShoppingLedger, actor: String = "adult", scope: UUID? = nil, owner: String? = String(repeating: "a", count: 64)) -> DinnerAccessContext {
+        .init(scope: .local(workspaceID: scope ?? workspaceID), actorID: actor, receiptOwner: owner, shopID: shop.id,
               assignedShopperID: actor, canPlan: true, canReadBudget: false, hasPaidTools: false,
               roleRevision: 0, verifiedAt: now, validUntil: now.addingTimeInterval(30))
     }
@@ -39,7 +39,9 @@ final class DinnerGroceryWithdrawalTests: XCTestCase {
         let context = access(original)
         try review.apply(to: &data, access: context, phase: .draft, at: now)
         XCTAssertEqual(data.shops[0], original)
-        _ = try data.shops[0].addManualLine(name: "Milk", quantity: nil)
+        let milk = try XCTUnwrap(QuickGrocery.stage("Milk", in: data.shops[0]))
+        try data.shops[0].commitImport(milk)
+        XCTAssertEqual(data.shops[0].revisions.last?.operation, "commitImport")
         let revision = data.shops[0].revisionID
         XCTAssertThrowsError(try data.shops[0].withdrawDinnerAddition(receiptID: review.id, expectedRevision: original.revisionID,
                                                                       access: context, phase: .draft, at: now))
@@ -55,11 +57,64 @@ final class DinnerGroceryWithdrawalTests: XCTestCase {
         XCTAssertEqual(data, reopened)
     }
 
+    func testImportIntoSharedSauceRowRequiresNewReviewButSeparateRowDoesNot() throws {
+        let (data, review, line) = try fixture()
+        let original = data.shops[0]
+        let context = access(original)
+        let preview = try original.stageImport(text: "1/4 cup Sauce", source: .typed)
+        let row = try XCTUnwrap(preview.lines.first)
+        for resolution: ImportResolution in [.addToLine(line), .mergeDuplicate(line), .addNew] {
+            var copy = original
+            try copy.commitImport(preview, decisions: [row.id: resolution], at: now)
+            copy = try JSONDecoder().decode(ShoppingLedger.self, from: JSONEncoder().encode(copy))
+            let revision = copy.revisionID
+            let expected: ShoppingLedger.DinnerAdditionStatus = resolution == .addNew ? .available : .changed
+            XCTAssertEqual(try copy.dinnerAdditionStatus(receiptID: review.id, access: context, phase: .draft, at: now), expected)
+            if expected == .available {
+                try copy.withdrawDinnerAddition(receiptID: review.id, expectedRevision: revision, access: context, phase: .draft, at: now)
+                XCTAssertEqual(try copy.quantity(forLineID: row.proposedLineID)?.amount, try Rational(1, 4))
+                XCTAssertEqual(try copy.quantity(forLineID: line)?.amount, try Rational(1, 8))
+            } else {
+                let unchanged = copy
+                XCTAssertThrowsError(try copy.withdrawDinnerAddition(receiptID: review.id, expectedRevision: revision,
+                                                                     access: context, phase: .draft, at: now))
+                XCTAssertEqual(copy, unchanged)
+            }
+        }
+    }
+
+    func testUnboundLegacyReceiptKeepsLedgerButCannotAuthorizeDetailOrUndo() throws {
+        let (data, review, line) = try fixture()
+        let shop = data.shops[0], context = access(shop)
+        var archive = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(data)) as? [String: Any])
+        var shops = try XCTUnwrap(archive["shops"] as? [[String: Any]])
+        var revisions = try XCTUnwrap(shops[0]["revisions"] as? [[String: Any]])
+        let i = try XCTUnwrap(revisions.indices.last)
+        var receipt = try XCTUnwrap(revisions[i]["savedDinnerReceipt"] as? [String: Any])
+        receipt.removeValue(forKey: "owner")
+        revisions[i]["savedDinnerReceipt"] = receipt
+        shops[0]["revisions"] = revisions
+        archive["shops"] = shops
+        let legacy = try JSONDecoder().decode(LedgerWorkspace.self, from: JSONSerialization.data(withJSONObject: archive))
+        try legacy.validate()
+        for owner in [context.receiptOwner, nil] {
+            let legacyShop = legacy.shops[0]
+            XCTAssertNil(legacy.dinnerGroceryDetail(shopID: shop.id, receiptID: review.id,
+                ingredientID: review.ingredients[0].id, workspaceID: workspaceID, actor: context.actorID, owner: owner))
+            var copy = legacyShop
+            XCTAssertThrowsError(try copy.withdrawDinnerAddition(receiptID: review.id, expectedRevision: legacyShop.revisionID,
+                access: access(shop, owner: owner), phase: .draft, at: now))
+            XCTAssertEqual(copy, legacyShop)
+        }
+        XCTAssertEqual(try legacy.shops[0].quantity(forLineID: line)?.amount, try Rational(3, 8))
+    }
+
     func testPickupEditAndChangedScopeProtectAllSources() throws {
         let (data, review, line) = try fixture()
         let shop = data.shops[0]
         let source = try XCTUnwrap(review.receipt.changes.first?.contributionID)
-        for context in [access(shop, actor: "other"), access(shop, scope: UUID()), access(ShoppingLedger())] {
+        for context in [access(shop, actor: "other"), access(shop, scope: UUID()), access(ShoppingLedger()),
+                        access(shop, owner: String(repeating: "b", count: 64)), access(shop, owner: nil)] {
             var copy = shop
             XCTAssertThrowsError(try copy.withdrawDinnerAddition(receiptID: review.id, expectedRevision: shop.revisionID,
                                                                  access: context, phase: .draft, at: now))

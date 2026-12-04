@@ -13,7 +13,7 @@ final class CatalogDinnerHandoffTests: XCTestCase {
     private var workspace: LedgerWorkspace { LedgerWorkspace(shops: [shop], selectedShopID: shop.id) }
 
     private func access(_ actor: String = "adult", paid: Bool = false) -> DinnerAccessContext {
-        .init(scope: .local(workspaceID: workspaceID), actorID: actor, shopID: shop.id, assignedShopperID: actor,
+        .init(scope: .local(workspaceID: workspaceID), actorID: actor, receiptOwner: String(repeating: "a", count: 64), shopID: shop.id, assignedShopperID: actor,
               canPlan: true, canReadBudget: false, hasPaidTools: paid, roleRevision: 0,
               verifiedAt: now, validUntil: now.addingTimeInterval(30))
     }

@@ -11,7 +11,7 @@ final class SavedDinnerReviewTests: XCTestCase {
     ])
     private var workspace: LedgerWorkspace { LedgerWorkspace(shops: [shop], mealTemplates: [recipe], selectedShopID: shop.id) }
     private var access: DinnerAccessContext {
-        DinnerAccessContext(scope: .local(workspaceID: workspaceID), actorID: "adult", shopID: shop.id, assignedShopperID: "adult",
+        DinnerAccessContext(scope: .local(workspaceID: workspaceID), actorID: "adult", receiptOwner: String(repeating: "a", count: 64), shopID: shop.id, assignedShopperID: "adult",
             canPlan: true, canReadBudget: false, hasPaidTools: false, roleRevision: 0, verifiedAt: now, validUntil: now.addingTimeInterval(120))
     }
     func testScopedDinnerAndGroceriesKeepTheActiveListAndResolveOnlyTheSavedContribution() throws {
@@ -36,7 +36,7 @@ final class SavedDinnerReviewTests: XCTestCase {
             XCTAssertEqual(data.selectedShopID, other.id)
             XCTAssertEqual(data.shops[0], other)
             func current(_ actor: String = "adult") -> LedgerWorkspace.DinnerGroceryDetail? {
-                data.dinnerGroceryDetail(shopID: shop.id, receiptID: review.id, ingredientID: rice.id, workspaceID: workspaceID, actor: actor)
+                data.dinnerGroceryDetail(shopID: shop.id, receiptID: review.id, ingredientID: rice.id, workspaceID: workspaceID, actor: actor, owner: access.receiptOwner)
             }
             XCTAssertNil(current("other"))
             XCTAssertEqual(current()?.line?.id, lineID)
@@ -64,7 +64,7 @@ final class SavedDinnerReviewTests: XCTestCase {
         let supply = try XCTUnwrap(data.shops[0].contributions(forLineID: existing).first)
         try data.shops[0].linkContribution(contributionID: addition, within: supply.id, quantity: amount)
         let detail = try XCTUnwrap(data.dinnerGroceryDetail(shopID: shop.id, receiptID: review.id,
-            ingredientID: ingredient.id, workspaceID: workspaceID, actor: "adult"))
+            ingredientID: ingredient.id, workspaceID: workspaceID, actor: "adult", owner: access.receiptOwner))
         XCTAssertEqual(detail.line?.id, existing)
         XCTAssertNotEqual(detail.saved.lineID, existing)
         XCTAssertEqual(detail.contribution?.id, addition)
@@ -93,7 +93,7 @@ final class SavedDinnerReviewTests: XCTestCase {
             let old = try JSONDecoder().decode(LedgerWorkspace.self, from: JSONSerialization.data(withJSONObject: document))
             try old.validate()
             let detail = try XCTUnwrap(old.dinnerGroceryDetail(shopID: shop.id, receiptID: review.id,
-                ingredientID: recipe.ingredients[0].id, workspaceID: workspaceID, actor: "adult"))
+                ingredientID: recipe.ingredients[0].id, workspaceID: workspaceID, actor: "adult", owner: access.receiptOwner))
             XCTAssertEqual(detail.saved.added?.amount, .one)
             XCTAssertEqual(detail.contribution != nil, review.plansDinner)
             XCTAssertEqual(detail.line != nil, review.plansDinner)
@@ -229,7 +229,7 @@ final class SavedDinnerReviewTests: XCTestCase {
         var data = workspace
         let review = try SavedDinnerReview(recipe: recipe, action: .groceries([recipe.ingredients[0].id]), workspace: data,
                                            access: access, phase: .draft, at: now)
-        let changed = DinnerAccessContext(scope: .local(workspaceID: UUID()), actorID: "other", shopID: shop.id, assignedShopperID: "other",
+        let changed = DinnerAccessContext(scope: .local(workspaceID: UUID()), actorID: "other", receiptOwner: String(repeating: "a", count: 64), shopID: shop.id, assignedShopperID: "other",
             canPlan: true, canReadBudget: false, hasPaidTools: true, roleRevision: 1, verifiedAt: now, validUntil: now.addingTimeInterval(120))
         XCTAssertThrowsError(try review.apply(to: &data, access: changed, phase: .draft, at: now))
         XCTAssertTrue(data.shops[0].lines.isEmpty)

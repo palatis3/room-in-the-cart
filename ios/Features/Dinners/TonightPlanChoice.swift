@@ -241,16 +241,17 @@ struct SavedDinnerHandoffView: View {
         ledger.workspace.shops.contains { $0.id == destinationID } ? nil : stagedList
     }
     private var savedReceipt: DinnerGroceryReceipt? {
-        guard authorized, let review, let shop = destination, shop.id == review.shopID,
+        guard authorized, let review, let originalIdentity, let ledgerID, let shop = destination, shop.id == review.shopID,
               review.isApplied(in: ledger.workspace) else { return nil }
         return shop.revisions.lazy.compactMap(\.savedDinnerReceipt).first {
-            $0 == review.receipt && $0.workspaceID == ledgerID && $0.actor == originalIdentity?.actorID.uuidString
+            $0 == review.receipt && $0.belongs(to: originalIdentity.actorID.uuidString, owner: originalIdentity.mealFeedbackOwner, workspaceID: ledgerID)
         }
     }
     private func context(at now: Date) throws -> DinnerAccessContext {
-        guard authorized, let ledgerID, let actor = originalIdentity?.actorID.uuidString, let destinationID,
+        guard authorized, let ledgerID, let originalIdentity, let destinationID,
               ledger.ready, destination?.id == destinationID else { throw DinnerPlanningError.forbidden }
-        return .init(scope: .local(workspaceID: ledgerID), actorID: actor, shopID: destinationID,
+        let actor = originalIdentity.actorID.uuidString
+        return .init(scope: .local(workspaceID: ledgerID), actorID: actor, receiptOwner: originalIdentity.mealFeedbackOwner, shopID: destinationID,
             assignedShopperID: actor, canPlan: true, canReadBudget: false, hasPaidTools: membership.model?.hasPaidAccess == true,
             roleRevision: 0, verifiedAt: now, validUntil: now.addingTimeInterval(30))
     }
@@ -583,10 +584,10 @@ struct SavedDinnerHandoffView: View {
         showIngredientChoices = !omitted.isEmpty
     }
     private var priorReceipts: [(Date, DinnerGroceryReceipt)] {
-        guard authorized, let shop = destination, shop.id == destinationID else { return [] }
+        guard authorized, let originalIdentity, let ledgerID, let shop = destination, shop.id == destinationID else { return [] }
         return shop.revisions.reversed().compactMap { revision in
-            guard let value = revision.savedDinnerReceipt, value.actor == originalIdentity?.actorID.uuidString,
-                  value.workspaceID == ledgerID, value.recipeID == recipe.id,
+            guard let value = revision.savedDinnerReceipt,
+                  value.belongs(to: originalIdentity.actorID.uuidString, owner: originalIdentity.mealFeedbackOwner, workspaceID: ledgerID), value.recipeID == recipe.id,
                   value.recipeRevision == recipe.revision, value.fromCatalog == (isCatalog ? true : nil) else { return nil }
             return (revision.createdAt, value)
         }
@@ -654,7 +655,7 @@ struct SavedDinnerHandoffView: View {
     private func countLabel(_ review: SavedDinnerReview, saved: Bool = false) -> String {
         if shortfall != nil, let row = review.receipt.changes.first, let added = row.added {
             return groceryReceiptText(saved ? "Added %1$@ of %2$@ to %3$@" : "Add %1$@ of %2$@ to %3$@",
-                                      groceryReceiptAmount(added), row.name, review.destinationTitle)
+                                      groceryReceiptAmount(added, named: row.name), row.name, review.destinationTitle)
         }
         let count = review.ingredients.count
         if count == 1 {
@@ -673,7 +674,7 @@ struct SavedDinnerHandoffView: View {
 
     @ViewBuilder private func shortfallReview(_ row: DinnerGroceryReceipt.Change, shop: ShoppingLedger) -> some View {
         Text(verbatim: row.name).font(.headline)
-        Text(groceryReceiptText("Needed for this recipe · %@", groceryReceiptAmount(row.added)))
+        Text(groceryReceiptText("Needed for this recipe · %@", groceryReceiptAmount(row.added, named: row.name)))
             .accessibilityIdentifier("dinner.handoff.amount." + row.id.uuidString)
         // Read existing demand from the actual list. These rows can have
         // independent owners or unknown units, so they never reduce this deficit.
@@ -683,7 +684,7 @@ struct SavedDinnerHandoffView: View {
         ForEach(lines) { line in
             ForEach(shop.contributions(forLineID: line.id)) { source in
                 Text(groceryReceiptText("Already listed · %1$@ · %2$@", existingSource(source, in: shop),
-                                        source.quantity.map { groceryReceiptAmount($0) } ?? pantryText("Amount unknown")))
+                                        groceryReceiptSourceAmount(source)))
                     .foregroundStyle(Theme.secondary)
             }
         }
@@ -698,9 +699,9 @@ struct SavedDinnerHandoffView: View {
            let day = meal.scheduledDay {
             return meal.title + " · " + DinnerWeekDate.label(day, locale: .current)
         }
-        if source.source == .manual,
+        if source.source == .manual, let originalIdentity, let ledgerID,
            let receipt = shop.revisions.lazy.compactMap(\.savedDinnerReceipt).first(where: { saved in
-               saved.workspaceID == ledgerID && saved.actor == originalIdentity?.actorID.uuidString &&
+               saved.belongs(to: originalIdentity.actorID.uuidString, owner: originalIdentity.mealFeedbackOwner, workspaceID: ledgerID) &&
                    saved.changes.contains(where: { $0.contributionID == source.id })
            }) {
             if receipt.recipeID == recipe.id && receipt.recipeRevision == recipe.revision { return recipe.title }
@@ -720,7 +721,7 @@ struct SavedDinnerHandoffView: View {
                 Label(groceryReceiptText(status == .withdrawn ? "Addition undone" : "Saved addition"), systemImage: "checkmark.circle")
                     .font(.headline).accessibilityIdentifier("dinner.handoff.saved")
                 Text(verbatim: recipe.title).font(.system(.title2, design: .serif, weight: .semibold))
-                Text(groceryReceiptText("Added %1$@ of %2$@ to %3$@", groceryReceiptAmount(amount), row.name, shop.title))
+                Text(groceryReceiptText("Added %1$@ of %2$@ to %3$@", groceryReceiptAmount(amount, named: row.name), row.name, shop.title))
                     .accessibilityIdentifier("dinner.handoff.amount." + row.id.uuidString)
                 if savedReceipt == nil && status != .withdrawn {
                     Text(groceryReceiptText("Previous addition. Opening this receipt adds nothing."))
@@ -847,8 +848,30 @@ struct SavedDinnerHandoffView: View {
     }
 }
 
-private func groceryReceiptAmount(_ quantity: Quantity?) -> String {
+func groceryReceiptSourceAmount(_ source: LedgerContribution) -> String {
+    guard source.reviewedPackages == nil, let amount = source.quantity else { return source.sourceQuantityLabel }
+    return groceryReceiptAmount(amount, named: source.productName)
+}
+
+func groceryReceiptAmount(_ quantity: Quantity?, named name: String? = nil) -> String {
     guard let quantity else { return pantryText("Amount unknown") }
+    // A reviewed count may carry an explicit measure in its source literal.
+    // Aggregated and derived amounts have no such qualifier. Never borrow one
+    // from the full recipe or an adjacent shopping contribution.
+    if quantity.unit == .count, let name {
+        var words = ListQuantityParser.itemTokens(quantity.originalLiteral)
+        if (try? ListQuantityParser.takeAmount(from: &words, allowingWords: true, allowingDecimalComma: true)) == quantity.amount,
+           let measure = words.popFirst(), measure.allSatisfy(\.isLetter) {
+            if let first = words.first, ["of", "de"].contains(first.lowercased()) { words = words.dropFirst() }
+            let countUnits = ["bunch", "bunches", "manojo", "manojos", "slice", "slices", "rebanada", "rebanadas",
+                              "bag", "bags", "bolsa", "bolsas", "bottle", "bottles", "botella", "botellas",
+                              "carton", "cartons", "cartón", "cartones"]
+            if (ListQuantityParser.isPackMarker(measure) && measure.lowercased() != "x" || countUnits.contains(measure.lowercased())),
+               words.isEmpty || words.joined(separator: " ").localizedCaseInsensitiveCompare(name) == .orderedSame {
+                return cookingAmount(quantity.amount) + " " + measure
+            }
+        }
+    }
     if quantity.unit == .cup, quantity.amount > .zero, quantity.amount < .one {
         return groceryReceiptText("%@ cup", cookingAmount(quantity.amount))
     }
@@ -878,7 +901,7 @@ private struct SavedDinnerGroceryDetail: View {
               !ledger.hasPendingLedgerDeletion, !ledger.hasPendingPantryProjection, ledger.sourceWorkspaceID == workspaceID,
               CapturePrivateIdentity.current(access: access, household: household) == owner else { return nil }
         return ledger.workspace.dinnerGroceryDetail(shopID: shopID, receiptID: receiptID, ingredientID: ingredientID,
-                                                   workspaceID: workspaceID, actor: owner.actorID.uuidString)
+                                                   workspaceID: workspaceID, actor: owner.actorID.uuidString, owner: owner.mealFeedbackOwner)
     }
 
     var body: some View {

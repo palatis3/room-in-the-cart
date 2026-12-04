@@ -13,7 +13,7 @@ extension ShoppingLedger {
         guard case let .local(workspaceID) = access.scope,
               let index = revisions.firstIndex(where: { $0.id == receiptID }),
               let receipt = revisions[index].savedDinnerReceipt, receipt.id == receiptID,
-              receipt.actor == access.actorID, receipt.workspaceID == workspaceID,
+              receipt.belongs(to: access.actorID, owner: access.receiptOwner, workspaceID: workspaceID),
               receipt.occurrenceID == nil, receipt.changes.count == 1,
               let row = receipt.changes.first, let amount = row.added, amount.amount > .zero
         else { throw DinnerPlanningError.forbidden }
@@ -26,11 +26,36 @@ extension ShoppingLedger {
               source.removedAt == nil, source.source == .manual, source.lineID == line.id,
               source.quantity == amount, source.productName == row.name,
               !allocations.contains(where: { $0.supplyContributionID == source.id || $0.demandContributionID == source.id }),
-              // Older revisions lack row-level edit history. Only these subsequent
-              // operations are known to append without rewriting an existing source.
-              later.allSatisfy({ $0.operation == "addManualLine" || $0.operation == "savedDinnerGroceries" })
+              changesAllowWithdrawal(later, from: line.id)
         else { return .changed }
         return .available
+    }
+
+    private func changesAllowWithdrawal(_ later: ArraySlice<LedgerRevision>, from lineID: UUID) -> Bool {
+        // commitImport's immutable review identifies the destination chosen for each
+        // entry. Its base revision ties it to the edit even when timestamps coincide.
+        let batches = Dictionary(grouping: importBatches, by: \.preview.baseRevision)
+        for edit in later {
+            switch edit.operation {
+            case "addManualLine", "savedDinnerGroceries": continue
+            case "commitImport":
+                guard let matches = batches[edit.number - 1], matches.count == 1, let batch = matches.first,
+                      batch.preview.shopID == id, batch.undoneAt == nil else { return false }
+                var applied: [UUID] = []
+                for entry in batch.preview.lines {
+                    switch batch.decisions[entry.id] ?? .addNew {
+                    case .skip: continue
+                    case .addNew: guard entry.proposedLineID != lineID else { return false }
+                    case .addToLine(let target), .mergeDuplicate(let target):
+                        guard target != lineID else { return false }
+                    }
+                    applied.append(entry.id)
+                }
+                guard applied == batch.contributionIDs else { return false }
+            default: return false
+            }
+        }
+        return true
     }
 
     public mutating func withdrawDinnerAddition(receiptID: UUID, expectedRevision: UUID,

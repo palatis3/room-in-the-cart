@@ -12,6 +12,7 @@ public struct DinnerAccessContext: Equatable, Sendable {
     public enum Scope: Equatable, Sendable { case local(workspaceID: UUID), household(id: String) }
     public let scope: Scope
     public let actorID: String
+    public let receiptOwner: String?
     public let shopID: UUID
     public let assignedShopperID: String
     public let canPlan: Bool
@@ -21,10 +22,10 @@ public struct DinnerAccessContext: Equatable, Sendable {
     public let verifiedAt: Date
     public let validUntil: Date
     public let sharedCommitAuthorized: Bool
-    public init(scope: Scope, actorID: String, shopID: UUID, assignedShopperID: String,
+    public init(scope: Scope, actorID: String, receiptOwner: String? = nil, shopID: UUID, assignedShopperID: String,
                 canPlan: Bool, canReadBudget: Bool, hasPaidTools: Bool, roleRevision: Int,
                 verifiedAt: Date, validUntil: Date, sharedCommitAuthorized: Bool = false) {
-        self.scope = scope; self.actorID = actorID; self.shopID = shopID
+        self.scope = scope; self.actorID = actorID; self.receiptOwner = receiptOwner; self.shopID = shopID
         self.assignedShopperID = assignedShopperID; self.canPlan = canPlan
         self.canReadBudget = canReadBudget; self.hasPaidTools = hasPaidTools
         self.roleRevision = roleRevision; self.verifiedAt = verifiedAt; self.validUntil = validUntil

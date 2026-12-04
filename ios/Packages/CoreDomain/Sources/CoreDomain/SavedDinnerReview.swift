@@ -41,7 +41,7 @@ public struct SavedDinnerReview: Identifiable, Sendable {
                 pantryReview: (match: PantryMealMatcher.Review, originID: UUID)? = nil, reservedFoods: Set<UUID> = [],
                 omittedIngredientIDs: Set<UUID>? = nil, rememberChoices: Bool = false, newList: ShoppingLedger? = nil,
                 catalog: [MealTemplate]? = nil, shortfall: DinnerShoppingShortfall? = nil) throws {
-        guard case let .local(localID) = access.scope else { throw DinnerPlanningError.forbidden }
+        guard case let .local(localID) = access.scope, let owner = access.receiptOwner, DinnerGroceryReceipt.validOwner(owner) else { throw DinnerPlanningError.forbidden }
         originalSelection = workspace.selectedShopID
         self.newList = newList
         let stored = workspace.shops.first { $0.id == access.shopID }
@@ -138,7 +138,7 @@ public struct SavedDinnerReview: Identifiable, Sendable {
                 changes[index].contributionID = UUID()
             }
         }
-        receipt = DinnerGroceryReceipt(id: id, recipeID: recipe.id, recipeRevision: recipe.revision, actor: actor,
+        receipt = DinnerGroceryReceipt(id: id, recipeID: recipe.id, recipeRevision: recipe.revision, actor: actor, owner: owner,
             workspaceID: localID, plannedDay: plannedDay, occurrenceID: proposal?.changes.compactMap { change in
                 if case .choose(let meal) = change { return meal.occurrenceID }; return nil
             }.first, rememberedOmissions: rememberChoices && plansDinner ? omitted.sorted { $0.uuidString < $1.uuidString } : nil,
@@ -154,7 +154,7 @@ public struct SavedDinnerReview: Identifiable, Sendable {
 
     public func validateDestination(in workspace: LedgerWorkspace, access: DinnerAccessContext, phase: BasketPhase, at now: Date,
                                     catalog: [MealTemplate]? = nil, pantryBasis: LedgerCanonicalPackStockEvidence.Basis? = nil) throws {
-        guard access.scope == scope, access.actorID == actor else { throw DinnerPlanningError.forbidden }
+        guard access.scope == scope, access.actorID == actor, access.receiptOwner == receipt.owner else { throw DinnerPlanningError.forbidden }
         try access.validate(shopID: shopID, at: now, applying: true)
         guard phase == .draft else { throw DinnerPlanningError.lockedBasket }
         let stored = workspace.shops.first { $0.id == shopID }
@@ -174,7 +174,7 @@ public struct SavedDinnerReview: Identifiable, Sendable {
 
     public func apply(to workspace: inout LedgerWorkspace, access: DinnerAccessContext, phase: BasketPhase, at now: Date,
                       catalog: [MealTemplate]? = nil, pantryBasis: LedgerCanonicalPackStockEvidence.Basis? = nil) throws {
-        guard access.scope == scope, access.actorID == actor else { throw DinnerPlanningError.forbidden }
+        guard access.scope == scope, access.actorID == actor, access.receiptOwner == receipt.owner else { throw DinnerPlanningError.forbidden }
         try access.validate(shopID: shopID, at: now, applying: true)
         if isApplied(in: workspace) { return }
         try validateDestination(in: workspace, access: access, phase: phase, at: now, catalog: catalog, pantryBasis: pantryBasis)
@@ -222,6 +222,8 @@ public struct DinnerGroceryReceipt: Codable, Equatable, Sendable, Identifiable {
     public let recipeID: UUID
     public let recipeRevision: Int
     public let actor: String
+    /// Absent from older archives, which do not prove who added the groceries.
+    public let owner: String?
     public let workspaceID: UUID
     public let plannedDay: MealDay?
     public let occurrenceID: UUID?
@@ -230,7 +232,17 @@ public struct DinnerGroceryReceipt: Codable, Equatable, Sendable, Identifiable {
     public fileprivate(set) var fromCatalog: Bool? = nil
     public fileprivate(set) var reviewedShortfall: Bool? = nil
 
+    public func belongs(to actor: String, owner: String?, workspaceID: UUID) -> Bool {
+        guard let owner, self.owner == owner else { return false }
+        return self.actor == actor && self.workspaceID == workspaceID
+    }
+
+    static func validOwner(_ value: String) -> Bool {
+        value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+
     func validate(revision: LedgerRevision) throws {
+        if let owner, !Self.validOwner(owner) { throw LedgerError.invalid("dinnerReceiptOwner") }
         try plannedDay?.validate()
         let expected = occurrenceID == nil ? "savedDinnerGroceries" : "dinner:" + id.uuidString
         guard revision.operation == expected, occurrenceID != nil || id == revision.id,
@@ -319,10 +331,10 @@ extension LedgerWorkspace {
 
     /// Look up the saved identity in the original list each time the detail is read.
     public func dinnerGroceryDetail(shopID: UUID, receiptID: UUID, ingredientID: UUID,
-                                    workspaceID: UUID, actor: String) -> DinnerGroceryDetail? {
+                                    workspaceID: UUID, actor: String, owner: String?) -> DinnerGroceryDetail? {
         guard let shop = shops.first(where: { $0.id == shopID }),
               let receipt = shop.revisions.lazy.compactMap(\.savedDinnerReceipt).first(where: {
-                  $0.id == receiptID && $0.workspaceID == workspaceID && $0.actor == actor
+                  $0.id == receiptID && $0.belongs(to: actor, owner: owner, workspaceID: workspaceID)
               }), let saved = receipt.changes.first(where: { $0.id == ingredientID }) else { return nil }
 
         var lineID = saved.lineID
