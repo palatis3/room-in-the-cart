@@ -69,19 +69,36 @@
         }
       }
     },
-    "Plan dinner · %lld ingredients": {
+    "Plan and add %lld ingredients": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plan dinner · %lld ingredients"
+            "value": "Plan and add %lld ingredients"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Planear cena · %lld ingredientes"
+            "value": "Planear y agregar %lld ingredientes"
+          }
+        }
+      }
+    },
+    "Plan and add 1 ingredient": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan and add 1 ingredient"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planear y agregar 1 ingrediente"
           }
         }
       }

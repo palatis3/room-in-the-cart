@@ -645,8 +645,10 @@ struct SavedDinnerHandoffView: View {
     }
     private func confirmationLabel(_ review: SavedDinnerReview) -> String {
         guard review.plansDinner else { return countLabel(review) }
-        guard isCatalog else { return dinnerText(isTonight(review) ? "Plan for tonight" : "Plan for this day") }
-        return String(format: bookmarkText("Plan dinner · %lld ingredients"), locale: .current, Int64(review.receipt.changes.count))
+        let count = review.receipt.changes.count
+        guard isCatalog, count > 0 else { return dinnerText(isTonight(review) ? "Plan for tonight" : "Plan for this day") }
+        if count == 1 { return bookmarkText("Plan and add 1 ingredient") }
+        return String(format: bookmarkText("Plan and add %lld ingredients"), locale: .current, Int64(count))
     }
 
     private func countLabel(_ review: SavedDinnerReview, saved: Bool = false) -> String {
