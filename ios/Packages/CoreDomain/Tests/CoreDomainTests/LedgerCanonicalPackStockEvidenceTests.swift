@@ -17,13 +17,14 @@ final class LedgerCanonicalPackStockEvidenceTests: XCTestCase {
         let eligibility: [Evidence.LotEligibility]
         let basket: BasketPlan
     }
-    private func fixture(otherProtected: Bool = false, count: InventoryCount? = nil, receipt: Bool = false) throws -> Fixture {
+    private func fixture(otherProtected: Bool = false, count: InventoryCount? = nil, receipt: Bool = false,
+                         lotName: String = "Wraps", requiredName: String = "Dinner", requiredAmount: Quantity? = nil) throws -> Fixture {
         var shop = ShoppingLedger()
         let line = try shop.addManualLine(name: "Wraps", quantity: q(12))
         let supply = try XCTUnwrap(shop.contributions(forLineID: line).first?.id)
         try shop.addProtectedNeed(name: "Wraps", quantity: q(4), purpose: "Lunch", within: supply)
         let origin = UUID(), lotID = UUID(), observation = UUID()
-        let required = StockNeed(id: UUID(), foodID: line, name: "Dinner", amount: q(8), priority: .required)
+        let required = StockNeed(id: UUID(), foodID: line, name: requiredName, amount: requiredAmount ?? q(8), priority: .required)
         let protected = StockNeed(id: UUID(), foodID: line, name: "Lunch", amount: q(4), priority: .protected)
         let requiredID = UUID(), protectedID = UUID()
         var claims = [InventoryReservation(id: requiredID, originID: origin, revision: 1, foodID: line,
@@ -37,7 +38,7 @@ final class LedgerCanonicalPackStockEvidenceTests: XCTestCase {
         let source: InventorySource = receipt
             ? .receipt(originID: origin, key: .init(sourceEventID: "delivery", orderLineID: line, branchID: "Main", segmentID: "one"))
             : .manual(originID: origin, sourceID: UUID())
-        let lot = InventoryLot(id: lotID, foodID: line, name: "Wraps", source: source, revision: 1, location: .freezer,
+        let lot = InventoryLot(id: lotID, foodID: line, name: lotName, source: source, revision: 1, location: .freezer,
             unit: .count, count: count ?? .exact(q(12)), observationID: observation, confirmedAt: now, updatedAt: now)
         let basket = try BasketPlan(id: shop.id, revisionID: UUID(),
             lines: [.init(id: line, name: "Wraps", quantity: q(12), expectedCost: .unknown(reason: "Review"))], createdAt: now)
@@ -89,6 +90,30 @@ final class LedgerCanonicalPackStockEvidenceTests: XCTestCase {
         XCTAssertEqual(proof.allocations.count, 1)
         let decoded = try JSONDecoder().decode(LedgerPackSelection.self, from: JSONEncoder().encode(choice))
         XCTAssertEqual(decoded, choice); XCTAssertNoThrow(try decoded.validate())
+    }
+
+    func testCheckoutCountUsesItsOwnLineNameAndUnprovenCountsProduceAUsableGrossPackReview() throws {
+        // Checkout retains the total grocery line's literal on the eight-unit
+        // remainder after four wraps have been assigned to a protected lunch.
+        let checkout = Quantity(amount: try Rational(8), unit: .count, originalLiteral: "12 Wraps")
+        for label in ["Freezer wraps", "Wraps at home"] {
+            let f = try fixture(lotName: label, requiredName: "Wraps", requiredAmount: checkout)
+            let proof = try evidence(f), choice = try choose(f, evidence: proof)
+            XCTAssertEqual(choice.request.confirmedAtHome?.amount, try Rational(12))
+            XCTAssertTrue(choice.isNoPurchase)
+            XCTAssertEqual(proof.allocations.count, 2)
+        }
+        for literal in ["12 boxes", "12 unreviewed measures", ""] {
+            let physical = Quantity(amount: try Rational(12), unit: .count, originalLiteral: literal)
+            let f = try fixture(count: .exact(physical), lotName: "Freezer wraps", requiredName: "Wraps", requiredAmount: checkout)
+            let proof = try evidence(f), choice = try choose(f, evidence: proof)
+            XCTAssertTrue(proof.allocations.isEmpty)
+            XCTAssertTrue(proof.partition.allSatisfy { $0.backed == nil && $0.issues.contains(.conversionUnknown) })
+            XCTAssertNil(choice.request.confirmedAtHome)
+            XCTAssertFalse(choice.isNoPurchase)
+            XCTAssertEqual(choice.request.needed?.amount, try Rational(12))
+            XCTAssertEqual(choice.selectedResult.packsToBuy, 2)
+        }
     }
 
     func testUnknownHeldAndIneligibleReceiptBackingNeverCreatesNoPurchase() throws {
