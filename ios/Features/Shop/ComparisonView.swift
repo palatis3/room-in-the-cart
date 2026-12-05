@@ -552,9 +552,11 @@ struct ComparisonView: View {
                 }
             }
             Section {
-                Text(tr("Item-only comparison")).font(.headline).accessibilityAddTraits(.isHeader)
-                Text(tr("Other groceries, fees and taxes are not included. This does not establish whether the whole pickup fits your budget."))
-                    .foregroundStyle(Theme.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(tr("Item-only comparison")).font(.headline).accessibilityAddTraits(.isHeader)
+                    ComparisonMetric(tr("Other groceries, fees and taxes are not included. This does not establish whether the whole pickup fits your budget."),
+                                     id: "comparison.scopeExplanation")
+                }
                 let stock = inputs.confirmedAtHome
                 let stockText = stock.map { pQuantity($0.originalLiteral, unit: $0.unit, singular: $0.amount == .one, language: nil) }
                 ComparisonMetric(ledgerFormat("Confirmed at home for this need: %@", stockText ?? recordsText("Not entered")),

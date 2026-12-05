@@ -2316,6 +2316,9 @@ final class RoomInTheCartUITests: XCTestCase {
         screenshot("Dark-largest-type-entry")
         compare()
         assertScope("Item-only comparison")
+        let scope = app.staticTexts["comparison.scopeExplanation"]
+        revealFullyInComparison(scope)
+        XCTAssertEqual(scope.label, "Other groceries, fees and taxes are not included. This does not establish whether the whole pickup fits your budget.")
         screenshot("Dark-largest-type-result-scope")
         assertMoney("aTotal", amount: "6.00")
         let totalFrame = app.staticTexts["aTotal"].frame
