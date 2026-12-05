@@ -1,6 +1,118 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Shop together": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shop together"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hacer la compra en compañía"
+          }
+        }
+      }
+    },
+    "Basket and checkout": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Basket and checkout"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canasta y pago"
+          }
+        }
+      }
+    },
+    "Last checked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last checked"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Última consulta"
+          }
+        }
+      }
+    },
+    "Closed shared shop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closed shared shop"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compra compartida cerrada"
+          }
+        }
+      }
+    },
+    "Current basket details are unavailable. Refresh the shared shop to check again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current basket details are unavailable. Refresh the shared shop to check again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los detalles actuales de la canasta no están disponibles. Actualiza la compra compartida para volver a consultarlos."
+          }
+        }
+      }
+    },
+    "Pick selected groceries together. The assigned shopper checks out.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick selected groceries together. The assigned shopper checks out."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busquen juntos los productos seleccionados. La persona asignada se encarga del pago."
+          }
+        }
+      }
+    },
+    "Choose groceries from this household shop and an adult to pick them with you. Your private list stays on this iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose groceries from this household shop and an adult to pick them with you. Your private list stays on this iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige productos de esta compra del hogar y a una persona adulta para buscarlos contigo. Tu lista privada se queda en este iPhone."
+          }
+        }
+      }
+    },
     "Open the invited dinner’s shop": {
       "localizations": {
         "en": {

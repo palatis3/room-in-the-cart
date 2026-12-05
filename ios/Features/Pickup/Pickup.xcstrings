@@ -1,6 +1,159 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Food at home": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Food at home"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alimentos en casa"
+          }
+        }
+      }
+    },
+    "List copies": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List copies"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copias de la lista"
+          }
+        }
+      }
+    },
+    "Meal shortfall": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meal shortfall"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que falta para la comida"
+          }
+        }
+      }
+    },
+    "Enter what the meal needs and what you have. Use your shopping list for groceries you want to buy.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter what the meal needs and what you have. Use your shopping list for groceries you want to buy."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingresa lo que necesitas para la comida y lo que tienes. Usa tu lista de compras para los alimentos que quieras comprar."
+          }
+        }
+      }
+    },
+    "Estimate from the reviewed prices. Record the actual charge when you close the pickup.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimate from the reviewed prices. Record the actual charge when you close the pickup."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta estimación usa los precios revisados. Registra el cargo real al cerrar la recogida."
+          }
+        }
+      }
+    },
+    "Reopen the private pickup to review dinner options.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen the private pickup to review dinner options."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a abrir la recogida privada para revisar las opciones de cena."
+          }
+        }
+      }
+    },
+    "Accepted dinner options": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accepted dinner options"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opciones de cenas aceptadas"
+          }
+        }
+      }
+    },
+    "Included with paid access": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Included with paid access"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incluido con el acceso de pago"
+          }
+        }
+      }
+    },
+    "Review a replacement dinner using the food that came home. Saved orders and charges stay as recorded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review a replacement dinner using the food that came home. Saved orders and charges stay as recorded."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa una cena de reemplazo con los alimentos que llegaron a casa. Los pedidos y cargos guardados se conservan tal como se registraron."
+          }
+        }
+      }
+    },
     "Order line %lld": {
       "extractionState": "manual",
       "localizations": {

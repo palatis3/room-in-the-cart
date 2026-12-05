@@ -24,8 +24,10 @@ struct ShoppingCSVImportView: View {
         WorkingForm {
             if authorize(), let shop = model.shop, shop.id == shopID {
                 Section {
-                    Text(verbatim: shop.title).font(.headline)
+                    WorkingRecordHeading(shop.title, detail: ledgerText("Match the columns, then choose which rows to add."),
+                                         systemImage: "tablecells")
                     Button(ledgerText("Choose a shopping CSV")) { choosingFile = true }
+                        .buttonStyle(.bordered)
                 }
                 if let table {
                     Section(ledgerText("Match spreadsheet columns")) {

@@ -10,9 +10,12 @@ struct ShoppingKitsView: View {
     var body: some View {
         JournalList {
             if let shop = model.shop, shop.id == shopID {
-                NavigationLink(shoppingText("Save a kit from this list")) {
+                NavigationLink {
                     ShoppingKitEditor(model: model, shop: shop, original: nil)
+                } label: {
+                    WorkingRouteLabel(shoppingText("Save a kit from this list"), detail: ledgerText("Choose groceries you want to reuse together."), systemImage: "square.stack")
                 }
+                .accessibilityLabel(shoppingText("Save a kit from this list"))
             }
             ForEach(model.workspace.shoppingLists.kits) { kit in
                 if let shop = model.shop, shop.id == shopID {
@@ -79,7 +82,9 @@ private struct ShoppingKitEditor: View {
 
     var body: some View {
         WorkingForm {
-            TextField(shoppingText("Kit name"), text: $draft.name)
+            WorkingField(shoppingText("Kit name")) {
+                TextField("", text: $draft.name).textFieldStyle(WorkingInputStyle())
+            }
             Section(shoppingText("Choose kit items")) {
                 ForEach($draft.rows) { $row in
                     Toggle(isOn: selection(row.id)) { ShoppingIntentLabel(row: row) }
@@ -151,13 +156,21 @@ private struct ShoppingKitItemEditor: View {
 
     var body: some View {
         WorkingForm {
-            TextField(shoppingText("Item name"), text: $name)
-            TextField(shoppingText("Quantity (optional)"), text: $amount)
+            WorkingField(shoppingText("Item name")) {
+                TextField("", text: $name).textFieldStyle(WorkingInputStyle())
+            }
+            WorkingField(shoppingText("Quantity (optional)")) {
+                TextField("", text: $amount).textFieldStyle(WorkingInputStyle())
+            }
             Picker(shoppingText("Unit"), selection: $unit) {
                 ForEach(UnitOfMeasure.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }
-            TextField(shoppingText("Brand or notes"), text: $notes, axis: .vertical)
-            TextField(shoppingText("Exclusions, one per line"), text: $exclusions, axis: .vertical)
+            WorkingField(shoppingText("Brand or notes")) {
+                TextField("", text: $notes, axis: .vertical).textFieldStyle(WorkingInputStyle())
+            }
+            WorkingField(shoppingText("Exclusions, one per line")) {
+                TextField("", text: $exclusions, axis: .vertical).textFieldStyle(WorkingInputStyle())
+            }
             Button(ledgerText("Done")) {
                 if let draft { row = draft; dismiss() }
             }.disabled(draft == nil)
@@ -274,9 +287,11 @@ struct PreviousGroceryTrips: View {
 
     private func tripLabel(_ source: ShoppingLedger) -> some View {
         VStack(alignment: .leading) {
-            Text(verbatim: source.title)
-            if !source.basis.branch.isEmpty { Text(verbatim: source.basis.branch) }
-            if let date = source.basis.slot ?? source.revisions.last?.createdAt { Text(date, style: .date) }
+            Text(verbatim: source.title).font(.headline).foregroundStyle(Theme.ink)
+            if !source.basis.branch.isEmpty { Text(verbatim: source.basis.branch).foregroundStyle(Theme.secondary) }
+            if let date = source.basis.slot ?? source.revisions.last?.createdAt {
+                Text(date, style: .date).font(.subheadline).foregroundStyle(Theme.secondary)
+            }
         }
     }
 }

@@ -21,9 +21,14 @@ struct FamilyInboxContextLink: View {
     var body: some View {
         SharedPickingLink(household: household)
         if let scope = contextualScope(household), scope.permits(.inbox), household.canReviewHouseholdRequests {
-            NavigationLink(ht("Review family requests"), value:
-                RestorableDestination.household(.inbox, HouseholdNavigationIdentity(scope)))
-                .frame(minHeight: 44).accessibilityIdentifier("shop.familyInbox")
+            NavigationLink(value: RestorableDestination.household(.inbox, HouseholdNavigationIdentity(scope))) {
+                WorkingRouteLabel(ht("Review family requests"), detail: household.projection?.household.label,
+                                  systemImage: "tray.full")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(ht("Review family requests"))
+            .accessibilityValue(household.projection?.household.label ?? "")
+            .accessibilityIdentifier("shop.familyInbox")
         }
     }
 }

@@ -730,7 +730,8 @@ struct ShopView: View {
         VStack(alignment: .leading, spacing: 8) {
             if surfaces.scope != nil, !surfaces.entries.isEmpty {
                 Button { showingSharedTextDrafts = true } label: {
-                    ShopToolLabel(SurfaceCopy.text("Shared grocery drafts"), "tray.and.arrow.down", chevron: true)
+                    ShopToolLabel(SurfaceCopy.text("Shared grocery drafts"), "tray.and.arrow.down",
+                                  detail: shoppingText("Review groceries sent to this iPhone."))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("shop.sharedGroceryDrafts")
@@ -738,22 +739,24 @@ struct ShopView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if ledger.shop == nil {
                     RestorableShoppingListLink {
-                        ShopToolLabel(ledgerText("Open shopping list"), "list.bullet", chevron: true)
+                        ShopToolLabel(ledgerText("Open shopping list"), "checklist")
                     }
                     Divider()
                 }
                 NavigationLink { NewComparisonDestination() } label: {
-                    ShopToolLabel(tr("Compare pack prices"), "arrow.left.arrow.right", chevron: true)
+                    ShopToolLabel(tr("Compare pack prices"), "scalemass",
+                                  detail: shoppingText("See what you’ll spend and what each unit costs."))
                 }.accessibilityIdentifier("newComparison")
             }
             .buttonStyle(.plain)
-            .overlay(alignment: .top) { Divider() }
-            .overlay(alignment: .bottom) { Divider() }
+            .padding(.horizontal, 12)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             if ledger.shop != nil {
                 FirstListResumeButton(model: ledger, showingEditor: showingFirstList) { showingFirstList = true }
             }
             DisclosureGroup(isExpanded: $showingMoreTools) { secondaryShopTools } label: {
-                Text(quickGroceryText("More shopping tools")).font(.headline)
+                Label(quickGroceryText("More shopping tools"), systemImage: "slider.horizontal.3")
+                    .font(.headline).foregroundStyle(Theme.ink)
             }
             .disclosureGroupStyle(LabeledFormDisclosureStyle(label: quickGroceryText("More shopping tools"), identifier: Self.moreToolsID))
             .id(Self.moreToolsID)
@@ -763,42 +766,61 @@ struct ShopView: View {
     private var secondaryShopTools: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { settingsEntry = .household } label: {
-                ShopToolLabel(quickGroceryText("Household settings"), "person.2", chevron: true)
+                ShopToolLabel(quickGroceryText("Household settings"), "person.2",
+                              detail: shoppingText("Review household access and planning options."))
             }
             .accessibilityIdentifier("shop.familySharing")
+            Divider()
             if ledger.shop == nil {
-                Button { showingStandingList = true } label: { ShopToolLabel(shoppingText("Standing list"), "list.star") }
-                    .disabled(!ledger.ready).accessibilityIdentifier("shop.standingList")
+                Button { showingStandingList = true } label: {
+                    ShopToolLabel(shoppingText("Standing list"), "list.star",
+                                  detail: shoppingText("Keep regular buys ready for a future trip."))
+                }
+                .disabled(!ledger.ready).accessibilityIdentifier("shop.standingList")
+                Divider()
             }
             if canReviewCheckout {
                 NavigationLink { CheckOneChangeView() } label: {
-                    ShopToolLabel(ledger.shop == nil ? CheckOneChangeView.title : tr("Review checkout"), "cart")
+                    ShopToolLabel(ledger.shop == nil ? CheckOneChangeView.title : tr("Review checkout"), "cart",
+                                  detail: shoppingText(ledger.shop == nil ? "See how one change affects your pickup total." : "Review this list before preparing a pickup."))
                 }.accessibilityIdentifier("shop.checkOneChange")
+                Divider()
             }
-            NavigationLink { UrgentRepairView(model: pickup).environment(\.pickupLedger, ledger) } label: {
-                ShopToolLabel(UrgentRepairView.entryTitle, "fork.knife", chevron: true)
-            }.accessibilityIdentifier("urgentRepairShortcut")
-            pantryShortcut
-            NavigationLink { DeviceSurfacesEntry(composition: surfaces) } label: {
-                ShopToolLabel(SurfaceCopy.text("Device shortcuts"), "iphone")
-            }.accessibilityIdentifier("deviceShortcuts")
             if !pickup.journeys.isEmpty {
                 NavigationLink { PickupHomeView(model: pickup).environment(\.pickupLedger, ledger) } label: {
-                    ShopToolLabel(tr("Pickup, repairs and handoffs"), "shippingbox")
+                    ShopToolLabel(tr("Pickup, repairs and handoffs"), "shippingbox",
+                                  detail: shoppingText("Reopen a pickup, record what arrived or prepare a handoff."))
                 }
+                Divider()
             }
-        }.buttonStyle(.plain)
+            NavigationLink { UrgentRepairView(model: pickup).environment(\.pickupLedger, ledger) } label: {
+                ShopToolLabel(UrgentRepairView.entryTitle, "fork.knife",
+                              detail: shoppingText("Find another way to finish the meal."))
+            }.accessibilityIdentifier("urgentRepairShortcut")
+            if pickup.pantryRouteAvailable || pantryVoicePrompt?.holdsPresentation() == true || pickup.pantryRestartAvailable || retryPrivatePantry != nil {
+                Divider()
+                pantryShortcut
+            }
+            Divider()
+            NavigationLink { DeviceSurfacesEntry(composition: surfaces) } label: {
+                ShopToolLabel(SurfaceCopy.text("Device shortcuts"), "iphone",
+                              detail: shoppingText("Use widgets and shortcuts on this iPhone."))
+            }.accessibilityIdentifier("deviceShortcuts")
+        }
+        .padding(.horizontal, 12)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder private var pantryShortcut: some View {
         if pickup.pantryRouteAvailable || pantryVoicePrompt?.holdsPresentation() == true {
             if #available(iOS 18, *), household.projection?.canBrowseHouseholdTonight != true {
                 NavigationLink { PantrySetupView(pickup: pickup, ledger: ledger) } label: {
-                    ShopToolLabel(pantryText("My Pantry"), "cabinet")
+                    ShopToolLabel(pantryText("My Pantry"), "cabinet", detail: shoppingText("Check what you already have at home."))
                 }.accessibilityIdentifier("shop.myPantry")
             } else {
                 // iOS 17 needs a separate presentation when Shop observes pantry setup.
-                Button { showingPantry = true } label: { ShopToolLabel(pantryText("My Pantry"), "cabinet") }
+                Button { showingPantry = true } label: { ShopToolLabel(pantryText("My Pantry"), "cabinet", detail: shoppingText("Check what you already have at home.")) }
                     .accessibilityIdentifier("shop.myPantry")
             }
         } else if pickup.pantryRestartAvailable {
@@ -813,32 +835,28 @@ struct ShopView: View {
 private struct ShopToolLabel: View {
     let title: String
     let symbol: String
-    let chevron: Bool
-    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 44
+    let detail: String?
     @Environment(\.isEnabled) private var enabled
 
-    init(_ title: String, _ symbol: String, chevron: Bool = false) {
+    init(_ title: String, _ symbol: String, detail: String? = nil) {
         self.title = title
         self.symbol = symbol
-        self.chevron = chevron
+        self.detail = detail
     }
+
     var body: some View {
         HStack(spacing: 8) {
-            Label {
-                Text(title).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: symbol)
-            }
-            .font(.body.weight(.medium))
-            if chevron {
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.secondary).accessibilityHidden(true)
-            }
-        }.foregroundStyle(enabled ? Theme.action : Theme.secondary)
-            .padding(.vertical, 4)
-            .frame(maxWidth: .infinity, minHeight: max(44, rowHeight), alignment: .leading)
-            .contentShape(Rectangle())
+            WorkingRouteLabel(title, detail: detail, systemImage: symbol)
+            Image(systemName: "chevron.forward")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.secondary)
+                .accessibilityHidden(true)
+        }
+        .opacity(enabled ? 1 : 0.65)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityHint(detail ?? "")
     }
 }
 

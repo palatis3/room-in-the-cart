@@ -156,6 +156,8 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
             Group {
                 if !model.store.ready {
                     ProgressView()
+                } else if pickupOpening == .opening {
+                    DinnerPickupOpeningStatus(state: pickupOpening)
                 } else if model.shop == nil {
                     if let library = privateRecipeLibrary, let first = library.workspace.mealTemplates.first {
                         Section {
@@ -378,7 +380,8 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 listSheetClosed = false
                 firstList = DinnerFirstListOrigin(workspace: workspace, owner: owner, accessGeneration: workspaceAccess.generation)
             } label: {
-                JournalActionLabel(dinnerText("Plan a dinner"), systemImage: "calendar.badge.plus")
+                Label(dinnerText("Plan a dinner"), systemImage: "calendar.badge.plus")
+                    .labelStyle(.titleAndIcon)
             }
             .buttonStyle(PrimaryAction()).disabled(!model.editable)
             .accessibilityIdentifier("dinner.firstPlan")
@@ -1206,17 +1209,19 @@ private struct DinnerTonightPlan: View {
                     if !away {
                         ForEach(cooked) { claim in
                             Button { open(.cooked(claim.id)) } label: {
-                                DinnerCookedPortionsLabel(claim: claim)
+                                DinnerCookedPortionsLabel(claim: claim).foregroundStyle(Theme.ink)
                             }.buttonStyle(.borderless)
                         }
                         ForEach(meals) { meal in
                             Button { open(.planned(meal.id)) } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(verbatim: meal.title).font(.system(.title2, design: .serif, weight: .semibold))
+                                        .foregroundStyle(Theme.ink)
                                     Text(dinnerFormat("Servings: %@", meal.servings.description))
                                         .font(.body).foregroundStyle(Theme.secondary)
                                 }.frame(minHeight: 44, alignment: .leading)
                             }.buttonStyle(.borderless)
+                                .accessibilityIdentifier("dinner.tonight.meal.\(meal.id)")
                         }
                     }
                 }

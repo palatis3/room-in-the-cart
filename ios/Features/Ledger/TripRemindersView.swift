@@ -57,6 +57,10 @@ private struct TripReminderEditor: View {
             if let shop = model.shop, shop.id == shopID,
                let line = shop.lines.first(where: { $0.id == lineID && !$0.isTrashed && !$0.isHandled }) {
                 let marked = shop.mainTripReasonID == line.id
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: line.name).marketJournalTitle(.title2).accessibilityAddTraits(.isHeader)
+                    Text(verbatim: shop.title).font(.subheadline).foregroundStyle(Theme.secondary)
+                }
                 if marked || !line.isChecked {
                     Section(tripReminderText("Main reason for this trip")) {
                         if let other = shop.lines.first(where: { $0.id == shop.mainTripReasonID && $0.id != lineID && !$0.isTrashed }) {
@@ -74,7 +78,6 @@ private struct TripReminderEditor: View {
                     }
                 }
                 Section(tripReminderText("Before leaving home")) {
-                    Text(verbatim: line.name).font(.headline)
                     Button(line.emptyJug == nil ? tripReminderText("Remind me to bring the empty jug") : tripReminderText("Remove empty jug reminder")) {
                         Task {
                             await model.editShop(key: "trip-jug-setup-\(lineID)", shopID: shopID,

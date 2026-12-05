@@ -117,7 +117,9 @@ struct LedgerLayoutEditor: View {
                             Text(ledgerText("Create separate store")).tag(LedgerDepartmentOrderDraft.Store.new)
                         }
                         if draft.store == .new {
-                            TextField(ledgerText("Name for this store"), text: $draft.name)
+                            WorkingField(ledgerText("Name for this store")) {
+                                TextField("", text: $draft.name).textFieldStyle(WorkingInputStyle())
+                            }
                             if !isStoreNameValid { Text(ledgerText("Give this store its own short name.")) }
                         }
                         if draft.store != .current {

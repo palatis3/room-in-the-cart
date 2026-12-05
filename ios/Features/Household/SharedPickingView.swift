@@ -12,8 +12,9 @@ struct SharedPickingLink: View {
                     SharedPickingView(household: household, scope: scope)
                 }
             } label: {
-                Label(householdTripText("Live shared list"), systemImage: "person.2")
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                WorkingRouteLabel(householdTripText("Live shared list"),
+                                  detail: ht("Pick selected groceries together. The assigned shopper checks out."),
+                                  systemImage: "person.2")
             }.accessibilityIdentifier("household.sharedPicking")
         }
     }
@@ -34,14 +35,16 @@ private struct SharedPickingView: View {
     }
     var body: some View {
         WorkingForm {
-            #if DEBUG && targetEnvironment(simulator)
-            HouseholdTripOfflineControl()
-            #endif
+            if let notice = model.notice { Text(notice).accessibilityIdentifier("household.picking.notice") }
             if let page = model.page, page.expiry.map({ $0 > Date() }) ?? true {
                 if page.managed {
                     Section(householdTripText("Share household rows")) {
                         if editing { editor(page) }
                         else {
+                            if page.permissionId == nil {
+                                Text(ht("Choose groceries from this household shop and an adult to pick them with you. Your private list stays on this iPhone."))
+                                    .font(.subheadline)
+                            }
                             if let id = page.recipientId, let person = page.members.first(where: { $0.id == id }) {
                                 LabeledContent(householdTripText("Picking with"), value: person.label)
                             }
@@ -58,6 +61,7 @@ private struct SharedPickingView: View {
                 if let until = page.expiry {
                     Section {
                         LabeledContent(householdTripText("Shared until"), value: until.formatted(date: .abbreviated, time: .shortened))
+                    } footer: {
                         Text(householdTripText("Both adults can mark the shared items as picked. The assigned shopper handles checkout."))
                     }
                     let pendingIDs = Set(model.pending.filter { $0.intent.operation.permissionId == page.permissionId }.map { $0.intent.operation.rowId })
@@ -82,9 +86,11 @@ private struct SharedPickingView: View {
                     }
                 }
             }
-            if let notice = model.notice { Text(notice).accessibilityIdentifier("household.picking.notice") }
             Button(householdTripText("Refresh shared rows")) { Task { await model.refresh() } }
             if model.busy { ProgressView(ht("Checking service…")) }
+            #if DEBUG && targetEnvironment(simulator)
+            HouseholdTripOfflineControl()
+            #endif
         }
         .disabled(model.busy)
         .navigationTitle(householdTripText("Live shared list"))
@@ -190,15 +196,17 @@ private struct SharedPickingRowView: View {
     @State private var packs = 1
     var body: some View {
         Section {
-            Text(verbatim: row.label).font(.headline)
-                .accessibilityIdentifier("household.picking.row." + row.id.uuidString.lowercased())
-            Text(SharedPickingDepartments.Choice(label: row.label).title)
-                .font(.subheadline).foregroundStyle(.secondary)
-            LabeledContent(householdTripText("Packs picked"), value: String(format: householdTripText("%lld of %lld"),
-                locale: .current, Int64(row.picked), Int64(row.packs)))
-            if let actor = row.claimedByLabel { LabeledContent(householdTripText("Claimed by"), value: actor) }
-            else if row.remaining > 0 { Text(householdTripText("Unclaimed")) }
-            if let actor = row.lastActorLabel { LabeledContent(householdTripText("Last changed by"), value: actor) }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(verbatim: row.label).font(.headline)
+                    .accessibilityIdentifier("household.picking.row." + row.id.uuidString.lowercased())
+                Text(SharedPickingDepartments.Choice(label: row.label).title)
+                    .font(.subheadline).foregroundStyle(.secondary)
+                LabeledContent(householdTripText("Packs picked"), value: String(format: householdTripText("%lld of %lld"),
+                    locale: .current, Int64(row.picked), Int64(row.packs))).monospacedDigit()
+                if let actor = row.claimedByLabel { LabeledContent(householdTripText("Claimed by"), value: actor) }
+                else if row.remaining > 0 { Text(householdTripText("Unclaimed")) }
+                if let actor = row.lastActorLabel { LabeledContent(householdTripText("Last changed by"), value: actor) }
+            }
             if let change = model.pending.first(where: { $0.intent.operation.rowId == row.id }) {
                 Label(householdTripText(change.intent.operation.action == .release ? "Release awaiting confirmation" : "Pending"), systemImage: "clock")
                 if let count = change.intent.operation.packs { LabeledContent(householdTripText("Packs awaiting confirmation"), value: count.formatted()) }

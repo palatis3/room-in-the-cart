@@ -39,7 +39,17 @@ struct PickupFallbackReviewEntry: View {
                                             (try? canonicalSupply(for: journey))?.basis == canonical?.basis }, select: select)
                     .id("\(journey.id)/\(journey.revision)/\(state.revisionID)/\(shop?.revisionID.uuidString ?? "")/\(stockIdentity(canonical))")
                 } else { Text(pantryText("Could not load a complete pantry. No partial availability is shown.")).padding() }
-            } else { Text(dinnerText("This assisted tool requires paid access. Manual dinner editing remains available.")).padding() }
+            } else {
+                WorkingForm {
+                    if scenePhase == .active, access.unlocked, !household.locked, membership.model?.hasPaidAccess != true {
+                        WorkingRecordHeading(pTr("Accepted dinner options"),
+                                             detail: dinnerText("This assisted tool requires paid access. Manual dinner editing remains available."),
+                                             systemImage: "lock")
+                    } else {
+                        Text(pTr("Reopen the private pickup to review dinner options."))
+                    }
+                }
+            }
         }.navigationTitle(dinnerText("Recover with an accepted dinner"))
             .task { if !ledger.ready { await ledger.open() } }
     }
@@ -75,11 +85,6 @@ private struct PickupFallbackReviewView: View {
         let best = review.isReviewed ? rankedBest(at: now) : nil
         WorkingForm {
             Section {
-                if canonical != nil {
-                    Text(dinnerText("Only current confirmed pantry food can feed a fallback. Other needs stay reserved; these instructions do not release or replace them."))
-                } else {
-                    Text(dinnerText("Only checked usable food from this pickup and its confirmed stock can feed a fallback. All other named needs stay reserved."))
-                }
                 Picker(dinnerText("Need to repair"), selection: $review.draft.target) {
                     Text(dinnerText("Choose a meal")).tag(UUID?.none)
                     ForEach(choices.filter { $0.priority != .protected && !journey.recoveryCurrentUrgent.filter(\.resolved).map(\.id).contains($0.id) }) { need in
@@ -104,6 +109,12 @@ private struct PickupFallbackReviewView: View {
                 TextField(dinnerFormat("Top-up fees and tax, including zero, %@", journey.currency.rawValue), text: $review.draft.topUpCharges)
                 TextField(dinnerText("Round-trip minutes for a top-up"), text: $review.draft.tripMinutes)
                 Toggle(dinnerText("Include repeated dinners in the review"), isOn: $review.draft.permitsRepeat)
+            } header: {
+                Text(pTr("Meal shortfall"))
+            } footer: {
+                Text(canonical != nil
+                     ? dinnerText("Only current confirmed pantry food can feed a fallback. Other needs stay reserved; these instructions do not release or replace them.")
+                     : dinnerText("Only checked usable food from this pickup and its confirmed stock can feed a fallback. All other named needs stay reserved."))
             }
             Section(dinnerText("Accepted fallbacks")) {
                 if library.isEmpty { Text(dinnerText("No household dinner is marked as an accepted fallback.")) }

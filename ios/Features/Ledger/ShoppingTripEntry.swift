@@ -152,9 +152,13 @@ struct TripItemDetail<SourceContent: View>: View {
                let line = shop.lines.first(where: { $0.id == lineID && !$0.isTrashed && !$0.isHandled }) {
                 let measure = TripMeasure(shop, line: line, packages: shop.itemPackages[lineID] ?? [])
                 Section {
-                    Text(verbatim: line.name).font(.headline)
-                    if let value = shop.tripAmountLabel(line, measure: measure) { Text(value) }
-                    if let note = measure?.packNote { Text(note) }
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(verbatim: line.name).marketJournalTitle(.title2).accessibilityAddTraits(.isHeader)
+                        if let value = shop.tripAmountLabel(line, measure: measure) {
+                            Text(value).font(.headline).monospacedDigit()
+                        }
+                        if let note = measure?.packNote { Text(note).font(.subheadline).foregroundStyle(Theme.secondary) }
+                    }
                     sourceContent(shop, line)
                     if authorize(), let workspaceID = model.sourceWorkspaceID {
                         NavigationLink(quickGroceryText("Check pantry stock")) {

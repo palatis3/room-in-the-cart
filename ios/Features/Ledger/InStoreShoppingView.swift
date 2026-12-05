@@ -230,7 +230,7 @@ struct InStoreShoppingView: View {
             }
             .onDisappear(perform: retirePickFeedback)
             .navigationTitle(typeSize.isAccessibilitySize ? shoppingText("In store") : shoppingText("Shop in store"))
-            .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if model.shop?.id == shopID && authorize() {
                     ToolbarItemGroup(placement: .topBarLeading) {
@@ -391,7 +391,7 @@ struct InStoreShoppingView: View {
                     reviews: filtering && dinnerFilterID != nil ? dinner.pending.filter { $0.id == dinnerFilterID } : dinner.pending,
                     matching: filtering ? pendingMatches : nil)
                 if !filtering {
-                    listAndStop(shop)
+                    listAndStop(shop, remaining: visible.count)
                     savedPlaceEntry(in: shop)
                     TripDepartureSection(model: model, shop: shop)
                 }
@@ -736,21 +736,25 @@ struct InStoreShoppingView: View {
             checklist.toolbar { closeSheet }
         case .options:
             List {
-                NavigationLink { checklist } label: {
-                    Label(shoppingText("Checklist in list order"), systemImage: "checklist")
+                Section(tripText("Basket tools")) {
+                    NavigationLink { checklist } label: {
+                        Label(shoppingText("Checklist in list order"), systemImage: "checklist")
+                    }
+                    .accessibilityIdentifier("inStoreOpenChecklist")
+                    NavigationLink { NewComparisonDestination() } label: {
+                        Label(tr("Compare pack prices"), systemImage: "arrow.left.arrow.right")
+                    }.accessibilityIdentifier("inStoreComparePacks")
+                    NavigationLink(pantryText("Buy this pack again")) { ShopPackLookupEntry(ledger: model, shopID: shopID) }
+                    PantryShelfPhotoLink()
                 }
-                .accessibilityIdentifier("inStoreOpenChecklist")
-                NavigationLink { NewComparisonDestination() } label: {
-                    Label(tr("Compare pack prices"), systemImage: "arrow.left.arrow.right")
-                }.accessibilityIdentifier("inStoreComparePacks")
-                NavigationLink(ledgerText("List order and aisles")) {
-                    LedgerLayoutEditor(model: model, shop: shop)
+                Section(tripText("List and sharing")) {
+                    NavigationLink(ledgerText("List order and aisles")) {
+                        LedgerLayoutEditor(model: model, shop: shop)
+                    }
+                    NavigationLink(tripText("Preview list copy")) { TripHandoffEntry(model: model, shopID: shopID) }
+                        .accessibilityIdentifier("tripShare.previewCopy")
+                    FamilyPermissionGuideLink(title: GuardianCopy.text("Child permissions")) { destination = nil }
                 }
-                NavigationLink(tripText("Preview list copy")) { TripHandoffEntry(model: model, shopID: shopID) }
-                    .accessibilityIdentifier("tripShare.previewCopy")
-                FamilyPermissionGuideLink(title: GuardianCopy.text("Child permissions")) { destination = nil }
-                NavigationLink(pantryText("Buy this pack again")) { ShopPackLookupEntry(ledger: model, shopID: shopID) }
-                PantryShelfPhotoLink()
                 InStoreDisplayToggle(owner: displayOwner)
             }.workingSurface().navigationTitle(ledgerText("List options")).toolbar { closeSheet }
         }
@@ -892,42 +896,55 @@ struct InStoreShoppingView: View {
         }
     }
 
-    @ViewBuilder private func listAndStop(_ shop: ShoppingLedger) -> some View {
+    private func listAndStop(_ shop: ShoppingLedger, remaining: Int) -> some View {
         let others = model.workspace.shops.filter { $0.id != shop.id }
-        if !others.isEmpty {
-            Section {
-                Button { choosingList = true } label: {
-                    HStack {
-                        Text(tripFormat("Shopping list · %@", shop.title)).font(.headline)
-                        Image(systemName: "chevron.down").imageScale(.small).accessibilityHidden(true)
+        let listLabel = tripFormat("Shopping list · %@", shop.title)
+        return Section {
+            VStack(alignment: .leading, spacing: 4) {
+                if others.isEmpty {
+                    Text(verbatim: shop.title).marketJournalTitle(.title2)
+                        .accessibilityLabel(listLabel)
+                        .accessibilityAddTraits(.isHeader)
+                } else {
+                    Button { choosingList = true } label: {
+                        HStack(spacing: 8) {
+                            Text(verbatim: shop.title).marketJournalTitle(.title2)
+                            Image(systemName: "chevron.down").font(.footnote.weight(.semibold))
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .accessibilityHint(tripText("Open another shopping list"))
-                .accessibilityIdentifier("inStoreListPicker")
-                .disabled(model.saving || model.hasPendingSave)
-                .confirmationDialog(tripText("Open another shopping list"), isPresented: $choosingList, titleVisibility: .visible) {
-                    ForEach(others, id: \.id) { item in
-                        Button(item.title) {
-                            Task {
-                                await model.selectShop(item.id, authorize: {
-                                    authorize() && model.shop?.id == shopID &&
-                                        model.workspace.shops.contains { $0.id == item.id }
-                                }, onSelected: { id in
-                                    if authorize() { openSelectedList(id) }
-                                })
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(listLabel)
+                    .accessibilityHint(tripText("Open another shopping list"))
+                    .accessibilityIdentifier("inStoreListPicker")
+                    .disabled(model.saving || model.hasPendingSave)
+                    .confirmationDialog(tripText("Open another shopping list"), isPresented: $choosingList, titleVisibility: .visible) {
+                        ForEach(others, id: \.id) { item in
+                            Button(item.title) {
+                                Task {
+                                    await model.selectShop(item.id, authorize: {
+                                        authorize() && model.shop?.id == shopID &&
+                                            model.workspace.shops.contains { $0.id == item.id }
+                                    }, onSelected: { id in
+                                        if authorize() { openSelectedList(id) }
+                                    })
+                                }
                             }
                         }
+                        Button(ledgerText("Cancel"), role: .cancel) {}
                     }
-                    Button(ledgerText("Cancel"), role: .cancel) {}
                 }
                 if !shop.currentStop.name.isEmpty, shop.currentStop.name != shop.title {
-                    Label(shop.currentStop.name, systemImage: "storefront").font(.headline)
+                    Label(shop.currentStop.name, systemImage: "storefront")
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
+                Text(tripFormat("To pick at this stop · %lld", Int64(remaining)))
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(Theme.ink)
+                    .accessibilityIdentifier("inStore.remainingAtStop")
             }
-        } else if !shop.currentStop.name.isEmpty {
-            Section { Label(shop.currentStop.name, systemImage: "storefront").font(.headline) }
+            .padding(.vertical, 3)
         }
     }
 
@@ -971,8 +988,7 @@ struct InStoreShoppingView: View {
         let showDepartment = !department.isEmpty && model.workspace.listLayout.layout(for: shop).mode != .aisle
         let photo = currentPhoto(for: line.id)
         let noteCaption: CurrentStopSourceCaption = hit?.noteCaption ?? .note
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
-        return layout {
+        return HStack(alignment: .top, spacing: 6) {
             Button {
                 let index = visible.firstIndex(where: { $0.id == line.id }) ?? 0
                 let others = visible.filter { $0.id != line.id }
@@ -1018,7 +1034,7 @@ struct InStoreShoppingView: View {
             .accessibilityFocused($focus, equals: .line(line.id))
             .accessibilityIdentifier("inStoreCheck-\(line.id)")
             Button { destination = .details(line.id) } label: {
-                Text(ledgerText("Details")).font(.subheadline.weight(.semibold))
+                Image(systemName: "info.circle").font(.title3)
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .accessibilityLabel(ledgerFormat("Details for %@", line.name))
@@ -1133,9 +1149,8 @@ struct InStoreShoppingView: View {
         }
         let price = shop.priceForCurrentPick(lineID: line.id).map { pickedPriceLabels($0).joined(separator: " · ") }
             ?? shoppingText("Price unknown · enter total")
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
         return VStack(alignment: .leading, spacing: 2) {
-            layout {
+            HStack(alignment: .top, spacing: 6) {
                 Button {
                     if line.tripUndo?.action == .pick { undo(line, in: shop) }
                     else { changePick(line, in: shop, checked: false, next: line.id) }
@@ -1145,7 +1160,8 @@ struct InStoreShoppingView: View {
                             .frame(minHeight: 44).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
                             nameSource(hit)
-                            Text(line.name).font(.headline).foregroundStyle(Theme.ink)
+                            Text(line.name).font(.body.weight(.semibold)).strikethrough(line.isChecked)
+                                .foregroundStyle(Theme.secondary)
                             if filtering { searchDetails(line, in: shop, hit: hit) }
                             TripRequestSummary(shop: shop, line: line)
                             if let amount { Text(verbatim: amount).foregroundStyle(Theme.secondary) }
@@ -1164,7 +1180,7 @@ struct InStoreShoppingView: View {
                 .disabled(model.saving || model.hasPendingSave)
 
                 Button { destination = .details(line.id) } label: {
-                    Text(ledgerText("Details")).font(.subheadline.weight(.semibold))
+                    Image(systemName: "info.circle").font(.title3)
                         .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel(ledgerFormat("Details for %@", line.name))

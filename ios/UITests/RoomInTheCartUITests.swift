@@ -1426,6 +1426,16 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(list.waitForExistence(timeout: 8))
         XCTAssertEqual(spanishFamilyUncheckedRows(), originalRows)
 
+        tap(app.buttons["ledgerListOptions"])
+        let householdSettings = app.buttons["ledger.householdSettings"]
+        // Native confirmation dialogs on older iOS versions expose button names only.
+        tap(householdSettings.exists ? householdSettings : app.buttons["Configuración del hogar"])
+        let settingsDone = app.buttons["settings.done"]
+        XCTAssertTrue(settingsDone.waitForExistence(timeout: 8))
+        tap(settingsDone)
+        XCTAssertTrue(list.waitForExistence(timeout: 8))
+        XCTAssertEqual(spanishFamilyUncheckedRows(), originalRows)
+
         tap(app.buttons["ledgerInStore"])
         tap(app.buttons["inStoreTripOptions"])
         tap(app.buttons["guardian.familyGuide"])
@@ -1991,6 +2001,19 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(largerPack.label.contains("48.00"), largerPack.label)
         XCTAssertTrue(largerPack.label.contains("4.00"), largerPack.label)
         screenshot("Precio por huevo del paquete de doce — es-MX AX5")
+
+        let choices = app.buttons["comparison.setAsidePack"]
+        revealFullyInComparison(choices)
+        choices.tap()
+        app.buttons["Paquete A"].tap()
+        revealFullyInComparison(checkout)
+        XCTAssertTrue(checkout.label.contains("Paquete B"), checkout.label)
+        let keptCost = element("comparison.singleTotal")
+        revealFullyInComparison(keptCost)
+        XCTAssertTrue(keptCost.label.contains("48.00"), keptCost.label)
+        XCTAssertFalse(element("comparisonCheckoutDifference").exists)
+        XCTAssertFalse(unitPrice.exists)
+
     }
 
     func testPesoComparisonReopensInEnglishAfterSpanishUSSelection() {
@@ -2248,7 +2271,7 @@ final class RoomInTheCartUITests: XCTestCase {
         }
 
         revealFullyInComparison(menu)
-        XCTAssertEqual(menu.label, "Descartar una opción")
+        XCTAssertEqual(menu.label, "Paquetes que quieres descartar")
         XCTAssertEqual(menu.value as? String, "Conservar ambas opciones")
         let largest = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
         let titleLine = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: largest).lineHeight
