@@ -81,9 +81,6 @@ import XCTest
     }
     private func approveSharedDraft() {
         assertText("Entered soup packs")
-        let meal = app.textFields["Meal name"]
-        reveal(meal)
-        XCTAssertEqual(meal.value as? String, "Fixture guest soup")
         openFoodReview()
         assertText("Fixture guest soup")
         reviewFoodAmounts()
@@ -196,6 +193,8 @@ import XCTest
         tap(app.buttons["Cancel shared shop edit"])
         XCTAssertEqual(element("fixture.s17.applications").label, "Fixture shared applications: 0")
         proposalFromShopper()
+        // The submitted proposal shows read-only meal facts in the shopper’s editor.
+        assertText("Fixture guest soup")
         approveSharedDraft()
         XCTAssertEqual(element("fixture.s17.proposals").label, "Fixture shared proposals: 1")
     }
