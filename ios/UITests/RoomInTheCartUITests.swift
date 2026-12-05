@@ -409,9 +409,14 @@ final class RoomInTheCartUITests: XCTestCase {
             if deny.waitForExistence(timeout: 1) { deny.tap() }
         }
         XCTAssertTrue(capture.exists)
+        let editor = app.textViews["capture.editor"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        XCTAssertEqual(editor.value as? String, "Brown rice")
         tap(capture.buttons["Cancel"])
         XCTAssertTrue(capture.waitForNonExistence(timeout: 8))
-        tap(app.navigationBars.buttons["Cancel"])
+        let groceries = app.navigationBars["Add groceries"]
+        XCTAssertTrue(groceries.waitForExistence(timeout: 8))
+        tap(groceries.buttons["Cancel"])
         XCTAssertTrue(field.waitForExistence(timeout: 8))
         XCTAssertEqual(field.value as? String, "Brown rice")
         let added = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "shop.inspect-", "Brown rice")).firstMatch

@@ -5352,13 +5352,15 @@ import XCTest
     }
 
     private func enterNeed(food: String, meal: String, required: String, available: String) {
-        // Enter a need in one editing session, then dismiss the keyboard for review.
-        for (label, value) in [("Ingredient", food), ("Meal or purpose", meal),
-                               ("Amount the meal needs", required), ("Amount you can use now", available)] {
+        let inputs = [("Ingredient", food), ("Meal or purpose", meal),
+                      ("Amount the meal needs", required), ("Amount you can use now", available)]
+        tap(app.textFields["Ingredient"])
+        for (index, input) in inputs.enumerated() {
+            let (label, value) = input
             let field = app.textFields[label]
-            tap(field)
             field.typeText(value)
             XCTAssertEqual(field.value as? String, value, "Review the entered value for \(label)")
+            if index < inputs.count - 1 { app.typeText("\n") }
         }
         let done = app.buttons.matching(NSPredicate(format: "identifier == %@", "Done")).firstMatch
         tap(done)
@@ -6023,8 +6025,21 @@ import XCTest
         let rotations = app.navigationBars["Rotations"]
         XCTAssertTrue(rotations.waitForExistence(timeout: 8))
         tap(rotations.buttons.firstMatch)
-        let tonight = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Rice supper")).firstMatch
-        tap(tonight)
+        let dinnersHome = app.navigationBars["Dinners"]
+        XCTAssertTrue(dinnersHome.waitForExistence(timeout: 8))
+        let tonight = app.buttons["Rice supper, Servings: 2"]
+        revealScrollableContent(tonight, initiallyUpward: false, entireRow: true)
+        // The Tonight card can pass under the navigation bar as the list settles.
+        var previousFrame = CGRect.null
+        let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard tonight.exists, tonight.isHittable else { return false }
+            let frame = tonight.frame
+            defer { previousFrame = frame }
+            return frame == previousFrame && frame.minY >= dinnersHome.frame.maxY
+                && frame.maxY <= self.app.tabBars.firstMatch.frame.minY
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 8), .completed)
+        tonight.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(app.navigationBars["Chosen dinner"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Rice supper"].exists)
         XCTAssertFalse(title.exists)
