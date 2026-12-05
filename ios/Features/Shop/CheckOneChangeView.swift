@@ -83,15 +83,14 @@ struct CheckOneChangeView: View {
     var body: some View {
         Group {
             if let shop = ledger.shop, shop.id == savedChoiceID {
-                List {
+                WorkingForm {
                     Section(changeText("Pickup draft saved")) {
-                        Text(shop.title)
-                        Text(shop.basis.branch)
+                        WorkingRecordHeading(shop.title, detail: shop.basis.branch, systemImage: "basket")
                         Text(comparisonCurrencyText(shop.basis.currency))
                         LabeledContent(pTr("Retailer preview total"), value: shop.basis.retailerPreview?.total.map(pMoney) ?? pTr("Unresolved"))
                     }
                     Button(pTr("Done")) { dismiss() }.accessibilityIdentifier("oneChange.finish")
-                }.workingSurface().navigationTitle(Self.title).navigationBarTitleDisplayMode(.inline)
+                }.navigationTitle(Self.title).navigationBarTitleDisplayMode(.inline)
             } else if ledger.shop != nil {
                 LedgerCheckoutEntry(ledger: ledger, pickup: pickup)
             } else {
@@ -126,7 +125,7 @@ struct CheckOneChangeView: View {
         .task { await ledger.open() }
         .sheet(item: $review) { frozen in
             NavigationStack {
-                List {
+                WorkingForm {
                     OneChangeEvidence(proof: frozen.proof, comparison: frozen.comparison)
                     Section {
                         Text(changeText("Save both retailer previews in a private draft named for this change. You can add the shopping list later."))
@@ -144,7 +143,7 @@ struct CheckOneChangeView: View {
                         .accessibilityIdentifier("oneChange.save")
                         if ledger.hasPendingSave || ledger.error != nil { LedgerSaveStatus(model: ledger) { review = nil } }
                     }
-                }.workingSurface().navigationTitle(changeText("Review this change")).navigationBarTitleDisplayMode(.inline)
+                }.navigationTitle(changeText("Review this change")).navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) {
                         Button(pTr("Cancel preview")) { review = nil }
                     } }
@@ -153,8 +152,10 @@ struct CheckOneChangeView: View {
     }
 
     private var contextFields: some View {
-        Section(changeText("Compare two retailer previews")) {
-            Text(changeText("Check one proposed change using the checkout totals shown by the retailer before and after it."))
+        Section {
+            WorkingRecordHeading(changeText("Compare two retailer previews"),
+                                 detail: changeText("Use the totals before and after the change."),
+                                 systemImage: "arrow.left.arrow.right")
             changeField(changeText("Proposed change"), $draft.change, id: "change")
             changeField(changeText("Store and branch"), $draft.branch, id: "branch")
             changeField(changeText("Source of these prices"), $draft.source, id: "source")
@@ -194,9 +195,9 @@ struct CheckOneChangeView: View {
     }
 
     private func changeField(_ title: String, _ value: Binding<String>, id: String, money: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(Theme.secondary)
-            TextField(title, text: value)
+        WorkingField(title, onTitleTap: { field = id }) {
+            TextField("", text: value)
+                .textFieldStyle(.roundedBorder)
                 .keyboardType(money ? .decimalPad : .default)
                 .focused($field, equals: id)
                 .accessibilityIdentifier("oneChange." + id)
@@ -209,11 +210,11 @@ struct SavedCheckoutChangeView: View {
     let proof: LedgerCheckoutChange
     let shopID: UUID
     var body: some View {
-        List {
+        WorkingForm {
             if let comparison = try? proof.comparison(for: shopID) {
                 OneChangeEvidence(proof: proof, comparison: comparison)
             } else { Text(changeText("The saved comparison could not be verified.")) }
-        }.workingSurface().navigationTitle(Self.title).navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle(Self.title).navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -221,8 +222,8 @@ private struct OneChangeEvidence: View {
     let proof: LedgerCheckoutChange
     let comparison: CheckoutComparison
     var body: some View {
-        Section(proof.name) {
-            Text(proof.basis.branch)
+        Section {
+            WorkingRecordHeading(proof.name, detail: proof.basis.branch, systemImage: "arrow.left.arrow.right")
             Text(comparisonCurrencyText(proof.basis.currency))
             Text(proof.basis.slot.map { ledgerDate($0, zone: proof.basis.timeZoneIdentifier) }
                  ?? changeText("Same pickup slot, time unrecorded"))
@@ -232,12 +233,12 @@ private struct OneChangeEvidence: View {
             }
             if let cap = proof.basis.cap { LabeledContent(pTr("Spending cap"), value: pMoney(cap)) }
         }
-        observation(changeText("Before this change"), proof.before, result: comparison.before)
-        observation(changeText("After this change"), proof.after, result: comparison.after)
         if let delta = comparison.change {
             LabeledContent(changeText("Change in checkout total"), value: pMoney(delta))
                 .font(.headline).monospacedDigit().accessibilityIdentifier("oneChange.difference")
         } else { Text(changeText("The difference is unresolved.")) }
+        observation(changeText("Before this change"), proof.before, result: comparison.before)
+        observation(changeText("After this change"), proof.after, result: comparison.after)
     }
 
     private func observation(_ title: String, _ observation: LedgerCheckoutChange.Observation, result: CheckoutResult) -> some View {

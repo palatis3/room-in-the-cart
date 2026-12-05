@@ -155,9 +155,21 @@ struct PickupOfferEditorView: View {
                 Text(pTr("Choose a line")).tag(UUID?.none)
                 ForEach(original == nil ? journey.retailerOrderLines : journey.pickup?.orderLines ?? []) { Text($0.name).tag(Optional($0.id)) }
             }.accessibilityIdentifier("pickup.offer.line").disabled(original != nil)
-            TextField(pTr("Replacement and offered pack"), text: $draft.replacement).accessibilityIdentifier("pickup.offer.replacement")
-            TextField(pTr("Required usable amount"), text: $draft.required).accessibilityIdentifier("pickup.offer.required")
-            TextField(pTr("Original amount still expected"), text: $draft.remaining).accessibilityIdentifier("pickup.offer.remaining")
+            WorkingField(pTr("Replacement and offered pack")) {
+                TextField("", text: $draft.replacement)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("pickup.offer.replacement")
+            }
+            WorkingField(pTr("Required usable amount")) {
+                TextField("", text: $draft.required)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("pickup.offer.required")
+            }
+            WorkingField(pTr("Original amount still expected")) {
+                TextField("", text: $draft.remaining)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("pickup.offer.remaining")
+            }
             if let line = journey.pickup?.orderLines.first(where: { $0.id == draft.lineID }) {
                 Text("\(pTr("Original order quantity")): \(pQuantity(line.ordered))")
                 Text("\(pTr("Required amount unit")): \(pTr((original?.required.unit ?? line.ordered.unit).rawValue))")
@@ -225,8 +237,11 @@ struct PickupOfferFacts: View {
     let journey: PickupJourney
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(offer.replacement).font(.headline)
-            if let line = journey.pickup?.orderLines.first(where: { $0.id == offer.lineID }) { Text("\(pTr("Original line")): \(line.name)") }
+            if let line = journey.pickup?.orderLines.first(where: { $0.id == offer.lineID }) {
+                WorkingRecordHeading(offer.replacement, detail: "\(pTr("Original line")): \(line.name)", systemImage: "tag")
+            } else {
+                Text(offer.replacement).marketJournalTitle(.title2)
+            }
             Text("\(pTr("Required usable")): \(pQuantity(offer.required))")
             Text("\(pTr("Original amount still expected")): \(pQuantity(offer.remainingOriginal))")
             Text("\(pTr("Offered price")): \(pickupOfferPriceText(offer.price))")

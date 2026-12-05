@@ -81,7 +81,9 @@ struct StapleRecallView: View {
                         }
                     }
                 }
+                Divider()
                 Text(ledgerText("Assisted staple recall requires an active adult planning seat. You can still review open deferrals and enter items manually."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 if household.canOpenMembership {
                     Button { showsMembership = true } label: {
                         JournalActionLabel(ledgerText("Household membership"), systemImage: "person.2")
@@ -99,10 +101,16 @@ struct StapleRecallView: View {
         JournalList {
             if !editable {
                 Text(ledgerText("Open a current draft pickup to review staples for it."))
-            } else {
+            } else if let target = ledger.shop {
                 let items = ledger.workspace.priorStaples(for: targetID)
                 Section {
-                    Text(ledgerText("Choose what you need this trip. Previous checked items stay with their original pickup."))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: target.title).marketJournalTitle(.title2)
+                        Text(ledgerText("Choose what you need this trip. Previous checked items stay with their original pickup."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                }
+                Section(tripText("Previous trips")) {
                     Picker(ledgerText("Remembered store"), selection: $store) {
                         Text(ledgerText("All remembered stores")).tag("")
                         ForEach(Array(Set(items.map(\.approval.branch) + [store])).filter { !$0.isEmpty }.sorted(),id:\.self) { Text($0).tag($0) }
@@ -181,10 +189,16 @@ private struct StapleReviewSheet: View {
     }
     var body: some View {
         WorkingForm {
-            Text(item.line.name).marketJournalTitle(.title2)
-            LabeledContent(ledgerText("Purpose"), value:item.approval.purpose)
-            LabeledContent(ledgerText("Remembered store"), value:item.approval.branch)
+            Section {
+                Text(item.line.name).marketJournalTitle(.title2)
+                LabeledContent(ledgerText("Purpose"), value:item.approval.purpose)
+                LabeledContent(ledgerText("Remembered store"), value:item.approval.branch)
+            }
+            if let target = ledger.shop, target.id == item.targetID {
+                LabeledContent(tripText("For this trip"), value: target.title)
+            }
             Text(ledgerText("Review the quantity for this pickup. Enter its price separately after adding the item."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             TextField(ledgerText("Amount for this pickup, blank if unknown"), text:$amount)
             Picker(ledgerText("Unit"), selection:$unit) {
                 ForEach(UnitOfMeasure.allCases,id:\.self) { Text($0.displayName).tag($0) }

@@ -44,6 +44,7 @@ extension EnvironmentValues {
     let store: LedgerStore
     let owner: Data
     private(set) var text: String
+    private(set) var isRestored = false
     private(set) var originalSpelling: String?
     private(set) var version: FirstListDraftVersion?
     private var saved: String
@@ -58,6 +59,7 @@ extension EnvironmentValues {
         if let record {
             guard record.version.workspaceID == store.workspaceID, record.version.owner == owner,
                   let wording = String(data: record.payload, encoding: .utf8) else { throw LedgerStoreError.corruptRecord }
+            isRestored = !wording.isEmpty
             text = wording
             saved = wording
         } else {
@@ -69,7 +71,10 @@ extension EnvironmentValues {
     var hasLocalEdits: Bool { writer != nil || text != saved }
 
     func update(_ wording: String, revision: Int64, originalSpelling: String? = nil) {
-        if text != wording { self.originalSpelling = originalSpelling }
+        if text != wording {
+            isRestored = false
+            self.originalSpelling = originalSpelling
+        }
         text = wording
         guard writer == nil else { return }
         failure = nil
@@ -111,6 +116,7 @@ extension EnvironmentValues {
         version = nil
         if text == wording {
             text = ""
+            isRestored = false
             originalSpelling = nil
         }
         saved = ""
@@ -260,9 +266,9 @@ private struct QuickGroceryField: View {
     let dinner: ShoppingDinnerPantry.Status?
     let activeRows: [ShoppingLine]
     let authorize: @MainActor () -> Bool
-    @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.grocerySpeechPermission) private var speechPermission
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(QuickGroceryKeyboard.self) private var keyboard: QuickGroceryKeyboard?
     @State private var keyboardFieldID = UUID()
     @State private var draft: QuickGroceryDraft?
@@ -312,7 +318,7 @@ private struct QuickGroceryField: View {
     }
     private var populated: Bool { model.shop?.lines.contains(where: { !$0.isTrashed && !$0.isHandled }) == true }
     private var inlineBatch: Bool {
-        prominent && populated && !typeSize.isAccessibilitySize && openBatch != nil && !showsBrandedLink
+        prominent && populated && !typeSize.isAccessibilitySize && openBatch != nil
     }
 
     private var listTitle: String {
@@ -351,11 +357,13 @@ private struct QuickGroceryField: View {
         draft.update(updated, revision: model.revision, originalSpelling: originalSpelling)
     }
 
-    private var overview: Bool {
-        prominent && !typeSize.isAccessibilitySize && (widthClass == .regular || model.workspace.shops.count > 1)
+    private var showsBrandedLink: Bool {
+        prominent && !typeSize.isAccessibilitySize && model.shop != nil && !editing
     }
 
-    private var showsBrandedLink: Bool { overview && model.shop != nil && !editing }
+    private var entryLabel: String {
+        quickGroceryText(currentDraft?.isRestored == true ? "Add a grocery · Restored draft" : "Add a grocery")
+    }
 
     var body: some View {
         let shop = prominent ? model.shop : nil
@@ -366,49 +374,7 @@ private struct QuickGroceryField: View {
                 Text(listTitle)
                     .font(.headline).accessibilityAddTraits(.isHeader)
             }
-            if typeSize.isAccessibilitySize && model.shop == nil {
-                Text(quickGroceryText("Grocery name"))
-                    .font(.subheadline).foregroundStyle(Theme.secondary)
-                    .accessibilityRepresentation { EmptyView() }
-            }
-            let stackEntry = typeSize >= .accessibility3 || (typeSize.isAccessibilitySize && model.shop == nil)
-            let layout = stackEntry ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 8))
-            layout {
-                TextField("", text: groceryInput, axis: .vertical)
-                    .textFieldStyle(.plain).font(.body)
-                    .autocorrectionDisabled()
-                    .lineLimit(1...3)
-                    .fixedSize(horizontal: false, vertical: !text.isEmpty)
-                    .frame(height: emptyLineHeight)
-                    .focused($editing)
-                    .disabled(currentDraft == nil)
-                    .submitLabel(.done).onSubmit { submit(keepKeyboard: true) }
-                    .accessibilityLabel(quickGroceryText("Grocery name"))
-                    .accessibilityIdentifier("quickGrocery.name")
-                    .overlay(alignment: .leading) {
-                        if text.isEmpty && (!typeSize.isAccessibilitySize || model.shop != nil) {
-                            Text(quickGroceryText(typeSize.isAccessibilitySize ? "Grocery" : "Add a grocery"))
-                                .font(.body).foregroundStyle(Theme.secondary)
-                                .accessibilityRepresentation { EmptyView() }
-                                .allowsHitTesting(false)
-                        }
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(editing ? Theme.action : Theme.controlEdge, lineWidth: editing ? 2 : 1) }
-                    .contentShape(Rectangle())
-                    .simultaneousGesture(TapGesture().onEnded {
-                        if !editing { receipt = nil }
-                        editing = true
-                    })
-                Button(quickGroceryText("Add")) { submit() }
-                    .buttonStyle(PrimaryAction()).fixedSize(horizontal: true, vertical: false)
-                    .accessibilityLabel(quickGroceryText("Add grocery"))
-                    .accessibilityHint(quickGroceryFormat("For the list “%@”.", model.shop?.title ?? ledgerText("Shopping list")))
-                    .accessibilityIdentifier("quickGrocery.add")
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
-            }
+            groceryEntry
             if editing && !busy, let draft = currentDraft {
                 let original = draft.originalSpelling
                 let wording = draft.text
@@ -545,52 +511,116 @@ private struct QuickGroceryField: View {
         }
     }
 
+    private var groceryEntry: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(verbatim: entryLabel)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    // The native editor below provides the spoken name and restored-draft status.
+                    .accessibilityRepresentation { EmptyView() }
+                if inlineBatch {
+                    Spacer(minLength: 0)
+                    batchEntry(compact: true)
+                }
+            }
+            let stackEntry = typeSize >= .accessibility3 || (typeSize.isAccessibilitySize && model.shop == nil)
+            let layout = stackEntry ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                TextField(quickGroceryText("Grocery name"), text: groceryInput,
+                          prompt: Text(quickGroceryText("Grocery")).foregroundStyle(Theme.secondary), axis: .vertical)
+                    .textFieldStyle(.plain).font(.body)
+                    .autocorrectionDisabled()
+                    .lineLimit(1...3)
+                    .fixedSize(horizontal: false, vertical: !text.isEmpty)
+                    .frame(height: emptyLineHeight)
+                    .focused($editing)
+                    .onChange(of: editing) { _, focused in
+                        if focused && !continueTyping { receipt = nil }
+                    }
+                    .disabled(currentDraft == nil)
+                    .submitLabel(.done).onSubmit { submit(keepKeyboard: true) }
+                    .accessibilityLabel(currentDraft?.isRestored == true ? entryLabel : quickGroceryText("Grocery name"))
+                    .accessibilityIdentifier("quickGrocery.name")
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .background {
+                        let border = RoundedRectangle(cornerRadius: 12)
+                        border.fill(Theme.surface)
+                            .overlay {
+                                border.strokeBorder(editing ? Theme.focus : Theme.controlEdge,
+                                                    lineWidth: editing || contrast == .increased ? 2 : 1)
+                            }
+                            // Paint behind the native control; no decoration should own its accessibility hit.
+                            .onTapGesture { editing = true }
+                            .accessibilityRepresentation { EmptyView() }
+                    }
+                Button(quickGroceryText("Add")) { submit() }
+                    .buttonStyle(PrimaryAction()).fixedSize(horizontal: true, vertical: false)
+                    .accessibilityLabel(quickGroceryText("Add grocery"))
+                    .accessibilityHint(quickGroceryFormat("For the list “%@”.", model.shop?.title ?? ledgerText("Shopping list")))
+                    .accessibilityIdentifier("quickGrocery.add")
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
+            }
+        }
+    }
+
     @ViewBuilder private var listHeading: some View {
         if showsBrandedLink {
             RestorableShoppingListLink {
                 HStack(spacing: 12) {
-                    Image(systemName: "checklist").font(.title2).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(ledgerText("Open shopping list")).font(.subheadline)
-                        Text(verbatim: listTitle).font(.system(.title2, design: .serif, weight: .semibold))
-                        groceryBuyingCount(activeRows.count, pending: dinner?.pendingIDs.count ?? 0)
-                            .font(.subheadline).fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("shop.outstandingCount")
-                    }
+                    listHeadingText
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.forward").accessibilityHidden(true)
+                    groceryIllustration(width: 52, height: 44)
+                    Image(systemName: "chevron.forward")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                        .accessibilityHidden(true)
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(12).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                .foregroundStyle(Theme.onAction)
-                .background(Theme.action, in: RoundedRectangle(cornerRadius: 14))
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         } else {
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(listTitle)
-                        .marketJournalTitle(populated ? .title : .largeTitle)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("quickGrocery.destinationTitle")
-                    if model.shop != nil {
-                        groceryBuyingCount(activeRows.count, pending: dinner?.pendingIDs.count ?? 0)
-                            .font(.subheadline).fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("shop.outstandingCount")
-                            .foregroundStyle(Theme.secondary)
-                    }
-                }
+            HStack(spacing: 8) {
+                listHeadingText
                 Spacer(minLength: 0)
-                if inlineBatch {
-                    batchEntry(compact: true)
-                } else if !typeSize.isAccessibilitySize && !populated {
-                    Image(decorative: "MarketGroceries")
-                        .resizable().scaledToFit().frame(width: 110, height: 68)
-                        .accessibilityRepresentation { EmptyView() }
-                        .allowsHitTesting(false)
+                if !typeSize.isAccessibilitySize && !editing && !populated {
+                    groceryIllustration(width: 88, height: 56)
                 }
             }
         }
+    }
+
+    private var listHeadingText: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if showsBrandedLink {
+                Text(ledgerText("Open shopping list"))
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Theme.action)
+            }
+            Text(verbatim: listTitle)
+                .marketJournalTitle(model.shop == nil ? .largeTitle : .title2)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("quickGrocery.destinationTitle")
+            if model.shop != nil {
+                groceryBuyingCount(activeRows.count, pending: dinner?.pendingIDs.count ?? 0)
+                    .font(.subheadline.weight(.medium)).monospacedDigit()
+                    .foregroundStyle(Theme.onSelection)
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(Theme.selection, in: RoundedRectangle(cornerRadius: 7))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("shop.outstandingCount")
+            }
+        }
+    }
+
+    private func groceryIllustration(width: CGFloat, height: CGFloat) -> some View {
+        Image(decorative: "MarketGroceries").resizable().scaledToFit()
+            .frame(width: width, height: height)
+            .accessibilityRepresentation { EmptyView() }
+            .allowsHitTesting(false)
     }
 
     private var keyboardAvailability: QuickGroceryKeyboardAvailability? {

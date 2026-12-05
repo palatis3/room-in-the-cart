@@ -26,13 +26,26 @@ private struct SharedShopContent: View {
     var body: some View {
         WorkingForm {
             if model.authorized {
-                HouseholdCheckLink(household: household)
-                CookingStepHandoffLink(household: household)
                 Section {
                     HouseholdScopeHeading(scope: model.scope)
+                    if model.pending == nil, let shop = model.shop, let checked = model.lastShopSync {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(phaseName(shop.phase)).font(.headline)
+                            LabeledContent(ht("Last checked"), value: checked.formatted(date: .abbreviated, time: .shortened))
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                delivery
+                if let notice = model.notice { Text(notice).accessibilityIdentifier("household.shop.notice") }
+                Section(ht("Shop together")) {
                     SharedPickingLink(household: household)
+                    HouseholdCheckLink(household: household)
+                    CookingStepHandoffLink(household: household)
                     if model.scope.shopId == nil { HouseholdPantryLink(household: household) }
                     Button(ht("Refresh shared shop")) { Task { await model.load() } }
+                }
+                Section(ht("Basket and checkout")) {
                     if model.canManage, model.pending == nil, model.shop?.phase == "draft" {
                         NavigationLink(SharedDemandCopy.text("Food quantities and sources")) { SharedTrackingShopView(owner: model) }
                             .accessibilityIdentifier("sharedShop.foodQuantities")
@@ -44,7 +57,6 @@ private struct SharedShopContent: View {
                     NavigationLink(PlacementCopy.text("Store order outcomes")) { PlacementRecordsEntryView(household: household) }
                         .accessibilityIdentifier("sharedShop.placementReports")
                 }
-                delivery
                 if model.canManage, model.pending == nil, !model.busy, let shop = model.shop {
                     changedPacks(shop)
                 }
@@ -65,7 +77,6 @@ private struct SharedShopContent: View {
                         }
                         Section(["placed", "closed"].contains(shop.phase) ? OrderAmendmentCopy.text("Original checkout") : ht("Current shared shop")) {
                             LabeledContent(ht("Revision"), value: shop.shopRevision.formatted())
-                            Text(phaseName(shop.phase))
                             if shop.storeReviewRequired == true {
                                 Text(StoreQuoteCopy.text("Prices from the former store are invalid. Review a fresh checkout quote before freezing."))
                             }
@@ -119,6 +130,8 @@ private struct SharedShopContent: View {
                             Text(ht("Enter the items and quote you intend to share. You will review all fields before the service creates the shop and assigns you as shopper."))
                             if !model.editing { Button(ht("Enter shared shop details")) { model.beginEditing() } }
                         }
+                    } else if model.scope.role == "shopper" && model.scope.shopId != nil {
+                        if !model.busy { Text(ht("Current basket details are unavailable. Refresh the shared shop to check again.")) }
                     } else {
                         Section { Text(ht("The current shop belongs to another assigned shopper. Contributor requests and household management keep their separate permissions.")) }
                     }
@@ -161,7 +174,6 @@ private struct SharedShopContent: View {
                         }
                     }
                 }
-                if let notice = model.notice { Section { Text(notice).accessibilityIdentifier("household.shop.notice") } }
                 if model.busy { ProgressView(ht("Checking service…")) }
             } else { Text(ht("Shared shop access has ended. Return to household settings.")) }
         }
@@ -260,7 +272,13 @@ private struct SharedShopContent: View {
         }
     }
     private func phaseName(_ phase: String) -> String {
-        switch phase { case "draft": return ht("Draft shared shop"); case "frozen": return ht("Frozen shared shop"); case "placed": return ht("Order reported placed"); default: return ht("Check current shop status") }
+        switch phase {
+        case "draft": ht("Draft shared shop")
+        case "frozen": ht("Frozen shared shop")
+        case "placed": ht("Order reported placed")
+        case "closed": ht("Closed shared shop")
+        default: ht("Check current shop status")
+        }
     }
     private func actionName(_ kind: String) -> String {
         switch kind { case "shop.create": return ht("Create reviewed shared shop"); case "shop.patch": return ht("Publish reviewed items and quote"); case "shop.transferAuthority": return ht("Transfer shopper authority"); case "shop.freeze": return ht("Freeze reviewed shared shop"); default: return ht("Reopen reviewed shared shop") }

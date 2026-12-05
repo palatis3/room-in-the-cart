@@ -377,24 +377,27 @@ struct LedgerCheckoutEntry: View {
                 else { PickupHomeView(model: pickup) }
             }
             else if let shop = ledger.shop {
-                JournalList {
+                WorkingForm {
+                    Section {
+                        WorkingRecordHeading(shop.title, detail: shop.basis.branch.isEmpty
+                                             ? ledgerText("Store not set") : shop.basis.branch,
+                                             systemImage: "list.clipboard")
+                        Button(pTr("Review store, slot and budget")) { editingFacts = true }
+                    } footer: {
+                        Text(pTr("Review the quantities, protected purposes, store and budget together. Applying clears previous checkout prices."))
+                    }
                     if let proof = shop.initialCheckoutChange {
                         NavigationLink(SavedCheckoutChangeView.title) {
                             SavedCheckoutChangeView(proof: proof, shopID: shop.id)
                         }.accessibilityIdentifier("oneChange.savedReview")
-                    }
-                    Section {
-                        Text(pTr("Review the list for checkout")).marketJournalTitle(.title2)
-                        Text(pTr("Review the quantities, protected purposes, store and budget together. Applying clears previous checkout prices."))
-                        Button(pTr("Review store, slot and budget")) { editingFacts = true }
                     }
                     Section(pTr("Shopping list")) {
                         let restrictions = shop.listExclusions
                         let handChecked = shop.handCheckedOnlyLineIDs
                         ForEach(shop.lines.filter { !$0.isTrashed && !$0.isHandled }) { line in
                             NavigationLink { LedgerIngredientView(model: ledger, shopID: shop.id, lineID: line.id) } label: {
-                                VStack(alignment: .leading) {
-                                    Text(line.name)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(line.name).font(.headline).foregroundStyle(Theme.ink)
                                     if review?.deferredLineIDs.contains(line.id) == true {
                                         Text(ledgerText("Deferred to a later shop"))
                                     }
@@ -416,6 +419,8 @@ struct LedgerCheckoutEntry: View {
                                         Text(requested.map { pQuantity($0) } ?? pTr("Quantity unresolved"))
                                     }
                                 }
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                             }.accessibilityIdentifier("checkoutReview.line.\(line.id)")
                         }
                     }
@@ -478,7 +483,7 @@ struct LedgerCheckoutEntry: View {
                     } else {
                         Button(pTr("Continue to checkout review")) { Task { await prepare() } }.buttonStyle(PrimaryAction())
                     }
-                    if let error { Text(error).foregroundStyle(Color("error")) }
+                    if let error { Text(error).foregroundStyle(Theme.error) }
                     PickupSaveStatus(model: pickup)
                 }
                     .disabled(pickup.saving || ledger.saving)

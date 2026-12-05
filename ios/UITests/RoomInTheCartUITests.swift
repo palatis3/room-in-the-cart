@@ -331,6 +331,7 @@ final class RoomInTheCartUITests: XCTestCase {
         app.terminate()
         launch(reset: false)
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Milk"), object: field)], timeout: 10), .completed)
+        XCTAssertTrue(field.label.contains("Restored draft"))
         XCTAssertEqual(rows.count, 0)
 
         tap(element("quickGrocery.add"))
@@ -1426,6 +1427,18 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(list.waitForExistence(timeout: 8))
         XCTAssertEqual(spanishFamilyUncheckedRows(), originalRows)
 
+        tap(app.buttons["ledgerListOptions"])
+        // The native list-options dialog can expose the same action through its
+        // wrapper and its button. Older iOS versions expose only the visible title.
+        let householdSettings = app.buttons.matching(identifier: "ledger.householdSettings").firstMatch
+        let titledSettings = app.buttons.matching(identifier: "Configuración del hogar").firstMatch
+        tap(householdSettings.exists ? householdSettings : titledSettings)
+        let settingsDone = app.buttons["settings.done"]
+        XCTAssertTrue(settingsDone.waitForExistence(timeout: 8))
+        tap(settingsDone)
+        XCTAssertTrue(list.waitForExistence(timeout: 8))
+        XCTAssertEqual(spanishFamilyUncheckedRows(), originalRows)
+
         tap(app.buttons["ledgerInStore"])
         tap(app.buttons["inStoreTripOptions"])
         tap(app.buttons["guardian.familyGuide"])
@@ -1991,6 +2004,19 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(largerPack.label.contains("48.00"), largerPack.label)
         XCTAssertTrue(largerPack.label.contains("4.00"), largerPack.label)
         screenshot("Precio por huevo del paquete de doce — es-MX AX5")
+
+        let choices = app.buttons["comparison.setAsidePack"]
+        revealFullyInComparison(choices)
+        choices.tap()
+        app.buttons["Paquete A"].tap()
+        revealFullyInComparison(checkout)
+        XCTAssertTrue(checkout.label.contains("Paquete B"), checkout.label)
+        let keptCost = element("comparison.singleTotal")
+        revealFullyInComparison(keptCost)
+        XCTAssertTrue(keptCost.label.contains("48.00"), keptCost.label)
+        XCTAssertFalse(element("comparisonCheckoutDifference").exists)
+        XCTAssertFalse(unitPrice.exists)
+
     }
 
     func testPesoComparisonReopensInEnglishAfterSpanishUSSelection() {
@@ -2199,14 +2225,9 @@ final class RoomInTheCartUITests: XCTestCase {
         launch(language: "es")
         XCTAssertEqual(app.buttons["newComparison"].label, "Comparar precios por tamaño")
         openEmptyComparison()
-        // Use the existing displayed-key path for each whole-number input.
-        // Grouped typeText followed by Done stalled XCTest's animation wait here.
-        for entry in [("itemName", "Abuela’s tortillas"), ("needed", "12"), ("stock", "1 1/2"),
-                      ("aQuantity", "8"), ("aPrice", "3"),
-                      ("bQuantity", "6"), ("bPrice", "2")] {
-            if entry.0 == "stock" { tap(app.buttons["comparisonStockDisclosure"]) }
-            type([entry])
-        }
+        enterComparison(item: "Abuela’s tortillas", firstQuantity: "8")
+        tap(app.buttons["comparisonStockDisclosure"])
+        type([("stock", "1 1/2")])
         compare()
         assertScope("Comparación de un solo artículo")
         assertContains("Abuela’s tortillas")
@@ -2247,8 +2268,10 @@ final class RoomInTheCartUITests: XCTestCase {
             choice.isSelected || choice.value as? String == "1"
         }
 
+        let repairB = app.buttons["bAddPrice"]
+        revealFullyInComparison(repairB)
         revealFullyInComparison(menu)
-        XCTAssertEqual(menu.label, "Descartar una opción")
+        XCTAssertEqual(menu.label, "Paquetes que quieres descartar")
         XCTAssertEqual(menu.value as? String, "Conservar ambas opciones")
         let largest = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
         let titleLine = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: largest).lineHeight
@@ -2261,6 +2284,8 @@ final class RoomInTheCartUITests: XCTestCase {
         packB.tap()
 
         XCTAssertTrue(packB.waitForNonExistence(timeout: 5))
+        revealFullyInComparison(app.buttons["aAddPrice"])
+        XCTAssertFalse(repairB.exists)
         editComparisonResult()
         XCTAssertTrue(app.navigationBars.buttons["comparison.recalculate"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -2275,6 +2300,8 @@ final class RoomInTheCartUITests: XCTestCase {
 
         XCTAssertTrue(keep.waitForNonExistence(timeout: 5))
         XCTAssertEqual(menu.value as? String, "Conservar ambas opciones")
+        revealFullyInComparison(repairB)
+        XCTAssertTrue(repairB.isHittable)
     }
 
     func testLargestDynamicTypeAndDarkAppearanceComparisonSmoke() throws {
@@ -2286,6 +2313,9 @@ final class RoomInTheCartUITests: XCTestCase {
         screenshot("Dark-largest-type-entry")
         compare()
         assertScope("Item-only comparison")
+        let scope = app.staticTexts["comparison.scopeExplanation"]
+        revealFullyInComparison(scope)
+        XCTAssertEqual(scope.label, "Other groceries, fees and taxes are not included. This does not establish whether the whole pickup fits your budget.")
         screenshot("Dark-largest-type-result-scope")
         assertMoney("aTotal", amount: "6.00")
         let totalFrame = app.staticTexts["aTotal"].frame
@@ -2486,7 +2516,10 @@ final class RoomInTheCartUITests: XCTestCase {
         revealFullyInShop(repair)
         captureShopFrames("Complete-repair-shortcut-before-audit")
         screenshot("Complete-repair-shortcut-before-audit")
-        XCTAssertNoThrow(try auditAccessibility("Complete repair shortcut"))
+        // Dynamic Type changes the scroll offset while it resizes this expanded stack.
+        // Audit the actual, settled pixels before that sweep samples the resized controls.
+        XCTAssertNoThrow(try auditAccessibility("Complete repair shortcut contrast", types: .contrast))
+        XCTAssertNoThrow(try auditAccessibility("Complete repair shortcut remaining checks", types: .all.subtracting(.contrast)))
         openEmptyComparison()
         enterComparison(item: "Audit wraps", firstQuantity: "8", cap: "30", groupPackFields: true)
         compare()
@@ -2495,7 +2528,16 @@ final class RoomInTheCartUITests: XCTestCase {
         captureComparisonFrames("Initial-result-before-audit")
         // Keep audit failures separate from persistence so every functional
         // restart check still runs. No issue categories/elements are filtered.
-        XCTAssertNoThrow(try auditAccessibility("Initial comparison results"))
+        XCTAssertNoThrow(try auditAccessibility("Initial comparison results contrast", types: .contrast))
+        XCTAssertNoThrow(try auditAccessibility("Initial comparison results remaining checks", types: .all.subtracting(.contrast)))
+        let choiceStatus = app.staticTexts["comparison.choiceStatus"]
+        let secondPackSummary = element("bCostSummary")
+        revealFullyInComparison(choiceStatus, including: secondPackSummary)
+        let edit = app.buttons["editComparison"]
+        XCTAssertTrue(edit.isHittable && comparisonViewport.contains(edit.frame))
+        screenshot("Complete-pack-choice-before-audit")
+        XCTAssertNoThrow(try auditAccessibility("Complete pack choice contrast", types: .contrast))
+        XCTAssertNoThrow(try auditAccessibility("Complete pack choice remaining checks", types: .all.subtracting(.contrast)))
         assertKnownTotals()
         let headroom = app.staticTexts["Room within the item limit: $26.00"]
         reveal(headroom)
@@ -2633,23 +2675,35 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTFail("Could not position the complete Pack B results and their source for the audit.", file: file, line: line)
     }
 
-    private func revealFullyInComparison(_ target: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    private func revealFullyInComparison(_ target: XCUIElement, including context: XCUIElement? = nil,
+                                         file: StaticString = #filePath, line: UInt = #line) {
         let list = element("comparisonResultsScroll")
         XCTAssertTrue(list.exists, file: file, line: line)
-        // First use native scrolling to bring the lazy row into the hierarchy.
-        reveal(target, file: file, line: line)
+        // A native swipe can carry the preceding pack facts under the navigation bar.
+        // When the lazy rows exist, position their measured group directly.
+        if context == nil || !target.exists { reveal(target, file: file, line: line) }
         for _ in 0..<20 {
             let viewport = comparisonViewport
-            guard target.exists, viewport.height > 0 else { break }
-            let frame = target.frame
-            // UIKit can report the same aligned edge a few floating-point steps apart.
-            let tolerance = 4 * max(viewport.maxX.ulp, viewport.maxY.ulp)
-            if target.isHittable && viewport.insetBy(dx: -tolerance, dy: -tolerance).contains(frame) { return }
+            guard target.exists, context?.exists != false, viewport.height > 0 else { break }
+            let frame = context.map { target.frame.union($0.frame) } ?? target.frame
+            // A scroll offset can accumulate rounding across many large-text rows.
+            // One quarter point is less than one physical pixel on tested iPhones.
+            let tolerance: CGFloat = 0.25
+            if target.isHittable && context?.isHittable != false &&
+                viewport.insetBy(dx: -tolerance, dy: -tolerance).contains(frame) { return }
             guard frame.height <= viewport.height, frame.width <= viewport.width else { break }
-            // Center the measured row and hold before lifting to stop momentum.
-            // Default-velocity drags oscillated past this tall row in the first run.
+            // Keep the pack facts in view while bringing the choice into reach.
+            // Other rows can use the center of the results area.
+            let offset: CGFloat
+            if context != nil && frame.maxY > viewport.maxY {
+                offset = viewport.maxY - frame.maxY - 8
+            } else if context != nil && frame.minY < viewport.minY {
+                offset = viewport.minY - frame.minY + 8
+            } else {
+                offset = viewport.midY - frame.midY
+            }
             let limit = viewport.height * 0.3
-            let correction = min(limit, max(-limit, viewport.midY - frame.midY))
+            let correction = min(limit, max(-limit, offset))
             guard correction != 0 else { break }
             let window = app.windows.firstMatch
             let origin = window.coordinate(withNormalizedOffset: .zero)
@@ -2788,6 +2842,14 @@ final class RoomInTheCartUITests: XCTestCase {
         let save = app.buttons["saveComparison"]
         revealFullyInComparison(save)
         save.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        // Saving can replace this list row asynchronously. Wait for the durable
+        // navigation status before moving the list that contains the local status.
+        guard element("comparison.toolbarSaved").waitForExistence(timeout: 10) else {
+            captureComparisonFrames("Save-status-missing")
+            screenshot("Save-status-missing")
+            XCTFail("Saving the comparison must publish its durable status")
+            return
+        }
         assertSavedStatus(savedLabel)
         XCTAssertFalse(app.buttons["saveComparison"].exists)
     }
@@ -2878,10 +2940,8 @@ final class RoomInTheCartUITests: XCTestCase {
     }
 
     private func focusComparisonInput(_ field: XCUIElement) {
-        // On compact iOS 17, the Form reports a field as hittable even when
-        // only its caption is visible. Scroll the actual input above the
-        // keyboard and tab bar, then tap inside its editable bounds.
-        reveal(field)
+        // A full-collection swipe can begin inside the keyboard or the pinned
+        // Compare button. Scroll beside the editors within the visible Form.
         revealComparisonInput(field, scrollUpToFind: true, forCenteredTap: true)
         XCTContext.runActivity(named: "Tap the visible editor at \(field.frame)") { _ in
             field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()

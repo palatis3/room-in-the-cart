@@ -1,6 +1,54 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Make a private list, check off groceries and send someone a checklist copy.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make a private list, check off groceries and send someone a checklist copy."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haz una lista privada, marca los productos comprados y envía una copia de la lista a otra persona."
+          }
+        }
+      }
+    },
+    "Plan dinners by hand, save one dinner and compare two store quotes you enter.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan dinners by hand, save one dinner and compare two store quotes you enter."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planea cenas manualmente, guarda una cena y compara dos cotizaciones de tiendas que ingreses."
+          }
+        }
+      }
+    },
+    "The payer can assign both planning seats to other adults. Shop and budget access require separate permission.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The payer can assign both planning seats to other adults. Shop and budget access require separate permission."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quien paga puede asignar ambos lugares de planificación a otras personas adultas. El acceso a la compra y al presupuesto requiere un permiso aparte."
+          }
+        }
+      }
+    },
     "Review who can plan with your subscription.": {
       "extractionState": "manual",
       "localizations": {

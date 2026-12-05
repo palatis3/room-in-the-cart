@@ -41,7 +41,7 @@ struct RestoredDestinationView: View {
                 case .shoppingList(let actor, let workspace, let shop):
                     if actor == access.localActorID, ledger.ready, !ledger.hasPendingLedgerDeletion,
                        ledger.sourceWorkspaceID == workspace, ledger.shop?.id == shop {
-                        LedgerHomeView(model: ledger, onShopSelected: { [weak navigation] id in
+                        LedgerHomeView(model: ledger, offersHouseholdSettings: true, onShopSelected: { [weak navigation] id in
                             navigation?.replaceShoppingList(destination, with: id)
                         })
                         .navigationTitle(ledgerText("Shopping list"))

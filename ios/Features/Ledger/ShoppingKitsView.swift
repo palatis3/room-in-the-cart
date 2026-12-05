@@ -10,9 +10,12 @@ struct ShoppingKitsView: View {
     var body: some View {
         JournalList {
             if let shop = model.shop, shop.id == shopID {
-                NavigationLink(shoppingText("Save a kit from this list")) {
+                NavigationLink {
                     ShoppingKitEditor(model: model, shop: shop, original: nil)
+                } label: {
+                    WorkingRouteLabel(shoppingText("Save a kit from this list"), detail: ledgerText("Choose groceries you want to reuse together."), systemImage: "square.stack")
                 }
+                .accessibilityLabel(shoppingText("Save a kit from this list"))
             }
             ForEach(model.workspace.shoppingLists.kits) { kit in
                 if let shop = model.shop, shop.id == shopID {
@@ -79,7 +82,9 @@ private struct ShoppingKitEditor: View {
 
     var body: some View {
         WorkingForm {
-            TextField(shoppingText("Kit name"), text: $draft.name)
+            WorkingField(shoppingText("Kit name")) {
+                TextField("", text: $draft.name).textFieldStyle(WorkingInputStyle())
+            }
             Section(shoppingText("Choose kit items")) {
                 ForEach($draft.rows) { $row in
                     Toggle(isOn: selection(row.id)) { ShoppingIntentLabel(row: row) }
@@ -151,13 +156,21 @@ private struct ShoppingKitItemEditor: View {
 
     var body: some View {
         WorkingForm {
-            TextField(shoppingText("Item name"), text: $name)
-            TextField(shoppingText("Quantity (optional)"), text: $amount)
+            WorkingField(shoppingText("Item name")) {
+                TextField("", text: $name).textFieldStyle(WorkingInputStyle())
+            }
+            WorkingField(shoppingText("Quantity (optional)")) {
+                TextField("", text: $amount).textFieldStyle(WorkingInputStyle())
+            }
             Picker(shoppingText("Unit"), selection: $unit) {
                 ForEach(UnitOfMeasure.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }
-            TextField(shoppingText("Brand or notes"), text: $notes, axis: .vertical)
-            TextField(shoppingText("Exclusions, one per line"), text: $exclusions, axis: .vertical)
+            WorkingField(shoppingText("Brand or notes")) {
+                TextField("", text: $notes, axis: .vertical).textFieldStyle(WorkingInputStyle())
+            }
+            WorkingField(shoppingText("Exclusions, one per line")) {
+                TextField("", text: $exclusions, axis: .vertical).textFieldStyle(WorkingInputStyle())
+            }
             Button(ledgerText("Done")) {
                 if let draft { row = draft; dismiss() }
             }.disabled(draft == nil)
@@ -213,6 +226,7 @@ private struct ShoppingKitReview: View {
 struct PreviousGroceryTrips: View {
     @ObservedObject var model: LedgerModel
     let destinationID: UUID
+    let onSaved: (ShoppingLedger) -> Void
     @EnvironmentObject private var pickup: PickupModel
     @Environment(\.shoppingListAuthorization) private var authorize
     @Environment(\.dismiss) private var dismiss
@@ -229,7 +243,7 @@ struct PreviousGroceryTrips: View {
     var body: some View {
         if let selected {
             PreviousGroceriesReview(model: model, source: selected.source, destination: selected.destination,
-                                    editable: { editable }, finish: { dismiss() })
+                                    editable: { editable }, finish: finish)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button { self.selected = nil } label: {
@@ -251,7 +265,7 @@ struct PreviousGroceryTrips: View {
                         if #available(iOS 18, *) {
                             NavigationLink {
                                 PreviousGroceriesReview(model: model, source: source, destination: destination,
-                                                        editable: { editable }, finish: { dismiss() })
+                                                        editable: { editable }, finish: finish)
                             } label: { tripLabel(source) }
                                 .accessibilityIdentifier("previousGroceries.trip-\(source.id)")
                         } else {
@@ -272,11 +286,18 @@ struct PreviousGroceryTrips: View {
         .task { await pickup.load() }
     }
 
+    private func finish(previousDestination: ShoppingLedger) {
+        onSaved(previousDestination)
+        dismiss()
+    }
+
     private func tripLabel(_ source: ShoppingLedger) -> some View {
         VStack(alignment: .leading) {
-            Text(verbatim: source.title)
-            if !source.basis.branch.isEmpty { Text(verbatim: source.basis.branch) }
-            if let date = source.basis.slot ?? source.revisions.last?.createdAt { Text(date, style: .date) }
+            Text(verbatim: source.title).font(.headline).foregroundStyle(Theme.ink)
+            if !source.basis.branch.isEmpty { Text(verbatim: source.basis.branch).foregroundStyle(Theme.secondary) }
+            if let date = source.basis.slot ?? source.revisions.last?.createdAt {
+                Text(date, style: .date).font(.subheadline).foregroundStyle(Theme.secondary)
+            }
         }
     }
 }
@@ -290,10 +311,10 @@ private struct PreviousGroceriesReview: View {
     @State private var priorNotes: [UUID: String]
     @State private var selected = Set<UUID>()
     let editable: @MainActor () -> Bool
-    let finish: @MainActor () -> Void
+    let finish: @MainActor (ShoppingLedger) -> Void
 
     init(model: LedgerModel, source: ShoppingLedger, destination: ShoppingLedger,
-         editable: @escaping @MainActor () -> Bool, finish: @escaping @MainActor () -> Void) {
+         editable: @escaping @MainActor () -> Bool, finish: @escaping @MainActor (ShoppingLedger) -> Void) {
         self.model = model
         _source = State(initialValue: source)
         _destination = State(initialValue: destination)
@@ -342,12 +363,12 @@ private struct PreviousGroceriesReview: View {
                                               reviewedPantryBasis: nil, authorize: editable, { workspace in
                             try workspace.addPreviousGroceries(from: source.id, sourceRevision: source.revisionID, selected: ids,
                                                                to: destination.id, destinationRevision: destination.revisionID)
-                        }) { finish() }
+                        }) { finish(destination) }
                     }
                 }.disabled(selected.isEmpty || model.saving || model.hasPendingSave)
                     .accessibilityIdentifier("previousGroceries.add")
             } else { Text(ledgerText("This pickup changed. Close these edits and reopen the current pickup details.")) }
-            LedgerSaveStatus(model: model, onRetried: finish)
+            LedgerSaveStatus(model: model, onRetried: { finish(destination) })
         }.navigationTitle(source.title)
     }
 }

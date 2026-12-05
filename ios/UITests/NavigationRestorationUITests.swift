@@ -573,8 +573,17 @@ import XCTest
         XCTAssertTrue(add.waitForNonExistence(timeout: 8))
         app.assertSelectedShoppingList(named: "Friday market")
         let added = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@", "ledgerCheck-", "milk")).firstMatch
-        XCTAssertTrue(added.waitForExistence(timeout: 8))
-        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@", "ledgerCheck-", "eggs")).firstMatch.exists)
+        XCTAssertTrue(added.waitForExistence(timeout: 8) && added.isHittable, "The reviewed grocery should be visible when the previous trip closes.")
+        let eggs = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@", "ledgerCheck-", "eggs")).firstMatch
+        XCTAssertEqual(element("ledger.outstandingCount").label, "1 to buy")
+        XCTAssertFalse(eggs.exists)
+
+        app.terminate()
+        launch(reset: false)
+        app.assertSelectedShoppingList(named: "Friday market")
+        app.revealRestoredGrocery(added, afterDismissing: "Previous trips")
+        XCTAssertEqual(element("ledger.outstandingCount").label, "1 to buy")
+        XCTAssertFalse(eggs.exists)
     }
 
     func testInStoreListPickerOpensTheChosenListAndPreservesItsStopAndGroceries() {

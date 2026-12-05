@@ -112,6 +112,7 @@ import CoreDomain
         let store = try XCTUnwrap(ledger.firstListStore)
         let key = LedgerStore.quickGroceryDraftOwner(persona: Data(repeating: 3, count: 32), shopID: nil)
         let editor = try QuickGroceryDraft(shopID: nil, store: store, owner: key, record: nil)
+        XCTAssertFalse(editor.isRestored)
         for text in ["C", "Ca", "Car"] { editor.update(text, revision: 0) }
         let saved = await editor.prepareToSubmit("Car", revision: 0)
         XCTAssertTrue(saved)
@@ -121,7 +122,9 @@ import CoreDomain
         XCTAssertFalse(String(decoding: try ledger.exportPayload(), as: UTF8.self).contains("Car"))
 
         let resumed = try QuickGroceryDraft(shopID: nil, store: store, owner: key, record: record)
+        XCTAssertTrue(resumed.isRestored)
         resumed.update("Carrots", revision: 0)
+        XCTAssertFalse(resumed.isRestored)
         let ready = await resumed.prepareToSubmit("Carrots", revision: 0)
         XCTAssertTrue(ready)
         let version = try XCTUnwrap(resumed.version)

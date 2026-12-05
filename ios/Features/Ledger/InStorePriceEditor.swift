@@ -122,6 +122,15 @@ struct InStorePriceEditor: View {
     private var priceForm: some View {
         WorkingForm {
             Section {
+                if let summary = shop.packagePickSummary(line) {
+                    Text(summary)
+                } else if let quantity = try? shop.quantity(forLineID: line.id) {
+                    Text(shelfFormat("Requested · %@", ledgerQuantity(quantity)))
+                }
+                if !line.isChecked, let actual = try? shop.pickedQuantity(forLineID: line.id) {
+                    Text(shelfFormat("Picked · %@", ledgerQuantity(actual)))
+                        .font(.headline).monospacedDigit()
+                }
                 Button {
                     field = nil
                     showingNewList = true
@@ -134,11 +143,6 @@ struct InStorePriceEditor: View {
                 }
                 .accessibilityIdentifier("inStorePrice.otherCurrency")
                 .disabled(model.saving || model.hasPendingSave)
-                if let summary = shop.packagePickSummary(line) {
-                    Text(summary)
-                } else if let quantity = try? shop.quantity(forLineID: line.id) {
-                    Text(shelfFormat("Requested · %@", ledgerQuantity(quantity)))
-                }
                 Picker(shelfText("Price basis"), selection: $mode) {
                     ForEach(PickPriceMode.allCases, id: \.self) { Text($0.label).tag($0) }
                 }.accessibilityIdentifier("inStorePriceBasis")
@@ -176,7 +180,7 @@ struct InStorePriceEditor: View {
                     Toggle(shoppingText("I confirmed the applicable total"), isOn: $confirmed)
                 }
             } header: {
-                Text(verbatim: line.name).font(.headline).foregroundStyle(Theme.ink).textCase(nil)
+                Text(verbatim: line.name).marketJournalTitle(.title2).foregroundStyle(Theme.ink).textCase(nil)
             }
             if (try? entry()) == nil && !discount.isEmpty {
                 Text(shelfText("Enter a discount that fits within the picked line price."))
@@ -206,6 +210,7 @@ struct InStorePriceEditor: View {
                 LedgerSaveStatus(model: model, showsLastSave: false, onRetried: { dismiss() })
             }
             Button(shoppingText("Save price"), action: savePrice)
+                .buttonStyle(PrimaryAction())
                 .disabled((try? entry()) == nil || model.hasPendingSave || model.saving)
         }
         .navigationTitle(shoppingText("Picked item price")).navigationBarTitleDisplayMode(.inline)

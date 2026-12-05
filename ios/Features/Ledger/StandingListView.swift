@@ -21,9 +21,12 @@ struct StandingListView: View {
     var body: some View {
         let rows = filtered
         JournalList {
-            NavigationLink(shoppingText("Add standing item")) {
+            NavigationLink {
                 StandingItemEditor(model: model, original: nil) { savedItem = $0 }
+            } label: {
+                WorkingRouteLabel(shoppingText("Add standing item"), detail: ledgerText("Save a grocery for the stores you choose."), systemImage: "list.star")
             }
+            .accessibilityLabel(shoppingText("Add standing item"))
             Picker(shoppingText("Store"), selection: $store) {
                 Text(shoppingText("All stores")).tag(String?.none)
                 ForEach(stores, id: \.self) { Text($0).tag(Optional($0)) }
@@ -201,15 +204,25 @@ private struct StandingItemEditor: View {
 
     var body: some View {
         WorkingForm {
-            TextField(shoppingText("Item name"), text: $name)
-            TextField(shoppingText("Quantity (optional)"), text: $amount)
+            WorkingField(shoppingText("Item name")) {
+                TextField("", text: $name).textFieldStyle(WorkingInputStyle())
+            }
+            WorkingField(shoppingText("Quantity (optional)")) {
+                TextField("", text: $amount).textFieldStyle(WorkingInputStyle())
+            }
             Picker(shoppingText("Unit"), selection: $unit) {
                 ForEach(UnitOfMeasure.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }
-            TextField(shoppingText("Brand or notes"), text: $notes, axis: .vertical)
-            TextField(shoppingText("Exclusions, one per line"), text: $exclusions, axis: .vertical)
+            WorkingField(shoppingText("Brand or notes")) {
+                TextField("", text: $notes, axis: .vertical).textFieldStyle(WorkingInputStyle())
+            }
+            WorkingField(shoppingText("Exclusions, one per line")) {
+                TextField("", text: $exclusions, axis: .vertical).textFieldStyle(WorkingInputStyle())
+            }
             Section(shoppingText("Eligible stores")) {
-                TextField(shoppingText("Store names, one per line"), text: $stores, axis: .vertical)
+                WorkingField(shoppingText("Store names, one per line")) {
+                    TextField("", text: $stores, axis: .vertical).textFieldStyle(WorkingInputStyle())
+                }
                 if let branch = model.shop?.basis.branch, !branch.isEmpty,
                    !entries(stores).contains(where: { $0.caseInsensitiveCompare(branch) == .orderedSame }) {
                     Button(shoppingFormat("Use %@", branch)) { stores = (entries(stores) + [branch]).joined(separator: "\n") }

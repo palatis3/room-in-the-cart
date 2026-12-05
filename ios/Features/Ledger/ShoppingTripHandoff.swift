@@ -67,7 +67,9 @@ struct TripHandoffEntry: View {
                 let rows = TripHandoffRow.outstanding(in: shop, excluding: excluded)
                 if let preview, preview.revision == shop.revisionID, preview.rows == rows {
                     Section(tripText("Message preview")) {
-                        Text(verbatim: preview.text).accessibilityIdentifier("tripShareBody")
+                        Text(verbatim: preview.text)
+                            .padding(.vertical, 6)
+                            .accessibilityIdentifier("tripShareBody")
                         Text(tripText("The recipient can read this copy without the app. Later changes stay on your list."))
                             .font(.footnote)
                     }
@@ -82,7 +84,16 @@ struct TripHandoffEntry: View {
                     }
                 } else {
                     DinnerPantryReviewSection(shopID: shop.id, reviews: status.pending)
-                    NavigationLink(tripText("Send checklist copies by department")) { DepartmentHandoffView(model: model, shopID: shopID) }
+                    Section {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(verbatim: shop.title).marketJournalTitle(.title2).accessibilityAddTraits(.isHeader)
+                            Text(tripText("This copy includes only the groceries you select."))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
+                        NavigationLink(tripText("Send checklist copies by department")) {
+                            DepartmentHandoffView(model: model, shopID: shopID)
+                        }
+                    }
                     Section(tripText("Select outstanding items")) {
                         if rows.isEmpty && status.pending.isEmpty { Text(shoppingText("No items left to pick.")) }
                         ForEach(rows) { row in

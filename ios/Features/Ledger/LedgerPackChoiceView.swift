@@ -35,7 +35,11 @@ struct LedgerPackChoiceView: View {
         WorkingForm {
             if saved {
                 Section {
-                    Text(ledgerText(review?.result.offerA.packsToBuy == 0 ? "Use-at-home choice saved for review." : "Pack choice saved for checkout review."))
+                    if let review {
+                        Text(verbatim: review.requirement.name).marketJournalTitle(.title2)
+                    }
+                    Label(ledgerText(review?.result.offerA.packsToBuy == 0 ? "Use-at-home choice saved for review." : "Pack choice saved for checkout review."),
+                          systemImage: "checkmark.circle").font(.headline)
                     if review?.result.offerA.packsToBuy == 0 {
                         Text(ledgerText("Your ingredient needs are unchanged. Open Review checkout to save the use-at-home plan. This does not place a retailer order."))
                     } else {
@@ -45,7 +49,7 @@ struct LedgerPackChoiceView: View {
                 }
             } else if let review {
                 Section(ledgerText("Review whole packs for this item")) {
-                    Text(review.requirement.name).font(.headline)
+                    Text(verbatim: review.requirement.name).marketJournalTitle(.title2)
                     LabeledContent(ledgerText("Needed for this list"), value: ledgerQuantity(review.requirement.quantity))
                     LabeledContent(ledgerText("Protected inside that amount"), value: ledgerQuantity(review.requirement.protectedQuantity))
                     Text(ledgerText("Item-only comparison. Whole-checkout affordability still needs all groceries, fees and other charges."))
@@ -130,8 +134,9 @@ struct LedgerPackChoiceView: View {
                     DatePicker(ledgerText("Checked at"), selection: $observedAt)
                     TextField(ledgerFormat("Item-only spending limit (%@, optional)", draft.currency.rawValue), text: $draft.cap).keyboardType(.decimalPad).focused($field, equals: .cap)
                     Text(ledgerText("Blank amount or price stays unresolved. A resolved pack can be selected even when the other pack is unknown."))
-                    NavigationLink(dinnerText("First shop with a whole bottle")) { WholePackTripExample(currency: draft.currency) }
+                        .font(.footnote).foregroundStyle(Theme.secondary)
                     Button(ledgerText("Review whole packs"), action: prepare).buttonStyle(PrimaryAction()).accessibilityIdentifier("ledgerReviewPacks")
+                    NavigationLink(dinnerText("First shop with a whole bottle")) { WholePackTripExample(currency: draft.currency) }
                 }
                 }
             }

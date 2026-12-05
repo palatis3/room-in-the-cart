@@ -21,12 +21,11 @@ struct PickupMealRecoveryEntry: View {
         WorkingForm {
             PickupSaveStatus(model: model)
             Section {
-                Text(recoveryText("Private pickup · Free manual recovery"))
-                if model.journey?.closedAt != nil {
-                    Text(recoveryText("This pickup is closed. You can read its saved dinner instructions."))
-                } else {
-                    Text(recoveryText("Review a whole dinner replacement. The purchased basket, receipts and charges stay as recorded. Shared meal recovery is not available here."))
-                }
+                WorkingRecordHeading(recoveryText("Private pickup · Free manual recovery"),
+                                     detail: model.journey?.closedAt != nil
+                                     ? recoveryText("This pickup is closed. You can read its saved dinner instructions.")
+                                     : pTr("Review a replacement dinner using the food that came home. Saved orders and charges stay as recorded."),
+                                     systemImage: "fork.knife")
             }
             if currentAuthority() != nil {
                 switch definitions {

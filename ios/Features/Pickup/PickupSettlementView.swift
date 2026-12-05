@@ -51,11 +51,17 @@ struct PickupSettlementView: View {
         WorkingForm {
             PickupSaveStatus(model: model)
             if let journey = model.journey, let summary = try? journey.settlement.summary(asOf: model.stockReviewDate, currency: journey.currency) {
-                Section(pTr("Actual money · separate from food")) {
-                    settlementFact(pTr("Paid so far"), value: pMoney(summary.paidSoFar))
+                Section {
+                    WorkingRecordHeading(pMoney(summary.paidSoFar), detail: pTr("Paid so far"), systemImage: "creditcard")
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(pTr("Paid so far"))
+                        .accessibilityValue(pMoney(summary.paidSoFar))
                     settlementFact(pTr("Pending credits · not deducted"), value: pMoney(summary.pendingCredits))
                     settlementFact(pTr("Credits already included in charges"), value: pMoney(summary.includedCredits))
                     settlementFact(pTr("Payment holds · not spending"), value: pMoney(summary.paymentHolds))
+                } header: {
+                    Text(pTr("Actual money · separate from food"))
+                } footer: {
                     Text(pTr("A credit does not add food or repair a meal. A credit already included in a net charge is not subtracted again."))
                 }
             }

@@ -315,10 +315,13 @@ import XCTest
             guard check.exists, check.isHittable else { return false }
             let frame = check.frame
             defer { previous = frame }
-            return frame == previous && frame.width >= 44 && frame.height >= 44 &&
+            // XCTest can transform a 44-point AX height into 43.99999999999994 screen points.
+            let minimumTarget: CGFloat = 44 - 0.000001
+            return frame == previous && frame.width >= minimumTarget && frame.height >= minimumTarget &&
                 frame.minY >= navigation.frame.maxY && frame.maxY <= subtotal.frame.minY
         }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 8), .completed, "The whole checkbox must be visible and stationary.")
+        XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 8), .completed,
+                       "The whole checkbox must be visible and stationary. Last frame: \(previous)")
         let target = XCTAttachment(screenshot: app.screenshot())
         target.name = "East market · Apples checkbox " + NSCoder.string(for: previous)
         target.lifetime = .keepAlways
@@ -422,18 +425,31 @@ import XCTest
         tapTrip(pack)
         let packed = NSPredicate(format: "label CONTAINS %@", "Ya lo llevo")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: packed, object: pack)], timeout: 8), .completed)
+        let inStore = app.buttons["ledgerInStore"]
+        func revealInStoreEntry() {
+            // Closing the reminder sheet restores its row near the end of the list.
+            let list = app.collectionViews.firstMatch
+            for _ in 0..<6 {
+                if inStore.exists && inStore.isHittable { break }
+                list.swipeDown()
+            }
+            XCTAssertTrue(inStore.isHittable)
+        }
         tapTrip(app.buttons["tripReminders.closeDeparture"])
-        tapTrip(app.buttons["ledgerInStore"])
+        revealInStoreEntry()
+        inStore.tap()
         XCTAssertTrue(packed.evaluate(with: pack))
         let finish = app.buttons["tripReminders.finish"]
         tapTrip(finish)
         XCTAssertTrue(app.alerts.staticTexts["Agua sigue en tu lista."].waitForExistence(timeout: 5))
         app.alerts.buttons["Dejar en la lista y terminar"].tap()
-        XCTAssertTrue(app.buttons["ledgerInStore"].waitForExistence(timeout: 8))
-        tapTrip(app.buttons["ledgerInStore"])
+        XCTAssertTrue(finish.waitForNonExistence(timeout: 8))
+        revealInStoreEntry()
+        inStore.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "inStoreCheck-")).firstMatch.exists)
         tapTrip(finish)
-        XCTAssertTrue(app.buttons["ledgerInStore"].waitForExistence(timeout: 8))
+        XCTAssertTrue(finish.waitForNonExistence(timeout: 8))
+        revealInStoreEntry()
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
 

@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Limit · %@ · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limit · %@ · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Límite · %@ · %@"
+          }
+        }
+      }
+    },
     "After creating this list, open List options to choose groceries from a previous trip. Set quantities and prices on the new list.": {
       "localizations": {
         "en": {

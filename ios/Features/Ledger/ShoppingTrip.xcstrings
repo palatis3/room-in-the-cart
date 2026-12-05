@@ -1,6 +1,102 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "To pick at this stop · %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To pick at this stop · %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por recoger en esta tienda · %lld"
+          }
+        }
+      }
+    },
+    "Basket tools": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Basket tools"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herramientas del carrito"
+          }
+        }
+      }
+    },
+    "List and sharing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List and sharing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista y copias"
+          }
+        }
+      }
+    },
+    "For this trip": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For this trip"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para esta compra"
+          }
+        }
+      }
+    },
+    "Previous trips": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous trips"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compras anteriores"
+          }
+        }
+      }
+    },
+    "This copy includes only the groceries you select.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This copy includes only the groceries you select."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta copia incluye solo los productos que selecciones."
+          }
+        }
+      }
+    },
     "Still need this": {
       "localizations": {
         "en": {

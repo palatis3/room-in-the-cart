@@ -215,6 +215,72 @@ final class AppModelTests: XCTestCase {
     }
 
     @MainActor
+    func testTripOptionsRespectSetAsideOffersBudgetAndMissingPricesAfterReopening() async throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try ComparisonStore(url: directory.appendingPathComponent("trip-choice.sqlite"))
+        var draft = ComparisonDraft(currency: .mxn)
+        draft.item = "Tortillas"
+        draft.needed = "10"
+        draft.cap = "32"
+        draft.aQuantity = "6"
+        draft.aPrice = "18"
+        draft.bQuantity = "12"
+        draft.bPrice = "30"
+        let model = ComparisonModel(draft: draft)
+        model.compare()
+        let comparison = try XCTUnwrap(model.comparison)
+        XCTAssertEqual(comparison.result.preferredOfferID, "b")
+        for exclusion in [ComparisonExclusion.b, .a, .both] {
+            model.setAside(exclusion)
+            XCTAssertNil(model.savedAt)
+            await model.save(in: store)
+            XCTAssertNotNil(model.savedAt)
+            let loaded = try await store.load(id: draft.id)
+            let payload = try RecordsNativeCodec.comparison(XCTUnwrap(loaded).payload)
+            let answer = try XCTUnwrap(payload.answer)
+            let inputs = try XCTUnwrap(payload.normalizedRequest)
+            XCTAssertEqual(answer, comparison.result)
+            XCTAssertEqual(payload.draft.setAsidePack, exclusion)
+            let text = try payload.readableText()
+            XCTAssertFalse(text.contains(tr("Lower cost to buy enough for this item")))
+            switch TripPackOptions(inputs: inputs, result: answer, exclusion: payload.draft.setAsidePack) {
+            case .one(let offer, let retained):
+                XCTAssertNotEqual(exclusion, .both)
+                XCTAssertEqual(offer.id, exclusion == .b ? "a" : "b")
+                XCTAssertEqual(retained.totalCost?.minorUnits, exclusion == .b ? 3600 : 3000)
+                XCTAssertEqual(retained.itemHeadroom?.minorUnits, exclusion == .b ? -400 : 200)
+                XCTAssertTrue(text.contains(message("Pack kept for this trip: %@", inputs.verdictName(for: offer))))
+            case .neither:
+                XCTAssertEqual(exclusion, .both)
+                XCTAssertTrue(text.contains(tr("Both packs are set aside for this trip.")))
+            case .both:
+                XCTFail("Excluded offers returned as eligible")
+            }
+        }
+        model.setAside(nil)
+        guard case .both = TripPackOptions(inputs: comparison.inputs, result: comparison.result, exclusion: model.draft.setAsidePack) else {
+            return XCTFail("Keeping both must restore the original comparison")
+        }
+        XCTAssertEqual(model.result?.preferredOfferID, "b")
+        model.draft.bPrice = "36"
+        model.compare()
+        XCTAssertNil(model.result?.preferredOfferID)
+        XCTAssertEqual(model.result?.purchaseSummary, tr("Both options cost the same for this need."))
+        model.draft.aPrice = ""
+        model.compare()
+        model.setAside(.b)
+        let incomplete = try XCTUnwrap(model.comparison)
+        guard case .one(_, let retained) = TripPackOptions(inputs: incomplete.inputs, result: incomplete.result, exclusion: .b) else {
+            return XCTFail("Expected the kept pack with missing price")
+        }
+        XCTAssertNil(retained.totalCost)
+        XCTAssertNil(retained.itemHeadroom)
+        XCTAssertTrue(retained.issues.contains(.priceUnknown))
+        try await store.close()
+    }
+
+    @MainActor
     func testCornmealPackDefaultsAndReadableConvertedTotals() throws {
         var draft = ComparisonDraft()
         draft.item = "Cornmeal"

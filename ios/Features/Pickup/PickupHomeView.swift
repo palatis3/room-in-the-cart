@@ -12,17 +12,17 @@ struct PickupHomeView: View {
             PickupSaveStatus(model: model)
             PickupStockBasisNotice(model: model)
             if let value = model.journey {
-                Section(pTr("This pickup")) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let selected = ledger?.shop, selected.id == value.id {
-                            Text(verbatim: selected.title)
-                                .marketJournalTitle(.title2)
-                        }
-                        Text(value.savedAt, format: .dateTime.month().day().year().hour().minute())
-                            .font(.subheadline).foregroundStyle(Theme.secondary)
-                    }.padding(.vertical, 4)
+                Section {
+                    let shop = ledger?.shop
+                    let title = shop?.id == value.id ? shop?.title : nil
+                    WorkingRecordHeading(title ?? pTr("This pickup"),
+                                         detail: value.savedAt.formatted(date: .abbreviated, time: .shortened),
+                                         systemImage: "basket")
                     if value.isFreshNextShopDraft, let ledger {
                         NavigationLink(pTr("Open next shopping list")) { PickupListBridgeView(model: model, ledger: ledger, journeyID: value.id) }
+                    }
+                    if let closed = value.closedAt {
+                        LabeledContent(pTr("Closed"), value: closed.formatted())
                     }
                     if let basket = value.basket {
                         Label(pTr(basket.phase == .reportedPlaced ? "Placement reported · original order locked" : basket.phase == .frozen ? "Frozen · placement unconfirmed" : "Draft · no order placed"),
@@ -36,36 +36,44 @@ struct PickupHomeView: View {
                             NavigationLink(ledgerText("Use-at-home plan")) { LedgerAtHomePlanView(model: model) }
                         } else if basket.phase != .reportedPlaced {
                             if basket.phase == .draft {
-                                NavigationLink(pTr("Review whole checkout")) { PickupCheckoutView(model: model) }
+                                NavigationLink { PickupCheckoutView(model: model) } label: {
+                                    WorkingRouteLabel(pTr("Review whole checkout"), systemImage: "list.clipboard")
+                                }.accessibilityLabel(pTr("Review whole checkout"))
                             }
-                            NavigationLink(pTr("Prepare retailer handoff")) { PickupHandoffView(model: model, shopID: value.id) }
+                            NavigationLink { PickupHandoffView(model: model, shopID: value.id) } label: {
+                                WorkingRouteLabel(pTr("Prepare retailer handoff"), systemImage: "square.and.arrow.up")
+                            }.accessibilityLabel(pTr("Prepare retailer handoff"))
                         } else {
-                            NavigationLink(pTr("View placed order")) { PickupHandoffView(model: model, shopID: value.id) }
+                            NavigationLink { PickupHandoffView(model: model, shopID: value.id) } label: {
+                                WorkingRouteLabel(pTr("View placed order"), systemImage: "doc.text")
+                            }.accessibilityLabel(pTr("View placed order"))
                         }
                     }
                 }
                 if value.pickup != nil {
                     Section(pTr("Offers and arrival")) {
-                        NavigationLink(pTr("Review a store offer")) { PickupOfferView(model: model) }
-                        NavigationLink(pTr("Record what came home")) { PickupArrivalView(model: model) }
-                        NavigationLink(pTr("Close the pickup")) { PickupSettlementView(model: model) }
+                        NavigationLink { PickupOfferView(model: model) } label: {
+                            WorkingRouteLabel(pTr("Review a store offer"), systemImage: "tag")
+                        }.accessibilityLabel(pTr("Review a store offer"))
+                        NavigationLink { PickupArrivalView(model: model) } label: {
+                            WorkingRouteLabel(pTr("Record what came home"), systemImage: "shippingbox")
+                        }.accessibilityLabel(pTr("Record what came home"))
+                        NavigationLink { PickupSettlementView(model: model) } label: {
+                            WorkingRouteLabel(pTr("Close the pickup"), systemImage: "doc.text")
+                        }.accessibilityLabel(pTr("Close the pickup"))
                     }
                 }
                 Section(pTr("Meals")) {
                     NavigationLink(pTr("Repair a meal")) { PickupRepairView(model: model) }
                     NavigationLink(pTr("Tell the cook")) { PickupCookView(model: model) }
-                    if value.basket == nil, !value.urgent.isEmpty {
-                        if let closed = value.closedAt {
-                            LabeledContent(pTr("Closed"), value: closed.formatted())
-                        } else {
-                            Button(pTr("Close this meal plan")) {
-                                Task { await model.change { current in
-                                    guard current.id == value.id, current.revision == value.revision,
-                                          current.closedAt == nil else { throw CocoaError(.validationMissingMandatoryProperty) }
-                                    current.closedAt = model.stockReviewDate
-                                } }
-                            }.disabled(model.hasPendingSave)
-                        }
+                    if value.basket == nil, !value.urgent.isEmpty, value.closedAt == nil {
+                        Button(pTr("Close this meal plan")) {
+                            Task { await model.change { current in
+                                guard current.id == value.id, current.revision == value.revision,
+                                      current.closedAt == nil else { throw CocoaError(.validationMissingMandatoryProperty) }
+                                current.closedAt = model.stockReviewDate
+                            } }
+                        }.disabled(model.hasPendingSave)
                     }
                 }
                 Section {
@@ -74,7 +82,7 @@ struct PickupHomeView: View {
             } else {
                 Text(pTr("Review your shopping list to begin checkout. You can also repair a meal without an order."))
             }
-            Section {
+            Section(pTr("Food at home")) {
                 NavigationLink(pTr("Confirm pantry or freezer food")) {
                     PickupStockEntryView(model: model, title: pTr("Confirm pantry or freezer food"))
                 }
@@ -93,7 +101,7 @@ struct PickupHomeView: View {
                 }
             }
         }
-        .listStyle(.plain)
+        .listStyle(.insetGrouped)
         .navigationTitle(pTr("Pickup"))
         .modifier(PickupNextShopRoute(model: model, requested: $nextShopRequested) { nextShopFocused = true })
         .task { await model.load() }
@@ -361,13 +369,18 @@ struct PickupCheckoutView: View {
                 Button(pTr("Save and evaluate checkout")) { saveQuote() }.buttonStyle(PrimaryAction())
                     .disabled(draftIsStale || draft.termsNeedFreshPricing || !model.hasCurrentBasketStockBasis)
                 if let formError { Text(formError).foregroundStyle(Theme.error) }
-                if !draftIsStale, !draft.hasUnsavedChanges, let result = model.result, let id = model.journey?.id {
+            }.disabled(draftIsStale)
+            if !draftIsStale, !draft.hasUnsavedChanges, let result = model.result, let id = model.journey?.id {
+                Section {
+                    PickupResultView(result: result, pricing: draft.reviewedQuote?.pricing)
                     NavigationLink(pTr("Check price by weight")) { PickupWeightReview(model: model, shopID: id) }
                         .accessibilityIdentifier("checkout.weightReview")
-                    Text(pTr("Saved checkout result")).font(.headline)
-                    PickupResultView(result: result, pricing: draft.reviewedQuote?.pricing)
+                } header: {
+                    Text(pTr("Saved checkout result")).textCase(nil)
+                } footer: {
+                    Text(pTr("Estimate from the reviewed prices. Record the actual charge when you close the pickup."))
                 }
-            }.disabled(draftIsStale)
+            }
             if !draftIsStale {
                 if let history = model.journey?.earlierQuotes, !history.isEmpty {
                     DisclosureGroup(pTr("Earlier checkout quotes")) {
@@ -821,18 +834,20 @@ struct PickupHandoffView: View {
                 }.pickerStyle(.menu).accessibilityIdentifier("pickup.retailerRecipientLanguage")
                 Text(verbatim: copy.fullText).textSelection(.enabled).accessibilityIdentifier("pickup.datedRetailerPreview")
             }
-            Button(pTr("Copy dated list")) { Task {
-                guard await model.recordHandoff(.copyAttempted, snapshot: snapshot), access.unlocked,
-                      model.hasCurrentBasketStockBasis, model.frozenSnapshot?.id == snapshot.id else { return }
-                UIPasteboard.general.string = copy.fullText
-                await model.recordHandoff(.copied, snapshot: snapshot)
-            } }.disabled(!model.hasCurrentBasketStockBasis)
-            Button(pTr("Share dated list")) { Task {
-                guard await model.recordHandoff(.shareOpened, snapshot: snapshot), access.unlocked,
-                      model.hasCurrentBasketStockBasis, model.frozenSnapshot?.id == snapshot.id else { return }
-                sharing = RetailerShare(snapshot: snapshot, text: copy.fullText)
-            } }.disabled(!model.hasCurrentBasketStockBasis)
-            HandoffPrintButton(copy: copy, allowed: access.unlocked && model.isCurrent(copy))
+            Section(pTr("List copies")) {
+                Button(pTr("Copy dated list")) { Task {
+                    guard await model.recordHandoff(.copyAttempted, snapshot: snapshot), access.unlocked,
+                          model.hasCurrentBasketStockBasis, model.frozenSnapshot?.id == snapshot.id else { return }
+                    UIPasteboard.general.string = copy.fullText
+                    await model.recordHandoff(.copied, snapshot: snapshot)
+                } }.disabled(!model.hasCurrentBasketStockBasis)
+                Button(pTr("Share dated list")) { Task {
+                    guard await model.recordHandoff(.shareOpened, snapshot: snapshot), access.unlocked,
+                          model.hasCurrentBasketStockBasis, model.frozenSnapshot?.id == snapshot.id else { return }
+                    sharing = RetailerShare(snapshot: snapshot, text: copy.fullText)
+                } }.disabled(!model.hasCurrentBasketStockBasis)
+                HandoffPrintButton(copy: copy, allowed: access.unlocked && model.isCurrent(copy))
+            }
             PickupRecipientSection(model: model, channel: .retailer, versionID: snapshot.id,
                                    language: recipientLanguage)
                 .id(snapshot.id)
