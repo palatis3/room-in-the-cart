@@ -2924,10 +2924,8 @@ final class RoomInTheCartUITests: XCTestCase {
     }
 
     private func focusComparisonInput(_ field: XCUIElement) {
-        // On compact iOS 17, the Form reports a field as hittable even when
-        // only its caption is visible. Scroll the actual input above the
-        // keyboard and tab bar, then tap inside its editable bounds.
-        reveal(field)
+        // A full-collection swipe can begin inside the keyboard or the pinned
+        // Compare button. Scroll beside the editors within the visible Form.
         revealComparisonInput(field, scrollUpToFind: true, forCenteredTap: true)
         XCTContext.runActivity(named: "Tap the visible editor at \(field.frame)") { _ in
             field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
