@@ -1428,9 +1428,11 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertEqual(spanishFamilyUncheckedRows(), originalRows)
 
         tap(app.buttons["ledgerListOptions"])
-        let householdSettings = app.buttons["ledger.householdSettings"]
-        // Native confirmation dialogs on older iOS versions expose button names only.
-        tap(householdSettings.exists ? householdSettings : app.buttons["Configuración del hogar"])
+        // The native list-options dialog can expose the same action through its
+        // wrapper and its button. Older iOS versions expose only the visible title.
+        let householdSettings = app.buttons.matching(identifier: "ledger.householdSettings").firstMatch
+        let titledSettings = app.buttons.matching(identifier: "Configuración del hogar").firstMatch
+        tap(householdSettings.exists ? householdSettings : titledSettings)
         let settingsDone = app.buttons["settings.done"]
         XCTAssertTrue(settingsDone.waitForExistence(timeout: 8))
         tap(settingsDone)
