@@ -461,19 +461,11 @@ struct LedgerImportView: View {
                     openedDirectDictation = true
                     beginCapture(startsDictation: true)
                 }
-                .sheet(item: $capturePresentation) { presentation in
-                    let binding = presentation.binding
-                    let pickups = liveCaptureBinding == binding ? reviewWorkspace?.shops.map(CapturePickup.init) ?? [] : []
-                    NavigationStack {
-                        CaptureReviewView(initialText: presentation.text, initialSource: presentation.source, localeIdentifier: binding.captureLanguage,
-                            destination: presentation.destination, startsDictation: presentation.startsDictation, existingCapture: presentation.reviewed,
-                            correctionScope: CaptureCorrectionScope(profileID: "local:" + binding.workspaceID.uuidString, localeIdentifier: binding.captureLanguage),
-                            currentPickup: pickups.first { $0.id == binding.shopID }, availablePickups: pickups,
-                            authorizePickup: { liveCaptureBinding == binding && availablePickup($0) },
-                            authorize: { liveCaptureBinding == binding }, onCancel: {
-                                if capturePresentation?.id == presentation.id { capturePresentation = nil }
-                            }, onReviewed: { receiveCapture($0, binding: binding) })
-                    }
+                .navigationDestination(item: captureRoute(direct: true)) { presentation in
+                    captureEditor(presentation).navigationBarBackButtonHidden()
+                }
+                .sheet(item: captureRoute(direct: false)) { presentation in
+                    NavigationStack { captureEditor(presentation) }
                 }
                 .onChange(of: firstDraft == nil ? nil : firstContents) { _, next in if let next { firstDraft?.update(next) } }
                 .onChange(of: original) { _, _ in inputLimit = nil; pastedBlankText = false }
@@ -826,17 +818,43 @@ struct LedgerImportView: View {
         guard let batch = captured?.naturalBatch else { return true }
         return batch.pickup.map(availablePickup) == true
     }
+    private func captureRoute(direct: Bool) -> Binding<LedgerCapturePresentation?> {
+        Binding {
+            guard let capturePresentation, capturePresentation.startsDictation == direct else { return nil }
+            return capturePresentation
+        } set: { next in
+            if capturePresentation?.startsDictation == direct { capturePresentation = next }
+        }
+    }
+
+    private func captureEditor(_ presentation: LedgerCapturePresentation) -> some View {
+        let binding = presentation.binding
+        let pickups = liveCaptureBinding == binding ? reviewWorkspace?.shops.map(CapturePickup.init) ?? [] : []
+        return CaptureReviewView(initialText: presentation.text, initialSource: presentation.source, localeIdentifier: binding.captureLanguage,
+            destination: presentation.destination, dismissOnReview: false, startsDictation: presentation.startsDictation,
+            existingCapture: presentation.reviewed,
+            correctionScope: CaptureCorrectionScope(profileID: "local:" + binding.workspaceID.uuidString, localeIdentifier: binding.captureLanguage),
+            currentPickup: pickups.first { $0.id == binding.shopID }, availablePickups: pickups,
+            authorizePickup: { liveCaptureBinding == binding && availablePickup($0) },
+            authorize: { liveCaptureBinding == binding }, onCancel: {
+                if capturePresentation?.id == presentation.id { capturePresentation = nil }
+            }, onReviewed: { receiveCapture($0, from: presentation) })
+    }
+
     private func beginCapture(startsDictation: Bool = false) {
         guard let binding = liveCaptureBinding, let shop = currentShop, !model.saving, !model.hasPendingSave else { return }
         inputFocus = nil
         capturePresentation = LedgerCapturePresentation(binding: binding, destination: shop.title,
             text: original, source: source == .paste ? .paste : .typed, reviewed: captured, startsDictation: startsDictation)
     }
-    private func receiveCapture(_ capture: ReviewedCapture, binding: LedgerCaptureBinding) {
+    private func receiveCapture(_ capture: ReviewedCapture, from presentation: LedgerCapturePresentation) {
+        guard capturePresentation?.id == presentation.id else { return }
+        capturePresentation = nil
+        let binding = presentation.binding
         guard liveCaptureBinding == binding, !model.saving, !model.hasPendingSave, let reviewWorkspace else { return }
         do {
             let staged = try CaptureLedgerImport.stage(capture, in: reviewWorkspace, currentShopID: shopID)
-            if staged.alreadyApplied { capturePresentation = nil; dismiss(); return }
+            if staged.alreadyApplied { dismiss(); return }
             editingOriginal = false
             captureBinding = binding
             reminderDestination = nil
@@ -847,7 +865,7 @@ struct LedgerImportView: View {
             choices = LedgerImportReview.initialChoices(staged.preview)
             explicitSeparate = []
             matchesAreCurrent = true
-            capturePresentation = nil; focus = .preview; model.error = nil
+            focus = .preview; model.error = nil
         } catch StructuredCaptureFailure.destinationMismatch {
             model.error = captureText("Choose an available pickup before continuing.")
             focus = .status
@@ -939,7 +957,7 @@ private struct LedgerReminderPresentation: Identifiable {
     let binding: LedgerCaptureBinding
 }
 
-private struct LedgerCapturePresentation: Identifiable {
+private struct LedgerCapturePresentation: Identifiable, Hashable {
     let id = UUID()
     let binding: LedgerCaptureBinding
     let destination: String
@@ -947,6 +965,9 @@ private struct LedgerCapturePresentation: Identifiable {
     let source: CaptureSource
     let reviewed: ReviewedCapture?
     var startsDictation = false
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
 struct LedgerImportReview {
