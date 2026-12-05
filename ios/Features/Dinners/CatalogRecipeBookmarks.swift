@@ -1,0 +1,254 @@
+import CoreDomain
+import SwiftUI
+
+func bookmarkText(_ key: String) -> String {
+    String(localized: String.LocalizationValue(key), table: "CatalogRecipeBookmarks")
+}
+
+private struct BookmarkScope: Equatable {
+    let adult: CapturePrivateIdentity
+    let workspace: UUID
+    let generation: UUID
+}
+
+@MainActor private struct BookmarkAccess: DynamicProperty {
+    @EnvironmentObject var ledger: LedgerModel
+    @EnvironmentObject private var access: WorkspaceAccess
+    @EnvironmentObject private var household: HouseholdModel
+    @Environment(\.guardianChildCoordinator) private var child
+    @Environment(\.scenePhase) private var scene
+
+    var scope: BookmarkScope? {
+        guard scene == .active, UIApplication.shared.applicationState == .active,
+              UIApplication.shared.isProtectedDataAvailable, child?.presented != true,
+              ledger.ready, !ledger.hasPendingLedgerDeletion, !ledger.hasPendingPantryProjection,
+              household.projection?.grantId == nil, let workspace = ledger.sourceWorkspaceID,
+              let adult = CapturePrivateIdentity.current(access: access, household: household) else { return nil }
+        return BookmarkScope(adult: adult, workspace: workspace, generation: access.generation)
+    }
+}
+
+struct CatalogRecipeBookmarkButton: View {
+    let recipe: MealTemplate
+    private var access = BookmarkAccess()
+    @State private var removeFor: CatalogRecipeBookmark?
+    @State private var removed: CatalogRecipeBookmark?
+    @State private var notice: String?
+    @State private var saving = false
+
+    init(recipe: MealTemplate) { self.recipe = recipe }
+
+    var body: some View {
+        if let origin = access.scope {
+            let reference = CatalogRecipeBookmark(owner: origin.adult.mealFeedbackOwner, recipeID: recipe.id, revision: recipe.revision)
+            let saved = access.ledger.workspace.catalogRecipeBookmarks.contains(reference)
+            let current = BundledDinnerRegistry.contains(recipe, in: DinnerPatternCatalog.patterns, workspace: access.ledger.workspace)
+            if current || ((saved || removed == reference) && reference.recipe(in: DinnerPatternCatalog.readableEditions, workspace: access.ledger.workspace) == recipe) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Button {
+                        if saved { removeFor = reference }
+                        else { Task { await change(reference, origin: origin, removing: false) } }
+                    } label: {
+                        Label(bookmarkText(saved ? "Saved recipe" : removed == reference ? "Undo removal" : "Save recipe"),
+                              systemImage: saved ? "bookmark.fill" : "bookmark")
+                            .frame(minHeight: 44, alignment: .leading)
+                    }.buttonStyle(.borderless)
+                        .accessibilityAddTraits(saved ? [.isSelected] : [])
+                        .accessibilityHint(saved ? bookmarkText("Remove this recipe from Saved recipes.") : bookmarkText("Keep the original ingredients and method without a date."))
+                        .accessibilityIdentifier("dinner.bookmark." + recipe.id.uuidString)
+                        .disabled(saving || access.ledger.saving || access.ledger.hasPendingSave)
+                        .confirmationDialog(bookmarkText("Remove this saved recipe?"), isPresented: Binding(
+                            get: { removeFor == reference }, set: { if !$0 { removeFor = nil } }
+                        ), titleVisibility: .visible) {
+                            Button(bookmarkText("Remove from Saved recipes"), role: .destructive) {
+                                Task { await change(reference, origin: origin, removing: true) }
+                            }
+                            Button(ledgerText("Cancel"), role: .cancel) {}
+                        }
+                    if let notice {
+                        Text(verbatim: notice).font(.footnote).foregroundStyle(Theme.secondary)
+                    }
+                    if notice != nil && access.ledger.hasPendingSave {
+                        LedgerSaveStatus(model: access.ledger, showsLastSave: false)
+                    }
+                }.onChange(of: access.scope) { _, _ in notice = nil; removeFor = nil; removed = nil }
+            }
+        }
+    }
+
+    @MainActor private func change(_ reference: CatalogRecipeBookmark, origin: BookmarkScope, removing: Bool) async {
+        guard !saving, access.scope == origin else { return }
+        saving = true
+        defer { saving = false }
+        let ledger = access.ledger
+        let success = await ledger.change(key: "catalog-bookmark-" + recipe.id.uuidString,
+            reviewedPantryBasis: nil, authorize: { access.scope == origin }) { workspace in
+                if removing { try workspace.removeCatalogRecipe(reference, owner: origin.adult.mealFeedbackOwner) }
+                else if removed == reference {
+                    try workspace.restoreCatalogRecipe(reference, owner: origin.adult.mealFeedbackOwner,
+                                                       readableCatalog: DinnerPatternCatalog.readableEditions)
+                } else { try workspace.saveCatalogRecipe(recipe, owner: origin.adult.mealFeedbackOwner, currentCatalog: DinnerPatternCatalog.patterns) }
+            }
+        guard access.scope == origin else { return }
+        if success { removed = removing ? reference : nil }
+        notice = success ? bookmarkText(removing ? "Removed from Saved recipes." : "Saved privately in Dinners → Saved recipes.") :
+            (ledger.error ?? bookmarkText("Couldn’t save this change. Try again."))
+        UIAccessibility.post(notification: .announcement, argument: notice)
+    }
+}
+
+struct SavedCatalogRecipesLink: View {
+    private var access = BookmarkAccess()
+    var body: some View {
+        if let origin = access.scope {
+            NavigationLink {
+                SavedCatalogRecipesView(origin: origin)
+            } label: {
+                WorkingRouteLabel(bookmarkText("Saved recipes"), detail: bookmarkText("Original recipes you kept for later."), systemImage: "bookmark")
+            }.accessibilityIdentifier("dinner.savedRecipes")
+        }
+    }
+}
+
+private struct SavedCatalogRecipesView: View {
+    let origin: BookmarkScope
+    private var access = BookmarkAccess()
+    @State private var removeUnavailable: CatalogRecipeBookmark?
+    @State private var opened: CatalogRecipeBookmark?
+
+    init(origin: BookmarkScope) { self.origin = origin }
+
+    var body: some View {
+        Group {
+            if access.scope == origin {
+                let rows = access.ledger.workspace.catalogRecipeBookmarks.filter { $0.owner == origin.adult.mealFeedbackOwner }
+                List {
+                    if rows.isEmpty {
+                        Section {
+                            Text(bookmarkText("Save a recipe from Dinner ideas to keep its ingredients and cooking steps here."))
+                            NavigationLink(bookmarkText("Browse dinner ideas")) { TonightEntry(pantryDiscovery: true) }
+                        }
+                    } else {
+                        Section(bookmarkText("Saved privately")) {
+                            ForEach(rows.reversed(), id: \.self) { reference in
+                                if let recipe = reference.recipe(in: DinnerPatternCatalog.readableEditions, workspace: access.ledger.workspace) {
+                                    Button { opened = reference } label: {
+                                        HStack {
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                Text(verbatim: recipe.title).font(.headline)
+                                                Text(dinnerFormat("Servings: %@", amountText(recipe.servings))).font(.subheadline)
+                                            }
+                                            Spacer()
+                                            Image(systemName: "chevron.right").foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                                        }.frame(minHeight: 44).contentShape(Rectangle())
+                                    }.buttonStyle(.plain).accessibilityIdentifier("dinner.savedRecipe." + recipe.id.uuidString)
+                                } else {
+                                    VStack(alignment: .leading) {
+                                        Text(bookmarkText("This recipe version is unavailable."))
+                                        Button(bookmarkText("Remove from Saved recipes")) { removeUnavailable = reference }
+                                            .buttonStyle(.borderless).frame(minHeight: 44)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if access.ledger.hasPendingSave || access.ledger.error != nil {
+                        LedgerSaveStatus(model: access.ledger, showsLastSave: false)
+                    }
+                }.workingSurface()
+                    .confirmationDialog(bookmarkText("Remove this saved recipe?"), isPresented: Binding(
+                        get: { removeUnavailable != nil }, set: { if !$0 { removeUnavailable = nil } }
+                    ), titleVisibility: .visible, presenting: removeUnavailable) { reference in
+                        Button(bookmarkText("Remove from Saved recipes"), role: .destructive) {
+                            Task {
+                                _ = await access.ledger.change(key: "remove-unavailable-bookmark", reviewedPantryBasis: nil,
+                                    authorize: { access.scope == origin }) { workspace in
+                                        try workspace.removeCatalogRecipe(reference, owner: origin.adult.mealFeedbackOwner)
+                                    }
+                            }
+                        }
+                        Button(ledgerText("Cancel"), role: .cancel) {}
+                    }
+            } else { Text(bookmarkText("Reopen Saved recipes in your private workspace.")) }
+        }.navigationTitle(bookmarkText("Saved recipes")).privacySensitive()
+            .navigationDestination(item: $opened) { reference in
+                SavedCatalogRecipeDestination(origin: origin, reference: reference)
+            }
+    }
+}
+
+private struct SavedCatalogRecipeDestination: View {
+    let origin: BookmarkScope
+    let reference: CatalogRecipeBookmark
+    private var access = BookmarkAccess()
+
+    init(origin: BookmarkScope, reference: CatalogRecipeBookmark) {
+        self.origin = origin
+        self.reference = reference
+    }
+
+    var body: some View {
+        if access.scope == origin, reference.owner == origin.adult.mealFeedbackOwner,
+           let recipe = reference.recipe(in: DinnerPatternCatalog.readableEditions, workspace: access.ledger.workspace) {
+            TonightEntry(pantryDiscovery: true, savedCatalogRecipe: recipe)
+        } else { Text(bookmarkText("This recipe version is unavailable.")) }
+    }
+}
+
+struct SavedCatalogRecipeDetail: View {
+    let recipe: MealTemplate
+    let idea: TonightMealModel.PantryIdea?
+    let currentEdition: Bool
+    let checkPantry: () -> Void
+    @EnvironmentObject private var ledger: LedgerModel
+    @State private var planning = false
+
+    var body: some View {
+        let preferences = MealEligibilityPolicy.evaluate(profile: ledger.workspace.dinnerPlanning.privateMealPreferences, template: recipe)
+        List {
+            Section {
+                Text(verbatim: recipe.title).marketJournalTitle(.title).accessibilityAddTraits(.isHeader)
+                if pantryMealHasPhoto(recipe, bundled: currentEdition) {
+                    Image(decorative: "PantryRiceBowls").resizable().scaledToFill()
+                        .frame(maxWidth: .infinity).frame(height: 135).clipped().accessibilityHidden(true)
+                }
+                Text(dinnerFormat("Servings: %@", amountText(recipe.servings)))
+                CatalogRecipeBookmarkButton(recipe: recipe)
+            }
+            Section(pantryMealText("Ingredients")) {
+                ForEach(recipe.ingredients) { ingredient in
+                    LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
+                }
+                if !preferences.blocked.isEmpty {
+                    Text(dinnerText("Review ingredient and appliance details against your meal preferences."))
+                        .foregroundStyle(Theme.secondary)
+                } else {
+                    Text(verbatim: pantryMealStatus(idea)).foregroundStyle(Theme.secondary)
+                }
+                if idea != nil {
+                    Button(bookmarkText("Review pantry amounts"), action: checkPantry)
+                }
+            }
+            Section(pantryMealText("Method")) {
+                ForEach(Array((recipe.recipeSteps ?? []).enumerated()), id: \.offset) { index, step in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("\(index + 1)").bold()
+                        Text(verbatim: step.instruction)
+                    }.accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("dinner.bookmark.step." + String(index))
+                }
+            }
+            Section {
+                if currentEdition && !preferences.eligible {
+                    NavigationLink(tonightText("Private meal preferences")) { PrivateMealPreferencesEntry(ledger: ledger) }
+                } else if currentEdition {
+                    Button(dinnerText("Plan this dinner")) { planning = true }
+                        .buttonStyle(PrimaryAction()).accessibilityIdentifier("dinner.bookmark.plan")
+                } else {
+                    Text(bookmarkText("This saved edition is available to read. Open the current recipe in Dinner ideas to plan it."))
+                }
+            }
+        }.workingSurface().navigationTitle(bookmarkText("Saved recipes"))
+            .sheet(isPresented: $planning) { NavigationStack { SavedDinnerHandoffView(recipe: recipe, isCatalog: true) } }
+    }
+}

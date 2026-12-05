@@ -86,7 +86,7 @@ def discover(simulator, products, diagnostics, plan_dir):
         run("confirm Debug host", ["xcrun", "simctl", "get_app_container", simulator, BUNDLE_ID, "app"])
         path, inventory = enumerate_tests(2)
 
-    plan = make_plan(inventory, json.loads(DURATIONS_PATH.read_bytes()), ui_shards=10)
+    plan = make_plan(inventory, json.loads(DURATIONS_PATH.read_bytes()))
     require_shopper_regressions(plan)
     write_plan(plan, plan_dir)
     shutil.copyfile(path, plan_dir / "test-enumeration.json")

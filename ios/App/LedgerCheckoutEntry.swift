@@ -127,7 +127,10 @@ enum LedgerCheckoutAdapter {
             // Twelve typed wraps with 6 + 4 + 2 linked portions have no residual.
             let remainder = try sourceAmount.subtracting(namedAmount)
             if remainder > .zero {
-                needs.append(AllocationNeed(id: line.id, orderLineID: line.id, name: line.name, amount: Quantity(amount: remainder, unit: sourceQuantity.unit, originalLiteral: sourceQuantity.originalLiteral), priority: .required))
+                let measure = GroceryCountMeasure(quantity: sourceQuantity, literal: sourceQuantity.originalLiteral, name: line.name)
+                let portion = measure == .plain ? Quantity(amount: remainder, unit: sourceQuantity.unit, originalLiteral: sourceQuantity.originalLiteral)
+                    : sourceQuantity.projectedBalance(remainder, named: line.name)
+                needs.append(AllocationNeed(id: line.id, orderLineID: line.id, name: line.name, amount: portion, priority: .required))
                 details.append(PickupNeedDetail(id: line.id, mealName: line.name, exclusions: shop.contributions(forLineID: line.id).flatMap(\.exclusions), scheduledDay: nil, leadTimeMinutes: nil, completedSteps: []))
             }
         }
@@ -240,7 +243,7 @@ enum LedgerCheckoutAdapter {
             guard contribution.source.isMeal || contribution.source.isProtected else { continue }
             guard let quantity = contribution.quantity, let amount = try quantity.converted(to: unit) else { throw LedgerCheckoutError.missingQuantity }
             namedAmount = try namedAmount.adding(amount)
-            let normalized = Quantity(amount: amount, unit: unit, originalLiteral: quantity.originalLiteral)
+            guard let normalized = contribution.checkoutPortion(amount, unit: unit) else { throw LedgerCheckoutError.missingQuantity }
             switch contribution.source {
             case let .protectedNeed(purpose):
                 needs.append(AllocationNeed(id: contribution.id, orderLineID: lineID, name: purpose, amount: normalized, priority: .protected))
@@ -251,13 +254,15 @@ enum LedgerCheckoutAdapter {
                 for group in meal.servingGroups {
                     guard let portion = portions.groups[group.id] else { throw LedgerCheckoutError.ambiguousServingGroups }
                     guard portion > .zero else { continue }
+                    guard let measured = contribution.checkoutPortion(portion, unit: unit) else { throw LedgerCheckoutError.missingQuantity }
                     let id = compositeID(contribution.id, group.id)
-                    needs.append(AllocationNeed(id: id, orderLineID: lineID, name: "\(meal.title) · \(group.name)", amount: Quantity(amount: portion, unit: unit, originalLiteral: quantity.originalLiteral), priority: group.isProtected ? .protected : .required))
+                    needs.append(AllocationNeed(id: id, orderLineID: lineID, name: "\(meal.title) · \(group.name)", amount: measured, priority: group.isProtected ? .protected : .required))
                     details.append(PickupNeedDetail(id: id, mealName: meal.title, exclusions: contribution.exclusions, scheduledDay: meal.scheduledDay, leadTimeMinutes: meal.leadTimeMinutes, completedSteps: meal.completedSteps, sourceContributionID: contribution.id, sourceOccurrenceID: meal.id, sourceGroupID: group.id, sourceLedgerRevisionID: shop.revisionID))
                 }
                 let portion = portions.unassigned
                 if portion > .zero {
-                    needs.append(AllocationNeed(id: contribution.id, orderLineID: lineID, name: meal.title, amount: Quantity(amount: portion, unit: unit, originalLiteral: quantity.originalLiteral), priority: .required))
+                    guard let measured = contribution.checkoutPortion(portion, unit: unit) else { throw LedgerCheckoutError.missingQuantity }
+                    needs.append(AllocationNeed(id: contribution.id, orderLineID: lineID, name: meal.title, amount: measured, priority: .required))
                     details.append(PickupNeedDetail(id: contribution.id, mealName: meal.title, exclusions: contribution.exclusions, scheduledDay: meal.scheduledDay, leadTimeMinutes: meal.leadTimeMinutes, completedSteps: meal.completedSteps, sourceContributionID: contribution.id, sourceOccurrenceID: meal.id, sourceGroupID: nil, sourceLedgerRevisionID: shop.revisionID))
                 }
             default: break

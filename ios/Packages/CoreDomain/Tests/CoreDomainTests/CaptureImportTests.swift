@@ -42,6 +42,23 @@ final class CaptureImportTests: XCTestCase {
         try reopened.validate()
     }
 
+    func testFoodInsideReviewedPacksKeepsItsMeasureWhenLinkedToADinner() throws {
+        let two = try Rational(2)
+        for (food, content, expected) in [("Peppers", "2", "2 Peppers"), ("Cilantro", "2 bunches", "2 bunches")] {
+            var shop = ShoppingLedger()
+            let size = Quantity(amount: two, unit: .count, originalLiteral: content)
+            let pack = CaptureImportLine(originalText: "2-pack " + food, name: food, packCount: 1, amountPerPack: size)
+            try shop.commitImport(shop.stageCaptureImport(id: UUID(), originalText: pack.originalText, source: .typed, lines: [pack]))
+            let supply = try XCTUnwrap(shop.contributions.first)
+            let meal = try shop.chooseMeal(.init(title: "Dinner", ingredients: [.init(name: food, quantity: size)]))
+            let demand = try XCTUnwrap(shop.mealOccurrences.first { $0.id == meal }?.ingredientContributionIDs.first)
+            try shop.linkContribution(contributionID: demand, within: supply.id, quantity: size)
+            XCTAssertEqual(try shop.quantity(forLineID: supply.lineID)?.originalLiteral, expected)
+            XCTAssertEqual(try LedgerPackRequirement.review(shop: shop, lineID: supply.lineID).quantity.amount, two)
+            XCTAssertEqual(shop.itemPackages[supply.lineID]?.first?.count, 1)
+        }
+    }
+
     func testPackMathIsExactAcrossFractionalAmountsAndEquivalentUnits() throws {
         let shop = ShoppingLedger()
         let halfCup = Quantity(amount: try Rational(1, 2), unit: .cup, originalLiteral: "half cup")

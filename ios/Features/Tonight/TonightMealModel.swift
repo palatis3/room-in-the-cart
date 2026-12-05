@@ -190,6 +190,39 @@ import RecordArchive
             input = nil; reviews = []; matches = [:]; manualMatches = [:]; overriddenIngredients = [:]; foodEvidence = [:]; selectedVersions = [:]; failed = true
         }
     }
+    /// A recount may carry the cook's reviewed identities across that single stock update.
+    /// Quantities, restrictions and reservations always go through the fresh matcher.
+    struct RecountLinks {
+        let recipe: MealTemplate
+        let basis: LedgerCanonicalPackStockEvidence.Basis
+        let owner: String?
+        let ledgerRevision: Int64
+        let ingredients: [UUID: Food]
+        let equipmentConfirmed: Bool
+    }
+
+    func recountLinks(for recipe: MealTemplate) -> RecountLinks? {
+        guard let input, isBundledRecipe(recipe) else { return nil }
+        let products = matches[recipe.id, default: [:]].compactMapValues { id in
+            input.foods.first { $0.id == id && $0.productDigest != nil }
+        }
+        return RecountLinks(recipe: recipe, basis: input.basis, owner: input.feedbackOwner,
+            ledgerRevision: input.ledgerRevision, ingredients: products, equipmentConfirmed: confirmedEquipment.contains(recipe.id))
+    }
+
+    func restoreAfterRecount(_ prior: RecountLinks, savedRevision: Int64) throws {
+        guard let input, input.basis.originID == prior.basis.originID, input.basis.sourceHeads == prior.basis.sourceHeads,
+              input.basis.inventoryRevision == savedRevision, savedRevision > prior.basis.inventoryRevision,
+              savedRevision - prior.basis.inventoryRevision == 1, input.ledgerRevision == prior.ledgerRevision,
+              input.feedbackOwner == prior.owner, isBundledRecipe(prior.recipe) else { throw Failure.stale }
+        let current = Dictionary(uniqueKeysWithValues: input.foods.map { ($0.id, $0) })
+        for (ingredient, old) in prior.ingredients where current[old.id]?.productDigest == old.productDigest {
+            manualMatches[prior.recipe.id, default: [:]][ingredient] = old.id
+        }
+        if prior.equipmentConfirmed { confirmedEquipment.insert(prior.recipe.id) }
+        try rebuild()
+    }
+
     func match(recipeID: UUID, ingredientID: UUID, foodID: UUID?) throws {
         guard let input, let recipe = discoveryRecipes.first(where: { $0.id == recipeID }),
               recipe.ingredients.contains(where: { $0.id == ingredientID && $0.checkedWithoutAmount != true }),
@@ -374,7 +407,7 @@ import RecordArchive
         overriddenIngredients[key.recipeID, default: []].insert(key.ingredientID)
         try? rebuild()
     }
-    private func evaluate(_ recipes: [MealTemplate], lots: [ConfirmedStockLot], input: Input) throws -> [PantryMealMatcher.Review] {
+    func evaluate(_ recipes: [MealTemplate], lots: [ConfirmedStockLot], input: Input) throws -> [PantryMealMatcher.Review] {
         let knownFoodIDs = input.confirmedZeroFoods.union(input.freeLots.map(\.foodID))
         let uncounted = Set(input.foods.map(\.id)).subtracting(knownFoodIDs).union(input.unresolvedFoods)
         return try recipes.map { recipe in

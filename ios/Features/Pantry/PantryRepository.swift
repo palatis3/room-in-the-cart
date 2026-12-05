@@ -224,8 +224,7 @@ final class PantryRepository {
                 }
                 let seed = InventoryLotSeed(foodID: lot.foodID, name: lot.name,
                     source: .manual(originID: command.originID, sourceID: child), location: destination,
-                    unit: lot.unit, count: .exact(Quantity(amount: moved, unit: lot.unit, originalLiteral: moved.description,
-                                                           confirmedConversion: lot.count.quantity?.confirmedConversion)),
+                    unit: lot.unit, count: .exact(free.projectedBalance(moved, named: lot.name)),
                     useFirst: lot.useFirst, observedAt: lot.confirmedAt,
                     openedAt: lot.openedAt, splitFromLotID: lot.id)
                 let childCommand = InventoryCommand(id: command.id, originID: command.originID, lotID: child,

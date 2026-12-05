@@ -5,7 +5,7 @@ import DeviceSurfaces
 
 extension MealIngredient {
     var reviewedAmountLabel: String {
-        checkedWithoutAmount == true ? tonightText("Checked by hand · unmeasured") : ledgerQuantity(quantity)
+        checkedWithoutAmount == true ? tonightText("Checked by hand · unmeasured") : reviewedGroceryCountLabel ?? ledgerQuantity(quantity)
     }
 }
 
@@ -25,7 +25,21 @@ struct TonightEntry: View {
 
     let pantryDiscovery: Bool
     let showDiscoveryLink: Bool
+    let savedCatalogRecipe: MealTemplate?
     @State private var discoveryRecipeID: UUID?
+    private enum DiscoveryCollection { case pantry, possible, cookbook }
+    @State private var discoveryCollection = DiscoveryCollection.pantry
+    private struct RecountRoute: Identifiable {
+        let id = UUID()
+        let scope: Scope
+        let lot: InventoryLot
+        let ingredient: MealIngredient
+        let covered: [MealIngredient]
+        let model: PantryModel
+        let links: TonightMealModel.RecountLinks?
+    }
+    @State private var recountRoute: RecountRoute?
+    @State private var savedRecount: (RecountRoute, Int64)?
     @State private var returnToIdea: UUID?
     @State private var showAllIdeas = false
     private static let initialIdeaCount = 4
@@ -33,9 +47,11 @@ struct TonightEntry: View {
     @State private var loadedScope: Scope?
     @State private var discoveryRead: DiscoveryRead?
 
-    init(batch: TonightMealModel.Batch? = nil, pantryDiscovery: Bool = false, showDiscoveryLink: Bool = true) {
+    init(batch: TonightMealModel.Batch? = nil, pantryDiscovery: Bool = false, showDiscoveryLink: Bool = true,
+         savedCatalogRecipe: MealTemplate? = nil) {
         self.pantryDiscovery = pantryDiscovery
         self.showDiscoveryLink = showDiscoveryLink
+        self.savedCatalogRecipe = savedCatalogRecipe
         _model = StateObject(wrappedValue: TonightMealModel(batch: batch))
     }
     @State private var suggestedSecond: PantryMealMatcher.Review?
@@ -181,6 +197,28 @@ struct TonightEntry: View {
                     }
                 }
             }
+            .sheet(item: $recountRoute) { route in
+                if scope == route.scope {
+                    NavigationStack {
+                        PantryMealRecount(model: route.model, lot: route.lot, ingredient: route.ingredient, covered: route.covered,
+                            accessAllowed: scope == route.scope, currentLot: {
+                                scope == route.scope && pickup.pantrySnapshot?.lots.first(where: { $0.id == route.lot.id }) == route.lot
+                            }, allowsRecipePreview: {
+                                guard scope == route.scope, currentDiscoveryRead, let links = route.links,
+                                      links.basis == currentPantryBasis, model.input?.ledgerRevision == links.ledgerRevision,
+                                      let idea = model.pantryIdeas.first(where: { $0.review.recipe == links.recipe }),
+                                      idea.review.eligibility.eligible else { return false }
+                                return idea.review.ingredients.filter { $0.foodID == route.lot.foodID }.map(\.id) == [route.ingredient.id]
+                            }, saved: { revision in
+                                guard scope == route.scope else { return }
+                                savedRecount = (route, revision)
+                                recountRoute = nil
+                                resumeRecount()
+                                Task { await refresh() }
+                            })
+                    }
+                } else { Text(tonightText("Refresh before reviewing this match.")) }
+            }
             .sheet(item: $foodToReview) { route in
                 if canReviewFood(route) {
                     NavigationStack {
@@ -260,7 +298,7 @@ struct TonightEntry: View {
 
     private var workspaceLifecycle: some View {
         workspaceContent
-            .navigationTitle(pantryDiscovery ? discoveryTitle : tonightText("Tonight"))
+            .navigationTitle(savedCatalogRecipe != nil ? bookmarkText("Saved recipes") : pantryDiscovery ? discoveryTitle : tonightText("Tonight"))
             .navigationDestination(item: $discoveryRecipeID) { id in discoveryDetail(id) }
             .privacySensitive()
             .onChange(of: query) { _, _ in closeRecipe() }
@@ -286,6 +324,7 @@ struct TonightEntry: View {
                 closeRecipe()
                 recipeToMatch = nil
                 groceryRoute = nil; groceryReturn = nil
+                recountRoute = nil; savedRecount = nil; discoveryCollection = .pantry
                 localProductGeneration = nil
                 linkedReceipt = nil
                 model.invalidate(); preview = nil; choosing = nil; sourceToReview = nil; foodToReview = nil; recipeToReview = nil
@@ -296,7 +335,13 @@ struct TonightEntry: View {
 
     private var workspaceContent: some View {
         Group {
-            if model.batch == nil, recipeAuthor != nil, !pickup.pantryIsActive {
+            if let savedCatalogRecipe, recipeAuthor != nil {
+                let current = BundledDinnerRegistry.contains(savedCatalogRecipe, in: DinnerPatternCatalog.patterns, workspace: ledger.workspace)
+                let idea = current && currentDiscoveryRead ? model.pantryIdeas.first { $0.review.recipe == savedCatalogRecipe } : nil
+                SavedCatalogRecipeDetail(recipe: savedCatalogRecipe, idea: idea, currentEdition: current) {
+                    discoveryRecipeID = savedCatalogRecipe.id
+                }
+            } else if model.batch == nil, recipeAuthor != nil, !pickup.pantryIsActive {
                 pantrySetupContent
             } else if currentAdult != nil, ledger.opening || (!pickup.ready && pickup.error == nil && !pickup.pantryRouteAvailable && !pickup.pantryRestartAvailable) {
                 ProgressView(tonightText("Refreshing recipes and pantry…"))
@@ -547,7 +592,12 @@ struct TonightEntry: View {
 
     @ViewBuilder private func discoveryList(catalogOnly: Bool) -> some View {
         if catalogOnly || currentDiscoveryRead {
-            let ideas = catalogOnly ? [] : model.pantryIdeas
+            let possible = model.pantryIdeas.filter { !$0.hasKitchenLead && $0.suggestedMatchCount > 0 }
+            let ideas: [TonightMealModel.PantryIdea] = switch discoveryCollection {
+            case .pantry: model.recommendedPantryIdeas
+            case .possible: model.recommendedPantryIdeas + possible
+            case .cookbook: model.pantryIdeas
+            }
             let recipes = catalogOnly ? recipesBeforePantrySetup : ideas.map { $0.review.recipe }
             if model.batch != nil {
                 Section(tonightText("Selected batch")) {
@@ -568,7 +618,11 @@ struct TonightEntry: View {
                     ForEach(recipes.prefix(limit)) { recipe in
                         ideaButton(recipe, idea: ideas.first { $0.id == recipe.id }, first: recipe.id == recipes.first?.id, catalogOnly: catalogOnly)
                     }
-                    if recipes.isEmpty { Text(pantryMealText("No meals match the current pantry and preferences.")) }
+                    if recipes.isEmpty {
+                        Text(pantryMealText(model.batch == nil && discoveryCollection == .pantry
+                            ? "No dinner ideas match the foods in your pantry yet."
+                            : "No meals match the current pantry and preferences."))
+                    }
                 } header: {
                     Text(pantryMealText("Meal ideas")).accessibilityIdentifier("pantryMeals.heading")
                 } footer: {
@@ -599,6 +653,21 @@ struct TonightEntry: View {
             if !longList { libraryLink }
             Section {
                 if !catalogOnly {
+                    if model.batch == nil {
+                        if !possible.isEmpty, discoveryCollection == .pantry {
+                            Button(pantryMealText("Check possible ingredient matches")) {
+                                discoveryCollection = .possible
+                                showAllIdeas = false
+                            }.accessibilityIdentifier("pantryMeals.checkPossible")
+                        }
+                        Button(pantryMealText(discoveryCollection == .cookbook ? "Back to pantry ideas" : "Browse recipes")) {
+                            discoveryCollection = discoveryCollection == .cookbook ? .pantry : .cookbook
+                            showAllIdeas = false
+                        }.accessibilityIdentifier("pantryMeals.browseRecipes")
+                        if discoveryCollection == .possible {
+                            Button(pantryMealText("Back to pantry ideas")) { discoveryCollection = .pantry }
+                        }
+                    }
                     preferencesLink
                     refreshButton
                 } else if scope != nil {
@@ -625,11 +694,22 @@ struct TonightEntry: View {
 
     private func ideaButton(_ recipe: MealTemplate, idea: TonightMealModel.PantryIdea?, first: Bool, catalogOnly: Bool) -> some View {
         let bundled = catalogOnly ? !isCurrentRecipe(recipe) : model.isBundledRecipe(recipe)
-        return PantryMealIdeaRow(recipe: recipe, idea: idea, pantryHint: pantryHint(for: idea),
-            showsPhoto: first && pantryMealHasPhoto(recipe, bundled: bundled)) {
-                discoveryRecipeID = recipe.id
+        return VStack(alignment: .leading, spacing: 6) {
+            PantryMealIdeaRow(recipe: recipe, idea: idea, pantryHint: pantryHint(for: idea),
+                showsPhoto: first && pantryMealHasPhoto(recipe, bundled: bundled)) {
+                    discoveryRecipeID = recipe.id
+                }.accessibilityFocused($focusedIdea, equals: recipe.id)
+            if !catalogOnly, let idea, idea.uncertainIngredients.count == 1,
+               let row = idea.uncertainIngredients.first, !row.needsShoppingCountReview, let food = row.foodID {
+                let lots = pickup.pantrySnapshot?.lots.filter { $0.foodID == food && $0.count.quantity == nil } ?? []
+                if lots.count == 1, let lot = lots.first {
+                    Button(String(format: pantryMealText("Check %@"), locale: .current, row.ingredient.name)) {
+                        beginRecount(lot, ingredient: row.ingredient, idea: idea)
+                    }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantryMeals.cardRecount." + recipe.id.uuidString)
+                }
             }
-            .id(recipe.id).accessibilityFocused($focusedIdea, equals: recipe.id)
+            if bundled { CatalogRecipeBookmarkButton(recipe: recipe) }
+        }.id(recipe.id)
     }
 
     private func groupTitle(_ readiness: TonightMealModel.PantryIdeaReadiness) -> String {
@@ -643,9 +723,9 @@ struct TonightEntry: View {
 
     private func pantryHint(for idea: TonightMealModel.PantryIdea?) -> String? {
         guard let idea else { return nil }
-        if !idea.review.useFirstLotIDs.isEmpty { return pantryMealText("Uses food marked Use first") }
-        if let row = idea.review.ingredients.first(where: { $0.hasConfirmedStock }) {
-            return String(format: pantryMealText("From your pantry: %@"), locale: .current, row.ingredient.name)
+        let covered = idea.review.ingredients.filter(\.covered).map(\.ingredient.name)
+        if !covered.isEmpty {
+            return String(format: pantryMealText("From your pantry: %@"), locale: .current, covered.formatted(.list(type: .and)))
         }
         if idea.suggestedMatchCount > 0, let row = idea.uncertainIngredients.first(where: {
             !model.suggestedFoods(for: $0.ingredient, in: idea.review.recipe).isEmpty
@@ -661,7 +741,9 @@ struct TonightEntry: View {
             model.pantryIdeas.first { $0.review.id == id }?.review.recipe
         if recipeAuthor != nil, let recipe, catalogOnly || currentDiscoveryRead {
             let original = scope
-            PantryMealIdeaDetail(model: model, recipe: recipe, catalogOnly: catalogOnly, actionIssue: recipeActionIssue(recipe), authorize: {
+            PantryMealIdeaDetail(model: model, recipe: recipe, catalogOnly: catalogOnly,
+                bundled: BundledDinnerRegistry.contains(recipe, in: DinnerPatternCatalog.patterns, workspace: ledger.workspace),
+                actionIssue: recipeActionIssue(recipe), authorize: {
                 original != nil && scope == original && canLoadRecipes && currentDiscoveryRead &&
                     model.input?.workspace == ledger.workspace
             }, choose: { review in
@@ -670,19 +752,33 @@ struct TonightEntry: View {
                 discoveryRecipeID = nil
                 beginChoice(recipe)
             }, shop: { review, row in
-                guard let original, scope == original, let basis = model.input?.basis, basis == currentPantryBasis else { return }
+                guard let original, scope == original, canLoadRecipes, let basis = model.input?.basis else { return }
                 let absent: Set<UUID> = model.isConfirmedAbsent(recipeID: recipe.id, ingredientID: row.id) ? [row.id] : []
                 let route = GroceryRoute(recipe: recipe, ingredient: row.id, scope: original, discoveryMatch: review,
                                          basis: basis, confirmedAbsent: absent)
-                if canLoadRecipes, currentShortfall(route) {
-                    groceryReturn = nil
-                    groceryRoute = route
-                }
+                // Opening the sheet is a read. A successful addition has changed the ledger,
+                // but its original owner can still reopen the published receipt. The handoff
+                // revalidates currentShortfall before preparing or applying any new addition.
+                groceryReturn = nil
+                groceryRoute = route
             }, edit: { recipeToReview = $0 }, inspectFood: openFoodReview,
-            memory: { ingredient in productMemory(recipe, ingredient: ingredient) })
+            recount: { lot, ingredient in
+                guard scope == original, let idea = model.pantryIdeas.first(where: { $0.review.recipe == recipe }) else { return }
+                beginRecount(lot, ingredient: ingredient, idea: idea)
+            }, memory: { ingredient in productMemory(recipe, ingredient: ingredient) })
         } else {
             Text(tonightText("Refresh before reviewing this match."))
         }
+    }
+
+    private func beginRecount(_ lot: InventoryLot, ingredient: MealIngredient, idea: TonightMealModel.PantryIdea) {
+        guard let scope, currentDiscoveryRead, model.input?.basis == currentPantryBasis,
+              model.pantryIdeas.contains(idea), idea.uncertainIngredients.contains(where: { $0.id == ingredient.id && !$0.needsShoppingCountReview && $0.foodID == lot.foodID }),
+              pickup.pantrySnapshot?.lots.contains(lot) == true, lot.count.quantity == nil,
+              let pantry = pickup.makePantryModel() else { return }
+        recountRoute = RecountRoute(scope: scope, lot: lot, ingredient: ingredient,
+            covered: idea.review.ingredients.filter(\.covered).map(\.ingredient), model: pantry,
+            links: model.recountLinks(for: idea.review.recipe))
     }
 
     private func openFoodReview(_ food: TonightMealModel.Food) {
@@ -1189,7 +1285,8 @@ struct TonightEntry: View {
         do {
             _ = try DinnerPlanningSource(recipe: recipe, workspace: ledger.workspace,
                                          hasPaidTools: membership.model?.hasPaidAccess == true,
-                                         catalog: model.isBundledRecipe(recipe) ? DinnerPatternCatalog.patterns : nil)
+                                         catalog: BundledDinnerRegistry.contains(recipe, in: DinnerPatternCatalog.patterns, workspace: ledger.workspace)
+                                             ? DinnerPatternCatalog.patterns : nil)
             return nil
         } catch let error as DinnerPlanningError {
             return error
@@ -1227,7 +1324,23 @@ struct TonightEntry: View {
             guard readBasis == model.input?.basis, !model.failed else { return nil }
             return readBasis
         }
-        if authorized() { discoveryRead = completed }
+        if authorized() {
+            discoveryRead = completed
+            resumeRecount()
+        }
+    }
+
+    private func resumeRecount() {
+        guard let (route, revision) = savedRecount else { return }
+        guard scope == route.scope, let links = route.links else { savedRecount = nil; return }
+        guard currentDiscoveryRead, let basis = model.input?.basis, basis.inventoryRevision >= revision else { return }
+        savedRecount = nil
+        do {
+            try model.restoreAfterRecount(links, savedRevision: revision)
+            if discoveryRecipeID == nil, pantryDiscovery { discoveryRecipeID = links.recipe.id }
+        } catch {
+            // A later counter, changed source, or different scope keeps the fresh unresolved state.
+        }
     }
     private var destinationZone: TimeZone {
         let zone = ledger.workspace.shops.first(where: { $0.id == destination })?.basis.timeZoneIdentifier

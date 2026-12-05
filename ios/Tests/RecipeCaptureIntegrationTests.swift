@@ -25,6 +25,16 @@ final class RecipeCaptureIntegrationTests: XCTestCase {
         XCTAssertEqual(spanish.instructionLines, ["Hierve los camotes."])
     }
 
+    @MainActor func testPastedBreadShortfallKeepsItsReviewedSliceMeasure() throws {
+        let source = try RecipeOCRParser.draft("Eggy bread\nServes 2\n2 slices bread\n2 eggs", familyNote: true)
+        XCTAssertEqual(source.ingredientLines, ["2 slices bread", "2 eggs"])
+        let bread = try ImportedRecipe.ingredientDraft(XCTUnwrap(source.ingredientLines.first))
+        let amount = try XCTUnwrap(bread.quantity)
+        XCTAssertEqual(bread.name, "bread")
+        XCTAssertEqual(bread.originalWording, "2 slices bread")
+        XCTAssertTrue(mealIngredientShortfall(amount, ingredient: bread.name).contains("2 slices"))
+    }
+
     func testFamilyLineChoicesKeepDuplicateSourcePositionsAndEditsThroughUndo() throws {
         let source = "Bowl\r\nServes 2\r\n 1 banana \r\n1 cup yogurt\r\n1 banana\r\nSlice thinly.\r\nServe cold.\r\nFor 2 tomorrow"
         let draft = try RecipeOCRParser.draft(source, familyNote: true)

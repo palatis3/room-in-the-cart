@@ -70,6 +70,19 @@ class PlanIOSTests(unittest.TestCase):
         )
         self.assertEqual(plan["shards"]["ui-02"]["estimated_seconds"], 140)
 
+    def test_scheduling_floors_reserve_space_and_preserve_larger_measurements(self):
+        durations = {**DURATIONS, "scheduling_floor_seconds": {
+            selector(UI_TESTS[0]): 80, selector(UI_TESTS[2]): 120}}
+        plan = make_plan(enumeration([MODEL, *UI_TESTS]), durations, 2)["shards"]
+        self.assertEqual(plan["ui-01"]["test_identifiers"], [UI_TESTS[2], UI_TESTS[3], UI_TESTS[4]])
+        self.assertEqual(plan["ui-01"]["estimated_seconds"], 180)
+        self.assertEqual(plan["ui-02"]["test_identifiers"], [UI_TESTS[0], UI_TESTS[1]])
+        self.assertEqual(plan["ui-02"]["estimated_seconds"], 180)
+        self.assertEqual(durations["hosted_seconds"][selector(UI_TESTS[0])], 100)
+        with self.assertRaisesRegex(ValueError, "positive integers"):
+            make_plan(enumeration([MODEL, *UI_TESTS]), {**DURATIONS, "scheduling_floor_seconds": {
+                selector(UI_TESTS[0]): 0}}, 2)
+
     def test_isolated_audit_keeps_other_cases_in_their_balanced_groups(self):
         audit = ACCESSIBILITY_AUDIT + "()"
         stand_in = f"{UI_TARGET}/JourneyTests/testSameWeight()"

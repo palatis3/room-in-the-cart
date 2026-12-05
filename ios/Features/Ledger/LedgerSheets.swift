@@ -170,7 +170,7 @@ struct LedgerImportView: View {
                         if let appendError { Text(appendError).foregroundStyle(Theme.warning) }
                     }
                 }
-                if let firstDraft, displayedPreview.map(isManualReview) != true {
+                if let firstDraft, let preview = displayedPreview, !isManualReview(preview) {
                     FirstListDraftStatus(editor: firstDraft, contents: firstContents, blocked: model.saving || model.hasPendingSave)
                 }
                 if showingImportStatus {
@@ -261,8 +261,7 @@ struct LedgerImportView: View {
                                 inputFocus = nil
                             }
                         }
-                        Text(ledgerText("List text")).font(.subheadline.weight(.semibold))
-                            .accessibilityHidden(true)
+                        sourceEditorHeading
                         TextEditor(text: $original)
                             .overlay(alignment: .topLeading) {
                                 if original.isEmpty {
@@ -277,16 +276,6 @@ struct LedgerImportView: View {
                             .focused($inputFocus, equals: .original)
                             .id(LedgerImportField.original)
                             .accessibilityLabel(ledgerText("List to review")).accessibilityIdentifier("ledgerImportText")
-                        PasteButton(payloadType: String.self) { values in
-                            let pasted = values.joined(separator: "\n")
-                            guard !pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                                pastedBlankText = true
-                                return
-                            }
-                            pastedBlankText = false
-                            original = pasted
-                            source = .paste
-                        }.accessibilityLabel(ledgerText("Paste list"))
                         if pastedBlankText {
                             Text(ledgerText("The copied text is blank. Copy a grocery list or type one here."))
                                 .foregroundStyle(Theme.warning)
@@ -297,12 +286,8 @@ struct LedgerImportView: View {
                             : "Edit one grocery per line. Paste replaces this text."))
                             .font(.footnote).foregroundStyle(Theme.secondary)
                     }.disabled(model.saving || model.hasPendingSave)
-                    if let inputLimit {
-                        Section {
-                            Text(ledgerImportLimitMessage(inputLimit))
-                                .accessibilityFocused($focus, equals: .inputLimit)
-                                .accessibilityIdentifier("ledgerImportSizeError")
-                        }
+                    if let firstDraft {
+                        FirstListDraftStatus(editor: firstDraft, contents: firstContents, blocked: model.saving || model.hasPendingSave)
                     }
                     Section {
                         if !pantryFoodPrefill, let binding = reminderCopyBinding {
@@ -341,6 +326,15 @@ struct LedgerImportView: View {
                 if displayedPreview == nil {
                     reviewListButton
                         .padding(.horizontal, 16).padding(.vertical, 8)
+                    if let inputLimit {
+                        Text(ledgerImportLimitMessage(inputLimit))
+                            .font(.subheadline).foregroundStyle(Theme.warning)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16).padding(.bottom, 8)
+                            .accessibilityFocused($focus, equals: .inputLimit)
+                            .accessibilityIdentifier("ledgerImportSizeError")
+                            .onAppear { focus = .inputLimit }
+                    }
                 }
                 form
             }
@@ -467,17 +461,11 @@ struct LedgerImportView: View {
                     openedDirectDictation = true
                     beginCapture(startsDictation: true)
                 }
-                .sheet(item: $capturePresentation) { presentation in
-                    let binding = presentation.binding
-                    let pickups = liveCaptureBinding == binding ? reviewWorkspace?.shops.map(CapturePickup.init) ?? [] : []
-                    NavigationStack {
-                        CaptureReviewView(initialText: presentation.text, initialSource: presentation.source, localeIdentifier: binding.captureLanguage,
-                            destination: presentation.destination, startsDictation: presentation.startsDictation, existingCapture: presentation.reviewed,
-                            correctionScope: CaptureCorrectionScope(profileID: "local:" + binding.workspaceID.uuidString, localeIdentifier: binding.captureLanguage),
-                            currentPickup: pickups.first { $0.id == binding.shopID }, availablePickups: pickups,
-                            authorizePickup: { liveCaptureBinding == binding && availablePickup($0) },
-                            authorize: { liveCaptureBinding == binding }, onReviewed: { receiveCapture($0, binding: binding) })
-                    }
+                .navigationDestination(item: captureRoute(direct: true)) { presentation in
+                    captureEditor(presentation).navigationBarBackButtonHidden()
+                }
+                .sheet(item: captureRoute(direct: false)) { presentation in
+                    NavigationStack { captureEditor(presentation) }
                 }
                 .onChange(of: firstDraft == nil ? nil : firstContents) { _, next in if let next { firstDraft?.update(next) } }
                 .onChange(of: original) { _, _ in inputLimit = nil; pastedBlankText = false }
@@ -657,6 +645,26 @@ struct LedgerImportView: View {
         .accessibilityIdentifier("ledgerImportSummary")
     }
 
+    private var sourceEditorHeading: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            Text(ledgerText("List text")).font(.subheadline.weight(.semibold))
+                .accessibilityHidden(true)
+            PasteButton(payloadType: String.self) { values in
+                let pasted = values.joined(separator: "\n")
+                guard !pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    pastedBlankText = true
+                    return
+                }
+                pastedBlankText = false
+                original = pasted
+                source = .paste
+            }.accessibilityLabel(ledgerText("Paste list"))
+        }
+    }
+
     private var reviewListButton: some View {
         Button(ledgerText("Review list")) {
             guard let shop else { return }
@@ -810,17 +818,43 @@ struct LedgerImportView: View {
         guard let batch = captured?.naturalBatch else { return true }
         return batch.pickup.map(availablePickup) == true
     }
+    private func captureRoute(direct: Bool) -> Binding<LedgerCapturePresentation?> {
+        Binding {
+            guard let capturePresentation, capturePresentation.startsDictation == direct else { return nil }
+            return capturePresentation
+        } set: { next in
+            if capturePresentation?.startsDictation == direct { capturePresentation = next }
+        }
+    }
+
+    private func captureEditor(_ presentation: LedgerCapturePresentation) -> some View {
+        let binding = presentation.binding
+        let pickups = liveCaptureBinding == binding ? reviewWorkspace?.shops.map(CapturePickup.init) ?? [] : []
+        return CaptureReviewView(initialText: presentation.text, initialSource: presentation.source, localeIdentifier: binding.captureLanguage,
+            destination: presentation.destination, dismissOnReview: false, startsDictation: presentation.startsDictation,
+            existingCapture: presentation.reviewed,
+            correctionScope: CaptureCorrectionScope(profileID: "local:" + binding.workspaceID.uuidString, localeIdentifier: binding.captureLanguage),
+            currentPickup: pickups.first { $0.id == binding.shopID }, availablePickups: pickups,
+            authorizePickup: { liveCaptureBinding == binding && availablePickup($0) },
+            authorize: { liveCaptureBinding == binding }, onCancel: {
+                if capturePresentation?.id == presentation.id { capturePresentation = nil }
+            }, onReviewed: { receiveCapture($0, from: presentation) })
+    }
+
     private func beginCapture(startsDictation: Bool = false) {
         guard let binding = liveCaptureBinding, let shop = currentShop, !model.saving, !model.hasPendingSave else { return }
         inputFocus = nil
         capturePresentation = LedgerCapturePresentation(binding: binding, destination: shop.title,
             text: original, source: source == .paste ? .paste : .typed, reviewed: captured, startsDictation: startsDictation)
     }
-    private func receiveCapture(_ capture: ReviewedCapture, binding: LedgerCaptureBinding) {
+    private func receiveCapture(_ capture: ReviewedCapture, from presentation: LedgerCapturePresentation) {
+        guard capturePresentation?.id == presentation.id else { return }
+        capturePresentation = nil
+        let binding = presentation.binding
         guard liveCaptureBinding == binding, !model.saving, !model.hasPendingSave, let reviewWorkspace else { return }
         do {
             let staged = try CaptureLedgerImport.stage(capture, in: reviewWorkspace, currentShopID: shopID)
-            if staged.alreadyApplied { capturePresentation = nil; dismiss(); return }
+            if staged.alreadyApplied { dismiss(); return }
             editingOriginal = false
             captureBinding = binding
             reminderDestination = nil
@@ -831,7 +865,7 @@ struct LedgerImportView: View {
             choices = LedgerImportReview.initialChoices(staged.preview)
             explicitSeparate = []
             matchesAreCurrent = true
-            capturePresentation = nil; focus = .preview; model.error = nil
+            focus = .preview; model.error = nil
         } catch StructuredCaptureFailure.destinationMismatch {
             model.error = captureText("Choose an available pickup before continuing.")
             focus = .status
@@ -879,7 +913,9 @@ struct LedgerImportView: View {
         if UIAccessibility.isVoiceOverRunning {
             UIAccessibility.post(notification: .announcement, argument: review.selectionTotals(for: preview, destination: shop.title).summary)
         }
-        if value == .skip, preview.lines.count == 1 || !isManualReview(preview) { skippedRowToShow = id }
+        if value == .skip, typeSize.isAccessibilitySize || preview.lines.count == 1 || !isManualReview(preview) {
+            skippedRowToShow = id
+        }
     }
 
     private func refreshMatches() {
@@ -921,7 +957,7 @@ private struct LedgerReminderPresentation: Identifiable {
     let binding: LedgerCaptureBinding
 }
 
-private struct LedgerCapturePresentation: Identifiable {
+private struct LedgerCapturePresentation: Identifiable, Hashable {
     let id = UUID()
     let binding: LedgerCaptureBinding
     let destination: String
@@ -929,6 +965,9 @@ private struct LedgerCapturePresentation: Identifiable {
     let source: CaptureSource
     let reviewed: ReviewedCapture?
     var startsDictation = false
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
 struct LedgerImportReview {

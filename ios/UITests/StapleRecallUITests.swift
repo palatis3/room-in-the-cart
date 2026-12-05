@@ -9,7 +9,9 @@ import XCTest
         continueAfterFailure = false
         launch(fresh: true)
         let start = ProcessInfo.processInfo.systemUptime
-        app.buttons["ledger.reuseList"].tap()
+        let reuse = app.buttons["ledger.reuseList"]
+        show(reuse)
+        reuse.tap()
         app.buttons["Review prior staples"].tap()
         let coffee = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Coffee", "School lunches")).firstMatch
         XCTAssertTrue(coffee.waitForExistence(timeout: 8))
@@ -214,11 +216,20 @@ import XCTest
         let unassigned = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Unassigned groceries")).firstMatch
         show(unassigned)
         XCTAssertTrue(unassigned.isHittable)
-        let selected = app.switches["New market"]
-        for _ in 0..<4 where !selected.isHittable { app.swipeDown() }
-        selected.coordinate(withNormalizedOffset: CGVector(dx: 0.91, dy: 0.5)).tap()
+        let previewBar = app.navigationBars["Preview skipping a store"]
+        let storeSwitch = app.switches["New market"].switches.firstMatch
+        // A sliver of the row can be hittable while the switch is behind the navigation bar.
+        for _ in 0..<4 {
+            if storeSwitch.exists && storeSwitch.isHittable && storeSwitch.frame.minY >= previewBar.frame.maxY { break }
+            app.swipeDown()
+        }
+        XCTAssertTrue(storeSwitch.isHittable)
+        XCTAssertGreaterThanOrEqual(storeSwitch.frame.minY, previewBar.frame.maxY)
+        XCTAssertEqual(storeSwitch.value as? String, "1")
+        storeSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
         XCTAssertTrue(choice.waitForNonExistence(timeout: 6))
-        tapTrip(app.navigationBars["Preview skipping a store"].buttons.firstMatch)
+        XCTAssertEqual(storeSwitch.value as? String, "0")
+        tapTrip(previewBar.buttons.firstMatch)
         XCTAssertTrue(app.navigationBars["Next store"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["Start this stop"].isEnabled)
         tapTrip(app.navigationBars["Next store"].buttons["Done"])

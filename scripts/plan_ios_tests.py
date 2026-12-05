@@ -12,6 +12,7 @@ from ci_mac_slots import with_macos_slots
 MODEL_TARGET = "RoomInTheCartTests"
 UI_TARGET = "RoomInTheCartUITests"
 TARGETS = {MODEL_TARGET, UI_TARGET}
+FULL_UI_SHARDS = 11
 ACCESSIBILITY_AUDIT = f"{UI_TARGET}/RoomInTheCartUITests/testAutomatedAccessibilityAuditOnShopAndKnownResults"
 DURATIONS_PATH = Path(__file__).with_name("ios_test_durations.json")
 TEST_SELECTOR = re.compile(r"[^/\s]+/[^/\s]+/[^/\s]+")
@@ -46,23 +47,25 @@ def estimated_test_seconds(identifiers, durations):
     local = durations["local_seconds"]
     multiplier = durations["local_multiplier"]
     default = durations["default_seconds"]
+    floors = durations.get("scheduling_floor_seconds", {})
     if any(type(seconds) is not int or seconds <= 0
-           for seconds in (multiplier, default, *hosted.values(), *local.values())):
+           for seconds in (multiplier, default, *hosted.values(), *local.values(), *floors.values())):
         raise ValueError("Test durations and the local multiplier must be positive integers")
     estimates = {}
     for identifier in identifiers:
         test_selector = selector(identifier)
         if test_selector in hosted:
-            estimates[identifier] = hosted[test_selector]
+            seconds = hosted[test_selector]
         elif test_selector in local:
-            estimates[identifier] = local[test_selector] * multiplier
+            seconds = local[test_selector] * multiplier
         else:
-            estimates[identifier] = default
+            seconds = default
+        estimates[identifier] = max(seconds, floors.get(test_selector, 0))
 
     return estimates
 
 
-def make_plan(enumeration, durations, ui_shards):
+def make_plan(enumeration, durations, ui_shards=FULL_UI_SHARDS):
     if not isinstance(enumeration, dict) or not isinstance(enumeration.get("errors"), list):
         raise ValueError("Xcode enumeration must include an errors array")
     if enumeration["errors"]:
@@ -148,7 +151,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--enumeration", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--ui-shards", type=int, default=10)
+    parser.add_argument("--ui-shards", type=int, default=FULL_UI_SHARDS)
     args = parser.parse_args()
     try:
         enumeration = json.loads(args.enumeration.read_text(encoding="utf-8"))

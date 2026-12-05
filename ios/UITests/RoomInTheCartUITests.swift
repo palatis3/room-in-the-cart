@@ -98,7 +98,14 @@ final class RoomInTheCartUITests: XCTestCase {
         editor.typeText("Milk\nLimes")
         tap(app.buttons["ledgerReviewImport"])
         tap(app.buttons["ledgerCommitImport"])
-        XCTAssertTrue(app.fullListGrocery(labeled: "Inspect Milk").waitForExistence(timeout: 10))
+        let count = app.staticTexts["ledger.outstandingCount"]
+        XCTAssertTrue(count.wait(for: \.label, toEqual: "2 to buy", timeout: 10))
+        let milk = app.fullListGrocery(labeled: "Inspect Milk")
+        let limes = app.fullListGrocery(labeled: "Inspect Limes")
+        reveal(milk)
+        let milkID = milk.identifier
+        reveal(limes)
+        let limesID = limes.identifier
         XCTAssertFalse(app.fullListGrocery(labeled: "Inspect Unsent oats").exists)
         tap(app.navigationBars.firstMatch.buttons.firstMatch)
         XCTAssertTrue(batch.waitForExistence(timeout: 8))
@@ -116,8 +123,13 @@ final class RoomInTheCartUITests: XCTestCase {
         editor.typeText("Red peppers")
         tap(app.buttons["ledgerReviewImport"])
         tap(app.buttons["ledgerCommitImport"])
-        XCTAssertTrue(app.fullListGrocery(labeled: "Inspect Red peppers").waitForExistence(timeout: 10))
-        XCTAssertTrue(app.fullListGrocery(labeled: "Inspect Milk").exists)
+        XCTAssertTrue(count.wait(for: \.label, toEqual: "3 to buy", timeout: 10))
+        verifyDraft()
+        reveal(milk)
+        XCTAssertEqual(milk.identifier, milkID)
+        reveal(limes)
+        XCTAssertEqual(limes.identifier, limesID)
+        reveal(app.fullListGrocery(labeled: "Inspect Red peppers"))
         XCTAssertFalse(app.fullListGrocery(labeled: "Inspect Unsent oats").exists)
     }
 
@@ -244,6 +256,24 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertEqual(viewList.label, "Ver lista de compras")
         XCTAssertLessThanOrEqual(undo.frame.maxY, viewList.frame.minY, "Accessibility text sizes should stack the receipt actions.")
         XCTAssertGreaterThanOrEqual(viewList.frame.height, 44)
+    }
+
+    func testLargestTextQuickGroceryDoneDismissesKeyboardAndKeepsDraft() {
+        launch(language: "es", largeDark: true)
+        let field = element("quickGrocery.name")
+        tap(field)
+        field.typeText("peras")
+
+        let identifier = "quickGrocery.keyboardDone"
+        let done = app.buttons[identifier]
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: identifier))
+        XCTAssertTrue(done.isHittable)
+        XCTAssertGreaterThanOrEqual(done.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(done.frame.height, 44)
+        done.tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: identifier))
+        XCTAssertEqual(field.value as? String, "peras")
+        XCTAssertTrue(app.buttons["shop.addFirstList"].exists)
     }
 
     func testPrivateQuickEntrySurvivesAnOrdinaryBackgroundInterruption() {
@@ -379,9 +409,14 @@ final class RoomInTheCartUITests: XCTestCase {
             if deny.waitForExistence(timeout: 1) { deny.tap() }
         }
         XCTAssertTrue(capture.exists)
+        let editor = app.textViews["capture.editor"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        XCTAssertEqual(editor.value as? String, "Brown rice")
         tap(capture.buttons["Cancel"])
         XCTAssertTrue(capture.waitForNonExistence(timeout: 8))
-        tap(app.navigationBars.buttons["Cancel"])
+        let groceries = app.navigationBars["Add groceries"]
+        XCTAssertTrue(groceries.waitForExistence(timeout: 8))
+        tap(groceries.buttons["Cancel"])
         XCTAssertTrue(field.waitForExistence(timeout: 8))
         XCTAssertEqual(field.value as? String, "Brown rice")
         let added = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "shop.inspect-", "Brown rice")).firstMatch
@@ -744,11 +779,14 @@ final class RoomInTheCartUITests: XCTestCase {
         launch(language: language, region: region, largeDark: language == "es")
         let add = app.buttons["shop.addFirstList"]
         let destination = language == "en" ? "Shopping list" : "Lista de compras"
-        let firstDestination = app.staticTexts["quickGrocery.firstDestination"]
+        let firstDestination = app.staticTexts["quickGrocery.destinationTitle"]
         XCTAssertTrue(firstDestination.waitForExistence(timeout: 10))
-        XCTAssertEqual(firstDestination.label, language == "en" ? "Works offline without an account." : "Funciona sin conexión y sin cuenta.")
-        XCTAssertLessThanOrEqual(firstDestination.frame.maxY, add.frame.minY,
-                                 "Show the list destination before optional entry methods.")
+        XCTAssertEqual(firstDestination.label, destination)
+        XCTAssertTrue(shopViewport.contains(firstDestination.frame))
+        XCTAssertLessThanOrEqual(firstDestination.frame.maxY, element("quickGrocery.name").frame.minY,
+                                 "Show the actual destination before the grocery field.")
+        let offline = app.staticTexts["quickGrocery.firstDestination"]
+        XCTAssertEqual(offline.label, language == "en" ? "Works offline without an account." : "Funciona sin conexión y sin cuenta.")
         XCTAssertEqual(add.label, language == "en" ? "Type or paste a list" : "Escribir o pegar una lista")
         tap(add)
         let close = app.buttons[language == "en" ? "Close" : "Cerrar"]
@@ -816,11 +854,34 @@ final class RoomInTheCartUITests: XCTestCase {
         assertSummary(onlyOne)
         XCTAssertFalse(app.textFields["ledgerImportAmount-2"].exists)
         XCTAssertFalse(advisory.exists)
-        tap(app.buttons["ledgerImportInclude-2"])
+        let includeSecond = form.buttons["ledgerImportInclude-2"]
+        let edit = form.buttons["ledgerImportEdit-2"]
+        let footer = summary.frame.minY < confirm.frame.minY ? summary : confirm
+        if compact {
+            let area = reviewActionViewport(above: footer)
+            guard area.height > 44, area.width > 0 else { return XCTFail("The pinned totals cover the review form.") }
+            let visible = area.insetBy(dx: 0, dy: 8)
+            func isVisible(_ action: XCUIElement) -> Bool {
+                guard action.exists, action.isHittable else { return false }
+                let frame = action.frame
+                return !frame.isEmpty && visible.contains(CGPoint(x: frame.midX, y: frame.midY))
+            }
+            // The repeat shortcut and advisory disappear together. The shopper
+            // must stay on the skipped second grocery without hunting for it.
+            let retainsRow = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                isVisible(edit) || isVisible(includeSecond)
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [retainsRow], timeout: 5), .completed)
+            if !isVisible(includeSecond) { app.scrollForm(in: area, upward: true, besideFields: true) }
+            XCTAssertTrue(isVisible(includeSecond), "Include on the skipped grocery must be reachable within one scroll.")
+        } else {
+            revealReviewAction(includeSecond, above: footer, initiallyUpward: false)
+        }
+        XCTAssertTrue(includeSecond.isEnabled)
+        includeSecond.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         assertSummary(both)
         if compact { XCTAssertEqual(confirm.value as? String, both) }
         XCTAssertTrue(confirm.isHittable && confirm.isEnabled)
-        let edit = app.buttons["ledgerImportEdit-2"]
         if compact {
             // Including the row can leave the large-type form below its groceries.
             // Use the repeat shortcut to return to this row from the earlier section.
@@ -851,19 +912,106 @@ final class RoomInTheCartUITests: XCTestCase {
         let pickup = app.buttons["ledgerShopPicker"]
         XCTAssertTrue(pickup.wait(for: \.isHittable, toEqual: true, timeout: 8))
         XCTAssertEqual(pickup.label, destination)
-        let undo = app.buttons["ledgerUndoImport"]
-        reveal(undo)
-        XCTAssertEqual(undo.label, language == "en" ? "Undo last import · 2 entries" : "Deshacer la última importación · 2 entradas")
-        tap(undo)
-        XCTAssertTrue(undo.waitForNonExistence(timeout: 10))
-        let empty = app.staticTexts[language == "en" ? "Add your first grocery." : "Añade tu primer producto."]
-        // Undo is in the footer below the shopping rows.
-        let list = app.collectionViews.firstMatch
-        for _ in 0..<8 {
-            if empty.exists && empty.isHittable { break }
-            list.swipeDown()
+        let count = app.staticTexts["ledger.outstandingCount"]
+        XCTAssertTrue(count.waitForExistence(timeout: 8))
+        XCTAssertEqual(count.label, language == "en" ? "2 to buy" : "2 por comprar")
+        let viewport = visibleFormArea(in: app.windows.firstMatch.frame)
+        XCTAssertTrue(viewport.contains(pickup.frame), "The actual named destination should fit above the tabs.")
+        XCTAssertTrue(viewport.contains(count.frame))
+        XCTAssertLessThanOrEqual(pickup.frame.maxY, count.frame.minY + 1)
+        let entry = element("quickGrocery.name")
+        XCTAssertTrue(entry.exists && entry.isHittable && viewport.contains(entry.frame))
+        let groceries = app.collectionViews.firstMatch
+        let firstGrocery = groceries.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledgerInspect-")).firstMatch
+        let buyingArea = visibleFormArea(in: groceries.frame)
+        if !firstGrocery.exists || !firstGrocery.isHittable || !buyingArea.contains(firstGrocery.frame) {
+            app.scrollForm(in: buyingArea.insetBy(dx: 16, dy: 0), upward: true, besideFields: true)
         }
-        XCTAssertTrue(empty.exists && empty.isHittable)
+        XCTAssertTrue(firstGrocery.exists && firstGrocery.isHittable && buyingArea.contains(firstGrocery.frame),
+                      "The first grocery must fit on screen within one ordinary scroll.")
+        XCTAssertTrue(firstGrocery.label.localizedCaseInsensitiveContains(language == "en" ? "apple" : "manzana"))
+        let undo = app.buttons["ledgerUndoImport"]
+        tapVisibleImportUndo(undo, expectedLabel: language == "en" ? "Undo last import · 2 entries" : "Deshacer la última importación · 2 entradas")
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 10))
+        let shopTab = tabButton(language == "en" ? "Shop" : "Compras", symbol: "cart")
+        XCTAssertTrue(shopTab.isSelected)
+        let empty = app.staticTexts[language == "en" ? "Add your first grocery." : "Añade tu primer producto."]
+        reveal(empty)
+        XCTAssertTrue(empty.isHittable)
+        app.terminate()
+        launch(language: language, region: region, reset: false, largeDark: language == "es")
+        XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10))
+        XCTAssertTrue(shopTab.isSelected)
+        reveal(pickup)
+        XCTAssertEqual(pickup.label, destination)
+        XCTAssertEqual(count.label, language == "en" ? "0 to buy" : "0 por comprar")
+        reveal(empty)
+        XCTAssertTrue(empty.isHittable, "The reopened list should have neither imported grocery.")
+    }
+
+    func testImportUndoKeepsAnEarlierManualGroceryOnTheSameList() {
+        launch()
+        let field = element("quickGrocery.name")
+        tap(field)
+        field.typeText("Oats\n")
+        XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
+        openListAfterQuickEntry()
+        app.renameSelectedPickup("Thursday market")
+        tap(app.buttons["ledgerImport"])
+        let original = app.textViews["ledgerImportText"]
+        tap(original)
+        original.typeText("Limes\nMilk")
+        tap(app.buttons["ledgerReviewImport"])
+        tap(app.buttons["ledgerCommitImport"])
+        let picker = app.buttons["ledgerShopPicker"]
+        let undo = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@",
+            "ledgerUndoImport", "Undo last import · 2 entries")).firstMatch
+        tapVisibleImportUndo(undo)
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(tabButton("Shop", symbol: "cart").isSelected)
+        app.terminate()
+        launch(reset: false)
+        XCTAssertTrue(app.navigationBars["Shopping list"].waitForExistence(timeout: 8))
+        XCTAssertTrue(tabButton("Shop", symbol: "cart").isSelected)
+        XCTAssertEqual(picker.label, "Thursday market")
+        XCTAssertEqual(app.staticTexts["ledger.outstandingCount"].label, "1 to buy")
+        let oats = app.fullListGrocery(labeled: "Inspect Oats")
+        reveal(oats)
+        XCTAssertTrue(oats.isHittable)
+        XCTAssertFalse(app.fullListGrocery(labeled: "Inspect Limes").exists)
+        XCTAssertFalse(app.fullListGrocery(labeled: "Inspect Milk").exists)
+        let search = app.textFields["ledgerSearch"]
+        tap(search)
+        search.typeText("No match\n")
+        XCTAssertTrue(app.staticTexts["No active items match your search."].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.staticTexts["ledger.outstandingCount"].label, "1 to buy")
+        tap(app.buttons["ledgerClearSearch"])
+        tap(app.navigationBars.firstMatch.buttons.firstMatch)
+        let count = app.staticTexts["shop.outstandingCount"]
+        let namedLink = app.buttons["openPickupList"]
+        if count.waitForExistence(timeout: 3) {
+            XCTAssertEqual(count.label, "1 to buy")
+        } else {
+            XCTAssertTrue(namedLink.label.contains("Thursday market"))
+            XCTAssertTrue(namedLink.label.contains("1 to buy"))
+        }
+    }
+
+    private func tapVisibleImportUndo(_ undo: XCUIElement, expectedLabel: String = "Undo last import · 2 entries", file: StaticString = #filePath, line: UInt = #line) {
+        let list = app.collectionViews.firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 8), file: file, line: line)
+        for _ in 0..<24 {
+            let viewport = visibleFormArea(in: list.frame)
+            let bounds = undo.exists ? undo.frame : .zero
+            if !bounds.isEmpty && viewport.contains(bounds) && undo.isHittable {
+                XCTAssertEqual(undo.label, expectedLabel, file: file, line: line)
+                XCTAssertGreaterThanOrEqual(bounds.height, 44, file: file, line: line)
+                undo.tap()
+                return
+            }
+            app.scrollForm(in: viewport.insetBy(dx: 16, dy: 0), upward: bounds.isEmpty || bounds.minY >= viewport.minY, besideFields: true)
+        }
+        XCTFail("Import Undo must be fully visible above the tabs.", file: file, line: line)
     }
 
     func testCompactReviewRetainsBothSkipsAndInStoreDetailsDoesNotPick() {
@@ -1195,10 +1343,17 @@ final class RoomInTheCartUITests: XCTestCase {
         let name = element("quickGrocery.name")
         tap(name)
         name.typeText("peras")
-        let dismiss = app.buttons["quickGrocery.dismissKeyboard"]
-        revealFullyInShop(dismiss)
-        dismiss.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(name.value as? String, "peras")
+
+        // Start the family settings journey from a cold-restored private Shop draft.
+        app.terminate()
+        launch(language: "es", reset: false, largeDark: true)
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "peras"), object: name)
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 10), .completed)
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "quickGrocery.keyboardDone"))
+        XCTAssertTrue(name.isHittable)
+        XCTAssertTrue(app.buttons["quickGrocery.add"].isEnabled)
+        XCTAssertTrue(app.buttons["shop.addFirstList"].exists)
 
         let family = app.shopToolButton("shop.familySharing")
         XCTAssertTrue(family.wait(for: \.isHittable, toEqual: true, timeout: 8))
@@ -1900,6 +2055,7 @@ final class RoomInTheCartUITests: XCTestCase {
         let price = app.textFields["aPrice"]
         XCTAssertTrue(app.buttons["comparison.done.aPrice"].waitForExistence(timeout: 5))
         price.typeText("3")
+        dismissComparisonKeyboard("comparison.done.aPrice")
         tap(app.buttons["comparison.updatePrice"])
         XCTAssertTrue(price.waitForNonExistence(timeout: 5))
         assertScope("Item-only comparison")
@@ -2812,17 +2968,26 @@ final class RoomInTheCartUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
-    private func revealReviewAction(_ target: XCUIElement, above summary: XCUIElement,
-                                    file: StaticString = #filePath, line: UInt = #line) {
+    private func reviewActionViewport(above footer: XCUIElement) -> CGRect {
         let form = app.collectionViews["ledgerImportForm"]
         let top = max(form.frame.minY, app.navigationBars.firstMatch.frame.maxY)
-        let area = CGRect(x: form.frame.minX + 18, y: top, width: form.frame.width - 36,
-                          height: summary.frame.minY - top)
-        XCTAssertGreaterThan(area.height, 44, file: file, line: line)
-        for _ in 0..<36 {
+        return CGRect(x: form.frame.minX + 18, y: top, width: max(0, form.frame.width - 36),
+                      height: max(0, footer.frame.minY - top))
+    }
+
+    private func revealReviewAction(_ target: XCUIElement, above summary: XCUIElement, initiallyUpward: Bool = true,
+                                    file: StaticString = #filePath, line: UInt = #line) {
+        let area = reviewActionViewport(above: summary)
+        guard area.width > 0, area.height > 44 else {
+            XCTFail("The review form has no usable space above its pinned totals.", file: file, line: line)
+            return
+        }
+        for attempt in 0..<36 {
             let frame = target.exists ? target.frame : .zero
-            if !frame.isEmpty && (area.minY...area.maxY).contains(frame.midY) && target.isHittable { return }
-            app.scrollForm(in: area, upward: frame.isEmpty || frame.midY > area.minY, besideFields: true)
+            let center = CGPoint(x: frame.midX, y: frame.midY)
+            if !frame.isEmpty && area.insetBy(dx: 0, dy: 8).contains(center) && target.isHittable { return }
+            let upward = frame.isEmpty ? (attempt < 18 ? initiallyUpward : !initiallyUpward) : frame.midY > area.midY
+            app.scrollForm(in: area, upward: upward, besideFields: true)
         }
         XCTFail("Could not reach the review action above the pinned totals: \(target)", file: file, line: line)
     }

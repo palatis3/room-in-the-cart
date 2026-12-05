@@ -7,6 +7,65 @@ import SQLite3
 @MainActor final class PantryPackModelRecoveryTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
     private func q(_ n: Int64) -> Quantity { .init(amount: try! Rational(n), unit: .count, originalLiteral: String(n)) }
+    func testReceiptChecksAdultAndAnonymousPersonaOnTheSameInstallation() throws {
+        let installation = UUID(), workspaceID = UUID()
+        let adults = ["alice", "bea"].map {
+            CapturePrivateIdentity(actorID: installation, subject: $0, householdID: "house", memberID: $0, role: "shopper")
+        }
+        let anonymous = CapturePrivateIdentity(actorID: installation, subject: nil, householdID: nil, memberID: nil, role: nil)
+        let personas = adults + [anonymous]
+        let ingredient = MealIngredient(name: "Rice", quantity: q(1))
+        let recipe = MealTemplate(title: "Bowls", ingredients: [ingredient])
+        let shop = ShoppingLedger(title: "Market")
+        func context(_ adult: CapturePrivateIdentity) -> DinnerAccessContext {
+            DinnerAccessContext(scope: .local(workspaceID: workspaceID), actorID: installation.uuidString,
+                receiptOwner: adult.mealFeedbackOwner, shopID: shop.id, assignedShopperID: installation.uuidString,
+                canPlan: true, canReadBudget: false, hasPaidTools: false, roleRevision: 0,
+                verifiedAt: now, validUntil: now.addingTimeInterval(30))
+        }
+        for origin in personas {
+            var data = LedgerWorkspace(shops: [shop], mealTemplates: [recipe], selectedShopID: shop.id)
+            let addition = try SavedDinnerReview(recipe: recipe, action: .groceries([ingredient.id]),
+                workspace: data, access: context(origin), phase: .draft, at: now)
+            try addition.apply(to: &data, access: context(origin), phase: .draft, at: now)
+            data = try JSONDecoder().decode(LedgerWorkspace.self, from: JSONEncoder().encode(data))
+            let original = data
+            for current in personas {
+                let receipt = try XCTUnwrap(data.shops[0].revisions.last?.savedDinnerReceipt)
+                let owned = receipt.belongs(to: installation.uuidString, owner: current.mealFeedbackOwner, workspaceID: workspaceID)
+                let detail = data.dinnerGroceryDetail(shopID: shop.id, receiptID: receipt.id, ingredientID: ingredient.id,
+                    workspaceID: workspaceID, actor: installation.uuidString, owner: current.mealFeedbackOwner)
+                XCTAssertEqual(owned, current == origin)
+                XCTAssertEqual(detail != nil, current == origin)
+                var candidate = data
+                if current == origin {
+                    try addition.apply(to: &candidate, access: context(current), phase: .draft, at: now)
+                    XCTAssertEqual(candidate, original)
+                    try candidate.shops[0].withdrawDinnerAddition(receiptID: receipt.id,
+                        expectedRevision: receipt.id, access: context(current), phase: .draft, at: now)
+                    XCTAssertTrue(candidate.shops[0].lines[0].isTrashed)
+                } else {
+                    XCTAssertThrowsError(try addition.apply(to: &candidate, access: context(current), phase: .draft, at: now))
+                    XCTAssertThrowsError(try candidate.shops[0].withdrawDinnerAddition(receiptID: receipt.id,
+                        expectedRevision: receipt.id, access: context(current), phase: .draft, at: now))
+                    XCTAssertEqual(candidate, original)
+                }
+            }
+        }
+    }
+
+    func testGroceryReviewShowsOnlyTheCountMeasurePresentInItsSource() throws {
+        var shop = ShoppingLedger()
+        let bunch = Quantity(amount: .one, unit: .count, originalLiteral: "1 bunch")
+        let box = Quantity(amount: .one, unit: .count, originalLiteral: "1 box of Cilantro")
+        for amount in [bunch, box] { _ = try shop.addManualLine(name: "Cilantro", quantity: amount) }
+        XCTAssertEqual(shop.contributions.map(groceryReceiptSourceAmount), ["1 bunch", "1 box"])
+        let deficit = Quantity(amount: .one, unit: .count, originalLiteral: "1")
+        XCTAssertEqual(groceryReceiptAmount(deficit, named: "Cilantro"), pantryQuantity(deficit))
+        let edited = Quantity(amount: try Rational(2), unit: .count, originalLiteral: "1 box")
+        XCTAssertEqual(groceryReceiptAmount(edited, named: "Cilantro"), pantryQuantity(edited))
+    }
+
     private final class State { var allowed = true; var failCleanup = false }
     private struct Fixture {
         let directory: URL
@@ -576,11 +635,11 @@ extension PantryPackModelRecoveryTests {
         let match = try PantryMealMatcher.review(recipe: recipe,
             reviewedFoods: [recipe.ingredients[0].id: lentils, recipe.ingredients[2].id: rice],
             globallyFreeLots: input.freeLots, unresolvedFoods: input.unresolvedFoods, profile: nil)
-        let access = DinnerAccessContext(scope: .local(workspaceID: workspaceID), actorID: actor.actorID.uuidString, shopID: market.id,
+        let access = DinnerAccessContext(scope: .local(workspaceID: workspaceID), actorID: actor.actorID.uuidString, receiptOwner: actor.mealFeedbackOwner, shopID: market.id,
             assignedShopperID: actor.actorID.uuidString, canPlan: true, canReadBudget: false, hasPaidTools: false, roleRevision: 0,
             verifiedAt: now, validUntil: now.addingTimeInterval(30))
         let earlier = ShoppingLedger(title: "Previous dinner")
-        let earlierAccess = DinnerAccessContext(scope: .local(workspaceID: workspaceID), actorID: actor.actorID.uuidString,
+        let earlierAccess = DinnerAccessContext(scope: .local(workspaceID: workspaceID), actorID: actor.actorID.uuidString, receiptOwner: actor.mealFeedbackOwner,
             shopID: earlier.id, assignedShopperID: actor.actorID.uuidString, canPlan: true, canReadBudget: false,
             hasPaidTools: false, roleRevision: 0, verifiedAt: now, validUntil: now.addingTimeInterval(30))
         let canceled = await f.ledger.change(key: "cancel-earlier-dinner", reviewedPantryBasis: context.dinnerBasis,

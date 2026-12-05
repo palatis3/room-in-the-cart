@@ -13,7 +13,7 @@ final class CatalogDinnerHandoffTests: XCTestCase {
     private var workspace: LedgerWorkspace { LedgerWorkspace(shops: [shop], selectedShopID: shop.id) }
 
     private func access(_ actor: String = "adult", paid: Bool = false) -> DinnerAccessContext {
-        .init(scope: .local(workspaceID: workspaceID), actorID: actor, shopID: shop.id, assignedShopperID: actor,
+        .init(scope: .local(workspaceID: workspaceID), actorID: actor, receiptOwner: String(repeating: "a", count: 64), shopID: shop.id, assignedShopperID: actor,
               canPlan: true, canReadBudget: false, hasPaidTools: paid, roleRevision: 0,
               verifiedAt: now, validUntil: now.addingTimeInterval(30))
     }
@@ -55,6 +55,35 @@ final class CatalogDinnerHandoffTests: XCTestCase {
         try preview.apply(to: &data, access: access(), phase: .draft, at: now, catalog: [recipe], pantryBasis: basis)
         XCTAssertEqual(committed, data)
         try data.validate()
+    }
+
+    func testPartialAndFullCountCoverageRequireTheSameReviewedMeasure() throws {
+        // The parsed amount can be numeric while the original recipe retains its unit.
+        let bunches = MealIngredient(name: "Cilantro", quantity: .init(amount: try Rational(2), unit: .count, originalLiteral: "2"),
+                                     originalWording: "2 bunches of Cilantro")
+        let meal = MealTemplate(title: "Cilantro dinner", ingredients: [bunches])
+        func evidence(_ count: Int64, _ literal: String) throws -> DinnerShoppingShortfall {
+            let lots = count == 0 ? [] : [ConfirmedStockLot(id: UUID(), foodID: foodID, name: "Cilantro",
+                usable: .init(amount: try Rational(count), unit: .count, originalLiteral: literal), confirmedAt: now)]
+            let match = try PantryMealMatcher.review(recipe: meal, reviewedFoods: [bunches.id: foodID],
+                globallyFreeLots: lots, unresolvedFoods: [], profile: nil)
+            return DinnerShoppingShortfall(match: match, basis: basis, reviewedIngredientIDs: [bunches.id])
+        }
+        for (n, literal) in [(Int64(1), "1"), (2, "2"), (1, "1 box"), (2, "2 boxes")] {
+            let check = try evidence(n, literal)
+            let row = try XCTUnwrap(check.match.ingredients.first)
+            XCTAssertTrue(row.needsShoppingCountReview)
+            XCTAssertFalse(check.match.allIngredientsCovered)
+            XCTAssertNil(row.confirmedShoppingShortfall)
+            XCTAssertNil(check.ingredient(for: bunches.id))
+            XCTAssertThrowsError(try SavedDinnerReview(recipe: meal, action: .groceries([bunches.id]),
+                workspace: workspace, access: access(), phase: .draft, at: now, catalog: [meal], shortfall: check))
+        }
+        let verified = try evidence(1, "1 manojo de cilantro")
+        XCTAssertFalse(try XCTUnwrap(verified.match.ingredients.first).needsShoppingCountReview)
+        XCTAssertEqual(verified.ingredient(for: bunches.id)?.quantity?.originalLiteral, "1 bunch")
+        XCTAssertTrue(try evidence(2, "2 bunches").match.allIngredientsCovered)
+        XCTAssertEqual(try evidence(0, "0").ingredient(for: bunches.id)?.quantity?.originalLiteral, "2 bunches")
     }
 
     func testMissingIdentityNeedsPersonalConfirmationAndAnUnresolvedBindingCannotUseIt() throws {

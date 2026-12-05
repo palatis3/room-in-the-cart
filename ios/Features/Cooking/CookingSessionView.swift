@@ -551,7 +551,7 @@ private func cookingUnit(_ unit: CookingStepAmounts.Unit, singular: Bool = false
     }
 }
 
-private func cookingAmount(_ value: Rational) -> String {
+func cookingAmount(_ value: Rational) -> String {
     let whole = value.numerator / value.denominator
     let rem = value.numerator % value.denominator
     if rem == 0 { return whole.formatted() }

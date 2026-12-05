@@ -220,11 +220,13 @@ import XCTest
             input.typeText(text)
             tap(app.buttons["inStoreAmountDone"])
         }
-        func pick(_ grocery: String) {
+        @discardableResult func pick(_ grocery: String) -> String {
             let check = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
                                                          "inStoreCheck-", "Check " + grocery)).element
             XCTAssertTrue(check.wait(for: \.isHittable, toEqual: true, timeout: 8), check.debugDescription)
+            let lineID = String(check.identifier.dropFirst("inStoreCheck-".count))
             check.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            return lineID
         }
         pick("Beans")
         tap(app.buttons["inStoreLastPrice"])
@@ -239,7 +241,7 @@ import XCTest
         tap(app.buttons["inStoreLastPrice"])
         enter("3.00", into: "inStoreAmount")
         tap(app.buttons["Save price"])
-        pick("Milk")
+        let milkID = pick("Milk")
 
         func verifySubtotal() {
             let subtotal = app.staticTexts["inStoreSubtotal"]
@@ -249,11 +251,14 @@ import XCTest
         verifySubtotal()
         app.terminate()
         launch(reset: false)
-        if !app.navigationBars["Shop in store"].exists {
-            if !app.buttons["ledgerInStore"].exists { tap(app.buttons["openPickupList"]) }
-            tap(app.buttons["ledgerInStore"])
-        }
+        // The list is restored after the tab bar appears. Its in-store sheet opens on request.
+        XCTAssertTrue(app.buttons["ledgerShopPicker"].waitForExistence(timeout: 15))
+        tap(app.buttons["ledgerInStore"])
         verifySubtotal()
+        let milkPrice = app.buttons["inStorePrice-" + milkID]
+        reveal(milkPrice)
+        XCTAssertEqual(milkPrice.label, "Enter price for Milk")
+        XCTAssertTrue((milkPrice.value as? String)?.contains("Price unknown") == true)
     }
 
     func testExistingGroceryStockLookupReturnsToTheUncheckedRowWithInactivePantry() {
@@ -502,6 +507,7 @@ import XCTest
         launch(reset: true)
         tap(app.tabBars.buttons["Shop"])
         tap(app.buttons["openPickupList"])
+        app.createEmptyShoppingList { tap($0) }
         let picker = app.buttons["ledgerShopPicker"]
         XCTAssertTrue(picker.waitForExistence(timeout: 8))
         let firstName = picker.label
@@ -646,6 +652,7 @@ import XCTest
         launch(reset: true)
         tap(app.tabBars.buttons["Shop"])
         tap(element("openPickupList"))
+        app.createEmptyShoppingList { tap($0) }
         let pickupName = "Restoration Saturday pickup"
         app.renameSelectedPickup(pickupName)
         app.assertSelectedShoppingList(named: pickupName)
@@ -696,6 +703,7 @@ import XCTest
         launch(reset: true)
         tap(app.tabBars.buttons["Shop"])
         tap(app.buttons["openPickupList"])
+        app.createEmptyShoppingList { tap($0) }
         XCTAssertTrue(app.buttons["ledgerShopPicker"].waitForExistence(timeout: 8))
         tap(app.tabBars.buttons["Pantry"])
         XCTAssertTrue(app.tabBars.buttons["Pantry"].isSelected)
@@ -705,6 +713,34 @@ import XCTest
         app.open(shortcut)
         XCTAssertTrue(app.textViews["ledgerImportText"].waitForExistence(timeout: 12))
         XCTAssertFalse(app.buttons["ledgerCommitImport"].exists)
+    }
+
+    func testBrowsingAnEmptyShoppingListAndCancellingCreationDoesNotCreateAPickup() {
+        launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
+        tap(app.buttons["openPickupList"])
+        let create = app.buttons["shop.createEmptyList"]
+        let picker = app.buttons["ledgerShopPicker"]
+        XCTAssertTrue(create.waitForExistence(timeout: 8))
+        XCTAssertFalse(picker.exists)
+        tap(create)
+        XCTAssertEqual(element("ledgerShopName").value as? String, "Shopping list")
+        tap(app.buttons["Cancel"])
+        XCTAssertTrue(create.waitForExistence(timeout: 8))
+
+        app.terminate()
+        launch(reset: false)
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        XCTAssertFalse(picker.exists, "Browsing, cancelling and restoring must leave the workspace without a pickup.")
+        let entry = element("quickGrocery.name")
+        tap(entry)
+        entry.typeText("Limes\n")
+        XCTAssertTrue(picker.waitForExistence(timeout: 12))
+        XCTAssertEqual(picker.label, "Shopping list")
+        app.terminate()
+        launch(reset: false)
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.fullListGrocery(labeled: "Inspect Limes").waitForExistence(timeout: 8))
     }
 
     private func launch(reset: Bool) {
@@ -926,6 +962,15 @@ extension XCUIApplication {
         collectionViews.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH %@ AND label == %@", "ledgerCheck-", label
         )).element
+    }
+
+    /// Use on the first list screen when the errand needs a saved, empty pickup.
+    func createEmptyShoppingList(file: StaticString = #filePath, line: UInt = #line,
+                                 using tap: (XCUIElement) -> Void) {
+        tap(buttons["shop.createEmptyList"])
+        tap(buttons["ledgerCreateShop"])
+        XCTAssertTrue(buttons["ledgerShopPicker"].waitForExistence(timeout: 8),
+                      "Creating the list should open the selected pickup.", file: file, line: line)
     }
 
     func assertSelectedShoppingList(named name: String, file: StaticString = #filePath, line: UInt = #line) {

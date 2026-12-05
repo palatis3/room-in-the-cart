@@ -25,7 +25,7 @@ ERROR = (
 
 
 def encoded(errors=(), model=True, disabled=()):
-    enabled = [f"RoomInTheCartUITests/Journey/testCase{i}()" for i in range(10)]
+    enabled = [f"RoomInTheCartUITests/Journey/testCase{i}()" for i in range(11)]
     if model:
         enabled.append("RoomInTheCartTests/Models/testCase()")
     return json.dumps({"errors": list(errors), "values": [{
@@ -103,7 +103,7 @@ class DiscoverTests(unittest.TestCase):
         self.assertEqual((self.diagnostics / "attempt-1.json").read_bytes(), failed)
         self.assertEqual((self.diagnostics / "attempt-2.json").read_bytes(), encoded())
         self.assertEqual((self.plan / "test-enumeration.json").read_bytes(), encoded())
-        self.assertEqual(len(json.loads((self.plan / "manifest.json").read_bytes())["include"]), 11)
+        self.assertEqual(len(json.loads((self.plan / "manifest.json").read_bytes())["include"]), 12)
 
     def test_other_errors_and_bad_inventories_never_trigger_recovery(self):
         for inventory in (
