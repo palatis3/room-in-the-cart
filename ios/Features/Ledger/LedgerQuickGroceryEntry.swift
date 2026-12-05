@@ -535,8 +535,7 @@ private struct QuickGroceryField: View {
                     .focused($editing)
                     .disabled(currentDraft == nil)
                     .submitLabel(.done).onSubmit { submit(keepKeyboard: true) }
-                    .accessibilityLabel(quickGroceryText("Grocery name"))
-                    .accessibilityHint(currentDraft?.isRestored == true ? quickGroceryText("Restored draft") : "")
+                    .accessibilityLabel(currentDraft?.isRestored == true ? entryLabel : quickGroceryText("Grocery name"))
                     .accessibilityIdentifier("quickGrocery.name")
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)

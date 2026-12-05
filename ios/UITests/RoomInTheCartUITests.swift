@@ -331,6 +331,7 @@ final class RoomInTheCartUITests: XCTestCase {
         app.terminate()
         launch(reset: false)
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Milk"), object: field)], timeout: 10), .completed)
+        XCTAssertTrue(field.label.contains("Restored draft"))
         XCTAssertEqual(rows.count, 0)
 
         tap(element("quickGrocery.add"))
@@ -2270,6 +2271,8 @@ final class RoomInTheCartUITests: XCTestCase {
             choice.isSelected || choice.value as? String == "1"
         }
 
+        let repairB = app.buttons["bAddPrice"]
+        revealFullyInComparison(repairB)
         revealFullyInComparison(menu)
         XCTAssertEqual(menu.label, "Paquetes que quieres descartar")
         XCTAssertEqual(menu.value as? String, "Conservar ambas opciones")
@@ -2284,6 +2287,8 @@ final class RoomInTheCartUITests: XCTestCase {
         packB.tap()
 
         XCTAssertTrue(packB.waitForNonExistence(timeout: 5))
+        revealFullyInComparison(app.buttons["aAddPrice"])
+        XCTAssertFalse(repairB.exists)
         editComparisonResult()
         XCTAssertTrue(app.navigationBars.buttons["comparison.recalculate"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -2298,6 +2303,8 @@ final class RoomInTheCartUITests: XCTestCase {
 
         XCTAssertTrue(keep.waitForNonExistence(timeout: 5))
         XCTAssertEqual(menu.value as? String, "Conservar ambas opciones")
+        revealFullyInComparison(repairB)
+        XCTAssertTrue(repairB.isHittable)
     }
 
     func testLargestDynamicTypeAndDarkAppearanceComparisonSmoke() throws {

@@ -5549,7 +5549,9 @@ import XCTest
         XCTAssertTrue(line.wait(for: \.isHittable, toEqual: true, timeout: 8), "The first reviewed grocery must be actionable when the import sheet closes.")
         let id = line.identifier
         shopRoot()
-        XCTAssertEqual(pickup.label, "View shopping list")
+        XCTAssertEqual(app.buttons.matching(identifier: "openPickupList").count, 1)
+        XCTAssertTrue(pickup.label.contains("Open shopping list"), pickup.label)
+        XCTAssertTrue(pickup.label.contains("1 to buy"), pickup.label)
         tap(pickup)
         reveal(element(id))
         restart()

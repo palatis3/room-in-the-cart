@@ -536,8 +536,12 @@ struct ComparisonView: View {
                 .fixedSize(horizontal: false, vertical: true).padding(.vertical, 8)
                 .foregroundStyle(Theme.ink)
                 .listRowBackground(Theme.surface)
-                recoveryActions(for: .a, result: result.offerA)
-                if let second = result.offerB { recoveryActions(for: .b, result: second) }
+                if model.draft.setAsidePack?.excludes(result.offerA.offerID) != true {
+                    recoveryActions(for: .a, result: result.offerA)
+                }
+                if let second = result.offerB, model.draft.setAsidePack?.excludes(second.offerID) != true {
+                    recoveryActions(for: .b, result: second)
+                }
                 if let second = inputs.offerB {
                     VStack(alignment: .leading, spacing: 4) {
                         setAsidePicker(inputs, second: second)
