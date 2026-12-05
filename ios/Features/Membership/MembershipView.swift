@@ -67,7 +67,8 @@ struct MembershipFreeTools: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(mtr("Included with Free")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("membership.freeInclusions")
-            Text(mtr("Make a private shopping list, plan dinners by hand, save one dinner to use again and compare two store quotes you enter."))
+            Text(mtr("Make a private list, check off groceries and send someone a checklist copy."))
+            Text(mtr("Plan dinners by hand, save one dinner and compare two store quotes you enter."))
             Text(mtr("You can keep and export your own records."))
                 .foregroundStyle(Theme.secondary)
         }
@@ -77,7 +78,7 @@ struct MembershipFreeTools: View {
 struct MembershipAccessNotes: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(mtr("The payer can give both planning seats to other adults. Shop access and budgets are separate."))
+            Text(mtr("The payer can assign both planning seats to other adults. Shop and budget access require separate permission."))
                 .accessibilityIdentifier("membership.seatAccess")
             Label {
                 Text(mtr("Your pantry stays private when you join. You choose which groceries to share."))

@@ -7,9 +7,18 @@ struct InStoreBudgetSummary: View {
     var body: some View {
         let subtotal = shop.pickedCartSubtotal
         VStack(alignment: .leading, spacing: 3) {
-            Text(shelfFormat("Unpriced picks · %lld", Int64(subtotal.picked - subtotal.priced)))
-            Text(shelfText("Tax is separate.") + " " + (knownFees.map { shelfFormat("Fees · %@", moneyText($0)) }
-                ?? shelfText("Fees unknown.")))
+            if subtotal.picked > subtotal.priced {
+                Text(shelfFormat("Unpriced picks · %lld", Int64(subtotal.picked - subtotal.priced)))
+                    .fontWeight(.semibold).foregroundStyle(Theme.ink)
+            }
+            if let cap = shop.basis.cap {
+                Text(shelfFormat("Limit · %@ · %@", moneyText(cap), shop.basis.capScope.ledgerLabel))
+                    .monospacedDigit()
+            }
+            if subtotal.picked > 0 || knownFees != nil {
+                Text(shelfText("Tax is separate.") + " " + (knownFees.map { shelfFormat("Fees · %@", moneyText($0)) }
+                    ?? shelfText("Fees unknown.")))
+            }
         }.font(.footnote).foregroundStyle(Theme.secondary)
     }
 

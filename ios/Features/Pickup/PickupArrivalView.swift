@@ -119,8 +119,11 @@ struct PickupArrivalView: View {
                     ForEach(orderLines) { line in Text(verbatim: arrivalLineLabel(line, in: orderLines)).tag(Optional(line.id)) }
                 }
                 if let line = selectedLine {
-                    LabeledContent(pTr("Confirmed ordered amount"), value: pQuantity(line.ordered))
-                        .font(.body.monospacedDigit())
+                    WorkingRecordHeading(pQuantity(line.ordered), detail: pTr("Confirmed ordered amount"),
+                                         systemImage: "shippingbox")
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(pTr("Confirmed ordered amount"))
+                        .accessibilityValue(pQuantity(line.ordered))
                 }
             } header: {
                 Text(pTr("Review discrepancies"))
@@ -147,7 +150,8 @@ struct PickupArrivalView: View {
                     }
                 } else {
                     WorkingField(pTr("Actual item name")) {
-                        TextField(pTr("Actual item name"), text: $entry.item)
+                        TextField("", text: $entry.item)
+                            .textFieldStyle(.roundedBorder)
                             .focused($focused, equals: .item)
                     }
                     quantityField(pTr("Physical amount received"), text: $entry.received, field: .received)
@@ -319,8 +323,6 @@ struct PickupOfferView: View {
                 }
                 ForEach(journey.offers) { offer in
                     Section {
-                        Text(verbatim: offer.replacement)
-                            .marketJournalTitle(.title2)
                         PickupOfferFacts(offer: offer, journey: journey)
                             .accessibilityIdentifier("pickup.offer.saved.\(offer.id.uuidString)")
                         Button(pTr("Review or edit saved offer")) {

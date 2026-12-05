@@ -68,6 +68,29 @@ enum ComparisonPack: String, Codable, Identifiable {
     var id: Self { self }
 }
 
+/// Uses the original "a"/"b" values so previously saved choices reopen unchanged.
+enum ComparisonExclusion: String, Codable {
+    case a, b, both
+
+    func excludes(_ offerID: String) -> Bool { self == .both || rawValue == offerID }
+}
+
+/// The underlying comparison still records the arithmetic for every entered offer.
+enum TripPackOptions {
+    case neither
+    case one(PackOffer, OfferResult)
+    case both
+
+    init(inputs: ComparisonRequest, result: CoreDomain.ComparisonResult, exclusion: ComparisonExclusion?) {
+        let keepA = exclusion?.excludes(inputs.offerA.id) != true
+        if let offer = inputs.offerB, let answer = result.offerB, exclusion?.excludes(offer.id) != true {
+            self = keepA ? .both : .one(offer, answer)
+        } else {
+            self = keepA ? .one(inputs.offerA, result.offerA) : .neither
+        }
+    }
+}
+
 /// Original editable literals are retained independently of normalized calculations.
 struct ComparisonDraft: Codable, Equatable {
     var id: UUID
@@ -100,7 +123,7 @@ struct ComparisonDraft: Codable, Equatable {
     var aConversion: ComparisonConversion?
     var bConversion: ComparisonConversion?
     /// A personal choice for this comparison. Both offers remain available for correction.
-    var setAsidePack: ComparisonPack?
+    var setAsidePack: ComparisonExclusion?
     var singlePack: Bool?
     var hasSecondPackEntries: Bool {
         !bLabel.isEmpty || !bQuantity.isEmpty || !bPrice.isEmpty || bConversion != nil || setAsidePack != nil
@@ -195,10 +218,21 @@ extension SavedPayload {
             lines += [result.wholePacksText, result.purchasedText(in: draft.unit), result.shortageText(in: draft.unit),
                       result.leftoverText(in: draft.unit), result.itemLimitText, result.unitCeilingText].compactMap { $0 }
             lines += result.issues.map(\.explanation)
-            if answer?.preferredOfferID == offer.id { lines.append(tr("Lower cost to buy enough for this item")) }
+            if draft.setAsidePack?.excludes(offer.id) == true {
+                lines.append(tr("Set aside for this trip"))
+            } else if draft.setAsidePack == nil, answer?.preferredOfferID == offer.id {
+                lines.append(tr("Lower cost to buy enough for this item"))
+            }
         }
         if let answer {
-            if let summary = answer.purchaseSummary { lines.append(summary) }
+            switch TripPackOptions(inputs: inputs, result: answer, exclusion: draft.setAsidePack) {
+            case .neither:
+                lines.append(tr("Both packs are set aside for this trip."))
+            case .one(let offer, _) where draft.setAsidePack != nil:
+                lines.append(message("Pack kept for this trip: %@", inputs.verdictName(for: offer)))
+            default:
+                if let summary = answer.purchaseSummary { lines.append(summary) }
+            }
         } else {
             lines.append(recordsText("No result was saved with this draft."))
         }
@@ -431,7 +465,7 @@ enum EntryError: Error { case invalidNumber, precision, unsupportedVersion }
         } catch { self.error = tr("Enter quantities as nonnegative decimals or fractions, such as 1/3. Use up to six decimal places for quantities and two for prices. Protected portions cannot exceed the total need.") }
     }
 
-    func setAside(_ pack: ComparisonPack?) {
+    func setAside(_ pack: ComparisonExclusion?) {
         guard pack != draft.setAsidePack else { return }
         draft.setAsidePack = pack
         if result == nil { compare() }

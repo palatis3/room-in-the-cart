@@ -292,13 +292,17 @@ struct LedgerImportView: View {
                     Section {
                         if !pantryFoodPrefill, let binding = reminderCopyBinding {
                             if firstDraft == nil {
-                                NavigationLink(ledgerText("Import shopping CSV")) {
+                                NavigationLink {
                                     ShoppingCSVImportView(model: model, shopID: shopID)
                                         .environment(\.shoppingListAuthorization, {
                                             scenePhase == .active && UIApplication.shared.applicationState == .active
                                                 && reminderCopyBinding == binding
                                         })
-                                }.accessibilityIdentifier("ledger.addSeveralCSV")
+                                } label: {
+                                    WorkingRouteLabel(ledgerText("Import shopping CSV"), detail: ledgerText("Choose rows from a spreadsheet."), systemImage: "tablecells")
+                                }
+                                .accessibilityLabel(ledgerText("Import shopping CSV"))
+                                .accessibilityIdentifier("ledger.addSeveralCSV")
                             }
                             Button(applePlanningText("Copy from Reminders")) {
                                 inputFocus = nil

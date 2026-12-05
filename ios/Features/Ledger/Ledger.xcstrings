@@ -1,6 +1,125 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Add several groceries": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add several groceries"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir varios productos"
+          }
+        }
+      }
+    },
+    "Choose from saved kits, standing items or past trips.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose from saved kits, standing items or past trips."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige productos de kits guardados, de tu lista permanente o de compras anteriores."
+          }
+        }
+      }
+    },
+    "Review several groceries before adding them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review several groceries before adding them."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa varios productos antes de añadirlos."
+          }
+        }
+      }
+    },
+    "Save a grocery for the stores you choose.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a grocery for the stores you choose."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda un producto para cuando vayas a las tiendas que elijas."
+          }
+        }
+      }
+    },
+    "Choose groceries you want to reuse together.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose groceries you want to reuse together."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige los productos que quieras volver a añadir juntos."
+          }
+        }
+      }
+    },
+    "Match the columns, then choose which rows to add.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Match the columns, then choose which rows to add."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asocia las columnas y elige las filas que quieras añadir."
+          }
+        }
+      }
+    },
+    "Choose rows from a spreadsheet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose rows from a spreadsheet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige filas de una hoja de cálculo."
+          }
+        }
+      }
+    },
     "Several groceries? Put each on its own line.": {
       "extractionState": "manual",
       "localizations": {

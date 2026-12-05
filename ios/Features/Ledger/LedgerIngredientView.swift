@@ -55,7 +55,8 @@ struct LedgerIngredientView: View {
                 let primaryQuantitySource = shop.ordinaryQuantitySource(for: line, contributions: contributions,
                                                                    typedItemBatches: shop.directEntryBatchIDs)
                 Section {
-                    Text(line.name).font(.title2.bold())
+                    Text(verbatim: line.name).marketJournalTitle(.title2)
+                        .accessibilityAddTraits(.isHeader)
                     if let amount = shop.shoppingRowQuantity(for: line) {
                         Text(amount).font(.headline).accessibilityIdentifier("ledgerIngredientTotal")
                     }
@@ -78,15 +79,16 @@ struct LedgerIngredientView: View {
                     }
                     let department = model.workspace.listLayout.department(for: line, in: shop)
                     if !department.isEmpty { Text(department) }
-                    NavigationLink(ledgerText("Staple for future pickups")) { StapleApprovalView(ledger: model, shop: shop, line: line) }
+                    Button(quickGroceryText("Edit name, notes and department")) { sheet = .line }
+                        .accessibilityIdentifier("ledgerEditItemDetails")
+                        .disabled(model.saving || model.hasPendingSave)
+                }
+                Section(tripText("For this trip")) {
                     if pickup.journeys.contains(where: { $0.id == shopID && ($0.basket?.current.lines.contains(where: { $0.id == lineID }) == true || $0.plannedNeeds.contains(where: { $0.orderLineID == lineID })) }) {
                         NavigationLink(pTr("Confirm pantry or freezer food")) {
                             PickupStockEntryView(model: pickup, title: line.name, shopID: shopID, ingredientID: lineID)
                         }
                     }
-                    Button(quickGroceryText("Edit name, notes and department")) { sheet = .line }
-                        .accessibilityIdentifier("ledgerEditItemDetails")
-                        .disabled(model.saving || model.hasPendingSave)
                     if !line.isTrashed && !line.isHandled {
                         if let workspaceID = model.sourceWorkspaceID,
                            let selection = currentSelection(shop: shop, workspaceID: workspaceID) {
@@ -107,6 +109,7 @@ struct LedgerIngredientView: View {
                     }
                 }
                 PrivatePackagePhotoLink(model: model, shop: shop, line: line)
+                NavigationLink(ledgerText("Staple for future pickups")) { StapleApprovalView(ledger: model, shop: shop, line: line) }
                 TripItemSettingsLink(model: model, shop: shop, line: line)
                 Section {
                     if contributions.contains(where: { $0.source.isProtected }) {

@@ -364,7 +364,11 @@ private struct FirstListForm: View {
         if editor.stale {
             WorkingForm {
                 Text(ledgerText("The shopping workspace changed. Review your draft wording again before creating a pickup."))
-                Text(verbatim: editor.content.original)
+                if !editor.content.original.isEmpty {
+                    Section(ledgerText("List to review")) {
+                        Text(verbatim: editor.content.original)
+                    }
+                }
                 Button(ledgerText("Review as a new pickup")) { Task { await editor.reviewAgain() } }
                 FirstListDiscardButton(editor: editor, blocked: false)
             }.toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Close")) { dismiss() } } }

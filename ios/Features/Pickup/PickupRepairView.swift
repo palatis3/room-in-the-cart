@@ -20,7 +20,9 @@ struct UrgentRepairView: View {
     var body: some View {
         WorkingForm {
             PickupSaveStatus(model: model)
-            Text(pTr("If a meal needs four eggs and you have two, enter both amounts here to review your meal options. Use your shopping list for groceries you want to buy."))
+            WorkingRecordHeading(pTr("Meal shortfall"),
+                                 detail: pTr("Enter what the meal needs and what you have. Use your shopping list for groceries you want to buy."),
+                                 systemImage: "fork.knife")
             WorkingField(pTr("Ingredient")) {
                 TextField("", text: $food)
                     .textFieldStyle(.roundedBorder)
@@ -59,7 +61,7 @@ struct UrgentRepairView: View {
             ))
             Toggle(pTr("Meal deadline is known"), isOn: $hasDue)
             if hasDue { DatePicker(pTr("Needed by"), selection: $due) }
-            Button(pTr("Save and review meal options")) { save() }.buttonStyle(.borderedProminent).disabled(confirmedAt == nil)
+            Button(pTr("Save and review meal options")) { save() }.buttonStyle(PrimaryAction()).disabled(confirmedAt == nil)
         }.navigationTitle(pTr("Missing ingredient"))
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: [food, meal, required, available, unit.rawValue]) { _, _ in confirmedAt = nil }
@@ -212,12 +214,16 @@ struct PickupRepairView: View {
                 }.accessibilityIdentifier("pickup.mealRecovery")
             }
             if let ledger = fallbackLedger {
-                NavigationLink(dinnerText("Recover with an accepted dinner")) {
+                NavigationLink {
                     PickupFallbackReviewEntry(model: model, ledger: ledger) { selected in
                         guard selected.shopID == model.journey?.id else { return }
                         repairDraft = selected
                     }
+                } label: {
+                    WorkingRouteLabel(dinnerText("Recover with an accepted dinner"), detail: pTr("Included with paid access"), systemImage: "book")
                 }
+                .accessibilityLabel(dinnerText("Recover with an accepted dinner"))
+                .accessibilityValue(pTr("Included with paid access"))
             }
             Section(pTr("Free manual meal repair")) {
                 Picker(pTr("Affected meal need"), selection: $repairDraft.fields.needID) {

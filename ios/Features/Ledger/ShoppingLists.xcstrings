@@ -1424,6 +1424,166 @@
           }
         }
       }
+    },
+    "Review groceries sent to this iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review groceries sent to this iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa los artículos enviados a este iPhone."
+          }
+        }
+      }
+    },
+    "See what you’ll spend and what each unit costs.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See what you’ll spend and what each unit costs."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compara cuánto pagarías en total y por unidad."
+          }
+        }
+      }
+    },
+    "Review household access and planning options.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review household access and planning options."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa los permisos del hogar y las opciones para planear."
+          }
+        }
+      }
+    },
+    "Keep regular buys ready for a future trip.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep regular buys ready for a future trip."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda lo que compras seguido para tu próxima visita."
+          }
+        }
+      }
+    },
+    "See how one change affects your pickup total.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See how one change affects your pickup total."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ve cómo cambia el total de tu pedido al hacer un ajuste."
+          }
+        }
+      }
+    },
+    "Review this list before preparing a pickup.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review this list before preparing a pickup."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa tu lista antes de preparar un pedido para recoger."
+          }
+        }
+      }
+    },
+    "Reopen a pickup, record what arrived or prepare a handoff.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen a pickup, record what arrived or prepare a handoff."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre un pedido, anota lo que recibiste o prepara la entrega."
+          }
+        }
+      }
+    },
+    "Find another way to finish the meal.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find another way to finish the meal."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca otra forma de completar la comida."
+          }
+        }
+      }
+    },
+    "Use widgets and shortcuts on this iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use widgets and shortcuts on this iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa widgets y atajos en este iPhone."
+          }
+        }
+      }
+    },
+    "Check what you already have at home.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check what you already have at home."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa lo que ya tienes en casa."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

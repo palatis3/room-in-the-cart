@@ -1,4 +1,5 @@
 import XCTest
+import Vision
 
 final class PlanHistoryJourneyUITests: XCTestCase {
     private let app = XCUIApplication()
@@ -25,26 +26,33 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         exerciseFreeBasket(spanish: true, accessibilitySize: true)
     }
 
-    func testEnglishPlanFirstDinnerCarriesThroughListCreationAndRestoresManualValues() {
-        exerciseFirstDinner(spanish: false)
+    func testEnglishPlanFirstDinnerCarriesThroughListCreationAndRestoresManualValues() throws {
+        try exerciseFirstDinner(spanish: false)
     }
 
-    func testSpanishPlanFirstDinnerCarriesThroughListCreationAndRestoresManualValues() {
-        exerciseFirstDinner(spanish: true)
+    func testSpanishPlanFirstDinnerCarriesThroughListCreationAndRestoresManualValues() throws {
+        try exerciseFirstDinner(spanish: true)
     }
 
-    private func exerciseFirstDinner(spanish: Bool) {
+    private func exerciseFirstDinner(spanish: Bool) throws {
         continueAfterFailure = false
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages",
                                spanish ? "(es-MX)" : "(en)", "-AppleLocale", spanish ? "es_MX" : "en_US"]
         if spanish {
-            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+            app.launchArguments += ["-appearance", "dark", "-UIPreferredContentSizeCategoryName",
+                                    "UICTContentSizeCategoryAccessibilityXXXL"]
         }
         if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
         app.launch()
         tap(app.tabBars.buttons[spanish ? "Cenas" : "Dinners"])
         XCTAssertEqual(app.buttons["dinner.saveFirstRecipe"].label, spanish ? "Guardar una receta" : "Save a recipe")
         let first = app.buttons["dinner.firstPlan"]
+        let actionTitle = spanish ? "Planear una cena" : "Plan a dinner"
+        let emptyTitle = spanish ? "No hay cena planeada" : "No dinner planned"
+        XCTAssertTrue(app.staticTexts[emptyTitle].exists)
+        XCTAssertEqual(first.label, actionTitle)
+        reveal(first)
+        try assertRendered(actionTitle, in: first, spanish: spanish)
         let shopName = app.descendants(matching: .any).matching(identifier: "ledgerShopName")
             .matching(NSPredicate(format: "elementType IN %@", [XCUIElement.ElementType.textField.rawValue,
                                                                XCUIElement.ElementType.textView.rawValue])).firstMatch
@@ -99,6 +107,11 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         XCTAssertTrue(receipt.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["dinner.manual.savedDate"].exists)
         tap(app.buttons["dinner.manual.done"])
+        let planned = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dinner.tonight.meal.'")).firstMatch
+        reveal(planned, towardTop: true)
+        XCTAssertTrue(planned.label.contains(meal))
+        XCTAssertFalse(app.staticTexts[emptyTitle].exists)
+        try assertRendered(meal, in: planned, spanish: spanish)
         tap(app.buttons["dinner.earlier"])
         let finder = app.searchFields.firstMatch
         tap(finder)
@@ -107,6 +120,21 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         reveal(found.firstMatch)
         XCTAssertEqual(found.count, 1)
         XCTAssertTrue(found.firstMatch.label.contains(meal))
+    }
+
+    // A button with an invisible title still exposes its full accessibility label.
+    private func assertRendered(_ title: String, in element: XCUIElement, spanish: Bool,
+                                file: StaticString = #filePath, line: UInt = #line) throws {
+        let screenshot = element.screenshot()
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = title
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let text = VNRecognizeTextRequest()
+        text.recognitionLanguages = [spanish ? "es-ES" : "en-US"]
+        try VNImageRequestHandler(cgImage: XCTUnwrap(screenshot.image.cgImage)).perform([text])
+        let visible = (text.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+        XCTAssertTrue(visible.localizedCaseInsensitiveContains(title), "Visible text: \(visible)", file: file, line: line)
     }
 
     private func exerciseFreeBasket(spanish: Bool, accessibilitySize: Bool) {

@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Use the totals before and after the change.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the totals before and after the change."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa los totales de antes y después del cambio."
+          }
+        }
+      }
+    },
     "%1$@ = %2$@": {
       "extractionState": "manual",
       "localizations": {
