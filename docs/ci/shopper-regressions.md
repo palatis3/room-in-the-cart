@@ -10,7 +10,7 @@ python3 scripts/run_local_ios_journeys.py --device "$TEST_IPHONE" \
   RoomInTheCartUITests/NavigationRestorationUITests/testShopPreviewOpensQuantityWithoutCheckingAndRestoresOnlyTheCheckedGrocery
 ```
 
-Set `TEST_IPHONE` to that simulator UUID. A journey without a number can be selected by its quoted full name. Run the command again after editing. Xcode incrementally builds the current checkout in `.build/local-journeys/DerivedData`. If this checkout already has an ordinary Debug simulator build, pass its directory with `--derived-data`. Keep separate directories for StoreKit and contributor fixtures.
+Set `TEST_IPHONE` to that simulator UUID. When reproducing a hosted UI failure, match the model and iOS runtime shown in that job, plus its text size, language and software keyboard settings. A passing run on a larger iPhone can still miss a clipped row on the hosted device. A journey without a number can be selected by its quoted full name. Run the command again after editing. Xcode incrementally builds the current checkout in `.build/local-journeys/DerivedData`. If this checkout already has an ordinary Debug simulator build, pass its directory with `--derived-data`. Keep separate directories for StoreKit and contributor fixtures.
 
 Each invocation retains its exact selection, log and XCTest result under `.build/local-journeys/results`. A successful run verifies that every selected case actually passed and checks its runtime warnings. This makes a renamed or silently skipped case visible. For a shared UI change, include the relevant language or accessibility journey before pushing the reviewed changes together. Full protected CI qualifies the pushed commit.
 
