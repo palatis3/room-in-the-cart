@@ -226,6 +226,7 @@ private struct ShoppingKitReview: View {
 struct PreviousGroceryTrips: View {
     @ObservedObject var model: LedgerModel
     let destinationID: UUID
+    let onSaved: (ShoppingLedger) -> Void
     @EnvironmentObject private var pickup: PickupModel
     @Environment(\.shoppingListAuthorization) private var authorize
     @Environment(\.dismiss) private var dismiss
@@ -242,7 +243,7 @@ struct PreviousGroceryTrips: View {
     var body: some View {
         if let selected {
             PreviousGroceriesReview(model: model, source: selected.source, destination: selected.destination,
-                                    editable: { editable }, finish: { dismiss() })
+                                    editable: { editable }, finish: finish)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button { self.selected = nil } label: {
@@ -264,7 +265,7 @@ struct PreviousGroceryTrips: View {
                         if #available(iOS 18, *) {
                             NavigationLink {
                                 PreviousGroceriesReview(model: model, source: source, destination: destination,
-                                                        editable: { editable }, finish: { dismiss() })
+                                                        editable: { editable }, finish: finish)
                             } label: { tripLabel(source) }
                                 .accessibilityIdentifier("previousGroceries.trip-\(source.id)")
                         } else {
@@ -283,6 +284,11 @@ struct PreviousGroceryTrips: View {
         .navigationTitle(shoppingText("Previous trips"))
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Close")) { dismiss() } } }
         .task { await pickup.load() }
+    }
+
+    private func finish(previousDestination: ShoppingLedger) {
+        onSaved(previousDestination)
+        dismiss()
     }
 
     private func tripLabel(_ source: ShoppingLedger) -> some View {
@@ -305,10 +311,10 @@ private struct PreviousGroceriesReview: View {
     @State private var priorNotes: [UUID: String]
     @State private var selected = Set<UUID>()
     let editable: @MainActor () -> Bool
-    let finish: @MainActor () -> Void
+    let finish: @MainActor (ShoppingLedger) -> Void
 
     init(model: LedgerModel, source: ShoppingLedger, destination: ShoppingLedger,
-         editable: @escaping @MainActor () -> Bool, finish: @escaping @MainActor () -> Void) {
+         editable: @escaping @MainActor () -> Bool, finish: @escaping @MainActor (ShoppingLedger) -> Void) {
         self.model = model
         _source = State(initialValue: source)
         _destination = State(initialValue: destination)
@@ -357,12 +363,12 @@ private struct PreviousGroceriesReview: View {
                                               reviewedPantryBasis: nil, authorize: editable, { workspace in
                             try workspace.addPreviousGroceries(from: source.id, sourceRevision: source.revisionID, selected: ids,
                                                                to: destination.id, destinationRevision: destination.revisionID)
-                        }) { finish() }
+                        }) { finish(destination) }
                     }
                 }.disabled(selected.isEmpty || model.saving || model.hasPendingSave)
                     .accessibilityIdentifier("previousGroceries.add")
             } else { Text(ledgerText("This pickup changed. Close these edits and reopen the current pickup details.")) }
-            LedgerSaveStatus(model: model, onRetried: finish)
+            LedgerSaveStatus(model: model, onRetried: { finish(destination) })
         }.navigationTitle(source.title)
     }
 }

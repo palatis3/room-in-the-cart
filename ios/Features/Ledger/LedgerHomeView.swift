@@ -29,7 +29,7 @@ struct LedgerHomeView: View {
     @State private var showingSearch = false
     @FocusState private var searchFocused: Bool
     @State private var submittedSearch = false
-    @State private var importedLine: UUID?
+    @State private var addedLine: UUID?
     @State private var returnToLine: UUID?
     @State private var checkCue: GroceryCheckCue?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -64,9 +64,9 @@ struct LedgerHomeView: View {
             .sheet(item: $sheet, onDismiss: {
                 if let id = editedAmountID, UIAccessibility.isVoiceOverRunning { focus = .amount(id) }
                 editedAmountID = nil
-                if let importedLine {
-                    returnToLine = importedLine
-                    self.importedLine = nil
+                if let addedLine {
+                    returnToLine = addedLine
+                    self.addedLine = nil
                 }
             }) { destination in
                 switch destination {
@@ -90,7 +90,13 @@ struct LedgerHomeView: View {
                         }
                     }
                 case .pastTrip(let id):
-                    PrivateShoppingSheet(model: model) { PreviousGroceryTrips(model: model, destinationID: id) }
+                    PrivateShoppingSheet(model: model) {
+                        PreviousGroceryTrips(model: model, destinationID: id) { previous in
+                            guard let saved = model.shop, saved.id == previous.id else { return }
+                            let newIDs = Set(saved.lines.map(\.id)).subtracting(previous.lines.map(\.id))
+                            revealAddedLine(in: saved, matching: newIDs)
+                        }
+                    }
                 case .kits(let id):
                     PrivateShoppingSheet(model: model) { ShoppingKitsView(model: model, shopID: id) }
                 case let .stopReview(shop, stop, line):
@@ -357,9 +363,7 @@ struct LedgerHomeView: View {
                           batch.undoneAt == nil else { return }
                     let entries = Set(batch.contributionIDs)
                     let changed = Set(saved.contributions.lazy.filter { entries.contains($0.id) && $0.removedAt == nil }.map(\.lineID))
-                    let excluded = dinnerPantry.status(in: saved, ledger: model).excludedFromBuying
-                    let groups = model.workspace.listLayout.groups(shop: saved, search: model.search, excluding: excluded)
-                    importedLine = groups.lazy.flatMap(\.lines).first { changed.contains($0.id) }?.id
+                    revealAddedLine(in: saved, matching: changed)
                 })
             }
         case .facts:
@@ -456,6 +460,12 @@ struct LedgerHomeView: View {
             Button(ledgerText("Large-print list")) { sheet = .printList }
             Button(ledgerText("Cancel"), role: .cancel) {}
         }
+    }
+
+    private func revealAddedLine(in shop: ShoppingLedger, matching ids: Set<UUID>) {
+        let excluded = dinnerPantry.status(in: shop, ledger: model).excludedFromBuying
+        let groups = model.workspace.listLayout.groups(shop: shop, search: model.search, excluding: excluded)
+        addedLine = groups.lazy.flatMap(\.lines).first { ids.contains($0.id) }?.id
     }
 
     private func reuseOptions(_ shop: ShoppingLedger) -> some View {
