@@ -16,7 +16,8 @@ class JointScheduleTests(unittest.TestCase):
         self.assertEqual([r["shard"] for r in combined], ["long", "short"])
         self.assertNotEqual((combined[0]["provider"].removeprefix("bitrise-"), combined[0]["pool_slot"]), occupied_lane)
         self.assertCountEqual([{key: r[key] for key in rows[0]} for r in combined], rows)
-        self.assertEqual([r["shard"] for r in separate], ["short", "long"])
+        self.assertEqual([r["shard"] for r in separate], ["long", "short"])
+        self.assertCountEqual([{key: r[key] for key in rows[0]} for r in separate], rows)
 
     def test_real_fixture_estimates_respect_enabled_pools_and_keep_all_shards(self):
         for a3 in (False, True):

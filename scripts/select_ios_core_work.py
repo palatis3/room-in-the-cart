@@ -55,10 +55,6 @@ def route_consumers(rows, seconds, a3_enabled, fixture_load=None):
         return with_bitrise_slots(rows, ("shard",), seconds, first_pool="A2",
                                   a3_enabled=a3_enabled, queued_seconds=queued)
 
-    independent = route()
-    if not fixture_load:
-        return independent
-
     def projected_finish(routed):
         totals = Counter(fixture_load)
         for row, weight in zip(routed, seconds):
@@ -66,12 +62,15 @@ def route_consumers(rows, seconds, a3_enabled, fixture_load=None):
             totals[lane] += weight
         return max(totals.values())
 
-    joint = route(fixture_load)
-    before, after = projected_finish(independent), projected_finish(joint)
-    chosen = joint if after < before else independent
-    print(f"Longest modeled lane including fixtures: {before}s independently, {min(before, after)}s selected.")
-    # Only the queue request order changes. The compiled plan, selector files and
-    # expected counts used to verify each test result retain their exact identity.
+    chosen = route()
+    if fixture_load:
+        joint = route(fixture_load)
+        before, after = projected_finish(chosen), projected_finish(joint)
+        if after < before:
+            chosen = joint
+        print(f"Longest modeled lane including fixtures: {before}s independently, {min(before, after)}s selected.")
+    # Main has no PR fixture load, but still competes for Macs. Submit long
+    # jobs early on both paths. Every job keeps its assigned tests and pool.
     return [row for _, row in sorted(zip(seconds, chosen), key=lambda pair: (-pair[0], pair[1]["shard"]))]
 
 
