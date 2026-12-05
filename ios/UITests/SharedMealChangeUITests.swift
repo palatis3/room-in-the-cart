@@ -81,6 +81,9 @@ import XCTest
     }
     private func approveSharedDraft() {
         assertText("Entered soup packs")
+        let meal = app.textFields["Meal name"]
+        reveal(meal)
+        XCTAssertEqual(meal.value as? String, "Fixture guest soup")
         openFoodReview()
         assertText("Fixture guest soup")
         reviewFoodAmounts()
@@ -192,7 +195,8 @@ import XCTest
         tap(element("fixture.s17.switch")); proposalFromShopper()
         tap(app.buttons["Cancel shared shop edit"])
         XCTAssertEqual(element("fixture.s17.applications").label, "Fixture shared applications: 0")
-        proposalFromShopper(); approveSharedDraft()
+        proposalFromShopper()
+        approveSharedDraft()
         XCTAssertEqual(element("fixture.s17.proposals").label, "Fixture shared proposals: 1")
     }
     func testAssignedShopperMapsLocalSeedWithoutPlannerPostAndCanCancel() {
@@ -413,11 +417,18 @@ import XCTest
         start.press(forDuration: 0.05, thenDragTo: end)
     }
     private func assertText(_ text: String) {
-        let labels = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text))
         for attempt in 0..<24 {
-            let (bounds, area) = scrollGeometry()
-            // Static text can be readable inside the content area even when UIKit supplies no activation point.
-            let frames = labels.allElementsBoundByIndex.map(\.frame).filter { !$0.isEmpty }
+            guard let screen = try? app.snapshot() else { continue }
+            let (bounds, area) = scrollGeometry(screen: screen)
+            // The form can recycle an offscreen row between a live query and reading its frame.
+            var nodes = [screen]
+            var frames: [CGRect] = []
+            while let node = nodes.popLast() {
+                if node.elementType == .staticText && node.label.contains(text) && !node.frame.isEmpty {
+                    frames.append(node.frame)
+                }
+                nodes.append(contentsOf: node.children.reversed())
+            }
             if frames.contains(where: {
                 area.contains(CGPoint(x: $0.midX, y: $0.midY)) && $0.minY >= area.minY && $0.maxY <= area.maxY
             }) { return }

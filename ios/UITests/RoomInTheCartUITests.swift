@@ -2536,7 +2536,8 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertNoThrow(try auditAccessibility("Initial comparison results contrast", types: .contrast))
         XCTAssertNoThrow(try auditAccessibility("Initial comparison results remaining checks", types: .all.subtracting(.contrast)))
         let choiceStatus = app.staticTexts["comparison.choiceStatus"]
-        revealFullyInComparison(choiceStatus)
+        let secondPackSummary = element("bCostSummary")
+        revealFullyInComparison(choiceStatus, including: secondPackSummary)
         let edit = app.buttons["editComparison"]
         XCTAssertTrue(edit.isHittable && comparisonViewport.contains(edit.frame))
         screenshot("Complete-pack-choice-before-audit")
@@ -2679,23 +2680,35 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTFail("Could not position the complete Pack B results and their source for the audit.", file: file, line: line)
     }
 
-    private func revealFullyInComparison(_ target: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    private func revealFullyInComparison(_ target: XCUIElement, including context: XCUIElement? = nil,
+                                         file: StaticString = #filePath, line: UInt = #line) {
         let list = element("comparisonResultsScroll")
         XCTAssertTrue(list.exists, file: file, line: line)
-        // First use native scrolling to bring the lazy row into the hierarchy.
-        reveal(target, file: file, line: line)
+        // A native swipe can carry the preceding pack facts under the navigation bar.
+        // When the lazy rows exist, position their measured group directly.
+        if context == nil || !target.exists { reveal(target, file: file, line: line) }
         for _ in 0..<20 {
             let viewport = comparisonViewport
-            guard target.exists, viewport.height > 0 else { break }
-            let frame = target.frame
-            // UIKit can report the same aligned edge a few floating-point steps apart.
-            let tolerance = 4 * max(viewport.maxX.ulp, viewport.maxY.ulp)
-            if target.isHittable && viewport.insetBy(dx: -tolerance, dy: -tolerance).contains(frame) { return }
+            guard target.exists, context?.exists != false, viewport.height > 0 else { break }
+            let frame = context.map { target.frame.union($0.frame) } ?? target.frame
+            // A scroll offset can accumulate rounding across many large-text rows.
+            // One quarter point is less than one physical pixel on tested iPhones.
+            let tolerance: CGFloat = 0.25
+            if target.isHittable && context?.isHittable != false &&
+                viewport.insetBy(dx: -tolerance, dy: -tolerance).contains(frame) { return }
             guard frame.height <= viewport.height, frame.width <= viewport.width else { break }
-            // Center the measured row and hold before lifting to stop momentum.
-            // Default-velocity drags oscillated past this tall row in the first run.
+            // Keep the pack facts in view while bringing the choice into reach.
+            // Other rows can use the center of the results area.
+            let offset: CGFloat
+            if context != nil && frame.maxY > viewport.maxY {
+                offset = viewport.maxY - frame.maxY - 8
+            } else if context != nil && frame.minY < viewport.minY {
+                offset = viewport.minY - frame.minY + 8
+            } else {
+                offset = viewport.midY - frame.midY
+            }
             let limit = viewport.height * 0.3
-            let correction = min(limit, max(-limit, viewport.midY - frame.midY))
+            let correction = min(limit, max(-limit, offset))
             guard correction != 0 else { break }
             let window = app.windows.firstMatch
             let origin = window.coordinate(withNormalizedOffset: .zero)
@@ -2834,6 +2847,14 @@ final class RoomInTheCartUITests: XCTestCase {
         let save = app.buttons["saveComparison"]
         revealFullyInComparison(save)
         save.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        // Saving can replace this list row asynchronously. Wait for the durable
+        // navigation status before moving the list that contains the local status.
+        guard element("comparison.toolbarSaved").waitForExistence(timeout: 10) else {
+            captureComparisonFrames("Save-status-missing")
+            screenshot("Save-status-missing")
+            XCTFail("Saving the comparison must publish its durable status")
+            return
+        }
         assertSavedStatus(savedLabel)
         XCTAssertFalse(app.buttons["saveComparison"].exists)
     }

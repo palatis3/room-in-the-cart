@@ -488,6 +488,8 @@ struct ComparisonView: View {
     private func results(_ result: CoreDomain.ComparisonResult, inputs: ComparisonRequest) -> some View {
         GeometryReader { viewport in
             VStack(spacing: 0) {
+                // Keep the list's scrollable and accessibility bounds below native navigation.
+                Theme.canvas.frame(height: 1).accessibilityHidden(true)
                 resultList(result, inputs: inputs)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
@@ -506,7 +508,7 @@ struct ComparisonView: View {
         let rates = ComparisonShelfRates(inputs: inputs, result: result, currency: model.draft.currency, locale: locale)
         return List {
             Section {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(model.draft.item.isEmpty ? tr("One item") : model.draft.item).marketJournalTitle()
                         .accessibilityFocused($resultFocused, equals: .summary)
                     if let need = inputs.needed {
@@ -521,11 +523,17 @@ struct ComparisonView: View {
                             .font(.subheadline.weight(.medium)).monospacedDigit()
                     }
                     Divider().padding(.vertical, 2)
-                    Text(comparisonCurrencyText(model.draft.currency)).font(.subheadline)
+                    let currency = Text(comparisonCurrencyText(model.draft.currency)).font(.subheadline)
                     if let cap = inputs.itemCap {
-                        Text(message("Item spending limit: %@", moneyText(cap, locale: locale)))
+                        let limit = Text(message("Item spending limit: %@", moneyText(cap, locale: locale)))
                             .font(.subheadline).monospacedDigit()
                             .accessibilityIdentifier("comparisonItemLimit")
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 12) { currency; limit }.fixedSize()
+                            VStack(alignment: .leading, spacing: 4) { currency; limit }
+                        }
+                    } else {
+                        currency
                     }
                     costLine(inputs.offerA, result: result.offerA, fallback: tr("Pack A"), rate: rates.first, unit: result.unit)
                     if let offer = inputs.offerB, let second = result.offerB {
@@ -533,8 +541,9 @@ struct ComparisonView: View {
                         costLine(offer, result: second, fallback: tr("Pack B"), rate: rates.second, unit: result.unit)
                     }
                 }
-                .fixedSize(horizontal: false, vertical: true).padding(.vertical, 8)
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(Theme.ink)
+                .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 6, trailing: 16))
                 .listRowBackground(Theme.surface)
                 if model.draft.setAsidePack?.excludes(result.offerA.offerID) != true {
                     recoveryActions(for: .a, result: result.offerA)

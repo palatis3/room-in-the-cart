@@ -489,6 +489,7 @@ struct AdultPantryTab: View {
 }
 
 struct ShopView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.guardianChildCoordinator) private var child
     @Environment(\.privatePantryRetry) private var retryPrivatePantry
     @EnvironmentObject private var household: HouseholdModel
@@ -501,6 +502,7 @@ struct ShopView: View {
     @State private var inStoreShop: InStoreSelection?
     @State private var shopWithListLink: UUID?
     private static let moreToolsID = "shop.moreTools"
+    private static let householdSettingsID = "shop.familySharing"
     @State private var settingsEntry: SettingsEntry?
     @State private var showingMoreTools = false
     @State private var showingSharedTextDrafts = false
@@ -520,7 +522,12 @@ struct ShopView: View {
             ScrollViewReader { reader in
                 shopContent
                     .onChange(of: showingMoreTools) { _, expanded in
-                        if expanded { reader.scrollTo(Self.moreToolsID, anchor: .top) }
+                        guard expanded else { return }
+                        if typeSize.isAccessibilitySize {
+                            reader.scrollTo(Self.householdSettingsID, anchor: .center)
+                        } else {
+                            reader.scrollTo(Self.moreToolsID, anchor: .top)
+                        }
                     }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -769,7 +776,8 @@ struct ShopView: View {
                 ShopToolLabel(quickGroceryText("Household settings"), "person.2",
                               detail: shoppingText("Review household access and planning options."))
             }
-            .accessibilityIdentifier("shop.familySharing")
+            .accessibilityIdentifier(Self.householdSettingsID)
+            .id(Self.householdSettingsID)
             Divider()
             if ledger.shop == nil {
                 Button { showingStandingList = true } label: {

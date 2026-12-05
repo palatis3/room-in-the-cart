@@ -518,7 +518,8 @@ private struct QuickGroceryField: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityHidden(true)
+                    // The native editor below provides the spoken name and restored-draft status.
+                    .accessibilityRepresentation { EmptyView() }
                 if inlineBatch {
                     Spacer(minLength: 0)
                     batchEntry(compact: true)

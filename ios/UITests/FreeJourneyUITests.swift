@@ -112,7 +112,8 @@ import XCTest
         XCTAssertTrue(privacy.label.contains("despensa"))
         let access = app.staticTexts["membership.seatAccess"]
         XCTAssertTrue(access.exists)
-        XCTAssertTrue(access.label.contains("presupuestos"))
+        XCTAssertTrue(access.label.contains("ambos lugares de planificación"))
+        XCTAssertTrue(access.label.contains("la compra y al presupuesto requiere un permiso aparte"))
         let inclusions = app.staticTexts["membership.freeInclusions"]
         XCTAssertTrue(inclusions.exists)
         XCTAssertFalse(app.buttons["membership.subscribe"].exists)
@@ -5667,8 +5668,26 @@ import XCTest
         tap(addPreview)
         XCTAssertTrue(commit.isEnabled, "The earlier explicit separate choice must survive its amount edit")
         tap(commit)
-        XCTAssertTrue(element(checkFirst).wait(for: \.isHittable, toEqual: true, timeout: 8))
-        tap(element(checkFirst))
+        let count = app.staticTexts["ledger.outstandingCount"]
+        XCTAssertTrue(count.wait(for: \.label, toEqual: "2 to buy", timeout: 8))
+        let list = app.collectionViews.firstMatch
+        let originalCheck = list.buttons[checkFirst]
+        XCTAssertTrue(originalCheck.waitForExistence(timeout: 8))
+
+        // The import returns to the second wraps line. The pinned section heading can
+        // cover the first checkbox even while XCTest reports it as hittable.
+        let viewport = list.frame.intersection(app.frame)
+        let middle = viewport.insetBy(dx: 0, dy: viewport.height / 5)
+        for _ in 0..<8 {
+            if originalCheck.isHittable && middle.contains(originalCheck.frame) { break }
+            let offset = originalCheck.frame.midY - middle.midY
+            scrollContent(upward: offset > 0, area: viewport, positioningDistance: abs(offset))
+        }
+        XCTAssertTrue(originalCheck.isHittable && middle.contains(originalCheck.frame),
+                      "The original wraps checkbox must be fully visible below the pinned heading.")
+        originalCheck.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(count.wait(for: \.label, toEqual: "1 to buy", timeout: 8),
+                      "Checking the original 2 wraps must leave the separate 15/2 wraps to buy.")
 
         stage("2 wraps")
         openChoices(1)

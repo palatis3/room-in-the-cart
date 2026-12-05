@@ -273,8 +273,18 @@ import XCTest
         XCTAssertFalse(app.buttons["Reopen draft and recheck prices"].exists)
         capture("S06-reopened-reported-order")
 
-        back(to: "Start the next shop")
-        tap(app.buttons["Start the next shop"])
+        // The next-shop action is below the fold in the pickup list. First return
+        // from this receipt to its parent, then scroll within that destination.
+        let handoff = app.navigationBars["Retailer handoff"]
+        XCTAssertTrue(handoff.waitForExistence(timeout: 8))
+        let parentLabel = handoff.buttons["Pickup"]
+        let back = parentLabel.exists ? parentLabel : handoff.buttons["BackButton"]
+        XCTAssertTrue(back.isHittable, back.debugDescription)
+        back.tap()
+        XCTAssertTrue(app.navigationBars["Pickup"].waitForExistence(timeout: 8))
+        let nextShop = app.buttons["Start the next shop"]
+        reveal(nextShop, requireVisibleCenter: true, reserveKeyboardSpace: false)
+        nextShop.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         tap(app.buttons["Create fresh next-shop draft"])
         let currentDraft = element("pickupOpenCreatedNextList")
         XCTAssertTrue(currentDraft.waitForExistence(timeout: 8))
