@@ -325,7 +325,7 @@ jobs:
         id: early_boot
         if: runner.environment == 'self-hosted'
         run: bash scripts/prepare_ios_simulator.sh start
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         id: fixture_download
         # A first-phone preparation failure must not prevent the independent
         # second phone from obtaining the already-built shared product.
