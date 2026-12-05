@@ -102,11 +102,24 @@ import SwiftUI
                     }
                     Section(captureText("Optional spelling memory")) {
                         if !corrections.failed && (context?.scope.isPreviousRegion != true || corrections.snapshot.enabled) {
-                            Toggle(captureText("Remember product spellings on this device"), isOn: Binding(get: { corrections.snapshot.enabled }, set: { value in
-                                if value { perform(.enable) }
-                                else { requestDisable() }
-                            }))
-                            .toggleStyle(LabeledRowToggleStyle())
+                            let title = captureText("Remember product spellings on this device")
+                            let enabled = corrections.snapshot.enabled
+                            // A tap on either part requests the change. The switch
+                            // reflects the saved preference until deletion is confirmed.
+                            Button { changeSpellingMemory(to: !enabled) } label: {
+                                HStack {
+                                    Text(title).frame(maxWidth: .infinity, alignment: .leading)
+                                    Toggle(title, isOn: .constant(enabled))
+                                        .toggleStyle(.switch).labelsHidden().allowsHitTesting(false)
+                                }
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityRepresentation {
+                                Toggle(title, isOn: Binding(get: { enabled }, set: changeSpellingMemory))
+                                    .toggleStyle(.switch)
+                            }
                             .disabled(working)
                             .accessibilityIdentifier("corrections.enabled")
                         }
@@ -187,6 +200,12 @@ import SwiftUI
         let label = region.localeIdentifier == "und" ? String(index + 1)
             : language.localizedString(forIdentifier: region.localeIdentifier) ?? region.localeIdentifier
         return captureText("Earlier region") + " · " + label
+    }
+
+    private func changeSpellingMemory(to enabled: Bool) {
+        guard enabled != corrections.snapshot.enabled else { return }
+        if enabled { perform(.enable) }
+        else { requestDisable() }
     }
 
     private func requestDisable() {
