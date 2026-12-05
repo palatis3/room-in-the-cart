@@ -52,7 +52,7 @@ def main():
     print(f"Local test log and result bundle: {run}", flush=True)
     command = ["xcodebuild", "test", "-project", "ios/RoomInTheCart.xcodeproj",
                "-scheme", "RoomInTheCart", "-configuration", "Debug",
-               "-destination", f"platform=iOS Simulator,id={args.device}",
+               "-destination", f"platform=iOS Simulator,id={str(args.device).upper()}",
                "-derivedDataPath", str(args.derived_data.resolve()), "-resultBundlePath", str(bundle),
                "-parallel-testing-enabled", "NO", "-jobs", "1", "-collect-test-diagnostics", "never",
                "ONLY_ACTIVE_ARCH=YES", "COMPILER_INDEX_STORE_ENABLE=NO",
