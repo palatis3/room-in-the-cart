@@ -29,6 +29,7 @@ struct LedgerHomeView: View {
     @State private var showingSearch = false
     @FocusState private var searchFocused: Bool
     @State private var submittedSearch = false
+    @State private var importedLine: UUID?
     @State private var returnToLine: UUID?
     @State private var checkCue: GroceryCheckCue?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -63,6 +64,10 @@ struct LedgerHomeView: View {
             .sheet(item: $sheet, onDismiss: {
                 if let id = editedAmountID, UIAccessibility.isVoiceOverRunning { focus = .amount(id) }
                 editedAmountID = nil
+                if let importedLine {
+                    returnToLine = importedLine
+                    self.importedLine = nil
+                }
             }) { destination in
                 switch destination {
                 case .shareItems(let id):
@@ -346,7 +351,17 @@ struct LedgerHomeView: View {
                 Text(ledgerText("This pickup changed. Close these edits and reopen the current pickup details."))
             }
         case .entry:
-            if let shop = model.shop { LedgerImportView(model: model, shopID: shop.id) }
+            if let shop = model.shop {
+                LedgerImportView(model: model, shopID: shop.id, onSaved: { shopID in
+                    guard let saved = model.shop, saved.id == shopID, let batch = saved.importBatches.last,
+                          batch.undoneAt == nil else { return }
+                    let entries = Set(batch.contributionIDs)
+                    let changed = Set(saved.contributions.lazy.filter { entries.contains($0.id) && $0.removedAt == nil }.map(\.lineID))
+                    let excluded = dinnerPantry.status(in: saved, ledger: model).excludedFromBuying
+                    let groups = model.workspace.listLayout.groups(shop: saved, search: model.search, excluding: excluded)
+                    importedLine = groups.lazy.flatMap(\.lines).first { changed.contains($0.id) }?.id
+                })
+            }
         case .facts:
             if let shop = model.shop { LedgerFactsView(model: model, shop: shop) }
         case .layout:

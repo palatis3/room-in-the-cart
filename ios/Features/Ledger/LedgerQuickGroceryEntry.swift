@@ -268,6 +268,7 @@ private struct QuickGroceryField: View {
     let authorize: @MainActor () -> Bool
     @Environment(\.grocerySpeechPermission) private var speechPermission
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(QuickGroceryKeyboard.self) private var keyboard: QuickGroceryKeyboard?
     @State private var keyboardFieldID = UUID()
     @State private var draft: QuickGroceryDraft?
@@ -526,25 +527,34 @@ private struct QuickGroceryField: View {
             let stackEntry = typeSize >= .accessibility3 || (typeSize.isAccessibilitySize && model.shop == nil)
             let layout = stackEntry ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
-                TextField("", text: groceryInput, axis: .vertical)
+                TextField(quickGroceryText("Grocery name"), text: groceryInput,
+                          prompt: Text(quickGroceryText("Grocery")).foregroundStyle(Theme.secondary), axis: .vertical)
                     .textFieldStyle(.plain).font(.body)
                     .autocorrectionDisabled()
                     .lineLimit(1...3)
                     .fixedSize(horizontal: false, vertical: !text.isEmpty)
                     .frame(height: emptyLineHeight)
                     .focused($editing)
+                    .onChange(of: editing) { _, focused in
+                        if focused && !continueTyping { receipt = nil }
+                    }
                     .disabled(currentDraft == nil)
                     .submitLabel(.done).onSubmit { submit(keepKeyboard: true) }
                     .accessibilityLabel(currentDraft?.isRestored == true ? entryLabel : quickGroceryText("Grocery name"))
                     .accessibilityIdentifier("quickGrocery.name")
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                    .modifier(WorkingInputBorder(isFocused: editing))
-                    .contentShape(Rectangle())
-                    .simultaneousGesture(TapGesture().onEnded {
-                        if !editing { receipt = nil }
-                        editing = true
-                    })
+                    .background {
+                        let border = RoundedRectangle(cornerRadius: 12)
+                        border.fill(Theme.surface)
+                            .overlay {
+                                border.strokeBorder(editing ? Theme.focus : Theme.controlEdge,
+                                                    lineWidth: editing || contrast == .increased ? 2 : 1)
+                            }
+                            // Paint behind the native control; no decoration should own its accessibility hit.
+                            .onTapGesture { editing = true }
+                            .accessibilityRepresentation { EmptyView() }
+                    }
                 Button(quickGroceryText("Add")) { submit() }
                     .buttonStyle(PrimaryAction()).fixedSize(horizontal: true, vertical: false)
                     .accessibilityLabel(quickGroceryText("Add grocery"))
@@ -608,7 +618,8 @@ private struct QuickGroceryField: View {
     private func groceryIllustration(width: CGFloat, height: CGFloat) -> some View {
         Image(decorative: "MarketGroceries").resizable().scaledToFit()
             .frame(width: width, height: height)
-            .accessibilityHidden(true).allowsHitTesting(false)
+            .accessibilityRepresentation { EmptyView() }
+            .allowsHitTesting(false)
     }
 
     private var keyboardAvailability: QuickGroceryKeyboardAvailability? {

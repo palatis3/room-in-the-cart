@@ -542,15 +542,14 @@ struct ComparisonView: View {
                 if let second = result.offerB, model.draft.setAsidePack?.excludes(second.offerID) != true {
                     recoveryActions(for: .b, result: second)
                 }
+                editRow
                 if let second = inputs.offerB {
                     VStack(alignment: .leading, spacing: 4) {
                         setAsidePicker(inputs, second: second)
-                        Text(model.savedAt == nil ? tr("Pack choice not saved yet") : tr("Pack choice saved on this iPhone"))
-                            .font(.footnote).foregroundStyle(Theme.secondary)
-                            .accessibilityIdentifier("comparison.choiceStatus")
+                        ComparisonMetric(model.savedAt == nil ? tr("Pack choice not saved yet") : tr("Pack choice saved on this iPhone"),
+                                         style: .footnote, id: "comparison.choiceStatus")
                     }
                 }
-                editRow
             }
             Section {
                 Text(tr("Item-only comparison")).font(.headline).accessibilityAddTraits(.isHeader)

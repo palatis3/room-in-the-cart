@@ -2516,7 +2516,10 @@ final class RoomInTheCartUITests: XCTestCase {
         revealFullyInShop(repair)
         captureShopFrames("Complete-repair-shortcut-before-audit")
         screenshot("Complete-repair-shortcut-before-audit")
-        XCTAssertNoThrow(try auditAccessibility("Complete repair shortcut"))
+        // Dynamic Type changes the scroll offset while it resizes this expanded stack.
+        // Audit the actual, settled pixels before that sweep samples the resized controls.
+        XCTAssertNoThrow(try auditAccessibility("Complete repair shortcut contrast", types: .contrast))
+        XCTAssertNoThrow(try auditAccessibility("Complete repair shortcut remaining checks", types: .all.subtracting(.contrast)))
         openEmptyComparison()
         enterComparison(item: "Audit wraps", firstQuantity: "8", cap: "30", groupPackFields: true)
         compare()
@@ -2525,7 +2528,15 @@ final class RoomInTheCartUITests: XCTestCase {
         captureComparisonFrames("Initial-result-before-audit")
         // Keep audit failures separate from persistence so every functional
         // restart check still runs. No issue categories/elements are filtered.
-        XCTAssertNoThrow(try auditAccessibility("Initial comparison results"))
+        XCTAssertNoThrow(try auditAccessibility("Initial comparison results contrast", types: .contrast))
+        XCTAssertNoThrow(try auditAccessibility("Initial comparison results remaining checks", types: .all.subtracting(.contrast)))
+        let choiceStatus = app.staticTexts["comparison.choiceStatus"]
+        revealFullyInComparison(choiceStatus)
+        let edit = app.buttons["editComparison"]
+        XCTAssertTrue(edit.isHittable && comparisonViewport.contains(edit.frame))
+        screenshot("Complete-pack-choice-before-audit")
+        XCTAssertNoThrow(try auditAccessibility("Complete pack choice contrast", types: .contrast))
+        XCTAssertNoThrow(try auditAccessibility("Complete pack choice remaining checks", types: .all.subtracting(.contrast)))
         assertKnownTotals()
         let headroom = app.staticTexts["Room within the item limit: $26.00"]
         reveal(headroom)
