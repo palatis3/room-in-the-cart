@@ -8800,6 +8800,23 @@
           }
         }
       }
+    },
+    "This item will return to the list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This item will return to the list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este artículo volverá a la lista."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

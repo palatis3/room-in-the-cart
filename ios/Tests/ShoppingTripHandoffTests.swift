@@ -95,6 +95,10 @@ import XCTest
         XCTAssertTrue(shop.handled.isEmpty)
         XCTAssertNil(shop.lines.first?.dinnerAtHomeAt)
         XCTAssertEqual(shop.mealOccurrences.first?.ingredientContributionIDs, dinner.contributionIDs)
+        try shop.trash(lineID: line.id)
+        let reopened = try XCTUnwrap(shop.trash.first)
+        XCTAssertEqual(GroceryHistoryStatus.restorePreview(for: reopened, in: shop),
+                       ledgerText("This item will return to the list."))
     }
 
     func testListHistoryPinsTheReviewedSourceAndRetriesOnlyItsChange() async throws {

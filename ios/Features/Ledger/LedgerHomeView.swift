@@ -1210,14 +1210,23 @@ enum GroceryHistoryStatus: Equatable {
         else { self = .open }
     }
 
-    func title(for line: ShoppingLine, in shop: ShoppingLedger) -> String {
-        if self == .open, shop.contributions(forLineID: line.id).contains(where: {
+    private func returnsToDinner(_ line: ShoppingLine, in shop: ShoppingLedger) -> Bool {
+        self == .open && shop.contributions(forLineID: line.id).contains {
             if case .meal = $0.source { return true }
             return false
-        }) {
-            return ledgerText("Back on the list")
         }
-        return title
+    }
+
+    func title(for line: ShoppingLine, in shop: ShoppingLedger) -> String {
+        returnsToDinner(line, in: shop) ? ledgerText("Back on the list") : title
+    }
+
+    static func restorePreview(for line: ShoppingLine, in shop: ShoppingLedger) -> String {
+        let destination = GroceryHistoryStatus(line, restoring: true)
+        if destination.returnsToDinner(line, in: shop) {
+            return ledgerText("This item will return to the list.")
+        }
+        return ledgerFormat("Restores to %@.", destination.title)
     }
 
     var title: String {
@@ -1599,7 +1608,7 @@ struct LedgerHistoryView: View {
             if !canRestore {
                 Text(ledgerText("All sources for this item were removed. Add a new item if you need it again."))
             } else if status == .trash {
-                Text(ledgerFormat("Restores to %@.", GroceryHistoryStatus(line, restoring: true).title(for: line, in: shop)))
+                Text(GroceryHistoryStatus.restorePreview(for: line, in: shop))
             } else {
                 if status == .handled {
                     Text(ledgerText("Reopening clears the handling decision and any checkmark, returning this item to the list."))
