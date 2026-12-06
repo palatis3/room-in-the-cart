@@ -11,13 +11,16 @@ struct PantryDinnerLink: View {
 }
 
 struct PantryDinnerLabel: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     var meal: String? = nil
     var evidence: String? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: "fork.knife")
-                .font(.headline).foregroundStyle(Theme.action).accessibilityHidden(true)
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: "fork.knife")
+                    .font(.headline).foregroundStyle(Theme.action).accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 Text(pantryText("What can I make?"))
                     .font(.headline).foregroundStyle(Theme.action)

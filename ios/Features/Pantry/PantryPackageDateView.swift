@@ -48,6 +48,7 @@ struct PantryPackageDateSection: View {
     @State private var wording = ""
     @State private var meaning = PrintedDateMeaning.other
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var pendingMonthDay: PrintedPackageDate.MonthDay?
     @State private var printedYear = ""
     @State private var confirmingCalendar = false
@@ -149,7 +150,7 @@ struct PantryPackageDateSection: View {
                         if !wording.isEmpty {
                             LabeledContent(pantryText("Printed wording"), value: wording)
                             if let printedDay = PrintedPackageDate.proposedDay(in: wording, zone: zone) {
-                                Button(pantryText("Choose printed date") + " · " + dinnerDay(printedDay)) {
+                                printedDateAction(pantryText("Choose printed date"), day: printedDay) {
                                     if let printed = printedDay.date {
                                         choosePrinted()
                                         date = printed; hasDay = true
@@ -243,14 +244,58 @@ struct PantryPackageDateSection: View {
         editing = nil
     }
 
+    private var meaningPicker: some View {
+        Picker(pantryText("Meaning printed on the package"), selection: $meaning) {
+            ForEach(PrintedDateMeaning.allCases, id: \.self) { Text($0.label).tag($0) }
+        }
+    }
+
+    private func printedDateAction(_ title: String, day: MealDay, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: title).font(.headline).foregroundStyle(Theme.action)
+                if let value = day.date, let zone = TimeZone(identifier: day.timeZoneIdentifier) {
+                    Text(verbatim: value.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted,
+                                                                   locale: locale, timeZone: zone)))
+                        .foregroundStyle(Theme.ink)
+                } else {
+                    Text(verbatim: day.iso8601)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(title + " · " + dinnerDay(day))
+    }
+
     @ViewBuilder private func printedControls(suggestedDay: MealDay?) -> some View {
         ForEach(PrintedPackageDate.monthDayChoices(in: wording), id: \.self) { choice in
             Button(choice.label(locale: locale)) {
                 hasDay = false; selectedAI = nil; pendingMonthDay = choice; printedYear = ""; confirmingCalendar = false
             }
         }
-        Picker(pantryText("Meaning printed on the package"), selection: $meaning) {
-            ForEach(PrintedDateMeaning.allCases, id: \.self) { Text($0.label).tag($0) }
+        if typeSize.isAccessibilitySize {
+            Menu {
+                meaningPicker.pickerStyle(.inline)
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(pantryText("Meaning printed on the package")).foregroundStyle(Theme.ink)
+                    Text(verbatim: meaning.label).foregroundStyle(Theme.action)
+                }
+                .multilineTextAlignment(.leading)
+                .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(pantryText("Meaning printed on the package"))
+            .accessibilityValue(meaning.label)
+            .accessibilityIdentifier("packageDate.meaning")
+        } else {
+            meaningPicker
         }
         if let choice = pendingMonthDay {
             WorkingField(pantryText("Year printed on the package")) {
@@ -263,15 +308,15 @@ struct PantryPackageDateSection: View {
             .contentShape(Rectangle())
             .simultaneousGesture(TapGesture().onEnded { editing = .year })
             if let full = choice.confirmed(year: printedYear, zone: zone), let chosen = full.date {
-                Button(pantryText("Confirm printed date") + " · " + dinnerDay(full)) {
+                printedDateAction(pantryText("Confirm printed date"), day: full) {
                     date = chosen; hasDay = true; pendingMonthDay = nil; printedYear = ""; editing = nil
-                }.buttonStyle(.bordered).accessibilityIdentifier("packageDate.confirmYear")
+                }.accessibilityIdentifier("packageDate.confirmYear")
             }
         } else {
             if editing != .wording, let printed = suggestedDay {
-                Button(pantryText("Choose printed date") + " · " + dinnerDay(printed)) {
+                printedDateAction(pantryText("Choose printed date"), day: printed) {
                     acceptPrintedDay(printed)
-                }.buttonStyle(.bordered).accessibilityIdentifier("packageDate.choosePrintedDay")
+                }.accessibilityIdentifier("packageDate.choosePrintedDay")
             }
             Toggle(pantryText("The full calendar date is clear"), isOn: Binding(
                 get: { hasDay || confirmingCalendar },
@@ -286,9 +331,9 @@ struct PantryPackageDateSection: View {
                 }), displayedComponents: .date)
                     .environment(\.timeZone, TimeZone(identifier: zone) ?? .current)
                 if confirmingCalendar, let full = try? MealDay(date: date, timeZoneIdentifier: zone) {
-                    Button(pantryText("Confirm printed date") + " · " + dinnerDay(full)) {
+                    printedDateAction(pantryText("Confirm printed date"), day: full) {
                         hasDay = true; confirmingCalendar = false
-                    }.buttonStyle(.bordered).accessibilityIdentifier("packageDate.confirmCalendar")
+                    }.accessibilityIdentifier("packageDate.confirmCalendar")
                 }
             }
         }

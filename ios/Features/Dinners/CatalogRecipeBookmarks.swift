@@ -31,6 +31,7 @@ private struct BookmarkScope: Equatable {
 struct CatalogRecipeBookmarkButton: View {
     let recipe: MealTemplate
     private var access = BookmarkAccess()
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var removeFor: CatalogRecipeBookmark?
     @State private var removed: CatalogRecipeBookmark?
     @State private var notice: String?
@@ -49,10 +50,18 @@ struct CatalogRecipeBookmarkButton: View {
                         if saved { removeFor = reference }
                         else { Task { await change(reference, origin: origin, removing: false) } }
                     } label: {
-                        Label(bookmarkText(saved ? "Bookmarked" : removed == reference ? "Undo removal" : "Bookmark idea"),
-                              systemImage: saved ? "bookmark.fill" : "bookmark")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
+                        let action = bookmarkText(saved ? "Bookmarked" : removed == reference ? "Undo removal" : "Bookmark idea")
+                        Group {
+                            if typeSize.isAccessibilitySize {
+                                Text(verbatim: action)
+                            } else {
+                                Label(action, systemImage: saved ? "bookmark.fill" : "bookmark")
+                            }
+                        }
+                        .lineLimit(nil).multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }.buttonStyle(.borderless)
                         .accessibilityAddTraits(saved ? [.isSelected] : [])
                         .accessibilityHint(saved ? bookmarkText("Remove this idea from Bookmarked ideas.") : bookmarkText("Keep the original recipe privately without planning a dinner or using your Free recipe slot."))

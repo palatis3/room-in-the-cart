@@ -418,8 +418,10 @@ struct PantryHomeView: View {
                                                     .font(.footnote.weight(.medium)).foregroundStyle(Theme.secondary)
                                             }
                                         }
-                                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
-                                            .foregroundStyle(Theme.action).accessibilityHidden(true)
+                                        if !typeSize.isAccessibilitySize {
+                                            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                                                .foregroundStyle(Theme.action).accessibilityHidden(true)
+                                        }
                                     }.contentShape(Rectangle())
                                 }.buttonStyle(.plain).accessibilityIdentifier("pantry.discoverMeals")
                             }
@@ -993,7 +995,7 @@ struct PantryEntryPresentation: ViewModifier {
 
     @ViewBuilder private func sheetContent(_ value: PantrySheet) -> some View {
         switch value {
-        case .found(let shelf): PantryFoodEditor(model: model, lotID: nil, accessAllowed: accessAllowed, initialLocation: shelf.location, sourceShelf: shelf, finishScan: { _ in sheet = nil })
+        case .found(let shelf): PantryFoodEditor(model: model, lotID: nil, accessAllowed: accessAllowed, sourceShelf: shelf, finishScan: { _ in sheet = nil })
         case .add: PantryFoodEditor(model: model, lotID: nil, accessAllowed: accessAllowed, finishScan: finishProductScan)
         case .recount(let id): PantryFoodEditor(model: model, lotID: id, accessAllowed: accessAllowed)
         case .purchase(let row): PantryFoodEditor(model: model, lotID: row.id, accessAllowed: accessAllowed, purchase: row)
@@ -1335,8 +1337,8 @@ private struct PantryFoodEditor: View {
     let accessAllowed: Bool
     var reviewedFood: PantryReviewedFood? = nil
     var purchase: PantryRecentPurchase? = nil
-    var initialLocation: InventoryLocation? = nil
     var sourceShelf: PantryShelfCount? = nil
+    @Environment(\.pantryDigestAccess) private var shelfAccess
     var finishScan: ((UUID) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -1353,6 +1355,7 @@ private struct PantryFoodEditor: View {
     @FocusState private var editing: Field?
     @AccessibilityFocusState private var amountErrorFocused: Bool
     @AccessibilityFocusState private var placeFocused: Bool
+    @State private var choosingUnit = false
 
     private var lot: InventoryLot? { lotID.flatMap { id in model.snapshot?.lots.first { $0.id == id } } }
     private var lots: [InventoryLot] { model.snapshot?.lots ?? [] }
@@ -1387,7 +1390,7 @@ private struct PantryFoodEditor: View {
     // A nested scan can close a pristine add sheet, but must never discard a manual draft.
     private var finishScanFromEmptyEditor: ((UUID) -> Void)? {
         guard name.isEmpty, amount.isEmpty, existingFoodID == nil, unit == .count,
-              place == initialLocation.map({ PantryPlace(location: $0) }) else { return nil }
+              place == sourceShelf?.defaultPlace else { return nil }
         return finishScan
     }
 
@@ -1471,7 +1474,12 @@ private struct PantryFoodEditor: View {
             LabeledContent(pantryText("Unit"), value: pantryEntryUnit(unit))
         } else {
             Section {
-                PantryUnitPicker(selection: $unit, id: "pantry.foodUnit")
+                PantryUnitPicker(selection: unit, id: "pantry.foodUnit") {
+                    // Resign the actual field before navigation. Otherwise iOS can
+                    // restore its keyboard over the location row on the way back.
+                    editing = nil
+                    choosingUnit = true
+                }
             } footer: {
                 Text(unit == .count
                      ? pantryText("Count items like 3 apples or 2 eggs. Choose Weight for pounds or Volume for cups.")
@@ -1532,8 +1540,8 @@ private struct PantryFoodEditor: View {
             amount = lot.count.quantity?.amount.description ?? ""
             unit = lot.unit
             place = PantryPlace(location: lot.location, namedPlace: lot.namedPlace)
-        } else if let initialLocation {
-            place = PantryPlace(location: initialLocation)
+        } else if let sourceShelf, sourceShelf.isActive(in: .shared, access: shelfAccess, workspace: model.snapshot?.state.workspaceID) {
+            place = sourceShelf.defaultPlace
         }
     }
 
@@ -1555,6 +1563,11 @@ private struct PantryFoodEditor: View {
                 alternatives
                 if let notice = model.notice { Text(pantryNotice(notice)) }
             } else { Text(pantryText("Unlock the authorized private workspace to view pantry food.")) }
+        }
+        .navigationDestination(isPresented: $choosingUnit) {
+            if accessAllowed && model.phase == .ready {
+                PantryUnitChoices(selection: $unit)
+            }
         }
         .navigationTitle(typeSize.isAccessibilitySize ? "" : editorTitle)
         .navigationBarTitleDisplayMode(.inline)

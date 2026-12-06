@@ -3,19 +3,22 @@ import SwiftUI
 
 /// A unit describes the number the shopper entered. Choosing one never changes that number.
 struct PantryUnitPicker: View {
-    @Binding var selection: UnitOfMeasure
+    let selection: UnitOfMeasure
     let id: String
+    let choose: () -> Void
 
     var body: some View {
-        NavigationLink {
-            PantryUnitChoices(selection: $selection)
-        } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(pantryText("Unit")).font(.subheadline).foregroundStyle(Theme.secondary)
-                Text(pantryEntryUnit(selection)).font(.headline).foregroundStyle(Theme.action)
-            }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
+        Button(action: choose) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(pantryText("Unit")).font(.subheadline).foregroundStyle(Theme.secondary)
+                    Text(pantryEntryUnit(selection)).font(.headline).foregroundStyle(Theme.action)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Theme.secondary)
+                    .accessibilityHidden(true)
+            }.contentShape(Rectangle())
         }
         .accessibilityLabel(pantryText("Unit"))
         .accessibilityValue(pantryEntryUnit(selection))
@@ -51,7 +54,7 @@ func pantryUnitExample(_ unit: UnitOfMeasure) -> String {
     }
 }
 
-private struct PantryUnitChoices: View {
+struct PantryUnitChoices: View {
     @Binding var selection: UnitOfMeasure
     @Environment(\.dismiss) private var dismiss
 

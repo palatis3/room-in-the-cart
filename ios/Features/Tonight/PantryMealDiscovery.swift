@@ -622,7 +622,10 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                     .accessibilityIdentifier("pantryMeals.checkForm." + row.id.uuidString)
                 Button(pantryMealText("Skip this match")) {
                     change { try model.declineSuggestion(for: row.ingredient, in: recipe) }
-                }.buttonStyle(.borderless).frame(minHeight: 44, alignment: .leading)
+                }.buttonStyle(.borderless)
+                    .lineLimit(nil).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 44, alignment: .leading)
                     .accessibilityLabel(mealFormat("Skip match for %@", row.ingredient.name))
             }
         }
@@ -686,13 +689,19 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                         }
                         Button(pantryMealText("Skip this match")) {
                             change { try model.declineSuggestion(for: ingredient, in: recipe) }
-                        }.buttonStyle(.borderless).frame(minHeight: 44, alignment: .leading)
+                        }.buttonStyle(.borderless)
+                            .lineLimit(nil).multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(minHeight: 44, alignment: .leading)
                             .accessibilityLabel(mealFormat("Skip match for %@", ingredient.name))
                     }
                 }
                 Button(pantryMealText("Confirm these food matches")) {
                     change { try model.confirmSuggestions(Dictionary(uniqueKeysWithValues: candidates.map { ($0.0.id,$0.1.id) }), for: recipe) }
-                }.buttonStyle(.borderless).frame(minHeight: 44, alignment: .leading)
+                }.buttonStyle(.borderless)
+                    .lineLimit(nil).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 44, alignment: .leading)
                     .accessibilityIdentifier("pantryMeals.confirmMatches")
             }
         }
