@@ -5914,6 +5914,54 @@ import XCTest
         XCTAssertTrue(element("dinnerWeekDisplay").exists)
     }
 
+    func testMealWeekGridAtLargestTextKeepsSeparateDatedActions() throws {
+        launch(reset: true)
+        tap(app.tabBars.buttons["Dinners"])
+        tap(element("dinnerStartPickup"))
+        let title = "Compras de la semana para la familia y los invitados"
+        fill(title, into: "ledgerShopName")
+        let create = element("ledgerCreateShop")
+        tap(create)
+        XCTAssertTrue(create.waitForNonExistence(timeout: 10))
+        app.terminate()
+        launch(reset: false, spanish: true, region: "MX", contentSize: .accessibilityExtraExtraExtraLarge)
+        tap(app.tabBars.buttons["Cenas"])
+        openMealWeek(title: "Esta semana")
+        assertText(title)
+        let grid = element("dinnerWeekDisplay").buttons["Cuadrícula"]
+        tap(grid)
+        XCTAssertTrue(grid.isSelected)
+        let first = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinnerDayAdd-")).firstMatch
+        reveal(first)
+        let dayID = first.identifier
+        let parts = dayID.dropFirst("dinnerDayAdd-".count).split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return XCTFail("Expected a dated action, found " + dayID) }
+        let note = app.buttons["dinnerDayNote-\(parts[0])-\(parts[1])-\(parts[2])"]
+        let add = app.buttons[dayID]
+        reveal(note)
+        XCTAssertTrue(add.isHittable && note.isHittable)
+        for action in [add, note] {
+            XCTAssertGreaterThanOrEqual(action.frame.height, 44)
+            XCTAssertGreaterThan(action.frame.width, app.frame.width * 0.65)
+            XCTAssertTrue(action.label.contains(String(parts[0])), action.label)
+        }
+        XCTAssertLessThanOrEqual(add.frame.maxY, note.frame.minY)
+        XCTAssertTrue(add.label.contains("Planear una cena"), add.label)
+        XCTAssertTrue(note.label.contains("Agregar una nota"), note.label)
+        capture("es-MX-AX5-grid-first-day")
+        tapVisibleFormRow(note)
+        XCTAssertTrue(app.navigationBars["Nota del día"].waitForExistence(timeout: 8))
+        tap(app.navigationBars["Nota del día"].buttons.firstMatch)
+        tap(element("dinner.weekNext"))
+        XCTAssertTrue(add.waitForNonExistence(timeout: 5))
+        tap(element("dinner.weekPrevious"))
+        reveal(add)
+        XCTAssertTrue(grid.isSelected)
+        tapVisibleFormRow(add)
+        XCTAssertTrue(element("ledgerDinnerTitle").waitForExistence(timeout: 8))
+        XCTAssertTrue(element("ledgerDinnerServings").exists)
+    }
+
     func testEnglishMealWeekListAndGridShowDatedProtectedLunch() { verifyDatedMealWeek(spanish: false) }
     func testSpanishMealWeekListAndGridShowDatedProtectedLunch() { verifyDatedMealWeek(spanish: true) }
     func testFreeSingleDinnerSwapReopensItsReplacementAndRestoresTheOriginalOnUndo() {
@@ -6193,11 +6241,6 @@ import XCTest
             assertText("Before: Unscheduled")
             assertText("After: " + dateFormatter.string(from: originalDay))
             applyFrom("Chosen dinner", returningTo: weekTitle)
-            let protect = app.buttons["Protect a lunch or side"]
-            for _ in 0..<16 {
-                if protect.exists && protect.isHittable { break }
-                scrollContent(upward: false)
-            }
         }
 
         if spanish {
@@ -6226,7 +6269,8 @@ import XCTest
         let chosen = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinnerOccurrence-")).firstMatch
         let protected = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinnerProtected-")).firstMatch
         let display = element("dinnerWeekDisplay")
-        reveal(protected)
+        // The reservation tool follows the agenda. Revisit the dated dinner above it.
+        reveal(protected, initiallyUpward: false)
         let dinnerID = chosen.identifier, lunchID = protected.identifier
         XCTAssertTrue(dinnerID.hasPrefix("dinnerOccurrence-") && lunchID.hasPrefix("dinnerProtected-"))
         for mode in [copy("List", "Lista"), copy("Grid", "Cuadrícula")] {
@@ -6239,6 +6283,10 @@ import XCTest
             XCTAssertEqual(chosen.identifier, dinnerID)
             XCTAssertEqual(protected.identifier, lunchID)
             XCTAssertTrue(chosen.label.contains(dinner), chosen.label)
+            let occupiedDay = String(format: "dinnerDayAdd-%04d-%02d-%02d", dayParts.year!, dayParts.month!, dayParts.day!)
+            let addAnother = app.buttons[occupiedDay]
+            XCTAssertTrue(addAnother.label.contains(copy("Add another dinner", "Agregar otra cena")), addAnother.label)
+            XCTAssertTrue(addAnother.label.contains(dateFormatter.string(from: originalDay)), addAnother.label)
             XCTAssertTrue(protected.label.contains(food) && protected.label.contains(purpose), protected.label)
             XCTAssertTrue(protected.label.contains(copy("2 units", "2 unidades")), protected.label)
             capture((spanish ? "es-US" : "en-US") + "-meal-week-" + mode)

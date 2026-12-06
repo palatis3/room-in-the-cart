@@ -98,6 +98,7 @@ extension DinnerWorkspaceStore {
     }
     struct ChosenMealsOrigin: Equatable {
         fileprivate let editor: EditorIdentity
+        var shopID: UUID { editor.shopID }
         fileprivate let roleRevision: Int
         fileprivate let assignedShopperID: String
     }

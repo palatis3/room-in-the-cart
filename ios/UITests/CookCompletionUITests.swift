@@ -51,8 +51,8 @@ import XCTest
         fill(app.textFields["ledgerDinnerServings"], "2", at: CGVector(dx: 0.75, dy: 0.72))
         let ingredient = textInputs.matching(NSPredicate(format: "identifier BEGINSWITH 'ingredient.' AND identifier ENDSWITH '.name'")).firstMatch
         fill(ingredient, "Rice")
-        // Review follows the night selection, above the ingredient we just edited.
-        tapVisibleFormControl(app.buttons["ledgerReviewDinner"], in: "Manual dinner", towardTopWhenAbsent: true,
+        // Review follows the ingredients, below the field we just edited.
+        tapVisibleFormControl(app.buttons["ledgerReviewDinner"], in: "Manual dinner", towardTopWhenAbsent: false,
                               captureName: "Manual dinner Review above tab bar")
         XCTAssertTrue(app.navigationBars["Dinner preview"].waitForExistence(timeout: 4), app.debugDescription)
         captureScreen("Dinner preview opened from the visible Review button")

@@ -91,11 +91,6 @@ private struct DinnerPickupOpeningStatus: View {
     }
 }
 
-private enum TonightSelection: Hashable {
-    case planned(UUID)
-    case cooked(UUID)
-}
-
 struct DinnerFirstListOrigin: Identifiable {
     let id = UUID()
     let workspace: UUID
@@ -113,6 +108,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject var model: DinnerFeatureModel
     @Environment(\.pickupLedger) private var liveLedger
+    @EnvironmentObject private var pickup: PickupModel
     @Environment(\.dinnerHousehold) private var household
     var needsPantrySetup = false
     var pickupOpening: DinnerPickupOpeningState = .ready
@@ -120,7 +116,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     @ViewBuilder let saveStatus: () -> SaveStatus
     @State private var weekStart = Date()
     @State private var showWeekGrid = false
-    @State private var tonightSelection: TonightSelection?
+    @State private var tonightSelection: DinnerHomeRoute?
     @State private var choosingRecipeSource = false
     private struct RecipeEditor: Identifiable {
         let id = UUID()
@@ -132,7 +128,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     private struct PlannerSheet: Identifiable {
         enum Destination {
             case tonight
-            case firstDinner(DinnerFeatureModel.ChosenMealsOrigin)
+            case firstDinner(DinnerFeatureModel.ChosenMealsOrigin, MealDay?)
             case chosen(DinnerFeatureModel.ChosenMealsOrigin)
             case library(DinnerFeatureModel.ChosenMealsOrigin)
             case rotations(DinnerFeatureModel.ChosenMealsOrigin)
@@ -159,81 +155,35 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 } else if pickupOpening == .opening {
                     DinnerPickupOpeningStatus(state: pickupOpening)
                 } else if model.shop == nil {
-                    if let library = privateRecipeLibrary, let first = library.workspace.mealTemplates.first {
-                        Section {
-                            VStack(alignment: .leading, spacing: 16) {
-                                DinnerTonightHeading(eyebrow: tonightText("Recipe library"), title: nil,
-                                    detail: tonightText("Free reusable dinner")) {
-                                    Text(verbatim: first.title).font(.system(.title2, design: .serif, weight: .semibold))
-                                }
-                                Button(dinnerText("Plan this dinner")) { handoff = first }
-                                    .buttonStyle(PrimaryAction()).accessibilityIdentifier("dinner.planSaved")
-                                recipeEditorButton(recipe: first, featured: true)
-                            }.padding(.vertical, 6)
-                            reusableCookLink(library, recipe: first)
-                            firstDinnerButton
-                            availableTonightLink
-                        }
-                        Section {
-                            ForEach(library.workspace.mealTemplates.dropFirst()) { recipe in
-                                recipeEditorButton(recipe: recipe)
-                            }
-                            recipeSourceButton(library)
-                        }
-                    } else {
-                        Section {
-                            VStack(alignment: .leading, spacing: 16) {
-                                DinnerTonightHeading(title: dinnerText(model.workspace.shops.isEmpty ? "No dinner planned" : "No pickup selected"),
-                                    detail: dinnerText("Choose a shopping list to plan a night, or save a recipe for later.")) { EmptyView() }
-                                if let library = privateRecipeLibrary {
-                                    firstDinnerButton
-                                    recipeSourceButton(library).buttonStyle(.borderless)
-                                }
-                            }.padding(.vertical, 6)
-                            availableTonightLink
-                        }
-                    }
-                    Section {
-                        startPickupButton
-                        if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.planTogether") }
-                        if let liveLedger, liveLedger.ready, model.store === liveLedger {
-                            RecordsRecoveryLink(accessibilityID: "dinner.recipeFiles", dinnerModel: model)
-                        }
-                    } header: {
-                        Text(dinnerText("Plan"))
-                    }
+                    beforeFirstList
                 } else if pickupOpening != .ready {
                     DinnerPickupOpeningStatus(state: pickupOpening)
                 } else if !model.accessAvailable {
                     Section { Text(dinnerText("Planning access changed or expired. Reconnect and review again.")) }
                 } else if let shop = model.shop {
-                    Section {
-                        DinnerTonightPlan(model: model, shop: shop) { tonightSelection = $0 }
-                        addManualDinner
-                        availableTonightLink
-                    }
-                    Section(dinnerText("My dinner plan")) {
-                        NavigationLink {
-                            DinnerWeekView(model: model, shopID: shop.id, weekStart: $weekStart,
-                                showWeekGrid: $showWeekGrid, saveStatus: saveStatus)
-                        } label: {
-                            WorkingRouteLabel(dinnerText("This week"), detail: dinnerText("Choose a night or see a meal you already planned."), systemImage: "calendar")
-                        }.accessibilityIdentifier("dinnerWeekEntry")
-                        if #available(iOS 18, *) {
-                            NavigationLink { DinnerLibraryView(model: model) } label: { libraryLabel }
-                                .accessibilityIdentifier("dinnerLibrary")
-                        } else {
-                            Button {
-                                if let origin = model.chosenMealsOrigin { plannerSheet = PlannerSheet(destination: .library(origin)) }
-                            } label: { libraryLabel }.accessibilityIdentifier("dinnerLibrary")
-                        }
-                        if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.planTogether") }
-                    }
+                    DinnerHomeTonight(model: model, shop: shop, open: openDinner)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 6, trailing: 0))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                     if model.preview != nil {
-                        Section { DinnerDecisionButton(model: model, title: dinnerText("Review pending dinner changes"), identifier: "dinnerPending", preservePending: false) { DinnerPreviewView(model: model) } }
+                        Section {
+                            DinnerDecisionButton(model: model, title: dinnerText("Review pending dinner changes"),
+                                identifier: "dinnerPending", preservePending: false, systemImage: "list.bullet.clipboard") {
+                                DinnerPreviewView(model: model)
+                            }
+                        }
+                    }
+                    pantryIdeas
+                    Section {
+                        DinnerUpcomingNights(model: model, shop: shop, open: openDinner)
+                    } header: {
+                        weekEntry(shop)
+                    }
+                    recipeTools
+                    if let household {
+                        Section { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.planTogether") }
                     }
                     planningTools
-                    recipeTools
                     if model.budgetVisible {
                         Section(dinnerText("Grocery costs")) {
                             if model.basketPrepAccess(), model.localIdeaWorkspaceID != nil, model.phaseProvider(shop.id) == .draft {
@@ -281,15 +231,24 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 DinnerFeedback(model: model)
                 Section { saveStatus() }
             }.listRowBackground(Theme.surface)
-        }.workingSurface().navigationTitle(dinnerText("Dinners")).navigationBarTitleDisplayMode(.inline).listStyle(.insetGrouped)
+        }
+        .workingSurface()
+        .navigationTitle(dinnerText("Dinners"))
+        .navigationBarTitleDisplayMode(.inline)
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(16)
         .navigationDestination(item: $tonightSelection) { selection in
-            switch selection {
-            case .planned(let id): DinnerOccurrenceView(model: model, occurrenceID: id)
-            case .cooked(let id): DinnerCookedPortionsView(model: model, id: id)
+            if case .week = selection.action, selection.origin.shopID != model.shop?.id {
+                // Let the existing week show its list-changed explanation and native Back.
+                dinnerDestination(selection)
+            } else if model.chosenMealsAccess(for: selection.origin, saving: model.store.saving || model.busy) != .close {
+                dinnerDestination(selection)
+            } else {
+                Text(dinnerText("Planning access changed or expired. Reconnect and review again."))
             }
         }
         .onChange(of: model.shop?.id) { _, _ in
-            tonightSelection = nil
+            if tonightSelection?.isWeek != true { tonightSelection = nil }
             openFirstDinnerIfReady()
         }
         .onChange(of: model.chosenMealsOrigin) { _, _ in openFirstDinnerIfReady() }
@@ -320,10 +279,10 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                         }
                     }
                 }
-            case .firstDinner(let origin):
+            case .firstDinner(let origin, let day):
                 DinnerScopedPlannerSheet(model: model, origin: origin, protectsManualEdits: true,
                                          close: { plannerSheet = nil }) {
-                    DinnerTemplateEditor(model: model, purpose: .manual, planForDay: true, reviewPresentation: .inPlace)
+                    DinnerTemplateEditor(model: model, purpose: .manual, planForDay: true, initialDay: day, reviewPresentation: .inPlace)
                 }
                 .presentationDetents([.large])
             case .chosen(let origin):
@@ -370,7 +329,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         }
         guard pickupOpening == .ready, let origin = model.chosenMealsOrigin else { return }
         self.firstDinner = nil
-        plannerSheet = PlannerSheet(destination: .firstDinner(origin))
+        plannerSheet = PlannerSheet(destination: .firstDinner(origin, nil))
     }
 
     @ViewBuilder private var firstDinnerButton: some View {
@@ -388,24 +347,116 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         }
     }
 
-    private var addManualDinner: some View {
-        Group {
-            if #available(iOS 18, *) {
-                NavigationLink { DinnerTemplateEditor(model: model, purpose: .manual) } label: {
-                    Label(dinnerText("Add a manual dinner"), systemImage: "plus")
-                }.accessibilityIdentifier("dinnerManual")
-            } else {
-                // Pushing the editor from the live Tonight row stalls layout on iOS 17.
-                DinnerDecisionButton(model: model, title: dinnerText("Add a manual dinner"), identifier: "dinnerManual") {
-                    DinnerTemplateEditor(model: model, purpose: .manual, isDecisionRoot: true,
-                                         reviewPresentation: .inPlaceClosingDecisionOnSave)
+    @ViewBuilder private var beforeFirstList: some View {
+        if let library = privateRecipeLibrary, let first = library.workspace.mealTemplates.first {
+            Section {
+                VStack(alignment: .leading, spacing: 12) {
+                    DinnerDayMark(title: tonightText("Free reusable dinner"))
+                    Text(verbatim: first.title).marketJournalTitle(.largeTitle)
+                    Button(dinnerText("Plan this dinner")) { handoff = first }
+                        .buttonStyle(PrimaryAction()).accessibilityIdentifier("dinner.planSaved")
                 }
+                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 5, trailing: 0))
+                .listRowBackground(Color.clear)
             }
-        }.buttonStyle(PrimaryAction()).disabled(!model.editable)
+            pantryIdeas
+            Section(dinnerText("My recipes")) {
+                reusableCookLink(library, recipe: first)
+                recipeEditorButton(recipe: first, featured: true)
+                ForEach(library.workspace.mealTemplates.dropFirst()) { recipe in
+                    recipeEditorButton(recipe: recipe)
+                }
+                recipeSourceButton(library)
+                bookmarks
+            }
+            Section { firstDinnerButton }
+        } else {
+            Section {
+                VStack(alignment: .leading, spacing: 12) {
+                    DinnerDayMark(title: tonightText("Tonight"))
+                    Text(dinnerText(model.workspace.shops.isEmpty ? "No dinner planned" : "No pickup selected"))
+                        .marketJournalTitle(.largeTitle)
+                    Text(dinnerText("Choose a shopping list to plan a night, or save a recipe for later."))
+                        .foregroundStyle(Theme.secondary)
+                    firstDinnerButton
+                }
+                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 5, trailing: 0))
+                .listRowBackground(Color.clear)
+            }
+            pantryIdeas
+            Section(dinnerText("Recipes")) {
+                if let library = privateRecipeLibrary { recipeSourceButton(library) }
+                bookmarks
+            }
+        }
+        Section(dinnerText("Dinner tools")) {
+            startPickupButton
+            if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.planTogether") }
+            if let liveLedger, liveLedger.ready, model.store === liveLedger {
+                RecordsRecoveryLink(accessibilityID: "dinner.recipeFiles", dinnerModel: model)
+            }
+        }
+    }
+
+    private func openDinner(_ selection: DinnerHomeRoute) {
+        guard model.chosenMealsAccess(for: selection.origin, saving: false) == .visible else { return }
+        switch selection.action {
+        case .add(let day):
+            guard model.editable, model.preview == nil, let shop = model.shop, model.phaseProvider(shop.id) == .draft,
+                  let visible = DinnerHomeNight.schedule(at: .now, shop: shop, model: model, pickup: pickup),
+                  visible.dropFirst().contains(where: { $0.day == day && $0.action(canPlan: true) == .add(day) })
+            else { return }
+            plannerSheet = PlannerSheet(destination: .firstDinner(selection.origin, day))
+        case .manual:
+            guard model.editable, model.preview == nil else { return }
+            tonightSelection = selection
+        case .week(let start):
+            if let date = start?.date { weekStart = date }
+            tonightSelection = selection
+        case .planned, .cooked:
+            tonightSelection = selection
+        }
+    }
+
+    @ViewBuilder private func dinnerDestination(_ route: DinnerHomeRoute) -> some View {
+        switch route.action {
+        case .planned(let id): DinnerOccurrenceView(model: model, occurrenceID: id)
+        case .cooked(let id): DinnerCookedPortionsView(model: model, id: id)
+        case .manual: DinnerTemplateEditor(model: model, purpose: .manual)
+        case .week:
+            DinnerWeekView(model: model, shopID: route.origin.shopID, weekStart: $weekStart,
+                           showWeekGrid: $showWeekGrid, saveStatus: saveStatus)
+        case .add: EmptyView() // Dated entries use the protected editor presentation.
+        }
+    }
+
+    private func weekEntry(_ shop: ShoppingLedger) -> some View {
+        let origin = model.chosenMealsOrigin
+        return Button {
+            if let origin, model.shop?.id == shop.id {
+                openDinner(DinnerHomeRoute(origin: origin, action: .week(nil)))
+            }
+        } label: {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text(dinnerText("This week")).font(.title3.bold()).foregroundStyle(Theme.ink).fixedSize()
+                    Spacer()
+                    Text(dinnerText("View week")).font(.subheadline.bold()).fixedSize()
+                }
+                Text(dinnerText("View the week")).font(.headline).fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(Theme.action)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .textCase(nil).buttonStyle(.plain)
+        .accessibilityLabel(dinnerText("This week"))
+        .accessibilityIdentifier("dinnerWeekEntry")
+        .listRowInsets(EdgeInsets())
     }
 
     private var libraryLabel: some View {
-        WorkingRouteLabel(dinnerText("Dinner library"), detail: dinnerText("Your saved recipes and dinners."), systemImage: "books.vertical")
+        WorkingRouteLabel(dinnerText("My recipes"), detail: dinnerText("Open your dinner library to plan, cook or edit."), systemImage: "books.vertical")
     }
 
     private var earlierLabel: some View {
@@ -413,7 +464,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     }
 
     private var planningTools: some View {
-        Section(dinnerText("Plan another night")) {
+        Section(dinnerText("Dinner tools")) {
             DinnerDecisionButton(model: model, title: dinnerText("Choose dinners from last week"), identifier: "dinner.repeatWeek", systemImage: "calendar.badge.clock") {
                 DinnerRepeatWeekView(model: model, initialDate: weekStart)
             }
@@ -438,11 +489,15 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 .accessibilityFocused($rotationsFocused)
             }
             NavigationLink { DinnerIdeasView(model: model) } label: {
-                WorkingRouteLabel(dinnerText("Review a dinner idea"), systemImage: "fork.knife")
+                WorkingRouteLabel(dinnerText("Review a dinner idea"), detail: dinnerText("Adapt a starting recipe before you save it."), systemImage: "fork.knife")
             }
+            .accessibilityLabel(dinnerText("Review a dinner idea"))
+            .accessibilityHint(dinnerText("Adapt a starting recipe before you save it."))
             NavigationLink { DinnerReservationView(model: model) } label: {
-                WorkingRouteLabel(dinnerText("Protect a lunch or side"), systemImage: "takeoutbag.and.cup.and.straw")
+                WorkingRouteLabel(dinnerText("Protect a lunch or side"), detail: dinnerText("Keep these groceries separate from dinner changes."), systemImage: "takeoutbag.and.cup.and.straw")
             }
+            .accessibilityLabel(dinnerText("Protect a lunch or side"))
+            .accessibilityHint(dinnerText("Keep these groceries separate from dinner changes."))
         }.disabled(!model.editable)
     }
 
@@ -453,6 +508,15 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
 
     private var recipeTools: some View {
         Section(dinnerText("Recipes")) {
+            if #available(iOS 18, *) {
+                NavigationLink { DinnerLibraryView(model: model) } label: { libraryLabel }
+                    .accessibilityIdentifier("dinnerLibrary")
+            } else {
+                Button {
+                    if let origin = model.chosenMealsOrigin { plannerSheet = PlannerSheet(destination: .library(origin)) }
+                } label: { libraryLabel }.accessibilityIdentifier("dinnerLibrary")
+            }
+            bookmarks
             if let library = privateRecipeLibrary {
                 if let recipe = library.workspace.mealTemplates.first {
                     Button { handoff = recipe } label: {
@@ -469,10 +533,12 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     }
 
     private func reusableCookLink(_ ledger: LedgerModel, recipe: MealTemplate) -> some View {
-        NavigationLink(recordsText("Cook this recipe")) {
+        NavigationLink {
             ReusableDinnerCookingEntry(ledger: ledger, recipe: recipe) {
                 model.store === ledger && model.basketPrepAccess() && ledger.workspace.mealTemplates.first?.id == recipe.id
             }
+        } label: {
+            WorkingRouteLabel(recordsText("Cook this recipe"), systemImage: "frying.pan")
         }.accessibilityIdentifier("cooking.openReusableDinner")
     }
 
@@ -490,11 +556,10 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     private func recipeSourceButton(_ ledger: LedgerModel) -> some View {
         let title = dinnerText(ledger.workspace.mealTemplates.isEmpty ? "Save a recipe" : "Replace Free reusable dinner")
         return Button { choosingRecipeSource = true } label: {
-            if typeSize.isAccessibilitySize {
-                Text(verbatim: title).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-            } else {
-                Label(title, systemImage: "book")
-            }
+            WorkingRouteLabel(title, detail: dinnerText("Write it or paste ingredients and steps."), systemImage: "square.and.pencil")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(title)
+                .accessibilityHint(dinnerText("Write it or paste ingredients and steps."))
         }.accessibilityIdentifier("dinner.saveFirstRecipe")
             .confirmationDialog(title, isPresented: $choosingRecipeSource, titleVisibility: .visible) {
                 Button(dinnerText("Write a recipe")) { startRecipeEntry(pasteEntry: false) }
@@ -515,14 +580,19 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
 
     private var startPickupButton: some View {
         Button(action: startPickup) {
-            JournalActionLabel(ledgerText("Start pickup"), systemImage: "cart.badge.plus")
+            WorkingRouteLabel(ledgerText("Start pickup"), detail: dinnerText("Create a shopping list without planning a meal."), systemImage: "cart.badge.plus")
         }
         .accessibilityIdentifier("dinnerStartPickup")
     }
 
-    @ViewBuilder private var availableTonightLink: some View {
+    @ViewBuilder private var pantryIdeas: some View {
         if let liveLedger, liveLedger.ready, model.store === liveLedger {
-            tonightLink
+            Section { tonightLink }
+        }
+    }
+
+    @ViewBuilder private var bookmarks: some View {
+        if let liveLedger, liveLedger.ready, model.store === liveLedger {
             SavedCatalogRecipesLink()
         }
     }
@@ -540,9 +610,11 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
 
     private var tonightLabel: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label(pantryText("What can I make?"), systemImage: "fork.knife")
-            if needsPantrySetup { Text(dinnerText("Set up My Pantry to use food you have at home.")).font(.footnote).foregroundStyle(Theme.secondary) }
-        }
+            Text(pantryText("What can I make?")).font(.headline).foregroundStyle(Theme.action)
+            Text(needsPantrySetup ? dinnerText("Set up My Pantry to use food you have at home.") : dinnerText("Ideas from your pantry"))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+        }.fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
     }
 }
 
@@ -727,75 +799,6 @@ struct DinnerAllMealsView: View {
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: dinnerText("Find by dinner name or date"))
             .navigationTitle(dinnerText("All chosen dinners")).dinnerAccess(model)
-    }
-}
-
-private struct DinnerTonightPlan: View {
-    @ObservedObject var model: DinnerFeatureModel
-    let shop: ShoppingLedger
-    let open: (TonightSelection) -> Void
-    @EnvironmentObject private var pickup: PickupModel
-
-    var body: some View {
-        TimelineView(.everyMinute) { timeline in
-            if let day = try? MealDay(date: timeline.date, timeZoneIdentifier: shop.basis.timeZoneIdentifier),
-               let current = try? model.currentMeals(pickup: pickup) {
-                let away = model.state.weekNotes.contains { $0.shopID == shop.id && $0.kind == .away && $0.day.hasSameCivilDate(as: day) }
-                let meals = current.on(day).filter { meal in
-                    guard !meal.isHidden else { return false }
-                    if case .original(let original) = meal { return original.carryover == nil }
-                    return true
-                }
-                let cooked = current.cooked(on: day)
-                DinnerTonightHeading(title: away ? dinnerText("Night away") :
-                    meals.isEmpty && cooked.isEmpty ? dinnerText("No dinner planned") : nil, detail: shop.title, date: timeline.date) {
-                    if !away {
-                        ForEach(cooked) { claim in
-                            Button { open(.cooked(claim.id)) } label: {
-                                DinnerCookedPortionsLabel(claim: claim).foregroundStyle(Theme.ink)
-                            }.buttonStyle(.borderless)
-                        }
-                        ForEach(meals) { meal in
-                            Button { open(.planned(meal.id)) } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(verbatim: meal.title).font(.system(.title2, design: .serif, weight: .semibold))
-                                        .foregroundStyle(Theme.ink)
-                                    Text(dinnerFormat("Servings: %@", meal.servings.description))
-                                        .font(.body).foregroundStyle(Theme.secondary)
-                                }.frame(minHeight: 44, alignment: .leading)
-                            }.buttonStyle(.borderless)
-                                .accessibilityIdentifier("dinner.tonight.meal.\(meal.id)")
-                        }
-                    }
-                }
-            } else {
-                Text(currentDinnerText("Current dinners could not be verified. Reopen the same pickup and review its saved changes."))
-            }
-        }.padding(.vertical, 6)
-    }
-}
-
-private struct DinnerTonightHeading<Meals: View>: View {
-    var eyebrow: String = tonightText("Tonight")
-    let title: String?
-    let detail: String
-    var date: Date? = nil
-    @ViewBuilder var meals: () -> Meals
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let date {
-                Text(date, format: .dateTime.weekday(.wide).month(.wide).day())
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
-            }
-            Text(verbatim: eyebrow)
-                .marketJournalTitle(.largeTitle)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            if let title { Text(title).font(.title3.weight(.semibold)) }
-            meals()
-            Text(verbatim: detail).font(.body).foregroundStyle(Theme.secondary)
-        }
     }
 }
 

@@ -1,37 +1,40 @@
 import SwiftUI
 import CoreDomain
 
-/// The Dinners root owns the selected week and presentation, so popping this
-/// destination or switching tabs keeps the same local calendar context.
+/// The Dinners root owns the displayed week and layout across tab and back navigation.
 struct DinnerWeekView<SaveStatus: View>: View {
     @ObservedObject var model: DinnerFeatureModel
     @EnvironmentObject private var pickup: PickupModel
     @State private var shopID: UUID
+    @State private var origin: DinnerFeatureModel.ChosenMealsOrigin?
     @Binding var weekStart: Date
     @Binding var showWeekGrid: Bool
     @ViewBuilder let saveStatus: () -> SaveStatus
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
+    @ScaledMetric(relativeTo: .body) private var minimumColumn: CGFloat = 158
     private enum Destination: Hashable { case meal(UUID), cooked(UUID), addMeal(MealDay), note(MealDay), reservation }
     @State private var destination: Destination?
 
     init(model: DinnerFeatureModel, shopID: UUID, weekStart: Binding<Date>,
          showWeekGrid: Binding<Bool>, @ViewBuilder saveStatus: @escaping () -> SaveStatus) {
         self.model = model; _shopID = State(initialValue: shopID)
+        _origin = State(initialValue: model.chosenMealsOrigin)
         _weekStart = weekStart; _showWeekGrid = showWeekGrid; self.saveStatus = saveStatus
+    }
+
+    private var samePlanner: Bool {
+        guard let origin, model.shop?.id == shopID else { return false }
+        return model.chosenMealsAccess(for: origin, saving: model.store.saving) != .close
     }
 
     var body: some View {
         Group {
-            if model.shop?.id == shopID {
-                VStack(spacing: 0) {
-                    weekList
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .clipped()
-                    Theme.canvas.frame(height: 8)
-                        .background(Theme.canvas.ignoresSafeArea(edges: .bottom))
-                        .accessibilityHidden(true)
+            if samePlanner, let shop = model.shop {
+                GeometryReader { proxy in
+                    weekList(shop, width: proxy.size.width)
                 }
+                .dinnerAccess(model, keepsOrigin: true)
             } else {
                 pickupChanged
             }
@@ -40,168 +43,299 @@ struct DinnerWeekView<SaveStatus: View>: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.canvas, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .dinnerAccess(model)
-            .navigationDestination(item: $destination) { selection in
-                if model.shop?.id == shopID {
-                    switch selection {
-                    case .addMeal(let day): DinnerTemplateEditor(model: model, purpose: .manual, initialDay: day)
-                    case .meal(let id): DinnerOccurrenceView(model: model, occurrenceID: id)
-                    case .cooked(let id): DinnerCookedPortionsView(model: model, id: id)
-                    case .note(let day): DinnerNoteView(model: model, day: day)
-                    case .reservation: DinnerReservationView(model: model)
-                    }
-                } else { pickupChanged }
-            }
+        .navigationDestination(item: $destination) { selection in
+            if samePlanner {
+                switch selection {
+                case .addMeal(let day): DinnerTemplateEditor(model: model, purpose: .manual, initialDay: day)
+                case .meal(let id): DinnerOccurrenceView(model: model, occurrenceID: id)
+                case .cooked(let id): DinnerCookedPortionsView(model: model, id: id)
+                case .note(let day): DinnerNoteView(model: model, day: day)
+                case .reservation: DinnerReservationView(model: model)
+                }
+            } else { pickupChanged }
+        }
     }
 
-    private var weekList: some View {
-        List {
-            Section {
-                if let shop = model.shop { Text(shop.title).font(.headline) }
-                if model.phaseProvider(shopID) == .draft {
-                    DinnerDecisionButton(model: model, title: dinnerText("Repeat last week"), identifier: "week.repeat") {
-                        DinnerRepeatWeekView(model: model, initialDate: weekStart, useSelectedStart: true)
-                    }.disabled(!model.editable)
-                }
-                if pickup.selectedID == shopID, pickup.journey?.basket?.phase == .reportedPlaced {
-                    NavigationLink(pTr("Record what came home")) {
-                        if model.shop?.id == shopID, model.accessAvailable, pickup.selectedID == shopID,
-                           pickup.journey?.basket?.phase == .reportedPlaced {
-                            PickupArrivalView(model: pickup)
-                        } else { pickupChanged }
-                    }
-                        .accessibilityIdentifier("week.arrival")
-                }
-                Button(dinnerText("Protect a lunch or side")) { destination = .reservation }
-                    .disabled(!model.editable)
+    private func weekList(_ shop: ShoppingLedger, width: CGFloat) -> some View {
+        let start = try? MealDay(date: weekStart, timeZoneIdentifier: shop.basis.timeZoneIdentifier)
+        let week = start.flatMap { try? model.week(start: $0) }
+        let wideGrid = showWeekGrid && !dynamicTypeSize.isAccessibilitySize && width >= 2 * minimumColumn + 80
+        return JournalList {
+            if let start, let zone = TimeZone(identifier: start.timeZoneIdentifier) {
+                weekHeader(shop, start: start, end: week?.days.last?.day, zone: zone, width: width)
             }
-            Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(dinnerText("Week starting")).font(.headline)
+            if let week, let current = try? model.currentMeals(pickup: pickup) {
+                Section {
+                    if wideGrid {
+                        weekGrid(week.days, in: shop, current: current)
+                    } else {
+                        // Grid uses the entire agenda width when the two columns would squeeze text.
+                        ForEach(week.days, id: \.day) { day in
+                            dayContent(day, in: shop, current: current, stacked: dynamicTypeSize.isAccessibilitySize || width < 375)
+                        }
+                    }
+                }
+                if !current.unscheduled.isEmpty {
+                    Section(dinnerText("Unscheduled")) {
+                        ForEach(current.unscheduled) { meal in mealLink(meal) }
+                    }
+                }
+            } else {
+                Section {
+                    Text(currentDinnerText("Current dinners could not be verified. Reopen the same pickup and review its saved changes."))
+                        .accessibilityIdentifier("dinner.currentMealsUnavailable")
+                }
+            }
+            if model.preview != nil {
+                Section {
+                    DinnerDecisionButton(model: model, title: dinnerText("Review pending dinner changes"),
+                                         identifier: "dinnerPending", preservePending: false) { DinnerPreviewView(model: model) }
+                }
+            }
+            weekTools(start: start)
+            DinnerFeedback(model: model)
+            Section { saveStatus() }
+        }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(14)
+        .safeAreaInset(edge: .bottom, spacing: 0) { Theme.canvas.frame(height: 8).accessibilityHidden(true) }
+    }
+
+    private func weekHeader(_ shop: ShoppingLedger, start: MealDay, end: MealDay?, zone: TimeZone, width: CGFloat) -> some View {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let controls = dynamicTypeSize.isAccessibilitySize || width < 2 * minimumColumn + 72
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(rangeTitle(start, end, calendar: calendar))
+                .marketJournalTitle().fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("dinner.weekRange")
+            JournalSourceLabel(kind: .shoppingList, title: shop.title)
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+            controls {
+                HStack(spacing: 0) {
+                    weekStep(-7, start: start, calendar: calendar)
                     DatePicker(dinnerText("Week starting"), selection: $weekStart, displayedComponents: .date)
-                        .datePickerStyle(.compact).labelsHidden().fixedSize().accessibilityIdentifier("dinnerWeekStart")
+                        .datePickerStyle(.compact).labelsHidden().fixedSize()
+                        .environment(\.timeZone, zone)
+                        .accessibilityIdentifier("dinnerWeekStart")
+                    weekStep(7, start: start, calendar: calendar)
                 }
                 Picker(dinnerText("Week display"), selection: $showWeekGrid) {
                     Text(dinnerText("List")).tag(false)
                     Text(dinnerText("Grid")).tag(true)
                 }.pickerStyle(.segmented).accessibilityIdentifier("dinnerWeekDisplay")
-                if let shop = model.shop, let start = try? MealDay(date: weekStart, timeZoneIdentifier: shop.basis.timeZoneIdentifier),
-                   let week = try? model.week(start: start),
-                   case .success(let current) = currentMeals {
-                    Text(dinnerFormat("Week time zone: %@", DinnerWeekDate.zoneLabel(start, locale: locale)))
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                        .accessibilityIdentifier("dinner.weekZone")
-                    if showWeekGrid {
-                        weekGrid(week.days, in: shop, current: current)
-                    } else {
-                        ForEach(week.days, id: \.day) { day in
-                            dayContent(day, in: shop, current: current).padding(.vertical, 6).buttonStyle(.borderless)
-                        }
-                    }
-                    if !current.unscheduled.isEmpty {
-                        Text(dinnerText("Unscheduled")).font(.headline).accessibilityAddTraits(.isHeader)
-                        ForEach(current.unscheduled) { meal in mealLink(meal) }
-                    }
-                } else { Text(currentDinnerText("Current dinners could not be verified. Reopen the same pickup and review its saved changes."))
-                    .accessibilityIdentifier("dinner.currentMealsUnavailable") }
-            } header: {
-                Text(dinnerText("Week")).font(.headline).foregroundStyle(Theme.ink)
-                    .accessibilityAddTraits(.isHeader)
             }
-            if model.preview != nil {
-                Section { DinnerDecisionButton(model: model, title: dinnerText("Review pending dinner changes"), identifier: "dinnerPending", preservePending: false) { DinnerPreviewView(model: model) } }
-            }
-            DinnerFeedback(model: model)
-            Section { saveStatus() }
-        }.listStyle(.insetGrouped).scrollContentBackground(.hidden).background(Theme.canvas)
+        }
+        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+        .listRowBackground(Color.clear)
     }
 
-    private var currentMeals: Result<DinnerCurrentMeals, Error> { Result { try model.currentMeals(pickup: pickup) } }
-    private func weekGrid(_ days: [DinnerMealWeek.Day], in shop: ShoppingLedger, current: DinnerCurrentMeals) -> some View {
-        let rowLayout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-        // List rows keep each pair's accessibility elements stable as text size changes.
-        return ForEach(days.indices.filter { $0.isMultiple(of: 2) }, id: \.self) { start in
-            rowLayout {
-                ForEach(days[start..<min(start + 2, days.count)], id: \.day) { day in
-                    dayContent(day, in: shop, current: current)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 12))
-                }
-            }.buttonStyle(.borderless)
+    private func rangeTitle(_ start: MealDay, _ end: MealDay?, calendar: Calendar) -> String {
+        guard let first = start.date, let end, let last = end.date else { return DinnerWeekDate.label(start, locale: locale) }
+        let formatter = DateIntervalFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateTemplate = start.year == end.year && start.year == calendar.component(.year, from: model.clock()) ? "MMMMd" : "yMMMd"
+        return formatter.string(from: first, to: last)
+    }
+
+    private func weekStep(_ offset: Int, start: MealDay, calendar: Calendar) -> some View {
+        // MealDay.date is local noon. Adding calendar days keeps the same civil weekday through DST.
+        let target = start.date.flatMap { calendar.date(byAdding: .day, value: offset, to: $0) }
+        return Button {
+            if let target { weekStart = target }
+        } label: {
+            Image(systemName: offset < 0 ? "chevron.backward" : "chevron.forward")
+                .font(.body.weight(.semibold)).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless).disabled(target == nil)
+        .accessibilityLabel(dinnerText(offset < 0 ? "Previous week" : "Next week"))
+        .accessibilityIdentifier(offset < 0 ? "dinner.weekPrevious" : "dinner.weekNext")
+    }
+
+    private func weekTools(start: MealDay?) -> some View {
+        Section(dinnerText("For this week")) {
+            if pickup.selectedID == shopID, pickup.journey?.basket?.phase == .reportedPlaced {
+                NavigationLink(pTr("Record what came home")) {
+                    if samePlanner, model.accessAvailable, pickup.selectedID == shopID,
+                       pickup.journey?.basket?.phase == .reportedPlaced {
+                        PickupArrivalView(model: pickup)
+                    } else { pickupChanged }
+                }.accessibilityIdentifier("week.arrival")
+            }
+            if model.phaseProvider(shopID) == .draft {
+                DinnerDecisionButton(model: model, title: dinnerText("Repeat last week"), identifier: "week.repeat") {
+                    DinnerRepeatWeekView(model: model, initialDate: weekStart, useSelectedStart: true)
+                }.disabled(!model.editable)
+            }
+            Button(dinnerText("Protect a lunch or side")) { destination = .reservation }
+                .disabled(!model.editable)
+            if let start {
+                Text(dinnerFormat("Week time zone: %@", DinnerWeekDate.zoneLabel(start, locale: locale)))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .accessibilityIdentifier("dinner.weekZone")
+            }
         }
     }
+
+    private func weekGrid(_ days: [DinnerMealWeek.Day], in shop: ShoppingLedger, current: DinnerCurrentMeals) -> some View {
+        ForEach(days.indices.filter { $0.isMultiple(of: 2) }, id: \.self) { start in
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(days[start..<min(start + 2, days.count)], id: \.day) { day in
+                    dayContent(day, in: shop, current: current, stacked: true)
+                    if day.day == days[start].day, start + 1 < days.count {
+                        Divider().accessibilityHidden(true)
+                    }
+                }
+            }
+        }
+    }
+
     private var pickupChanged: some View {
         ContentUnavailableView(dinnerText("Pickup selection changed"), systemImage: "arrow.triangle.2.circlepath",
             description: Text(dinnerText("Return to the original pickup to review this week.")))
     }
-    private func dayContent(_ day: DinnerMealWeek.Day, in shop: ShoppingLedger, current: DinnerCurrentMeals) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(DinnerWeekDate.label(day.day, locale: locale)).font(.headline).accessibilityAddTraits(.isHeader)
-            if DinnerWeekDate.changesOffset(on: day.day, weekStart: weekStart) {
-                Text(dinnerFormat("Time change: %@", DinnerWeekDate.zoneLabel(day.day, locale: locale)))
-                    .font(.caption)
-            }
-            ForEach(current.on(day.day)) { meal in mealLink(meal, calendarZone: day.day.timeZoneIdentifier) }
-            ForEach(current.cooked(on: day.day)) { claim in
-                Button { destination = .cooked(claim.id) } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        DinnerCookedPortionsLabel(claim: claim)
-                        savedZone(claim.cookedDinner?.day, calendarZone: day.day.timeZoneIdentifier)
+
+    private func dayContent(_ day: DinnerMealWeek.Day, in shop: ShoppingLedger, current: DinnerCurrentMeals, stacked: Bool) -> some View {
+        let meals = current.on(day.day)
+        let cooked = current.cooked(on: day.day)
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                             : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        return layout {
+            dayMarker(day.day, stacked: stacked)
+            VStack(alignment: .leading, spacing: 4) {
+                if DinnerWeekDate.changesOffset(on: day.day, weekStart: weekStart) {
+                    Text(dinnerFormat("Time change: %@", DinnerWeekDate.zoneLabel(day.day, locale: locale)))
+                        .font(.caption).foregroundStyle(Theme.secondary)
+                }
+                ForEach(meals) { meal in mealLink(meal, calendarDay: day.day) }
+                ForEach(cooked) { claim in
+                    Button { destination = .cooked(claim.id) } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            DinnerCookedPortionsLabel(claim: claim)
+                            savedZone(claim.cookedDinner?.day, calendarZone: day.day.timeZoneIdentifier)
+                        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                     }
+                    .buttonStyle(.borderless)
+                    .accessibilityValue(DinnerWeekDate.label(day.day, locale: locale))
+                    .accessibilityIdentifier("dinner.leftover.\(claim.id)")
                 }
-                    .buttonStyle(.borderless).accessibilityIdentifier("dinner.leftover.\(claim.id)")
-            }
-            ForEach(day.notes) { note in
-                VStack(alignment: .leading) {
-                    Text(dinnerNoteKind(note.kind)).font(.subheadline.bold())
-                    if !note.text.isEmpty { Text(note.text) }
-                    savedZone(note.day, calendarZone: day.day.timeZoneIdentifier)
-                }.accessibilityElement(children: .combine)
-            }
-            ForEach(day.protectedContributionIDs, id: \.self) { id in
-                if let source = shop.contributions.first(where: { $0.id == id && $0.removedAt == nil }),
-                   case .protectedNeed(let purpose) = source.source {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(dinnerFormat("Protected: %@ · %@", source.productName, dinnerQuantity(source.quantity)))
-                        Text(dinnerFormat("Purpose: %@", purpose)).font(.subheadline)
-                        let savedDay = model.state.protectedDays.first { $0.shopID == shop.id && $0.contributionID == id }?.day
-                        savedZone(savedDay, calendarZone: day.day.timeZoneIdentifier)
-                    }.accessibilityElement(children: .combine).accessibilityIdentifier("dinnerProtected-\(id)")
-                }
-            }
-            if model.editable, model.phaseProvider(shop.id) == .draft {
-                Button { destination = .addMeal(day.day) } label: {
-                    Label(dinnerText("Plan one dinner"), systemImage: "calendar.badge.plus")
-                        .frame(minHeight: 44, alignment: .leading)
-                }.buttonStyle(.borderless)
-                    .accessibilityLabel(dinnerFormat("Plan a dinner for %@", DinnerWeekDate.label(day.day, locale: locale)))
-                    .accessibilityIdentifier("dinnerDayAdd-\(day.day.iso8601)")
-            }
-            Button { destination = .note(day.day) } label: {
-                Text(dinnerText("Add or edit a day note")).frame(minHeight: 44, alignment: .leading)
-            }.buttonStyle(.borderless)
-                .accessibilityIdentifier("dinnerDayNote-\(day.day.year)-\(day.day.month)-\(day.day.day)")
-        }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                dayNotes(day, shop: shop)
+                dayActions(day, occupied: !meals.isEmpty || !cooked.isEmpty, stacked: stacked)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(.leading).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 3)
     }
-    @ViewBuilder private func savedZone(_ day: MealDay?, calendarZone: String) -> some View {
-        if let day, day.timeZoneIdentifier != calendarZone {
-            Text(dinnerFormat("Saved time zone: %@", DinnerWeekDate.zoneLabel(day, locale: locale)))
-                .font(.caption)
+
+    private func dayMarker(_ day: MealDay, stacked: Bool) -> some View {
+        TimelineView(.everyMinute) { _ in
+            let isToday = (try? MealDay(date: model.clock(), timeZoneIdentifier: day.timeZoneIdentifier)) == day
+            let fullDate = DinnerWeekDate.label(day, locale: locale)
+            let title = isToday ? dinnerText("Today") + " · " + fullDate : fullDate
+            Group {
+                if let date = day.date, let zone = TimeZone(identifier: day.timeZoneIdentifier), !stacked {
+                    VStack(spacing: 1) {
+                        Text(isToday ? dinnerText("Today") : date.formatted(Date.FormatStyle(locale: locale, timeZone: zone).weekday(.abbreviated)))
+                            .font(.caption2.bold()).textCase(.uppercase)
+                        Text(date.formatted(Date.FormatStyle(locale: locale, timeZone: zone).day())).font(.title3.bold())
+                    }.frame(minWidth: 44, minHeight: 46).fixedSize()
+                } else {
+                    let shortDate = day.date.map { date in
+                        date.formatted(Date.FormatStyle(locale: locale, timeZone: TimeZone(identifier: day.timeZoneIdentifier) ?? .current)
+                            .weekday(.abbreviated).month(.abbreviated).day())
+                    } ?? day.iso8601
+                    Text(isToday ? dinnerText("Today") + " · " + shortDate : shortDate)
+                        .font(.headline).fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, isToday ? 8 : 0).padding(.vertical, 4)
+                }
+            }
+            .foregroundStyle(isToday ? Theme.onSelection : Theme.secondary)
+            .background(isToday ? Theme.selection : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+            .accessibilityElement(children: .ignore).accessibilityLabel(title).accessibilityAddTraits(.isHeader)
         }
     }
-    private func mealLink(_ meal: DinnerCurrentMeal, calendarZone: String? = nil) -> some View {
-        // Several calendar actions share one List row in Grid. Explicit selection
-        // avoids the row-wide NavigationLink activation choosing a different day.
+
+    @ViewBuilder private func dayNotes(_ day: DinnerMealWeek.Day, shop: ShoppingLedger) -> some View {
+        ForEach(day.notes) { note in
+            VStack(alignment: .leading, spacing: 3) {
+                Text(dinnerNoteKind(note.kind)).font(.subheadline.bold())
+                if !note.text.isEmpty { Text(verbatim: note.text) }
+                savedZone(note.day, calendarZone: day.day.timeZoneIdentifier)
+            }.accessibilityElement(children: .combine)
+        }
+        ForEach(day.protectedContributionIDs, id: \.self) { id in
+            if let source = shop.contributions.first(where: { $0.id == id && $0.removedAt == nil }),
+               case .protectedNeed(let purpose) = source.source {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(dinnerFormat("Protected: %@ · %@", source.productName, dinnerQuantity(source.quantity)))
+                    Text(dinnerFormat("Purpose: %@", purpose)).font(.subheadline)
+                    let savedDay = model.state.protectedDays.first { $0.shopID == shop.id && $0.contributionID == id }?.day
+                    savedZone(savedDay, calendarZone: day.day.timeZoneIdentifier)
+                }.accessibilityElement(children: .combine).accessibilityIdentifier("dinnerProtected-\(id)")
+            }
+        }
+    }
+
+    private func dayActions(_ day: DinnerMealWeek.Day, occupied: Bool, stacked: Bool) -> some View {
+        let date = DinnerWeekDate.label(day.day, locale: locale)
+        let layout = stacked || occupied || dynamicTypeSize > .large || !day.notes.isEmpty
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            if model.phaseProvider(shopID) == .draft {
+                Button {
+                    guard samePlanner, model.editable, model.phaseProvider(shopID) == .draft,
+                          (try? model.currentMeals(pickup: pickup)) != nil else { return }
+                    destination = .addMeal(day.day)
+                } label: {
+                    dayActionText(dinnerText(occupied ? "Add another dinner" : "Plan a dinner"))
+                        .font(.body.weight(.semibold))
+                }
+                .disabled(!model.editable)
+                .accessibilityLabel(dinnerFormat(occupied ? "Add another dinner for %@" : "Plan a dinner for %@", date))
+                .accessibilityIdentifier("dinnerDayAdd-\(day.day.iso8601)")
+            }
+            Button { destination = .note(day.day) } label: {
+                dayActionText(dinnerText(day.notes.isEmpty ? "Add note" : "Day notes")).font(.subheadline)
+            }
+            .accessibilityLabel(dinnerFormat(day.notes.isEmpty ? "Add a note for %@" : "View or edit notes for %@", date))
+            .accessibilityIdentifier("dinnerDayNote-\(day.day.year)-\(day.day.month)-\(day.day.day)")
+        }.buttonStyle(.borderless)
+    }
+
+    private func dayActionText(_ title: String) -> some View {
+        Text(verbatim: title).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+    }
+
+    @ViewBuilder private func savedZone(_ day: MealDay?, calendarZone: String) -> some View {
+        if let day, day.timeZoneIdentifier != calendarZone {
+            Text(dinnerFormat("Saved time zone: %@", DinnerWeekDate.zoneLabel(day, locale: locale))).font(.caption)
+        }
+    }
+
+    private func mealLink(_ meal: DinnerCurrentMeal, calendarDay: MealDay? = nil) -> some View {
+        // A List row may hold several independent buttons, including two days in Grid.
         Button { destination = .meal(meal.id) } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(meal.title).font(.headline)
-                Text(dinnerFormat("Servings: %@", meal.servings.description))
-                if let calendarZone { savedZone(meal.scheduledDay, calendarZone: calendarZone) }
-                if meal.isHidden { Text(dinnerText("Hidden dinner")) }
-            }.frame(minHeight: 44, alignment: .leading)
-        }.buttonStyle(.borderless).accessibilityIdentifier("dinnerOccurrence-\(meal.id)")
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: meal.title).font(.headline).foregroundStyle(Theme.ink)
+                    Text(dinnerFormat("Servings: %@", meal.servings.description)).font(.subheadline).foregroundStyle(Theme.secondary)
+                    if let calendarDay { savedZone(meal.scheduledDay, calendarZone: calendarDay.timeZoneIdentifier) }
+                    if meal.isHidden { Text(dinnerText("Hidden dinner")) }
+                }.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Image(systemName: "chevron.forward").font(.subheadline.weight(.semibold)).accessibilityHidden(true)
+                }
+            }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityValue(calendarDay.map { DinnerWeekDate.label($0, locale: locale) } ?? dinnerText("Unscheduled"))
+        .accessibilityIdentifier("dinnerOccurrence-\(meal.id)")
     }
 }

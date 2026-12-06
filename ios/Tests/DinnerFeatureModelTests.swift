@@ -540,6 +540,36 @@ import CoreDomain
         let applied = await model.applyPreview(); XCTAssertFalse(applied)
         XCTAssertEqual(model.shop?.contributions.first?.quantity?.amount, try Rational(6))
     }
+    func testUpcomingDinnerUsesLocalDaysAndNeverOffersAnEmptySlotOverOtherPlans() async throws {
+        let (store, model) = fixture()
+        let start = try MealDay(year: 2026, month: 10, day: 31, timeZoneIdentifier: "America/Los_Angeles")
+        let days = try model.week(start: start).days
+        XCTAssertEqual(days.prefix(3).map { $0.day.iso8601 }, ["2026-10-31", "2026-11-01", "2026-11-02"])
+        let tomorrow = days[1].day
+        let empty = DinnerHomeNight(day: days[1], current: DinnerCurrentMeals(all: []))
+        XCTAssertEqual(empty.action(canPlan: true), .add(tomorrow))
+        XCTAssertEqual(empty.action(canPlan: false), .week(tomorrow))
+        let choice = PlannedDinner(template: try recipe(), day: tomorrow)
+        XCTAssertTrue(model.prepare([.choose(choice)]))
+        let applied = await model.applyPreview()
+        XCTAssertTrue(applied)
+        let meal = try XCTUnwrap(model.shop?.mealOccurrences.first)
+        let current = DinnerCurrentMeals(all: [.original(meal)])
+        let planned = DinnerHomeNight(day: try model.week(start: start).days[1], current: current)
+        XCTAssertEqual(planned.action(canPlan: true), .planned(meal.id))
+        let origin = try XCTUnwrap(model.chosenMealsOrigin)
+        let note = DinnerWeekNote(shopID: origin.shopID, day: tomorrow, kind: .away, text: "Away")
+        let saved = await model.saveNote(note, editor: try XCTUnwrap(model.editorIdentity))
+        XCTAssertTrue(saved)
+        let away = DinnerHomeNight(day: try model.week(start: start).days[1], current: current)
+        XCTAssertTrue(away.away)
+        XCTAssertEqual(away.action(canPlan: true), .week(tomorrow))
+        let count = store.commits
+        store.sourceWorkspaceID = UUID()
+        XCTAssertEqual(model.chosenMealsAccess(for: origin, saving: false), .close)
+        XCTAssertEqual(store.commits, count)
+    }
+
     func testAwayNoteDoesNotRemoveDinner() async throws {
         let (_, model) = fixture()
         XCTAssertTrue(model.prepare([.choose(PlannedDinner(template: try recipe()))])); _ = await model.applyPreview()

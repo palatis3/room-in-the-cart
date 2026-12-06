@@ -94,6 +94,9 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         XCTAssertEqual(previewMeal.count, 1)
         XCTAssertTrue(previewMeal.firstMatch.label.contains(meal))
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'dinnerPreviewNeed-'")).firstMatch.exists)
+        let emptyGroceries = app.staticTexts["dinner.preview.noGroceries"]
+        reveal(emptyGroceries)
+        XCTAssertEqual(emptyGroceries.label, spanish ? "No hay productos que añadir." : "No groceries to add.")
         tap(app.buttons["dinner.preview.cancel"])
         reveal(name, towardTop: true)
         XCTAssertEqual(name.value as? String, meal)
@@ -106,6 +109,7 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         let receipt = app.descendants(matching: .any).matching(identifier: "dinner.manual.saved").firstMatch
         XCTAssertTrue(receipt.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["dinner.manual.savedDate"].exists)
+        XCTAssertTrue(app.staticTexts[spanish ? "No se añadieron artículos a Mercado." : "No groceries added to Mercado."].exists)
         tap(app.buttons["dinner.manual.done"])
         let planned = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dinner.tonight.meal.'")).firstMatch
         reveal(planned, towardTop: true)
