@@ -999,6 +999,7 @@ import XCTest
         let back = app.buttons["dinner.handoff.backToPlan"]
         reveal(back)
         XCTAssertTrue(back.label.contains(tomorrow), back.label)
+        XCTAssertTrue(app.staticTexts[spanish ? "Porciones de la receta original: 2" : "Original recipe servings: 2"].exists)
         tap(app.switches["dinner.handoff.ingredient." + corn], at: CGVector(dx: 0.92, dy: 0.5))
         tap(app.buttons["dinner.handoff.review"])
         let confirm = app.buttons["dinner.handoff.confirm"]

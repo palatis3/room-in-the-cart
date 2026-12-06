@@ -87,6 +87,8 @@ struct DinnerHomeTonight: View {
                         }
                         VStack(alignment: .leading, spacing: 6) { dateMark(night.day); listName }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     if night.away {
                         Text(dinnerText("Night away")).marketJournalTitle(.largeTitle)
                     } else {
@@ -164,10 +166,14 @@ struct DinnerHomeTonight: View {
     }
 
     private var listName: some View {
-        Label(shop.title, systemImage: "list.bullet")
-            .font(.subheadline).foregroundStyle(Theme.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel(dinnerFormat("Shopping list: %@", shop.title))
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "list.bullet").accessibilityHidden(true)
+            Text(verbatim: shop.title).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline).foregroundStyle(Theme.secondary)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(dinnerFormat("Shopping list: %@", shop.title))
+        .accessibilityIdentifier("dinner.tonight.list")
     }
 
     private func dateMark(_ day: MealDay) -> some View {

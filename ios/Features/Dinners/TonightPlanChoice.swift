@@ -117,6 +117,11 @@ extension SavedDinnerReview {
             return dinnerFormat(creatingList ? "Create %@ with no groceries." : "No groceries will be added to %@.", destinationTitle)
         }
         if count < recipe.ingredients.count {
+            if count == 1 {
+                return creatingList
+                    ? dinnerFormat("Create %@ and add 1 of %lld ingredients.", destinationTitle, Int64(recipe.ingredients.count))
+                    : dinnerFormat("Add 1 of %lld ingredients to %@.", Int64(recipe.ingredients.count), destinationTitle)
+            }
             if creatingList {
                 return dinnerFormat("Create %@ and add %lld of %lld ingredients.", destinationTitle, Int64(count), Int64(recipe.ingredients.count))
             }
@@ -366,7 +371,7 @@ struct SavedDinnerHandoffView: View {
                 Section {
                     Text(verbatim: recipe.title).font(.system(.title2, design: .serif, weight: .semibold))
                     if selectingGroceries {
-                        Text(dinnerFormat("Servings: %@", amountText(recipe.servings)))
+                        Text(dinnerFormat(pausedPlan == nil ? "Servings: %@" : "Original recipe servings: %@", amountText(recipe.servings)))
                         if let pausedPlan { backToPlan(pausedPlan) }
                     } else {
                         Button { editingPlan = true } label: {

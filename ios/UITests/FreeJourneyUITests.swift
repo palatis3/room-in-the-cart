@@ -5926,8 +5926,18 @@ import XCTest
         app.terminate()
         launch(reset: false, spanish: true, region: "MX", contentSize: .accessibilityExtraExtraExtraLarge)
         tap(app.tabBars.buttons["Cenas"])
+        let source = element("dinner.tonight.list")
+        XCTAssertTrue(source.waitForExistence(timeout: 8))
+        XCTAssertTrue(source.label.contains(title), source.label)
+        XCTAssertGreaterThan(source.frame.width, app.frame.width * 0.5, "The list name must render beside or below the date, even at AX5.")
         openMealWeek(title: "Esta semana")
         assertText(title)
+        for id in ["dinner.weekPrevious", "dinner.weekNext"] {
+            let arrow = app.buttons[id]
+            XCTAssertGreaterThanOrEqual(arrow.frame.width, 44)
+            XCTAssertGreaterThanOrEqual(arrow.frame.minX, app.frame.minX + 16)
+            XCTAssertLessThanOrEqual(arrow.frame.maxX, app.frame.maxX - 16)
+        }
         let grid = element("dinnerWeekDisplay").buttons["Cuadrícula"]
         tap(grid)
         XCTAssertTrue(grid.isSelected)

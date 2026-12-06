@@ -13,6 +13,8 @@ struct DinnerWeekView<SaveStatus: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
     @ScaledMetric(relativeTo: .body) private var minimumColumn: CGFloat = 158
+    @State private var layoutWidth: CGFloat = 0
+    @State private var today: MealDay?
     private enum Destination: Hashable { case meal(UUID), cooked(UUID), addMeal(MealDay), note(MealDay), reservation }
     @State private var destination: Destination?
 
@@ -31,18 +33,32 @@ struct DinnerWeekView<SaveStatus: View>: View {
     var body: some View {
         Group {
             if samePlanner, let shop = model.shop {
-                GeometryReader { proxy in
-                    weekList(shop, width: proxy.size.width)
+                // Retain a stable scroll viewport when the inline navigation bar
+                // and tab bar negotiate safe areas at large text sizes.
+                VStack(spacing: 0) {
+                    weekList(shop, width: layoutWidth)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipped()
+                    Theme.canvas.frame(height: 8)
+                        .background(Theme.canvas.ignoresSafeArea(edges: .bottom))
+                        .accessibilityHidden(true)
                 }
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width.rounded(.down) }) { layoutWidth = $0 }
                 .dinnerAccess(model, keepsOrigin: true)
+                .task(id: shop.basis.timeZoneIdentifier) {
+                    // Avoid nested timelines in scrolling rows. Update only when the list's civil day changes.
+                    while !Task.isCancelled {
+                        let next = try? MealDay(date: model.clock(), timeZoneIdentifier: shop.basis.timeZoneIdentifier)
+                        if today != next { today = next }
+                        do { try await Task.sleep(for: .seconds(15)) } catch { return }
+                    }
+                }
             } else {
                 pickupChanged
             }
         }
         .navigationTitle(dinnerText("This week"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Theme.canvas, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
         .navigationDestination(item: $destination) { selection in
             if samePlanner {
                 switch selection {
@@ -98,7 +114,6 @@ struct DinnerWeekView<SaveStatus: View>: View {
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(14)
-        .safeAreaInset(edge: .bottom, spacing: 0) { Theme.canvas.frame(height: 8).accessibilityHidden(true) }
     }
 
     private func weekHeader(_ shop: ShoppingLedger, start: MealDay, end: MealDay?, zone: TimeZone, width: CGFloat) -> some View {
@@ -108,20 +123,24 @@ struct DinnerWeekView<SaveStatus: View>: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 12))
         return VStack(alignment: .leading, spacing: 6) {
-            Text(rangeTitle(start, end, calendar: calendar))
-                .marketJournalTitle().fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("dinner.weekRange")
+            // The date field has a wide intrinsic size at accessibility sizes.
+            // Let the week range wrap between the arrows and give the picker its own space.
+            HStack(spacing: 6) {
+                weekStep(-7, start: start, calendar: calendar)
+                Text(rangeTitle(start, end, calendar: calendar))
+                    .marketJournalTitle().fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("dinner.weekRange")
+                weekStep(7, start: start, calendar: calendar)
+            }
             JournalSourceLabel(kind: .shoppingList, title: shop.title)
                 .font(.subheadline).foregroundStyle(Theme.secondary)
             controls {
-                HStack(spacing: 0) {
-                    weekStep(-7, start: start, calendar: calendar)
-                    DatePicker(dinnerText("Week starting"), selection: $weekStart, displayedComponents: .date)
-                        .datePickerStyle(.compact).labelsHidden().fixedSize()
-                        .environment(\.timeZone, zone)
-                        .accessibilityIdentifier("dinnerWeekStart")
-                    weekStep(7, start: start, calendar: calendar)
-                }
+                DatePicker(dinnerText("Week starting"), selection: $weekStart, displayedComponents: .date)
+                    .datePickerStyle(.compact).labelsHidden()
+                    .environment(\.timeZone, zone)
+                    .accessibilityIdentifier("dinnerWeekStart")
                 Picker(dinnerText("Week display"), selection: $showWeekGrid) {
                     Text(dinnerText("List")).tag(false)
                     Text(dinnerText("Grid")).tag(true)
@@ -233,31 +252,29 @@ struct DinnerWeekView<SaveStatus: View>: View {
     }
 
     private func dayMarker(_ day: MealDay, stacked: Bool) -> some View {
-        TimelineView(.everyMinute) { _ in
-            let isToday = (try? MealDay(date: model.clock(), timeZoneIdentifier: day.timeZoneIdentifier)) == day
-            let fullDate = DinnerWeekDate.label(day, locale: locale)
-            let title = isToday ? dinnerText("Today") + " · " + fullDate : fullDate
-            Group {
-                if let date = day.date, let zone = TimeZone(identifier: day.timeZoneIdentifier), !stacked {
-                    VStack(spacing: 1) {
-                        Text(isToday ? dinnerText("Today") : date.formatted(Date.FormatStyle(locale: locale, timeZone: zone).weekday(.abbreviated)))
-                            .font(.caption2.bold()).textCase(.uppercase)
-                        Text(date.formatted(Date.FormatStyle(locale: locale, timeZone: zone).day())).font(.title3.bold())
-                    }.frame(minWidth: 44, minHeight: 46).fixedSize()
-                } else {
-                    let shortDate = day.date.map { date in
-                        date.formatted(Date.FormatStyle(locale: locale, timeZone: TimeZone(identifier: day.timeZoneIdentifier) ?? .current)
-                            .weekday(.abbreviated).month(.abbreviated).day())
-                    } ?? day.iso8601
-                    Text(isToday ? dinnerText("Today") + " · " + shortDate : shortDate)
-                        .font(.headline).fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, isToday ? 8 : 0).padding(.vertical, 4)
-                }
+        let isToday = today == day
+        let fullDate = DinnerWeekDate.label(day, locale: locale)
+        let title = isToday ? dinnerText("Today") + " · " + fullDate : fullDate
+        return Group {
+            if let date = day.date, let zone = TimeZone(identifier: day.timeZoneIdentifier), !stacked {
+                VStack(spacing: 1) {
+                    Text(isToday ? dinnerText("Today") : date.formatted(Date.FormatStyle(locale: locale, timeZone: zone).weekday(.abbreviated)))
+                        .font(.caption2.bold()).textCase(.uppercase)
+                    Text(date.formatted(Date.FormatStyle(locale: locale, timeZone: zone).day())).font(.title3.bold())
+                }.frame(minWidth: 44, minHeight: 46).fixedSize()
+            } else {
+                let shortDate = day.date.map { date in
+                    date.formatted(Date.FormatStyle(locale: locale, timeZone: TimeZone(identifier: day.timeZoneIdentifier) ?? .current)
+                        .weekday(.abbreviated).month(.abbreviated).day())
+                } ?? day.iso8601
+                Text(isToday ? dinnerText("Today") + " · " + shortDate : shortDate)
+                    .font(.headline).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, isToday ? 8 : 0).padding(.vertical, 4)
             }
-            .foregroundStyle(isToday ? Theme.onSelection : Theme.secondary)
-            .background(isToday ? Theme.selection : Color.clear, in: RoundedRectangle(cornerRadius: 10))
-            .accessibilityElement(children: .ignore).accessibilityLabel(title).accessibilityAddTraits(.isHeader)
         }
+        .foregroundStyle(isToday ? Theme.onSelection : Theme.secondary)
+        .background(isToday ? Theme.selection : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .ignore).accessibilityLabel(title).accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder private func dayNotes(_ day: DinnerMealWeek.Day, shop: ShoppingLedger) -> some View {

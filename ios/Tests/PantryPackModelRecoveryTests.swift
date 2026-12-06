@@ -32,8 +32,8 @@ import SQLite3
                 ? dinnerFormat("Create %@ and add %lld of %lld ingredients.", shop.title, Int64(2), Int64(3))
                 : dinnerFormat("Add %lld of %lld ingredients to %@.", Int64(2), Int64(3), shop.title))
             XCTAssertEqual(try effect(omitting: [tortillas.id, extra.id]), creating
-                ? dinnerFormat("Create %@ and add %lld of %lld ingredients.", shop.title, Int64(1), Int64(3))
-                : dinnerFormat("Add %lld of %lld ingredients to %@.", Int64(1), Int64(3), shop.title))
+                ? dinnerFormat("Create %@ and add 1 of %lld ingredients.", shop.title, Int64(3))
+                : dinnerFormat("Add 1 of %lld ingredients to %@.", Int64(3), shop.title))
             XCTAssertEqual(try effect(omitting: Set(recipe.ingredients.map(\.id))), creating
                 ? dinnerFormat("Create %@ with no groceries.", shop.title)
                 : dinnerFormat("No groceries will be added to %@.", shop.title))

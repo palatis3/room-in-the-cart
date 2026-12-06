@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Add 1 of %lld ingredients to %@.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Add 1 of %lld ingredients to %@."}}, "es": {"stringUnit": {"state": "translated", "value": "Se añadirá 1 de %lld ingredientes a %@."}}}},
+    "Create %@ and add 1 of %lld ingredients.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Create %@ and add 1 of %lld ingredients."}}, "es": {"stringUnit": {"state": "translated", "value": "Se creará %@ y se añadirá 1 de %lld ingredientes."}}}},
+    "Original recipe servings: %@": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Original recipe servings: %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Porciones de la receta original: %@"}}}},
     "A Household planner can compare three dinners in one basket.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "A Household planner can compare three dinners in one basket."}}, "es": {"stringUnit": {"state": "translated", "value": "Con un puesto de planificación de Hogar, puedes comparar tres cenas en una sola canasta."}}}},
     "Add on %@": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Add on %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Agregar el %@"}}}},
     "Add the store and pack label to use this price.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Add the store and pack label to use this price."}}, "es": {"stringUnit": {"state": "translated", "value": "Agrega la tienda y la etiqueta del paquete para usar este precio."}}}},
