@@ -1818,7 +1818,7 @@ final class RoomInTheCartUITests: XCTestCase {
         tap(tabButton("History", symbol: "clock.arrow.circlepath"))
         let start = app.buttons["records.startComparison"]
         XCTAssertTrue(start.waitForExistence(timeout: 8))
-        XCTAssertEqual(start.label, "Compare pack prices")
+        XCTAssertEqual(start.label, "Compare pack prices, See which pack costs less and save the calculation")
         XCTAssertFalse(app.buttons["records.findComparison"].exists)
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "savedComparison").count, 0)
     }
