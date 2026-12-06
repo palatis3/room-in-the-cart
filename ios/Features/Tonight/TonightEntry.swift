@@ -298,7 +298,7 @@ struct TonightEntry: View {
 
     private var workspaceLifecycle: some View {
         workspaceContent
-            .navigationTitle(savedCatalogRecipe != nil ? bookmarkText("Saved recipes") : pantryDiscovery ? discoveryTitle : tonightText("Tonight"))
+            .navigationTitle(savedCatalogRecipe != nil ? bookmarkText("Bookmarked ideas") : pantryDiscovery ? discoveryTitle : tonightText("Tonight"))
             .navigationDestination(item: $discoveryRecipeID) { id in discoveryDetail(id) }
             .privacySensitive()
             .onChange(of: query) { _, _ in closeRecipe() }
@@ -363,7 +363,7 @@ struct TonightEntry: View {
                 discoveryList(catalogOnly: true)
             } else {
                 if showDiscoveryLink { discoveryLink }
-                Section(tonightText("Recipe library")) {
+                Section(pantryMealText("My recipes")) {
                     firstRecipeActions
                 }.listRowBackground(Theme.surface)
                 if scope != nil {
@@ -506,7 +506,7 @@ struct TonightEntry: View {
             }
         }
         if showsEmptyLibrary {
-            Section(tonightText("Recipe library")) {
+            Section(pantryMealText("My recipes")) {
                 Text(tonightText("Save a recipe you cook. You can then see which ingredients are in My Pantry and which you need."))
                 firstRecipeActions
             }
@@ -544,7 +544,7 @@ struct TonightEntry: View {
                 }
                 plannedMeals
             }
-            Section(tonightText("Recipe library")) {
+            Section(pantryMealText("My recipes")) {
                 RecordsRecoveryLink(accessibilityID: "tonight.records")
                 if !filtering { importedRecipes }
                 refreshButton
@@ -592,7 +592,9 @@ struct TonightEntry: View {
 
     @ViewBuilder private func discoveryList(catalogOnly: Bool) -> some View {
         if catalogOnly || currentDiscoveryRead {
-            let possible = model.pantryIdeas.filter { !$0.hasKitchenLead && $0.suggestedMatchCount > 0 }
+            let possible = model.pantryIdeas.filter { idea in
+                !idea.hasKitchenLead && (idea.suggestedMatchCount > 0 || idea.review.ingredients.contains { $0.foodID != nil })
+            }
             let ideas: [TonightMealModel.PantryIdea] = switch discoveryCollection {
             case .pantry: model.recommendedPantryIdeas
             case .possible: model.recommendedPantryIdeas + possible
@@ -612,16 +614,17 @@ struct TonightEntry: View {
             }
             let longList = recipes.count > Self.initialIdeaCount
             let limit = showAllIdeas ? recipes.count : Self.initialIdeaCount
+            if model.batch == nil, !catalogOnly {
+                discoveryActions(empty: recipes.isEmpty, hasPossible: !possible.isEmpty)
+            }
             if longList { libraryLink }
-            if catalogOnly || model.batch != nil || recipes.isEmpty {
+            if catalogOnly || model.batch != nil {
                 Section {
                     ForEach(recipes.prefix(limit)) { recipe in
-                        ideaButton(recipe, idea: ideas.first { $0.id == recipe.id }, first: recipe.id == recipes.first?.id, catalogOnly: catalogOnly)
+                        ideaButton(recipe, idea: catalogOnly ? nil : ideas.first { $0.id == recipe.id }, first: recipe.id == recipes.first?.id, catalogOnly: catalogOnly)
                     }
                     if recipes.isEmpty {
-                        Text(pantryMealText(model.batch == nil && discoveryCollection == .pantry
-                            ? "No dinner ideas match the foods in your pantry yet."
-                            : "No meals match the current pantry and preferences."))
+                        Text(pantryMealText("No meals match the current pantry and preferences."))
                     }
                 } header: {
                     Text(pantryMealText("Meal ideas")).accessibilityIdentifier("pantryMeals.heading")
@@ -653,21 +656,6 @@ struct TonightEntry: View {
             if !longList { libraryLink }
             Section {
                 if !catalogOnly {
-                    if model.batch == nil {
-                        if !possible.isEmpty, discoveryCollection == .pantry {
-                            Button(pantryMealText("Check possible ingredient matches")) {
-                                discoveryCollection = .possible
-                                showAllIdeas = false
-                            }.accessibilityIdentifier("pantryMeals.checkPossible")
-                        }
-                        Button(pantryMealText(discoveryCollection == .cookbook ? "Back to pantry ideas" : "Browse recipes")) {
-                            discoveryCollection = discoveryCollection == .cookbook ? .pantry : .cookbook
-                            showAllIdeas = false
-                        }.accessibilityIdentifier("pantryMeals.browseRecipes")
-                        if discoveryCollection == .possible {
-                            Button(pantryMealText("Back to pantry ideas")) { discoveryCollection = .pantry }
-                        }
-                    }
                     preferencesLink
                     refreshButton
                 } else if scope != nil {
@@ -684,10 +672,65 @@ struct TonightEntry: View {
         }
     }
 
+    private func discoveryActions(empty: Bool, hasPossible: Bool) -> some View {
+        Section {
+            if empty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(pantryMealText(discoveryCollection == .pantry
+                        ? "No confirmed pantry matches yet" : "No meals match the current pantry and preferences."))
+                        .marketJournalTitle(.title2)
+                        .accessibilityIdentifier("pantryMeals.heading")
+                    Text(pantryMealText("Only confirmed amounts left after reservations count toward a meal."))
+                        .foregroundStyle(Theme.secondary)
+                }.fixedSize(horizontal: false, vertical: true).padding(.vertical, 4)
+            }
+            let browse = Button(pantryMealText(discoveryCollection == .cookbook ? "Back to pantry ideas" : "Browse recipes")) {
+                discoveryCollection = discoveryCollection == .cookbook ? .pantry : .cookbook
+                showAllIdeas = false
+            }.accessibilityIdentifier("pantryMeals.browseRecipes")
+            if empty {
+                browse.buttonStyle(PrimaryAction())
+            } else {
+                browse.frame(minHeight: 44)
+            }
+            if discoveryCollection == .pantry, hasPossible {
+                Button {
+                    discoveryCollection = .possible
+                    showAllIdeas = false
+                } label: {
+                    WorkingRouteLabel(pantryMealText("Check possible ingredient matches"),
+                        detail: pantryMealText("Confirm which foods match before using their amounts."), systemImage: "checklist")
+                }.buttonStyle(.plain).accessibilityIdentifier("pantryMeals.checkPossible")
+            }
+            if discoveryCollection == .possible {
+                Button(pantryMealText("Back to pantry ideas")) {
+                    discoveryCollection = .pantry
+                    showAllIdeas = false
+                }.frame(minHeight: 44)
+            }
+            if empty, recipeAuthor != nil {
+                Button {
+                    recipeEntry = .type
+                } label: {
+                    Label(dinnerText("Write a recipe"), systemImage: "square.and.pencil")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }.disabled(ledger.saving || ledger.hasPendingSave)
+                    .accessibilityIdentifier("pantryMeals.writeRecipe")
+            }
+        }.listRowBackground(Theme.surface)
+    }
+
     private var libraryLink: some View {
         Section {
-            NavigationLink(model.batch == nil ? pantryMealText("My recipes and planning") : pantryMealText("Batch planning tools")) {
+            NavigationLink {
                 TonightEntry(batch: model.batch, showDiscoveryLink: false)
+            } label: {
+                if model.batch == nil {
+                    WorkingRouteLabel(pantryMealText("My recipes"),
+                        detail: pantryMealText("Write a recipe or review one you saved."), systemImage: "book")
+                } else {
+                    Text(pantryMealText("Batch planning tools"))
+                }
             }.accessibilityIdentifier("pantryMeals.library")
         }.listRowBackground(Theme.surface)
     }
@@ -726,11 +769,6 @@ struct TonightEntry: View {
         let covered = idea.review.ingredients.filter(\.covered).map(\.ingredient.name)
         if !covered.isEmpty {
             return String(format: pantryMealText("From your pantry: %@"), locale: .current, covered.formatted(.list(type: .and)))
-        }
-        if idea.suggestedMatchCount > 0, let row = idea.uncertainIngredients.first(where: {
-            !model.suggestedFoods(for: $0.ingredient, in: idea.review.recipe).isEmpty
-        }) {
-            return String(format: pantryMealText("Possible pantry match: %@"), locale: .current, row.ingredient.name)
         }
         return nil
     }
@@ -978,6 +1016,15 @@ struct TonightEntry: View {
               ledger.workspace.mealTemplates.contains(recipe), model.input?.workspace == ledger.workspace,
               let review = model.reviews.first(where: { $0.recipe == recipe }) else { return }
         recipeToMatch = nil
+        if pantryDiscovery {
+            guard model.pantryIdeas.contains(where: { $0.review.recipe == recipe }) else {
+                message = dinnerText("Review ingredient and appliance details against your meal preferences.")
+                return
+            }
+            discoveryCollection = .cookbook
+            discoveryRecipeID = recipe.id
+            return
+        }
         let section: RecipeSection = model.suggestions.contains(review) ? .matches : .needsReview
         let rows = section == .matches ? visibleSuggestions : visibleReview
         guard let index = rows.firstIndex(where: { $0.id == recipe.id }) else { return }

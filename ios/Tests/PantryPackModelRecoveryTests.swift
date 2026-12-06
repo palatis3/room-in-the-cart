@@ -7,6 +7,39 @@ import SQLite3
 @MainActor final class PantryPackModelRecoveryTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
     private func q(_ n: Int64) -> Quantity { .init(amount: try! Rational(n), unit: .count, originalLiteral: String(n)) }
+    func testSavedDinnerGroceryEffectUsesTheReviewedSelectionAndDestination() throws {
+        let shop = ShoppingLedger(title: "Mercado jueves")
+        let tortillas = MealIngredient(name: "Tortillas", quantity: q(4))
+        let beans = MealIngredient(name: "Frijoles", quantity: nil, checkedWithoutAmount: true)
+        let extra = MealIngredient(name: "Vino (opcional)", quantity: q(1))
+        let recipe = MealTemplate(title: "Tacos", ingredients: [tortillas, beans, extra])
+        let access = DinnerAccessContext(scope: .local(workspaceID: UUID()), actorID: "adult",
+            receiptOwner: String(repeating: "a", count: 64), shopID: shop.id, assignedShopperID: "adult",
+            canPlan: true, canReadBudget: false, hasPaidTools: false, roleRevision: 0,
+            verifiedAt: now, validUntil: now.addingTimeInterval(30))
+        for creating in [false, true] {
+            let data = LedgerWorkspace(shops: creating ? [] : [shop], mealTemplates: [recipe], selectedShopID: creating ? nil : shop.id)
+            func effect(omitting ids: Set<UUID>?) throws -> String {
+                let review = try SavedDinnerReview(recipe: recipe, action: .planTonight, workspace: data,
+                    access: access, phase: .draft, at: now, omittedIngredientIDs: ids, newList: creating ? shop : nil)
+                return review.plannedGroceryEffect(creatingList: creating)
+            }
+            XCTAssertEqual(try effect(omitting: []), creating
+                ? dinnerFormat("Create %@ and add all %lld ingredients.", shop.title, Int64(3))
+                : dinnerFormat("Add all %lld ingredients to %@.", Int64(3), shop.title))
+            // Suggested extras are omitted by default. An unmeasured ingredient still goes on the list.
+            XCTAssertEqual(try effect(omitting: nil), creating
+                ? dinnerFormat("Create %@ and add %lld of %lld ingredients.", shop.title, Int64(2), Int64(3))
+                : dinnerFormat("Add %lld of %lld ingredients to %@.", Int64(2), Int64(3), shop.title))
+            XCTAssertEqual(try effect(omitting: [tortillas.id, extra.id]), creating
+                ? dinnerFormat("Create %@ and add 1 of %lld ingredients.", shop.title, Int64(3))
+                : dinnerFormat("Add 1 of %lld ingredients to %@.", Int64(3), shop.title))
+            XCTAssertEqual(try effect(omitting: Set(recipe.ingredients.map(\.id))), creating
+                ? dinnerFormat("Create %@ with no groceries.", shop.title)
+                : dinnerFormat("No groceries will be added to %@.", shop.title))
+        }
+    }
+
     func testReceiptChecksAdultAndAnonymousPersonaOnTheSameInstallation() throws {
         let installation = UUID(), workspaceID = UUID()
         let adults = ["alice", "bea"].map {

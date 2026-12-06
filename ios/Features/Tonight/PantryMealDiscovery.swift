@@ -52,11 +52,46 @@ private func cookingQuantity(_ quantity: Quantity) -> String {
     return cookingAmount(quantity.amount) + " " + pantryUnit(quantity.unit, singular: quantity.amount > .zero && quantity.amount <= .one)
 }
 
+/// Availability describes one pantry food, never the amount already allocated
+/// to a recipe. Keep individual batches separate, even for mixed measurements.
+private func pantryMatchSummary(_ evidence: TonightMealModel.PantryMatchEvidence,
+                                ingredient: String, suggested: Bool) -> String {
+    switch evidence {
+    case .ambiguous:
+        return mealFormat("Several pantry foods could match %@. Choose one to check its amount.", ingredient)
+    case let .food(_, name, reserved, availability):
+        var parts = [suggested ? mealFormat("Possible match · %@", name) : name]
+        if reserved { parts.append(pantryMealText("Reservation recorded")) }
+        switch availability {
+        case .unknown:
+            parts.append(pantryMealText("Available amount unknown"))
+        case .noneFree:
+            parts.append(pantryMealText("None available"))
+        case let .measured(batches, partiallyUncounted):
+            let amounts = batches.map(cookingQuantity).formatted(.list(type: .and))
+            parts.append(mealFormat(batches.count == 1 ? "Available · %@" : "Available by batch · %@", amounts))
+            if partiallyUncounted { parts.append(pantryMealText("Other batches still need a count")) }
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
 /// Use the same reviewed rows on the feed and detail. A question about the stove
 /// must never erase a measured deficit, and an uncertain stock total has no deficit.
 @MainActor private func pantryCardEvidence(_ idea: TonightMealModel.PantryIdea) -> [String] {
     let recipe = idea.review.recipe
     var lines: [String] = []
+    // A reservation must be visible even when a different ingredient needs review.
+    // Keep other suggestions brief on the card. Each has its own row in the recipe.
+    let rows = idea.review.numericIngredients
+    let held = rows.filter { idea.evidenceByIngredient[$0.id]?.hasReservation == true }
+    let possible = rows.first { $0.foodID == nil && idea.evidenceByIngredient[$0.id] != nil }
+    let highlights = held.isEmpty ? possible.map { [$0] } ?? [] : held
+    for row in highlights {
+        guard let evidence = idea.evidenceByIngredient[row.id] else { continue }
+        let line = pantryMatchSummary(evidence, ingredient: row.ingredient.name, suggested: row.foodID == nil)
+        if !lines.contains(line) { lines.append(line) }
+    }
     if let row = idea.uncertainIngredients.first(where: \.needsShoppingCountReview) {
         lines.append(mealFormat("Recipe needs %@. Check that the pantry count uses the same measure.", row.ingredient.reviewedAmountLabel))
     }
@@ -94,12 +129,18 @@ private struct MealFacts: View {
     }
 }
 
-private struct MealStatus: View {
+struct PantryMealStatusView: View {
     let idea: TonightMealModel.PantryIdea?
     var body: some View {
         let ready = idea?.readiness == .ready
+        let symbol: String = switch idea?.readiness {
+        case .ready: "checkmark.circle.fill"
+        case .needsReview: "questionmark.circle"
+        case .missingOne, .missingSeveral: "cart"
+        case nil: "circle.dotted"
+        }
         VStack(alignment: .leading, spacing: 6) {
-            Label(pantryMealStatus(idea), systemImage: ready ? "checkmark.circle.fill" : "circle.dotted")
+            Label(pantryMealStatus(idea), systemImage: symbol)
                 .font(.headline)
             if let idea {
                 ForEach(Array(pantryCardEvidence(idea).enumerated()), id: \.offset) { _, line in
@@ -107,9 +148,9 @@ private struct MealStatus: View {
                 }
             }
         }
-        .foregroundStyle(idea == nil ? Theme.secondary : Theme.onSelection)
+        .foregroundStyle(ready ? Theme.onSelection : Theme.ink)
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(idea == nil ? Theme.canvas : Theme.selection, in: RoundedRectangle(cornerRadius: 12))
+        .background(ready ? Theme.selection : Theme.canvas, in: RoundedRectangle(cornerRadius: 12))
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }
@@ -143,7 +184,7 @@ struct PantryMealIdeaRow: View {
                         .foregroundStyle(Theme.action).accessibilityHidden(true)
                 }
                 MealFacts(recipe: recipe)
-                MealStatus(idea: idea)
+                PantryMealStatusView(idea: idea)
                 if let pantryHint { Text(verbatim: pantryHint).font(.subheadline).foregroundStyle(Theme.secondary) }
             }
             .padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
@@ -207,7 +248,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 12))
                                         .accessibilityHidden(true)
                                 }
-                                MealStatus(idea: current).accessibilityFocused($summaryFocused)
+                                PantryMealStatusView(idea: current).accessibilityFocused($summaryFocused)
                                     .accessibilityIdentifier("pantryMeals.state." + recipe.id.uuidString)
                                 if let current {
                                     forKitchen(current)
@@ -228,31 +269,34 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                 LabeledContent(tonightText("Would use from this batch"), value: ledgerQuantity(use.used))
                                 LabeledContent(tonightText("Unreserved amount left afterward"), value: ledgerQuantity(use.remaining))
                             }
-                            if !instructions.isEmpty, catalogOnly || current?.readiness == .ready {
-                                Button(pantryMealText("View cooking steps")) {
+                            if !instructions.isEmpty {
+                                let steps = Button(pantryMealText("View cooking steps")) {
                                     if reduceMotion { scroll.scrollTo(Anchor.step(0), anchor: .top) }
                                     else { withAnimation { scroll.scrollTo(Anchor.step(0), anchor: .top) } }
                                     if UIAccessibility.isVoiceOverRunning {
                                         Task { await Task.yield(); focusedStep = 0 }
                                     }
-                                }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantryMeals.viewMethod")
+                                }.accessibilityIdentifier("pantryMeals.viewMethod")
+                                if catalogOnly || current?.readiness == .ready {
+                                    steps.buttonStyle(PrimaryAction())
+                                } else {
+                                    steps.frame(minHeight: 44)
+                                }
                             }
                         }
-                        if current?.readiness == .ready { method }
-                        if let current {
-                            pantryEvidence(current)
-                        } else {
+                        if catalogOnly || current?.readiness != .ready {
                             Section(pantryMealText("Ingredients")) {
                                 ForEach(recipe.ingredients) { ingredient in
-                                    VStack(alignment: .leading) {
-                                        Text(verbatim: ingredient.name).font(.headline)
-                                        Text(verbatim: ingredient.reviewedAmountLabel).foregroundStyle(Theme.secondary)
-                                    }.accessibilityElement(children: .combine)
+                                    LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
+                                        .accessibilityElement(children: .combine)
                                 }
-                                Text(pantryMealText("Set up My Pantry to check what’s available for this meal."))
+                                if catalogOnly {
+                                    Text(pantryMealText("Set up My Pantry to check what’s available for this meal."))
+                                }
                             }
                         }
-                        if current?.readiness != .ready { method }
+                        method
+                        if let current { pantryEvidence(current) }
                         if current != nil, let actionIssue {
                             Text(actionIssue == .paidAccessRequired
                                  ? pantryMealText("You can read this saved recipe. Planning or shopping from it requires Household.")
@@ -351,6 +395,11 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                     Text(verbatim: ingredient.name).font(.headline)
                     Text(verbatim: mealFormat("Recipe needs %@", ingredient.reviewedAmountLabel))
                     if let row {
+                        if let stock = current.evidenceByIngredient[row.id], row.foodID != nil || stock == .ambiguous {
+                            Text(verbatim: pantryMatchSummary(stock, ingredient: ingredient.name, suggested: false))
+                                .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("pantryMeals.stock." + ingredient.id.uuidString)
+                        }
                         Text(verbatim: evidence(row)).font(.subheadline).foregroundStyle(Theme.secondary)
                             .accessibilityIdentifier("pantryMeals.evidence." + ingredient.id.uuidString)
                         if ingredient.checkedWithoutAmount != true {
@@ -462,9 +511,19 @@ struct PantryMealIdeaDetail<Memory: View>: View {
         if !candidates.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text(pantryMealText("Possible pantry matches")).font(.headline)
+                Text(pantryMealText("Only confirmed matches count toward this recipe."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 ForEach(candidates, id: \.0.id) { ingredient, food in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: mealFormat("%1$@ → %2$@", ingredient.name, food.packLabel ?? food.name))
+                        if let stock = current.evidenceByIngredient[ingredient.id] {
+                            if TonightMealModel.Food.nameKey(food.packLabel ?? food.name) != TonightMealModel.Food.nameKey(ingredient.name) {
+                                Text(verbatim: ingredient.name).fontWeight(.medium)
+                            }
+                            Text(verbatim: pantryMatchSummary(stock, ingredient: ingredient.name, suggested: false))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("pantryMeals.suggestion." + ingredient.id.uuidString)
+                        }
                         Button(pantryMealText("Skip this match")) {
                             change { try model.declineSuggestion(for: ingredient, in: recipe) }
                         }.buttonStyle(.borderless).frame(minHeight: 44, alignment: .leading)

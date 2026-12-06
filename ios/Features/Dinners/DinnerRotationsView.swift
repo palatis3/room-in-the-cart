@@ -44,15 +44,16 @@ struct DinnerRotationsView: View {
                 }
             } else {
                 Section {
-                    WorkingRecordHeading(dinnerText("Repeat your dinner routine"), detail: dinnerText("Sample rotation · Monday tacos, Wednesday soup"), systemImage: "calendar")
-                    Text(dinnerText("Household planners can save this pattern and choose which nights to use each week."))
-                        .font(.body).foregroundStyle(Theme.secondary)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(dinnerText("Sample rotation")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
+                        Text(dinnerText("Weeknight favorites")).marketJournalTitle(.title).accessibilityAddTraits(.isHeader)
+                        Text(dinnerText("Household planners can save this pattern and choose which nights to use each week."))
+                            .foregroundStyle(Theme.secondary)
+                    }.fixedSize(horizontal: false, vertical: true)
+                    LabeledContent(dinnerText("Monday"), value: dinnerText("Tacos"))
+                    LabeledContent(dinnerText("Wednesday"), value: dinnerText("Tomato soup"))
                 }
-                Section {
-                    DinnerDecisionButton(model: model, title: dinnerText("Choose dinners from last week"),
-                                         identifier: "dinner.rotation.repeatLastWeek", systemImage: "calendar.badge.clock") {
-                        DinnerRepeatWeekView(model: model, initialDate: weekStart)
-                    }
+                Section(dinnerText("Included with Free")) {
                     if #available(iOS 18, *) {
                         NavigationLink { DinnerTemplateEditor(model: model, purpose: .manual) } label: { manualDinnerLabel }
                             .accessibilityIdentifier("dinner.rotation.manual")
@@ -65,7 +66,15 @@ struct DinnerRotationsView: View {
                         .accessibilityFocused($manualDinnerFocused)
                         .disabled(!model.editable)
                     }
-                    if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.rotation.membership", origin: .rotations) }
+                    DinnerDecisionButton(model: model, title: dinnerText("Choose dinners from last week"),
+                                         identifier: "dinner.rotation.repeatLastWeek", systemImage: "calendar.badge.clock") {
+                        DinnerRepeatWeekView(model: model, initialDate: weekStart)
+                    }
+                }.disabled(!model.editable)
+                if let household {
+                    Section {
+                        HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.rotation.membership", origin: .rotations)
+                    }
                 }
             }
             DinnerFeedback(model: model)
@@ -213,6 +222,7 @@ struct DinnerRotationEditor: View {
 
 struct DinnerRotationReview: View {
     @ObservedObject var model: DinnerFeatureModel
+    @EnvironmentObject private var pickup: PickupModel
     @State private var rotation: DinnerRotation
     @State private var owner: DinnerFeatureModel.EditorIdentity?
     @State private var start: Date
@@ -230,26 +240,32 @@ struct DinnerRotationReview: View {
         let authorized = owner != nil && model.editorIdentity == owner && model.paid
         WorkingForm {
             if authorized, let shop = model.shop, model.state.rotations.contains(rotation),
-               let first = try? MealDay(date: start, timeZoneIdentifier: shop.basis.timeZoneIdentifier) {
+               let first = try? MealDay(date: start, timeZoneIdentifier: shop.basis.timeZoneIdentifier),
+               let current = try? model.currentMeals(pickup: pickup) {
                 Section {
+                    JournalSourceLabel(kind: .shoppingList, title: dinnerDestinationLabel(shop, in: model.workspace))
                     DatePicker(dinnerText("Week starting"), selection: $start, displayedComponents: .date)
                         .environment(\.timeZone, TimeZone(identifier: first.timeZoneIdentifier) ?? .current)
                 } footer: { Text(DinnerWeekDate.zoneLabel(first, locale: locale)) }
                 Section {
                     ForEach(rotation.entries) { entry in
+                        let recipe = model.state.acceptedDinners.first { $0.id == entry.acceptedDinnerID }?.template
                         Toggle(isOn: Binding(get: { selected.contains(entry.id) }, set: { include in
                             if include { selected.insert(entry.id) } else { selected.remove(entry.id) }
                         })) {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(model.state.acceptedDinners.first { $0.id == entry.acceptedDinnerID }?.template.title ?? dinnerText("Unavailable dinner")).font(.headline)
+                                Text(verbatim: recipe?.title ?? dinnerText("Unavailable dinner")).font(.headline)
+                                if let recipe { Text(dinnerFormat("Servings: %@", recipe.servings.description)).font(.subheadline) }
                                 if let day = try? entry.scheduledDay(starting: first) {
                                     Text(DinnerWeekDate.label(day, locale: locale)).font(.subheadline)
+                                    DinnerNightContext(day: day, current: current)
                                 } else { Text(dinnerText("Unscheduled")) }
                                 if entry.pinned { Text(dinnerText("Pinned")).font(.caption) }
-                            }
-                        }
+                            }.fixedSize(horizontal: false, vertical: true)
+                        }.disabled(recipe == nil)
                     }
-                } footer: { Text(dinnerText("Select only the entries you want to add. Existing chosen dinners remain unchanged.")) }
+                } header: { Text(dinnerText("Choose rotation nights")) }
+                  footer: { DinnerSelectionSummary(count: selected.count) }
                 Section {
                     Button(dinnerText("Preview selected nights")) {
                         showPreview = model.previewRotation(rotation, selected: rotation.entries.filter { selected.contains($0.id) }.map(\.id), start: first)

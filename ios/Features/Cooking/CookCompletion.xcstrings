@@ -1,6 +1,57 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "All steps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All steps"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los pasos"
+          }
+        }
+      }
+    },
+    "Before cooking": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before cooking"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antes de cocinar"
+          }
+        }
+      }
+    },
+    "After cooking": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After cooking"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después de cocinar"
+          }
+        }
+      }
+    },
     "Timers · %1$lld/%2$lld done": {
       "extractionState": "manual",
       "localizations": {

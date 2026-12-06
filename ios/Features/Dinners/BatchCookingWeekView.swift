@@ -71,6 +71,7 @@ struct BatchCookingWeekView: View {
                     BatchWeekResult(model: model, pickup: pickup, proposal: review.preview.proposal, week: review.week,
                                     saved: false, currentCovered: review.evidence.covered)
                     Button(dinnerText("Confirm cooking sessions and groceries")) { Task { await apply(review) } }
+                        .buttonStyle(PrimaryAction())
                         .disabled(saving || !model.editable || review.preview.needsPurchaseAmendment)
                     Button(dinnerText("Edit week")) { self.review = nil }.disabled(saving)
                 } else {
@@ -83,6 +84,7 @@ struct BatchCookingWeekView: View {
             }
         }
         .navigationTitle(dinnerText("Two cooking sessions"))
+        .navigationBarTitleDisplayMode(.inline)
         .dinnerAccess(model)
     }
 
@@ -91,12 +93,16 @@ struct BatchCookingWeekView: View {
         if weekDays.count == 7 {
             ForEach(0..<2, id: \.self) { index in
                 Section(dinnerFormat("Cooking session %d", index + 1)) {
-                    Picker(dinnerText("Cook on"), selection: $offsets[index]) {
-                        ForEach(weekDays.indices, id: \.self) { Text(dinnerDay(weekDays[$0])).tag($0) }
+                    DinnerOptionField(title: dinnerText("Cook on")) {
+                        Picker(dinnerText("Cook on"), selection: $offsets[index]) {
+                            ForEach(weekDays.indices, id: \.self) { Text(dinnerDay(weekDays[$0])).tag($0) }
+                        }
                     }
-                    Picker(dinnerText("Accepted dinner"), selection: $recipes[index]) {
-                        Text(dinnerText("Select dinner")).tag(UUID?.none)
-                        ForEach(model.state.acceptedDinners) { Text(verbatim: $0.template.title).tag(Optional($0.id)) }
+                    DinnerOptionField(title: dinnerText("Accepted dinner")) {
+                        Picker(dinnerText("Accepted dinner"), selection: $recipes[index]) {
+                            Text(dinnerText("Select dinner")).tag(UUID?.none)
+                            ForEach(model.state.acceptedDinners) { Text(verbatim: $0.template.title).tag(Optional($0.id)) }
+                        }
                     }
                 }
             }
@@ -111,6 +117,7 @@ struct BatchCookingWeekView: View {
                 }
             }
             Button(dinnerText("Review portions and groceries")) { prepare() }
+                .buttonStyle(PrimaryAction())
                 .disabled(recipes.contains(nil) || offsets[0] >= offsets[1] || !model.editable)
         }
     }
@@ -264,18 +271,29 @@ private struct BatchWeekResult: View {
             let cooks = meals.map { cook(for: $0) }
             let unchanged = meals.map { self.unchanged($0) }
             let status = unchanged.contains(false) ? nil : reconciliation(cooks)
+            Section {
+                Text(dinnerText(saved ? "Saved cooking plan" : "Review cooking plan"))
+                    .font(.headline).accessibilityAddTraits(.isHeader)
+                if let shop = model.shop, shop.id == proposal.shopID {
+                    JournalSourceLabel(kind: .shoppingList, title: shop.title)
+                }
+            }
             ForEach(meals.indices, id: \.self) { i in
                 Section(dinnerFormat("Cooking session %d", i + 1)) {
-                    Text(verbatim: meals[i].template.title).font(.headline)
-                    if let day = meals[i].day { Text(dinnerDay(day)) }
-                    Text(dinnerFormat("Plan to cook %d portions", week.target(for: i)))
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(verbatim: meals[i].template.title).marketJournalTitle(.title2)
+                        if let day = meals[i].day { Text(dinnerDay(day)).foregroundStyle(Theme.secondary) }
+                        Text(dinnerFormat("Plan to cook %d portions", week.target(for: i)))
+                        if let made = cooks[i]?.servingsMade {
+                            Text(dinnerFormat("Recorded yield: %@ portions", made.description)).font(.headline)
+                        }
+                    }
                     if meals[i].template.recipeSteps?.isEmpty == false {
                         Text(dinnerText("Shopping amounts use the batch size. Check amounts written in the original cooking steps."))
                     }
                     if !unchanged[i] {
                         Text(dinnerText("This session changed after the groceries were approved. Review the current dinner before using the portion plan."))
                     }
-                    if let made = cooks[i]?.servingsMade { Text(dinnerFormat("Recorded yield: %@ portions", made.description)) }
                     ForEach(meals[i].template.ingredients) { ingredient in
                         LabeledContent(ingredient.name, value: dinnerQuantity(ingredient.quantity))
                     }
@@ -309,7 +327,8 @@ private struct BatchWeekResult: View {
                                 Text(dinnerFormat("Already covered by reserved dinner portions: %d", min(week.days[i].diners, coverage[i])))
                             }
                             if let gaps = status?.gaps, gaps[i].diners + gaps[i].lunches > 0 {
-                                Text(dinnerFormat("Uncovered: %d dinner, %d lunch", gaps[i].diners, gaps[i].lunches)).bold()
+                                Text(dinnerFormat("Uncovered: %d dinner, %d lunch", gaps[i].diners, gaps[i].lunches))
+                                    .font(.headline).foregroundStyle(Theme.warning)
                             }
                         }
                     }

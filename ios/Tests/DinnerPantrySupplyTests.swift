@@ -118,6 +118,36 @@ import LocalStore
         XCTAssertEqual(workspace.shops[0].contributions.map(\.quantity), [q(4), q(2)])
     }
 
+    func testDinnerMatchesCheckPartialCountsUntilMeasuredStockCoversTheWholeNeed() async throws {
+        let fixture = try await activate([]), food = UUID()
+        let counted = try await add(fixture, foodID: food, count: .exact(q(1)))
+        let unknown = try await add(fixture, foodID: food, count: .someLeft)
+        var shop = ShoppingLedger()
+        let recipe = MealTemplate(title: "Wrap dinner", ingredients: [.init(name: "Wraps", quantity: q(3))])
+        let dinner = try shop.chooseMeal(recipe)
+        let workspace = LedgerWorkspace(shops: [shop], mealTemplates: [recipe], selectedShopID: shop.id)
+        let check = try DinnerShoppingCheck(shop: shop, occurrenceID: dinner, savedTemplates: [recipe])
+        func verify(_ expected: DinnerShoppingCheck.Remainder, partial: Bool) async throws {
+            let snapshot = try await fixture.repository.load(at: now)
+            let input = try TonightMealModel.input(workspace: workspace, ledgerRevision: 1,
+                context: .init(snapshot: snapshot, mapping: fixture.mapping, asOf: now), sources: [])
+            XCTAssertEqual(input.partiallyUncountedFoods.contains(food), partial)
+            let estimate = try check.review(matches: [check.recipe.ingredients[0].id: food],
+                input: input, workspace: workspace, journeys: [])
+            let picker = try DinnerShoppingCheck.reviewProducts(recipe: recipe, matches: [recipe.ingredients[0].id: food],
+                input: input, profile: nil)
+            for result in [estimate, picker] {
+                XCTAssertEqual(result.ingredients.map(DinnerShoppingCheck.remainder), [expected])
+            }
+        }
+        try await verify(.checkAmount, partial: true)
+        try await recount(fixture, lotID: counted, count: .exact(q(3)))
+        try await verify(.covered, partial: true)
+        try await recount(fixture, lotID: counted, count: .exact(q(1)))
+        try await recount(fixture, lotID: unknown, count: .exact(q(1)))
+        try await verify(.buy(q(1)), partial: false)
+    }
+
     func testNoJourneyPantryAndQualitativeObservationNeverUseOldNumericCount() async throws {
         let f = try await activate([]), shop = ShoppingLedger(), food = UUID(), scope = UUID()
         let lot = try await add(f, foodID: food, count: .exact(q(6)))

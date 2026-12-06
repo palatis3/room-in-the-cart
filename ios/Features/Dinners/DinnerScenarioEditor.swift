@@ -26,7 +26,7 @@ struct DinnerScenarioEditor: View {
     }
     private func reviewScenarios() {
         do {
-            guard let shop = model.shop else { return }
+            guard model.editable, model.budgetVisible, let shop = model.shop else { throw DinnerPlanningError.forbidden }
             guard leftoversCurrent else { throw DinnerPlanningError.stalePreview }
             if let library {
                 guard target == library.target else { throw DinnerPlanningError.stalePreview }
@@ -81,8 +81,13 @@ struct DinnerScenarioEditor: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                 }
-                Text(dinnerText("Compare complete dinner plans using evidence you review here. Names alone never match ingredients, pantry food or packs."))
-                Text(dinnerText("Manual dinner entry stays available without paid tools or price evidence."))
+                if let shop = model.shop {
+                    JournalSourceLabel(kind: .shoppingList, title: dinnerDestinationLabel(shop, in: model.workspace))
+                        .foregroundStyle(Theme.secondary)
+                }
+                Text(dinnerText("What would each dinner plan cost?")).marketJournalTitle(.title2)
+                Text(dinnerText("Match each ingredient to a product. Compare whole packs at checkout with the value of the portions you use."))
+                    .fixedSize(horizontal: false, vertical: true)
                 NavigationLink(dinnerText("Add a manual dinner")) { DinnerTemplateEditor(model: model, purpose: .manual) }
             }
             if model.state.acceptedDinners.isEmpty {
@@ -218,10 +223,11 @@ struct DinnerScenarioEditor: View {
                     TextField(dinnerText("Available minutes, optional"), text: $draft.availableMinutes)
                     Text(dinnerText("Enter the remaining elapsed preparation after any completed steps. Missing timing cannot prove a plan is feasible."))
                 }
-                Section {
-                    Button(dinnerText("Review complete scenarios")) {
-                        reviewScenarios()
-                    }.disabled(!model.editable || library?.candidates.isEmpty == true)
+                if library == nil {
+                    Section {
+                        Button(dinnerText("Review complete scenarios"), action: reviewScenarios)
+                            .buttonStyle(PrimaryAction()).disabled(!model.editable)
+                    }
                 }
             }
             DinnerFeedback(model: model)
@@ -230,7 +236,9 @@ struct DinnerScenarioEditor: View {
              .toolbar {
                 if let library, !library.candidates.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
-                        Button(dinnerText("Review"), action: reviewScenarios).accessibilityIdentifier("dinnerScenarioReview")
+                        Button(dinnerText("Review"), action: reviewScenarios)
+                            .disabled(!model.editable)
+                            .accessibilityIdentifier("dinnerScenarioReview")
                     }
                 }
             }

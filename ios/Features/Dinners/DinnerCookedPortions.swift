@@ -26,7 +26,10 @@ struct DinnerCookedPortionsLabel: View {
             Text(cookCompletionText(claim.cookedDinner?.servedAt == nil ? "Reserved cooked portions" : "Cooked portions served") +
                 " · " + (claim.amount?.amount.description ?? "—"))
                 .foregroundStyle(Theme.secondary)
-        }.accessibilityElement(children: .combine)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -85,7 +88,13 @@ struct DinnerCookedPortionsView: View {
             }
             if actor != nil, let claim, let dinner = claim.cookedDinner {
                 Section {
-                    Text(verbatim: claim.name).font(.system(.title2, design: .serif, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(cookCompletionText(dinner.servedAt == nil ? "Reserved cooked portions" : "Cooked portions served"))
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onSelection)
+                            .padding(.horizontal, 9).padding(.vertical, 5)
+                            .background(Theme.selection, in: RoundedRectangle(cornerRadius: 7))
+                        Text(verbatim: claim.name).marketJournalTitle(.title2)
+                    }
                     LabeledContent(cookCompletionText("Dinner day"), value: dinnerDay(dinner.day))
                     LabeledContent(cookCompletionText("Portions for dinner"), value: claim.amount?.amount.description ?? "—")
                     if let served = dinner.servedAt {
@@ -98,8 +107,10 @@ struct DinnerCookedPortionsView: View {
                 }
                 if dinner.servedAt == nil {
                     Section(cookCompletionText("Change this dinner")) {
-                        DatePicker(cookCompletionText("New dinner day"), selection: $date, displayedComponents: .date)
-                            .environment(\.timeZone, TimeZone(identifier: dinner.day.timeZoneIdentifier) ?? .current)
+                        DinnerOptionField(title: cookCompletionText("New dinner day")) {
+                            DatePicker(cookCompletionText("New dinner day"), selection: $date, displayedComponents: .date)
+                                .environment(\.timeZone, TimeZone(identifier: dinner.day.timeZoneIdentifier) ?? .current)
+                        }
                         Button(cookCompletionText("Move dinner")) {
                             if let day = try? MealDay(date: date, timeZoneIdentifier: dinner.day.timeZoneIdentifier) {
                                 begin(.move(day), claim: claim)
@@ -123,6 +134,7 @@ struct DinnerCookedPortionsView: View {
             }
         }.privacySensitive()
         .navigationTitle(cookCompletionText("Leftover dinner"))
+        .navigationBarTitleDisplayMode(.inline)
         .onChange(of: claim?.cookedDinner?.day, initial: true) { _, day in
             if let day, let saved = day.date {
                 if let suggestedDay, suggestedDay.timeZoneIdentifier == day.timeZoneIdentifier,

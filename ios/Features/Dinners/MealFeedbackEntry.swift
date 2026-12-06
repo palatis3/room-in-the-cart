@@ -80,8 +80,9 @@ private struct MealFeedbackEditor: View {
     var body: some View {
         WorkingForm {
             Section {
-                Text(title).font(.headline)
+                Text(verbatim: title).marketJournalTitle(.title2)
                 Text(dinnerText("Choose any reactions you want to keep for future meal suggestions."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 ForEach(MealReaction.allCases, id: \.self) { reaction in
                     Toggle(name(reaction), isOn: Binding(get: { reactions.contains(reaction) }, set: { selected in
                         if selected { reactions.insert(reaction) } else { reactions.remove(reaction) }
@@ -94,6 +95,7 @@ private struct MealFeedbackEditor: View {
             Section {
                 if failed { Text(dinnerText("Feedback changed or could not be saved. Reopen this meal to review it.")) }
                 Button(dinnerText("Save private feedback")) { submit(reactions) }
+                    .buttonStyle(PrimaryAction())
                     .disabled(reactions == Set(original?.reactions ?? [])).accessibilityIdentifier("mealFeedback.save")
                 if original != nil {
                     Button(dinnerText("Remove my feedback"), role: .destructive) { submit([]) }

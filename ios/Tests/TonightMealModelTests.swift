@@ -508,6 +508,63 @@ extension TonightMealModelTests {
             foods: foods, freeLots: lots, unresolvedFoods: [], sources: [])
     }
 
+    func testPantrySuggestionKeepsReservationSeparateFromVerifiedAvailability() async throws {
+        let ingredient = MealIngredient(name: "Tortillas", quantity: q(4))
+        let recipe = MealTemplate(title: "Wraps", ingredients: [ingredient])
+        let stock = freshPantry([(ingredient.name, q(2))], workspace: .init(mealTemplates: [recipe]))
+        let food = stock.foods[0]
+        let model = TonightMealModel()
+        typealias Evidence = TonightMealModel.PantryMatchEvidence
+        @MainActor func check(lots: [ConfirmedStockLot], unresolved: Bool = false, partial: Bool = false,
+                   zero: Bool = false, expected: Evidence.Availability) async throws {
+            let next = TonightMealModel.Input(workspace: stock.workspace, ledgerRevision: 1, basis: stock.basis,
+                foods: stock.foods, freeLots: lots, unresolvedFoods: unresolved ? [food.id] : [], sources: [],
+                reservedFoods: [food.id], partiallyUncountedFoods: partial ? [food.id] : [],
+                confirmedZeroFoods: zero ? [food.id] : [])
+            await model.refresh(authorize: { true }, load: { next })
+            let idea = try XCTUnwrap(model.pantryIdeas.first { $0.id == recipe.id })
+            XCTAssertEqual(idea.evidenceByIngredient[ingredient.id],
+                           .food(id: food.id, name: food.name, reserved: true, availability: expected))
+            XCTAssertFalse(idea.hasKitchenLead)
+            XCTAssertTrue(model.matches.isEmpty)
+            XCTAssertEqual(model.input, next)
+        }
+        try await check(lots: [], zero: true, expected: .noneFree)
+        try await check(lots: [], expected: .unknown)
+        try await check(lots: stock.freeLots, expected: .measured(batches: [q(2)], partiallyUncounted: false))
+        try await check(lots: stock.freeLots, partial: true, expected: .measured(batches: [q(2)], partiallyUncounted: true))
+        try await check(lots: [], partial: true, expected: .unknown)
+        try await check(lots: stock.freeLots, unresolved: true, expected: .unknown)
+        await model.refresh(authorize: { false }, load: { stock })
+        XCTAssertNil(model.input)
+        XCTAssertTrue(model.pantryIdeas.isEmpty)
+    }
+
+    func testSameNamePantryCandidatesNeverShareAReservationOrBalance() async throws {
+        let ingredient = MealIngredient(name: "Tortillas", quantity: q(4))
+        let recipe = MealTemplate(title: "Wraps", ingredients: [ingredient])
+        let stock = freshPantry([(ingredient.name, q(1)), (ingredient.name, q(3))],
+                                workspace: .init(mealTemplates: [recipe]))
+        let held = stock.foods[0], free = stock.foods[1]
+        let input = TonightMealModel.Input(workspace: stock.workspace, ledgerRevision: 1, basis: stock.basis,
+            foods: stock.foods, freeLots: [stock.freeLots[1]], unresolvedFoods: [], sources: [],
+            reservedFoods: [held.id], confirmedZeroFoods: [held.id])
+        let model = TonightMealModel()
+        await model.refresh(authorize: { true }, load: { input })
+        @MainActor func evidence() throws -> TonightMealModel.PantryMatchEvidence {
+            try XCTUnwrap(model.pantryIdeas.first { $0.id == recipe.id }?.evidenceByIngredient[ingredient.id])
+        }
+        XCTAssertEqual(try evidence(), .ambiguous)
+        XCTAssertThrowsError(try model.confirmSuggestions([ingredient.id: held.id], for: recipe))
+        XCTAssertTrue(model.matches.isEmpty)
+        try model.match(recipeID: recipe.id, ingredientID: ingredient.id, foodID: free.id)
+        XCTAssertEqual(try evidence(), .food(id: free.id, name: free.name, reserved: false,
+                                             availability: .measured(batches: [q(3)], partiallyUncounted: false)))
+        try model.match(recipeID: recipe.id, ingredientID: ingredient.id, foodID: held.id)
+        XCTAssertEqual(try evidence(), .food(id: held.id, name: held.name, reserved: true, availability: .noneFree))
+        XCTAssertEqual(model.input, input)
+    }
+
     func testFreshCatalogConfirmsExactFormsTogetherChecksEquipmentAndNeverUsesARecipeSlot() async throws {
         let recipe = DinnerPatternCatalog.patterns[0]
         let rows = Array(zip(["Arroz cocido", "Frijoles cocidos", "Granos de elote"], try recipe.ingredients.map { try XCTUnwrap($0.quantity) }))

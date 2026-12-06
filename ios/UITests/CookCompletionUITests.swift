@@ -51,8 +51,8 @@ import XCTest
         fill(app.textFields["ledgerDinnerServings"], "2", at: CGVector(dx: 0.75, dy: 0.72))
         let ingredient = textInputs.matching(NSPredicate(format: "identifier BEGINSWITH 'ingredient.' AND identifier ENDSWITH '.name'")).firstMatch
         fill(ingredient, "Rice")
-        // Review follows the night selection, above the ingredient we just edited.
-        tapVisibleFormControl(app.buttons["ledgerReviewDinner"], in: "Manual dinner", towardTopWhenAbsent: true,
+        // Review follows the ingredients, below the field we just edited.
+        tapVisibleFormControl(app.buttons["ledgerReviewDinner"], in: "Manual dinner", towardTopWhenAbsent: false,
                               captureName: "Manual dinner Review above tab bar")
         XCTAssertTrue(app.navigationBars["Dinner preview"].waitForExistence(timeout: 4), app.debugDescription)
         captureScreen("Dinner preview opened from the visible Review button")
@@ -125,11 +125,11 @@ import XCTest
         reaction.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         XCTAssertEqual(reaction.value as? String, "1")
         tap(app.buttons["mealFeedback.save"])
-        XCTAssertTrue(app.staticTexts["cook.saved"].waitForExistence(timeout: 10), app.debugDescription)
+        revealSavedReceiptRow(saved)
         tap(app.buttons["cook.mealFeedback"])
         XCTAssertTrue(app.buttons["mealFeedback.remove"].waitForExistence(timeout: 10), app.debugDescription)
         tap(app.buttons["mealFeedback.remove"])
-        XCTAssertTrue(app.staticTexts["cook.saved"].waitForExistence(timeout: 10), app.debugDescription)
+        revealSavedReceiptRow(saved)
         tap(app.buttons["Close"]); tap(app.buttons["cooking.finish"])
         XCTAssertTrue(app.staticTexts["cook.saved"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(app.buttons["cook.confirm"].exists, "Saved cooking cannot be recorded twice")
@@ -142,17 +142,21 @@ import XCTest
         // The covered cooking screen also has Cancel. Dismiss the visible
         // resolution sheet so its onDismiss reload can publish the saved status.
         tap(app.navigationBars["Review unresolved ingredient use"].buttons["Cancel"])
-        // On a compact phone the saved Form retains its previous scroll offset.
-        // Its status row can be virtualized above the viewport after dismissal.
         let savedStatus = app.staticTexts["cook.inventoryStatus"]
-        for _ in 0..<8 {
-            if savedStatus.exists && savedStatus.isHittable { break }
-            app.collectionViews.firstMatch.swipeDown()
-        }
-        XCTAssertTrue(savedStatus.exists && savedStatus.isHittable, app.debugDescription)
+        revealSavedReceiptRow(savedStatus)
         let resolved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "Inventory changes recorded."), object: savedStatus)
         XCTAssertEqual(XCTWaiter.wait(for: [resolved], timeout: 10), .completed, app.debugDescription)
         XCTAssertFalse(app.buttons["cook.resolution.open"].exists, "The original unresolved history must not appear as unfinished after resolution")
+    }
+    private func revealSavedReceiptRow(_ row: XCUIElement) {
+        // The receipt preserves the shopper's position after a sheet closes.
+        // Its heading and status may be above the Form's materialized rows.
+        XCTAssertTrue(app.navigationBars["Record cooking"].waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<8 {
+            if row.exists && row.isHittable { return }
+            app.collectionViews.firstMatch.swipeDown()
+        }
+        XCTAssertTrue(row.exists && row.isHittable, app.debugDescription)
     }
     private func captureScreen(_ name: String) {
         let screenshot = XCTAttachment(screenshot: app.screenshot())

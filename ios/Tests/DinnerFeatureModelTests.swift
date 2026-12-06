@@ -20,6 +20,27 @@ import CoreDomain
     }
 }
 @MainActor final class DinnerFeatureModelTests: XCTestCase {
+    func testDinnerShoppingCheckKeepsTheRecipeWhenAGroceryIsInTrash() throws {
+        let amount = Quantity(amount: try Rational(1), unit: .count, originalLiteral: "1")
+        let recipe = MealTemplate(title: "Tacos", ingredients: [
+            MealIngredient(name: "Avocado", quantity: amount), MealIngredient(name: "Tortillas", quantity: amount)
+        ])
+        var shop = ShoppingLedger(title: ledgerText("Shopping list"))
+        let meal = try shop.chooseMeal(recipe)
+        let line = try XCTUnwrap(shop.lines.first { $0.name == "Avocado" })
+        func current() throws -> DinnerShoppingCheck {
+            try DinnerShoppingCheck(shop: shop, occurrenceID: meal, savedTemplates: [])
+        }
+        XCTAssertEqual(dinnerListCaption(shop.title), shop.title)
+        XCTAssertTrue(try current().ingredientsInTrash(in: shop).isEmpty)
+        try shop.trash(lineID: line.id)
+        let check = try current()
+        XCTAssertEqual(check.recipe.ingredients.map(\.name), ["Avocado", "Tortillas"])
+        XCTAssertEqual(check.ingredientsInTrash(in: shop).map(\.name), ["Avocado"])
+        try shop.restore(lineID: line.id)
+        XCTAssertTrue(try current().ingredientsInTrash(in: shop).isEmpty)
+    }
+
     func testStoreQuoteEditsUseSavedPesosAndRejectAChangedShopCurrency() throws {
         var draft = DinnerStoreDraft()
         draft.storeID = "Market"; draft.branch = "Centro"; draft.source = "App"; draft.label = "Market"
@@ -540,6 +561,36 @@ import CoreDomain
         let applied = await model.applyPreview(); XCTAssertFalse(applied)
         XCTAssertEqual(model.shop?.contributions.first?.quantity?.amount, try Rational(6))
     }
+    func testUpcomingDinnerUsesLocalDaysAndNeverOffersAnEmptySlotOverOtherPlans() async throws {
+        let (store, model) = fixture()
+        let start = try MealDay(year: 2026, month: 10, day: 31, timeZoneIdentifier: "America/Los_Angeles")
+        let days = try model.week(start: start).days
+        XCTAssertEqual(days.prefix(3).map { $0.day.iso8601 }, ["2026-10-31", "2026-11-01", "2026-11-02"])
+        let tomorrow = days[1].day
+        let empty = DinnerHomeNight(day: days[1], current: DinnerCurrentMeals(all: []))
+        XCTAssertEqual(empty.action(canPlan: true), .add(tomorrow))
+        XCTAssertEqual(empty.action(canPlan: false), .week(tomorrow))
+        let choice = PlannedDinner(template: try recipe(), day: tomorrow)
+        XCTAssertTrue(model.prepare([.choose(choice)]))
+        let applied = await model.applyPreview()
+        XCTAssertTrue(applied)
+        let meal = try XCTUnwrap(model.shop?.mealOccurrences.first)
+        let current = DinnerCurrentMeals(all: [.original(meal)])
+        let planned = DinnerHomeNight(day: try model.week(start: start).days[1], current: current)
+        XCTAssertEqual(planned.action(canPlan: true), .planned(meal.id))
+        let origin = try XCTUnwrap(model.chosenMealsOrigin)
+        let note = DinnerWeekNote(shopID: origin.shopID, day: tomorrow, kind: .away, text: "Away")
+        let saved = await model.saveNote(note, editor: try XCTUnwrap(model.editorIdentity))
+        XCTAssertTrue(saved)
+        let away = DinnerHomeNight(day: try model.week(start: start).days[1], current: current)
+        XCTAssertTrue(away.away)
+        XCTAssertEqual(away.action(canPlan: true), .week(tomorrow))
+        let count = store.commits
+        store.sourceWorkspaceID = UUID()
+        XCTAssertEqual(model.chosenMealsAccess(for: origin, saving: false), .close)
+        XCTAssertEqual(store.commits, count)
+    }
+
     func testAwayNoteDoesNotRemoveDinner() async throws {
         let (_, model) = fixture()
         XCTAssertTrue(model.prepare([.choose(PlannedDinner(template: try recipe()))])); _ = await model.applyPreview()

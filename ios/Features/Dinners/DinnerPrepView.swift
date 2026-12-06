@@ -23,10 +23,14 @@ struct DinnerPrepSection: View {
             Section(dinnerPlanText("Dinner prep")) {
                 if let saved {
                     let key = DinnerPrepAlerts.key(workspace: workspace, task: saved.id)
-                    Text(saved.instruction)
-                    if let date = try? saved.dueDate() {
-                        Text(dinnerStoreSlot(date, zoneID: saved.dinnerDay.timeZoneIdentifier))
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(verbatim: saved.instruction).font(.headline)
+                        if let date = try? saved.dueDate() {
+                            Text(dinnerStoreSlot(date, zoneID: saved.dinnerDay.timeZoneIdentifier))
+                                .foregroundStyle(Theme.secondary)
+                        }
                     }
+                    .accessibilityElement(children: .combine)
                     if let completed = saved.completedAt {
                         Text(dinnerPlanFormat("Completed %@", dinnerStoreSlot(completed, zoneID: saved.dinnerDay.timeZoneIdentifier)))
                     } else {
@@ -37,7 +41,15 @@ struct DinnerPrepSection: View {
                                     Task { await model.savePrep(saved.moved(to: day), previous: saved, mealID: meal.id, revision: revision, editor: editor) }
                                 }
                             }
-                        } else if canScheduleAlerts {
+                        }
+                        Button(dinnerPlanText("Mark prep complete")) {
+                            Task {
+                                if await model.savePrep(saved, previous: saved, mealID: meal.id, revision: revision, editor: editor, completing: true) {
+                                    alerts.setEnabled(false, key: key)
+                                }
+                            }
+                        }
+                        if saved.dinnerDay == meal.scheduledDay && canScheduleAlerts {
                             Button(dinnerPlanText(alerts.enabled.contains(key) ? "Turn off prep alert" : "Enable prep alert on this device")) {
                                 if alerts.enabled.contains(key) { alerts.setEnabled(false, key: key); denied = false }
                                 else {
@@ -53,13 +65,6 @@ struct DinnerPrepSection: View {
                                 Text(dinnerPlanText("The alert is unavailable. Your prep task is saved here."))
                             }
                         }
-                        Button(dinnerPlanText("Mark prep complete")) {
-                            Task {
-                                if await model.savePrep(saved, previous: saved, mealID: meal.id, revision: revision, editor: editor, completing: true) {
-                                    alerts.setEnabled(false, key: key)
-                                }
-                            }
-                        }
                         Button(dinnerPlanText("Remove prep task"), role: .destructive) {
                             Task {
                                 if await model.savePrep(nil, previous: saved, mealID: meal.id, revision: revision, editor: editor) {
@@ -69,7 +74,10 @@ struct DinnerPrepSection: View {
                         }
                     }
                 } else if let day = meal.scheduledDay {
-                    TextField(dinnerPlanText("Prep instruction"), text: $instruction, axis: .vertical)
+                    WorkingField(dinnerPlanText("Prep instruction")) {
+                        TextField("", text: $instruction, axis: .vertical)
+                            .textFieldStyle(WorkingInputStyle())
+                    }
                     Stepper(dinnerPlanFormat("Days before dinner: %lld", Int64(days)), value: $days, in: 0...7)
                     Picker(dinnerPlanText("Local prep time"), selection: $hour) {
                         ForEach(0..<24, id: \.self) { number in
@@ -82,7 +90,7 @@ struct DinnerPrepSection: View {
                         Text(dinnerStoreSlot(date, zoneID: day.timeZoneIdentifier))
                         Button(dinnerPlanText("Save prep task")) {
                             Task { await model.savePrep(draft, previous: nil, mealID: meal.id, revision: revision, editor: editor) }
-                        }.disabled(instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || instruction.utf8.count > 512)
+                        }.buttonStyle(PrimaryAction()).disabled(instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || instruction.utf8.count > 512)
                     } else { Text(dinnerPlanText("Choose another hour for this local clock change.")) }
                 } else { Text(dinnerPlanText("Date this dinner to add a prep task.")) }
             }.disabled(!model.editable)
@@ -103,63 +111,72 @@ struct DinnerPrepAgenda: View {
         let journey = pickup.journeys.first { $0.id == shop.id }
         guard journey?.closedAt == nil else { return [] }
         let meals = Set(current.all.compactMap { row -> UUID? in
-            guard case .original(let meal) = row, meal.carryover == nil else { return nil }
+            guard case .original(let meal) = row, !meal.isHidden, meal.carryover == nil else { return nil }
             return meal.id
         })
         let cooked = Set((journey?.cookedMeals ?? []).filter(\.isActive).map(\.draft.meal.id))
         return meals.subtracting(cooked)
     }
-    var body: some View {
+    private struct AgendaRow: Identifiable {
+        enum ID: Hashable { case task(UUID), schedule(UUID) }
+        let id: ID
+        let meal: MealOccurrence
+        let action: String
+        let due: Date?
+        let warning: String?
+    }
+
+    // Interleave tasks and cooking steps by their next action, not the eventual serving time.
+    private var rows: [AgendaRow] {
+        guard let shop = model.shop else { return [] }
         let meals = activeMealIDs
-        let tasks = model.state.prepTasks.filter {
-            $0.shopID == model.shop?.id && $0.completedAt == nil && meals.contains($0.occurrenceID)
-        }.sorted { ($0.dueDateOrPast, $0.id.uuidString) < ($1.dueDateOrPast, $1.id.uuidString) }
-        let schedules = model.state.serveSchedules.filter {
-            $0.shopID == model.shop?.id && meals.contains($0.occurrenceID) && $0.serveAt > model.clock()
-        }.sorted { $0.serveAt < $1.serveAt }
-        if !tasks.isEmpty || !schedules.isEmpty {
+        let now = model.clock()
+        var result: [AgendaRow] = []
+        for task in model.state.prepTasks where task.shopID == shop.id && task.completedAt == nil && meals.contains(task.occurrenceID) {
+            guard let meal = shop.mealOccurrences.first(where: { $0.id == task.occurrenceID }) else { continue }
+            let moved = meal.scheduledDay != task.dinnerDay
+            result.append(.init(id: .task(task.id), meal: meal, action: task.instruction,
+                due: moved ? nil : try? task.dueDate(),
+                warning: moved ? dinnerPlanText("Dinner moved. The original alert is paused.") : nil))
+        }
+        for schedule in model.state.serveSchedules where schedule.shopID == shop.id && schedule.serveAt > now && meals.contains(schedule.occurrenceID) {
+            guard let meal = shop.mealOccurrences.first(where: { $0.id == schedule.occurrenceID }) else { continue }
+            let moved = meal.scheduledDay != schedule.dinnerDay
+            let next = moved ? nil : (try? schedule.sequence())?.first { $0.end > now }
+            let action = next.map { $0.dish == meal.title ? $0.step.instruction : $0.dish + " · " + $0.step.instruction }
+            result.append(.init(id: .schedule(schedule.id), meal: meal,
+                action: action ?? dinnerPlanText("Serve-time schedule"), due: next?.start,
+                warning: moved ? dinnerPlanText("Dinner moved. Review the schedule for its new date.") : nil))
+        }
+        return result.sorted { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }
+    }
+
+    var body: some View {
+        let agenda = rows
+        if !agenda.isEmpty {
             Section(dinnerPlanText("Dinner prep")) {
-                ForEach(schedules) { schedule in
-                    if let meal = model.shop?.mealOccurrences.first(where: { $0.id == schedule.occurrenceID }) {
-                        NavigationLink {
-                            DinnerOccurrenceView(model: model, occurrenceID: meal.id)
-                        } label: {
-                            VStack(alignment: .leading) {
-                                Text(verbatim: meal.title).font(.headline)
-                                if meal.scheduledDay != schedule.dinnerDay {
-                                    Text(dinnerPlanText("Dinner moved. Review the schedule for its new date."))
-                                } else if let next = (try? schedule.sequence())?.first(where: { $0.end > model.clock() }) {
-                                    Text(verbatim: next.dish + " · " + next.step.instruction)
-                                    Text(dinnerStoreSlot(next.start, zoneID: schedule.dinnerDay.timeZoneIdentifier))
-                                }
+                ForEach(agenda) { row in
+                    NavigationLink {
+                        DinnerOccurrenceView(model: model, occurrenceID: row.meal.id)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(verbatim: row.action).font(.headline)
+                            Text(verbatim: row.meal.title).foregroundStyle(Theme.secondary)
+                            if let warning = row.warning {
+                                Text(warning).foregroundStyle(Theme.warning)
+                            } else if let date = row.due, let day = row.meal.scheduledDay {
+                                Text(dinnerStoreSlot(date, zoneID: day.timeZoneIdentifier))
+                                    .font(.subheadline.weight(.semibold)).monospacedDigit()
                             }
                         }
-                    }
-                }
-                ForEach(tasks) { task in
-                    if let meal = model.shop?.mealOccurrences.first(where: { $0.id == task.occurrenceID }) {
-                        NavigationLink {
-                            DinnerOccurrenceView(model: model, occurrenceID: meal.id)
-                        } label: {
-                            VStack(alignment: .leading) {
-                                Text(meal.title).font(.headline)
-                                Text(task.instruction)
-                                if meal.scheduledDay != task.dinnerDay {
-                                    Text(dinnerPlanText("Dinner moved. The original alert is paused."))
-                                } else if let date = try? task.dueDate() {
-                                    Text(dinnerStoreSlot(date, zoneID: task.dinnerDay.timeZoneIdentifier))
-                                }
-                            }
-                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .accessibilityElement(children: .combine)
                     }
                 }
             }
         }
     }
-}
-
-private extension DinnerPrepTask {
-    var dueDateOrPast: Date { (try? dueDate()) ?? .distantPast }
 }
 
 private extension DinnerServeSchedule.Equipment {
@@ -283,8 +300,10 @@ private struct ServeScheduleRows: View {
         }
         ForEach(sequence) { slot in
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: slot.dish + " · " + slot.step.instruction).font(.headline)
                 Text(dinnerPlanFormat("%@ to %@", time(slot.start), time(slot.end)))
+                    .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.secondary)
+                Text(verbatim: slot.step.instruction).font(.headline)
+                Text(verbatim: slot.dish).foregroundStyle(Theme.secondary)
                 if slot.step.equipment != .none { Text(slot.step.equipment.label) }
                 if let old = previous.first(where: { $0.id == slot.id }), old.start != slot.start {
                     Text(dinnerPlanFormat("Previously started at %@", time(old.start)))
@@ -343,7 +362,7 @@ private struct DinnerServeScheduleEditor: View {
     }
 
     var body: some View {
-        Form {
+        WorkingForm {
             if current, original == nil {
                 if recipeStepCount > 12 {
                     Text(dinnerPlanFormat("This schedule starts with the first 12 of %lld recipe steps. Review the remaining steps in the recipe before you save.", Int64(recipeStepCount)))
@@ -368,7 +387,7 @@ private struct DinnerServeScheduleEditor: View {
                             close?()
                         }
                     }
-                }.disabled(!model.editable).accessibilityIdentifier("dinner.prep.saveSchedule")
+                }.buttonStyle(PrimaryAction()).disabled(!model.editable).accessibilityIdentifier("dinner.prep.saveSchedule")
                 Button(dinnerPlanText("Keep editing")) { reviewing = false }
                 if let error = model.error { Text(error) }
             } else {
@@ -381,7 +400,7 @@ private struct DinnerServeScheduleEditor: View {
                 ForEach($draft.dishes) { $dish in
                     Section {
                         TextField(dinnerPlanText("Dish name"), text: $dish.name, axis: .vertical)
-                            .lineLimit(1...3)
+                            .textFieldStyle(WorkingInputStyle())
                         if dish.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             Text(dinnerPlanText("Enter a dish name to review cooking times.")).font(.footnote)
                         } else if dish.name.utf8.count > 256 {
@@ -390,7 +409,7 @@ private struct DinnerServeScheduleEditor: View {
                         ForEach($dish.steps) { $step in
                             VStack(alignment: .leading, spacing: 8) {
                                 TextField(dinnerPlanText("What needs doing?"), text: $step.instruction, axis: .vertical)
-                                    .lineLimit(1...4)
+                                    .textFieldStyle(WorkingInputStyle())
                                 if step.instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                     Text(dinnerPlanText("Describe this step to review cooking times.")).font(.footnote)
                                 } else if step.instruction.utf8.count > 512 {
@@ -422,9 +441,10 @@ private struct DinnerServeScheduleEditor: View {
                 }
                 if draft.dishes.count < 12 { Button(dinnerPlanText("Add another dish")) { draft.dishes.append(.init()) } }
                 Button(dinnerPlanText("Review cooking times")) { reviewing = true; reviewFocus = true }
-                    .disabled((try? draft.sequence()) == nil)
+                    .buttonStyle(PrimaryAction()).disabled((try? draft.sequence()) == nil)
                     .accessibilityIdentifier("dinner.prep.reviewSchedule")
             }
         }.navigationTitle(dinnerPlanText("Serve-time schedule"))
+            .navigationBarTitleDisplayMode(.inline)
     }
 }
