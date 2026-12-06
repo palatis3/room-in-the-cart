@@ -511,6 +511,17 @@ struct ComparisonView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(model.draft.item.isEmpty ? tr("One item") : model.draft.item).marketJournalTitle()
                         .accessibilityFocused($resultFocused, equals: .summary)
+                    if let savedAt = model.savedAt {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(recordsText("Saved calculation")).font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.action)
+                            Text(savedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("comparison.savedCalculation")
+                    }
                     if let need = inputs.needed {
                         Text(message("Total need: %@ %@", need.originalLiteral, need.unit.comparisonLabel(for: need.amount)))
                             .font(.subheadline.weight(.medium)).monospacedDigit()

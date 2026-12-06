@@ -1618,12 +1618,20 @@ final class RoomInTheCartUITests: XCTestCase {
         }
         tap(tabButton("Historial", symbol: "clock.arrow.circlepath"))
         tap(app.buttons["records.recovery"])
-        let selectAll = app.buttons["Seleccionar todos los registros legibles"]
+        let selectAll = app.buttons["Seleccionar todos los registros disponibles"]
         tap(selectAll)
         let source = app.switches.matching(NSPredicate(format: "label == %@ AND identifier BEGINSWITH 'records.source.'", chosen)).firstMatch
-        XCTAssertTrue(source.waitForExistence(timeout: 8))
+        // Selecting everything inserts copy controls above the records. SwiftUI
+        // creates the next source switch only when its row enters the viewport.
+        reveal(source)
+        XCTAssertEqual(source.value as? String, "1")
         let recordID = String(source.identifier.dropFirst("records.source.".count))
-        tap(app.buttons["records.onlyCookCopy." + recordID])
+        let cookCopy = app.buttons["records.onlyCookCopy." + recordID]
+        reveal(cookCopy)
+        let copyValue = (cookCopy.value as? String) ?? ""
+        XCTAssertTrue(copyValue.contains(chosen), copyValue)
+        XCTAssertFalse(copyValue.contains(other), copyValue)
+        tap(cookCopy)
         tap(app.buttons["records.readablePreview"])
         let preview = element("records.readableText")
         XCTAssertTrue(preview.waitForExistence(timeout: 8))
@@ -1647,7 +1655,11 @@ final class RoomInTheCartUITests: XCTestCase {
         tap(app.buttons["records.recovery"])
         XCTAssertTrue(app.navigationBars["Data and recovery"].waitForExistence(timeout: 5))
 
-        tap(app.buttons["Delete this source"])
+        let delete = app.buttons["Delete this source"]
+        reveal(delete)
+        let deleteValue = try XCTUnwrap(delete.value as? String)
+        XCTAssertTrue(deleteValue.contains(title) && deleteValue.contains("Pack comparison"), deleteValue)
+        tap(delete)
         let confirmation = app.alerts[title]
         XCTAssertTrue(confirmation.buttons["Delete from this iPhone"].waitForExistence(timeout: 5))
         let cancel = confirmation.buttons["Cancel"]
@@ -1655,10 +1667,10 @@ final class RoomInTheCartUITests: XCTestCase {
         screenshot("Local-deletion-confirmation-with-cancel")
         cancel.tap()
         XCTAssertTrue(app.switches[title].exists, "Cancelling deletion must retain the source")
-        tap(app.buttons["Select all readable records"])
+        tap(app.buttons["Select all available records"])
         tap(app.buttons["records.clearSelection"])
         XCTAssertFalse(app.buttons["Prepare readable owner export"].exists)
-        tap(app.buttons["Select all readable records"])
+        tap(app.buttons["Select all available records"])
 
         let ownerExport = app.buttons["Prepare readable owner export"]
         reveal(ownerExport)
@@ -1727,6 +1739,10 @@ final class RoomInTheCartUITests: XCTestCase {
         screenshot("Kitchen 3 - Saved comparison found in Mexican Spanish at AX5")
         tap(row)
         XCTAssertTrue(element("comparisonResultsScroll").waitForExistence(timeout: 8))
+        let saved = element("comparison.savedCalculation")
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        XCTAssertTrue(saved.label.contains("Cálculo guardado"), saved.label)
+        XCTAssertTrue(saved.label.contains(":"), "The saved time must remain visible with the calculation.")
         tap(app.navigationBars.buttons.firstMatch)
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         XCTAssertTrue(row.exists)
@@ -1761,7 +1777,7 @@ final class RoomInTheCartUITests: XCTestCase {
             tap(app.buttons["records.toolDirectory"])
             let restore = app.descendants(matching: .any).matching(NSPredicate(
                 format: "label == %@ AND (elementType == %d OR elementType == %d)",
-                spanish ? "Recuperar registros de un archivo" : "Restore records from a file",
+                spanish ? "Recuperar desde un archivo" : "Restore from a file",
                 XCUIElement.ElementType.menuItem.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch
             XCTAssertTrue(restore.waitForExistence(timeout: 5), app.debugDescription)
             restore.tap()
@@ -1802,7 +1818,7 @@ final class RoomInTheCartUITests: XCTestCase {
         tap(tabButton("History", symbol: "clock.arrow.circlepath"))
         let start = app.buttons["records.startComparison"]
         XCTAssertTrue(start.waitForExistence(timeout: 8))
-        XCTAssertEqual(start.label, "Compare pack prices")
+        XCTAssertEqual(start.label, "Compare pack prices, See which pack costs less and save the calculation")
         XCTAssertFalse(app.buttons["records.findComparison"].exists)
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "savedComparison").count, 0)
     }
@@ -2056,6 +2072,9 @@ final class RoomInTheCartUITests: XCTestCase {
         app.terminate()
         launch(region: "MX", reset: false)
         reopenSavedRecord(recordsLabel: "History", item: item)
+        let saved = element("comparison.savedCalculation")
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        XCTAssertTrue(saved.label.contains("Saved calculation"), saved.label)
         assertComparisonAmounts(code: "USD", locale: "en_MX")
     }
 

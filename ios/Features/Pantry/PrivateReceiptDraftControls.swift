@@ -123,6 +123,21 @@ final class PrivateReceiptDraftSession: ObservableObject {
 
     func activeRevision(for id: UUID) -> UUID? { activeReceiptID == id ? saved?.revision : nil }
 
+    // Exiting without a warning requires the exact protected value, including
+    // confirmations, and the same revision still on disk in this workspace.
+    func canCloseUnchangedReview(_ draft: ReceiptImportDraft, model: PantryModel) async -> Bool {
+        guard ready, !busy, problem == nil, model.permitsPrivateReceiptDraft,
+              let saved, activeRevision(for: draft.draftID) == saved.revision,
+              saved.payload == .putaway(draft) else { return false }
+        let token = epoch, generation = model.generation
+        busy = true
+        defer { if epoch == token { busy = false } }
+        guard let current = try? await model.savedReceiptDraft(),
+              token == epoch, generation == model.generation, model.permitsPrivateReceiptDraft,
+              activeRevision(for: draft.draftID) == saved.revision else { return false }
+        return current.revision == saved.revision && current.payload == saved.payload
+    }
+
     func matchesLastSave(_ value: SavedReceiptDraft.Payload) -> Bool {
         switch (lastWritten, value) {
         case let (.lines(a)?, .lines(b)):
@@ -257,9 +272,8 @@ struct ReceiptStartButton: View {
                             Label(pantryText("Resume receipt draft"), systemImage: "lock.doc")
                                 .font(.headline).foregroundStyle(Theme.action)
                             Text(verbatim: saved.stage).font(.subheadline.weight(.semibold))
-                            Text(verbatim: [saved.name, saved.progress]
-                                .filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                            if !saved.name.isEmpty { Text(verbatim: saved.name).font(.body) }
+                            Text(verbatim: saved.progress).font(.subheadline).foregroundStyle(Theme.secondary)
                         }
                         Spacer(minLength: 6)
                         Image(systemName: "chevron.forward").accessibilityHidden(true)
@@ -411,7 +425,7 @@ extension SavedReceiptDraft.Payload {
     var resumeStage: String {
         switch self {
         case .lines: pantryText("Select printed lines")
-        case .putaway: pantryText("Review putaway decisions")
+        case .putaway: pantryText("Review what goes in Pantry")
         }
     }
 
@@ -426,12 +440,14 @@ extension SavedReceiptDraft.Payload {
             total = draft.lines.count
             selected = draft.selectedLines.count
         }
+        let saved = total == 1 ? putawayText("1 line saved in draft")
+            : String(format: putawayText("%@ lines saved in draft"), total.formatted())
+        let choice: String
         switch self {
-        case .lines:
-            return String(format: putawayText("Printed lines selected: %@ of %@"), selected.formatted(), total.formatted())
-        case .putaway:
-            return String(format: putawayText("Review rows included: %@ of %@"), selected.formatted(), total.formatted())
+        case .lines: choice = putawayText("%@ selected for review")
+        case .putaway: choice = putawayText("%@ selected for receipt")
         }
+        return saved + " · " + String(format: choice, selected.formatted())
     }
 }
 

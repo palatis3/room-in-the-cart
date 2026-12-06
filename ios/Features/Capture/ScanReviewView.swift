@@ -171,7 +171,7 @@ import CoreDomain
                     })).frame(minHeight: 150)
                         .overlay(alignment: .topLeading) {
                             if kind == .receipt, model.text.isEmpty {
-                                Text(captureText("Example: Black beans 2.40"))
+                                Text(captureText("Enter one printed line per row."))
                                     .foregroundStyle(Theme.secondary)
                                     .padding(.horizontal, 5).padding(.vertical, 8)
                                     .allowsHitTesting(false).accessibilityHidden(true)
@@ -198,7 +198,8 @@ import CoreDomain
                     }
                     if kind == .receipt { pasteSourceButton }
                     if kind == .receipt {
-                        Text(captureText("Copy the item lines from your receipt or store email. Leave out your address and payment details."))
+                        Text(captureText("Include the currency when shown, as in “Black beans USD 2.40”. Omit your address and payment details."))
+                            .accessibilityIdentifier("scan.receipt.currencyExample")
                             .font(.footnote).foregroundStyle(Theme.secondary)
                         if let pasteNotice {
                             Text(pasteNotice).font(.subheadline).accessibilityIdentifier("scan.receipt.pasteNotice")
@@ -528,7 +529,10 @@ import CoreDomain
                                 .receiptInputChrome()
                                 .focused($focusedField, equals: .receiptPrice(snapshot.id))
                         }
-                        if let proposal, !edited.priceNote.isEmpty, proposal.amount == nil,
+                        if edited.priceNote.isEmpty {
+                            receiptFormatHint(captureText("Use the printed currency, for example USD 2.40. Leave blank if unsure."),
+                                              identifier: "scan.receipt.printedAmountExample")
+                        } else if let proposal, proposal.amount == nil,
                            proposal.acceptsFieldNotes || proposal.hasConflictingCurrency {
                             receiptFormatHint(captureText(proposal.hasConflictingCurrency
                                 ? "The printed currencies conflict or are unsupported. Leave the line total blank."

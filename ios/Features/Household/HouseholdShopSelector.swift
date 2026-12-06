@@ -24,35 +24,64 @@ struct HouseholdShopSelector: View {
     }
     var body: some View {
         WorkingForm {
-            if !household.locked, let scope = household.projection, scope.grantId == nil {
-                Section { HouseholdScopeHeading(scope: scope) }
+            if household.canChooseSharedShop, let scope = household.projection {
+                Section {
+                    HouseholdScopeHeading(scope: scope)
+                    Text(ht("Choosing a pickup changes the selected shop throughout the app. Go back to keep your current selection."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("household.shopChoiceScope")
+                }
                 Picker(ht("Show shops"), selection: $owned) {
                     Text(ht("Active shops")).tag(false)
                     Text(ht("Shops assigned to me")).tag(true)
                 }
                 ForEach(loadedQuery == query ? shops : []) { shop in
+                    let selected = scope.shopId.flatMap(UUID.init(uuidString:)) == shop.id
                     Button {
                         Task {
                             guard loadedQuery == query else { return }
                             await choose(shop.id)
                         }
                     } label: {
-                        VStack(alignment: .leading) {
-                            if let date = serviceDate(shop.createdAt) { Text(date.formatted(date: .abbreviated, time: .shortened)) }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(phaseName(shop.phase)).font(.headline).foregroundStyle(Theme.ink)
+                            if let date = serviceDate(shop.createdAt) {
+                                Text(String(format: ht("Created %@"), date.formatted(date: .abbreviated, time: .shortened)))
+                            }
                             Text(shop.role == "shopper" ? ht("Assigned shopper") : ht("Contributor"))
-                            Text(phaseName(shop.phase))
                             Text(verbatim: reference(for: shop.id)).font(.caption.monospaced())
+                            if selected { Label(ht("Selected pickup"), systemImage: "checkmark").foregroundStyle(Theme.action) }
                         }
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .accessibilityElement(children: .combine)
                     }
+                    .privacySensitive()
                     .accessibilityIdentifier("household.shopChoice." + shop.id.uuidString.lowercased())
                 }
                 if failed { Button(ht("Retry loading shops")) { Task { await load(more: false) } } }
                 else if !busy && shops.isEmpty { Text(ht("No shops in this view.")) }
                 if cursor != nil { Button(ht("Load more shops")) { Task { await load(more: true) } } }
                 if busy { ProgressView() }
-                Button(ht("Use household overview")) { Task { await choose(nil) } }
+                Section {
+                    Button(ht("Use household overview")) { Task { await choose(nil) } }
+                        .frame(minHeight: 44)
+                        .accessibilityValue(ht("Clears the shared shop selection throughout the app."))
+                } footer: {
+                    Text(ht("Clears the shared shop selection throughout the app."))
+                }
             } else if household.busy {
                 ProgressView(ht("Checking service…"))
+            } else if !household.locked, let scope = household.projection, scope.enrolled, scope.grantId == nil {
+                Section {
+                    HouseholdScopeHeading(scope: scope)
+                    Text(ht("Your current access doesn’t allow you to change the shared pickup."))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(ht("Back")) { dismiss() }.frame(minHeight: 44)
+                }
             } else {
                 ContentUnavailableView(ht("Shared shop unavailable"), systemImage: "cart",
                     description: Text(ht("Return to Household to check your access and choose a shop.")))
@@ -82,7 +111,14 @@ struct HouseholdShopSelector: View {
         case "placed": return ht("Order reported placed"); default: return ht("Closed shop") }
     }
     @MainActor private func load(more: Bool) async {
-        guard let service = household.service, let scope = household.projection, scope.grantId == nil, !household.locked else { return }
+        guard household.canChooseSharedShop, let service = household.service else {
+            loadID = UUID()
+            busy = false
+            loadedQuery = nil
+            shops = []
+            cursor = nil
+            return
+        }
         let id = UUID()
         let requested = query
         loadID = id

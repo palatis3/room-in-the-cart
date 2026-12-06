@@ -2,6 +2,24 @@ import CoreDomain
 import LocalStore
 import SwiftUI
 
+/// A paid filter can have no matches before both independent price cursors are exhausted.
+struct ItemPriceListing {
+    enum Empty: Equatable { case noPrices, noPaidPrices, moreToCheck }
+    let visible: [PrivatePriceEvidence]
+    let empty: Empty?
+
+    init(rows: [PrivatePriceEvidence], onlyPaid: Bool, hasMore: Bool) {
+        visible = onlyPaid ? rows.filter { $0.isPaidPrice && $0.amountMinor != nil } : rows
+        if !visible.isEmpty {
+            empty = nil
+        } else if hasMore {
+            empty = .moreToCheck
+        } else {
+            empty = rows.isEmpty ? .noPrices : .noPaidPrices
+        }
+    }
+}
+
 struct PantryPriceHistoryView: View {
     @ObservedObject var model: PantryModel
     private(set) var dates = ReceiptDateDisplay()
@@ -13,37 +31,33 @@ struct PantryPriceHistoryView: View {
     @State private var onlyPaid = false
     @State private var loading = false
 
+    private var isCurrent: Bool {
+        guard model.phase == .ready, let page else { return false }
+        return page.state == model.snapshot?.state
+    }
+
     var body: some View {
         JournalList {
-            if model.phase != .accessDenied {
-                if let notice { Text(notice).accessibilityIdentifier("prices.notice") }
-                Button(pantryText("Record a price")) { editing = true }
-                    .buttonStyle(PrimaryAction())
-                    .disabled(page == nil || !model.canEdit).accessibilityIdentifier("prices.add")
-                Toggle(pantryText("Show paid prices only"), isOn: $onlyPaid).accessibilityIdentifier("prices.onlyPaid")
-                ForEach(rows.filter { !onlyPaid || ($0.isPaidPrice && $0.amountMinor != nil) }) { row in
-                    NavigationLink {
-                        if let state = page?.state {
-                            PantryPriceDetail(model: model, row: row, state: state, history: $rows,
-                                page: $page, loading: $loading) { await load(more: true) }
-                        }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(verbatim: row.name).font(.headline)
-                            Text(verbatim: priceAmount(row)).font(.title3.weight(.semibold)).monospacedDigit()
-                            priceSourceLabel(row).font(.subheadline).foregroundStyle(Theme.secondary)
-                            Text(verbatim: row.store + " · " + dates.purchaseDay(row))
-                                .font(.footnote).foregroundStyle(Theme.secondary)
-                        }.padding(.vertical, 3)
-                    }
-
+            if model.phase == .accessDenied {
+                Text(recordsText("Unlock your private workspace to see item prices."))
+            } else if isCurrent, let page {
+                priceList(page)
+            } else if let notice {
+                Text(notice).accessibilityIdentifier("prices.notice")
+                Button(recordsText("Try loading prices again")) {
+                    Task { await load() }
                 }
-                if page?.hasMore == true {
-                    Button(pantryText("Load more prices")) { Task { await load(more: true) } }.disabled(loading)
-                }
+                .disabled(loading).frame(minHeight: 44)
+                .accessibilityIdentifier("prices.retry")
+            } else if page != nil && !loading {
+                Text(pantryText("Prices changed. Reopen the price history to review the current records."))
+                    .accessibilityIdentifier("prices.notice")
+            } else {
+                ProgressView(pantryText("Working…"))
             }
         }
-        .navigationTitle(pantryText("Private price history"))
+        .navigationTitle(recordsText("Item prices"))
+        .navigationBarTitleDisplayMode(.inline)
         .privacySensitive()
         .task {
             if model.phase == .idle { await model.load() }
@@ -53,7 +67,7 @@ struct PantryPriceHistoryView: View {
             if phase == .accessDenied { page = nil; rows = []; editing = false; notice = nil }
         }
         .sheet(isPresented: $editing) {
-            if let page, model.phase == .ready {
+            if let page, isCurrent {
                 NavigationStack {
                     PantryPriceEditor(model: model, expected: page.state) {
                         editing = false
@@ -62,7 +76,98 @@ struct PantryPriceHistoryView: View {
                 }
             }
         }
+    }
 
+    @ViewBuilder private func priceList(_ loaded: PantryPricePage) -> some View {
+        let listing = ItemPriceListing(rows: rows, onlyPaid: onlyPaid, hasMore: loaded.hasMore)
+        Section {
+            Toggle(pantryText("Show paid prices only"), isOn: $onlyPaid)
+                .accessibilityIdentifier("prices.onlyPaid")
+            if let reason = listing.empty {
+                priceExplanation(reason)
+            }
+            if loading {
+                ProgressView(pantryText("Working…"))
+            }
+        } header: {
+            Text(recordsText("Prices recorded on this iPhone"))
+                .textCase(nil).fixedSize(horizontal: false, vertical: true)
+        }
+        Section {
+            Button(pantryText("Record a price")) { editing = true }
+                .buttonStyle(PrimaryAction())
+                .disabled(!model.canEdit || loading).accessibilityIdentifier("prices.add")
+            if model.canEdit {
+                NavigationLink {
+                    PutawayHistory(model: model)
+                } label: {
+                    WorkingRouteLabel(putawayText("Reviewed purchases"),
+                                      detail: recordsText("Find receipt totals, including food kept out of Pantry"),
+                                      systemImage: pantryReceiptSymbol)
+                }.accessibilityIdentifier("prices.reviewedPurchases")
+            }
+        }
+        if !listing.visible.isEmpty {
+            Section {
+                ForEach(listing.visible) { row in
+                    NavigationLink {
+                        PantryPriceDetail(model: model, row: row, state: loaded.state, history: $rows,
+                            page: $page, loading: $loading) { await load(more: true) }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                    Text(verbatim: row.name).font(.headline).fixedSize()
+                                    Spacer(minLength: 0)
+                                    amount(row).fixedSize()
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(verbatim: row.name).font(.headline)
+                                    amount(row)
+                                }.fixedSize(horizontal: false, vertical: true)
+                            }
+                            priceSourceLabel(row).font(.subheadline).foregroundStyle(Theme.secondary)
+                            Text(verbatim: row.store + " · " + dates.purchaseDay(row))
+                                .font(.footnote).foregroundStyle(Theme.secondary)
+                        }
+                        .foregroundStyle(Theme.ink)
+                        .padding(.vertical, 4)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+        }
+        if loaded.hasMore {
+            Button(pantryText("Load more prices")) { Task { await load(more: true) } }
+                .disabled(loading).frame(minHeight: 44).accessibilityIdentifier("prices.more")
+        }
+    }
+
+    private func amount(_ row: PrivatePriceEvidence) -> some View {
+        Text(verbatim: priceAmount(row)).font(.headline).monospacedDigit()
+    }
+
+    @ViewBuilder private func priceExplanation(_ reason: ItemPriceListing.Empty) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            switch reason {
+            case .noPrices:
+                Text(recordsText("No item prices yet")).font(.headline)
+                Text(recordsText("A receipt total and item prices are separate. For food marked “Ate this,” check the receipt."))
+            case .noPaidPrices:
+                Text(recordsText("No paid item prices found")).font(.headline)
+                Text(recordsText("Only items with a recorded amount paid appear here."))
+            case .moreToCheck:
+                Text(recordsText("No matches in the prices loaded so far")).font(.headline)
+                Text(recordsText("Load more prices to keep looking."))
+            }
+        }
+        .font(.subheadline).foregroundStyle(Theme.ink)
+        .fixedSize(horizontal: false, vertical: true).padding(.vertical, 4)
+        .accessibilityElement(children: .combine).accessibilityIdentifier("prices.empty")
+        if onlyPaid {
+            Button(recordsText("Show all item prices")) { onlyPaid = false }
+                .frame(minHeight: 44).accessibilityIdentifier("prices.clearPaidFilter")
+        }
     }
 
     @MainActor private func load(more: Bool = false) async {
@@ -82,8 +187,14 @@ struct PantryPriceHistoryView: View {
             }
             notice = nil
         } catch {
-            rows = []; page = nil
-            if model.phase != .accessDenied { notice = pantryText("Prices changed. Reopen the price history to review the current records.") }
+            guard !Task.isCancelled, model.phase != .accessDenied else { return }
+            rows = []
+            page = nil
+            if case PantryReceiptError.stale = error {
+                notice = pantryText("Prices changed. Reopen the price history to review the current records.")
+            } else {
+                notice = recordsText("Item prices couldn’t be loaded.")
+            }
         }
     }
 }

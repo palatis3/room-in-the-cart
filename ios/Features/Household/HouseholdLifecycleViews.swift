@@ -601,9 +601,19 @@ struct HouseholdManagedViewsView: View {
         WorkingForm {
             if model.canAdminister || model.canShare {
                 Section {
+                    Text(ht("Live access can expire or be revoked. Sharing a file gives someone a separate copy they can keep."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     Button(ht("Refresh managed views")) { Task { await model.loadManagedViews() } }
-                    if model.canShare { NavigationLink(ht("Create shared cook instructions")) { HouseholdHelperComposer(model: model) } }
-                    Text(ht("These are the views you may manage. Previously exported copies keep their original date."))
+                        .frame(minHeight: 44)
+                    if model.canShare {
+                        NavigationLink { HouseholdHelperComposer(model: model) } label: {
+                            WorkingRouteLabel(ht("Create shared cook instructions"), detail: ht("Review what the recipient can see and when access ends."),
+                                              systemImage: "person.badge.plus")
+                        }
+                        .accessibilityLabel(ht("Create shared cook instructions"))
+                        .accessibilityValue(ht("Review what the recipient can see and when access ends."))
+                    }
                 }
                 ForEach(model.managedViews) { view in
                     Section(view.shopLabel) {
@@ -621,7 +631,10 @@ struct HouseholdManagedViewsView: View {
                         }
                     }
                 }
-                if model.managedViews.isEmpty { Text(ht("No managed views are available.")) }
+                if model.busy { ProgressView() }
+                else if model.managementReviewed, model.managedViews.isEmpty, model.notice == nil {
+                    Text(ht("No managed views are available."))
+                }
                 lifecycleNotice(model)
             } else { Text(ht("Current household permission is required to manage shared views.")) }
         }.disabled(model.busy).navigationTitle(ht("Manage shared views")).task { await model.loadManagedViews() }

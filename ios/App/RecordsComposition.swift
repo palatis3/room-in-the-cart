@@ -1127,7 +1127,7 @@ private struct RecordsRecoveredPantryView: View {
             if try await store.load() == nil { try await store.save(payload: bytes, expectedRevision: 0, operationID: UUID(), savedAt: Date(timeIntervalSince1970: Double(saved.record.savedAtMilliseconds) / 1000)) }
             try await store.close()
             try await recoveryLifetime.revalidate(lease, copy: saved, registry: registry)
-            let isolated = LedgerModel(databaseURL: url); await isolated.open()
+            let isolated = LedgerModel(databaseURL: url, isRecoveredCopy: true); await isolated.open()
             try await recoveryLifetime.revalidate(lease, copy: saved, registry: registry)
             guard authorize(), isolated.ready else { throw ArchiveError.unavailable }
             destination = Destination(id: saved.id, content: .ledger(isolated))

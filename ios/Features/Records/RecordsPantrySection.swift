@@ -8,6 +8,7 @@ struct RecordsPantrySection: View {
     let introFocus: AccessibilityFocusState<RecordsToolsView.Tool?>.Binding
     @State private var privateAcknowledged = false
     @State private var keySaved = false
+    @Environment(\.scenePhase) private var scene
     @State private var showKey = false
     @State private var deleteConfirmed = false
     @AccessibilityFocusState private var statusFocused: Bool
@@ -17,7 +18,7 @@ struct RecordsPantrySection: View {
             Section(recordsText("Pantry recovery")) {
                 Text(recordsText("Save an encrypted backup of your pantry or import one as a separate copy on this iPhone."))
                     .id(RecordsToolsView.Tool.pantry).accessibilityFocused(introFocus, equals: .pantry)
-                if showKey {
+                if showKey && scene == .active {
                     TextField(recordsText("Recovery key"), text: $model.recoveryKey)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                 } else {
@@ -86,6 +87,8 @@ struct RecordsPantrySection: View {
         }
         .privacySensitive()
         .task { await model.reload() }
+        .onDisappear { showKey = false }
+        .onChange(of: scene) { _, phase in if phase != .active { showKey = false } }
         .onChange(of: model.recoveryKey) { _, _ in keySaved = false }
         .onChange(of: model.deletionReview?.copies.map(\.id)) { _, _ in deleteConfirmed = false }
         .onChange(of: message) { _, value in if value != nil { statusFocused = true } }

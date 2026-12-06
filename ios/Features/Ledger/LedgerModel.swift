@@ -107,6 +107,7 @@ private enum LedgerDeletionJournal {
     private let inventoryProjectionsEnabled: Bool
     private let mutationGate: PantryMutationGate?
     private let usesLivePantry: Bool
+    let isRecoveredCopy: Bool
     // The ledger opens before the adult's paired pantry finishes authorization.
     // Private entry controls observe this model to become available after binding.
     @Published private var privatePantryAuthorization: (() -> Bool)?
@@ -138,10 +139,13 @@ private enum LedgerDeletionJournal {
         let authorize: (@MainActor () -> Bool)?
     }
     private var pending: PendingSave?
+    var pendingSaveKey: String? { pending?.key }
 
     init(databaseURL: URL? = nil, clock: @escaping () -> Date = Date.init,
          inventoryProjectionsEnabled: Bool = false, mutationGate: PantryMutationGate? = nil,
-         pantryPackPort: PantryPackSelectionCommitPort? = nil, usesLivePantry: Bool = false) {
+         pantryPackPort: PantryPackSelectionCommitPort? = nil, usesLivePantry: Bool = false,
+         isRecoveredCopy: Bool = false) {
+        self.isRecoveredCopy = isRecoveredCopy
         self.databaseURL = databaseURL
         self.clock = clock
         self.inventoryProjectionsEnabled = inventoryProjectionsEnabled

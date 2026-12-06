@@ -1,6 +1,108 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Store preferences and meal repairs by pickup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Store preferences and meal repairs by pickup"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferencias de compra y ajustes de comidas por pedido"
+          }
+        }
+      }
+    },
+    "Reopen this pickup to check your saved decisions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen this pickup to check your saved decisions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a abrir este pedido para revisar tus decisiones guardadas."
+          }
+        }
+      }
+    },
+    "Pickup decisions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickup decisions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisiones del pedido"
+          }
+        }
+      }
+    },
+    "Keeping a preference for future pickups requires an active adult planning seat.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeping a preference for future pickups requires an active adult planning seat."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para conservar una preferencia para futuros pedidos, necesitas una plaza de planificación activa para adultos."
+          }
+        }
+      }
+    },
+    "Only the assigned shopper can record a price. You can still open saved prices you have access to.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the assigned shopper can record a price. You can still open saved prices you have access to."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo la persona encargada de la compra puede registrar precios. Puedes consultar los precios guardados a los que tienes acceso."
+          }
+        }
+      }
+    },
+    "No saved periods are available for this selection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved periods are available for this selection."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay periodos guardados disponibles para esta selección."
+          }
+        }
+      }
+    },
     "Filter prices": {
       "extractionState": "manual",
       "localizations": {

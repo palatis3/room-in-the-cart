@@ -1,6 +1,142 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Your current access doesn’t allow you to change the shared pickup.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your current access doesn’t allow you to change the shared pickup."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu acceso actual no te permite cambiar el pedido compartido."
+          }
+        }
+      }
+    },
+    "Choosing a pickup changes the selected shop throughout the app. Go back to keep your current selection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choosing a pickup changes the selected shop throughout the app. Go back to keep your current selection."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al elegir un pedido, cambias la compra seleccionada en toda la app. Regresa para conservar tu selección actual."
+          }
+        }
+      }
+    },
+    "Changes the selected shop throughout the app.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes the selected shop throughout the app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambia la compra seleccionada en toda la app."
+          }
+        }
+      }
+    },
+    "Created %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Created %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se creó el %@"
+          }
+        }
+      }
+    },
+    "Selected pickup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected pickup"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pedido seleccionado"
+          }
+        }
+      }
+    },
+    "Clears the shared shop selection throughout the app.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clears the shared shop selection throughout the app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quita la selección de la compra compartida en toda la app."
+          }
+        }
+      }
+    },
+    "Live access can expire or be revoked. Sharing a file gives someone a separate copy they can keep.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live access can expire or be revoked. Sharing a file gives someone a separate copy they can keep."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El acceso en línea puede vencer o revocarse. Si compartes un archivo, la otra persona recibe una copia que puede conservar."
+          }
+        }
+      }
+    },
+    "Review what the recipient can see and when access ends.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review what the recipient can see and when access ends."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa lo que podrá ver la otra persona y cuándo terminará su acceso."
+          }
+        }
+      }
+    },
     "You’re the assigned shopper. You decide which grocery changes to approve.": {
       "extractionState": "manual",
       "localizations": {
