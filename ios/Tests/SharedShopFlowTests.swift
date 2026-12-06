@@ -729,6 +729,35 @@ import LocalAuthentication
         XCTAssertNil(inbox.trackingRequest); XCTAssertNil(inbox.pending)
         XCTAssertNil(inbox.preview); XCTAssertNotNil(inbox.notice)
     }
+    func testHistoryShopSelectionRequiresPermissionAndPreservesTheCurrentPickup() async throws {
+        let fixture = SharedFlowService()
+        let adult = try await createdHousehold(fixture)
+        XCTAssertFalse(adult.canChooseSharedShop)
+        fixture.selectionRequired = true
+        await adult.refresh()
+        XCTAssertTrue(adult.canChooseSharedShop)
+        fixture.selectionRequired = false
+        await adult.refresh()
+
+        let shop = try XCTUnwrap(adult.sharedShop)
+        enterShop(shop)
+        await shop.applyReviewed()
+        let selected = try XCTUnwrap(adult.projection?.shopId)
+        XCTAssertFalse(adult.canChooseSharedShop)
+        let switched = await adult.selectShop(UUID())
+        let cleared = await adult.selectShop(nil)
+        XCTAssertFalse(switched)
+        XCTAssertFalse(cleared)
+        XCTAssertEqual(adult.projection?.shopId, selected)
+        XCTAssertEqual(adult.sharedShop?.shop?.shopId, selected)
+
+        fixture.canSelectShop = true
+        await adult.refresh()
+        XCTAssertTrue(adult.canChooseSharedShop)
+        adult.lock()
+        XCTAssertFalse(adult.canChooseSharedShop)
+    }
+
     func testNewSharedShopStartsWithoutThePreviousStoresReviewOrPrices() async throws {
         let fixture = SharedFlowService()
         let adult = try await createdHousehold(fixture)
@@ -1091,6 +1120,7 @@ private final class SharedFlowService {
     var shopperTransferred = false
     var fallbackBillingUnavailable = false
     var canSelectShop = false
+    var selectionRequired = false
     var storeBasisRevision: Int?
     var transferAfterLibraryRead = false
     var enrolledDeviceID: String?
@@ -1155,7 +1185,7 @@ private final class SharedFlowService {
             if sameItemAvailable { shopperCapabilities.append("request_same_item") }
             if pairAvailable { shopperCapabilities.append("request_pair_review") }
             return try ok(["household":["id":household,"label":"Our home"],"memberId":actor == "mia" ? miaID : samID,
-                "role":shopper ? "shopper" : actor == "mia" ? "organizer" : "contributor", "canSelectShop":canSelectShop, "shopId":shopID as Any? ?? NSNull(),"enrolled":true,"queueConsent":false,
+                "role":shopper ? "shopper" : actor == "mia" ? "organizer" : "contributor", "canSelectShop":canSelectShop, "selectionRequired":selectionRequired, "shopId":shopID as Any? ?? NSNull(),"enrolled":true,"queueConsent":false,
                 "capabilities":["own_requests"] + (actor == "mia" ? ["household_admin"] : []) + (shopper ? shopperCapabilities : [])])
         }
         if path.hasSuffix("/accepted-fallbacks"), let shopID {

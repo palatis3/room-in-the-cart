@@ -24,7 +24,7 @@ struct HouseholdShopSelector: View {
     }
     var body: some View {
         WorkingForm {
-            if !household.locked, let scope = household.projection, scope.grantId == nil {
+            if household.canChooseSharedShop, let scope = household.projection {
                 Section {
                     HouseholdScopeHeading(scope: scope)
                     Text(ht("Choosing a pickup changes the selected shop throughout the app. Go back to keep your current selection."))
@@ -75,6 +75,13 @@ struct HouseholdShopSelector: View {
                 }
             } else if household.busy {
                 ProgressView(ht("Checking service…"))
+            } else if !household.locked, let scope = household.projection, scope.enrolled, scope.grantId == nil {
+                Section {
+                    HouseholdScopeHeading(scope: scope)
+                    Text(ht("Your current access doesn’t allow you to change the shared pickup."))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(ht("Back")) { dismiss() }.frame(minHeight: 44)
+                }
             } else {
                 ContentUnavailableView(ht("Shared shop unavailable"), systemImage: "cart",
                     description: Text(ht("Return to Household to check your access and choose a shop.")))
@@ -104,7 +111,14 @@ struct HouseholdShopSelector: View {
         case "placed": return ht("Order reported placed"); default: return ht("Closed shop") }
     }
     @MainActor private func load(more: Bool) async {
-        guard let service = household.service, let scope = household.projection, scope.grantId == nil, !household.locked else { return }
+        guard household.canChooseSharedShop, let service = household.service else {
+            loadID = UUID()
+            busy = false
+            loadedQuery = nil
+            shops = []
+            cursor = nil
+            return
+        }
         let id = UUID()
         let requested = query
         loadID = id

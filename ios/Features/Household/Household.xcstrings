@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Your current access doesn’t allow you to change the shared pickup.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your current access doesn’t allow you to change the shared pickup."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu acceso actual no te permite cambiar el pedido compartido."
+          }
+        }
+      }
+    },
     "Choosing a pickup changes the selected shop throughout the app. Go back to keep your current selection.": {
       "extractionState": "manual",
       "localizations": {
