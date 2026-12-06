@@ -1621,7 +1621,10 @@ final class RoomInTheCartUITests: XCTestCase {
         let selectAll = app.buttons["Seleccionar todos los registros disponibles"]
         tap(selectAll)
         let source = app.switches.matching(NSPredicate(format: "label == %@ AND identifier BEGINSWITH 'records.source.'", chosen)).firstMatch
-        XCTAssertTrue(source.waitForExistence(timeout: 8))
+        // Selecting everything inserts copy controls above the records. SwiftUI
+        // creates the next source switch only when its row enters the viewport.
+        reveal(source)
+        XCTAssertEqual(source.value as? String, "1")
         let recordID = String(source.identifier.dropFirst("records.source.".count))
         let cookCopy = app.buttons["records.onlyCookCopy." + recordID]
         reveal(cookCopy)
