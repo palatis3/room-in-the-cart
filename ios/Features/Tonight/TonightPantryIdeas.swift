@@ -152,7 +152,7 @@ extension TonightMealModel {
                         let leads = possible.filter { reviewable.contains($0.id) && !input.confirmedZeroFoods.contains($0.id) }
                         if let lead = leads.first(where: { !suggestedIDs.contains($0.id) }) {
                             suggestedIDs.insert(lead.id)
-                            candidateNames.append(possible.count == 1 ? lead.name : row.ingredient.name)
+                            candidateNames.append(leads.count == 1 ? lead.name : row.ingredient.name)
                         }
                         byIngredient[row.id] = possible.count == 1 && canLinkGroupedFood(first, to: row.ingredient, in: review.recipe)
                             ? evidence[first.id] : .ambiguous

@@ -5,7 +5,12 @@ import DeviceSurfaces
 
 extension MealIngredient {
     var reviewedAmountLabel: String {
-        checkedWithoutAmount == true ? tonightText("Checked by hand · unmeasured") : reviewedGroceryCountLabel ?? ledgerQuantity(quantity)
+        if checkedWithoutAmount == true { return tonightText("Checked by hand · unmeasured") }
+        if let reviewedGroceryCountLabel { return reviewedGroceryCountLabel }
+        if let quantity, quantity.unit == .cup, quantity.amount > .zero, quantity.amount < .one {
+            return cookingQuantity(quantity)
+        }
+        return ledgerQuantity(quantity)
     }
 }
 
@@ -516,7 +521,7 @@ struct TonightEntry: View {
         if model.batch != nil, model.input != nil {
             Section(tonightText("Selected batch")) {
                 if let lot = model.selectedLot {
-                    LabeledContent(lot.name, value: ledgerQuantity(lot.usable))
+                    LabeledContent(lot.name, value: mealBatchQuantity(lot.usable))
                         .accessibilityIdentifier("tonight.batch.available")
                     Text(tonightText("Available after reservations. Match a recipe ingredient to this food to see how much it can use."))
                     if showDiscoveryLink {
@@ -621,7 +626,7 @@ struct TonightEntry: View {
             if model.batch != nil {
                 Section(tonightText("Selected batch")) {
                     if let lot = model.selectedLot {
-                        LabeledContent(lot.name, value: ledgerQuantity(lot.usable))
+                        LabeledContent(lot.name, value: mealBatchQuantity(lot.usable))
                             .accessibilityIdentifier("tonight.batch.available")
                         Text(pantryMealText("These meal ideas use this batch or have an ingredient you can match to it."))
                             .foregroundStyle(Theme.secondary)
@@ -828,6 +833,29 @@ struct TonightEntry: View {
                 guard scope == original, let idea = model.pantryIdeas.first(where: { $0.review.recipe == recipe }) else { return }
                 beginRecount(lot, ingredient: ingredient, idea: idea)
             }, memory: { ingredient in productMemory(recipe, ingredient: ingredient) })
+        } else if sameScope, currentDiscoveryRead, let line = model.declinedBatchLines[id] {
+            let original = scope
+            JournalList {
+                Section {
+                    Text(verbatim: line.recipe.title).marketJournalTitle(.title2)
+                    Text(pantryMealText("This recipe no longer matches the selected batch."))
+                        .accessibilityIdentifier("pantryMeals.batchDeclined")
+                    Text(verbatim: line.ingredient.name).font(.headline)
+                    if let alternative = line.alternative {
+                        LabeledContent(pantryMealText("You chose"), value: alternative.packLabel ?? alternative.name)
+                            .accessibilityIdentifier("pantryMeals.alternateFood")
+                    } else if model.isConfirmedAbsent(recipeID: id, ingredientID: line.ingredient.id) {
+                        Text(pantryMealText("You confirmed none is available."))
+                    }
+                    Button(pantryMealText(line.alternative == nil ? "Check this ingredient again" : "Remove this match and check again")) {
+                        guard scope == original, currentDiscoveryRead, !model.busy, canLoadRecipes else { return }
+                        do { try model.reopenBatchLine(line) }
+                        catch { Task { await refresh() } }
+                    }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantryMeals.recheckBatch")
+                    Button(pantryMealText("Back to pantry ideas")) { discoveryRecipeID = nil }
+                        .accessibilityIdentifier("pantryMeals.backToIdeas")
+                }
+            }.privacySensitive()
         } else {
             VStack(spacing: 16) {
                 Text(tonightText("Recipes or pantry changed or could not be read. Refresh before reviewing a meal."))
@@ -1195,7 +1223,7 @@ struct TonightEntry: View {
                 Text(review.recipe.title).font(.system(.title3, design: .serif, weight: .semibold))
                 if let lot = model.selectedLot, let use = review.projectedUse(from: lot) {
                     Text(String(format: tonightText("Would use %1$@ of %2$@ available"), locale: Locale.current,
-                                amountText(use.used.amount), ledgerQuantity(lot.usable)))
+                                amountText(use.used.amount), mealBatchQuantity(lot.usable)))
                         .font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
                 }
                 if review.eligibility.eligible, !review.measuredIngredientsCovered,

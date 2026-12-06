@@ -88,9 +88,23 @@ import RecordArchive
     @Published private(set) var input: Input?
     @Published private(set) var reviews: [PantryMealMatcher.Review] = []
     @Published private(set) var pantryIdeas: [PantryIdea] = []
+    struct DeclinedBatchLine: Equatable {
+        let recipe: MealTemplate
+        let ingredient: MealIngredient
+        let batch: Batch
+        let basis: LedgerCanonicalPackStockEvidence.Basis
+        let alternative: Food?
+    }
+    @Published private(set) var declinedBatchLines: [UUID: DeclinedBatchLine] = [:]
     private var confirmedAbsent: [UUID: Set<UUID>] = [:]
+    private var reopenedSuggestions: [UUID: Set<UUID>] = [:]
     private var confirmedEquipment: Set<UUID> = []
     private var foodsByName: [String: [Food]] = [:]
+    private var availableProductIDs = Set<UUID>()
+    private var reviewableProductIDs = Set<UUID>()
+    // Scoped to the current verified memory record. A replacement with the
+    // same label is only a review lead, never a transfer of the stored binding.
+    private var rememberedLabels: [UUID: [UUID: String]] = [:]
     @Published private(set) var firstRecipeID: UUID?
     private(set) var pairingRevision = UUID()
     @Published private(set) var followingMeals: [PantryMealMatcher.Review] = []
@@ -144,6 +158,7 @@ import RecordArchive
         guard savedRecipes.contains(source) else { throw Failure.recipeChanged }
         selectedVersions[source.template.id] = source.template
         confirmedAbsent[source.template.id] = nil
+        reopenedSuggestions[source.template.id] = nil
         confirmedEquipment.remove(source.template.id)
         manualMatches[source.template.id] = nil; overriddenIngredients[source.template.id] = nil
         try rebuild()
@@ -257,6 +272,7 @@ import RecordArchive
         confirmedAbsent[recipeID]?.remove(ingredientID)
         manualMatches[recipeID, default: [:]][ingredientID] = foodID
         overriddenIngredients[recipeID, default: []].insert(ingredientID)
+        reopenedSuggestions[recipeID]?.remove(ingredientID)
         try rebuild()
     }
     func isConfirmedAbsent(recipeID: UUID, ingredientID: UUID) -> Bool {
@@ -269,8 +285,33 @@ import RecordArchive
         else { throw Failure.stale }
         manualMatches[recipeID]?[ingredientID] = nil
         overriddenIngredients[recipeID, default: []].insert(ingredientID)
+        reopenedSuggestions[recipeID]?.remove(ingredientID)
         confirmedAbsent[recipeID, default: []].insert(ingredientID)
         try rebuild()
+    }
+
+    /// Reopen the suggestion without reinstating a remembered stock identity.
+    /// The cook still has to confirm a food before it can supply this line.
+    func recheckIngredient(_ ingredient: MealIngredient, in recipe: MealTemplate) throws {
+        try recheckIngredient(ingredient, in: recipe, replacing: nil)
+    }
+
+    private func recheckIngredient(_ ingredient: MealIngredient, in recipe: MealTemplate, replacing alternative: Food?) throws {
+        guard discoveryRecipes.contains(recipe), recipe.ingredients.contains(ingredient),
+              matches[recipe.id]?[ingredient.id] == alternative?.id,
+              manualMatches[recipe.id]?[ingredient.id] == alternative?.id,
+              overriddenIngredients[recipe.id]?.contains(ingredient.id) == true else { throw Failure.stale }
+        manualMatches[recipe.id]?[ingredient.id] = nil
+        confirmedAbsent[recipe.id]?.remove(ingredient.id)
+        reopenedSuggestions[recipe.id, default: []].insert(ingredient.id)
+        try rebuild()
+    }
+
+    func reopenBatchLine(_ line: DeclinedBatchLine) throws {
+        guard batch == line.batch, input?.basis == line.basis, declinedBatchLines[line.recipe.id] == line else {
+            throw Failure.stale
+        }
+        try recheckIngredient(line.ingredient, in: line.recipe, replacing: line.alternative)
     }
 
     func requiresEquipmentCheck(for recipe: MealTemplate) -> Bool {
@@ -296,9 +337,14 @@ import RecordArchive
         nameCandidates(for: ingredient, in: recipe).filter { canLinkGroupedFood($0, to: ingredient, in: recipe) }
     }
 
-    private func nameCandidates(for ingredient: MealIngredient, in recipe: MealTemplate) -> [Food] {
+    private func suppressed(_ ingredient: MealIngredient, in recipe: MealTemplate) -> Bool {
+        overriddenIngredients[recipe.id]?.contains(ingredient.id) == true &&
+            reopenedSuggestions[recipe.id]?.contains(ingredient.id) != true
+    }
+
+    private func nameCandidates(for ingredient: MealIngredient, in recipe: MealTemplate, ignoringDecision: Bool = false) -> [Food] {
         guard input != nil, recipe.ingredients.contains(ingredient), ingredient.quantity != nil,
-              overriddenIngredients[recipe.id]?.contains(ingredient.id) != true else { return [] }
+              ignoringDecision || !suppressed(ingredient, in: recipe) else { return [] }
         let names = isBundledRecipe(recipe) ? ingredient.formNames ?? [ingredient.name] : [ingredient.name]
         var seen = Set<UUID>()
         return names.flatMap { foodsByName[Food.nameKey($0)] ?? [] }.filter { seen.insert($0.id).inserted }
@@ -306,12 +352,36 @@ import RecordArchive
 
     /// Discovery can ask about common labels without admitting them to bulk confirmation.
     func candidateFoods(for ingredient: MealIngredient, in recipe: MealTemplate) -> [Food] {
-        let exact = nameCandidates(for: ingredient, in: recipe)
-        guard isBundledRecipe(recipe), recipe.ingredients.contains(ingredient), ingredient.quantity != nil,
-              overriddenIngredients[recipe.id]?.contains(ingredient.id) != true else { return exact }
-        let terms = DinnerPatternCatalog.reviewNames(for: ingredient, in: recipe, includeGeneric: exact.isEmpty)
-        var seen = Set(exact.map(\.id))
-        return exact + terms.flatMap { foodsByName[Food.nameKey($0)] ?? [] }.filter { seen.insert($0.id).inserted }
+        candidates(for: ingredient, in: recipe, ignoringDecision: false)
+    }
+
+    private func candidates(for ingredient: MealIngredient, in recipe: MealTemplate, ignoringDecision: Bool) -> [Food] {
+        guard input != nil, recipe.ingredients.contains(ingredient), ingredient.quantity != nil,
+              ignoringDecision || !suppressed(ingredient, in: recipe) else { return [] }
+        var result = nameCandidates(for: ingredient, in: recipe, ignoringDecision: ignoringDecision)
+        var seen = Set(result.map(\.id))
+        if isBundledRecipe(recipe) {
+            // A spent or held exact entry must not suppress a looser form
+            // that can actually be checked. An explicit lot focus also wins.
+            let focus = selectedLot?.foodID ?? focusedReviewLot?.foodID
+            let hasAvailableExact = result.contains {
+                availableProductIDs.contains($0.id) && (focus == nil || focus == $0.id) &&
+                    canLinkGroupedFood($0, to: ingredient, in: recipe)
+            }
+            let terms = DinnerPatternCatalog.reviewNames(for: ingredient, in: recipe, includeGeneric: !hasAvailableExact)
+            for term in terms {
+                for food in foodsByName[Food.nameKey(term), default: []] where seen.insert(food.id).inserted {
+                    result.append(food)
+                }
+            }
+        }
+        if let label = rememberedLabels[recipe.id]?[ingredient.id] {
+            for food in foodsByName[label, default: []] where reviewableProductIDs.contains(food.id) &&
+                food.nameKeys.count == 1 && seen.insert(food.id).inserted {
+                result.append(food)
+            }
+        }
+        return result
     }
 
     func declineSuggestion(for ingredient: MealIngredient, in recipe: MealTemplate) throws {
@@ -332,11 +402,17 @@ import RecordArchive
         }
         manualMatches[recipe.id, default: [:]].merge(links) { _, confirmed in confirmed }
         overriddenIngredients[recipe.id, default: []].formUnion(links.keys)
+        reopenedSuggestions[recipe.id]?.subtract(links.keys)
         try rebuild()
     }
 
     private func resetDiscoveryEvidence() {
         confirmedAbsent = [:]
+        availableProductIDs = []
+        reviewableProductIDs = []
+        rememberedLabels = [:]
+        reopenedSuggestions = [:]
+        declinedBatchLines = [:]
         confirmedEquipment = []
         pantryIdeas = []
     }
@@ -390,6 +466,14 @@ import RecordArchive
     private func rebuildCurrentInput(retainingCharges: Bool) throws {
         guard let input else { return }
         let candidates = discoveryRecipes
+        availableProductIDs = Set(input.freeLots.filter { $0.usable.amount > .zero }.map(\.foodID))
+            .subtracting(input.confirmedZeroFoods).subtracting(input.unresolvedFoods)
+        reviewableProductIDs = availableProductIDs.union(input.reviewLots.compactMap { lot in
+            guard lot.count.quantity == nil, !input.reservedFoods.contains(lot.foodID),
+                  !input.confirmedZeroFoods.contains(lot.foodID) else { return nil }
+            return lot.foodID
+        })
+        rememberedLabels = [:]
         matches = manualMatches
         if let owner = input.feedbackOwner, !input.rememberedProducts.isEmpty {
             let byRecipe = Dictionary(grouping: input.rememberedProducts.filter {
@@ -400,11 +484,26 @@ import RecordArchive
                 let digest = try bindingDigest(recipe)
                 for entry in saved {
                     guard entry.recipeRevision == recipe.revision, entry.recipeDigest == digest,
-                          overriddenIngredients[recipe.id]?.contains(entry.key.ingredientID) != true,
                           let ingredient = recipe.ingredients.first(where: { $0.id == entry.key.ingredientID }),
                           let food = input.foods.first(where: { $0.id == entry.foodID }),
-                          food.productDigest == entry.productDigest, usableProduct(food, for: ingredient, recipe: recipe, input: input)
-                    else { continue }
+                          food.productDigest == entry.productDigest,
+                          permittedProductMemory(food, for: ingredient, recipe: recipe, input: input) else { continue }
+                    if food.nameKeys.count == 1 {
+                        rememberedLabels[recipe.id, default: [:]][ingredient.id] = Food.nameKey(food.name)
+                    }
+                    guard overriddenIngredients[recipe.id]?.contains(ingredient.id) != true,
+                          !input.unresolvedFoods.contains(food.id),
+                          input.confirmedZeroFoods.contains(food.id) || availableProductIDs.contains(food.id) else { continue }
+                    // Keep known-zero evidence when there really is no replacement.
+                    // Never claim a deficit while a different product awaits review.
+                    let focus = selectedLot?.foodID ?? focusedReviewLot?.foodID
+                    if input.confirmedZeroFoods.contains(food.id) || (focus != nil && focus != food.id) {
+                        let alternatives = candidateFoods(for: ingredient, in: recipe)
+                        if alternatives.contains(where: {
+                            $0.id != food.id && reviewableProductIDs.contains($0.id) &&
+                                (input.confirmedZeroFoods.contains(food.id) || $0.id == focus)
+                        }) { continue }
+                    }
                     matches[recipe.id, default: [:]][ingredient.id] = food.id
                 }
             }
@@ -413,6 +512,23 @@ import RecordArchive
         let savedIDs = Set(savedRecipes.map { $0.template.id })
         reviews = evaluated.filter { savedIDs.contains($0.id) }
         pantryIdeas = rankPantryIdeas(evaluated, input: input)
+        // Keep only a recovery action for a skipped, absent or replaced link. It is
+        // never part of the focused feed, shopping evidence, or plan choices.
+        var declined: [UUID: DeclinedBatchLine] = [:]
+        if let batch, let foodID = selectedLot?.foodID ?? focusedReviewLot?.foodID {
+            let visible = Set(pantryIdeas.map(\.id))
+            for review in evaluated where !visible.contains(review.id) && review.eligibility.eligible {
+                guard let line = review.recipe.ingredients.first(where: { ingredient in
+                    suppressed(ingredient, in: review.recipe) && matches[review.id]?[ingredient.id] != foodID &&
+                        self.candidates(for: ingredient, in: review.recipe, ignoringDecision: true).contains { $0.id == foodID }
+                }) else { continue }
+                let alternativeID = manualMatches[review.id]?[line.id]
+                let alternative = alternativeID.flatMap { id in input.foods.first { $0.id == id } }
+                declined[review.id] = DeclinedBatchLine(recipe: review.recipe, ingredient: line, batch: batch,
+                                                        basis: input.basis, alternative: alternative)
+            }
+        }
+        declinedBatchLines = declined
         if let firstRecipeID {
             if retainingCharges { try updateFollowingMeals(after: firstRecipeID) }
             else { try showFollowingMeals(after: firstRecipeID) }
@@ -433,11 +549,9 @@ import RecordArchive
         return try ArchiveCodec.digest(ArchiveCodec.canonical(["bundled-dinner", facts]))
     }
 
-    private func usableProduct(_ food: Food, for ingredient: MealIngredient, recipe: MealTemplate, input: Input) -> Bool {
-        guard ingredient.quantity != nil, food.productDigest != nil, canLinkGroupedFood(food, to: ingredient, in: recipe),
-              !input.unresolvedFoods.contains(food.id),
-              input.confirmedZeroFoods.contains(food.id) || input.freeLots.contains(where: { $0.foodID == food.id && $0.usable.amount > .zero })
-        else { return false }
+    private func permittedProductMemory(_ food: Food, for ingredient: MealIngredient, recipe: MealTemplate, input: Input) -> Bool {
+        guard ingredient.quantity != nil, food.productDigest != nil,
+              canLinkGroupedFood(food, to: ingredient, in: recipe) else { return false }
         var rules = MealPreferenceSettings()
         rules.exclusions = recipe.exclusions + ingredient.exclusions
         let evidence = foodEvidence[food.id]
@@ -448,7 +562,8 @@ import RecordArchive
     func rememberedCandidate(recipe: MealTemplate, ingredient: MealIngredient) -> RecipeProductMatch? {
         guard let input, let key = matchKey(recipe: recipe, ingredient: ingredient),
               let id = matches[recipe.id]?[ingredient.id], let food = input.foods.first(where: { $0.id == id }),
-              let product = food.productDigest, usableProduct(food, for: ingredient, recipe: recipe, input: input),
+              let product = food.productDigest, availableProductIDs.contains(food.id),
+              permittedProductMemory(food, for: ingredient, recipe: recipe, input: input),
               pantryIdeas.first(where: { $0.review.recipe == recipe })?.review.ingredients.first(where: { $0.id == ingredient.id })?.hasConfirmedStock == true,
               let digest = try? bindingDigest(recipe) else { return nil }
         return .init(key: key, recipeRevision: recipe.revision, recipeDigest: digest, foodID: id, productDigest: product)
@@ -456,6 +571,7 @@ import RecordArchive
     func clearSelectionAfterForgetting(_ key: RecipeProductMatch.Key) {
         manualMatches[key.recipeID]?[key.ingredientID] = nil
         overriddenIngredients[key.recipeID, default: []].insert(key.ingredientID)
+        reopenedSuggestions[key.recipeID]?.remove(key.ingredientID)
         try? rebuild()
     }
     func evaluate(_ recipes: [MealTemplate], lots: [ConfirmedStockLot], input: Input) throws -> [PantryMealMatcher.Review] {

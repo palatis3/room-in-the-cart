@@ -135,7 +135,7 @@ import XCTest
             XCTAssertFalse(app.buttons["pantryMeals.checkPossible"].exists)
             tap(card)
             let amount = app.textFields["pantryMeals.portionAmount"]
-            for (line, measure) in [("03", "1/2"), ("01", "8")] {
+            for (line, measure) in [("03", "1/4"), ("01", "8")] {
                 let check = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pantryMeals.portion." + prefix + line + ".")).firstMatch
                 tap(check)
                 let review = app.buttons["pantryMeals.portionReview"]
@@ -143,9 +143,24 @@ import XCTest
                 XCTAssertFalse(review.isEnabled)
                 tap(amount)
                 amount.typeText(measure)
-                tap(app.buttons["pantryMeals.portionReview"])
+                let keyboardReview = app.buttons["pantryMeals.portionKeyboardReview"]
+                XCTAssertTrue(keyboardReview.waitForExistence(timeout: 5))
+                let keyboard = app.keyboards.firstMatch
+                let visible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    guard amount.exists, amount.isHittable, keyboard.exists, keyboardReview.isHittable else { return false }
+                    return amount.frame.maxY <= keyboardReview.frame.minY &&
+                        keyboardReview.frame.maxY <= keyboard.frame.minY + 1
+                }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 8), .completed,
+                               "The keyboard controls must leave the typed amount visible.")
+                XCTAssertEqual(amount.value as? String, measure)
+                keyboardReview.tap()
                 tap(app.buttons["pantryMeals.portionConfirm"])
                 XCTAssertTrue(amount.waitForNonExistence(timeout: 8))
+                if line == "03" {
+                    reveal(check)
+                    XCTAssertTrue(check.label.contains(spanish ? "faltan ¼ de taza" : "¼ cup short"), check.label)
+                }
             }
             XCTAssertFalse(app.buttons["pantryMeals.plan"].exists)
             app.terminate()
@@ -168,9 +183,9 @@ import XCTest
         let review = app.buttons["pantryIdeas.review"]
         reveal(review)
         XCTAssertFalse(review.isEnabled)
-        tap(rice)
+        tap(rice, at: CGVector(dx: 0.92, dy: 0.5))
         XCTAssertFalse(review.isEnabled)
-        tap(beans)
+        tap(beans, at: CGVector(dx: 0.92, dy: 0.5))
         tap(review)
         XCTAssertFalse(app.buttons["pantryIdeas.result.d01"].exists)
         let run = app.buttons["pantryIdeas.send"]
@@ -179,8 +194,8 @@ import XCTest
         tap(open)
         reveal(review)
         XCTAssertFalse(review.isEnabled)
-        tap(rice)
-        tap(beans)
+        tap(rice, at: CGVector(dx: 0.92, dy: 0.5))
+        tap(beans, at: CGVector(dx: 0.92, dy: 0.5))
         tap(review)
         tap(run)
         tap(app.buttons["pantryIdeas.result.d01"])

@@ -1,6 +1,125 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "This batch is %1$@ short of the %2$@ needed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This batch is %1$@ short of the %2$@ needed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A este lote le faltan %1$@ para completar la cantidad necesaria de %2$@."
+          }
+        }
+      }
+    },
+    "You measured %@ for this recipe. It hasn’t been counted as pantry stock.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You measured %@ for this recipe. It hasn’t been counted as pantry stock."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mediste %@ para esta receta. Esa cantidad no se ha contado como parte de tu despensa."
+          }
+        }
+      }
+    },
+    "You measured these batches separately for this recipe. The measurements haven’t been counted as pantry stock.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You measured these batches separately for this recipe. The measurements haven’t been counted as pantry stock."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mediste estos lotes por separado para esta receta. Las medidas no se han contado como parte de tu despensa."
+          }
+        }
+      }
+    },
+    "These matches are for this visit. To keep one, choose “Remember for this recipe” on that ingredient.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These matches are for this visit. To keep one, choose “Remember for this recipe” on that ingredient."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estas coincidencias son para esta consulta. Para guardar una, elige «Recordar para esta receta» en ese ingrediente."
+          }
+        }
+      }
+    },
+    "You chose": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You chose"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegiste"
+          }
+        }
+      }
+    },
+    "Remove this match and check again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this match and check again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar esta coincidencia y volver a revisar"
+          }
+        }
+      }
+    },
+    "This recipe no longer matches the selected batch.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipe no longer matches the selected batch."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta receta ya no coincide con el lote seleccionado."
+          }
+        }
+      }
+    },
     "These batches have different labels. Check their forms in My Pantry before using them together.": {
       "extractionState": "manual",
       "localizations": {

@@ -14,7 +14,13 @@ import SwiftUI
     @Environment(\.scenePhase) private var scene
     @Environment(\.locale) private var locale
     @State private var availableFor: Gate?
-    @State private var presented: Visit?
+    // Section rows are created lazily. The presented sheet must consult the
+    // current visit even if its presenter was rendered before the button tap.
+    @StateObject private var session = ReviewSession()
+
+    @MainActor private final class ReviewSession: ObservableObject {
+        @Published var presented: Visit?
+    }
 
     private struct Gate: Equatable {
         let adult: CapturePrivateIdentity
@@ -50,7 +56,7 @@ import SwiftUI
         PantryIdeaRequest.selection(model, locale: locale.language.languageCode?.identifier == "es" ? "es" : "en")
     }
     private func valid(_ visit: Visit) -> Bool {
-        presented?.id == visit.id && gate == visit.gate && model.input == visit.input && selection == visit.options
+        session.presented?.id == visit.id && gate == visit.gate && model.input == visit.input && selection == visit.options
     }
 
     var body: some View {
@@ -67,12 +73,12 @@ import SwiftUI
             availableFor = identity
         }
         .onChange(of: identity) { _, new in
-            if presented?.gate != new { presented = nil }
+            if session.presented?.gate != new { session.presented = nil }
         }
         .onChange(of: model.input) { _, new in
-            if presented?.input != new { presented = nil }
+            if session.presented?.input != new { session.presented = nil }
         }
-        .sheet(item: $presented) { visit in
+        .sheet(item: $session.presented) { visit in
             PantryIdeaReview(options: visit.options, preview: visit.gate.preview, authorized: { valid(visit) },
                 send: { payload in
                     guard valid(visit) else { throw PantryIdeaRequest.Failure.expired }
@@ -88,7 +94,7 @@ import SwiftUI
                         body: JSONEncoder().encode(payload), scope: scope)
                 }, open: { choice in
                     guard valid(visit), visit.options.options.contains(choice) else { return }
-                    presented = nil
+                    session.presented = nil
                     open(choice.id)
                 })
         }
@@ -96,7 +102,7 @@ import SwiftUI
             Section {
                 Button {
                     guard gate == identity, selection == options, model.input == input else { return }
-                    presented = Visit(gate: identity, input: input, options: options)
+                    session.presented = Visit(gate: identity, input: input, options: options)
                 } label: {
                     WorkingRouteLabel(pantryText(identity.preview ? "Preview meal ranking on this iPhone" : "Choose ingredients for OpenAI"),
                         detail: pantryText(identity.preview ? "Local example. Nothing is sent." : "Optional. Review exactly what you’ll share first."),

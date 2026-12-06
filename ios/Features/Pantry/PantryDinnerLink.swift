@@ -107,17 +107,9 @@ struct PantryDinnerLabel: View {
                 }
                 guard !Task.isCancelled, current == basis,
                       let idea = model.discoveryIdeas.first else { return }
-                let reason: String
-                switch idea.readiness {
-                case .ready:
-                    reason = idea.review.hasHandCheckedIngredients
-                        ? tonightText("Measured ingredients covered")
-                        : pantryText("Your kitchen has the ingredients")
-                case .needsReview:
-                    reason = idea.candidateNames.isEmpty ? pantryText("Check the ingredients and amounts") : pantrySuggestionLabel(idea)
-                case .missingOne: reason = pantryText("One ingredient short")
-                case .missingSeveral: reason = pantryText("See which ingredients are missing")
-                }
+                // The shelf and the list agree about what to check first. The shelf
+                // can name candidates inline because it has no separate evidence row.
+                let reason = pantryMealStatus(idea, showPossibleNames: true)
                 preview = .init(basis: current, title: idea.review.recipe.title, reason: reason)
             }
             .privacySensitive()
