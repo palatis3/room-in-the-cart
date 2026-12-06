@@ -53,17 +53,27 @@ export async function reserveReceiptAssistance(ctx: Context, identity: VerifiedI
 }
 
 export async function reserveCaptureAssistance(ctx: Context, identity: VerifiedIdentity,
-    input: {requestID:string; issuedAt:number}, budget: AssistanceBudget, cost: number | undefined) {
+    input: {requestID:string; issuedAt:number}, budget: AssistanceBudget, cost: number | undefined, pool?: 'pantry-ideas') {
   const age = ctx.now.getTime() - input.issuedAt;
   if (age < -15_000 || age > 300_000) throw failure();
   if (cost === undefined || !Number.isSafeInteger(cost) || cost < 1 || cost > budget.dailyMicros) throw failure();
   const day = ctx.now.toISOString().slice(0,10);
   const account = fingerprint([identity.issuer,identity.subject]);
-  const buckets: [string, number, number][] = [
-    [fingerprint(['request',account,input.requestID.toLowerCase()]),1,1],
-    [fingerprint(['account',day,account]),1,budget.dailyAccountRequests],
-    [fingerprint(['budget',day]),cost,budget.dailyMicros]
-  ];
+  const namespace = pool ? [pool] : [];
+  await reserveAssistanceReference(ctx, identity, input.requestID);
+  await reserveBuckets(ctx, [
+    [fingerprint([...namespace,'account',day,account]),1,budget.dailyAccountRequests],
+    [fingerprint([...namespace,'budget',day]),cost,budget.dailyMicros]
+  ]);
+}
+
+// One-use references are shared even when the spend pools are independent.
+export function reserveAssistanceReference(ctx: Context, identity: VerifiedIdentity, requestID: string) {
+  const account = fingerprint([identity.issuer,identity.subject]);
+  return reserveBuckets(ctx, [[fingerprint(['request',account,requestID.toLowerCase()]),1,1]]);
+}
+
+async function reserveBuckets(ctx: Context, buckets: [string, number, number][]) {
   for (const [key, cost, cap] of buckets) {
     await ctx.db.query("SELECT set_config('app.auth_rate_key',$1,true)", [key]);
     const result = await ctx.db.query(`INSERT INTO ritc.auth_rate_bucket(bucket_key,window_started,attempts) VALUES($1,$2,$3)
@@ -100,9 +110,9 @@ export class ReceiptAssistance {
     return this.request(content,cancellation,instructions,name,outputSchema,384);
   }
 
-  async structuredText(content:string, cancellation:AbortSignal, instructions:string, name:string, outputSchema:object) {
+  async structuredText(content:string, cancellation:AbortSignal, instructions:string, name:string, outputSchema:object, outputTokens: 256 | 1536 = 1536) {
     if (!this.budget.maxLanguageMicros || Buffer.byteLength(content)>16_384) throw failure();
-    return this.request(content,cancellation,instructions,name,outputSchema,1536);
+    return this.request(content,cancellation,instructions,name,outputSchema,outputTokens);
   }
 
   private async request(content:unknown, cancellation:AbortSignal, instructions:string, name:string, outputSchema:object, tokens:number) {
@@ -135,7 +145,8 @@ export class ReceiptAssistance {
       if (raw.status !== 'completed' || !Array.isArray(raw.output)) throw failure();
       const messages = raw.output.filter((item: {type?:unknown}) => item?.type === 'message');
       if (messages.length !== 1 || messages[0].role !== 'assistant' || messages[0].status !== 'completed' ||
-          messages[0].content?.length !== 1 || messages[0].content[0]?.type !== 'output_text') throw failure();
+          !Array.isArray(messages[0].content) || messages[0].content.length !== 1 ||
+          messages[0].content[0]?.type !== 'output_text' || typeof messages[0].content[0].text !== 'string') throw failure();
       return JSON.parse(messages[0].content[0].text);
     } catch { throw failure(); }
   }

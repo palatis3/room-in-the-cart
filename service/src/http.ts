@@ -14,8 +14,9 @@ import {readMealFeedback,updateMealFeedback,reviewMyFeedbackWithdrawal,withdrawM
 import {cookReview} from './shared-cook-completion.js';
 import { changeHouseholdStaples, householdStaples } from './household-staples.js';
 import { recordHouseholdPantryCommand, changePantryGrant, householdPantry, pantryGrants } from './household-pantry.js';
+import {pantryIdeasRoute} from './pantry-ideas.js';
 import {languagePurposes} from './language-purposes.js';
-import { ReceiptAssistance, receiptAssistanceInput, requireReceiptAdult, reserveCaptureAssistance } from './receipt-assistance.js';
+import { ReceiptAssistance, receiptAssistanceInput, requireReceiptAdult, reserveCaptureAssistance, reserveAssistanceReference } from './receipt-assistance.js';
 import { VoiceAssistance, voiceAssistanceInput } from './voice-assistance.js';
 import {readRequestAcceptanceHistory,readRequestUndoCandidate,previewRequestUndo} from './shared-request-acceptance-repository.js';
 import {PartitionError} from './shared-demand-tracking.js';
@@ -61,7 +62,7 @@ import {GuardianEnrollmentService,guardianCreateSchema,childDeletionReviewSchema
 import {viewReplacementSchema,proposalResolutionSchema,householdCreateSchema,inviteCreateSchema,invitePreviewSchema,inviteRedeemSchema,viewCreateSchema,viewUpdateSchema,proposalSchema,revocationSchema, parseCommand,previewSchema,uuid } from './contracts.js';
 import { SharedFallbackRegistry } from './shared-fallback-registry.js';
 export interface HTTPOptions {
-  renewalNotices?:RenewalConfig; closedReview?:ClosedReview; repository:HouseholdRepository; receiptAssistance?:ReceiptAssistance; voiceAssistance?:VoiceAssistance; verifier?:IdentityVerifier; webOrigin?:string; maxRequestsPerMinute?:number; billing?:BillingService; browserAuth?:BrowserAuthService; privacy?:PrivacyService; guardian?:GuardianEnrollmentService; clientAddress?:(request:IncomingMessage)=>string|undefined }
+  renewalNotices?:RenewalConfig; closedReview?:ClosedReview; repository:HouseholdRepository; pantryIdeas?:ReceiptAssistance; receiptAssistance?:ReceiptAssistance; voiceAssistance?:VoiceAssistance; verifier?:IdentityVerifier; webOrigin?:string; maxRequestsPerMinute?:number; billing?:BillingService; browserAuth?:BrowserAuthService; privacy?:PrivacyService; guardian?:GuardianEnrollmentService; clientAddress?:(request:IncomingMessage)=>string|undefined }
 async function rawBody(req:IncomingMessage,maxBytes=65_536):Promise<Buffer> {
   if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']??''))throw new ServiceError(415,'json_required','Send a JSON command.');
   const chunks:Buffer[]=[];let size=0;
@@ -341,14 +342,16 @@ export function createHTTPServer(options:HTTPOptions) {
         z.object({}).strict().parse(await body(req));
         send(201,await repository.enroll(householdId,auth.identity));return;
       }
-      const language=languagePurposes.find(route=>path==='/language-assistance/'+route.kind);
+      // Pantry is opt-in independently of every generic text and capture purpose.
+      const pantry = path === '/language-assistance/' + pantryIdeasRoute.kind;
+      const language=pantry ? pantryIdeasRoute : languagePurposes.find(route=>path==='/language-assistance/'+route.kind);
       if(language && (method==='GET'||method==='POST')) {
-        const transport=options.receiptAssistance;
+        const transport=pantry ? options.pantryIdeas : options.receiptAssistance;
         const authorize=()=>repository.authorized(householdId,auth,ctx=>requireReceiptAdult(repository,ctx));
         await authorize();
         if(method==='GET') {send(200,{version:1,available:!!transport?.budget.maxLanguageMicros});return;}
         if(!transport?.budget.maxLanguageMicros) throw new ServiceError(503,'language_assistance_unavailable','Continue editing on this device.');
-        const request=language.parse(await body(req,16_384));
+        const request=language.parse(await body(req,pantry ? 1024 : 16_384));
         const cancellation=new AbortController();
         const stop=()=>cancellation.abort();
         res.once('close',stop);
@@ -357,7 +360,13 @@ export function createHTTPServer(options:HTTPOptions) {
           await repository.authorized(householdId,auth,async ctx=>{
             await requireReceiptAdult(repository,ctx);
             await request.checkScope(ctx,repository);
-            await reserveCaptureAssistance(ctx,auth.identity,request,transport.budget,transport.budget.maxLanguageMicros);
+            cancellation.signal.throwIfAborted();
+            if ('needsProvider' in request && !request.needsProvider) {
+              await reserveAssistanceReference(ctx,auth.identity,request.requestID);
+            } else {
+              await reserveCaptureAssistance(ctx,auth.identity,request,transport.budget,transport.budget.maxLanguageMicros,
+                pantry ? 'pantry-ideas' : undefined);
+            }
           });
           const result=await request.run(transport,cancellation.signal);
           cancellation.signal.throwIfAborted();
