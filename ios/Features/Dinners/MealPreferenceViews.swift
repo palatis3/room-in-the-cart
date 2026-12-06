@@ -17,16 +17,17 @@ private struct PreferenceTermsField: View {
     var body: some View {
         Group {
             if let identifier {
-                VStack(alignment: .leading) {
-                    Text(title).font(.caption)
+                WorkingField(title, onTitleTap: { focus = title }) {
                     TextEditor(text: $text)
+                        .scrollContentBackground(.hidden)
                         .frame(minHeight: 58)
+                        .padding(.horizontal, 8)
+                        .modifier(WorkingInputBorder(isFocused: focus == title))
                         .focused($focus, equals: title)
-                        .accessibilityLabel(title)
                         .accessibilityIdentifier(identifier)
                 }
             } else {
-                WorkingField(title) {
+                WorkingField(title, onTitleTap: { focus = title }) {
                     TextField("", text: $text, axis: .vertical)
                         .textFieldStyle(WorkingInputStyle())
                         .focused($focus, equals: title)
@@ -193,10 +194,23 @@ struct MealPreferenceEditor: View {
     }
     @State private var base: UUID?
     var body: some View {
+        ScrollViewReader { scroll in
+            preferenceForm
+                .onChange(of: reviewing) { _, isReviewing in
+                    guard isReviewing else { return }
+                    textFocus = nil
+                    // The review replaces the action at the end of a long form.
+                    // Keep the explanation and explicit save within reach.
+                    scroll.scrollTo("preferences.reviewNotice", anchor: .top)
+                }
+        }
+    }
+
+    private var preferenceForm: some View {
         WorkingForm {
             Section(dinnerText("Hard constraints")) {
-                PreferenceTermsField(dinnerText("Excluded ingredients, one per line"), terms: $draft.exclusions, focus: $textFocus)
-                    .accessibilityIdentifier("preferences.exclusions")
+                PreferenceTermsField(dinnerText("Excluded ingredients, one per line"), terms: $draft.exclusions,
+                                     focus: $textFocus, identifier: "preferences.exclusions")
                 ReviewedTermsField(title: dinnerText("Limit recipes to available appliances"), field: dinnerText("Available appliances, one per line"), value: $draft.availableAppliances, focus: $textFocus)
             }.disabled(reviewing)
             Section(dinnerText("Preferences")) {
@@ -205,7 +219,8 @@ struct MealPreferenceEditor: View {
                 PreferenceTermsField(dinnerText("Preferred brands, one per line"), terms: $draft.preferredBrands, focus: $textFocus)
                 if !draft.preferredBrands.isEmpty { Toggle(dinnerText("Require preferred brands"), isOn: $draft.strictBrands) }
                 if canSetTimeLimit {
-                    WorkingField(dinnerText("Available cooking time in minutes, if limited")) {
+                    WorkingField(dinnerText("Available cooking time in minutes, if limited"),
+                                 onTitleTap: { textFocus = "availableMinutes" }) {
                         TextField("", text: $minutes)
                             .textFieldStyle(WorkingInputStyle())
                             .keyboardType(.numberPad).focused($textFocus, equals: "availableMinutes")
@@ -232,6 +247,7 @@ struct MealPreferenceEditor: View {
                 if failed { Text(dinnerText("Preferences could not be saved. Check the entries or reopen the current version.")) }
                 if reviewing {
                     Text(dinnerText("These choices apply to future meal proposals. Earlier meal records keep their original details."))
+                        .id("preferences.reviewNotice")
                     Button(dinnerText("Save reviewed preferences")) {
                         busy = true
                         Task {

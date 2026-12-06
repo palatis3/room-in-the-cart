@@ -19,7 +19,8 @@ import XCTest
         open()
         let edit = app.buttons["household.preferences.edit"]
         tap(edit)
-        let field = element("preferences.exclusions")
+        let field = app.textViews["preferences.exclusions"]
+        XCTAssertEqual(field.label, "Excluded ingredients, one per line")
         tap(field)
         field.typeText("peanut")
         let done = app.buttons["preferences.keyboardDone"]

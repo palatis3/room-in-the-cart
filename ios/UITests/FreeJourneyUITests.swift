@@ -3802,13 +3802,16 @@ import XCTest
             tap(element("dinner.mealPreferences"))
         }
         open()
-        let field = element("preferences.exclusions")
+        let field = app.textViews["preferences.exclusions"]
+        XCTAssertEqual(field.label, "Excluded ingredients, one per line")
         tap(field); field.typeText("peanut")
         let done = app.buttons["preferences.keyboardDone"]
         XCTAssertTrue(done.waitForExistence(timeout: 5) && done.isHittable)
         done.tap()
         XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "preferences.keyboardDone"))
-        let minutes = element("preferences.availableMinutes")
+        let minutes = app.textFields["preferences.availableMinutes"]
+        reveal(minutes)
+        XCTAssertEqual(minutes.label, "Available cooking time in minutes, if limited")
         tap(minutes); minutes.typeText("20")
         tap(done)
         XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "preferences.keyboardDone"))
@@ -4080,10 +4083,13 @@ import XCTest
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Wednesday bean bowls ·")).firstMatch)
         tap(element("awayCarryover.supply"))
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Beans")).firstMatch)
-        fill("4", into: "awayCarryover.counted", useVisibleCenter: true)
-        fill("1 1/2", into: "awayCarryover.reserved", useVisibleCenter: true)
-        fill("2", into: "awayCarryover.servings", useVisibleCenter: true)
-        if app.keyboards.firstMatch.exists { app.typeText(XCUIKeyboardKey.return.rawValue) }
+        for (id, amount) in [("awayCarryover.counted", "4"), ("awayCarryover.reserved", "1 1/2"),
+                             ("awayCarryover.servings", "2")] {
+            fill(amount, into: id, requireDone: true, useVisibleCenter: true)
+            XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "awayCarryover.keyboardDone"))
+            XCTAssertEqual(app.textFields[id].value as? String, amount)
+        }
+        capture("Dinner carryover amounts before confirmation")
         let checked = app.buttons["awayCarryover.checked"]
         tap(checked)
         XCTAssertTrue(checked.isSelected)

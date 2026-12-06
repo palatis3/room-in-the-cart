@@ -408,9 +408,12 @@ import XCTest
         tap(app.buttons["Cancel"])
         XCTAssertEqual(app.buttons["dinner.saveFirstRecipe"].label, "Replace Free reusable dinner")
         XCTAssertTrue(saved.exists)
-        XCTAssertTrue(app.buttons["dinnerStartPickup"].exists)
-        tap(app.buttons["cooking.openReusableDinner"])
-        XCTAssertTrue(app.buttons["cooking.start"].waitForExistence(timeout: 5))
+        verifyNoPickupAfterRecipeReview()
+        let cook = app.buttons["cooking.openReusableDinner"]
+        revealInList(cook, towardEnd: false)
+        tap(cook)
+        revealInList(app.buttons["cooking.start"])
+        XCTAssertTrue(app.buttons["cooking.start"].isHittable)
         XCTAssertFalse(app.textFields["tonight.recipe.title"].exists)
     }
 
@@ -430,7 +433,12 @@ import XCTest
         let instruction = app.staticTexts["cooking.instruction"]
         XCTAssertEqual(instruction.label, "Tuesta el pan.")
         tap(app.buttons["cooking.start"])
-        tap(app.buttons["Paso siguiente"])
+        // A sliver of this row can remain hittable under the navigation bar
+        // after scrolling to the timer. Bring its center into the visible list.
+        let next = app.buttons["Paso siguiente"]
+        revealInList(next, towardEnd: false)
+        XCTAssertTrue(next.isHittable, app.debugDescription)
+        next.tap()
         XCTAssertEqual(instruction.label, "Sirve el huevo.")
         tap(app.buttons["cooking.timersShortcut"])
         tap(app.buttons["cooking.overview.read.0"])
@@ -766,9 +774,14 @@ import XCTest
         let match = app.buttons["dinner.handoff.matchPantry"]
         reveal(match)
         let choices = app.buttons["dinner.handoff.chooseIngredients"]
-        XCTAssertTrue(choices.waitForExistence(timeout: 5))
+        reveal(choices)
+        let amount = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinner.handoff.amount.")).firstMatch
+        XCTAssertTrue(amount.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertLessThan(match.frame.maxY, choices.frame.midY)
-        match.tap()
+        XCTAssertLessThan(choices.frame.midY, amount.frame.minY)
+        capture("Choose ingredients before reviewing updated groceries")
+        tap(match)
         let picker = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinner.handoff.pantryProduct.")).firstMatch
         XCTAssertTrue(picker.waitForExistence(timeout: 8))
         let useMatches = app.buttons["Use these product matches"]
@@ -986,7 +999,26 @@ import XCTest
         XCTAssertEqual(effect.label, spanish ? "Se creará \(name) y se añadirán los 3 ingredientes." : "Create \(name) and add all 3 ingredients.")
         tap(app.buttons["dinner.handoff.chooseIngredients"])
         let plannedCorn = app.switches["dinner.handoff.planIngredient." + corn]
-        tap(plannedCorn, at: CGVector(dx: 0.92, dy: 0.5))
+        func omitIngredient(_ control: XCUIElement) {
+            // From the quantities summary, a switch can be hittable at the
+            // bottom edge of the sheet toolbar while its thumb is covered.
+            reveal(control)
+            for _ in 0..<8 {
+                let top = app.navigationBars.firstMatch.frame.maxY + 8
+                let visible = app.frame.insetBy(dx: 12, dy: 0)
+                let area = CGRect(x: visible.minX, y: top, width: visible.width,
+                                  height: visible.maxY - 42 - top)
+                if control.exists, area.contains(control.frame), control.isHittable {
+                    XCTAssertEqual(control.value as? String, "1")
+                    control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+                    XCTAssertEqual(control.value as? String, "0", app.debugDescription)
+                    return
+                }
+                app.scrollForm(in: area, upward: control.exists && control.frame.midY > area.midY, besideFields: true)
+            }
+            XCTFail("Ingredient switch was not fully visible. " + app.debugDescription)
+        }
+        omitIngredient(plannedCorn)
         let partial = spanish ? "Se creará \(name) y se añadirán 2 de 3 ingredientes." : "Create \(name) and add 2 of 3 ingredients."
         reveal(effect)
         XCTAssertEqual(effect.label, partial)
@@ -1017,7 +1049,7 @@ import XCTest
 
         // The all-off case still creates the list on confirmation, without promising groceries.
         for ingredient in ["60FAD324-EDB2-472A-B387-829051D60101", "60FAD324-EDB2-472A-B387-829051D60102"] {
-            tap(app.switches["dinner.handoff.planIngredient." + ingredient], at: CGVector(dx: 0.92, dy: 0.5))
+            omitIngredient(app.switches["dinner.handoff.planIngredient." + ingredient])
         }
         reveal(effect)
         XCTAssertEqual(effect.label, spanish ? "Se creará \(name) sin añadir artículos." : "Create \(name) with no groceries.")
@@ -1329,8 +1361,18 @@ import XCTest
         let discovery = app.navigationBars["What can I make?"]
         XCTAssertTrue(discovery.waitForExistence(timeout: 8))
         tap(discovery.buttons.matching(NSPredicate(format: "label IN %@", ["Dinners", "Close"])).firstMatch)
-        XCTAssertTrue(app.buttons["dinnerStartPickup"].waitForExistence(timeout: 8), "Browse and canceled recipe review must leave the workspace without a pickup")
+        verifyNoPickupAfterRecipeReview()
         XCTAssertFalse(app.buttons["tonight.apply"].exists)
+    }
+
+    private func verifyNoPickupAfterRecipeReview() {
+        XCTAssertTrue(app.navigationBars["Dinners"].waitForExistence(timeout: 8))
+        // The saved recipe sits above Dinner tools. Scroll to the action that
+        // only exists before a pickup, without creating one during the check.
+        let start = app.buttons["dinnerStartPickup"]
+        revealInList(start)
+        XCTAssertTrue(start.isHittable, "Browsing or saving a recipe alone must not start a pickup")
+        XCTAssertFalse(app.buttons["dinnerWeekEntry"].exists)
     }
     func testImportedSeasoningAndCookSoonInPrivateChooserEnglishAndSpanish() throws {
         for spanish in [false, true] {

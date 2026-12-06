@@ -319,6 +319,12 @@ struct PickupCookView: View {
     @State private var editingSavedID: UUID?
     @State private var sharing: HandoffCopy?
     var body: some View {
+        ScrollViewReader { scroll in
+            instructionForm(scroll: scroll)
+        }
+    }
+
+    private func instructionForm(scroll: ScrollViewProxy) -> some View {
         WorkingForm {
             PickupSaveStatus(model: model)
             CookLiveViewContextLink()
@@ -331,6 +337,7 @@ struct PickupCookView: View {
             ))
             Button(pTr("Prepare complete dated instruction")) { prepare() }
             TextEditor(text: $text).frame(minHeight: 220).accessibilityLabel(pTr("Editable cook instruction"))
+                .id("pickup.cookInstructionEditor")
             if let readback {
                 Section {
                     CookReadbackView(instruction: readback.instruction, authorize: authorizeReadback)
@@ -358,6 +365,12 @@ struct PickupCookView: View {
                     Button(pTr("Review this saved copy")) {
                         readback = nil; prepared = nil; preparedRevision = nil
                         language = note.language; text = note.text; noteID = note.id; editingSavedID = note.id
+                        // Opening a saved copy changes the size of the readback
+                        // and sharing sections between this button and its editor.
+                        DispatchQueue.main.async {
+                            guard scenePhase == .active, noteID == note.id else { return }
+                            scroll.scrollTo("pickup.cookInstructionEditor", anchor: .top)
+                        }
                     }
                     if let sent = note.sentTo { Text("\(pTr("Reported sent to")): \(sent)") }
                 }

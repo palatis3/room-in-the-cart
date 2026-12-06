@@ -26,6 +26,8 @@ struct DinnerAwayCarryoverView: View {
     @State private var mealID: UUID?
     @State private var needID: UUID?
     @State private var supplyID: UUID?
+    private enum AmountField: Hashable { case counted, reserved, servings }
+    @FocusState private var focusedAmount: AmountField?
     @State private var counted = ""
     @State private var reserved = ""
     @State private var servings = ""
@@ -121,6 +123,8 @@ struct DinnerAwayCarryoverView: View {
         .onChange(of: targetDate) { _, _ in resetApproval() }
         .onChange(of: scenePhase) { _, phase in if phase != .active { approved = false; physicallyChecked = false } }
         .scrollDismissesKeyboard(.interactively)
+        .keyboardDoneAction(visible: focusedAmount != nil, title: dinnerText("Done"),
+                            identifier: "awayCarryover.keyboardDone") { focusedAmount = nil }
     }
     @ViewBuilder private var inputSections: some View {
         Section(pTr("Original purchased dinner")) {
@@ -144,13 +148,17 @@ struct DinnerAwayCarryoverView: View {
                 if supplies.isEmpty { Text(pTr("No confirmed physical source matches this need. Record and review its actual arrival or existing pantry batch first; an expected order is not stock.")) }
                 if let supply {
                     Text("\(pTr("Previous observation")): \(model.supplyObservedAt(supply)?.formatted() ?? pTr("Unresolved")) · \(model.supplyCount(supply))")
-                    WorkingField(pTr("Current physically counted amount in this source") + " · " + pTr(supply.quantity.unit.rawValue)) {
+                    WorkingField(pTr("Current physically counted amount in this source") + " · " + pTr(supply.quantity.unit.rawValue),
+                                 onTitleTap: { focusedAmount = .counted }) {
                         TextField("", text: $counted)
+                            .focused($focusedAmount, equals: .counted).autocorrectionDisabled()
                             .textFieldStyle(WorkingInputStyle()).accessibilityIdentifier("awayCarryover.counted")
                     }
                     DatePicker(pTr("Physical food checked at"), selection: $observedAt, in: ...Date())
-                    WorkingField(pTr("Amount to reserve from this dinner portion") + " · " + pTr(need.amount.unit.rawValue)) {
+                    WorkingField(pTr("Amount to reserve from this dinner portion") + " · " + pTr(need.amount.unit.rawValue),
+                                 onTitleTap: { focusedAmount = .reserved }) {
                         TextField("", text: $reserved)
+                            .focused($focusedAmount, equals: .reserved).autocorrectionDisabled()
                             .textFieldStyle(WorkingInputStyle()).accessibilityIdentifier("awayCarryover.reserved")
                     }
                     if let detail = journey?.recoveryCurrentDetails.first(where: { $0.id == need.id }), !detail.exclusions.isEmpty {
@@ -164,8 +172,10 @@ struct DinnerAwayCarryoverView: View {
                 DatePicker(pTr("Carryover dinner date"), selection: $targetDate, in: earliestTargetDate..., displayedComponents: .date)
                     .accessibilityIdentifier("awayCarryover.date")
                 Text(dinner.shop?.basis.timeZoneIdentifier ?? "")
-                WorkingField(pTr("Planned servings, not verified whole-meal coverage")) {
+                WorkingField(pTr("Planned servings, not verified whole-meal coverage"),
+                             onTitleTap: { focusedAmount = .servings }) {
                     TextField("", text: $servings)
+                        .focused($focusedAmount, equals: .servings).autocorrectionDisabled()
                         .textFieldStyle(WorkingInputStyle()).accessibilityIdentifier("awayCarryover.servings")
                 }
                 Text(pTr("Only the named physical food is reserved. Other ingredients, complete meal coverage, and future purchase costs remain unverified."))

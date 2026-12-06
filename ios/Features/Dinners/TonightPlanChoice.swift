@@ -422,12 +422,14 @@ struct SavedDinnerHandoffView: View {
                             Text(dinnerText("After saving the dinner, you can review which linked ingredients to remove from the shopping list."))
                                 .font(.subheadline).foregroundStyle(Theme.secondary)
                         }
+                        // Keep the choices above the quantities they change. Toggling an
+                        // ingredient must not add or remove a row above the active control.
+                        if review.plansDinner && !recipe.ingredients.isEmpty { ingredientChoices }
                         if shortfall != nil, let row = review.receipt.changes.first, let shop = destination {
                             shortfallReview(row, shop: shop)
                         } else {
                             receiptRows(review.receipt)
                         }
-                        if review.plansDinner && !recipe.ingredients.isEmpty { ingredientChoices }
                     }.disabled(changesBlocked)
                     Section {
                         if let day = review.plannedDay, let count = review.plannedServings {
