@@ -40,6 +40,7 @@ func pantryPlacePath(_ location: InventoryLocation, _ place: InventoryNamedPlace
 }
 
 struct PantryPlacePicker: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var selection: PantryPlace?
     let lots: [InventoryLot]
     let id: String
@@ -66,6 +67,20 @@ struct PantryPlacePicker: View {
                 .font(.subheadline.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(minWidth: 44, minHeight: 44)
+            } else if typeSize.isAccessibilitySize {
+                // Don’t repeat “place” across several lines on the smallest phones.
+                // Specific destination prompts still belong to their receipt or package.
+                VStack(alignment: .leading, spacing: 3) {
+                    if selection != nil || title != pantryText("Storage place") {
+                        Text(verbatim: title).font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                    Text(verbatim: selection?.path ?? pantryText("Choose a place"))
+                        .font(.headline).foregroundStyle(Theme.action)
+                }
+                .multilineTextAlignment(.leading).lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
             } else {
                 HStack(spacing: 12) {
                     WorkingRouteLabel(title, detail: selection?.path ?? pantryText("Choose a place"))
@@ -78,6 +93,8 @@ struct PantryPlacePicker: View {
         }
         .accessibilityLabel(Text(verbatim: title))
         .accessibilityValue(Text(verbatim: selection?.path ?? pantryText("Choose a place")))
+        .accessibilityInputLabels([Text(verbatim: title), Text(verbatim: selection?.path ?? pantryText("Choose a place")),
+                                   Text(pantryText("Place"))])
         .accessibilityIdentifier(id)
         .accessibilityFocused(requestedFocus ?? $focused)
         .sheet(isPresented: $presented, onDismiss: {

@@ -3196,6 +3196,10 @@ import XCTest
             XCTAssertTrue(offline.waitForExistence(timeout: 8))
             XCTAssertFalse(app.buttons["receipt.assistance.send"].exists)
             receiptTap(app.navigationBars["Help with this line"].buttons["Close"])
+            // Returning from line help can leave the switch above the visible rows.
+            // Use the shopper's shortcut instead of dragging past the end of the list.
+            let checkDate = app.buttons["receipt.purchaseDateIssue"]
+            if checkDate.exists && checkDate.isHittable { checkDate.tap() }
         }
         checkReceiptSwitch("I checked the purchase date.")
         receiptTap(app.buttons["receipt.action.0"])
@@ -3897,7 +3901,10 @@ import XCTest
         receiptTap(app.buttons["Save receipt spelling"])
         XCTAssertTrue(printedWording.waitForNonExistence(timeout: 8))
         receiptTap(app.buttons["Done"])
-        receiptTap(app.pantryToolButton("Saved receipt spellings"))
+        let spellings = app.pantryToolButton("pantry.savedSpellings")
+        reveal(spellings)
+        XCTAssertTrue(spellings.label.contains("Saved receipt spellings"), spellings.label)
+        spellings.tap()
         XCTAssertTrue(app.staticTexts["Oats"].firstMatch.waitForExistence(timeout: 8))
         receiptTap(app.buttons["Reset all my receipt spellings"])
         receiptTap(app.alerts.buttons["Forget"])

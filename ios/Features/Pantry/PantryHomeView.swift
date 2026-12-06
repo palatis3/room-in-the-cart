@@ -352,7 +352,7 @@ struct PantryHomeView: View {
                         Text(verbatim: item.caption).font(.subheadline).foregroundStyle(Theme.secondary)
                     }
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 8)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.action).accessibilityHidden(true)
@@ -401,7 +401,7 @@ struct PantryHomeView: View {
                                 if !showsActionBar { addFood }
                                 receiptEntry
                             }
-                            .padding(.vertical, 4)
+                            .padding(.vertical, showsActionBar ? 0 : 4)
                             .listRowBackground(Theme.canvas)
                         }
                         if let digestAccess, let first = checks.first {
@@ -440,6 +440,7 @@ struct PantryHomeView: View {
                             }
                         }
                         locationFilter
+                            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                             .listRowBackground(Theme.canvas)
                             .listRowSeparator(.hidden)
                         shelfRows(snapshot)
@@ -651,6 +652,8 @@ private struct PantryToolsDirectory: View {
                 Button { sheet = .aliases } label: {
                     WorkingRouteLabel(pantryText("Saved receipt spellings"), detail: pantryText("See how store abbreviations match your food."), systemImage: "textformat")
                 }
+                .accessibilityInputLabels([Text(pantryText("Saved receipt spellings"))])
+                .accessibilityIdentifier("pantry.savedSpellings")
             }
             if !model.recentPurchases.isEmpty {
                 DisclosureGroup {
@@ -1356,6 +1359,8 @@ private struct PantryFoodEditor: View {
     @AccessibilityFocusState private var amountErrorFocused: Bool
     @AccessibilityFocusState private var placeFocused: Bool
     @State private var choosingUnit = false
+    @State private var returningFromReview = false
+    @AccessibilityFocusState private var amountFocused: Bool
 
     private var lot: InventoryLot? { lotID.flatMap { id in model.snapshot?.lots.first { $0.id == id } } }
     private var lots: [InventoryLot] { model.snapshot?.lots ?? [] }
@@ -1452,7 +1457,9 @@ private struct PantryFoodEditor: View {
                     .submitLabel(.done)
                     .onSubmit { editing = nil }
                     .accessibilityIdentifier("pantry.amount")
+                    .accessibilityFocused($amountFocused)
             }
+            .id(Field.amount)
             // iOS 17 includes the caption in the editable row's accessibility frame.
             .contentShape(Rectangle())
             .simultaneousGesture(TapGesture().onEnded { editing = .amount })
@@ -1530,6 +1537,7 @@ private struct PantryFoodEditor: View {
                 await model.prepareNewFood(name: name, existingFoodID: existingFoodID, reviewedFood: reviewedFood,
                                            location: place.location, amount: amount, unit: unit, namedPlace: place.namedPlace)
             }
+            returningFromReview = model.review != nil
         }
     }
 
@@ -1545,7 +1553,7 @@ private struct PantryFoodEditor: View {
         }
     }
 
-    var body: some View {
+    private var editorForm: some View {
         WorkingForm {
             if accessAllowed && model.phase == .ready {
                 if typeSize.isAccessibilitySize {
@@ -1563,6 +1571,22 @@ private struct PantryFoodEditor: View {
                 alternatives
                 if let notice = model.notice { Text(pantryNotice(notice)) }
             } else { Text(pantryText("Unlock the authorized private workspace to view pantry food.")) }
+        }
+    }
+
+    var body: some View {
+        ScrollViewReader { scroll in
+            editorForm.task {
+                guard returningFromReview, accessAllowed, model.phase == .ready else { return }
+                returningFromReview = false
+                guard typeSize.isAccessibilitySize || UIAccessibility.isVoiceOverRunning else { return }
+                // At large type a complete unit and storage choice can fill the screen.
+                // Bring the original quantity back into view without opening the keyboard.
+                await Task.yield()
+                guard !Task.isCancelled, model.review == nil, model.pending == nil else { return }
+                scroll.scrollTo(Field.amount, anchor: .center)
+                if UIAccessibility.isVoiceOverRunning { amountFocused = true }
+            }
         }
         .navigationDestination(isPresented: $choosingUnit) {
             if accessAllowed && model.phase == .ready {
