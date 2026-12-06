@@ -104,8 +104,12 @@ import StoreKitTest
         let offerLocale = session.locale
         let mexico = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "HouseholdMexicoTesting", withExtension: "storekit"))
         session = try SKTestSession(contentsOf: mexico)
+        // This catalog owns a new test session. Isolate its transaction history
+        // just like the US session in setUp, before exercising the stale quote.
         session.resetToDefaultState()
+        session.clearTransactions()
         session.disableDialogs = true
+        session.timeRate = .realTime
         session.storefront = "MEX"
         session.locale = offerLocale
         try await AppStore.sync()
@@ -126,8 +130,20 @@ import StoreKitTest
                 XCTAssertEqual(error as? MembershipFailure, .unavailable)
             }
         }
+        // Changing the catalog and syncing can replay history from a prior
+        // scenario even after reset. Establish the empty precondition only
+        // once the new catalog is live. Never clear after attempting payment.
+        if !session.allTransactions().isEmpty {
+            session.clearTransactions()
+        }
+        try await eventually("The Mexican test catalog starts without any transactions") {
+            self.session.allTransactions().isEmpty
+        }
         do {
-            _ = try await previousStore.purchase(appAccountToken: accountToken, quotedStorefront: previousOffer.storefrontCountryCode, sandboxOnly: false) { true }
+            _ = try await previousStore.purchase(appAccountToken: accountToken, quotedStorefront: previousOffer.storefrontCountryCode, sandboxOnly: false) {
+                XCTFail("A stale US quote must be rejected before the final payment authorization check.")
+                return true
+            }
             XCTFail("A US offer must be refreshed before the Mexican storefront can present a purchase.")
         } catch {
             XCTAssertEqual(error as? MembershipFailure, .unavailable)
