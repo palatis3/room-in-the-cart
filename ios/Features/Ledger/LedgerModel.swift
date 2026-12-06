@@ -138,6 +138,7 @@ private enum LedgerDeletionJournal {
         let authorize: (@MainActor () -> Bool)?
     }
     private var pending: PendingSave?
+    var pendingSaveKey: String? { pending?.key }
 
     init(databaseURL: URL? = nil, clock: @escaping () -> Date = Date.init,
          inventoryProjectionsEnabled: Bool = false, mutationGate: PantryMutationGate? = nil,

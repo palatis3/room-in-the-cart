@@ -23,6 +23,157 @@ import XCTest
         XCTAssertNil(LedgerWorkspace().checkedGroceryHistorySource)
     }
 
+    func testListHistoryRestoresTheOriginalStatusAndRejectsMissingSources() throws {
+        let working = ShoppingLedger(title: "Cena")
+        for (checked, handled, expected) in [(false, false, GroceryHistoryStatus.open),
+                                              (true, false, .checked), (false, true, .handled), (true, true, .handled)] {
+            var source = ShoppingLedger(title: "Cena")
+            let id = try source.addManualLine(name: "Papaya", quantity: nil)
+            if checked { try source.setChecked(lineID: id, checked: true) }
+            if handled { try source.handle(lineID: id, by: "Inés") }
+            let before = try XCTUnwrap(source.lines.first)
+            try source.trash(lineID: id)
+            let workspace = LedgerWorkspace(shops: [working, source], selectedShopID: working.id)
+            let suggested = try XCTUnwrap(workspace.checkedGroceryHistorySource)
+            XCTAssertEqual(suggested.shop.id, source.id)
+            XCTAssertNil(suggested.latest)
+            XCTAssertNotEqual(privateListLabel(source, among: workspace.shops), privateListLabel(working, among: workspace.shops))
+            let removed = try XCTUnwrap(source.trash.first)
+            XCTAssertEqual(GroceryHistoryStatus(removed), .trash)
+            XCTAssertEqual(GroceryHistoryStatus(removed, restoring: true), expected)
+            let restore = GroceryHistoryChange(shop: source, line: removed)
+            try restore.apply(to: &source)
+            XCTAssertEqual(source.lines, [before])
+            XCTAssertEqual(GroceryHistoryStatus(try XCTUnwrap(source.lines.first)), expected)
+            XCTAssertThrowsError(try restore.apply(to: &source))
+            XCTAssertEqual(source.lines.count, 1)
+            if handled {
+                let handledOnly = LedgerWorkspace(shops: [working, source], selectedShopID: working.id)
+                XCTAssertEqual(handledOnly.checkedGroceryHistorySource?.shop.id, source.id)
+                XCTAssertNil(handledOnly.checkedGroceryHistorySource?.latest)
+            }
+            if handled || checked {
+                let reopen = GroceryHistoryChange(shop: source, line: before)
+                try reopen.apply(to: &source)
+                XCTAssertEqual(GroceryHistoryStatus(try XCTUnwrap(source.lines.first)), .open)
+            }
+        }
+        var missing = ShoppingLedger(title: "Mercado")
+        let lime = try missing.addManualLine(name: "Limones", quantity: nil)
+        let contribution = try XCTUnwrap(missing.contributions(forLineID: lime).first)
+        try missing.removeContribution(contributionID: contribution.id)
+        let unavailable = try XCTUnwrap(missing.trash.first)
+        let action = GroceryHistoryChange(shop: missing, line: unavailable)
+        let unchanged = missing
+        XCTAssertThrowsError(try action.apply(to: &missing))
+        XCTAssertEqual(missing, unchanged)
+    }
+
+    func testListHistoryRestoresAlreadyAtHomeBeforeReopeningTheDinnerIngredient() throws {
+        let now = Date()
+        var shop = ShoppingLedger(title: "Cena")
+        var state = DinnerPlanningState()
+        let bread = MealIngredient(name: "Pan", quantity: nil, checkedWithoutAmount: true)
+        let recipe = MealTemplate(title: "Tostadas", ingredients: [bread])
+        let dinner = PlannedDinner(template: recipe, confirmedAtHome: [bread.id])
+        let context = DinnerAccessContext(scope: .local(workspaceID: UUID()), actorID: "Inés", shopID: shop.id,
+            assignedShopperID: "Inés", canPlan: true, canReadBudget: false, hasPaidTools: false,
+            roleRevision: 1, verifiedAt: now, validUntil: now.addingTimeInterval(60))
+        let preview = try DinnerPlanningEngine.preview(changes: [.choose(dinner)], tool: .manual, ledger: shop,
+            state: state, access: context, phase: .draft, at: now)
+        try DinnerPlanningEngine.apply(preview.proposal, ledger: &shop, state: &state, access: context, phase: .draft, at: now)
+        let line = try XCTUnwrap(shop.handled.first)
+        XCTAssertEqual(line.dinnerAtHomeAt, now)
+        try shop.trash(lineID: line.id)
+        let removed = try XCTUnwrap(shop.trash.first)
+        XCTAssertEqual(GroceryHistoryStatus(removed, restoring: true), .handled)
+        let restore = GroceryHistoryChange(shop: shop, line: removed)
+        try restore.apply(to: &shop)
+        XCTAssertEqual(shop.handled, [line])
+        let reopen = GroceryHistoryChange(shop: shop, line: line)
+        try reopen.apply(to: &shop)
+        XCTAssertTrue(shop.handled.isEmpty)
+        XCTAssertNil(shop.lines.first?.dinnerAtHomeAt)
+        XCTAssertEqual(shop.mealOccurrences.first?.ingredientContributionIDs, dinner.contributionIDs)
+    }
+
+    func testListHistoryPinsTheReviewedSourceAndRetriesOnlyItsChange() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let cleanup = SQLiteFixtureDirectory(directory, test: self)
+        let url = directory.appendingPathComponent("ledger.sqlite")
+        let model = LedgerModel(databaseURL: url)
+        cleanup.track(model)
+        await model.open()
+        var working = ShoppingLedger(title: "Mercado")
+        var source = ShoppingLedger(title: "Mercado")
+        let now = Date()
+        let other = try working.addManualLine(name: "Leche", quantity: nil)
+        try working.setChecked(lineID: other, checked: true, at: now)
+        let id = try source.addManualLine(name: "Leche", quantity: .init(amount: try Rational(2), unit: .count, originalLiteral: "2"))
+        try source.pickPart(lineID: id, amount: .one, expectedRevision: source.revisionID)
+        try source.setChecked(lineID: id, checked: true, at: now.addingTimeInterval(60))
+        try source.recordPickedPrice(lineID: id, expectedRevision: source.revisionID, total: .init(minorUnits: 450, currency: source.basis.currency),
+                                     membership: false, weighted: false, conditionsConfirmed: false)
+        let initial = try XCTUnwrap(source.lines.first)
+        XCTAssertNotNil(initial.pickedPrice)
+        XCTAssertNotNil(initial.tripUndo)
+        let seeded = await model.change(key: "history-seed") { $0.shops = [working, source]; $0.selectedShopID = working.id }
+        XCTAssertTrue(seeded)
+        XCTAssertEqual(model.workspace.checkedGroceryHistorySource?.shop.id, source.id)
+        let action = GroceryHistoryChange(shop: source, line: initial)
+        let denied = await action.save(in: model) { false }
+        XCTAssertFalse(denied)
+        XCTAssertFalse(model.hasPendingSave)
+        let oldStamp = model.savedAt
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &handle), SQLITE_OK)
+        defer { sqlite3_close(handle) }
+        XCTAssertEqual(sqlite3_exec(handle, "CREATE TRIGGER fail_history BEFORE INSERT ON ledger_revisions BEGIN SELECT RAISE(ABORT, 'interrupted'); END", nil, nil, nil), SQLITE_OK)
+        final class Permission { var allowed = true }
+        let permission = Permission()
+        let failed = await action.save(in: model) { permission.allowed }
+        XCTAssertFalse(failed)
+        XCTAssertEqual(model.pendingSaveKey, action.key)
+        XCTAssertEqual(model.savedAt, oldStamp)
+        XCTAssertEqual(model.workspace.shops, [working, source])
+        let competing = GroceryHistoryChange(shop: working, line: try XCTUnwrap(working.lines.first))
+        let blocked = await competing.save(in: model) { true }
+        XCTAssertFalse(blocked)
+        XCTAssertEqual(model.pendingSaveKey, action.key)
+        XCTAssertEqual(sqlite3_exec(handle, "DROP TRIGGER fail_history", nil, nil, nil), SQLITE_OK)
+        permission.allowed = false
+        let revoked = await model.retrySave()
+        XCTAssertFalse(revoked)
+        XCTAssertEqual(model.pendingSaveKey, action.key)
+        permission.allowed = true
+        let retried = await model.retrySave()
+        XCTAssertTrue(retried)
+        let again = await model.retrySave()
+        XCTAssertFalse(again)
+        let reopened = LedgerModel(databaseURL: url)
+        cleanup.track(reopened)
+        await reopened.open()
+        XCTAssertEqual(reopened.shop, working)
+        XCTAssertEqual(reopened.workspace.checkedGroceryHistorySource?.shop.id, working.id)
+        let saved = try XCTUnwrap(reopened.workspace.shops.first { $0.id == source.id })
+        XCTAssertEqual(saved.lines.map(\.id), [id])
+        XCTAssertEqual(saved.revision, source.revision + 1)
+        let row = try XCTUnwrap(saved.lines.first)
+        XCTAssertFalse(row.isChecked)
+        XCTAssertNil(row.tripPick)
+        XCTAssertNil(row.pickedPrice)
+        XCTAssertNil(row.stopObservation)
+        XCTAssertNil(row.tripUndo)
+        let stale = await action.save(in: reopened) { true }
+        XCTAssertFalse(stale)
+        let removed = await reopened.change(key: "remove-source") { $0.shops.removeAll { $0.id == source.id } }
+        XCTAssertTrue(removed)
+        let gone = await action.save(in: reopened) { true }
+        XCTAssertFalse(gone)
+        XCTAssertEqual(reopened.workspace.shops, [working])
+        XCTAssertEqual(reopened.shop, working)
+    }
+
     func testUnavailablePrivatePriceReaderCanRetryAndRevokedAccessSkipsFactory() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
