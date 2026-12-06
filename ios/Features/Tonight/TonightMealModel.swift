@@ -84,27 +84,70 @@ import RecordArchive
         // Includes genuine presence-only observations, never a released or unsupported receipt.
         var reviewLots: [InventoryLot] = []
 
-        /// A verified addition to one grocery list changes the ledger revision, not
-        /// the cook's measurements. Preserve those checks for the same visit only.
-        /// The caller separately compares every stock, source and reservation input.
-        fileprivate func preservesMealWorkspace(from old: Input) -> Bool {
-            let previous = old.workspace.withoutMealFeedback().withoutRecipeShortcuts()
-            var current = workspace.withoutMealFeedback().withoutRecipeShortcuts()
-            if previous == current { return true }
-            guard let owner = feedbackOwner, owner == old.feedbackOwner,
-                  rememberedProducts == old.rememberedProducts, ledgerRevision > old.ledgerRevision,
-                  ledgerRevision == old.ledgerRevision + 1 else { return false }
-            guard current.shops.map(\.id) == previous.shops.map(\.id) else { return false }
-            let changes = zip(previous.shops, current.shops).filter { $0 != $1 }
-            guard changes.count == 1, let (prior, changed) = changes.first,
-                  let receipt = changed.revisions.last?.savedDinnerReceipt,
-                  receipt.reviewedShortfall == true, receipt.owner == owner,
-                  changed.revisions.count == prior.revisions.count + 1,
-                  changed.revisions.dropLast().elementsEqual(prior.revisions) else { return false }
-            current.shops = previous.shops
-            current.listLayout = previous.listLayout
-            return previous == current
+        /// Recognize exactly one reviewed grocery addition, including the first
+        /// list created by this handoff. No other selection change is equivalent.
+        fileprivate func mealChange(from old: Input) -> MealChange {
+            guard old.basis == basis, old.feedbackOwner == feedbackOwner, old.reviewLots == reviewLots,
+                  old.foods == foods, old.freeLots == freeLots, old.unresolvedFoods == unresolvedFoods,
+                  old.partiallyUncountedFoods == partiallyUncountedFoods, old.confirmedZeroFoods == confirmedZeroFoods,
+                  old.reservedFoods == reservedFoods, old.sources == sources else { return .reset }
+            var expected = old.workspace.withoutMealFeedback().withoutRecipeShortcuts()
+            let current = workspace.withoutMealFeedback().withoutRecipeShortcuts()
+            if expected == current { return .unchanged }
+            guard let owner = feedbackOwner, rememberedProducts == old.rememberedProducts,
+                  ledgerRevision > old.ledgerRevision, ledgerRevision == old.ledgerRevision + 1 else { return .reset }
+
+            let changed: ShoppingLedger
+            if current.shops.count == expected.shops.count + 1, let added = current.shops.last,
+               added.revisions.count == 1, !expected.shops.contains(where: { $0.id == added.id }) {
+                expected.shops.append(added)
+                changed = added
+            } else {
+                guard current.shops.map(\.id) == expected.shops.map(\.id),
+                      let index = current.shops.indices.first(where: { current.shops[$0] != expected.shops[$0] }) else { return .reset }
+                let prior = expected.shops[index]
+                changed = current.shops[index]
+                guard changed.revisions.count == prior.revisions.count + 1,
+                      changed.revisions.dropLast().elementsEqual(prior.revisions) else { return .reset }
+                expected.shops[index] = changed
+            }
+            guard let revision = changed.revisions.last, revision.operation == "savedDinnerGroceries",
+                  let receipt = revision.savedDinnerReceipt, revision.id == receipt.id,
+                  receipt.reviewedShortfall == true, receipt.owner == owner else { return .reset }
+            if expected.selectedShopID == nil { expected.selectedShopID = changed.id }
+            expected.listLayout.applyDepartmentMemory(to: expected.shops, previous: old.workspace.shops)
+            if old.ledgerRevision == 0, old.workspace == LedgerWorkspace(), current.firstDinnerFeedbackOrigin == receipt.workspaceID {
+                expected.firstDinnerFeedbackOrigin = receipt.workspaceID
+            }
+            guard expected == current else { return .reset }
+            return .added(changed.id, receipt)
         }
+    }
+
+    fileprivate enum MealChange {
+        case unchanged, reset
+        case added(UUID, DinnerGroceryReceipt)
+    }
+
+    // Only IDs are remembered, only for this visit. An ID never authorizes a
+    // write. Reopening requires the original receipt in the current adult's list.
+    private struct GroceryAddition {
+        let shopID: UUID
+        let receiptID: UUID
+    }
+    private var groceryAdditions: [UUID: [UUID: GroceryAddition]] = [:]
+
+    func lastShortfallList(recipe: MealTemplate, ingredient: UUID, actor: CapturePrivateIdentity,
+                           ledgerID: UUID, workspace: LedgerWorkspace) -> UUID? {
+        guard let input, input.workspace == workspace, input.feedbackOwner == actor.mealFeedbackOwner,
+              let last = groceryAdditions[recipe.id]?[ingredient],
+              let shop = workspace.shops.first(where: { $0.id == last.shopID }),
+              let receipt = shop.revisions.last(where: { $0.id == last.receiptID })?.savedDinnerReceipt,
+              receipt.id == last.receiptID, receipt.recipeID == recipe.id, receipt.recipeRevision == recipe.revision,
+              receipt.reviewedShortfall == true, receipt.changes.map(\.id) == [ingredient],
+              receipt.fromCatalog == (isBundledRecipe(recipe) ? true : nil),
+              receipt.belongs(to: actor.actorID.uuidString, owner: actor.mealFeedbackOwner, workspaceID: ledgerID) else { return nil }
+        return shop.id
     }
     enum Failure: Error { case unavailable, stale, recipeChanged }
     @Published private(set) var input: Input?
@@ -226,10 +269,18 @@ import RecordArchive
             guard token == generation else { return }
             guard authorize() else { invalidate(); return }
             let identicalInput = input == next
-            if !identicalInput, let old = input, old.basis != next.basis || !next.preservesMealWorkspace(from: old) || old.feedbackOwner != next.feedbackOwner || old.reviewLots != next.reviewLots || old.foods != next.foods || old.freeLots != next.freeLots || old.unresolvedFoods != next.unresolvedFoods || old.partiallyUncountedFoods != next.partiallyUncountedFoods || old.confirmedZeroFoods != next.confirmedZeroFoods || old.reservedFoods != next.reservedFoods || old.sources != next.sources {
-                clearPairing()
-                resetDiscoveryEvidence()
-                matches = [:]; manualMatches = [:]; overriddenIngredients = [:]; foodEvidence = [:]; selectedVersions = [:]
+            if !identicalInput, let old = input {
+                switch next.mealChange(from: old) {
+                case .unchanged: break
+                case .reset:
+                    clearPairing()
+                    resetDiscoveryEvidence()
+                    matches = [:]; manualMatches = [:]; overriddenIngredients = [:]; foodEvidence = [:]; selectedVersions = [:]
+                case .added(let shopID, let receipt):
+                    for row in receipt.changes {
+                        groceryAdditions[receipt.recipeID, default: [:]][row.id] = GroceryAddition(shopID: shopID, receiptID: receipt.id)
+                    }
+                }
             }
             if input?.foods != next.foods {
                 var index: [String: [Food]] = [:]
@@ -429,6 +480,7 @@ import RecordArchive
     }
 
     private func resetDiscoveryEvidence() {
+        groceryAdditions.removeAll()
         confirmedAbsent = [:]
         availableProductIDs = []
         reviewableProductIDs = []

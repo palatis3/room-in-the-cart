@@ -167,6 +167,7 @@ struct SavedDinnerHandoffView: View {
         let basis: LedgerCanonicalPackStockEvidence.Basis
         let generation: UUID
         var confirmedAbsent: Set<UUID> = []
+        var receiptShopID: UUID? = nil
     }
 
     let recipe: MealTemplate
@@ -490,7 +491,9 @@ struct SavedDinnerHandoffView: View {
                 originalIdentity = identity
                 ledgerID = ledger.sourceWorkspaceID
                 startingSelection = ledger.workspace.selectedShopID
-                destinationID = startingSelection
+                // A reviewed shortfall may have been sent to a different list.
+                // Reopen that receipt without changing the active grocery list.
+                destinationID = shortfall?.receiptShopID ?? startingSelection
                 restoreOptionalChoices()
             }
             .onChange(of: savedReceipt?.id) { _, id in

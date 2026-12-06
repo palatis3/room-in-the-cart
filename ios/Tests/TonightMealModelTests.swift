@@ -1073,11 +1073,27 @@ extension TonightMealModelTests {
     }
 
     func testReviewedCornShortfallKeepsLinksForTheSameAdultOnlyWhilePantryStockIsUnchanged() async throws {
-        let adult = CapturePrivateIdentity(actorID: UUID(), subject: "cook", householdID: "home", memberID: "cook", role: "shopper")
         var list = ShoppingLedger(title: "Shopping list")
         _ = try list.addManualLine(name: "Coffee", quantity: nil)
-        var workspace = LedgerWorkspace(shops: [list], selectedShopID: list.id)
-        let access = DinnerAccessContext(scope: .local(workspaceID: UUID()), actorID: adult.actorID.uuidString,
+        try await checkCornHandoff(from: LedgerWorkspace(shops: [list], selectedShopID: list.id), revision: 1, to: list)
+    }
+
+    func testReviewedCornShortfallCreatesTheFirstListAndReopensItsOwnedReceipt() async throws {
+        try await checkCornHandoff(from: LedgerWorkspace(), revision: 0, to: ShoppingLedger(title: "First shopping list"))
+    }
+
+    func testReviewedCornShortfallReopensAlternateListOnlyWhenOriginalSelectionIsPreserved() async throws {
+        let active = ShoppingLedger(title: "A")
+        let destination = ShoppingLedger(title: "B")
+        let workspace = LedgerWorkspace(shops: [active, destination], selectedShopID: active.id)
+        try await checkCornHandoff(from: workspace, revision: 1, to: destination)
+    }
+
+    private func checkCornHandoff(from original: LedgerWorkspace, revision: Int64, to list: ShoppingLedger) async throws {
+        let adult = CapturePrivateIdentity(actorID: UUID(), subject: "cook", householdID: "home", memberID: "cook", role: "shopper")
+        let ledgerID = UUID()
+        var workspace = original
+        let access = DinnerAccessContext(scope: .local(workspaceID: ledgerID), actorID: adult.actorID.uuidString,
             receiptOwner: adult.mealFeedbackOwner, shopID: list.id, assignedShopperID: adult.actorID.uuidString,
             canPlan: true, canReadBudget: false, hasPaidTools: false, roleRevision: 0, verifiedAt: now, validUntil: now.addingTimeInterval(30))
         let catalog = DinnerPatternCatalog.patterns
@@ -1086,8 +1102,9 @@ extension TonightMealModelTests {
         let quarter = try Rational(1, 4)
         var rows = try bowl.ingredients.map { ($0.name, try XCTUnwrap($0.quantity)) }
         rows[2].1 = Quantity(amount: quarter, unit: .cup, originalLiteral: "1/4")
-        var pantry = freshPantry(rows, workspace: workspace)
-        pantry.feedbackOwner = adult.mealFeedbackOwner
+        let stock = freshPantry(rows)
+        let pantry = TonightMealModel.Input(workspace: original, ledgerRevision: revision, basis: stock.basis,
+            foods: stock.foods, freeLots: stock.freeLots, unresolvedFoods: [], sources: [], feedbackOwner: adult.mealFeedbackOwner)
         let links = Dictionary(uniqueKeysWithValues: zip(bowl.ingredients.map(\.id), pantry.foods.map(\.id)))
         @MainActor func reviewedModel() async throws -> TonightMealModel {
             let model = TonightMealModel()
@@ -1101,20 +1118,60 @@ extension TonightMealModelTests {
         XCTAssertEqual(idea.missingIngredients.map(\.id), [corn.id])
         let shortfall = DinnerShoppingShortfall(match: idea.review, basis: pantry.basis, reviewedIngredientIDs: [corn.id])
         let addition = try SavedDinnerReview(recipe: bowl, action: .groceries([corn.id]), workspace: workspace,
-            access: access, phase: .draft, at: now, catalog: catalog, shortfall: shortfall)
+            access: access, phase: .draft, at: now, newList: original.shops.isEmpty ? list : nil, catalog: catalog, shortfall: shortfall)
         try addition.apply(to: &workspace, access: access, phase: .draft, at: now, catalog: catalog, pantryBasis: pantry.basis)
+        workspace.listLayout.applyDepartmentMemory(to: workspace.shops, previous: original.shops)
+        if revision == 0 {
+            XCTAssertEqual(original, LedgerWorkspace())
+            workspace.firstDinnerFeedbackOrigin = ledgerID
+        }
+        XCTAssertEqual(workspace.selectedShopID, original.selectedShopID ?? list.id)
         XCTAssertTrue(addition.isApplied(in: workspace))
+        let receipt = try XCTUnwrap(workspace.shops.first { $0.id == list.id }?.revisions.last?.savedDinnerReceipt)
+        XCTAssertEqual(receipt.id, addition.id)
+        XCTAssertTrue(receipt.belongs(to: adult.actorID.uuidString, owner: adult.mealFeedbackOwner, workspaceID: ledgerID))
         XCTAssertEqual(addition.receipt.changes.map(\.id), [corn.id])
         XCTAssertEqual(addition.receipt.changes.first?.added?.amount, quarter)
 
-        let saved = TonightMealModel.Input(workspace: workspace, ledgerRevision: pantry.ledgerRevision + 1, basis: pantry.basis,
-            foods: pantry.foods, freeLots: pantry.freeLots, unresolvedFoods: [], sources: [], feedbackOwner: adult.mealFeedbackOwner)
+        @MainActor func afterSave(_ ledger: LedgerWorkspace) -> TonightMealModel.Input {
+            .init(workspace: ledger, ledgerRevision: revision + 1, basis: pantry.basis,
+                foods: pantry.foods, freeLots: pantry.freeLots, unresolvedFoods: [], sources: [], feedbackOwner: adult.mealFeedbackOwner)
+        }
+        let saved = afterSave(workspace)
         await model.refresh(authorize: { true }, load: { saved })
+        XCTAssertEqual(model.input, saved)
         XCTAssertEqual(model.matches[bowl.id], links)
         XCTAssertFalse(model.requiresEquipmentCheck(for: bowl))
         let reopened = try XCTUnwrap(model.pantryIdeas.first { $0.id == bowl.id })
         XCTAssertEqual(reopened.missingIngredients.map(\.id), [corn.id])
         XCTAssertEqual(reopened.missingIngredients.first?.confirmedShoppingShortfall?.amount, quarter)
+
+        @MainActor func destination(_ reader: TonightMealModel, actor: CapturePrivateIdentity, ledger: UUID) -> UUID? {
+            guard let current = reader.input?.workspace else { return nil }
+            return reader.lastShortfallList(recipe: bowl, ingredient: corn.id, actor: actor, ledgerID: ledger, workspace: current)
+        }
+        XCTAssertEqual(destination(model, actor: adult, ledger: ledgerID), list.id)
+        // A signed-in persona can have the same owner digest on a different installation.
+        let foreign = CapturePrivateIdentity(actorID: UUID(), subject: adult.subject, householdID: adult.householdID,
+            memberID: adult.memberID, role: adult.role)
+        XCTAssertEqual(foreign.mealFeedbackOwner, adult.mealFeedbackOwner)
+        XCTAssertNil(destination(model, actor: foreign, ledger: ledgerID))
+        let otherAdult = CapturePrivateIdentity(actorID: adult.actorID, subject: "other", householdID: adult.householdID,
+            memberID: "other", role: adult.role)
+        XCTAssertNil(destination(model, actor: otherAdult, ledger: ledgerID))
+        XCTAssertNil(destination(model, actor: adult, ledger: UUID()))
+        XCTAssertEqual(destination(model, actor: adult, ledger: ledgerID), list.id)
+
+        if let selected = original.selectedShopID, selected != list.id {
+            let switched = try await reviewedModel()
+            var redirected = workspace
+            redirected.selectedShopID = list.id
+            let changedSelection = afterSave(redirected)
+            await switched.refresh(authorize: { true }, load: { changedSelection })
+            XCTAssertEqual(switched.input, changedSelection)
+            XCTAssertTrue(switched.matches.isEmpty)
+            XCTAssertNil(destination(switched, actor: adult, ledger: ledgerID))
+        }
 
         // The same grocery receipt must not carry the review across a simultaneous corn recount.
         let changed = try await reviewedModel()
@@ -1132,6 +1189,12 @@ extension TonightMealModelTests {
         let unreviewed = try XCTUnwrap(changed.pantryIdeas.first { $0.id == bowl.id })
         XCTAssertEqual(unreviewed.readiness, .needsReview)
         XCTAssertTrue(unreviewed.missingIngredients.isEmpty)
+
+        // A later recount must also erase a destination already remembered on this visit.
+        await model.refresh(authorize: { true }, load: { recounted })
+        XCTAssertEqual(model.input, recounted)
+        XCTAssertTrue(model.matches.isEmpty)
+        XCTAssertNil(destination(model, actor: adult, ledger: ledgerID))
     }
 
     func testCatalogShortageSeparatesPartialConfirmedAbsenceUnknownAndAmbiguity() async throws {

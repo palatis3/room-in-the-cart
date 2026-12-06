@@ -197,7 +197,9 @@ struct TonightEntry: View {
                 if let match = route.discoveryMatch, let basis = route.basis, scope == route.scope {
                     NavigationStack {
                         SavedDinnerHandoffView(recipe: route.recipe, selectingGroceries: true, initialIngredientID: route.ingredient,
-                            shortfall: .init(match: match, basis: basis, generation: route.scope.generation, confirmedAbsent: route.confirmedAbsent),
+                            shortfall: .init(match: match, basis: basis, generation: route.scope.generation, confirmedAbsent: route.confirmedAbsent,
+                                receiptShopID: model.lastShortfallList(recipe: route.recipe, ingredient: route.ingredient,
+                                    actor: route.scope.adult, ledgerID: route.scope.ledger, workspace: ledger.workspace)),
                             isCatalog: model.isBundledRecipe(route.recipe), shortfallIsCurrent: { currentShortfall(route, committing: $0) })
                     }
                 } else if route.discoveryMatch == nil, scope == route.scope, isCurrentRecipe(route.recipe) {
