@@ -159,9 +159,14 @@ struct TonightEntry: View {
         }
     }
 
-    private var currentDiscoveryRead: Bool {
-        guard let discoveryRead, model.input?.basis == discoveryRead.basis, !model.failed,
-              model.input?.workspace == ledger.workspace, !ledger.hasPendingSave, !pickup.hasPendingSave else { return false }
+    private var currentDiscoveryRead: Bool { discoveryIsCurrent() }
+
+    private func discoveryIsCurrent(committing key: String? = nil) -> Bool {
+        // The ledger reauthorizes *after* it reserves its own pending write.
+        // Only that exact review may validate through the reservation.
+        guard !ledger.hasPendingSave || (key != nil && key == ledger.pendingSaveKey),
+              let discoveryRead, model.input?.basis == discoveryRead.basis, !model.failed,
+              model.input?.workspace == ledger.workspace, !pickup.hasPendingSave else { return false }
         return discoveryRead.isCurrent(scope: scope, basis: currentPantryBasis)
     }
 
@@ -193,7 +198,7 @@ struct TonightEntry: View {
                     NavigationStack {
                         SavedDinnerHandoffView(recipe: route.recipe, selectingGroceries: true, initialIngredientID: route.ingredient,
                             shortfall: .init(match: match, basis: basis, generation: route.scope.generation, confirmedAbsent: route.confirmedAbsent),
-                            isCatalog: model.isBundledRecipe(route.recipe), shortfallIsCurrent: { currentShortfall(route) })
+                            isCatalog: model.isBundledRecipe(route.recipe), shortfallIsCurrent: { currentShortfall(route, committing: $0) })
                     }
                 } else if route.discoveryMatch == nil, scope == route.scope, isCurrentRecipe(route.recipe) {
                     NavigationStack {
@@ -888,9 +893,9 @@ struct TonightEntry: View {
             currentPantryBasis == route.input.basis && ledger.workspace == route.input.workspace
     }
 
-    private func currentShortfall(_ route: GroceryRoute) -> Bool {
+    private func currentShortfall(_ route: GroceryRoute, committing key: String?) -> Bool {
         guard scope == route.scope, let review = route.discoveryMatch, let basis = route.basis,
-              ledger.ready, pickup.pantryIsActive, currentDiscoveryRead, currentPantryBasis == basis, model.input?.basis == basis,
+              ledger.ready, pickup.pantryIsActive, discoveryIsCurrent(committing: key), currentPantryBasis == basis, model.input?.basis == basis,
               model.input?.workspace.dinnerPlanning.privateMealPreferences == ledger.workspace.dinnerPlanning.privateMealPreferences,
               let current = model.pantryIdeas.first(where: { $0.review == review }),
               let row = current.missingIngredients.first(where: { $0.id == route.ingredient }) else { return false }

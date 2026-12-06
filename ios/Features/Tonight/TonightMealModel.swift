@@ -83,6 +83,28 @@ import RecordArchive
         var rememberedProducts: [RecipeProductMatch] = []
         // Includes genuine presence-only observations, never a released or unsupported receipt.
         var reviewLots: [InventoryLot] = []
+
+        /// A verified addition to one grocery list changes the ledger revision, not
+        /// the cook's measurements. Preserve those checks for the same visit only.
+        /// The caller separately compares every stock, source and reservation input.
+        fileprivate func preservesMealWorkspace(from old: Input) -> Bool {
+            let previous = old.workspace.withoutMealFeedback().withoutRecipeShortcuts()
+            var current = workspace.withoutMealFeedback().withoutRecipeShortcuts()
+            if previous == current { return true }
+            guard let owner = feedbackOwner, owner == old.feedbackOwner,
+                  rememberedProducts == old.rememberedProducts, ledgerRevision > old.ledgerRevision,
+                  ledgerRevision == old.ledgerRevision + 1 else { return false }
+            guard current.shops.map(\.id) == previous.shops.map(\.id) else { return false }
+            let changes = zip(previous.shops, current.shops).filter { $0 != $1 }
+            guard changes.count == 1, let (prior, changed) = changes.first,
+                  let receipt = changed.revisions.last?.savedDinnerReceipt,
+                  receipt.reviewedShortfall == true, receipt.owner == owner,
+                  changed.revisions.count == prior.revisions.count + 1,
+                  changed.revisions.dropLast().elementsEqual(prior.revisions) else { return false }
+            current.shops = previous.shops
+            current.listLayout = previous.listLayout
+            return previous == current
+        }
     }
     enum Failure: Error { case unavailable, stale, recipeChanged }
     @Published private(set) var input: Input?
@@ -204,7 +226,7 @@ import RecordArchive
             guard token == generation else { return }
             guard authorize() else { invalidate(); return }
             let identicalInput = input == next
-            if !identicalInput, let old = input, old.basis != next.basis || old.workspace.withoutMealFeedback().withoutRecipeShortcuts() != next.workspace.withoutMealFeedback().withoutRecipeShortcuts() || old.feedbackOwner != next.feedbackOwner || old.reviewLots != next.reviewLots || old.foods != next.foods || old.freeLots != next.freeLots || old.unresolvedFoods != next.unresolvedFoods || old.partiallyUncountedFoods != next.partiallyUncountedFoods || old.confirmedZeroFoods != next.confirmedZeroFoods || old.reservedFoods != next.reservedFoods || old.sources != next.sources {
+            if !identicalInput, let old = input, old.basis != next.basis || !next.preservesMealWorkspace(from: old) || old.feedbackOwner != next.feedbackOwner || old.reviewLots != next.reviewLots || old.foods != next.foods || old.freeLots != next.freeLots || old.unresolvedFoods != next.unresolvedFoods || old.partiallyUncountedFoods != next.partiallyUncountedFoods || old.confirmedZeroFoods != next.confirmedZeroFoods || old.reservedFoods != next.reservedFoods || old.sources != next.sources {
                 clearPairing()
                 resetDiscoveryEvidence()
                 matches = [:]; manualMatches = [:]; overriddenIngredients = [:]; foodEvidence = [:]; selectedVersions = [:]
