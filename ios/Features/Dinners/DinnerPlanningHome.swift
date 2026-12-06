@@ -147,7 +147,25 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     @State private var plannerSheet: PlannerSheet?
     @AccessibilityFocusState private var rotationsFocused: Bool
     @State private var returningToRotationsButton = false
+    private enum Anchor: Hashable { case tonight }
+
+    private var firstPlanShopID: UUID? {
+        guard case let .firstDinner(origin, nil) = plannerSheet?.destination else { return nil }
+        return origin.shopID
+    }
+
     var body: some View {
+        ScrollViewReader { proxy in
+            dinnerList.onChange(of: firstPlanShopID) { previous, next in
+                // The first-list screen can be scrolled well past the fold at AX5.
+                // Its old offset would hide the newly saved meal when the editor closes.
+                guard let previous, next == nil, model.shop?.id == previous, model.accessAvailable else { return }
+                proxy.scrollTo(Anchor.tonight, anchor: .top)
+            }
+        }
+    }
+
+    private var dinnerList: some View {
         List {
             Group {
                 if !model.store.ready {
@@ -162,6 +180,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                     Section { Text(dinnerText("Planning access changed or expired. Reconnect and review again.")) }
                 } else if let shop = model.shop {
                     DinnerHomeTonight(model: model, shop: shop, open: openDinner)
+                        .id(Anchor.tonight)
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 6, trailing: 0))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)

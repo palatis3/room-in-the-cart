@@ -1,6 +1,11 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "A separate row has the same name.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "A separate row has the same name."}}, "es": {"stringUnit": {"state": "translated", "value": "Hay otro renglón con el mismo nombre."}}}},
+    "Already on a separate row: %@": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Already on a separate row: %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Ya en otro renglón: %@"}}}},
+    "If you still need to buy these, restore them from Trash in Shop.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "If you still need to buy these, restore them from Trash in Shop."}}, "es": {"stringUnit": {"state": "translated", "value": "Si aún necesitas comprarlos, recupéralos de la papelera en Compras."}}}},
+    "Separate list item": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Separate list item"}}, "es": {"stringUnit": {"state": "translated", "value": "Artículo aparte en la lista"}}}},
+    "Still in the dinner, removed from shopping": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Still in the dinner, removed from shopping"}}, "es": {"stringUnit": {"state": "translated", "value": "Ingredientes de la cena que quitaste de la lista"}}}},
     "Add 1 of %lld ingredients to %@.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Add 1 of %lld ingredients to %@."}}, "es": {"stringUnit": {"state": "translated", "value": "Se añadirá 1 de %lld ingredientes a %@."}}}},
     "Create %@ and add 1 of %lld ingredients.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Create %@ and add 1 of %lld ingredients."}}, "es": {"stringUnit": {"state": "translated", "value": "Se creará %@ y se añadirá 1 de %lld ingredientes."}}}},
     "Original recipe servings: %@": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Original recipe servings: %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Porciones de la receta original: %@"}}}},

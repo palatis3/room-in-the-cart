@@ -97,9 +97,8 @@ final class DinnerDecisionSheetUITests: XCTestCase {
         // fixture advances from a scrolled setup page.
         let selectionTitle = spanish ? "Cambiar las recetas seleccionadas" : "Change selected recipes"
         let selectionRow = app.cells.containing(.any, identifier: selectionTitle).firstMatch
-        reveal(selectionRow)
         // On iOS 17 the disclosure title and its trailing control are siblings.
-        selectionRow.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        tapBasketRow(selectionRow, at: CGVector(dx: 0.94, dy: 0.5))
         let candidate = app.switches.matching(NSPredicate(format: "label CONTAINS 'Tacos'")).firstMatch
         reveal(candidate)
         XCTAssertEqual(candidate.value as? String, "1")
@@ -219,6 +218,35 @@ final class DinnerDecisionSheetUITests: XCTestCase {
         XCTFail("Dinner facts did not enter the viewport: " + app.debugDescription, file: file, line: line)
     }
 
+    private func tapBasketRow(_ row: XCUIElement, at offset: CGVector,
+                              file: StaticString = #filePath, line: UInt = #line) {
+        // A sliver of a tall AX5 row can be hittable while its disclosure or
+        // switch center is offscreen. Position the exact point before tapping.
+        reveal(row, file: file, line: line)
+        let window = app.windows.firstMatch
+        let bounds = window.frame
+        let bar = app.navigationBars.containing(.button, identifier: "dinnerDecisionCancel").firstMatch
+        let top = bar.frame.maxY + 8
+        let area = CGRect(x: bounds.minX, y: top, width: bounds.width, height: bounds.maxY - 44 - top)
+        let origin = window.coordinate(withNormalizedOffset: .zero)
+        for _ in 0..<6 {
+            guard row.exists else { break }
+            let point = row.coordinate(withNormalizedOffset: offset)
+            let screenPoint = point.screenPoint
+            if area.contains(screenPoint), row.isHittable {
+                point.tap()
+                return
+            }
+            let distance = min(area.height * 0.5, abs(screenPoint.y - area.midY))
+            let dy = screenPoint.y > area.midY ? distance : -distance
+            let center = origin.withOffset(CGVector(dx: area.midX - bounds.minX, dy: area.midY - bounds.minY))
+            let start = center.withOffset(CGVector(dx: 0, dy: dy / 2))
+            let end = center.withOffset(CGVector(dx: 0, dy: -dy / 2))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        XCTFail("Basket tap point did not enter the visible form: " + row.debugDescription, file: file, line: line)
+    }
+
     private var equivalenceDecision: XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH 'dinner.basket.combine.' AND value IN %@", ["0", "1"])).firstMatch
@@ -229,7 +257,7 @@ final class DinnerDecisionSheetUITests: XCTestCase {
         XCTAssertEqual(row.value as? String, "0", row.debugDescription)
         // The whole labeled row activates this decision. Its synthesized AX
         // representation can include a nested switch with no physical frame.
-        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tapBasketRow(row, at: CGVector(dx: 0.5, dy: 0.5))
         XCTAssertEqual(row.value as? String, "1", row.debugDescription)
     }
 

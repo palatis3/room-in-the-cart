@@ -172,7 +172,7 @@ struct DinnerHomeTonight: View {
         }
         .font(.subheadline).foregroundStyle(Theme.secondary)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(dinnerFormat("Shopping list: %@", shop.title))
+        .accessibilityLabel(dinnerListCaption(shop.title))
         .accessibilityIdentifier("dinner.tonight.list")
     }
 

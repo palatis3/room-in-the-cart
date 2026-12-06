@@ -99,6 +99,10 @@ func dinnerBudgetScope(_ scope: BudgetScope) -> String {
     }
 }
 
+func dinnerListCaption(_ title: String) -> String {
+    title == ledgerText("Shopping list") ? title : dinnerFormat("Shopping list: %@", title)
+}
+
 /// Two private lists may have the same title and currency. Keep their menu labels distinct.
 func dinnerDestinationLabel(_ shop: ShoppingLedger, in workspace: LedgerWorkspace) -> String {
     let others = workspace.shops.filter { $0.id != shop.id && $0.title == shop.title }

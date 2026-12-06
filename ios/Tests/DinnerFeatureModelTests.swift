@@ -20,6 +20,27 @@ import CoreDomain
     }
 }
 @MainActor final class DinnerFeatureModelTests: XCTestCase {
+    func testDinnerShoppingCheckKeepsTheRecipeWhenAGroceryIsInTrash() throws {
+        let amount = Quantity(amount: try Rational(1), unit: .count, originalLiteral: "1")
+        let recipe = MealTemplate(title: "Tacos", ingredients: [
+            MealIngredient(name: "Avocado", quantity: amount), MealIngredient(name: "Tortillas", quantity: amount)
+        ])
+        var shop = ShoppingLedger(title: ledgerText("Shopping list"))
+        let meal = try shop.chooseMeal(recipe)
+        let line = try XCTUnwrap(shop.lines.first { $0.name == "Avocado" })
+        func current() throws -> DinnerShoppingCheck {
+            try DinnerShoppingCheck(shop: shop, occurrenceID: meal, savedTemplates: [])
+        }
+        XCTAssertEqual(dinnerListCaption(shop.title), shop.title)
+        XCTAssertTrue(try current().ingredientsInTrash(in: shop).isEmpty)
+        try shop.trash(lineID: line.id)
+        let check = try current()
+        XCTAssertEqual(check.recipe.ingredients.map(\.name), ["Avocado", "Tortillas"])
+        XCTAssertEqual(check.ingredientsInTrash(in: shop).map(\.name), ["Avocado"])
+        try shop.restore(lineID: line.id)
+        XCTAssertTrue(try current().ingredientsInTrash(in: shop).isEmpty)
+    }
+
     func testStoreQuoteEditsUseSavedPesosAndRejectAChangedShopCurrency() throws {
         var draft = DinnerStoreDraft()
         draft.storeID = "Market"; draft.branch = "Centro"; draft.source = "App"; draft.label = "Market"

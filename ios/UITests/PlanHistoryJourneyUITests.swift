@@ -45,7 +45,6 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
         app.launch()
         tap(app.tabBars.buttons[spanish ? "Cenas" : "Dinners"])
-        XCTAssertEqual(app.buttons["dinner.saveFirstRecipe"].label, spanish ? "Guardar una receta" : "Save a recipe")
         let first = app.buttons["dinner.firstPlan"]
         let actionTitle = spanish ? "Planear una cena" : "Plan a dinner"
         let emptyTitle = spanish ? "No hay cena planeada" : "No dinner planned"
@@ -53,6 +52,12 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         XCTAssertEqual(first.label, actionTitle)
         reveal(first)
         try assertRendered(actionTitle, in: first, spanish: spanish)
+        // At AX5 the Recipes section is below the fold and the native list
+        // creates it only when scrolled into view. Check both actions in order.
+        let saveRecipe = app.buttons["dinner.saveFirstRecipe"]
+        reveal(saveRecipe)
+        XCTAssertEqual(saveRecipe.label, spanish ? "Guardar una receta" : "Save a recipe")
+        reveal(first, towardTop: true)
         let shopName = app.descendants(matching: .any).matching(identifier: "ledgerShopName")
             .matching(NSPredicate(format: "elementType IN %@", [XCUIElement.ElementType.textField.rawValue,
                                                                XCUIElement.ElementType.textView.rawValue])).firstMatch
@@ -108,8 +113,12 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         tap(app.buttons["dinnerApply"])
         let receipt = app.descendants(matching: .any).matching(identifier: "dinner.manual.saved").firstMatch
         XCTAssertTrue(receipt.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["dinner.manual.savedDate"].exists)
-        XCTAssertTrue(app.staticTexts[spanish ? "No se añadieron artículos a Mercado." : "No groceries added to Mercado."].exists)
+        let outcome = app.staticTexts["dinner.manual.groceryResult"]
+        reveal(outcome)
+        XCTAssertEqual(outcome.label, spanish ? "No se añadieron artículos a Mercado." : "No groceries added to Mercado.")
+        let savedDate = app.staticTexts["dinner.manual.savedDate"]
+        reveal(savedDate)
+        XCTAssertFalse(savedDate.label.isEmpty)
         tap(app.buttons["dinner.manual.done"])
         let planned = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dinner.tonight.meal.'")).firstMatch
         reveal(planned, towardTop: true)
@@ -129,14 +138,22 @@ final class PlanHistoryJourneyUITests: XCTestCase {
     // A button with an invisible title still exposes its full accessibility label.
     private func assertRendered(_ title: String, in element: XCUIElement, spanish: Bool,
                                 file: StaticString = #filePath, line: UInt = #line) throws {
-        let screenshot = element.screenshot()
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        // Keep the edges of the serif letters inside the recognition region.
+        // An element-only crop can cut the top of the capital T at AX5.
+        let screenshot = app.screenshot()
+        let frame = app.frame
+        let bounds = element.frame.insetBy(dx: -8, dy: -8).intersection(frame)
+        let image = try XCTUnwrap(screenshot.image.cgImage)
+        let crop = bounds.offsetBy(dx: -frame.minX, dy: -frame.minY).applying(
+            CGAffineTransform(scaleX: CGFloat(image.width) / frame.width, y: CGFloat(image.height) / frame.height))
+        let rendered = try XCTUnwrap(image.cropping(to: crop.integral))
+        let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = title
         attachment.lifetime = .keepAlways
         add(attachment)
         let text = VNRecognizeTextRequest()
         text.recognitionLanguages = [spanish ? "es-ES" : "en-US"]
-        try VNImageRequestHandler(cgImage: XCTUnwrap(screenshot.image.cgImage)).perform([text])
+        try VNImageRequestHandler(cgImage: rendered).perform([text])
         let visible = (text.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
         XCTAssertTrue(visible.localizedCaseInsensitiveContains(title), "Visible text: \(visible)", file: file, line: line)
     }

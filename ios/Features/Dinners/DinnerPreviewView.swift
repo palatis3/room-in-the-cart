@@ -48,7 +48,7 @@ struct DinnerPreviewView: View {
     }
 
     private func destination(_ shop: ShoppingLedger) -> some View {
-        Text(dinnerFormat("Shopping list: %@", dinnerDestinationLabel(shop, in: model.workspace)))
+        Text(verbatim: dinnerListCaption(dinnerDestinationLabel(shop, in: model.workspace)))
             .font(.subheadline.weight(.semibold))
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("dinner.preview.destination")
@@ -308,16 +308,35 @@ struct DinnerPreviewView: View {
         let old = shop.contributions.first { $0.id == source.id }
         let line = shop.lines.first { $0.id == source.lineID }
         let members = preview.projectedContributions.filter { $0.lineID == source.lineID && $0.removedAt == nil }
+        // An identical product name isn't proof of a merge. Only the reviewed
+        // line ID decides which amounts can be combined.
+        let separate: [ShoppingLine]
+        if old == nil, line == nil, members.count == 1, source.removedAt == nil,
+           preview.proposal.tool == .manual, preview.proposal.changes.count == 1,
+           case .choose = preview.proposal.changes[0] {
+            separate = shop.purchaseReviewLines.filter {
+                $0.name.caseInsensitiveCompare(source.productName) == .orderedSame
+            }
+        } else { separate = [] }
         return VStack(alignment: .leading, spacing: 5) {
             Text(verbatim: source.productName).font(.headline)
             if let old {
                 Text(dinnerFormat("Before: %@", amount(old)))
+            } else if !separate.isEmpty {
+                Text(dinnerText("Separate list item")).foregroundStyle(Theme.secondary)
             } else {
                 Text(dinnerText(line == nil ? "New need" : "On an existing list item"))
                     .foregroundStyle(Theme.secondary)
             }
             if source.removedAt != nil {
                 Text(dinnerText("Remove this dinner need"))
+            } else if let other = separate.first {
+                Text(dinnerFormat("Amount for this need: %@", amount(source))).monospacedDigit()
+                if separate.count == 1, let existing = try? shop.quantity(forLineID: other.id) {
+                    Text(dinnerFormat("Already on a separate row: %@", lineAmount(existing, name: other.name)))
+                } else {
+                    Text(dinnerText("A separate row has the same name."))
+                }
             } else if old == nil, line != nil || members.count > 1,
                       preview.proposal.tool == .manual || preview.proposal.tool == .threeDinnerBasket {
                 Text(dinnerFormat("Amount for this need: %@", amount(source))).monospacedDigit()

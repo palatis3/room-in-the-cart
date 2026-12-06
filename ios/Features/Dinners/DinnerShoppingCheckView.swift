@@ -114,6 +114,20 @@ struct DinnerShoppingCheckView: View {
                             .font(.subheadline).foregroundStyle(Theme.secondary)
                     }.padding(.vertical, 4)
                 }
+                let removed = check.ingredientsInTrash(in: shop)
+                if !removed.isEmpty {
+                    Section {
+                        ForEach(removed) { ingredient in
+                            Text(verbatim: ingredient.name)
+                                .font(.headline)
+                                .accessibilityIdentifier("dinner.shopping.removed." + ingredient.id.uuidString)
+                        }
+                    } header: {
+                        Text(dinnerText("Still in the dinner, removed from shopping"))
+                    } footer: {
+                        Text(dinnerText("If you still need to buy these, restore them from Trash in Shop."))
+                    }
+                }
                 if !linked.isEmpty, pickup.journeys.first(where: { $0.id == shop.id })?.cookedMeals?.contains(where: { $0.isActive && $0.draft.meal.id == occurrenceID }) != true,
                    admitted.identity.subject == nil, admitted.identity.householdID == nil,
                    refreshed == admitted {
@@ -317,6 +331,17 @@ private struct DinnerMatchFacts: View {
 }
 
 extension DinnerShoppingCheck {
+    /// A trashed list item keeps its dinner sources. Match the original
+    /// contribution IDs so a same-named item in another meal cannot appear.
+    func ingredientsInTrash(in shop: ShoppingLedger) -> [MealIngredient] {
+        let trash = Set(shop.lines.lazy.filter { $0.isTrashed && lineIDs.contains($0.id) }.map(\.id))
+        guard !trash.isEmpty else { return [] }
+        let removed = Set(shop.contributions.lazy.filter {
+            trash.contains($0.lineID) && $0.removedAt == nil && $0.source == .meal(occurrenceID: recipe.id)
+        }.map(\.id))
+        return recipe.ingredients.filter { removed.contains($0.id) }
+    }
+
     @MainActor func review(matches: [UUID: UUID], input: TonightMealModel.Input, workspace: LedgerWorkspace,
                            journeys: [PickupJourney]) throws -> PantryMealMatcher.Review {
         let shopRevisions = Dictionary(uniqueKeysWithValues: workspace.shops.map { ($0.id, $0.revisionID) })

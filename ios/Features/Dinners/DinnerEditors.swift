@@ -433,7 +433,7 @@ struct DinnerTemplateEditor: View {
                 } icon: {
                     Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
                 }
-                    .font(.headline)
+                    .font(.subheadline.weight(.semibold))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(dinnerText("Dinner changes saved."))
                     .accessibilityAddTraits(.isHeader)
@@ -441,16 +441,19 @@ struct DinnerTemplateEditor: View {
                     .accessibilityFocused($savedResultFocused)
                     .onAppear { savedResultFocused = true }
                 Text(verbatim: occurrence.title).font(.system(.title2, design: .serif, weight: .semibold))
+                let groceries = review.ingredients.filter { !review.atHomeLines.contains($0.lineID) }
+                if let shop = model.shop {
+                    let list = dinnerDestinationLabel(shop, in: model.workspace)
+                    Text(verbatim: groceries.isEmpty ? dinnerFormat("No groceries added to %@.", list)
+                        : dinnerFormat("Added to %@", list)).font(.subheadline.weight(.semibold))
+                        .accessibilityIdentifier("dinner.manual.groceryResult")
+                }
                 Text(occurrence.scheduledDay.map { DinnerWeekDate.label($0, locale: locale) } ?? dinnerText("Unscheduled"))
                     .accessibilityIdentifier("dinner.manual.savedDate")
                 Text(dinnerFormat("Servings: %@", occurrence.servings.description))
-                if let shop = model.shop {
-                    let list = dinnerDestinationLabel(shop, in: model.workspace)
-                    let groceries = review.ingredients.filter { !review.atHomeLines.contains($0.lineID) }
-                    let home = review.ingredients.filter { review.atHomeLines.contains($0.lineID) }
+                let home = review.ingredients.filter { review.atHomeLines.contains($0.lineID) }
+                if model.shop != nil, !review.ingredients.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(verbatim: groceries.isEmpty ? dinnerFormat("No groceries added to %@.", list)
-                            : dinnerFormat("Added to %@", list)).font(.headline)
                         ForEach(groceries) { item in
                             let amount = item.isHandCheckedUnmeasuredIngredient ? dinnerText("No amount specified") : dinnerQuantity(item.quantity)
                             Text(verbatim: item.productName + " · " + amount)
@@ -460,7 +463,6 @@ struct DinnerTemplateEditor: View {
                             ForEach(home) { item in Text(verbatim: item.productName) }
                         }
                     }
-                    .accessibilityIdentifier("dinner.manual.groceryResult")
                 }
                 Text(dinnerText("Find this meal in All chosen dinners. Your reusable recipes stayed the same."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
