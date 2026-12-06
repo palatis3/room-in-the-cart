@@ -36,8 +36,10 @@ struct ManagedViewsContextLink: View {
     @EnvironmentObject private var household: HouseholdModel
     var body: some View {
         if let scope = contextualScope(household), scope.permits(.managedViews) {
-            NavigationLink(ht("Manage shared views"), value:
-                RestorableDestination.household(.managedViews, HouseholdNavigationIdentity(scope))).accessibilityIdentifier("records.managedViews")
+            NavigationLink(value: RestorableDestination.household(.managedViews, HouseholdNavigationIdentity(scope))) {
+                WorkingRouteLabel(ht("Manage shared views"),
+                                  detail: recordsText("Review who can open a shared view"))
+            }.accessibilityIdentifier("records.managedViews")
         }
     }
 }

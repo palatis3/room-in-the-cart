@@ -20,6 +20,68 @@ import XCTest
         return result
     }
 
+    func testHistoryKeepsSkippedDraftThenShowsEatenPurchaseWithoutStockPriceOrUse() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let cleanup = SQLiteFixtureDirectory(root, test: self)
+        let store = try ComparisonStore(url: root.appendingPathComponent("shop.sqlite"), inventoryEnabled: true)
+        cleanup.track(store)
+        let token = try await store.inventorySourceToken()
+        _ = try await store.commitInventory(.init(workspaceID: store.workspaceID, operationID: UUID(),
+            expectedRevision: 0, request: Data([1]), mode: .activate, sourceToken: token), at: now)
+        let owner = UUID()
+        let repo = PantryRepository(store: store, mutationGate: PantryMutationGate(), aliasPersonaID: owner,
+                                    receiptDraftStore: ProtectedReceiptDraftStore(directory: root.appendingPathComponent("Drafts")),
+                                    receiptDraftOwner: owner, authorize: { true })
+        cleanup.track(repo)
+        let original = try receipt(store: store, lines: ["Black beans USD 2.40"])
+        let saved = try await repo.saveReceiptDraft(.putaway(original), replacing: nil)
+        let reopened = try await repo.savedReceiptDraft()
+        guard case .putaway(var draft) = reopened?.payload else { return XCTFail("Missing editable receipt") }
+        XCTAssertEqual(reopened?.payload.resumeProgress, putawayText("1 line saved in draft") + " · " +
+                       String(format: putawayText("%@ selected for receipt"), "0"))
+        XCTAssertEqual(draft.lines.first?.original, "Black beans USD 2.40")
+        XCTAssertTrue(draft.selectedLines.isEmpty)
+        XCTAssertFalse(draft.dateConfirmed)
+        XCTAssertEqual(draft.currency, .usd)
+        XCTAssertEqual(draft.lines.first?.printed?.amount, "2.40")
+        XCTAssertTrue(draft.lines[0].paid.isEmpty)
+        draft.dateConfirmed = true
+        draft.lines[0].treatment = .eaten
+        draft.lines[0].paid = "2.40"
+        draft.receiptTotal = "2.40"
+        let before = try await repo.load(at: now)
+        let review = try await repo.reviewReceipt(draft, expected: before.state, at: now)
+        XCTAssertTrue(review.facts.isEmpty)
+        try await repo.applyReceipt(review, finishingDraft: saved.revision, at: now)
+
+        let finished = try await repo.savedReceiptDraft()
+        XCTAssertNil(finished)
+        let headers = try await repo.putawayHeaders(after: nil)
+        XCTAssertEqual(headers.map(\.totalMinor), [240])
+        let decisions = try await repo.putawayDecisions(receiptID: draft.receiptID, after: nil)
+        XCTAssertEqual(decisions.map(\.kind), [.eaten])
+        XCTAssertEqual(decisions.first?.paidMinor, 240)
+        let after = try await repo.load(at: now)
+        let uses = try await repo.latestUses(in: after)
+        let prices = try await repo.pricePage()
+        XCTAssertTrue(after.lots.isEmpty)
+        XCTAssertTrue(uses.isEmpty)
+        XCTAssertTrue(prices.receipts.isEmpty && prices.standalone.isEmpty && !prices.hasMore)
+    }
+
+    func testReceiptExamplesRecognizeThePrintedCurrencyWithoutConfirmingPayment() throws {
+        let lines = [("Black beans USD 2.40", Currency.usd, "2.40"), ("Frijoles negros MXN 24.00", .mxn, "24.00")]
+        for (example, currency, amount) in lines {
+            let rows = try ScanLimits.receiptLines(example)
+            let printed = ReceiptPrintedEvidence(try XCTUnwrap(rows.first), knownStorage: [:])
+            XCTAssertEqual(printed.amount, amount)
+            XCTAssertTrue(printed.permitsPayment(in: currency))
+            XCTAssertFalse(printed.permitsPayment(in: currency == .usd ? .mxn : .usd))
+            XCTAssertNil(printed.quantity)
+        }
+    }
+
     func testProtectedReceiptDraftRequiresOptInAndMatchesActorOriginAndVersion() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -50,6 +112,9 @@ import XCTest
         let saved = try await repo.saveReceiptDraft(.putaway(draft), replacing: nil)
         let reopened = try XCTUnwrap(files.read(scope)?.draft)
         XCTAssertEqual(saved.revision, reopened.revision)
+        XCTAssertEqual(reopened.payload.resumeProgress,
+                       String(format: putawayText("%@ lines saved in draft"), "2") + " · " +
+                       String(format: putawayText("%@ selected for receipt"), "1"))
         guard case .putaway(let editable) = reopened.payload else { return XCTFail("Expected reviewed fields") }
         XCTAssertEqual(editable.lines[0].id, draft.lines[0].id)
         XCTAssertEqual(editable.lines[0].original, draft.lines[0].original)

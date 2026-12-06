@@ -17,6 +17,40 @@ import XCTest
         }
         app.terminate()
     }
+    private func checkCopyOptionsBeforePreparingAFile() {
+        let introduction = element("records.copyIntroduction")
+        reveal(introduction, requiresHitTarget: false)
+        XCTAssertTrue(introduction.label.contains("backup with a key"))
+        XCTAssertTrue(introduction.label.contains("one record"))
+        XCTAssertFalse(button("records.copyOptions").exists)
+
+        let source = app.switches.matching(NSPredicate(format: "label == %@", "F07 source pickup")).firstMatch
+        enableSwitch(source)
+        tap(button("records.copyOptions"), upward: true)
+        // The shortcut itself must bring the selection into view without a test swipe.
+        let count = element("records.exportSelectionCount")
+        let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: count)
+        XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 5), .completed)
+        let acknowledgement = element("records.ownerDisclosure")
+        reveal(acknowledgement, requiresHitTarget: false)
+        XCTAssertEqual(acknowledgement.value as? String, "0")
+        let owner = button("records.prepareOwnerText")
+        reveal(owner, requiresHitTarget: false)
+        XCTAssertFalse(owner.isEnabled)
+        let recovery = button("records.encryptedRecovery")
+        reveal(recovery)
+        XCTAssertEqual(recovery.value as? String, "Collapsed")
+        let helper = element("records.helperIntroduction")
+        reveal(helper, requiresHitTarget: false)
+        XCTAssertTrue(helper.label.contains("Choose one record"))
+        tap(button("records.clearSelection"), upward: true)
+        XCTAssertTrue(button("records.copyOptions").waitForNonExistence(timeout: 5))
+        XCTAssertFalse(button("records.saveFile").exists)
+        XCTAssertFalse(element("records.status").exists)
+        XCTAssertTrue(waitForLabel("fixture.records.savedFiles", "F07 encrypted files: 0"))
+        assertEvidence(copies: 1)
+    }
+
     func testSelectedPhotoDisclosureEncryptedPreviewCancelSiblingRecoveryAndReadablePhoto() {
         // Keep the XCTest runtime-logging crash workaround limited to iOS 17.
         if #unavailable(iOS 18) { app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable" }
@@ -25,8 +59,9 @@ import XCTest
         app.launch()
         XCTAssertTrue(app.navigationBars["Data and recovery"].waitForExistence(timeout: 20))
         assertEvidence(copies: 1)
+        checkCopyOptionsBeforePreparingAFile()
         let source = app.switches.matching(NSPredicate(format: "label == %@", "F07 source pickup")).firstMatch
-        enableSwitch(source)
+        enableSwitch(source, upward: true)
         let recovery = button("records.encryptedRecovery")
         reveal(recovery)
         XCTAssertTrue(recovery.label.contains("Encrypted personal recovery"), "The disclosure action must have a meaningful accessibility label")

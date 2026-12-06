@@ -7475,6 +7475,805 @@
           }
         }
       }
+    },
+    "Save a copy, restore a file or manage local data": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a copy, restore a file or manage local data"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda una copia, recupera un archivo o administra los datos de este iPhone"
+          }
+        }
+      }
+    },
+    "Review who can open a shared view": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review who can open a shared view"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa quién puede abrir una vista compartida"
+          }
+        }
+      }
+    },
+    "Saved calculation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved calculation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cálculo guardado"
+          }
+        }
+      }
+    },
+    "Groceries and food": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groceries and food"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listas y alimentos"
+          }
+        }
+      }
+    },
+    "Sending a file doesn’t give someone access to your household.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending a file doesn’t give someone access to your household."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar un archivo no da acceso a tu hogar."
+          }
+        }
+      }
+    },
+    "Continue a draft or find a reviewed receipt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue a draft or find a reviewed receipt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retoma un borrador o busca un recibo revisado"
+          }
+        }
+      }
+    },
+    "Item prices": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precios por producto"
+          }
+        }
+      }
+    },
+    "Paid prices, shelf prices and quotes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paid prices, shelf prices and quotes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precios pagados, de anaquel y cotizaciones"
+          }
+        }
+      }
+    },
+    "Receipts and prices": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receipts and prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recibos y precios"
+          }
+        }
+      }
+    },
+    "Find a pack calculation by item name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find a pack calculation by item name"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca un cálculo por nombre del producto"
+          }
+        }
+      }
+    },
+    "See which pack costs less and save the calculation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See which pack costs less and save the calculation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compara el costo de los paquetes y guarda el cálculo"
+          }
+        }
+      }
+    },
+    "Unlock reports kept on this iPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock reports kept on this iPhone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desbloquea los informes guardados en este iPhone"
+          }
+        }
+      }
+    },
+    "Continue a pickup or resolve an unfinished step": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue a pickup or resolve an unfinished step"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continúa con tu pedido o resuelve un paso pendiente"
+          }
+        }
+      }
+    },
+    "Choosing a pickup changes the shared shop across the app": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choosing a pickup changes the shared shop across the app"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si eliges un pedido, la compra compartida cambiará en toda la app"
+          }
+        }
+      }
+    },
+    "See the shared pickup you selected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See the shared pickup you selected"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta el pedido compartido que elegiste"
+          }
+        }
+      }
+    },
+    "What a shopper reported to the household": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What a shopper reported to the household"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que informó al hogar la persona que hizo la compra"
+          }
+        }
+      }
+    },
+    "Prices recorded on this iPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prices recorded on this iPhone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precios registrados en este iPhone"
+          }
+        }
+      }
+    },
+    "Find receipt totals, including food kept out of Pantry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find receipt totals, including food kept out of Pantry"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta los totales de los recibos, incluso de lo que no guardaste en la despensa"
+          }
+        }
+      }
+    },
+    "No item prices yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No item prices yet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay precios por producto"
+          }
+        }
+      }
+    },
+    "A receipt total can be saved without a price for each item.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A receipt total can be saved without a price for each item."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes guardar el total del recibo sin un precio por cada producto."
+          }
+        }
+      }
+    },
+    "No paid item prices found": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No paid item prices found"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontraron precios pagados por producto"
+          }
+        }
+      }
+    },
+    "Only items with a recorded amount paid appear here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only items with a recorded amount paid appear here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquí solo aparecen productos con un importe pagado registrado."
+          }
+        }
+      }
+    },
+    "No matches in the prices loaded so far": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matches in the prices loaded so far"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay coincidencias entre los precios que se han cargado"
+          }
+        }
+      }
+    },
+    "Load more prices to keep looking.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load more prices to keep looking."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carga más precios para seguir buscando."
+          }
+        }
+      }
+    },
+    "Show all item prices": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all item prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver todos los precios por producto"
+          }
+        }
+      }
+    },
+    "A file can’t restore membership, consent, permissions or a retailer order.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file can’t restore membership, consent, permissions or a retailer order."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un archivo no restablece la membresía, el consentimiento, los permisos ni los pedidos de la tienda."
+          }
+        }
+      }
+    },
+    "Anyone with this file can read private details and prices. It has no attachments.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone with this file can read private details and prices. It has no attachments."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quien tenga este archivo podrá leer datos privados y precios. No incluye archivos adjuntos."
+          }
+        }
+      }
+    },
+    "Backup with a key": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup with a key"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Respaldo con clave"
+          }
+        }
+      }
+    },
+    "Both include food names, amounts and instructions. They omit financial records, private entries and attachments. Sent copies can’t be recalled.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both include food names, amounts and instructions. They omit financial records, private entries and attachments. Sent copies can’t be recalled."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ambas copias incluyen nombres de alimentos, cantidades e instrucciones. Omiten datos financieros, registros privados y archivos adjuntos. No puedes retirar una copia que ya enviaste."
+          }
+        }
+      }
+    },
+    "Choose individual records or the entire pantry on this iPhone. Review what will be removed before you confirm.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose individual records or the entire pantry on this iPhone. Review what will be removed before you confirm."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige registros individuales o toda la despensa de este iPhone. Revisa lo que se va a borrar antes de confirmar."
+          }
+        }
+      }
+    },
+    "Choose one record. A cook can read the text. A helper can import the structured file.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose one record. A cook can read the text. A helper can import the structured file."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige un registro. Quien cocina puede leer el texto. Quien ayuda puede importar el archivo estructurado."
+          }
+        }
+      }
+    },
+    "Copies for someone else": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies for someone else"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copias para otra persona"
+          }
+        }
+      }
+    },
+    "File tools": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File tools"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opciones de archivos"
+          }
+        }
+      }
+    },
+    "Free on this iPhone, even after membership ends": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free on this iPhone, even after membership ends"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis en este iPhone, incluso al terminar tu membresía"
+          }
+        }
+      }
+    },
+    "Make a private text file, a backup with a key or a helper copy of one record.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make a private text file, a backup with a key or a helper copy of one record."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepara un archivo de texto privado, un respaldo con clave o una copia de un solo registro para quien te ayuda."
+          }
+        }
+      }
+    },
+    "Pantry on this iPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pantry on this iPhone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Despensa de este iPhone"
+          }
+        }
+      }
+    },
+    "Preparing a file doesn’t save or send it. Sharing a copy gives no account access.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing a file doesn’t save or send it. Sharing a copy gives no account access."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparar un archivo no lo guarda ni lo envía. Compartir una copia no da acceso a tu cuenta."
+          }
+        }
+      }
+    },
+    "Review a file": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review a file"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar un archivo"
+          }
+        }
+      }
+    },
+    "Review all lists, saved dinners and their history on this iPhone before confirming deletion.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review all lists, saved dinners and their history on this iPhone before confirming deletion."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa todas las listas, las cenas guardadas y su historial en este iPhone antes de confirmar que quieres borrarlos."
+          }
+        }
+      }
+    },
+    "Review the file before saving a separate copy. Your current records stay in place.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review the file before saving a separate copy. Your current records stay in place."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa el archivo antes de guardar una copia por separado. Tus registros actuales se conservan."
+          }
+        }
+      }
+    },
+    "Save a copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a copy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar una copia"
+          }
+        }
+      }
+    },
+    "Save a copy or review a file before restoring it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a copy or review a file before restoring it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda una copia o revisa un archivo antes de recuperarlo."
+          }
+        }
+      }
+    },
+    "Save a copy, review a file or back up Pantry separately.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a copy, review a file or back up Pantry separately."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda una copia, revisa un archivo o respalda la despensa por separado."
+          }
+        }
+      }
+    },
+    "Shop backups include linked dinners and past quotes. Select reusable dinners separately for rotations and saved ideas.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shop backups include linked dinners and past quotes. Select reusable dinners separately for rotations and saved ideas."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los respaldos de compras incluyen las cenas vinculadas y las cotizaciones anteriores. Selecciona las cenas reutilizables por separado para incluir las rotaciones y las ideas guardadas."
+          }
+        }
+      }
+    },
+    "This shared record can’t be used for a cook or helper copy. Choose a different record.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This shared record can’t be used for a cook or helper copy. Choose a different record."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede hacer una copia de este registro compartido para quien cocina o ayuda. Elige otro registro."
+          }
+        }
+      }
+    },
+    "View copy options": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View copy options"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver opciones de copia"
+          }
+        }
+      }
+    },
+    "Your private copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your private copy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu copia privada"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

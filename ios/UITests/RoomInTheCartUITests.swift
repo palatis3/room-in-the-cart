@@ -1727,6 +1727,10 @@ final class RoomInTheCartUITests: XCTestCase {
         screenshot("Kitchen 3 - Saved comparison found in Mexican Spanish at AX5")
         tap(row)
         XCTAssertTrue(element("comparisonResultsScroll").waitForExistence(timeout: 8))
+        let saved = element("comparison.savedCalculation")
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        XCTAssertTrue(saved.label.contains("Cálculo guardado"), saved.label)
+        XCTAssertTrue(saved.label.contains(":"), "The saved time must remain visible with the calculation.")
         tap(app.navigationBars.buttons.firstMatch)
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         XCTAssertTrue(row.exists)
@@ -2056,6 +2060,9 @@ final class RoomInTheCartUITests: XCTestCase {
         app.terminate()
         launch(region: "MX", reset: false)
         reopenSavedRecord(recordsLabel: "History", item: item)
+        let saved = element("comparison.savedCalculation")
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        XCTAssertTrue(saved.label.contains("Saved calculation"), saved.label)
         assertComparisonAmounts(code: "USD", locale: "en_MX")
     }
 

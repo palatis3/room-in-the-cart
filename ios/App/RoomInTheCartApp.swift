@@ -881,21 +881,14 @@ private struct ShopSyncStatus: View {
 import LocalStore
 struct SavedRow: View {
     let record: SavedComparison
-    var dateInHeader = false
     var showsDeviceLabel = true
     var body: some View {
         RestorableSavedComparisonLink(record: record) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(record.title.isEmpty ? tr("One item") : record.title)
                     .marketJournalTitle(.headline).foregroundStyle(Theme.ink)
-                if dateInHeader {
-                    Text(record.savedAt, format: .dateTime.hour().minute())
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                        .accessibilityLabel(record.savedAt.formatted(date: .abbreviated, time: .shortened))
-                } else {
-                    Text(record.savedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                }
+                Text(record.savedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 if showsDeviceLabel {
                     Label(tr("Saved on this iPhone"), systemImage: "lock")
                         .font(.footnote).foregroundStyle(Theme.secondary)
@@ -961,144 +954,215 @@ struct RecordsView: View {
         return ["organizer", "shopper", "contributor"].contains(scope.role)
     }
 
+    private var hasLocalPlacement: Bool {
+        !hasSharedRecordsAccess && (household.canUnlockPlacementEvidence || household.placementEvidenceUnlocked)
+    }
+
     var body: some View {
         JournalList {
-            Section {
-                PantryFoodUseHistoryLink(pickup: pickup)
-                if pickup.pantryRouteAvailable {
-                    NavigationLink {
-                        PantrySetupView(pickup: pickup, ledger: ledger, destination: .receipts)
-                    } label: {
-                        WorkingRouteLabel(recordsText("Receipts and drafts"),
-                                          detail: recordsText("Continue a receipt or find one you reviewed"),
-                                          systemImage: pantryReceiptSymbol)
-                    }.accessibilityIdentifier("records.privateReceipts")
-                }
-                if model.ready, model.hasLoadedRecords, model.error == nil, let workspace = model.store?.workspaceID {
-                    if !model.records.isEmpty {
-                        NavigationLink(value: RestorableDestination.savedComparisons(
-                            actorID: access.localActorID, workspaceID: workspace)) {
-                            WorkingRouteLabel(recordsText("Find a saved comparison"), detail: recordsText("Search by item name"), systemImage: "magnifyingglass")
-                        }.accessibilityIdentifier("records.findComparison")
-                    } else if model.unavailableRecords.isEmpty {
-                        NavigationLink {
-                            NewComparisonDestination()
-                        } label: { Label(tr("Compare pack prices"), systemImage: "plus") }
-                        .accessibilityIdentifier("records.startComparison")
-                    }
-                }
-                if pickup.pantryRouteAvailable {
-                    NavigationLink {
-                        PantrySetupView(pickup: pickup, ledger: ledger, destination: .prices)
-                    } label: {
-                        WorkingRouteLabel(pantryText("Private price history"),
-                                          detail: recordsText("Shelf prices, quotes and amounts you recorded"),
-                                          systemImage: "tag")
-                    }.accessibilityIdentifier("records.privatePrices")
-                }
-                CheckedGroceriesHistoryLink(model: ledger)
-                PickupPlacedOrdersLink(model: pickup)
-                if pickup.journeys.contains(where: PickupDecisionEvidence.hasRecords) {
-                    PickupDecisionsLink(shopID: nil)
-                }
-                if !hasSharedRecordsAccess && (household.canUnlockPlacementEvidence || household.placementEvidenceUnlocked) {
-                    NavigationLink {
-                        PlacementRecordsEntryView(household: household)
-                    } label: { Label(PlacementCopy.text("Open my saved placement records"), systemImage: "lock.doc") }
-                    .accessibilityIdentifier("records.sharedPlacementReports")
-                }
-                if !pickup.journeys.isEmpty {
-                    NavigationLink {
-                        PickupHomeView(model: pickup).environment(\.pickupLedger, ledger)
-                    } label: { Label(tr("Pickup, repairs and handoffs"), systemImage: "shippingbox") }
-                }
-            } header: {
-                Label(recordsText("On this iPhone"), systemImage: "lock")
-                    .marketJournalTitle(.title2).textCase(nil)
-            }
-            if model.error == nil, model.hasLoadedRecords, let recent = model.records.first {
+            purchases
+            if pickup.pantryRouteAvailable || !ledger.workspace.shops.isEmpty {
                 Section {
-                    SavedRow(record: recent, dateInHeader: true).privacySensitive()
-                } header: {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(recordsText("Latest saved comparison")).font(.subheadline)
-                        Text(recent.savedAt, format: .dateTime.year().month(.wide).day())
-                            .marketJournalTitle(.title2).foregroundStyle(Theme.ink)
-                    }
-                    .textCase(nil)
-                    .privacySensitive()
-                }
+                    CheckedGroceriesHistoryLink(model: ledger)
+                    PantryFoodUseHistoryLink(pickup: pickup)
+                } header: { heading(recordsText("Groceries and food")) }
             }
-            if model.error == nil && !model.hasLoadedRecords {
-                Section(recordsText("Saved comparisons")) {
-                    ProgressView(recordsText("Loading saved comparisons…"))
-                }
-            }
-            if !model.unavailableRecords.isEmpty {
-                Section(tr("Comparisons that need attention")) {
-                    ForEach(model.unavailableRecords) { record in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(record.title.flatMap { $0.isEmpty ? nil : $0 } ?? tr("One item")).font(.headline)
-                            Text(tr("This comparison could not be read. Its saved data has been kept. Other comparisons are still available."))
-                                .font(.subheadline).foregroundStyle(Theme.secondary)
-                        }.accessibilityElement(children: .combine)
-                    }
-                    Button(tr("Try again")) { Task { await model.refresh() } }.frame(minHeight: 44)
-                }
+            if !pickup.journeys.isEmpty || hasLocalPlacement {
+                pickupRecords
             }
             if hasSharedRecordsAccess, let scope = household.projection {
-                Section(recordsText("Household records")) {
-                    NavigationLink(ht("Find a past shared pickup")) {
-                        HouseholdShopSelector(household: household, includingClosed: true)
-                    }.accessibilityIdentifier("records.chooseSharedPickup")
-                    if scope.shopId != nil {
-                        NavigationLink(ht("Open selected shared pickup")) {
-                            HouseholdShopView(model: household)
-                        }.accessibilityIdentifier("records.sharedPickup")
-                    }
-                    NavigationLink {
-                        PlacementRecordsEntryView(household: household)
-                    } label: { Label(PlacementCopy.text("Store order outcomes"), systemImage: "doc.text") }
-                    .accessibilityIdentifier("records.sharedPlacementReports")
-                    NavigationLink {
-                        HistoryRecordsEntryView(household: household)
-                    } label: { WorkingRouteLabel(HistoryCopy.text("Prices and period budgets"), detail: recordsText("Prices and budgets for shared shops"), systemImage: "calendar") }
-                    .accessibilityIdentifier("records.priceBudgetHistory")
-                    if household.decisionAccess != nil {
-                        NavigationLink {
-                            FamilyDecisionsEntry()
-                        } label: { WorkingRouteLabel(HistoryCopy.text("Family decision history"), detail: recordsText("Agreements and outcomes recorded for shared shops"), systemImage: "person.2") }
-                    }
-                }
-                if let current = contextualScope(household), current.permits(.managedViews) {
-                    Section(recordsText("Sharing access")) { ManagedViewsContextLink() }
-                }
+                sharedRecords(hasShop: scope.shopId != nil)
             }
-            Section(recordsText("Files and recovery")) {
-                RecordsRecoveryLink()
+            Section {
+                RecordsRecoveryLink(showsFileSummary: true)
+            } header: { heading(recordsText("Files and recovery")) }
+            footer: {
+                Text(recordsText("Sending a file doesn’t give someone access to your household."))
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Section(recordsText("Current lists and plans")) {
+            Section {
                 Button { navigation.select(.shop) } label: {
                     WorkingRouteLabel(tr("Shop"), detail: recordsText("Groceries you still need"), systemImage: "cart")
                 }.accessibilityIdentifier("records.goToShop")
                 Button { navigation.select(.dinners) } label: {
                     WorkingRouteLabel(tr("Dinners"), detail: recordsText("Your meal plan and saved recipes"), systemImage: "fork.knife")
                 }.accessibilityIdentifier("records.goToDinners")
-            }
-            if let error = model.error {
-                Section {
-                    Text(error).foregroundStyle(Theme.error)
-                    Button(tr("Try again")) {
-                        Task {
-                            if model.ready { await model.refresh() }
-                            else { await model.open() }
-                        }
-                    }
-                }
-            }
-        }.navigationTitle(tr("History")).settingsButton().task { await model.refresh() }
+            } header: { heading(recordsText("Current lists and plans")) }
+        }
+        .navigationTitle(tr("History"))
+        .settingsButton()
+        .task { await model.refresh() }
     }
 
+    private func heading(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(.title3.bold()).foregroundStyle(Theme.ink)
+            .textCase(nil).fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private var purchases: some View {
+        Section {
+            if pickup.pantryRouteAvailable {
+                NavigationLink {
+                    PantrySetupView(pickup: pickup, ledger: ledger, destination: .receipts)
+                } label: {
+                    WorkingRouteLabel(recordsText("Receipts and drafts"),
+                                      detail: recordsText("Continue a draft or find a reviewed receipt"))
+                }.accessibilityIdentifier("records.privateReceipts")
+                NavigationLink {
+                    PantrySetupView(pickup: pickup, ledger: ledger, destination: .prices)
+                } label: {
+                    WorkingRouteLabel(recordsText("Item prices"),
+                                      detail: recordsText("Paid prices, shelf prices and quotes"))
+                }.accessibilityIdentifier("records.privatePrices")
+            }
+            comparisonRoute
+        } header: {
+            VStack(alignment: .leading, spacing: 16) {
+                Label(recordsText("On this iPhone"), systemImage: "lock")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.onSelection)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Theme.selection, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .textCase(nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                heading(recordsText("Receipts and prices"))
+            }
+        }
+        if model.ready, model.error == nil, model.hasLoadedRecords, let recent = model.records.first {
+            Section {
+                RestorableSavedComparisonLink(record: recent) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(recordsText("Latest saved comparison"))
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                        Text(recent.title.isEmpty ? tr("One item") : recent.title)
+                            .marketJournalTitle(.title2)
+                            .foregroundStyle(Theme.ink)
+                        Text(recent.savedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .accessibilityElement(children: .combine)
+                }
+                .accessibilityIdentifier("savedComparison")
+                .privacySensitive()
+                .listRowBackground(Theme.canvas)
+            }
+        }
+        if !model.unavailableRecords.isEmpty {
+            Section(tr("Comparisons that need attention")) {
+                ForEach(model.unavailableRecords) { record in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(record.title.flatMap { $0.isEmpty ? nil : $0 } ?? tr("One item")).font(.headline)
+                        Text(tr("This comparison could not be read. Its saved data has been kept. Other comparisons are still available."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }.accessibilityElement(children: .combine).privacySensitive()
+                }
+                if model.error == nil {
+                    Button(tr("Try again")) { Task { await model.refresh() } }.frame(minHeight: 44)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var comparisonRoute: some View {
+        if let error = model.error {
+            Text(error).foregroundStyle(Theme.error)
+            Button(tr("Try again")) {
+                Task {
+                    if model.ready { await model.refresh() }
+                    else { await model.open() }
+                }
+            }.frame(minHeight: 44)
+        } else if !model.hasLoadedRecords {
+            ProgressView(recordsText("Loading saved comparisons…"))
+        } else if model.ready, let workspace = model.store?.workspaceID {
+            if !model.records.isEmpty {
+                NavigationLink(value: RestorableDestination.savedComparisons(
+                    actorID: access.localActorID, workspaceID: workspace)) {
+                    WorkingRouteLabel(recordsText("Saved comparisons"),
+                                      detail: recordsText("Find a pack calculation by item name"))
+                }.accessibilityIdentifier("records.findComparison")
+            } else if model.unavailableRecords.isEmpty {
+                NavigationLink {
+                    NewComparisonDestination()
+                } label: {
+                    WorkingRouteLabel(tr("Compare pack prices"),
+                                      detail: recordsText("See which pack costs less and save the calculation"))
+                }.accessibilityIdentifier("records.startComparison")
+            }
+        }
+    }
+
+    private var pickupRecords: some View {
+        Section {
+            PickupPlacedOrdersLink(model: pickup)
+            if pickup.journeys.contains(where: PickupDecisionEvidence.hasRecords) {
+                PickupDecisionsLink(shopID: nil)
+            }
+            if hasLocalPlacement {
+                NavigationLink {
+                    PlacementRecordsEntryView(household: household)
+                } label: {
+                    WorkingRouteLabel(PlacementCopy.text("Open my saved placement records"),
+                                      detail: recordsText("Unlock reports kept on this iPhone"))
+                }.accessibilityIdentifier("records.sharedPlacementReports")
+            }
+            if !pickup.journeys.isEmpty {
+                NavigationLink {
+                    PickupHomeView(model: pickup).environment(\.pickupLedger, ledger)
+                } label: {
+                    WorkingRouteLabel(tr("Pickup, repairs and handoffs"),
+                                      detail: recordsText("Continue a pickup or resolve an unfinished step"))
+                }
+            }
+        } header: { heading(pTr("Pickup")) }
+    }
+
+    @ViewBuilder private func sharedRecords(hasShop: Bool) -> some View {
+        Section {
+            NavigationLink {
+                HouseholdShopSelector(household: household, includingClosed: true)
+            } label: {
+                WorkingRouteLabel(ht("Find a past shared pickup"),
+                                  detail: recordsText("Choosing a pickup changes the shared shop across the app"))
+            }.accessibilityIdentifier("records.chooseSharedPickup")
+            if hasShop {
+                NavigationLink {
+                    HouseholdShopView(model: household)
+                } label: {
+                    WorkingRouteLabel(ht("Open selected shared pickup"),
+                                      detail: recordsText("See the shared pickup you selected"))
+                }.accessibilityIdentifier("records.sharedPickup")
+            }
+            NavigationLink {
+                PlacementRecordsEntryView(household: household)
+            } label: {
+                WorkingRouteLabel(PlacementCopy.text("Store order outcomes"),
+                                  detail: recordsText("What a shopper reported to the household"))
+            }.accessibilityIdentifier("records.sharedPlacementReports")
+            NavigationLink {
+                HistoryRecordsEntryView(household: household)
+            } label: {
+                WorkingRouteLabel(HistoryCopy.text("Prices and period budgets"),
+                                  detail: recordsText("Prices and budgets for shared shops"))
+            }.accessibilityIdentifier("records.priceBudgetHistory")
+            if household.decisionAccess != nil {
+                NavigationLink {
+                    FamilyDecisionsEntry()
+                } label: {
+                    WorkingRouteLabel(HistoryCopy.text("Family decision history"),
+                                      detail: recordsText("Agreements and outcomes recorded for shared shops"))
+                }
+            }
+        } header: { heading(recordsText("Household records")) }
+        if let current = contextualScope(household), current.permits(.managedViews) {
+            Section { ManagedViewsContextLink() } header: { heading(recordsText("Sharing access")) }
+        }
+    }
 }
 
 enum SettingsEntry: Hashable, Identifiable {

@@ -1234,12 +1234,12 @@ struct PantryFoodUseHistoryLink: View {
                     } label: {
                         let latest = loaded.batches.first
                         WorkingRouteLabel(pantryText("Food I used"), detail: latest.map { $0.lot.name + " · " + $0.summary }
-                            ?? pantryText("View uses recorded in My Pantry"), systemImage: "clock")
+                            ?? pantryText("No uses recorded for Pantry batches yet"))
                     }.accessibilityIdentifier("records.foodUsed")
                 } else {
                     Button { attempt = UUID() } label: {
-                        WorkingRouteLabel(pantryText("Food I used"), detail: pantryText(failed == basis ? "Retry usage history" : "View uses recorded in My Pantry"),
-                                          systemImage: "clock")
+                        WorkingRouteLabel(pantryText("Food I used"),
+                                          detail: pantryText(failed == basis ? "Retry usage history" : "Loading uses by batch…"))
                     }
                     .disabled(failed != basis)
                     .accessibilityIdentifier("records.foodUsed")
@@ -1262,18 +1262,27 @@ struct PantryFoodUseHistoryLink: View {
                 } else {
                     JournalList {
                         if opened.batches.isEmpty {
-                            Text(pantryText("No food uses recorded yet."))
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(pantryText("No food uses recorded yet.")).font(.headline)
+                                Text(pantryText("Record a use from a batch in My Pantry. “Ate this” stays on the receipt."))
+                                    .foregroundStyle(Theme.secondary)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("records.foodUsed.empty")
                         }
                         ForEach(opened.batches) { batch in
                             NavigationLink {
                                 history(batch, in: opened)
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(verbatim: batch.lot.name).font(.headline)
+                                    Text(verbatim: batch.lot.name).marketJournalTitle(.headline)
                                     Text(verbatim: pantryPlacePath(batch.lot.location, batch.lot.namedPlace) + " · " + batch.lot.packageBatchLabel)
                                     Text(verbatim: batch.summary).foregroundStyle(Theme.secondary)
                                 }
                                 .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .accessibilityElement(children: .combine)
                             }.accessibilityIdentifier("records.foodUsed.batch." + batch.id.uuidString)
                         }
                     }.navigationTitle(pantryText("Food I used")).privacySensitive()

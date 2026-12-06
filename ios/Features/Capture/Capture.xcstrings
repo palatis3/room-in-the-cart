@@ -69,19 +69,19 @@
         }
       }
     },
-    "Example: Black beans 2.40": {
+    "Include the currency when shown, as in “Black beans USD 2.40”. Omit your address and payment details.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Example: Black beans 2.40"
+            "value": "Include the currency when shown, as in “Black beans USD 2.40”. Omit your address and payment details."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ejemplo: Frijoles negros 2.40"
+            "value": "Incluye la moneda si aparece, como en «Frijoles negros MXN 24.00». Omite tu dirección y tus datos de pago."
           }
         }
       }
@@ -103,19 +103,19 @@
         }
       }
     },
-    "Copy the item lines from your receipt or store email. Leave out your address and payment details.": {
+    "Use the printed currency, for example USD 2.40. Leave blank if unsure.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy the item lines from your receipt or store email. Leave out your address and payment details."
+            "value": "Use the printed currency, for example USD 2.40. Leave blank if unsure."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copia los renglones de los artículos del recibo o del correo de la tienda. Omite tu dirección y tus datos de pago."
+            "value": "Incluye la moneda impresa, por ejemplo MXN 24.00. Si no estás seguro, deja el campo vacío."
           }
         }
       }

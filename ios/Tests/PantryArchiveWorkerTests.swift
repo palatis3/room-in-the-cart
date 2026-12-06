@@ -277,6 +277,34 @@ import RecordArchive
         XCTAssertNil(ledger)
     }
 
+    func testItemPricesDistinguishReceiptTotalsFilterMissesAndIncompletePages() async throws {
+        let f = try await fixture()
+        let repository = PantryRepository(store: f.store, mutationGate: f.gate, authorize: { true })
+        f.cleanup.track(repository)
+        let empty = try await repository.pricePage()
+        for paid in [true, false] {
+            XCTAssertEqual(ItemPriceListing(rows: empty.standalone + empty.receipts,
+                                            onlyPaid: paid, hasMore: empty.hasMore).empty, .noPrices)
+        }
+        for ordinal in 1...26 {
+            let id = try XCTUnwrap(UUID(uuidString: String(format: "30000000-0000-4000-8000-%012d", ordinal)))
+            let price = PrivatePriceEvidence(id: id, source: ordinal == 26 ? .paidManual : .shelf,
+                name: "Beans", store: "Market", date: now.addingTimeInterval(Double(ordinal) - 27),
+                currencyCode: "MXN", amountMinor: ordinal == 26 ? 0 : 1900, pack: nil, sourceText: "Beans")
+            try await repository.savePrice(price, expected: f.store.inventoryState(), at: now)
+        }
+        let first = try await repository.pricePage()
+        let loaded = first.standalone + first.receipts
+        XCTAssertEqual(ItemPriceListing(rows: loaded, onlyPaid: true, hasMore: first.hasMore).empty, .moreToCheck)
+        XCTAssertEqual(ItemPriceListing(rows: loaded, onlyPaid: true, hasMore: false).empty, .noPaidPrices)
+        XCTAssertEqual(ItemPriceListing(rows: loaded, onlyPaid: false, hasMore: first.hasMore).visible.count, 25)
+        let second = try await repository.pricePage(after: first)
+        let matching = ItemPriceListing(rows: loaded + second.standalone + second.receipts, onlyPaid: true, hasMore: second.hasMore)
+        XCTAssertNil(matching.empty)
+        XCTAssertEqual(matching.visible.count, 1)
+        XCTAssertEqual(matching.visible.first?.amountMinor, 0, "An explicitly paid zero is different from an unknown amount.")
+    }
+
     func testComparablePaidPriceCanBeOnNextPageAndUnknownOrForeignAmountsStayOut() async throws {
         let f = try await fixture()
         let repository = PantryRepository(store: f.store, mutationGate: f.gate, authorize: { true })

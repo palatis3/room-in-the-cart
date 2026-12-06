@@ -142,10 +142,14 @@ final class AppModelTests: XCTestCase {
         let reopened = try app.decode(record)
         XCTAssertEqual(reopened.currency, .mxn)
         let corrected = ComparisonModel(draft: reopened, savedRevision: record.revision)
+        corrected.savedAt = record.savedAt
         corrected.draft.aPrice = "2.00"
+        XCTAssertNil(corrected.savedAt, "An unsaved edit must lose the original calculation timestamp.")
         await corrected.save(in: store)
         await app.refresh()
         let revised = try XCTUnwrap(app.records.first)
+        let saved = try XCTUnwrap(corrected.savedAt)
+        XCTAssertEqual(saved.timeIntervalSince1970, revised.savedAt.timeIntervalSince1970, accuracy: 0.001)
         let payload = try RecordsNativeCodec.comparison(revised.payload)
         XCTAssertEqual(payload.answer?.offerA.totalCost, Money(minorUnits: 400, currency: .mxn))
         XCTAssertEqual(payload.answer?.offerA.itemHeadroom, Money(minorUnits: 2600, currency: .mxn))

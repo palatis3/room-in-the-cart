@@ -257,9 +257,8 @@ struct ReceiptStartButton: View {
                             Label(pantryText("Resume receipt draft"), systemImage: "lock.doc")
                                 .font(.headline).foregroundStyle(Theme.action)
                             Text(verbatim: saved.stage).font(.subheadline.weight(.semibold))
-                            Text(verbatim: [saved.name, saved.progress]
-                                .filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                            if !saved.name.isEmpty { Text(verbatim: saved.name).font(.body) }
+                            Text(verbatim: saved.progress).font(.subheadline).foregroundStyle(Theme.secondary)
                         }
                         Spacer(minLength: 6)
                         Image(systemName: "chevron.forward").accessibilityHidden(true)
@@ -426,12 +425,14 @@ extension SavedReceiptDraft.Payload {
             total = draft.lines.count
             selected = draft.selectedLines.count
         }
+        let saved = total == 1 ? putawayText("1 line saved in draft")
+            : String(format: putawayText("%@ lines saved in draft"), total.formatted())
+        let choice: String
         switch self {
-        case .lines:
-            return String(format: putawayText("Printed lines selected: %@ of %@"), selected.formatted(), total.formatted())
-        case .putaway:
-            return String(format: putawayText("Review rows included: %@ of %@"), selected.formatted(), total.formatted())
+        case .lines: choice = putawayText("%@ selected for review")
+        case .putaway: choice = putawayText("%@ selected for receipt")
         }
+        return saved + " · " + String(format: choice, selected.formatted())
     }
 }
 
