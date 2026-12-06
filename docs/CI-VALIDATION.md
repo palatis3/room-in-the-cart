@@ -2,6 +2,10 @@
 
 The [shopper regression guide](ci/shopper-regressions.md) covers required iPhone workflow checks and repeatable scoring for first-use reviews.
 
+Ordinary simulator jobs reuse one compiled build. Jobs request their assigned runner pool in descending estimated runtime on main as well as on qualifying PRs. These estimates influence submission order. GitHub and the runner provider determine when each job actually begins.
+
+When investigating a slow run, inspect jobs from **each attempt**. In [main run 47508172505](https://github.com/palatis3/room-in-the-cart/actions/runs/47508172505), UI01 originally queued for about 30 minutes. Its successful third attempt queued for 26 seconds. The 2 hours 47 minutes from push to green also included earlier failed attempts. Measure initial queue time from each job's creation to its start, then report execution and retries separately. The [first attempt](https://github.com/palatis3/room-in-the-cart/actions/runs/47508172505/attempts/1) and [third attempt](https://github.com/palatis3/room-in-the-cart/actions/runs/47508172505/attempts/3) show the difference.
+
 ## Pull request checks
 
 Open work in a draft PR for one focused iPhone run and the Linux checks. Additional pushes to a draft run the Linux checks. If you change a shopper journey and want another iPhone run before review, apply the `ci:smoke` label. Remove and reapply it to request a checkpoint on a later revision. Mark the PR ready for review to start full qualification on its current head and base. Draft and diagnostic results cannot qualify a merge.

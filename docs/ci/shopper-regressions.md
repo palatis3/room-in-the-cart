@@ -1,5 +1,19 @@
 # Shopper regression checks
 
+## Try a change before pushing
+
+Run `python3 scripts/run_local_ios_journeys.py --list` to see the journeys and their test counts. Use `xcrun simctl list devices available` to find the UUID of a **dedicated test iPhone**. Some journeys reset the app's simulated workspace. To repeat the entire grocery correction and Undo journey, run the first command below. To replay just the interaction you changed, use its full XCTest selector as in the second command.
+
+```sh
+python3 scripts/run_local_ios_journeys.py --device "$TEST_IPHONE" --journey 01
+python3 scripts/run_local_ios_journeys.py --device "$TEST_IPHONE" \
+  RoomInTheCartUITests/NavigationRestorationUITests/testShopPreviewOpensQuantityWithoutCheckingAndRestoresOnlyTheCheckedGrocery
+```
+
+Set `TEST_IPHONE` to that simulator UUID. When reproducing a hosted UI failure, match the model and iOS runtime shown in that job, plus its text size, language and software keyboard settings. A passing run on a larger iPhone can still miss a clipped row on the hosted device. A journey without a number can be selected by its quoted full name. Run the command again after editing. Xcode incrementally builds the current checkout in `.build/local-journeys/DerivedData`. If this checkout already has an ordinary Debug simulator build, pass its directory with `--derived-data`. Keep separate directories for StoreKit and contributor fixtures.
+
+Each invocation retains its exact selection, log and XCTest result under `.build/local-journeys/results`. A successful run verifies that every selected case actually passed and checks its runtime warnings. This makes a renamed or silently skipped case visible. For a shared UI change, include the relevant language or accessibility journey before pushing the reviewed changes together. Full protected CI qualifies the pushed commit.
+
 Ordinary pull requests and merges into main run the iPhone model and UI suites. The full iOS test plan checks that the named shopper regressions reach an enabled shard. The existing result checks verify that each selected case ran and passed. Use the shard log and its XCTest result to investigate a failure. The public website also runs its bilingual and browser interaction tests in CI.
 
 When fixing a shopper issue, exercise the visible control that caused it, including its original language, text size and device conditions. Verify the consequence a shopper cares about. For example, after changing tomorrow’s four-serving dinner to tonight for two, reopen the meal and the reusable recipe. The meal should now serve two and the reusable recipe should still serve four. A test that stops after tapping Save misses that regression. If a test is renamed or replaced, update its required selector and keep the same outcome covered.

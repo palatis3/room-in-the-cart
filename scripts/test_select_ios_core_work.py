@@ -121,6 +121,7 @@ class SelectCoreWorkTests(unittest.TestCase):
             self.assertEqual(full['shards']['ui-12']['test_identifiers'], [ACCESSIBILITY_AUDIT])
             self.assertEqual([r['expected_count'] for r in consumers if r['shard'] == 'ui-12'], [1])
             original_ui = [row for row in full['include'] if row['shard'] != 'models']
+            original_ui.sort(key=lambda row: (-full['shards'][row['shard']]['estimated_seconds'], row['shard']))
             def test_selection(row):
                 return {k: v for k, v in row.items() if k not in ('provider', 'macos_slot', 'pool_slot')}
             self.assertEqual([test_selection(row) for row in consumers],
