@@ -162,6 +162,35 @@ final class FamilyDecisionTests: XCTestCase {
         XCTAssertEqual(afterRemoval.familyDecisions?.records.map(\.id), [original.recordID])
     }
 
+    func testPrivateDecisionsKeepRepeatedFoodsWithTheirOriginalPickups() throws {
+        let saved = Date(timeIntervalSince1970: 1_775_000_000)
+        func pickup(_ id: UUID, instruction: String) -> PickupJourney {
+            let need = UUID()
+            var journey = PickupJourney(id: id, savedAt: saved)
+            journey.urgent = [UrgentMealNeed(id: need, food: "Wraps", meal: "Lunch",
+                required: .init(amount: .one, unit: .count, originalLiteral: "1"),
+                available: .init(amount: .zero, unit: .count, originalLiteral: "0"), due: nil, confirmedAt: saved)]
+            journey.repairs = [.init(id: UUID(), needID: need, instruction: instruction, createdAt: saved,
+                extraTripAgreed: false, repeatMealAgreed: false, elapsedMinutes: nil, due: nil)]
+            return journey
+        }
+
+        let first = pickup(try XCTUnwrap(UUID(uuidString: "11111111-0000-4000-8000-000000000001")), instruction: "Keep two")
+        let second = pickup(try XCTUnwrap(UUID(uuidString: "11111111-0000-4000-8000-000000000002")), instruction: "Keep one")
+        let empty = PickupJourney(id: UUID(), savedAt: saved)
+        let all = [first, empty, second]
+        let groups = PickupDecisionEvidence.groups(in: all, shopID: nil)
+        XCTAssertEqual(groups.map(\.id), [first.id, second.id])
+        XCTAssertEqual(groups.map(\.title), ["Lunch", "Lunch"])
+        XCTAssertEqual(Set(groups.map(\.saved)).count, 2)
+        XCTAssertEqual(groups.flatMap(\.decisions).map(\.draft.decision), ["Keep two", "Keep one"])
+        XCTAssertTrue(groups.flatMap(\.decisions).allSatisfy { $0.draft.outcome == nil && $0.arrivals.isEmpty })
+        let scoped = PickupDecisionEvidence.groups(in: all, shopID: second.id)
+        XCTAssertEqual(scoped.map(\.id), [second.id])
+        XCTAssertEqual(scoped.first?.decisions.first?.draft.decision, "Keep one")
+        XCTAssertTrue(PickupDecisionEvidence.groups(in: all, shopID: empty.id).isEmpty)
+    }
+
     func testPrivateRepairInstructionNeverImpliesThatMealWasCookedOrCreatesSharedRecord() throws {
         let need = UUID(), shop = UUID()
         var journey = PickupJourney(id: shop, savedAt: Date())

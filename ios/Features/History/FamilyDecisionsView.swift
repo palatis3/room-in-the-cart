@@ -26,7 +26,7 @@ struct FamilyDecisionsEntry: View {
                     .id(access)
             } else {
                 JournalList {
-                    PickupDecisionsLink(shopID: localShopID)
+                    PickupDecisionsLink(shopID: localShopID, fromFamily: true)
                     Text(fd("Connect an adult household account to record a shared decision."))
                     NavigationLink(HistoryCopy.text("Open household")) { HouseholdSettingsView(model: household) }
                 }
@@ -38,50 +38,89 @@ struct FamilyDecisionsEntry: View {
 struct PickupDecisionsLink: View {
     @EnvironmentObject private var pickup: PickupModel
     let shopID: UUID?
+    var fromFamily = false
     var reviewForHousehold: ((FamilyDecisionInput) -> Void)? = nil
+
     var body: some View {
-        NavigationLink(fd("Saved pickup decisions on this iPhone")) {
-            let journeys = pickup.journeys.filter { shopID == nil || $0.id == shopID }
-            LocalDecisionList(evidence: journeys.flatMap(PickupDecisionEvidence.records), reviewForHousehold: reviewForHousehold)
+        NavigationLink {
+            LocalDecisionList(shopID: shopID, workspaceID: pickup.sourceWorkspaceID, reviewForHousehold: reviewForHousehold)
+        } label: {
+            WorkingRouteLabel(fd("Saved pickup decisions on this iPhone"),
+                              detail: fd("Store preferences and meal repairs by pickup"),
+                              systemImage: fromFamily ? "checklist" : nil)
         }
+        .accessibilityLabel(fd("Saved pickup decisions on this iPhone"))
+        .accessibilityValue(fd("Store preferences and meal repairs by pickup"))
     }
 }
 
 private struct LocalDecisionList: View {
-    let evidence: [PickupDecisionEvidence]
+    let shopID: UUID?
+    @State private var workspaceID: UUID?
     let reviewForHousehold: ((FamilyDecisionInput) -> Void)?
+    @EnvironmentObject private var pickup: PickupModel
+    @EnvironmentObject private var access: WorkspaceAccess
     @Environment(\.dismiss) private var dismiss
+
+    init(shopID: UUID?, workspaceID: UUID?, reviewForHousehold: ((FamilyDecisionInput) -> Void)?) {
+        self.shopID = shopID
+        _workspaceID = State(initialValue: workspaceID)
+        self.reviewForHousehold = reviewForHousehold
+    }
+
     var body: some View {
         JournalList {
-            Text(fd("Saved pickup decisions on this iPhone"))
-                .marketJournalTitle(.title2)
-                .fixedSize(horizontal: false, vertical: true)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-            if evidence.isEmpty { Text(fd("Saved store preferences and reviewed meal repairs will appear here.")) }
-            ForEach(evidence) { item in
-                Section {
-                    if let dish = item.draft.dish { Text(dish).font(.headline) }
-                    if let product = item.draft.product { Text(product) }
-                    if let occasion = item.draft.occasion { Text(occasion) }
-                    Text(item.draft.decision)
-                    Text(fd("Applies to this pickup"))
-                    ForEach(item.exclusions, id: \.self) { exclusion in LabeledContent(fd("Exclusion"), value: exclusion) }
-                    Text(fd("Meal outcome unconfirmed"))
-                    if let response = item.retailerResponse { LabeledContent(fd("Entered retailer response"), value: response) }
-                    ForEach(item.arrivals, id: \.key) { arrival in
-                        LabeledContent(fd("Recorded arrival"), value: "\(arrival.itemName) · \(pQuantity(arrival.received))")
-                    }
-                    if let reviewForHousehold {
-                        Button(fd("Prepare a shared copy for review")) {
-                            reviewForHousehold(item.draft); dismiss()
+            if access.unlocked, let workspaceID, pickup.sourceWorkspaceID == workspaceID, pickup.ready {
+                let groups = PickupDecisionEvidence.groups(in: pickup.journeys, shopID: shopID)
+                if groups.isEmpty { Text(fd("Saved store preferences and reviewed meal repairs will appear here.")) }
+                ForEach(groups) { group in
+                    Section {
+                        ForEach(group.decisions) { item in
+                            decision(item)
                         }
+                    } header: {
+                        WorkingRecordHeading(group.title, detail: group.saved, systemImage: "basket")
+                            .textCase(nil).privacySensitive()
+                            .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("history.decisionPickup." + group.id.uuidString)
                     }
                 }
+            } else {
+                Text(fd("Reopen this pickup to check your saved decisions."))
             }
         }
-        .navigationTitle("")
+        .navigationTitle(fd("Pickup decisions"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func decision(_ item: PickupDecisionEvidence) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(item.draft.decision).font(.headline)
+            if let dish = item.draft.dish { LabeledContent(fd("Dish"), value: dish) }
+            if let product = item.draft.product { LabeledContent(fd("Product"), value: product) }
+            if let occasion = item.draft.occasion { LabeledContent(fd("Occasion"), value: occasion) }
+            ForEach(item.exclusions, id: \.self) { exclusion in LabeledContent(fd("Exclusion"), value: exclusion) }
+            if let response = item.retailerResponse { LabeledContent(fd("Entered retailer response"), value: response) }
+            ForEach(item.arrivals, id: \.key) { arrival in
+                LabeledContent(fd("Recorded arrival"), value: "\(arrival.itemName) · \(pQuantity(arrival.received))")
+            }
+            Text(fd("Applies to this pickup")).font(.subheadline).foregroundStyle(Theme.secondary)
+            Text(fd("Meal outcome unconfirmed")).font(.subheadline).foregroundStyle(Theme.secondary)
+            if let reviewForHousehold {
+                Button {
+                    guard access.unlocked, pickup.sourceWorkspaceID == workspaceID, pickup.ready else { return }
+                    reviewForHousehold(item.draft)
+                    dismiss()
+                } label: {
+                    Text(fd("Prepare a shared copy for review"))
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .padding(.vertical, 4)
+        .privacySensitive()
     }
 }
 
@@ -125,7 +164,7 @@ private struct FamilyDecisionServiceView: View {
 
     var body: some View {
         JournalList {
-            PickupDecisionsLink(shopID: localShopID, reviewForHousehold: model.canWrite ? { input in
+            PickupDecisionsLink(shopID: localShopID, fromFamily: true, reviewForHousehold: model.canWrite ? { input in
                 draft = input; editing = true
             } : nil)
             if editing && chosenShop == nil { Text(fd("Choose a shared shop, then review the copy before saving it.")) }
@@ -285,6 +324,10 @@ private struct FamilyDecisionServiceView: View {
                 HouseholdMealPreferencesLink(household: household, source: record)
             }
             if record.kind == .preference && record.scope == .oneShop {
+                if !permitsResults {
+                    Text(fd("Keeping a preference for future pickups requires an active adult planning seat."))
+                        .font(.footnote).foregroundStyle(Theme.secondary)
+                }
                 Button(fd("Review keeping this preference")) {
                     confirming = .init(shopID: record.shopId, recordID: record.id, action: .promote(version:record.version))
                 }.disabled(!model.canWrite)

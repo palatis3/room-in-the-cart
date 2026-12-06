@@ -75,17 +75,30 @@ struct PlacementEntryView: View {
                 .font(.footnote)
             Button(PlacementCopy.text("Reload my saved snapshots")) { Task { await model.load() } }
                 .disabled(model.busy).frame(minHeight: 44)
+            if !model.busy, model.notice == nil, model.saved.isEmpty {
+                Text(PlacementCopy.text("No saved snapshots for this account on this iPhone."))
+                    .foregroundStyle(Theme.secondary)
+            }
             ForEach(model.saved, id: \.id) { record in
                 Button { model.selectSaved(id: record.id) } label: {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(verbatim: record.capture.snapshot.lines.first?.originalItem ?? PlacementCopy.text("Captured shop snapshot"))
                             .font(.headline)
-                        Text(PlacementCopy.date(record.capture.capturedAt)).foregroundStyle(Theme.secondary)
-                        if let receipt = record.receipt { Text(PlacementCopy.outcome(receipt.disposition)) }
+                        Text(String(format: PlacementCopy.text("Captured %@"), PlacementCopy.date(record.capture.capturedAt)))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                        if let status = record.status { Text(PlacementCopy.outcome(status.state)) }
+                        else if let receipt = record.receipt { Text(PlacementCopy.outcome(receipt.disposition)) }
                         else if record.report != nil { Text(PlacementCopy.text("Report awaiting confirmation")) }
                         else { Text(PlacementCopy.text("Saved locally · not reported placed")) }
                     }
-                }.disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("placement.openCapture")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .disabled(model.busy)
+                .accessibilityAddTraits(model.selected?.id == record.id ? .isSelected : [])
+                .privacySensitive()
+                .accessibilityIdentifier("placement.openCapture")
             }
         }
     }

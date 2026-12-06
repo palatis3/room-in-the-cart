@@ -47,13 +47,14 @@ struct HistoryEntryView: View {
         WorkingForm {
             if model.authorized {
                 Section {
-                    Label(HistoryCopy.text("Recorded by your household"), systemImage: "person.2")
-                        .marketJournalTitle(.headline)
-                    Text(HistoryCopy.text("Prices and budgets come from amounts entered by household members."))
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                    WorkingRecordHeading(HistoryCopy.text("Recorded by your household"),
+                                         detail: HistoryCopy.text("Prices and budgets come from amounts entered by household members."),
+                                         systemImage: "person.2")
                 }
                 if let chooseShop, !editingObservation, model.periodDraft == nil, model.reviewed == nil, model.pending == nil {
-                    Button(HistoryCopy.text("Choose shared shop"), action: chooseShop).disabled(model.busy)
+                    Button(HistoryCopy.text("Choose shared shop"), action: chooseShop)
+                        .frame(minHeight: 44).disabled(model.busy)
+                        .accessibilityValue(ht("Changes the selected shop throughout the app."))
                 }
                 if typeSize.isAccessibilitySize {
                     recordsPicker.pickerStyle(.menu)
@@ -138,8 +139,14 @@ struct HistoryEntryView: View {
         Section(HistoryCopy.text("Manual price evidence · Free")) {
             Button(HistoryCopy.text("Record an observed price")) { model.beginObservation(); editingObservation = true }
                 .frame(minHeight: 44).disabled(model.busy).accessibilityIdentifier("history.newObservation").disabled(!model.canBeginObservation)
-            Text(HistoryCopy.text("Keep the pack, store branch, channel and fulfillment mode separate. Nothing is matched or converted automatically."))
-                .font(.footnote)
+            if model.canEdit, model.ownedShops.isEmpty {
+                Text(HistoryCopy.text("Only the assigned shopper can record a price. You can still open saved prices you have access to."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .accessibilityIdentifier("history.observationAccess")
+            } else {
+                Text(HistoryCopy.text("Keep the pack, store branch, channel and fulfillment mode separate. Nothing is matched or converted automatically."))
+                    .font(.footnote)
+            }
             TextField(HistoryCopy.text("Saved observation reference"), text: $observationReference)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
             Button(HistoryCopy.text("Open saved observation")) { Task { await model.openObservation(observationReference) } }
@@ -346,6 +353,10 @@ struct HistoryEntryView: View {
                 .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.newPeriod").disabled(!model.canEdit)
             Text(HistoryCopy.text("Opening a saved raw plan stays Free when all its sources remain authorized. Creating plans and calculating period totals require Household membership."))
                 .font(.footnote)
+            if model.canEdit, model.notice == nil, model.periods.isEmpty, model.periodCursor == nil {
+                Text(HistoryCopy.text("No saved periods are available for this selection."))
+                    .foregroundStyle(Theme.secondary)
+            }
             ForEach(model.periods, id: \.periodId) { period in
                 VStack(alignment: .leading, spacing: 6) {
                     if let heading = period.heading {
