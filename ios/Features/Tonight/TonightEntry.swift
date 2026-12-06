@@ -833,7 +833,7 @@ struct TonightEntry: View {
                 // Opening the sheet is a read. A successful addition has changed the ledger,
                 // but its original owner can still reopen the published receipt. The handoff
                 // revalidates currentShortfall before preparing or applying any new addition.
-                groceryReturn = nil
+                groceryReturn = route
                 groceryRoute = route
             }, edit: { recipeToReview = $0 }, inspectFood: openFoodReview,
             recount: { lot, ingredient in
@@ -1110,6 +1110,18 @@ struct TonightEntry: View {
         guard let route = groceryReturn else { return }
         groceryReturn = nil
         guard scope == route.scope else { return }
+        if route.discoveryMatch != nil {
+            // Navigation can suspend the feed's change observers while the
+            // grocery sheet is up. Reconcile the committed list on return.
+            guard discoveryRecipeID == route.recipe.id, canLoadRecipes,
+                  !currentDiscoveryRead || model.input?.ledgerRevision != ledger.revision else { return }
+            Task { @MainActor in
+                guard scope == route.scope, loadedScope == route.scope,
+                      discoveryRecipeID == route.recipe.id, canLoadRecipes else { return }
+                await refresh()
+            }
+            return
+        }
         guard isCurrentRecipe(route.recipe), let review = model.reviews.first(where: { $0.recipe == route.recipe }),
               review.ingredients.contains(where: { $0.id == route.ingredient }) else {
             closeRecipe()
