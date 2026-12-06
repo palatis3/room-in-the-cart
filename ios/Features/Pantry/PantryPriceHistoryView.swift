@@ -39,11 +39,16 @@ struct PantryPriceHistoryView: View {
     var body: some View {
         JournalList {
             if model.phase == .accessDenied {
-                Text(pantryText("Unlock the authorized private workspace to view pantry food."))
+                Text(recordsText("Unlock your private workspace to see item prices."))
             } else if isCurrent, let page {
                 priceList(page)
             } else if let notice {
                 Text(notice).accessibilityIdentifier("prices.notice")
+                Button(recordsText("Try loading prices again")) {
+                    Task { await load() }
+                }
+                .disabled(loading).frame(minHeight: 44)
+                .accessibilityIdentifier("prices.retry")
             } else if page != nil && !loading {
                 Text(pantryText("Prices changed. Reopen the price history to review the current records."))
                     .accessibilityIdentifier("prices.notice")
@@ -88,6 +93,20 @@ struct PantryPriceHistoryView: View {
             Text(recordsText("Prices recorded on this iPhone"))
                 .textCase(nil).fixedSize(horizontal: false, vertical: true)
         }
+        Section {
+            Button(pantryText("Record a price")) { editing = true }
+                .buttonStyle(PrimaryAction())
+                .disabled(!model.canEdit || loading).accessibilityIdentifier("prices.add")
+            if model.canEdit {
+                NavigationLink {
+                    PutawayHistory(model: model)
+                } label: {
+                    WorkingRouteLabel(putawayText("Reviewed purchases"),
+                                      detail: recordsText("Find receipt totals, including food kept out of Pantry"),
+                                      systemImage: pantryReceiptSymbol)
+                }.accessibilityIdentifier("prices.reviewedPurchases")
+            }
+        }
         if !listing.visible.isEmpty {
             Section {
                 ForEach(listing.visible) { row in
@@ -122,20 +141,6 @@ struct PantryPriceHistoryView: View {
             Button(pantryText("Load more prices")) { Task { await load(more: true) } }
                 .disabled(loading).frame(minHeight: 44).accessibilityIdentifier("prices.more")
         }
-        Section {
-            Button(pantryText("Record a price")) { editing = true }
-                .buttonStyle(PrimaryAction())
-                .disabled(!model.canEdit || loading).accessibilityIdentifier("prices.add")
-            if model.canEdit {
-                NavigationLink {
-                    PutawayHistory(model: model, isReadOnly: true)
-                } label: {
-                    WorkingRouteLabel(putawayText("Reviewed purchases"),
-                                      detail: recordsText("Find receipt totals, including food kept out of Pantry"),
-                                      systemImage: pantryReceiptSymbol)
-                }.accessibilityIdentifier("prices.reviewedPurchases")
-            }
-        }
     }
 
     private func amount(_ row: PrivatePriceEvidence) -> some View {
@@ -147,7 +152,7 @@ struct PantryPriceHistoryView: View {
             switch reason {
             case .noPrices:
                 Text(recordsText("No item prices yet")).font(.headline)
-                Text(recordsText("A receipt total can be saved without a price for each item."))
+                Text(recordsText("A receipt total and item prices are separate. For food marked “Ate this,” check the receipt."))
             case .noPaidPrices:
                 Text(recordsText("No paid item prices found")).font(.headline)
                 Text(recordsText("Only items with a recorded amount paid appear here."))
@@ -182,8 +187,14 @@ struct PantryPriceHistoryView: View {
             }
             notice = nil
         } catch {
-            rows = []; page = nil
-            if model.phase != .accessDenied { notice = pantryText("Prices changed. Reopen the price history to review the current records.") }
+            guard !Task.isCancelled, model.phase != .accessDenied else { return }
+            rows = []
+            page = nil
+            if case PantryReceiptError.stale = error {
+                notice = pantryText("Prices changed. Reopen the price history to review the current records.")
+            } else {
+                notice = recordsText("Item prices couldn’t be loaded.")
+            }
         }
     }
 }

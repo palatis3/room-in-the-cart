@@ -9,7 +9,7 @@ struct ReceiptImportDraft: Equatable {
 
         var receiptEffect: String {
             switch self {
-            case .skip: "Left out of this save. No pantry stock is added."
+            case .skip: "Excluded from the final receipt. Nothing goes into Pantry."
             case .add, .keptSome: "Keeps the line on the receipt and adds the usable amount to Pantry."
             case .receiptOnly, .eaten, .missing, .chargeOrReturn, .link: "Keeps the line on the receipt without adding pantry stock."
             }

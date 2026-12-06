@@ -123,6 +123,21 @@ final class PrivateReceiptDraftSession: ObservableObject {
 
     func activeRevision(for id: UUID) -> UUID? { activeReceiptID == id ? saved?.revision : nil }
 
+    // Exiting without a warning requires the exact protected value, including
+    // confirmations, and the same revision still on disk in this workspace.
+    func canCloseUnchangedReview(_ draft: ReceiptImportDraft, model: PantryModel) async -> Bool {
+        guard ready, !busy, problem == nil, model.permitsPrivateReceiptDraft,
+              let saved, activeRevision(for: draft.draftID) == saved.revision,
+              saved.payload == .putaway(draft) else { return false }
+        let token = epoch, generation = model.generation
+        busy = true
+        defer { if epoch == token { busy = false } }
+        guard let current = try? await model.savedReceiptDraft(),
+              token == epoch, generation == model.generation, model.permitsPrivateReceiptDraft,
+              activeRevision(for: draft.draftID) == saved.revision else { return false }
+        return current.revision == saved.revision && current.payload == saved.payload
+    }
+
     func matchesLastSave(_ value: SavedReceiptDraft.Payload) -> Bool {
         switch (lastWritten, value) {
         case let (.lines(a)?, .lines(b)):
@@ -410,7 +425,7 @@ extension SavedReceiptDraft.Payload {
     var resumeStage: String {
         switch self {
         case .lines: pantryText("Select printed lines")
-        case .putaway: pantryText("Review putaway decisions")
+        case .putaway: pantryText("Review what goes in Pantry")
         }
     }
 

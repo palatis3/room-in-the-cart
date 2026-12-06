@@ -209,7 +209,20 @@ import XCTest
         XCTAssertEqual(opened.merchant, "Second store")
         XCTAssertEqual(session.activeReceiptID, draft.draftID)
 
+        let same = await session.canCloseUnchangedReview(opened, model: model)
+        XCTAssertTrue(same)
+        var edited = opened
+        edited.merchant = "Third store"
+        let mayDropEdits = await session.canCloseUnchangedReview(edited, model: model)
+        XCTAssertFalse(mayDropEdits)
+        var confirmed = opened
+        confirmed.dateConfirmed.toggle()
+        let mayDropConfirmation = await session.canCloseUnchangedReview(confirmed, model: model)
+        XCTAssertFalse(mayDropConfirmation)
+
         let newer = try await repo.saveReceiptDraft(.putaway(changed), replacing: second.revision)
+        let replaced = await session.canCloseUnchangedReview(opened, model: model)
+        XCTAssertFalse(replaced, "Even identical text in a different saved revision needs review")
         let mayClose = await session.write(.putaway(draft), id: draft.draftID, model: model)
         XCTAssertFalse(mayClose, "A stale protected write must leave the receipt editor open")
         XCTAssertNotNil(session.problem)
@@ -327,6 +340,16 @@ import XCTest
             return XCTFail("Expected resumable purchase decisions")
         }
         XCTAssertTrue(resumed.hasOpenedComparison)
+        var session = ReceiptTripReviewState()
+        XCTAssertTrue(session.isEmpty)
+        let selected = try XCTUnwrap(resumed.lines.first).id
+        session.leftUnresolved.insert(selected)
+        XCTAssertFalse(session.isEmpty)
+        session.leftUnresolved.removeAll()
+        let one = Quantity(amount: .one, unit: .count, originalLiteral: "1")
+        session.links[selected] = try XCTUnwrap(ReceiptTripLink(receiptLineID: selected, printed: one,
+            portions: [UUID(): one], printedTotal: nil))
+        XCTAssertFalse(session.isEmpty, "The protected receipt omits matches made since resuming")
         XCTAssertFalse(resumed.dateConfirmed)
         XCTAssertNil(resumed.savedPickup)
         XCTAssertTrue(resumed.lines.allSatisfy { $0.comparedPickup == nil && $0.comparedOrderLine == nil })

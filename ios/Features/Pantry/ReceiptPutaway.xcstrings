@@ -120,19 +120,19 @@
         }
       }
     },
-    "Left out of this save. No pantry stock is added.": {
+    "Excluded from the final receipt. Nothing goes into Pantry.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Left out of this save. No pantry stock is added."
+            "value": "Excluded from the final receipt. Nothing goes into Pantry."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se omite al guardar. No se agrega nada a la despensa."
+            "value": "Se excluye del recibo final. No se agrega nada a la despensa."
           }
         }
       }

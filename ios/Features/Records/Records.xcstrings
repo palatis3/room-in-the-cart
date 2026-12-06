@@ -137,53 +137,36 @@
         }
       }
     },
-    "Save a copy of selected records": {
+    "Restore from a file": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save a copy of selected records"
+            "value": "Restore from a file"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guardar una copia de los registros seleccionados"
+            "value": "Recuperar desde un archivo"
           }
         }
       }
     },
-    "Restore records from a file": {
+    "Pantry backups": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restore records from a file"
+            "value": "Pantry backups"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recuperar registros de un archivo"
-          }
-        }
-      }
-    },
-    "Back up or recover Pantry": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Back up or recover Pantry"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Respaldar o recuperar la despensa"
+            "value": "Respaldos de despensa"
           }
         }
       }
@@ -4202,18 +4185,18 @@
         }
       }
     },
-    "Select all readable records": {
+    "Select all available records": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Select all readable records"
+            "value": "Select all available records"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seleccionar todos los registros legibles"
+            "value": "Seleccionar todos los registros disponibles"
           }
         }
       }
@@ -7799,19 +7782,19 @@
         }
       }
     },
-    "A receipt total can be saved without a price for each item.": {
+    "A receipt total and item prices are separate. For food marked “Ate this,” check the receipt.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A receipt total can be saved without a price for each item."
+            "value": "A receipt total and item prices are separate. For food marked “Ate this,” check the receipt."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puedes guardar el total del recibo sin un precio por cada producto."
+            "value": "El total y los precios por producto se guardan por separado. Si marcaste «Me lo comí», revisa el recibo."
           }
         }
       }
@@ -8271,6 +8254,125 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tu copia privada"
+          }
+        }
+      }
+    },
+    "Saved comparison": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved comparison"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparación guardada"
+          }
+        }
+      }
+    },
+    "Unlock your private workspace to see item prices.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock your private workspace to see item prices."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desbloquea tu espacio privado para ver los precios por producto."
+          }
+        }
+      }
+    },
+    "Try loading prices again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try loading prices again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a cargar los precios"
+          }
+        }
+      }
+    },
+    "Item prices couldn’t be loaded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item prices couldn’t be loaded."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron cargar los precios por producto."
+          }
+        }
+      }
+    },
+    "Dinner library": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dinner library"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biblioteca de cenas"
+          }
+        }
+      }
+    },
+    "Shopping library": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shopping library"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biblioteca de compras"
+          }
+        }
+      }
+    },
+    "Reusable dinners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reusable dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cenas reutilizables"
           }
         }
       }

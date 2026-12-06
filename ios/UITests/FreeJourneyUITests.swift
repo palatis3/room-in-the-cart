@@ -2742,7 +2742,7 @@ import XCTest
             tapReceiptAlertAction("receipt.exit.save", named: spanish ? "Guardar el borrador y cerrar" : "Save draft and close", in: leave)
             let resume = app.buttons["pantry.receipt.resume"]
             reveal(resume)
-            XCTAssertTrue(resume.label.contains(spanish ? "Revisar qué guardar en la despensa" : "Review putaway decisions"), resume.label)
+            XCTAssertTrue(resume.label.contains(spanish ? "Revisar qué guardar en la despensa" : "Review what goes in Pantry"), resume.label)
             XCTAssertFalse(commit.exists)
         } else {
             tapReceiptFormCenter(save)
@@ -2755,6 +2755,15 @@ import XCTest
         receiptTap(app.buttons["receipt.draft.resume"])
         reveal(reference)
         XCTAssertEqual(reference.value as? String, "FAMILIA27")
+        if !spanish {
+            receiptTap(app.navigationBars.buttons["Close"])
+            XCTAssertTrue(app.buttons["pantry.receipt"].waitForExistence(timeout: 8))
+            XCTAssertFalse(app.alerts["Leave receipt review?"].exists)
+            reopenPrivateReceiptEntry()
+            receiptTap(app.buttons["receipt.draft.resume"])
+            reveal(reference)
+            XCTAssertEqual(reference.value as? String, "FAMILIA27")
+        }
         let resumedStore = app.textFields["receipt.store"]
         reveal(resumedStore, initiallyUpward: false)
         XCTAssertEqual(resumedStore.value as? String, "Mercado Familiar")
@@ -3505,6 +3514,9 @@ import XCTest
         receiptTap(app.buttons["Done"])
         receiptTap(app.pantryToolButton("pantry.receiptHistory"))
         let edit = app.buttons["Correct this paid total"].firstMatch
+        reveal(edit)
+        let editValue = (edit.value as? String) ?? ""
+        XCTAssertTrue(editValue.contains("Oats") && editValue.contains("Market") && editValue.contains("Receipt revision 1"), editValue)
         receiptTap(edit)
         let markUnknown = app.buttons["Mark paid total as unknown"]
         receiptTap(markUnknown)

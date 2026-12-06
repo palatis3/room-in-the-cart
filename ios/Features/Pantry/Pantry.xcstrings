@@ -1311,13 +1311,13 @@
         }
       }
     },
-    "Review putaway decisions": {
+    "Review what goes in Pantry": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Review putaway decisions"
+            "value": "Review what goes in Pantry"
           }
         },
         "es": {

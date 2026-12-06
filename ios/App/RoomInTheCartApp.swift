@@ -1034,7 +1034,7 @@ struct RecordsView: View {
             Section {
                 RestorableSavedComparisonLink(record: recent) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(recordsText("Latest saved comparison"))
+                        Text(recordsText(model.unavailableRecords.isEmpty ? "Latest saved comparison" : "Saved comparison"))
                             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
                         Text(recent.title.isEmpty ? tr("One item") : recent.title)
                             .marketJournalTitle(.title2)
@@ -1124,12 +1124,19 @@ struct RecordsView: View {
 
     @ViewBuilder private func sharedRecords(hasShop: Bool) -> some View {
         Section {
-            NavigationLink {
-                HouseholdShopSelector(household: household, includingClosed: true)
-            } label: {
-                WorkingRouteLabel(ht("Find a past shared pickup"),
-                                  detail: recordsText("Choosing a pickup changes the shared shop across the app"))
-            }.accessibilityIdentifier("records.chooseSharedPickup")
+            if household.canChooseSharedShop {
+                NavigationLink {
+                    HouseholdShopSelector(household: household, includingClosed: true)
+                } label: {
+                    WorkingRouteLabel(ht("Find a past shared pickup"),
+                                      detail: recordsText("Choosing a pickup changes the shared shop across the app"))
+                }.accessibilityIdentifier("records.chooseSharedPickup")
+            } else {
+                Text(ht("Your current access doesn’t allow you to change the shared pickup."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("records.sharedPickupLimited")
+            }
             if hasShop {
                 NavigationLink {
                     HouseholdShopView(model: household)

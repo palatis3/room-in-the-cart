@@ -573,10 +573,8 @@ struct PantryReceiptEntry: View {
         .privacySensitive()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button(pantryText("Close")) {
-                    guard !draftSession.busy else { return }
-                    if draft == nil { dismiss() } else { discardDraft = true }
-                }.disabled(working || draftSession.busy)
+                Button(pantryText("Close"), action: closeReview)
+                    .disabled(working || draftSession.busy)
             }
         }
         .alert(pantryText("Leave receipt review?"), isPresented: $discardDraft) {
@@ -670,6 +668,25 @@ struct PantryReceiptEntry: View {
                             if case .evidence(let source) = result { accept(source) }
                         }
                 }
+            }
+        }
+    }
+
+    private func closeReview() {
+        guard !working, !draftSession.busy else { return }
+        guard let opened = draft else { dismiss(); return }
+        guard receiptTripReview.isEmpty, reviewedSourceImage == nil,
+              currentPausePayload(in: .items) != nil else { discardDraft = true; return }
+        let generation = model.generation
+        Task { @MainActor in
+            let unchanged = await draftSession.canCloseUnchangedReview(opened, model: model)
+            guard scene == .active, editorVisible, !working, !draftSession.busy,
+                  generation == model.generation, draft?.draftID == opened.draftID else { return }
+            if unchanged, receiptTripReview.isEmpty, reviewedSourceImage == nil,
+               currentPausePayload(in: .items) == .putaway(opened) {
+                dismiss()
+            } else {
+                discardDraft = true
             }
         }
     }
@@ -1757,12 +1774,15 @@ struct PantryReceiptHistory: View {
             }
             if let paid = row.paidLineTotal { Text(pantryFormat("Paid line total %@", receiptMoney(paid))) }
             else { Text(pantryText("Paid price unknown")) }
-            Text(pantryFormat("Receipt revision %@", String(row.revision)))
+            let revision = pantryFormat("Receipt revision %@", String(row.revision))
+            Text(revision)
             if !isReadOnly {
+                let actionValue = [row.name, row.merchant, dates.purchaseDay(row), revision].joined(separator: ", ")
                 if model.supportsReceiptAliases {
                     Button { learning = row } label: {
                         receiptLineAction(pantryText("Remember this product spelling"))
                     }.buttonStyle(.borderless).disabled(!model.canEdit || busy)
+                        .accessibilityValue(Text(verbatim: actionValue))
                 }
                 Button {
                     Task {
@@ -1774,6 +1794,7 @@ struct PantryReceiptHistory: View {
                 } label: {
                     receiptLineAction(pantryText("Correct this paid total"))
                 }.buttonStyle(.borderless).disabled(!model.canEdit || busy)
+                    .accessibilityValue(Text(verbatim: actionValue))
             }
         }
     }
@@ -1900,6 +1921,8 @@ struct ReceiptTripReviewState {
     var trip: ReceiptTripPlan?
     var links: [UUID: ReceiptTripLink] = [:]
     var leftUnresolved = Set<UUID>()
+
+    var isEmpty: Bool { trip == nil && links.isEmpty && leftUnresolved.isEmpty }
 }
 
 struct ReceiptTripDifferenceReview: View {

@@ -293,13 +293,13 @@ struct RecordsToolsView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("records.toolDirectory")
             .confirmationDialog(title, isPresented: $choosingTool, titleVisibility: .visible) {
-                Button(recordsText("Save a copy of selected records")) { openTool(.export, in: reader) }
+                Button(recordsText("Save a copy")) { openTool(.export, in: reader) }
                 if model.selectedCount > 0 {
                     Button(recordsText("View copy options")) { openTool(.options, in: reader) }
                 }
-                Button(recordsText("Restore records from a file")) { openTool(.restore, in: reader) }
+                Button(recordsText("Restore from a file")) { openTool(.restore, in: reader) }
                 if pantry != nil {
-                    Button(recordsText("Back up or recover Pantry")) { openTool(.pantry, in: reader) }
+                    Button(recordsText("Pantry backups")) { openTool(.pantry, in: reader) }
                 }
             }
         } header: {
@@ -331,7 +331,7 @@ struct RecordsToolsView: View {
                     .font(.footnote).foregroundStyle(Theme.secondary)
                     .id(Tool.export).accessibilityFocused($focusedTool, equals: .export)
                     .accessibilityIdentifier("records.copyIntroduction")
-                Button(recordsText("Select all readable records")) { model.selectAll() }
+                Button(recordsText("Select all available records")) { model.selectAll() }
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 if model.selectedCount > 0 {
                     Button(recordsText("View copy options")) { openTool(.options, in: reader) }
@@ -342,6 +342,8 @@ struct RecordsToolsView: View {
                         .accessibilityIdentifier("records.clearSelection")
                 }
                 ForEach(model.currentRecords, id: \.selfSelectionID) { record in
+                    let savedDate = recordSavedDate(record)
+                    let actionValue = [recordsTitle(record), recordKindLabel(record), savedDate].joined(separator: ", ")
                     VStack(alignment: .leading, spacing: 8) {
                         Toggle(isOn: Binding(get: { model.selectedIDs.contains(RecordsToolsModel.selectionID(record)) }, set: { selected in
                             let key = RecordsToolsModel.selectionID(record)
@@ -358,15 +360,16 @@ struct RecordsToolsView: View {
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.borderless)
+                            .accessibilityValue(Text(verbatim: actionValue))
                             .accessibilityIdentifier("records.onlyCookCopy." + record.id)
                         }
-                        Text(recordKindLabel(record.kind)).font(.caption).foregroundStyle(Theme.secondary)
+                        Text(recordKindLabel(record)).font(.caption).foregroundStyle(Theme.secondary)
                         if record.kind == .sharedHistory {
                             ForEach(SharedHistoryArchiveAdapter.coverageKeys(record), id: \.self) { key in
                                 Text(recordsText(key)).font(.caption).foregroundStyle(Theme.secondary)
                             }
                         }
-                        recordDates(record)
+                        recordDates(record, savedDate: savedDate)
                         if model.canDeleteSource(record) {
                             Button(role: .destructive) {
                                 deletion = model.reviewSourceDeletion(record)
@@ -377,6 +380,7 @@ struct RecordsToolsView: View {
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.borderless)
+                            .accessibilityValue(Text(verbatim: actionValue))
                         }
                     }
                 }
@@ -396,14 +400,18 @@ struct RecordsToolsView: View {
             if model.canUndoSourceDeletion { Button(recordsText("Undo source deletion")) { Task { await model.undoCurrentDeletion() } } }
         }
     }
-    @ViewBuilder private func recordDates(_ record: ArchiveRecord) -> some View {
+    private func recordSavedDate(_ record: ArchiveRecord) -> String {
         let id = RecordsToolsModel.selectionID(record)
         let hasSourceDate = record.kind == .sharedShop || record.kind == .sharedHistory || record.nativePayload == nil
             || model.sourceListing.recoveredCopyIDsByRecord[id] != nil
-        Text(hasSourceDate
-             ? RecordsDatePresentation.sourceSavedAt(record.savedAtMilliseconds, locale: recordsInterfaceLocale)
-             : RecordsDatePresentation.localSavedAt(record.savedAtMilliseconds))
-            .font(.caption).accessibilityIdentifier("records.sourceDate." + record.id)
+        return hasSourceDate
+            ? RecordsDatePresentation.sourceSavedAt(record.savedAtMilliseconds, locale: recordsInterfaceLocale)
+            : RecordsDatePresentation.localSavedAt(record.savedAtMilliseconds)
+    }
+
+    @ViewBuilder private func recordDates(_ record: ArchiveRecord, savedDate: String) -> some View {
+        let id = RecordsToolsModel.selectionID(record)
+        Text(savedDate).font(.caption).accessibilityIdentifier("records.sourceDate." + record.id)
         if let fetched = model.sourceListing.householdFetchedAtMilliseconds[id] {
             Text(RecordsDatePresentation.householdFetchedAt(fetched))
                 .font(.caption).accessibilityIdentifier("records.householdFetchDate." + record.id)
@@ -799,8 +807,12 @@ struct RecordsToolsView: View {
     private func chooseImportFile(recipes: Bool) {
         model.beginImport(recipes ? .recipeFile : .recordsFile)
     }
-    private func recordKindLabel(_ kind: ArchiveRecordKind) -> String {
-        switch kind {
+    private func recordKindLabel(_ record: ArchiveRecord) -> String {
+        if record.kind == .ledger {
+            if record.id == "meal-library" { return recordsText("Dinner library") }
+            if record.id == "shopping-library" { return recordsText("Shopping library") }
+        }
+        switch record.kind {
         case .comparison: return recordsText("Pack comparison")
         case .ledger: return recordsText("Shopping list and dinners")
         case .pickup: return recordsText("Pickup history")
