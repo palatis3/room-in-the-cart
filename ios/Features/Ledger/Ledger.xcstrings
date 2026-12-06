@@ -273,7 +273,6 @@
         }
       }
     },
-
     "Create a named list": {
       "extractionState": "manual",
       "localizations": {
@@ -3989,7 +3988,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revisar eliminación del artículo"
+            "value": "Revisar eliminación"
           }
         }
       }
@@ -4301,14 +4300,34 @@
     },
     "Search": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Search" } },
-        "es": { "stringUnit": { "state": "translated", "value": "Buscar" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar"
+          }
+        }
       }
     },
     "Close search": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Close search" } },
-        "es": { "stringUnit": { "state": "translated", "value": "Cerrar búsqueda" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close search"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar búsqueda"
+          }
+        }
       }
     },
     "Search active items": {
@@ -8727,6 +8746,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Se agregó %@ a %@."
+          }
+        }
+      }
+    },
+    "Back on the list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back on the list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De nuevo en la lista"
+          }
+        }
+      }
+    },
+    "Saved. The list changed again. Check the current item before making another change.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. The list changed again. Check the current item before making another change."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se guardó el cambio y la lista volvió a cambiar. Revisa el artículo antes de modificarlo otra vez."
+          }
+        }
+      }
+    },
+    "Saved. Check the receiving list before adding this item again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. Check the receiving list before adding this item again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se guardó el cambio. Revisa la lista de destino antes de volver a agregar este artículo."
           }
         }
       }

@@ -41,7 +41,7 @@ import XCTest
             let removed = try XCTUnwrap(source.trash.first)
             XCTAssertEqual(GroceryHistoryStatus(removed), .trash)
             XCTAssertEqual(GroceryHistoryStatus(removed, restoring: true), expected)
-            let restore = GroceryHistoryChange(shop: source, line: removed)
+            let restore = GroceryHistoryChange(shop: source, line: removed, workspaceRevision: 0)
             try restore.apply(to: &source)
             XCTAssertEqual(source.lines, [before])
             XCTAssertEqual(GroceryHistoryStatus(try XCTUnwrap(source.lines.first)), expected)
@@ -53,7 +53,7 @@ import XCTest
                 XCTAssertNil(handledOnly.checkedGroceryHistorySource?.latest)
             }
             if handled || checked {
-                let reopen = GroceryHistoryChange(shop: source, line: before)
+                let reopen = GroceryHistoryChange(shop: source, line: before, workspaceRevision: 0)
                 try reopen.apply(to: &source)
                 XCTAssertEqual(GroceryHistoryStatus(try XCTUnwrap(source.lines.first)), .open)
             }
@@ -63,7 +63,7 @@ import XCTest
         let contribution = try XCTUnwrap(missing.contributions(forLineID: lime).first)
         try missing.removeContribution(contributionID: contribution.id)
         let unavailable = try XCTUnwrap(missing.trash.first)
-        let action = GroceryHistoryChange(shop: missing, line: unavailable)
+        let action = GroceryHistoryChange(shop: missing, line: unavailable, workspaceRevision: 0)
         let unchanged = missing
         XCTAssertThrowsError(try action.apply(to: &missing))
         XCTAssertEqual(missing, unchanged)
@@ -87,10 +87,10 @@ import XCTest
         try shop.trash(lineID: line.id)
         let removed = try XCTUnwrap(shop.trash.first)
         XCTAssertEqual(GroceryHistoryStatus(removed, restoring: true), .handled)
-        let restore = GroceryHistoryChange(shop: shop, line: removed)
+        let restore = GroceryHistoryChange(shop: shop, line: removed, workspaceRevision: 0)
         try restore.apply(to: &shop)
         XCTAssertEqual(shop.handled, [line])
-        let reopen = GroceryHistoryChange(shop: shop, line: line)
+        let reopen = GroceryHistoryChange(shop: shop, line: line, workspaceRevision: 0)
         try reopen.apply(to: &shop)
         XCTAssertTrue(shop.handled.isEmpty)
         XCTAssertNil(shop.lines.first?.dinnerAtHomeAt)
@@ -120,7 +120,14 @@ import XCTest
         let seeded = await model.change(key: "history-seed") { $0.shops = [working, source]; $0.selectedShopID = working.id }
         XCTAssertTrue(seeded)
         XCTAssertEqual(model.workspace.checkedGroceryHistorySource?.shop.id, source.id)
-        let action = GroceryHistoryChange(shop: source, line: initial)
+        let action = GroceryHistoryChange(shop: source, line: initial, workspaceRevision: model.revision)
+        let pendingPickup = PickupModel()
+        XCTAssertFalse(pendingPickup.canEditHistory(of: model, list: source.id))
+        let recovered = LedgerModel(databaseURL: url, isRecoveredCopy: true)
+        cleanup.track(recovered)
+        await recovered.open()
+        XCTAssertTrue(pendingPickup.canEditHistory(of: recovered, list: source.id))
+        XCTAssertFalse(pendingPickup.canEditHistory(of: recovered, list: UUID()))
         let denied = await action.save(in: model) { false }
         XCTAssertFalse(denied)
         XCTAssertFalse(model.hasPendingSave)
@@ -136,7 +143,7 @@ import XCTest
         XCTAssertEqual(model.pendingSaveKey, action.key)
         XCTAssertEqual(model.savedAt, oldStamp)
         XCTAssertEqual(model.workspace.shops, [working, source])
-        let competing = GroceryHistoryChange(shop: working, line: try XCTUnwrap(working.lines.first))
+        let competing = GroceryHistoryChange(shop: working, line: try XCTUnwrap(working.lines.first), workspaceRevision: model.revision)
         let blocked = await competing.save(in: model) { true }
         XCTAssertFalse(blocked)
         XCTAssertEqual(model.pendingSaveKey, action.key)
@@ -158,6 +165,12 @@ import XCTest
         let saved = try XCTUnwrap(reopened.workspace.shops.first { $0.id == source.id })
         XCTAssertEqual(saved.lines.map(\.id), [id])
         XCTAssertEqual(saved.revision, source.revision + 1)
+        XCTAssertEqual(action.confirmedLine(in: saved, at: reopened.revision)?.id, id)
+        XCTAssertNil(action.confirmedLine(in: saved, at: reopened.revision + 1))
+        XCTAssertNil(action.confirmedLine(in: source, at: reopened.revision))
+        var rechecked = saved
+        try rechecked.setChecked(lineID: id, checked: true, at: now.addingTimeInterval(90))
+        XCTAssertNil(action.confirmedLine(in: rechecked, at: reopened.revision + 1))
         let row = try XCTUnwrap(saved.lines.first)
         XCTAssertFalse(row.isChecked)
         XCTAssertNil(row.tripPick)
