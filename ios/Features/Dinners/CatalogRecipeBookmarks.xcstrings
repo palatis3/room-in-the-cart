@@ -1,6 +1,91 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "A bookmark leaves your Free recipe, dinner dates and shopping list unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A bookmark leaves your Free recipe, dinner dates and shopping list unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar una idea no cambia tu receta del plan Gratis, las fechas de tus cenas ni tu lista de compras."
+          }
+        }
+      }
+    },
+    "Bookmark an idea to keep the original ingredients and steps here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookmark an idea to keep the original ingredients and steps here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda una idea para conservar aquí los ingredientes y los pasos originales."
+          }
+        }
+      }
+    },
+    "Bookmark idea": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookmark idea"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar idea"
+          }
+        }
+      }
+    },
+    "Bookmarked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookmarked"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idea guardada"
+          }
+        }
+      }
+    },
+    "Bookmarked ideas": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookmarked ideas"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ideas guardadas"
+          }
+        }
+      }
+    },
     "Browse dinner ideas": {
       "extractionState": "manual",
       "localizations": {
@@ -35,36 +120,36 @@
         }
       }
     },
-    "Keep the original ingredients and method without a date.": {
+    "Keep the original recipe privately without planning a dinner or using your Free recipe slot.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep the original ingredients and method without a date."
+            "value": "Keep the original recipe privately without planning a dinner or using your Free recipe slot."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conserva los ingredientes y los pasos originales sin elegir una fecha."
+            "value": "Guarda la receta original en privado sin planear una cena ni ocupar el espacio de tu receta del plan Gratis."
           }
         }
       }
     },
-    "Original recipes you kept for later.": {
+    "Original recipes kept privately, without using your Free recipe slot.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Original recipes you kept for later."
+            "value": "Original recipes kept privately, without using your Free recipe slot."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las recetas originales que guardaste para después."
+            "value": "Recetas originales en privado. No ocupan el espacio de tu receta del plan Gratis."
           }
         }
       }
@@ -103,87 +188,87 @@
         }
       }
     },
-    "Remove from Saved recipes": {
+    "Remove from Bookmarked ideas": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove from Saved recipes"
+            "value": "Remove from Bookmarked ideas"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quitar de Recetas guardadas"
+            "value": "Quitar de Ideas guardadas"
           }
         }
       }
     },
-    "Remove this recipe from Saved recipes.": {
+    "Remove this bookmark?": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove this recipe from Saved recipes."
+            "value": "Remove this bookmark?"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quita esta receta de Recetas guardadas."
+            "value": "¿Quitar esta idea de Ideas guardadas?"
           }
         }
       }
     },
-    "Remove this saved recipe?": {
+    "Remove this idea from Bookmarked ideas.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove this saved recipe?"
+            "value": "Remove this idea from Bookmarked ideas."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Quitar esta receta guardada?"
+            "value": "Quita esta idea de Ideas guardadas."
           }
         }
       }
     },
-    "Removed from Saved recipes.": {
+    "Removed from Bookmarked ideas.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Removed from Saved recipes."
+            "value": "Removed from Bookmarked ideas."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se quitó de Recetas guardadas."
+            "value": "Se quitó de Ideas guardadas."
           }
         }
       }
     },
-    "Reopen Saved recipes in your private workspace.": {
+    "Reopen Bookmarked ideas in your private workspace.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reopen Saved recipes in your private workspace."
+            "value": "Reopen Bookmarked ideas in your private workspace."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vuelve a abrir Recetas guardadas en tu espacio privado."
+            "value": "Vuelve a abrir Ideas guardadas en tu espacio privado."
           }
         }
       }
@@ -205,40 +290,6 @@
         }
       }
     },
-    "Save a recipe from Dinner ideas to keep its ingredients and cooking steps here.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save a recipe from Dinner ideas to keep its ingredients and cooking steps here."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Guarda una receta de Ideas para cenar para conservar aquí sus ingredientes y pasos."
-          }
-        }
-      }
-    },
-    "Save recipe": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save recipe"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Guardar receta"
-          }
-        }
-      }
-    },
     "Saved privately": {
       "extractionState": "manual",
       "localizations": {
@@ -256,53 +307,19 @@
         }
       }
     },
-    "Saved privately in Dinners → Saved recipes.": {
+    "Saved privately in Dinners → Bookmarked ideas.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved privately in Dinners → Saved recipes."
+            "value": "Saved privately in Dinners → Bookmarked ideas."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guardada en privado en Cenas → Recetas guardadas."
-          }
-        }
-      }
-    },
-    "Saved recipe": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved recipe"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Receta guardada"
-          }
-        }
-      }
-    },
-    "Saved recipes": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved recipes"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recetas guardadas"
+            "value": "Guardada en privado en Cenas → Ideas guardadas."
           }
         }
       }
@@ -341,23 +358,6 @@
         }
       }
     },
-    "This saved edition is available to read. Open the current recipe in Dinner ideas to plan it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This saved edition is available to read. Open the current recipe in Dinner ideas to plan it."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Puedes leer esta versión guardada. Abre la receta actual en Ideas para cenar para planearla."
-          }
-        }
-      }
-    },
     "Undo removal": {
       "extractionState": "manual",
       "localizations": {
@@ -371,6 +371,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deshacer eliminación"
+          }
+        }
+      }
+    },
+    "You can read this edition. Open the latest version in What can I make? to plan it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can read this edition. Open the latest version in What can I make? to plan it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes leer esta versión. Para planear la cena, abre la versión más reciente en «¿Qué puedo preparar?»."
           }
         }
       }

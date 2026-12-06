@@ -49,18 +49,19 @@ struct CatalogRecipeBookmarkButton: View {
                         if saved { removeFor = reference }
                         else { Task { await change(reference, origin: origin, removing: false) } }
                     } label: {
-                        Label(bookmarkText(saved ? "Saved recipe" : removed == reference ? "Undo removal" : "Save recipe"),
+                        Label(bookmarkText(saved ? "Bookmarked" : removed == reference ? "Undo removal" : "Bookmark idea"),
                               systemImage: saved ? "bookmark.fill" : "bookmark")
-                            .frame(minHeight: 44, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                     }.buttonStyle(.borderless)
                         .accessibilityAddTraits(saved ? [.isSelected] : [])
-                        .accessibilityHint(saved ? bookmarkText("Remove this recipe from Saved recipes.") : bookmarkText("Keep the original ingredients and method without a date."))
+                        .accessibilityHint(saved ? bookmarkText("Remove this idea from Bookmarked ideas.") : bookmarkText("Keep the original recipe privately without planning a dinner or using your Free recipe slot."))
                         .accessibilityIdentifier("dinner.bookmark." + recipe.id.uuidString)
                         .disabled(saving || access.ledger.saving || access.ledger.hasPendingSave)
-                        .confirmationDialog(bookmarkText("Remove this saved recipe?"), isPresented: Binding(
+                        .confirmationDialog(bookmarkText("Remove this bookmark?"), isPresented: Binding(
                             get: { removeFor == reference }, set: { if !$0 { removeFor = nil } }
                         ), titleVisibility: .visible) {
-                            Button(bookmarkText("Remove from Saved recipes"), role: .destructive) {
+                            Button(bookmarkText("Remove from Bookmarked ideas"), role: .destructive) {
                                 Task { await change(reference, origin: origin, removing: true) }
                             }
                             Button(ledgerText("Cancel"), role: .cancel) {}
@@ -91,7 +92,7 @@ struct CatalogRecipeBookmarkButton: View {
             }
         guard access.scope == origin else { return }
         if success { removed = removing ? reference : nil }
-        notice = success ? bookmarkText(removing ? "Removed from Saved recipes." : "Saved privately in Dinners → Saved recipes.") :
+        notice = success ? bookmarkText(removing ? "Removed from Bookmarked ideas." : "Saved privately in Dinners → Bookmarked ideas.") :
             (ledger.error ?? bookmarkText("Couldn’t save this change. Try again."))
         UIAccessibility.post(notification: .announcement, argument: notice)
     }
@@ -104,7 +105,7 @@ struct SavedCatalogRecipesLink: View {
             NavigationLink {
                 SavedCatalogRecipesView(origin: origin)
             } label: {
-                WorkingRouteLabel(bookmarkText("Saved recipes"), detail: bookmarkText("Original recipes you kept for later."), systemImage: "bookmark")
+                WorkingRouteLabel(bookmarkText("Bookmarked ideas"), detail: bookmarkText("Original recipes kept privately, without using your Free recipe slot."), systemImage: "bookmark")
             }.accessibilityIdentifier("dinner.savedRecipes")
         }
     }
@@ -125,7 +126,8 @@ private struct SavedCatalogRecipesView: View {
                 List {
                     if rows.isEmpty {
                         Section {
-                            Text(bookmarkText("Save a recipe from Dinner ideas to keep its ingredients and cooking steps here."))
+                            Text(bookmarkText("Bookmark an idea to keep the original ingredients and steps here."))
+                                .marketJournalTitle(.title2)
                             NavigationLink(bookmarkText("Browse dinner ideas")) { TonightEntry(pantryDiscovery: true) }
                         }
                     } else {
@@ -145,21 +147,25 @@ private struct SavedCatalogRecipesView: View {
                                 } else {
                                     VStack(alignment: .leading) {
                                         Text(bookmarkText("This recipe version is unavailable."))
-                                        Button(bookmarkText("Remove from Saved recipes")) { removeUnavailable = reference }
+                                        Button(bookmarkText("Remove from Bookmarked ideas")) { removeUnavailable = reference }
                                             .buttonStyle(.borderless).frame(minHeight: 44)
                                     }
                                 }
                             }
                         }
                     }
+                    Section {
+                        Text(bookmarkText("A bookmark leaves your Free recipe, dinner dates and shopping list unchanged."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
                     if access.ledger.hasPendingSave || access.ledger.error != nil {
                         LedgerSaveStatus(model: access.ledger, showsLastSave: false)
                     }
                 }.workingSurface()
-                    .confirmationDialog(bookmarkText("Remove this saved recipe?"), isPresented: Binding(
+                    .confirmationDialog(bookmarkText("Remove this bookmark?"), isPresented: Binding(
                         get: { removeUnavailable != nil }, set: { if !$0 { removeUnavailable = nil } }
                     ), titleVisibility: .visible, presenting: removeUnavailable) { reference in
-                        Button(bookmarkText("Remove from Saved recipes"), role: .destructive) {
+                        Button(bookmarkText("Remove from Bookmarked ideas"), role: .destructive) {
                             Task {
                                 _ = await access.ledger.change(key: "remove-unavailable-bookmark", reviewedPantryBasis: nil,
                                     authorize: { access.scope == origin }) { workspace in
@@ -169,8 +175,8 @@ private struct SavedCatalogRecipesView: View {
                         }
                         Button(ledgerText("Cancel"), role: .cancel) {}
                     }
-            } else { Text(bookmarkText("Reopen Saved recipes in your private workspace.")) }
-        }.navigationTitle(bookmarkText("Saved recipes")).privacySensitive()
+            } else { Text(bookmarkText("Reopen Bookmarked ideas in your private workspace.")) }
+        }.navigationTitle(bookmarkText("Bookmarked ideas")).privacySensitive()
             .navigationDestination(item: $opened) { reference in
                 SavedCatalogRecipeDestination(origin: origin, reference: reference)
             }
@@ -223,10 +229,11 @@ struct SavedCatalogRecipeDetail: View {
                     Text(dinnerText("Review ingredient and appliance details against your meal preferences."))
                         .foregroundStyle(Theme.secondary)
                 } else {
-                    Text(verbatim: pantryMealStatus(idea)).foregroundStyle(Theme.secondary)
+                    PantryMealStatusView(idea: idea)
                 }
                 if idea != nil {
                     Button(bookmarkText("Review pantry amounts"), action: checkPantry)
+                        .frame(minHeight: 44)
                 }
             }
             Section(pantryMealText("Method")) {
@@ -245,10 +252,10 @@ struct SavedCatalogRecipeDetail: View {
                     Button(dinnerText("Plan this dinner")) { planning = true }
                         .buttonStyle(PrimaryAction()).accessibilityIdentifier("dinner.bookmark.plan")
                 } else {
-                    Text(bookmarkText("This saved edition is available to read. Open the current recipe in Dinner ideas to plan it."))
+                    Text(bookmarkText("You can read this edition. Open the latest version in What can I make? to plan it."))
                 }
             }
-        }.workingSurface().navigationTitle(bookmarkText("Saved recipes"))
+        }.workingSurface().navigationTitle(bookmarkText("Bookmarked ideas"))
             .sheet(isPresented: $planning) { NavigationStack { SavedDinnerHandoffView(recipe: recipe, isCatalog: true) } }
     }
 }

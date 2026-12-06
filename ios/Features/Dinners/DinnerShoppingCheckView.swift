@@ -109,7 +109,8 @@ struct DinnerShoppingCheckView: View {
                             Text(verbatim: DinnerWeekDate.label(day, locale: .current))
                                 .font(.subheadline)
                         }
-                        Label(dinnerDestinationLabel(shop, in: ledger.workspace), systemImage: "cart")
+                        Text(dinnerFormat("Servings: %@", check.recipe.servings.description)).font(.subheadline)
+                        JournalSourceLabel(kind: .shoppingList, title: dinnerDestinationLabel(shop, in: ledger.workspace))
                             .font(.subheadline).foregroundStyle(Theme.secondary)
                     }.padding(.vertical, 4)
                 }
@@ -175,27 +176,73 @@ private struct DinnerShoppingEstimate: View {
     let journeys: [PickupJourney]
     @State private var input: TonightMealModel.Input?
     @State private var matches: [UUID: UUID] = [:]
-    private var basis: LedgerCanonicalPackStockEvidence.Basis? {
-        context.map { context in
-            .init(originID: context.snapshot.state.workspaceID, inventoryRevision: context.snapshot.state.revision,
-                  sourceHeads: context.mapping.sourceHeads.map { .init(journeyID: $0.id, revision: $0.revision) }
-                    .sorted { $0.journeyID.uuidString < $1.journeyID.uuidString })
-        }
+    private struct MatchKey: Equatable {
+        let basis: LedgerCanonicalPackStockEvidence.Basis?
+        let ledgerRevision: Int64
     }
+
     var body: some View {
-        let current = input.flatMap { $0.basis == basis ? $0 : nil }
-        let review = current.flatMap { input in
-            try? check.review(matches: matches, input: input, workspace: workspace, journeys: journeys)
+        let key = MatchKey(basis: context?.dinnerBasis, ledgerRevision: ledgerRevision)
+        let current = input.flatMap { $0.basis == key.basis && $0.ledgerRevision == ledgerRevision ? $0 : nil }
+        let review = current.flatMap { input -> PantryMealMatcher.Review? in
+            guard let match = try? check.review(matches: matches, input: input, workspace: workspace, journeys: journeys),
+                  match.eligibility.eligible else { return nil }
+            return match
+        }
+        remainingSection(review, hasInput: current != nil)
+            .task(id: key) {
+                if current != nil { return }
+                matches = [:]
+                guard let context else { input = nil; return }
+                input = try? TonightMealModel.input(workspace: workspace, ledgerRevision: ledgerRevision, context: context, sources: [])
+            }
+        let available = review?.ingredients.filter {
+            $0.hasConfirmedStock && !check.confirmedAtHomeIngredientIDs.contains($0.id)
+        } ?? []
+        if !check.confirmedAtHomeIngredientIDs.isEmpty {
+            Section(dinnerText("Already at home for this dinner")) {
+                ForEach(check.recipe.ingredients.filter { check.confirmedAtHomeIngredientIDs.contains($0.id) }) { ingredient in
+                    LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
+                }
+            }
+        }
+        if !available.isEmpty {
+            Section(dinnerText("Available for this dinner")) {
+                ForEach(available) { row in
+                    if let quantity = dinnerMatchedQuantity(row) {
+                        LabeledContent(row.ingredient.name, value: ledgerQuantity(quantity))
+                    }
+                }
+            }
         }
         Section {
             Text(dinnerText("Preview for this dinner only. Your matches last until you leave. The shopping list and pantry stay as they are."))
-        }.task(id: basis) {
-            if let basis, input?.basis == basis { return }
-            matches = [:]
-            guard let context else { input = nil; return }
-            input = try? TonightMealModel.input(workspace: workspace, ledgerRevision: ledgerRevision, context: context, sources: [])
+                .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(Theme.onSelection)
+                .listRowBackground(Theme.selection)
         }
-        if let review, review.eligibility.eligible {
+        let matchable = check.recipe.ingredients.filter {
+            !check.confirmedAtHomeIngredientIDs.contains($0.id) && ($0.quantity?.amount ?? .zero) > .zero
+        }
+        if let current, !current.foods.isEmpty, !matchable.isEmpty {
+            let names = Dictionary(grouping: current.foods, by: \.name)
+            Section(dinnerText("Match food at home")) {
+                Text(dinnerText("Choose the pantry product for each ingredient you have. Only its unreserved amount counts. Unmatched ingredients show their full planned amount."))
+                ForEach(matchable) { ingredient in
+                    DinnerPantryMatchMenu(title: ingredient.name, identifier: "dinner.shoppingMatch." + ingredient.id.uuidString,
+                        selection: Binding(get: { matches[ingredient.id] }, set: { matches[ingredient.id] = $0 }), foods: current.foods) { food in
+                        (names[food.name]?.count ?? 0) > 1 ? food.name + " · " + food.detail + " · " + food.id.uuidString.suffix(6) : food.name
+                    }
+                    if let id = matches[ingredient.id] {
+                        DinnerMatchFacts(input: current, foodID: id, row: review?.ingredients.first { $0.id == ingredient.id })
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func remainingSection(_ review: PantryMealMatcher.Review?, hasInput: Bool) -> some View {
+        if let review {
             let remaining = review.ingredients.filter { !check.confirmedAtHomeIngredientIDs.contains($0.id) && DinnerShoppingCheck.remainder($0) != .covered }
             Section(dinnerText("Still to buy or check")) {
                 if review.ingredients.isEmpty {
@@ -206,8 +253,11 @@ private struct DinnerShoppingEstimate: View {
                 ForEach(remaining) { row in
                     if case .buy(let quantity) = DinnerShoppingCheck.remainder(row) {
                         LabeledContent(row.ingredient.name, value: ledgerQuantity(quantity))
+                    } else if row.hasUnresolvedStock, row.foodID != nil, row.ingredient.quantity != nil {
+                        LabeledContent(row.ingredient.name, value: dinnerText("Available quantity needs review."))
                     } else {
-                        LabeledContent(row.ingredient.name, value: dinnerText("Check amount"))
+                        LabeledContent(row.ingredient.name, value: row.ingredient.quantity == nil
+                                       ? row.ingredient.reviewedAmountLabel : dinnerText("Check amount"))
                     }
                 }
             }.accessibilityIdentifier("dinner.shoppingRemainder")
@@ -216,29 +266,53 @@ private struct DinnerShoppingEstimate: View {
                 ForEach(check.recipe.ingredients.filter { !check.confirmedAtHomeIngredientIDs.contains($0.id) }) { ingredient in
                     LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
                 }
-                Text(dinnerText(current == nil ? "Pantry availability could not be verified." :
+                Text(dinnerText(!hasInput ? "Pantry availability could not be verified." :
                     "Check meal preferences and ingredient details before using these pantry matches."))
             }
         }
-        if !check.confirmedAtHomeIngredientIDs.isEmpty {
-            Section(dinnerText("Already at home for this dinner")) {
-                ForEach(check.recipe.ingredients.filter { check.confirmedAtHomeIngredientIDs.contains($0.id) }) { ingredient in
-                    Text(verbatim: ingredient.name)
-                }
+    }
+}
+
+// The allocation is for this ingredient only. The product’s shelf count may
+// also include reserved food, other batches or another ingredient’s share.
+private func dinnerMatchedQuantity(_ row: PantryMealMatcher.IngredientReview) -> Quantity? {
+    guard row.hasConfirmedStock, let coverage = row.coverage, let amount = coverage.allocated else { return nil }
+    let allocated = Quantity(amount: amount, unit: coverage.unit, originalLiteral: amount.description)
+    guard let required = row.ingredient.quantity,
+          let value = try? allocated.converted(to: required.unit, using: required.confirmedConversion) else { return allocated }
+    return Quantity(amount: value, unit: required.unit, originalLiteral: value.description)
+}
+
+private struct DinnerMatchFacts: View {
+    let input: TonightMealModel.Input
+    let foodID: UUID
+    let row: PantryMealMatcher.IngredientReview?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if input.reservedFoods.contains(foodID) {
+                Text(dinnerText("Some of this food is reserved.")).fontWeight(.semibold)
             }
-        }
-        if let current, !current.foods.isEmpty {
-            let names = Dictionary(grouping: current.foods, by: \.name)
-            Section(dinnerText("Match food at home")) {
-                Text(dinnerText("Choose the pantry product for each ingredient you have. Only its unreserved amount counts. Unmatched ingredients show their full planned amount."))
-                ForEach(check.recipe.ingredients.filter { $0.quantity != nil }) { ingredient in
-                    DinnerPantryMatchMenu(title: ingredient.name, identifier: "dinner.shoppingMatch." + ingredient.id.uuidString,
-                        selection: Binding(get: { matches[ingredient.id] }, set: { matches[ingredient.id] = $0 }), foods: current.foods) { food in
-                        (names[food.name]?.count ?? 0) > 1 ? food.name + " · " + food.detail + " · " + food.id.uuidString.suffix(6) : food.name
-                    }
+            if input.confirmedZeroFoods.contains(foodID) {
+                Text(dinnerText("None available for this dinner."))
+            } else if let row, row.foodID == foodID, !row.hasUnresolvedStock,
+                      input.freeLots.contains(where: { $0.foodID == foodID }) {
+                if let quantity = dinnerMatchedQuantity(row) {
+                    LabeledContent(dinnerText("Available for this dinner"), value: ledgerQuantity(quantity))
                 }
+                switch DinnerShoppingCheck.remainder(row) {
+                case .buy(let quantity): LabeledContent(dinnerText("Still to obtain"), value: ledgerQuantity(quantity))
+                case .checkAmount: Text(dinnerText("Available quantity needs review."))
+                case .covered: EmptyView()
+                }
+            } else {
+                Text(dinnerText("Available quantity needs review."))
             }
-        }
+            if input.partiallyUncountedFoods.contains(foodID) {
+                Text(dinnerText("Some batches still need a count."))
+            }
+        }.font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
     }
 }
 
@@ -252,8 +326,25 @@ extension DinnerShoppingCheck {
             }
         }
         let awaiting = foodsAwaitingAllocation(in: workspace.shops, matched: Set(matches.values), currentCheckoutLines: checkedOutLines)
-        return try PantryMealMatcher.review(recipe: recipe, reviewedFoods: matches, globallyFreeLots: input.freeLots,
-            unresolvedFoods: input.unresolvedFoods.union(awaiting), profile: workspace.dinnerPlanning.privateMealPreferences)
+        return try Self.reviewProducts(recipe: recipe, matches: matches, input: input, awaiting: awaiting,
+                                       profile: workspace.dinnerPlanning.privateMealPreferences)
+    }
+
+    /// A counted lot can cover the whole need. A shortfall cannot be priced or
+    /// recommended for purchase while another lot of that product is uncounted.
+    @MainActor static func reviewProducts(recipe: MealTemplate, matches: [UUID: UUID], input: TonightMealModel.Input,
+                                          awaiting: Set<UUID> = [], profile: MealPreferenceProfile?) throws -> PantryMealMatcher.Review {
+        let known = input.confirmedZeroFoods.union(input.freeLots.map(\.foodID))
+        let unresolved = Set(input.foods.map(\.id)).subtracting(known).union(input.unresolvedFoods).union(awaiting)
+        func evaluate(_ unknown: Set<UUID>) throws -> PantryMealMatcher.Review {
+            try PantryMealMatcher.review(recipe: recipe, reviewedFoods: matches, globallyFreeLots: input.freeLots,
+                                         unresolvedFoods: unknown, profile: profile)
+        }
+        let result = try evaluate(unresolved)
+        guard !input.partiallyUncountedFoods.isEmpty else { return result }
+        let uncertain = Set(result.ingredients.filter { !$0.covered }.compactMap(\.foodID))
+            .intersection(input.partiallyUncountedFoods)
+        return uncertain.isEmpty ? result : try evaluate(unresolved.union(uncertain))
     }
 }
 
@@ -464,31 +555,50 @@ struct SavedDinnerProductPicker: View {
     @State private var input: TonightMealModel.Input?
     @State private var matches: [UUID: UUID] = [:]
     @State private var failed = false
+    @State private var generation: UUID?
+
+    private func isCurrent(_ input: TonightMealModel.Input) -> Bool {
+        guard authorize(), ledger.revision == input.ledgerRevision, generation == pickup.privatePantryGeneration,
+              let id = ledger.sourceWorkspaceID, let context = try? pickup.quickGroceryPantryContext(ledgerWorkspaceID: id)
+        else { return false }
+        return context.dinnerBasis == input.basis
+    }
+
+    private func matchedReview(_ input: TonightMealModel.Input) throws -> PantryMealMatcher.Review {
+        try DinnerShoppingCheck.reviewProducts(recipe: recipe, matches: matches, input: input,
+                                               profile: input.workspace.dinnerPlanning.privateMealPreferences)
+    }
 
     var body: some View {
         WorkingForm {
-            if authorize(), let input {
+            if let input, isCurrent(input) {
+                let review = try? matchedReview(input)
                 Text(dinnerText("Choose each pantry product you want to use. Only a separately confirmed allocation can remove a purchase."))
                 ForEach(recipe.ingredients.filter { !omitted.contains($0.id) && ($0.quantity?.amount ?? .zero) > .zero }) { row in
-                    DinnerPantryMatchMenu(title: row.name, identifier: "dinner.handoff.pantryProduct." + row.id.uuidString,
-                        selection: Binding(get: { matches[row.id] }, set: { matches[row.id] = $0 }), foods: input.foods) { food in
-                        food.name + " · " + food.detail + " · " + food.id.uuidString.suffix(6)
-                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        DinnerPantryMatchMenu(title: row.name, identifier: "dinner.handoff.pantryProduct." + row.id.uuidString,
+                            selection: Binding(get: { matches[row.id] }, set: { matches[row.id] = $0 }), foods: input.foods) { food in
+                            food.name + " · " + food.detail + " · " + food.id.uuidString.suffix(6)
+                        }
+                        Text(dinnerFormat("Needed: %@", row.reviewedAmountLabel)).font(.subheadline)
+                        if let id = matches[row.id] {
+                            DinnerMatchFacts(input: input, foodID: id, row: review?.ingredients.first { $0.id == row.id })
+                        }
+                    }.padding(.vertical, 4)
                 }
                 Button(dinnerText("Use these product matches")) {
                     do {
-                        let match = try PantryMealMatcher.review(recipe: recipe, reviewedFoods: matches,
-                            globallyFreeLots: input.freeLots, unresolvedFoods: input.unresolvedFoods,
-                            profile: input.workspace.dinnerPlanning.privateMealPreferences)
+                        guard isCurrent(input) else { throw DinnerPlanningError.stalePreview }
+                        let match = try matchedReview(input)
                         _ = try DinnerPantryProducts(review: match, workspace: ledger.workspace, originID: input.basis.originID,
                             destinationShopID: destinationShopID, reservedFoods: input.reservedFoods)
-                        guard authorize(), ledger.revision == input.ledgerRevision,
-                              pickup.sourceWorkspaceID == input.basis.originID else { throw DinnerPlanningError.stalePreview }
                         choose(.init(reservedFoods: input.reservedFoods, match: match, basis: input.basis, generation: pickup.privatePantryGeneration))
                         dismiss()
                     } catch { failed = true }
                 }.disabled(matches.isEmpty)
-            } else if !failed && authorize() { ProgressView() }
+            } else if input != nil || !authorize() {
+                Text(dinnerText("Pantry details changed. Reopen to match your food again."))
+            } else if !failed { ProgressView() }
             if failed { Text(dinnerText("Check the product, available amount and other list commitments before trying again.")) }
         }.navigationTitle(dinnerText("Match food at home")).navigationBarTitleDisplayMode(.inline).privacySensitive()
             .toolbar { Button(ledgerText("Cancel")) { dismiss() } }
@@ -498,6 +608,7 @@ struct SavedDinnerProductPicker: View {
                       let context = try? pickup.quickGroceryPantryContext(ledgerWorkspaceID: id),
                       let value = try? TonightMealModel.input(workspace: ledger.workspace, ledgerRevision: ledger.revision,
                           context: context, sources: []) else { failed = true; return }
+                generation = pickup.privatePantryGeneration
                 input = value
             }
     }

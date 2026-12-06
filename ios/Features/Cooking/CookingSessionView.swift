@@ -26,6 +26,7 @@ import SwiftUI
     }
     @State private var clockChange: Date?
     @State private var showingTimers = false
+    @State private var showingSteps = false
     @State private var returningToTimer: CookingTimer?
     @State private var readback: CookReadbackInstruction?
     @State private var noteExcerpt: String?
@@ -60,7 +61,6 @@ import SwiftUI
                             Text(verbatim: title).marketJournalTitle()
                                 .fixedSize(horizontal: false, vertical: true)
                             if !yieldText.isEmpty { Text(verbatim: yieldText).foregroundStyle(Theme.secondary) }
-                            Divider().accessibilityHidden(true)
                             if let step {
                                 stepHeader
                                 ProgressView(value: Double(index + 1), total: Double(steps.count))
@@ -86,18 +86,20 @@ import SwiftUI
                         }
                         if index + 1 >= steps.count, let finishTitle {
                             NavigationLink { finish() } label: {
-                                Label(finishTitle, systemImage: "checkmark")
+                                Text(verbatim: finishTitle)
                             }.buttonStyle(PrimaryAction()).accessibilityIdentifier("cooking.finish")
                         }
                         if index + 1 < steps.count {
                             Button { select(index + 1, scroll: scroll) } label: {
-                                Label(recordsText("Next step"), systemImage: "arrow.forward")
+                                Text(recordsText("Next step"))
                             }.buttonStyle(PrimaryAction())
                         }
                         if index > 0 {
                             Button { select(index - 1, scroll: scroll) } label: {
-                                Label(recordsText("Previous step"), systemImage: "arrow.backward")
-                                    .frame(minHeight: 44)
+                                Text(recordsText("Previous step")).font(.headline)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
                         }
                     }
@@ -176,6 +178,28 @@ import SwiftUI
         }
         .navigationTitle(recordsText("Cooking mode"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if steps.count > 1, model.ready, model.context.authorize() {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(cookCompletionText("All steps")) {
+                        focusedInput = nil
+                        editingStepNote = false
+                        showingSteps = true
+                    }
+                    .accessibilityIdentifier("cooking.allSteps")
+                }
+            }
+        }
+        .sheet(isPresented: $showingSteps, onDismiss: {
+            revealInstruction(index, scroll: scroll)
+        }) {
+            NavigationStack {
+                if model.ready && model.context.authorize() {
+                    stepList
+                }
+            }
+            .privacySensitive()
+        }
         .modifier(InStoreDisplayPreference(trip: model.context.key, owner: displayOwner, available: model.ready && model.context.authorize()))
         .privacySensitive()
         .scrollDismissesKeyboard(.interactively)
@@ -222,7 +246,7 @@ import SwiftUI
             .privacySensitive()
         }
         .onChange(of: model.ready) { _, ready in
-            if !ready { showingTimers = false }
+            if !ready { showingTimers = false; showingSteps = false }
         }
         .onDisappear { readback = nil; noteExcerpt = nil }
         .confirmationDialog(recordsText("End this cooking session?"), isPresented: $confirmEnd, titleVisibility: .visible) {
@@ -231,6 +255,49 @@ import SwiftUI
             Button(recordsText("Cancel"), role: .cancel) {}
         } message: {
             Text(recordsText("Ending this session removes its timers."))
+        }
+    }
+
+    private var stepList: some View {
+        JournalList {
+            Text(verbatim: title).marketJournalTitle(.title2)
+            ForEach(steps.indices, id: \.self) { position in
+                Button {
+                    guard scenePhase == .active, model.ready, model.context.authorize() else { return }
+                    if position != index {
+                        guard model.choose(position) else { return }
+                        readback = nil
+                        suggestedMinutes()
+                    }
+                    showingSteps = false
+                } label: {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            if position == index { Image(systemName: "arrow.forward.circle.fill").accessibilityHidden(true) }
+                            Text(String(format: recordsText("Step %lld"), Int64(position + 1)))
+                        }
+                        .font(.headline)
+                        .foregroundStyle(position == index ? Theme.onSelection : Theme.action)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(position == index ? Theme.selection : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+                        Text(verbatim: steps[position].instruction).foregroundStyle(Theme.ink)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityAddTraits(position == index ? .isSelected : [])
+                .accessibilityIdentifier("cooking.step.\(position)")
+            }
+            if let message = model.message { Text(message).foregroundStyle(Theme.error) }
+        }
+        .navigationTitle(cookCompletionText("All steps"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(recordsText("Cancel")) { showingSteps = false }
+            }
         }
     }
 
@@ -396,8 +463,11 @@ import SwiftUI
                 .buttonStyle(.borderless)
                 .accessibilityElement(children: .contain)
             }
-            TextField(recordsText("Timer minutes"), text: $minutes)
-                .keyboardType(.numberPad).focused($focusedInput, equals: .minutes)
+            WorkingField(recordsText("Timer minutes")) {
+                TextField("", text: $minutes)
+                    .textFieldStyle(WorkingInputStyle())
+                    .keyboardType(.numberPad).focused($focusedInput, equals: .minutes)
+            }
             Toggle(recordsText("Alert me when this timer finishes"), isOn: $alerts)
             Button(recordsText("Start timer")) {
                 guard let duration = Int(minutes) else { return }

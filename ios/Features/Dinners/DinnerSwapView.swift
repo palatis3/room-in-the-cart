@@ -18,8 +18,11 @@ struct DinnerSwapView: View {
         WorkingForm {
             if owner == model.editorIdentity, model.accessAvailable {
                 Section {
-                    Text(meal.title).font(.system(.title2, design: .serif, weight: .semibold))
-                    Text(meal.scheduledDay.map(dinnerDay) ?? dinnerText("Unscheduled"))
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(verbatim: meal.title).marketJournalTitle(.title2)
+                        Text(meal.scheduledDay.map(dinnerDay) ?? dinnerText("Unscheduled"))
+                        Text(dinnerFormat("Servings: %@", meal.servings.description)).foregroundStyle(Theme.secondary)
+                    }
                     if !meal.servingGroups.isEmpty {
                         Picker(dinnerText("Portion to replace"), selection: $groupID) {
                             Text(dinnerText("Whole dinner")).tag(nil as UUID?)
@@ -47,7 +50,9 @@ struct DinnerSwapView: View {
                                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                                     Image(systemName: selected == option.id ? "checkmark.circle.fill" : "circle")
                                         .accessibilityHidden(true)
-                                    Text(option.title).font(.system(.title3, design: .serif, weight: .medium))
+                                    Text(verbatim: option.title).font(.system(.title3, design: .serif, weight: .medium))
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .multilineTextAlignment(.leading)
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                 .padding(.horizontal, 10)
@@ -77,6 +82,7 @@ struct DinnerSwapView: View {
                 }
                 if let option = options.first(where: { $0.id == selected && $0.canChoose }) {
                     Section(dinnerText("Match replacement ingredients")) {
+                        Text(verbatim: option.title).font(.headline)
                         ForEach(option.template.ingredients) { ingredient in
                             Picker(ingredient.name, selection: Binding(get: { matches[ingredient.id] }, set: { id in
                                 matches[ingredient.id] = id
@@ -139,8 +145,16 @@ struct DinnerSwapEvidenceView: View {
     var showBasket = false
     var body: some View {
         Section(dinnerText("Dinner swap")) {
-            LabeledContent(dinnerText("Current dinner"), value: review.original.title)
-            LabeledContent(dinnerText("Replacement dinner"), value: review.replacement.title)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(dinnerText("Current dinner")).font(.subheadline).foregroundStyle(Theme.secondary)
+                Text(verbatim: review.original.title).font(.headline)
+                Text(review.original.scheduledDay.map(dinnerDay) ?? dinnerText("Unscheduled"))
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(dinnerText("Replacement dinner")).font(.subheadline).foregroundStyle(Theme.secondary)
+                Text(verbatim: review.replacement.title).marketJournalTitle(.title2)
+                Text(dinnerFormat("Servings: %@", review.replacement.servings.description))
+            }
             ForEach(review.ingredients) { ingredient in
                 VStack(alignment: .leading) {
                     Text(ingredient.name).font(.headline)

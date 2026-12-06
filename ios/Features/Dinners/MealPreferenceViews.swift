@@ -26,8 +26,11 @@ private struct PreferenceTermsField: View {
                         .accessibilityIdentifier(identifier)
                 }
             } else {
-                workingTextField(title, text: $text, axis: .vertical)
-                    .focused($focus, equals: title)
+                WorkingField(title) {
+                    TextField("", text: $text, axis: .vertical)
+                        .textFieldStyle(WorkingInputStyle())
+                        .focused($focus, equals: title)
+                }
             }
         }
             .onChange(of: text) { _, next in terms = DinnerEntry.list(next) }
@@ -202,9 +205,12 @@ struct MealPreferenceEditor: View {
                 PreferenceTermsField(dinnerText("Preferred brands, one per line"), terms: $draft.preferredBrands, focus: $textFocus)
                 if !draft.preferredBrands.isEmpty { Toggle(dinnerText("Require preferred brands"), isOn: $draft.strictBrands) }
                 if canSetTimeLimit {
-                    TextField(dinnerText("Available cooking time in minutes, if limited"), text: $minutes)
-                        .keyboardType(.numberPad).focused($textFocus, equals: "availableMinutes")
-                        .accessibilityIdentifier("preferences.availableMinutes")
+                    WorkingField(dinnerText("Available cooking time in minutes, if limited")) {
+                        TextField("", text: $minutes)
+                            .textFieldStyle(WorkingInputStyle())
+                            .keyboardType(.numberPad).focused($textFocus, equals: "availableMinutes")
+                            .accessibilityIdentifier("preferences.availableMinutes")
+                    }
                     if !minutes.isEmpty {
                         Toggle(dinnerText("Require meals within this time"), isOn: Binding(
                             get: { draft.timeLimit?.strict == true },
@@ -233,7 +239,7 @@ struct MealPreferenceEditor: View {
                             busy = false
                             if ok { dismiss() } else { failed = true }
                         }
-                    }.accessibilityIdentifier("preferences.save")
+                    }.buttonStyle(PrimaryAction()).accessibilityIdentifier("preferences.save")
                     Button(dinnerText("Keep editing")) { reviewing = false }
                 } else {
                     Button(dinnerText("Review preferences")) {
@@ -244,7 +250,7 @@ struct MealPreferenceEditor: View {
                             try draft.validate(); failed = false; reviewing = true
                         }
                         catch { failed = true }
-                    }.accessibilityIdentifier("preferences.review")
+                    }.buttonStyle(PrimaryAction()).accessibilityIdentifier("preferences.review")
                     if initial != nil, draft != MealPreferenceSettings() {
                         Button(dinnerText("Remove all preferences"), role: .destructive) { draft = .init(); minutes = ""; reviewing = true }
                     }

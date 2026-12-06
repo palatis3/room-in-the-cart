@@ -6,12 +6,30 @@ extension TonightMealModel {
         case ready, missingOne, needsReview, missingSeveral
     }
 
+    /// A spelling suggestion is not an allocation. Only the exact food's live,
+    /// globally free lots can describe its balance, independent of any hold.
+    enum PantryMatchEvidence: Equatable {
+        enum Availability: Equatable {
+            case unknown, noneFree
+            case measured(batches: [Quantity], partiallyUncounted: Bool)
+        }
+
+        case ambiguous
+        case food(id: UUID, name: String, reserved: Bool, availability: Availability)
+
+        var hasReservation: Bool {
+            if case .food(_, _, true, _) = self { return true }
+            return false
+        }
+    }
+
     struct PantryIdea: Identifiable, Equatable {
         let review: PantryMealMatcher.Review
         let readiness: PantryIdeaReadiness
         let missingIngredients: [PantryMealMatcher.IngredientReview]
         let uncertainIngredients: [PantryMealMatcher.IngredientReview]
         let suggestedMatchCount: Int
+        let evidenceByIngredient: [UUID: PantryMatchEvidence]
         let hasKitchenLead: Bool
         let needsThawCheck: Bool
         let needsEquipmentCheck: Bool
@@ -27,13 +45,33 @@ extension TonightMealModel {
     func rankPantryIdeas(_ reviews: [PantryMealMatcher.Review], input: Input) -> [PantryIdea] {
         if batch != nil && selectedLot == nil { return [] }
         let frozenFoods = Set(input.freeLots.filter { $0.source == .freezer }.map(\.foodID))
+        let lots = Dictionary(grouping: input.freeLots, by: \.foodID)
+        let evidence = Dictionary(uniqueKeysWithValues: input.foods.map { food in
+            let amounts = lots[food.id, default: []].map(\.usable).filter { $0.amount > .zero }
+            let partial = input.partiallyUncountedFoods.contains(food.id)
+            let availability: PantryMatchEvidence.Availability
+            if input.unresolvedFoods.contains(food.id) {
+                availability = .unknown
+            } else if !amounts.isEmpty {
+                availability = .measured(batches: amounts, partiallyUncounted: partial)
+            } else if !partial && input.confirmedZeroFoods.contains(food.id) {
+                availability = .noneFree
+            } else {
+                availability = .unknown
+            }
+            return (food.id, PantryMatchEvidence.food(id: food.id, name: food.packLabel ?? food.name,
+                reserved: input.reservedFoods.contains(food.id), availability: availability))
+        })
         var ideas: [PantryIdea] = []
         for review in reviews where review.eligibility.blocked.isEmpty {
             var missing: [PantryMealMatcher.IngredientReview] = []
             var uncertain: [PantryMealMatcher.IngredientReview] = []
             var suggestedCount = 0
             var suggestedBatch = false
-            for row in review.numericIngredients where !row.covered {
+            var byIngredient: [UUID: PantryMatchEvidence] = [:]
+            for row in review.numericIngredients {
+                if let id = row.foodID { byIngredient[row.id] = evidence[id] }
+                guard !row.covered else { continue }
                 if isConfirmedAbsent(recipeID: review.id, ingredientID: row.id) {
                     missing.append(row)
                 } else if let foodID = row.foodID {
@@ -46,7 +84,10 @@ extension TonightMealModel {
                 } else {
                     uncertain.append(row)
                     let possible = suggestedFoods(for: row.ingredient, in: review.recipe)
-                    if !possible.isEmpty { suggestedCount += 1 }
+                    if let first = possible.first {
+                        suggestedCount += 1
+                        byIngredient[row.id] = possible.count == 1 ? evidence[first.id] : .ambiguous
+                    }
                     if let selectedLot, possible.contains(where: { $0.id == selectedLot.foodID }) { suggestedBatch = true }
                 }
             }
@@ -89,7 +130,7 @@ extension TonightMealModel {
             }
             ideas.append(.init(review: review, readiness: readiness, missingIngredients: missing,
                                uncertainIngredients: uncertain, suggestedMatchCount: suggestedCount,
-                               hasKitchenLead: hasKitchenLead, needsThawCheck: needsThawCheck,
+                               evidenceByIngredient: byIngredient, hasKitchenLead: hasKitchenLead, needsThawCheck: needsThawCheck,
                                needsEquipmentCheck: !knownEquipment, needsMethod: !hasMethod))
         }
         let feedback = input.feedbackOwner.map { input.workspace.mealFeedbackSignals(owner: $0, at: Date()) } ?? [:]

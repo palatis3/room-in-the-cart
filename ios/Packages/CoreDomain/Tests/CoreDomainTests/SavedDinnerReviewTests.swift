@@ -314,6 +314,123 @@ extension SavedDinnerReviewTests {
         try data.validate()
     }
 
+    func testTomorrowReviewMatchesStoredGroceriesAndStepLinksAfterAnUncommittedShoppingDetour() throws {
+        let four = try Rational(4)
+        let tortillas = MealIngredient(name: "Tortillas", quantity: .init(amount: four, unit: .count, originalLiteral: "4"))
+        let beans = MealIngredient(name: "Frijoles", quantity: nil, checkedWithoutAmount: true)
+        let dinner = MealTemplate(title: "Tacos", servings: try Rational(2), ingredients: [tortillas, beans],
+                                  recipeSteps: [.init("Preparar", ingredientIndices: [0, 1])])
+        let tomorrow = try MealDay(date: now.addingTimeInterval(86_400), timeZoneIdentifier: shop.basis.timeZoneIdentifier)
+        let choices: [Set<UUID>] = [[], [tortillas.id], [tortillas.id, beans.id]]
+        for omitted in choices {
+            var data = LedgerWorkspace(shops: [shop], mealTemplates: [dinner], selectedShopID: shop.id)
+            let originalLine = try data.shops[0].addManualLine(name: tortillas.name, quantity: tortillas.quantity, at: now)
+            let original = data
+            func plan() throws -> SavedDinnerReview {
+                try SavedDinnerReview(recipe: dinner, action: .plan(day: tomorrow, servings: four), workspace: data,
+                    access: access, phase: .draft, at: now, omittedIngredientIDs: omitted, rememberChoices: true)
+            }
+            let first = try plan()
+            let groceries = try SavedDinnerReview(recipe: dinner, action: .groceries([tortillas.id]), workspace: data,
+                                                  access: access, phase: .draft, at: now)
+            XCTAssertNil(groceries.plannedDay)
+            XCTAssertNil(groceries.occurrenceID)
+            var shoppingOnly = original
+            try groceries.apply(to: &shoppingOnly, access: access, phase: .draft, at: now)
+            XCTAssertTrue(shoppingOnly.shops[0].mealOccurrences.isEmpty)
+            XCTAssertEqual(shoppingOnly.dinnerPlanning, original.dinnerPlanning)
+            XCTAssertEqual(try shoppingOnly.shops[0].quantity(forLineID: originalLine)?.amount, try Rational(8))
+
+            let reviewed = try plan()
+            XCTAssertEqual(data, original)
+            XCTAssertNotEqual(first.id, reviewed.id)
+            let included = dinner.ingredients.filter { !omitted.contains($0.id) }
+            XCTAssertEqual(reviewed.receipt.changes.map(\.id), included.map(\.id))
+            XCTAssertEqual(first.receipt.changes.map(\.id), reviewed.receipt.changes.map(\.id))
+            XCTAssertEqual(Set(try XCTUnwrap(reviewed.receipt.rememberedOmissions)), omitted)
+            if !omitted.contains(tortillas.id) {
+                let row = try XCTUnwrap(reviewed.receipt.changes.first)
+                XCTAssertEqual(row.lineID, originalLine)
+                XCTAssertEqual(row.before?.amount, four)
+                XCTAssertEqual(row.added?.amount, four)
+                XCTAssertEqual(row.after?.amount, try Rational(8))
+            }
+            try reviewed.apply(to: &data, access: access, phase: .draft, at: now)
+            let saved = data
+            try reviewed.apply(to: &data, access: access, phase: .draft, at: now)
+            XCTAssertEqual(data, saved)
+            let restored = try JSONDecoder().decode(LedgerWorkspace.self, from: JSONEncoder().encode(data))
+            try restored.validate()
+            XCTAssertEqual(restored.mealTemplates, [dinner])
+            let ledger = restored.shops[0]
+            XCTAssertEqual(ledger.revisions.last?.savedDinnerReceipt, reviewed.receipt)
+            XCTAssertEqual(ledger.mealOccurrences.count, 1)
+            let meal = try XCTUnwrap(ledger.mealOccurrences.first)
+            XCTAssertEqual(meal.scheduledDay, tomorrow)
+            XCTAssertEqual(meal.servings, four)
+            XCTAssertEqual(meal.recipeSteps?.first?.ingredientIndices, Array(included.indices))
+            XCTAssertEqual(meal.ingredientContributionIDs, reviewed.receipt.changes.compactMap(\.contributionID))
+            XCTAssertEqual(ledger.lines.count, omitted.contains(beans.id) ? 1 : 2)
+            let expected = try Rational(omitted.contains(tortillas.id) ? 4 : 8)
+            XCTAssertEqual(try ledger.quantity(forLineID: originalLine)?.amount, expected)
+            if !omitted.contains(beans.id) {
+                XCTAssertNil(reviewed.receipt.changes.last?.added)
+                XCTAssertEqual(ledger.contributions.last?.checkedWithoutAmount, true)
+            }
+        }
+    }
+
+    func testRemovingOneMergedDinnerPreservesManualSupplyLunchAndOtherDinnerAfterRestore() throws {
+        var data = workspace
+        let lemon = recipe.ingredients[0]
+        let manual = try data.shops[0].addManualLine(name: lemon.name, quantity: lemon.quantity, at: now)
+        let supply = try XCTUnwrap(data.shops[0].contributions(forLineID: manual).first)
+        func plan() throws -> SavedDinnerReview {
+            try SavedDinnerReview(recipe: recipe, action: .planTonight, workspace: data, access: access,
+                                  phase: .draft, at: now, omittedIngredientIDs: [recipe.ingredients[1].id])
+        }
+        let first = try plan()
+        try first.apply(to: &data, access: access, phase: .draft, at: now)
+        let second = try plan()
+        try second.apply(to: &data, access: access, phase: .draft, at: now)
+        XCTAssertEqual(second.receipt.changes.first?.lineID, manual)
+        let remaining = try XCTUnwrap(second.receipt.changes.first?.contributionID)
+        let lunch = try data.shops[0].addProtectedNeed(name: lemon.name, quantity: lemon.quantity, purpose: "Lunch",
+                                                       within: supply.id, at: now)
+        let holds = data.shops[0].allocations
+        XCTAssertEqual(holds.count, 1)
+        XCTAssertEqual(try data.shops[0].quantity(forLineID: manual)?.amount, try Rational(3))
+        try data.shops[0].removeMeal(occurrenceID: XCTUnwrap(first.occurrenceID), at: now)
+        let restored = try JSONDecoder().decode(LedgerWorkspace.self, from: JSONEncoder().encode(data))
+        try restored.validate()
+        let ledger = restored.shops[0]
+        XCTAssertEqual(ledger.allocations, holds)
+        XCTAssertEqual(Set(ledger.contributions(forLineID: manual).filter { $0.removedAt == nil }.map(\.id)),
+                       Set([supply.id, lunch, remaining]))
+        XCTAssertEqual(try ledger.quantity(forLineID: manual)?.amount, try Rational(2))
+    }
+
+    func testPlanWithoutGroceriesCreatesOnlyTheReviewedListAndRejectsAChangedSelection() throws {
+        let active = ShoppingLedger(title: "Active")
+        var data = LedgerWorkspace(shops: [active], mealTemplates: [recipe], selectedShopID: active.id)
+        let plan = try SavedDinnerReview(recipe: recipe, action: .planTonight, workspace: data, access: access,
+            phase: .draft, at: now, omittedIngredientIDs: Set(recipe.ingredients.map(\.id)), newList: shop)
+        XCTAssertTrue(plan.receipt.changes.isEmpty)
+        XCTAssertEqual(data.shops, [active])
+        var changed = data
+        changed.selectedShopID = nil
+        XCTAssertThrowsError(try plan.apply(to: &changed, access: access, phase: .draft, at: now))
+        XCTAssertEqual(changed.shops, [active])
+        try plan.apply(to: &data, access: access, phase: .draft, at: now)
+        XCTAssertEqual(data.selectedShopID, active.id)
+        XCTAssertEqual(data.shops.map(\.id), [active.id, shop.id])
+        XCTAssertEqual(data.shops.first, active)
+        XCTAssertTrue(data.shops[1].lines.isEmpty)
+        XCTAssertTrue(data.shops[1].contributions.isEmpty)
+        XCTAssertEqual(data.shops[1].mealOccurrences.count, 1)
+        try data.validate()
+    }
+
     func testReviewedStepPortionsPreserveExactTotalsAcrossResizingAndCommaInput() throws {
         let total = try ListQuantityParser.numericAmount("4,0")
         let byStep = [0: try ListQuantityParser.numericAmount("3"), 1: try ListQuantityParser.numericAmount("1")]

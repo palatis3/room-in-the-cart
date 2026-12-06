@@ -84,7 +84,7 @@ struct DinnerAwayCarryoverView: View {
                 inputSections
             }
             if let message = model.message { Text(message).accessibilityIdentifier("awayCarryover.status") }
-            if let formError { Text(formError).foregroundStyle(.red) }
+            if let formError { Text(formError).foregroundStyle(Theme.error) }
             if completed {
                 Button(pTr("Review another physical carryover")) {
                     operationID = UUID(); completed = false; counted = ""; reserved = ""; servings = ""
@@ -97,8 +97,8 @@ struct DinnerAwayCarryoverView: View {
                         DinnerCarryoverDetailsView(model: dinner, occurrenceID: record.intent.plan.occurrenceID)
                     } label: {
                         VStack(alignment: .leading) {
-                            Text(record.intent.plan.source.title)
-                            Text(dinnerDay(record.intent.plan.day))
+                            Text(verbatim: record.intent.plan.source.title).font(.headline)
+                            Text(dinnerDay(record.intent.plan.day)).foregroundStyle(Theme.secondary)
                             Text(pQuantity(record.intent.plan.link.quantity))
                         }
                     }.accessibilityIdentifier("awayCarryover.saved.\(record.id.uuidString)")
@@ -106,6 +106,7 @@ struct DinnerAwayCarryoverView: View {
             }
         }
         .navigationTitle(pTr("Physical carryover"))
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(pTr("Close")) { dismiss() } } }
         .dinnerAccess(dinner)
         .environment(\.timeZone, TimeZone(identifier: dinner.shop?.basis.timeZoneIdentifier ?? "") ?? .current)
@@ -143,13 +144,15 @@ struct DinnerAwayCarryoverView: View {
                 if supplies.isEmpty { Text(pTr("No confirmed physical source matches this need. Record and review its actual arrival or existing pantry batch first; an expected order is not stock.")) }
                 if let supply {
                     Text("\(pTr("Previous observation")): \(model.supplyObservedAt(supply)?.formatted() ?? pTr("Unresolved")) · \(model.supplyCount(supply))")
-                    Text(pTr("Current physically counted amount in this source")).font(.caption)
-                    TextField(pTr("Current physically counted amount in this source"), text: $counted).accessibilityIdentifier("awayCarryover.counted")
-                    Text(pTr(supply.quantity.unit.rawValue))
+                    WorkingField(pTr("Current physically counted amount in this source") + " · " + pTr(supply.quantity.unit.rawValue)) {
+                        TextField("", text: $counted)
+                            .textFieldStyle(WorkingInputStyle()).accessibilityIdentifier("awayCarryover.counted")
+                    }
                     DatePicker(pTr("Physical food checked at"), selection: $observedAt, in: ...Date())
-                    Text(pTr("Amount to reserve from this dinner portion")).font(.caption)
-                    TextField(pTr("Amount to reserve from this dinner portion"), text: $reserved).accessibilityIdentifier("awayCarryover.reserved")
-                    Text(pTr(need.amount.unit.rawValue))
+                    WorkingField(pTr("Amount to reserve from this dinner portion") + " · " + pTr(need.amount.unit.rawValue)) {
+                        TextField("", text: $reserved)
+                            .textFieldStyle(WorkingInputStyle()).accessibilityIdentifier("awayCarryover.reserved")
+                    }
                     if let detail = journey?.recoveryCurrentDetails.first(where: { $0.id == need.id }), !detail.exclusions.isEmpty {
                         Text("\(pTr("Keep these exclusions")): \(pExclusions(detail.exclusions))")
                     }
@@ -161,30 +164,33 @@ struct DinnerAwayCarryoverView: View {
                 DatePicker(pTr("Carryover dinner date"), selection: $targetDate, in: earliestTargetDate..., displayedComponents: .date)
                     .accessibilityIdentifier("awayCarryover.date")
                 Text(dinner.shop?.basis.timeZoneIdentifier ?? "")
-                Text(pTr("Planned servings, not verified whole-meal coverage")).font(.caption)
-                TextField(pTr("Planned servings, not verified whole-meal coverage"), text: $servings)
-                    .accessibilityIdentifier("awayCarryover.servings")
+                WorkingField(pTr("Planned servings, not verified whole-meal coverage")) {
+                    TextField("", text: $servings)
+                        .textFieldStyle(WorkingInputStyle()).accessibilityIdentifier("awayCarryover.servings")
+                }
                 Text(pTr("Only the named physical food is reserved. Other ingredients, complete meal coverage, and future purchase costs remain unverified."))
                 Button(pTr("Review dated carryover")) { prepare() }
-                    .accessibilityIdentifier("awayCarryover.review").frame(minHeight: 44)
+                    .buttonStyle(PrimaryAction()).accessibilityIdentifier("awayCarryover.review")
                     .disabled(!physicallyChecked || supply == nil || model.busy)
             }
         }
     }
     private func reviewSection(_ intent: AwayCarryoverIntent) -> some View {
         Section(pTr("Review before saving carryover")) {
-            Text(intent.plan.source.title).font(.headline)
-            Text("\(pTr("Physical source")): \(intent.supply.name)")
+            VStack(alignment: .leading, spacing: 5) {
+                Text(verbatim: intent.plan.source.title).marketJournalTitle(.title2)
+                Text(dinnerDay(intent.plan.day))
+                Text("\(pTr("Planned servings")): \(intent.plan.servings.description)").foregroundStyle(Theme.secondary)
+            }
+            Text("\(pTr("Physical source")): \(intent.supply.name)").font(.headline)
             Text("\(pTr("Counted now")): \(pQuantity(intent.counted))")
-            Text("\(pTr("Reserved for carryover")): \(pQuantity(intent.plan.link.quantity))")
-            Text(dinnerDay(intent.plan.day))
-            Text("\(pTr("Planned servings")): \(intent.plan.servings.description)")
+            Text("\(pTr("Reserved for carryover")): \(pQuantity(intent.plan.link.quantity))").font(.headline)
             Text(pTr("The selected amount moves from the eligible original dinner need to one pinned physical-food reservation. It is not added twice. Protected lunches stay reserved on their original dates."))
             ForEach(journey?.recoveryCurrentAllocationNeeds.filter { $0.priority == .protected } ?? []) { need in Text("\(need.name) · \(pQuantity(need.amount))") }
             confirmation(pTr("I approve this physical reservation and its dated carryover target."), isOn: $approved)
                 .accessibilityIdentifier("awayCarryover.approve")
             Button(pTr("Save physical reservation and dated dinner")) { Task { if await model.apply() { completed = true } } }
-                .accessibilityIdentifier("awayCarryover.apply").frame(minHeight: 44).disabled(!approved || model.busy)
+                .buttonStyle(PrimaryAction()).accessibilityIdentifier("awayCarryover.apply").disabled(!approved || model.busy)
             Button(pTr("Cancel carryover review")) { model.cancelReview(); approved = false }
                 .accessibilityIdentifier("awayCarryover.cancel").frame(minHeight: 44)
         }
@@ -202,8 +208,8 @@ struct DinnerAwayCarryoverView: View {
     }
     private func pendingSection(_ record: AwayCarryoverRecord) -> some View {
         Section(pTr("Carryover needs reconciliation")) {
-            Text(record.intent.plan.source.title)
-            Text(dinnerDay(record.intent.plan.day))
+            Text(verbatim: record.intent.plan.source.title).marketJournalTitle(.title2)
+            Text(dinnerDay(record.intent.plan.day)).foregroundStyle(Theme.secondary)
             Text(pTr(record.phase == .prepared ? "The operation is saved; physical recount and calendar target are not yet complete." : "The physical reservation is saved; the calendar target still needs confirmation."))
             Text(pTr("Closing keeps this operation. Retry its original identities after resolving pending save controls; do not create another copy."))
             if pickup.pantryIsActive && record.phase == .prepared {
@@ -257,7 +263,7 @@ struct DinnerCarryoverDetailsView: View {
         WorkingForm {
             if let meal, let link = meal.carryover {
                 Section(pTr("Confirmed-food carryover, not a new recipe")) {
-                    Text(meal.title).font(.headline)
+                    Text(verbatim: meal.title).marketJournalTitle(.title2)
                     Text(meal.scheduledDay.map(dinnerDay) ?? pTr("Unresolved"))
                     Text("\(pTr("Reserved quantity")): \(pQuantity(link.quantity))")
                     Text("\(pTr("Physical food checked at")): \(link.observedAt.formatted())")

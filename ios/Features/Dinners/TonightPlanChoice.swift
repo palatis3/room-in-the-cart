@@ -109,6 +109,27 @@ import CoreDomain
     }
 }
 
+extension SavedDinnerReview {
+    /// A change represents one ingredient. Its contribution may join an existing shopping row.
+    func plannedGroceryEffect(creatingList: Bool) -> String {
+        let count = receipt.changes.count
+        if count == 0 {
+            return dinnerFormat(creatingList ? "Create %@ with no groceries." : "No groceries will be added to %@.", destinationTitle)
+        }
+        if count < recipe.ingredients.count {
+            if creatingList {
+                return dinnerFormat("Create %@ and add %lld of %lld ingredients.", destinationTitle, Int64(count), Int64(recipe.ingredients.count))
+            }
+            return dinnerFormat("Add %lld of %lld ingredients to %@.", Int64(count), Int64(recipe.ingredients.count), destinationTitle)
+        }
+        if count == 1 {
+            return dinnerFormat(creatingList ? "Create %@ and add 1 ingredient." : "Add 1 ingredient to %@.", destinationTitle)
+        }
+        if creatingList { return dinnerFormat("Create %@ and add all %lld ingredients.", destinationTitle, Int64(count)) }
+        return dinnerFormat("Add all %lld ingredients to %@.", Int64(count), destinationTitle)
+    }
+}
+
 struct SavedDinnerHandoffLink: View {
     let recipe: MealTemplate
     enum Destination: Int, Identifiable { case plan, groceries; var id: Int { rawValue } }
@@ -124,7 +145,7 @@ struct SavedDinnerHandoffLink: View {
             Button(dinnerText("Plan this dinner")) { select(.plan) }
                 .buttonStyle(PrimaryAction()).accessibilityIdentifier("dinner.planSaved")
             Button { select(.groceries) } label: {
-                Label(dinnerText("Shop for ingredients only"), systemImage: "checklist")
+                Label(dinnerText("Shop without planning a dinner"), systemImage: "checklist")
                     .frame(minHeight: 44, alignment: .leading)
             }.buttonStyle(.borderless).accessibilityIdentifier("dinner.shopSaved")
         }
@@ -165,6 +186,15 @@ struct SavedDinnerHandoffView: View {
     @State private var startingSelection: UUID?
     @State private var stagedList: ShoppingLedger?
     @State private var startingPickup = false
+    // Only a detour from the plan can return to it. Shopping has its own selection
+    // and can even target a different list without replacing the plan's destination.
+    private struct PausedPlan {
+        let shopID: UUID
+        let newList: ShoppingLedger?
+        let day: MealDay
+    }
+    @State private var pausedPlan: PausedPlan?
+    @State private var needsRematch = false
     @State private var selectingGroceries = false
     @State private var selected: Set<UUID> = []
     @State private var omitted = Set<UUID>()
@@ -297,6 +327,7 @@ struct SavedDinnerHandoffView: View {
                             startingSelection = ledger.workspace.selectedShopID
                             stagedList = nil
                             productChoice = nil
+                            needsRematch = false
                             restoreOptionalChoices()
                             prepare(.planTonight)
                             editingPlan = true
@@ -336,6 +367,7 @@ struct SavedDinnerHandoffView: View {
                     Text(verbatim: recipe.title).font(.system(.title2, design: .serif, weight: .semibold))
                     if selectingGroceries {
                         Text(dinnerFormat("Servings: %@", amountText(recipe.servings)))
+                        if let pausedPlan { backToPlan(pausedPlan) }
                     } else {
                         Button { editingPlan = true } label: {
                             VStack(alignment: .leading, spacing: 4) {
@@ -344,7 +376,7 @@ struct SavedDinnerHandoffView: View {
                                     Text(planSummary(day, plannedServings)).foregroundStyle(Theme.secondary)
                                 }
                             }
-                        }.accessibilityIdentifier("dinner.handoff.editPlan")
+                        }.accessibilityIdentifier("dinner.handoff.editPlan").disabled(changesBlocked)
                     }
                     if let minutes = recipe.leadTimeMinutes {
                         Label(Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes])), systemImage: "clock")
@@ -370,7 +402,11 @@ struct SavedDinnerHandoffView: View {
                     }
                 } else if let review {
                     Section(review.plansDinner ? dinnerFormat("Shopping list quantities for %@", review.destinationTitle) : dinnerText("Selected groceries")) {
-                        if review.plansDinner && privateProductAccess() {
+                        if review.plansDinner && privateProductAccess() && review.ingredients.contains(where: { ($0.quantity?.amount ?? .zero) > .zero }) {
+                            if needsRematch {
+                                Text(dinnerText("Pantry matches were cleared. Match food again to link it to this dinner."))
+                                    .foregroundStyle(Theme.secondary)
+                            }
                             Button(dinnerText("Match food at home")) { choosingProducts = true }
                                 .accessibilityIdentifier("dinner.handoff.matchPantry")
                                 .disabled(busy || ledger.saving || ledger.hasPendingSave)
@@ -386,12 +422,16 @@ struct SavedDinnerHandoffView: View {
                         } else {
                             receiptRows(review.receipt)
                         }
-                        if review.plansDinner { ingredientChoices }
-                    }
+                        if review.plansDinner && !recipe.ingredients.isEmpty { ingredientChoices }
+                    }.disabled(changesBlocked)
                     Section {
                         if let day = review.plannedDay, let count = review.plannedServings {
                             Text(planSummary(day, count)).font(.headline)
-                            Text(dinnerFormat("Planning adds all the ingredient amounts shown to %@.", review.destinationTitle))
+                            Text(review.plannedGroceryEffect(creatingList: newList != nil))
+                                .accessibilityIdentifier("dinner.handoff.effect")
+                            if !showIngredientChoices && review.receipt.changes.count < recipe.ingredients.count {
+                                omissionExplanation
+                            }
                         } else {
                             Text(dinnerText("Only the selected groceries go on this list. Your dinner schedule stays as it is."))
                         }
@@ -400,7 +440,7 @@ struct SavedDinnerHandoffView: View {
                         }.buttonStyle(PrimaryAction()).accessibilityIdentifier("dinner.handoff.confirm")
                         if review.plansDinner { shopInstead }
                         else { Button(tonightText("Keep editing")) { self.review = nil; error = nil } }
-                    }.disabled(busy || ledger.saving || ledger.hasPendingSave)
+                    }.disabled(changesBlocked)
                 } else if selectingGroceries {
                     Section {
                         Text(dinnerText("Select the ingredients you need to buy."))
@@ -414,13 +454,13 @@ struct SavedDinnerHandoffView: View {
                         Button(dinnerText("Review selected groceries")) { prepare(.groceries(selected)) }
                             .buttonStyle(PrimaryAction()).disabled(selected.isEmpty)
                             .accessibilityIdentifier("dinner.handoff.review")
-                    }
+                    }.disabled(changesBlocked)
                 } else if error != nil {
                     Section {
                         ingredientChoices
                         Button(dinnerText("Review dinner again")) { prepare(.planTonight) }
                         shopInstead
-                    }
+                    }.disabled(changesBlocked)
                 } else {
                     ProgressView()
                 }
@@ -474,6 +514,7 @@ struct SavedDinnerHandoffView: View {
                 NavigationStack {
                     SavedDinnerProductPicker(recipe: recipe, omitted: omitted, destinationShopID: destinationID, ledger: ledger, pickup: pickup, authorize: privateProductAccess) { choice in
                         productChoice = choice
+                        needsRematch = false
                         prepare(.planTonight)
                     }
                 }
@@ -522,14 +563,52 @@ struct SavedDinnerHandoffView: View {
         return destinationID
     }
 
+    private var changesBlocked: Bool {
+        busy || ledger.saving || ledger.hasPendingSave || !pickup.ready || pickup.saving || pickup.hasPendingSave
+    }
+
+    private func invalidateProductChoice() {
+        if productChoice != nil { needsRematch = true }
+        productChoice = nil
+    }
+
     private var shopInstead: some View {
         Button {
+            guard !changesBlocked, let destinationID, canChangePickup(),
+                  let day = review?.plannedDay ?? (try? MealDay(date: plannedDate ?? Date(), timeZoneIdentifier: planZone.identifier))
+            else { return }
+            pausedPlan = PausedPlan(shopID: destinationID, newList: newList, day: day)
             selectingGroceries = true
-            productChoice = nil
+            invalidateProductChoice()
             review = nil
             error = nil
-        } label: { Label(dinnerText("Shop for ingredients only"), systemImage: "checklist") }
+        } label: { Label(dinnerText("Shop without planning a dinner"), systemImage: "checklist") }
         .accessibilityIdentifier("dinner.handoff.select")
+    }
+
+    private func backToPlan(_ plan: PausedPlan) -> some View {
+        Button {
+            guard !changesBlocked, canChangePickup(), let date = plan.day.date else { return }
+            // Never restore an old review or pantry basis. Rebuild against the original
+            // list, keeping the date and the plan's own ingredient and remember toggles.
+            destinationID = plan.shopID
+            stagedList = plan.newList
+            plannedDate = date
+            selectedPriorID = nil
+            review = nil
+            error = nil
+            pausedPlan = nil
+            selectingGroceries = false
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(dinnerText("Back to dinner plan"), systemImage: "chevron.backward")
+                Text(planSummary(plan.day, plannedServings)).foregroundStyle(Theme.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .disabled(changesBlocked)
+        .accessibilityIdentifier("dinner.handoff.backToPlan")
     }
 
     private var pickupMenu: some View {
@@ -548,7 +627,7 @@ struct SavedDinnerHandoffView: View {
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
         }
-        .disabled(busy || ledger.saving || ledger.hasPendingSave)
+        .disabled(changesBlocked)
         .accessibilityIdentifier("dinner.handoff.pickup")
     }
 
@@ -559,8 +638,10 @@ struct SavedDinnerHandoffView: View {
 
     private func didSelectPickup(_ id: UUID) {
         if authorized {
-            productChoice = nil; destinationID = id; review = nil; error = nil; startingAnotherAddition = false
-            restoreOptionalChoices()
+            invalidateProductChoice()
+            destinationID = id; review = nil; error = nil; startingAnotherAddition = false
+            selectedPriorID = nil
+            if !selectingGroceries { restoreOptionalChoices() }
         }
     }
 
@@ -596,6 +677,11 @@ struct SavedDinnerHandoffView: View {
             return (revision.createdAt, value)
         }
     }
+    private func missingAmountLabel(_ row: DinnerGroceryReceipt.Change) -> String {
+        let checked = recipe.ingredients.first { $0.id == row.id }?.checkedWithoutAmount == true
+        return dinnerText(checked ? "Unmeasured item · listed separately" : "Check amount")
+    }
+
     @ViewBuilder private func receiptRows(_ receipt: DinnerGroceryReceipt, saved: Bool = false) -> some View {
         ForEach(receipt.changes) { row in
             if saved, let destinationID, let ledgerID, let originalIdentity {
@@ -607,26 +693,38 @@ struct SavedDinnerHandoffView: View {
                         Text(verbatim: row.name).font(.headline)
                         if let before = row.before, let added = row.added, let after = row.after {
                             Text(dinnerFormat("Previously %@ · Added %@ · Total at save %@", dinnerQuantity(before), dinnerQuantity(added), dinnerQuantity(after)))
-                        } else { Text(dinnerText("Unmeasured item · listed separately")) }
+                        } else { Text(missingAmountLabel(row)) }
                     }
                 }.accessibilityIdentifier("dinner.handoff.amount." + row.id.uuidString)
             } else {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: row.name).font(.headline)
                     if let before = row.before, let added = row.added, let after = row.after {
+                        if let id = row.lineID {
+                            Text(dinnerText(destination?.lines.contains(where: { $0.id == id }) == true ? "Adds to an existing item" : "New shopping item"))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
                         Text(dinnerFormat("Previously %@ · Adding %@ · Total %@", dinnerQuantity(before), dinnerQuantity(added), dinnerQuantity(after)))
-                    } else { Text(dinnerText("Unmeasured item · listed separately")) }
+                    } else { Text(missingAmountLabel(row)) }
                 }.accessibilityElement(children: .combine).accessibilityIdentifier("dinner.handoff.amount." + row.id.uuidString)
             }
         }
     }
+    private var omissionExplanation: some View {
+        Text(dinnerText("Unchecked ingredients and their links in the steps are left out of this dinner. The original recipe stays the same."))
+            .font(.subheadline).foregroundStyle(Theme.secondary)
+    }
+
     private var ingredientChoices: some View {
         let title = dinnerText("Choose ingredients for this dinner")
         return DisclosureGroup(title, isExpanded: $showIngredientChoices) {
+            omissionExplanation
             ForEach(recipe.ingredients) { ingredient in
                 Toggle(isOn: Binding(get: { !omitted.contains(ingredient.id) }, set: { included in
                     if included { omitted.remove(ingredient.id) } else { omitted.insert(ingredient.id) }
-                    if !included, productChoice?.match.ingredients.contains(where: { $0.id == ingredient.id && $0.foodID != nil }) == true { productChoice = nil }
+                    if !included, productChoice?.match.ingredients.contains(where: { $0.id == ingredient.id && $0.foodID != nil }) == true {
+                        invalidateProductChoice()
+                    }
                     prepare(.planTonight)
                 })) {
                     VStack(alignment: .leading) {
@@ -661,7 +759,8 @@ struct SavedDinnerHandoffView: View {
             return groceryReceiptText(saved ? "Added %1$@ of %2$@ to %3$@" : "Add %1$@ of %2$@ to %3$@",
                                       groceryReceiptAmount(added, named: row.name), row.name, review.destinationTitle)
         }
-        let count = review.ingredients.count
+        let count = review.receipt.changes.count
+        if count == 0 { return dinnerFormat("No groceries added to %@.", review.destinationTitle) }
         if count == 1 {
             return dinnerFormat(saved ? "1 ingredient added to %@" : "Add 1 ingredient to %@", review.destinationTitle)
         }
@@ -817,7 +916,7 @@ struct SavedDinnerHandoffView: View {
         }
     }
     @MainActor private func apply(_ review: SavedDinnerReview) async {
-        guard !busy else { return }
+        guard !changesBlocked, self.review?.id == review.id, !review.isApplied(in: ledger.workspace) else { return }
         busy = true
         defer { busy = false }
         func validate() throws {
@@ -839,6 +938,7 @@ struct SavedDinnerHandoffView: View {
             }
             if !saved && !ledger.hasPendingSave { error = ledger.error ?? message(DinnerPlanningError.stalePreview) }
         } catch {
+            invalidateProductChoice()
             self.review = nil
             self.error = message(error)
         }
