@@ -1162,6 +1162,23 @@ extension TonightMealModelTests {
         XCTAssertNil(destination(model, actor: adult, ledger: UUID()))
         XCTAssertEqual(destination(model, actor: adult, ledger: ledgerID), list.id)
 
+        // The ingredient and summary actions should both signal a read, including
+        // after relaunch when only the active list's persisted receipt is in scope.
+        @MainActor func showsReceipt(_ reader: TonightMealModel, _ actor: CapturePrivateIdentity, _ ledger: UUID) -> Bool {
+            reader.hasShortfallReceipt(recipe: bowl, ingredient: corn.id, actor: actor, ledgerID: ledger, workspace: workspace)
+        }
+        XCTAssertTrue(showsReceipt(model, adult, ledgerID))
+        XCTAssertFalse(showsReceipt(model, foreign, ledgerID))
+        XCTAssertFalse(showsReceipt(model, otherAdult, ledgerID))
+        XCTAssertFalse(showsReceipt(model, adult, UUID()))
+        let cold = TonightMealModel()
+        await cold.refresh(authorize: { true }, load: { saved })
+        XCTAssertEqual(showsReceipt(cold, adult, ledgerID), workspace.selectedShopID == list.id)
+        XCTAssertFalse(showsReceipt(cold, foreign, ledgerID))
+        XCTAssertFalse(showsReceipt(cold, adult, UUID()))
+        XCTAssertFalse(cold.hasShortfallReceipt(recipe: bowl, ingredient: bowl.ingredients[0].id, actor: adult,
+                                                 ledgerID: ledgerID, workspace: workspace))
+
         if let selected = original.selectedShopID, selected != list.id {
             let switched = try await reviewedModel()
             var redirected = workspace

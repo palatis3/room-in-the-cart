@@ -823,6 +823,10 @@ struct TonightEntry: View {
                       canChoose(review) else { return }
                 discoveryRecipeID = nil
                 beginChoice(recipe)
+            }, hasShoppingReceipt: { ingredient in
+                guard let original, scope == original, currentDiscoveryRead else { return false }
+                return model.hasShortfallReceipt(recipe: recipe, ingredient: ingredient, actor: original.adult,
+                                                 ledgerID: original.ledger, workspace: ledger.workspace)
             }, shop: { review, row in
                 guard let original, scope == original, canLoadRecipes, currentDiscoveryRead, !model.busy,
                       model.pantryIdeas.contains(where: { $0.review == review && $0.missingIngredients.contains(row) }),

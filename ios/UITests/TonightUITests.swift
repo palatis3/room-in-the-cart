@@ -326,6 +326,9 @@ import XCTest
         let visible = NSPredicate(format: "exists == true AND hittable == true")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visible, object: state)], timeout: 8), .completed)
         XCTAssertTrue(state.label.contains("Still needed: ¼ cup") && state.label.contains("Corn kernels"), state.label)
+        let shoppingAction = app.buttons["pantryMeals.reviewShortfall"]
+        reveal(shoppingAction)
+        XCTAssertEqual(shoppingAction.label, "Review missing amount for shopping")
         capture("Rice bowls — measured shortage from a three-food pantry")
         tap(app.buttons["pantryMeals.shortfall." + cornID])
 
@@ -343,7 +346,11 @@ import XCTest
         XCTAssertTrue(amount.label.contains("Added ¼ cup of Corn kernels to "), amount.label)
         capture("Saved shopping receipt — one quarter cup of corn")
         tap(app.buttons["dinner.handoff.done"])
-        tap(app.buttons["pantryMeals.shortfall." + cornID])
+        let savedRow = app.buttons["pantryMeals.shortfall." + cornID]
+        reveal(savedRow)
+        XCTAssertEqual(savedRow.label, "View what you added")
+        capture("Recipe ingredient reopens its shopping record")
+        tap(savedRow)
         XCTAssertTrue(saved.waitForExistence(timeout: 8))
         XCTAssertFalse(confirm.exists)
         XCTAssertTrue(app.buttons["dinner.handoff.undoAddition"].exists)
@@ -373,7 +380,10 @@ import XCTest
         tap(bowlCard)
         tap(app.buttons["pantryMeals.confirmMatches"])
         tap(app.buttons["pantryMeals.confirmEquipment"])
-        tap(app.buttons["pantryMeals.reviewShortfall"])
+        reveal(shoppingAction)
+        XCTAssertEqual(shoppingAction.label, "View what you added")
+        capture("Recipe reopens the recorded addition after relaunch")
+        tap(shoppingAction)
         reveal(amount)
         XCTAssertTrue(amount.label.contains("Added ¼ cup of Corn kernels to "), amount.label)
         let undo = app.buttons["dinner.handoff.undoAddition"]

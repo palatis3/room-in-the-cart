@@ -223,6 +223,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
     let actionIssue: DinnerPlanningError?
     let authorize: () -> Bool
     let choose: (PantryMealMatcher.Review) -> Void
+    let hasShoppingReceipt: (UUID) -> Bool
     let shop: (PantryMealMatcher.Review, PantryMealMatcher.IngredientReview) -> Void
     let edit: (MealTemplate) -> Void
     let inspectFood: (TonightMealModel.Food) -> Void
@@ -247,6 +248,10 @@ struct PantryMealIdeaDetail<Memory: View>: View {
 
     private var idea: TonightMealModel.PantryIdea? {
         catalogOnly ? nil : model.pantryIdeas.first { $0.review.recipe == recipe }
+    }
+
+    private func shoppingTitle(saved: Bool) -> String {
+        saved ? pantryMealText("View what you added") : pantryMealText("Review missing amount for shopping")
     }
 
     private var instructions: [String] {
@@ -277,7 +282,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                 if let current {
                                     forKitchen(current)
                                     if current.readiness == .missingOne, let row = current.missingIngredients.first, actionIssue == nil {
-                                        Button(pantryMealText("Review missing amount for shopping")) {
+                                        Button(shoppingTitle(saved: hasShoppingReceipt(row.id))) {
                                             shop(current.review, row)
                                         }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantryMeals.reviewShortfall")
                                     }
@@ -540,10 +545,11 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                             }.buttonStyle(.borderless).frame(minHeight: 44, alignment: .leading)
                         }
                         if current.missingIngredients.contains(where: { $0.id == row.id }) {
+                            let saved = hasShoppingReceipt(row.id)
                             Button {
                                 shop(current.review, row)
                             } label: {
-                                Label(pantryMealText("Review missing amount for shopping"), systemImage: "cart.badge.plus")
+                                Label(shoppingTitle(saved: saved), systemImage: saved ? "list.bullet.rectangle" : "cart.badge.plus")
                                     .frame(minHeight: 44, alignment: .leading)
                             }.buttonStyle(.borderless).disabled(actionIssue != nil)
                                 .accessibilityIdentifier("pantryMeals.shortfall." + row.id.uuidString)

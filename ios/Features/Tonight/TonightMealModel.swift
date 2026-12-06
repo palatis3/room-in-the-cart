@@ -139,15 +139,35 @@ import RecordArchive
 
     func lastShortfallList(recipe: MealTemplate, ingredient: UUID, actor: CapturePrivateIdentity,
                            ledgerID: UUID, workspace: LedgerWorkspace) -> UUID? {
+        guard let last = groceryAdditions[recipe.id]?[ingredient] else { return nil }
+        return shortfallReceiptList(recipe: recipe, ingredient: ingredient, actor: actor, ledgerID: ledgerID,
+                                    workspace: workspace, shopID: last.shopID, receiptID: last.receiptID)
+    }
+
+    /// Match the handoff's read-only route after relaunch as well as during
+    /// this visit. A receipt is history, never evidence of pantry supply.
+    func hasShortfallReceipt(recipe: MealTemplate, ingredient: UUID, actor: CapturePrivateIdentity,
+                             ledgerID: UUID, workspace: LedgerWorkspace) -> Bool {
+        if lastShortfallList(recipe: recipe, ingredient: ingredient, actor: actor,
+                             ledgerID: ledgerID, workspace: workspace) != nil { return true }
+        guard let selected = workspace.selectedShopID else { return false }
+        return shortfallReceiptList(recipe: recipe, ingredient: ingredient, actor: actor, ledgerID: ledgerID,
+                                    workspace: workspace, shopID: selected, receiptID: nil) != nil
+    }
+
+    private func shortfallReceiptList(recipe: MealTemplate, ingredient: UUID, actor: CapturePrivateIdentity,
+                                      ledgerID: UUID, workspace: LedgerWorkspace, shopID: UUID, receiptID: UUID?) -> UUID? {
         guard let input, input.workspace == workspace, input.feedbackOwner == actor.mealFeedbackOwner,
-              let last = groceryAdditions[recipe.id]?[ingredient],
-              let shop = workspace.shops.first(where: { $0.id == last.shopID }),
-              let receipt = shop.revisions.last(where: { $0.id == last.receiptID })?.savedDinnerReceipt,
-              receipt.id == last.receiptID, receipt.recipeID == recipe.id, receipt.recipeRevision == recipe.revision,
-              receipt.reviewedShortfall == true, receipt.changes.map(\.id) == [ingredient],
-              receipt.fromCatalog == (isBundledRecipe(recipe) ? true : nil),
-              receipt.belongs(to: actor.actorID.uuidString, owner: actor.mealFeedbackOwner, workspaceID: ledgerID) else { return nil }
-        return shop.id
+              let shop = workspace.shops.first(where: { $0.id == shopID }) else { return nil }
+        let catalog: Bool? = isBundledRecipe(recipe) ? true : nil
+        let owned = shop.revisions.reversed().contains { revision in
+            guard let receipt = revision.savedDinnerReceipt, receiptID == nil || receipt.id == receiptID,
+                  receipt.recipeID == recipe.id, receipt.recipeRevision == recipe.revision,
+                  receipt.reviewedShortfall == true, receipt.changes.map(\.id) == [ingredient],
+                  receipt.fromCatalog == catalog else { return false }
+            return receipt.belongs(to: actor.actorID.uuidString, owner: actor.mealFeedbackOwner, workspaceID: ledgerID)
+        }
+        return owned ? shop.id : nil
     }
     enum Failure: Error { case unavailable, stale, recipeChanged }
     @Published private(set) var input: Input?

@@ -1871,6 +1871,23 @@
         }
       }
     },
+    "View what you added": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View what you added"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver lo que agregaste"
+          }
+        }
+      }
+    },
     "Review missing amount for shopping": {
       "extractionState": "manual",
       "localizations": {
