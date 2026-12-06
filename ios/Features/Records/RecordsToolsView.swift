@@ -52,7 +52,7 @@ struct RecordsToolsView: View {
     var pantry: RecordsPantryToolsModel? = nil
     var pantryErasure: RecordsPantryErasureModel? = nil
     var didDismissPantryErasure: @MainActor () async -> Void = {}
-    enum Tool: Hashable { case export, restore, pantry }
+    enum Tool: Hashable { case export, options, restore, pantry }
     @AccessibilityFocusState private var focusedTool: Tool?
     @State private var exporting = false
     @State private var presentedSaveID: UUID?
@@ -72,30 +72,7 @@ struct RecordsToolsView: View {
     var body: some View {
         ScrollViewReader { proxy in
         WorkingForm {
-            if !recipeLibraryOnly {
-                Section {
-                    Label(recordsText("On this iPhone"), systemImage: "lock")
-                        .font(.headline).foregroundStyle(Theme.ink)
-                    Text(recordsText("Export, recover and delete your own data. These tools stay free, including after membership ends."))
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                    let directoryTitle = recordsText("Go to a recovery tool")
-                    Button { choosingTool = true } label: {
-                        Label(directoryTitle, systemImage: "list.bullet")
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("records.toolDirectory")
-                    .confirmationDialog(directoryTitle, isPresented: $choosingTool, titleVisibility: .visible) {
-                        Button(recordsText("Save a copy of selected records")) { openTool(.export, in: proxy) }
-                        Button(recordsText("Restore records from a file")) { openTool(.restore, in: proxy) }
-                        if pantry != nil {
-                            Button(recordsText("Back up or recover Pantry")) { openTool(.pantry, in: proxy) }
-                        }
-                    }
-                }
-            }
+            if !recipeLibraryOnly { toolDirectory(in: proxy) }
             if model.busy { ProgressView(recordsText("Working on this iPhone…")) }
             if !recipeLibraryOnly && !model.unavailableRecords.isEmpty {
                 Section(recordsText("Unavailable records · excluded from export")) {
@@ -143,11 +120,9 @@ struct RecordsToolsView: View {
                     recipeFileHelp
                 }
             } else {
-                currentSources
+                currentSources(in: proxy)
                 if model.selectedCount > 0 { exportSection }
                 importSection
-                if let pantry { RecordsPantrySection(model: pantry, introFocus: $focusedTool) }
-                if let pantryErasure { RecordsPantryErasureSection(model: pantryErasure, didDismiss: didDismissPantryErasure) }
             }
             if let review = model.review { reviewSection(review) }
             if !model.lastImportIDs.isEmpty {
@@ -191,17 +166,21 @@ struct RecordsToolsView: View {
                 }
             } else {
                 recoveredSection
+                if let pantry { RecordsPantrySection(model: pantry, introFocus: $focusedTool) }
                 Section(recordsText("Privacy and support")) {
                     Text(recordsText("Support details include only format, record count and an error code. They omit food names, receipts, account details and file paths."))
                         .font(.footnote).foregroundStyle(Theme.secondary)
                     ShareLink(item: model.supportText) { Label(recordsText("Share redacted support details"), systemImage: "lifepreserver") }
                 }
+                if let pantryErasure { RecordsPantryErasureSection(model: pantryErasure, didDismiss: didDismissPantryErasure) }
                 if model.canReviewWholeLedgerDeletion {
                     Section(recordsText("Delete local shopping data")) {
-                        Text(recordsText("This separate action reviews the entire local ledger and its history before deletion.")).font(.footnote)
+                        Text(recordsText("Review all lists, saved dinners and their history on this iPhone before confirming deletion."))
+                            .font(.footnote).foregroundStyle(Theme.secondary)
                         Button(recordsText("Delete all shopping lists and saved dinners…"), role: .destructive) {
                             Task { await model.reviewWholeLedgerDeletion() }
                         }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
                 }
             }
@@ -291,7 +270,50 @@ struct RecordsToolsView: View {
             Text(verbatim: model.deletionMessage(for: deletion))
         }
     }
+    private func toolDirectory(in reader: ScrollViewProxy) -> some View {
+        let title = recordsText("File tools")
+        return Section {
+            Button { choosingTool = true } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(title).font(.headline)
+                        Spacer(minLength: 6)
+                        Image(systemName: "chevron.down").font(.subheadline.bold()).accessibilityHidden(true)
+                    }
+                    .foregroundStyle(Theme.action)
+                    Text(pantry == nil
+                         ? recordsText("Save a copy or review a file before restoring it.")
+                         : recordsText("Save a copy, review a file or back up Pantry separately."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("records.toolDirectory")
+            .confirmationDialog(title, isPresented: $choosingTool, titleVisibility: .visible) {
+                Button(recordsText("Save a copy")) { openTool(.export, in: reader) }
+                if model.selectedCount > 0 {
+                    Button(recordsText("View copy options")) { openTool(.options, in: reader) }
+                }
+                Button(recordsText("Restore from a file")) { openTool(.restore, in: reader) }
+                if pantry != nil {
+                    Button(recordsText("Pantry backups")) { openTool(.pantry, in: reader) }
+                }
+            }
+        } header: {
+            Text(recordsText("Free on this iPhone, even after membership ends"))
+                .textCase(nil)
+                .fixedSize(horizontal: false, vertical: true)
+        } footer: {
+            Text(recordsText("Preparing a file doesn’t save or send it. Sharing a copy gives no account access."))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private func openTool(_ tool: Tool, in reader: ScrollViewProxy) {
+        focusedTool = nil
         reader.scrollTo(tool, anchor: .top)
         Task { @MainActor in
             await Task.yield()
@@ -299,42 +321,66 @@ struct RecordsToolsView: View {
         }
     }
 
-    private var currentSources: some View {
-        Section(recordsText("Choose records to export")) {
+    private func currentSources(in reader: ScrollViewProxy) -> some View {
+        Section(recordsText("Save a copy")) {
             if model.currentRecords.isEmpty {
                 Text(recordsText(model.unavailableRecords.isEmpty ? "There are no records in this export list." : "No readable source records are available for export."))
                     .id(Tool.export).accessibilityFocused($focusedTool, equals: .export)
             } else {
-                Button(recordsText("Select all readable records")) { model.selectAll() }
+                Text(recordsText("Make a private text file, a backup with a key or a helper copy of one record."))
+                    .font(.footnote).foregroundStyle(Theme.secondary)
                     .id(Tool.export).accessibilityFocused($focusedTool, equals: .export)
+                    .accessibilityIdentifier("records.copyIntroduction")
+                Button(recordsText("Select all available records")) { model.selectAll() }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 if model.selectedCount > 0 {
+                    Button(recordsText("View copy options")) { openTool(.options, in: reader) }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .accessibilityIdentifier("records.copyOptions")
                     Button(recordsText("Clear selection")) { model.selectedIDs.removeAll() }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .accessibilityIdentifier("records.clearSelection")
                 }
                 ForEach(model.currentRecords, id: \.selfSelectionID) { record in
+                    let savedDate = recordSavedDate(record)
+                    let actionValue = [recordsTitle(record), recordKindLabel(record), savedDate].joined(separator: ", ")
                     VStack(alignment: .leading, spacing: 8) {
                         Toggle(isOn: Binding(get: { model.selectedIDs.contains(RecordsToolsModel.selectionID(record)) }, set: { selected in
                             let key = RecordsToolsModel.selectionID(record)
                             if selected { model.selectedIDs.insert(key) } else { model.selectedIDs.remove(key) }
-                        })) { Text(recordsTitle(record)) }
+                        })) { Text(recordsTitle(record)).fixedSize(horizontal: false, vertical: true) }
+                            .frame(minHeight: 44)
                             .accessibilityIdentifier("records.source." + record.id)
                         if model.selectedCount > 1, record.kind.supportsCookCopy {
-                            Button(recordsText("Prepare a cook copy of only this record")) {
+                            Button {
                                 Task { await model.prepareCookCopy(of: record) }
+                            } label: {
+                                Text(recordsText("Prepare a cook copy of only this record"))
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
                             }
+                            .buttonStyle(.borderless)
+                            .accessibilityValue(Text(verbatim: actionValue))
                             .accessibilityIdentifier("records.onlyCookCopy." + record.id)
                         }
-                        Text(recordKindLabel(record.kind)).font(.caption).foregroundStyle(Theme.secondary)
+                        Text(recordKindLabel(record)).font(.caption).foregroundStyle(Theme.secondary)
                         if record.kind == .sharedHistory {
                             ForEach(SharedHistoryArchiveAdapter.coverageKeys(record), id: \.self) { key in
                                 Text(recordsText(key)).font(.caption).foregroundStyle(Theme.secondary)
                             }
                         }
-                        recordDates(record)
+                        recordDates(record, savedDate: savedDate)
                         if model.canDeleteSource(record) {
-                            Button(recordsText("Delete this source"), role: .destructive) {
+                            Button(role: .destructive) {
                                 deletion = model.reviewSourceDeletion(record)
-                            }.font(.footnote)
+                            } label: {
+                                Text(recordsText("Delete this source"))
+                                    .font(.footnote)
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityValue(Text(verbatim: actionValue))
                         }
                     }
                 }
@@ -343,21 +389,29 @@ struct RecordsToolsView: View {
                 NavigationLink {
                     PantrySetupView(pickup: pickup, ledger: ledger, destination: .receipts)
                 } label: {
-                    Label(recordsText("Choose a reviewed receipt to share"), systemImage: pantryReceiptSymbol)
+                    if typeSize.isAccessibilitySize {
+                        Text(recordsText("Choose a reviewed receipt to share"))
+                    } else {
+                        Label(recordsText("Choose a reviewed receipt to share"), systemImage: pantryReceiptSymbol)
+                    }
                 }
                 .accessibilityIdentifier("records.reviewedReceiptCopy")
             }
             if model.canUndoSourceDeletion { Button(recordsText("Undo source deletion")) { Task { await model.undoCurrentDeletion() } } }
         }
     }
-    @ViewBuilder private func recordDates(_ record: ArchiveRecord) -> some View {
+    private func recordSavedDate(_ record: ArchiveRecord) -> String {
         let id = RecordsToolsModel.selectionID(record)
         let hasSourceDate = record.kind == .sharedShop || record.kind == .sharedHistory || record.nativePayload == nil
             || model.sourceListing.recoveredCopyIDsByRecord[id] != nil
-        Text(hasSourceDate
-             ? RecordsDatePresentation.sourceSavedAt(record.savedAtMilliseconds, locale: recordsInterfaceLocale)
-             : RecordsDatePresentation.localSavedAt(record.savedAtMilliseconds))
-            .font(.caption).accessibilityIdentifier("records.sourceDate." + record.id)
+        return hasSourceDate
+            ? RecordsDatePresentation.sourceSavedAt(record.savedAtMilliseconds, locale: recordsInterfaceLocale)
+            : RecordsDatePresentation.localSavedAt(record.savedAtMilliseconds)
+    }
+
+    @ViewBuilder private func recordDates(_ record: ArchiveRecord, savedDate: String) -> some View {
+        let id = RecordsToolsModel.selectionID(record)
+        Text(savedDate).font(.caption).accessibilityIdentifier("records.sourceDate." + record.id)
         if let fetched = model.sourceListing.householdFetchedAtMilliseconds[id] {
             Text(RecordsDatePresentation.householdFetchedAt(fetched))
                 .font(.caption).accessibilityIdentifier("records.householdFetchDate." + record.id)
@@ -367,20 +421,29 @@ struct RecordsToolsView: View {
         }
     }
 
-    private var exportSection: some View {
-        Section(recordsText("Export selected records")) {
+    @ViewBuilder private var exportSection: some View {
+        Section(recordsText("Your private copy")) {
             LabeledContent(recordsText("Selected records"), value: model.selectedCount.formatted())
-                .font(.headline).accessibilityIdentifier("records.exportSelectionCount")
-            Text(recordsText("Cook and helper copies include selected food labels, amounts, purposes and actions. They leave out native financial and private record data."))
-                .font(.footnote)
-            Button(recordsText("Prepare readable cook copy")) { Task { await model.prepareExport(.helperText) } }.disabled(model.selectedCount != 1).accessibilityIdentifier("records.prepareHelperText")
-            Button(recordsText("Prepare structured helper copy")) { Task { await model.prepareExport(.helperJSON) } }.disabled(model.selectedCount != 1).accessibilityIdentifier("records.prepareHelperJSON")
-            Text(recordsText("Choose one source for each cook or helper copy.")).font(.footnote)
-            Text(recordsText("A shop backup includes its linked dinner evidence and quote history. Reusable dinners, rotations and saved ideas are a separate library selection. Imported planning never restores paid access or permissions.")).font(.footnote)
-            Toggle(recordsText("I understand a readable owner export includes private record data."), isOn: $acknowledgedPrivate).accessibilityIdentifier("records.ownerDisclosure")
-            Button(recordsText("Prepare readable owner export")) { Task { await model.prepareExport(.ownerText) } }.disabled(model.selectedCount == 0 || !acknowledgedPrivate).accessibilityIdentifier("records.prepareOwnerText")
+                .font(.headline)
+                .id(Tool.options).accessibilityFocused($focusedTool, equals: .options)
+                .accessibilityIdentifier("records.exportSelectionCount")
+            Text(recordsText("Anyone with this file can read private details and prices. It has no attachments."))
+                .font(.footnote).foregroundStyle(Theme.secondary)
+            Toggle(recordsText("I understand a readable owner export includes private record data."), isOn: $acknowledgedPrivate)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("records.ownerDisclosure")
+            Button(recordsText("Prepare readable owner export")) { Task { await model.prepareExport(.ownerText) } }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .disabled(model.selectedCount == 0 || !acknowledgedPrivate)
+                .accessibilityIdentifier("records.prepareOwnerText")
+        }
+        Section(recordsText("Backup with a key")) {
             DisclosureGroup(recordsText("Encrypted personal recovery"), isExpanded: $recoveryExpanded) {
                 Text(recordsText("A recovery file restores selected private records, saved history and the source references you choose below as separate copies. It excludes raw voice, credentials, membership, consent and live permissions."))
+                if model.currentRecords.contains(where: { $0.kind == .ledger && model.selectedIDs.contains(RecordsToolsModel.selectionID($0)) }) {
+                    Text(recordsText("Shop backups include linked dinners and past quotes. Select reusable dinners separately for rotations and saved ideas."))
+                        .font(.footnote).foregroundStyle(Theme.secondary)
+                }
                 selectedMedia
                 Button(recordsText("Generate recovery key")) { model.generateRecoveryKey(); savedKey = false }.accessibilityIdentifier("records.generateKey")
                 RecordsRecoveryKeyField(title: recordsText("Recovery key"), identifier: "records.recoveryKey",
@@ -393,8 +456,32 @@ struct RecordsToolsView: View {
                     .accessibilityIdentifier("records.prepareRecovery")
             }
             .disclosureGroupStyle(LabeledFormDisclosureStyle(label: recordsText("Encrypted personal recovery"), identifier: "records.encryptedRecovery"))
-            Text(recordsText("Only explicitly selected source references are included in encrypted recovery. Readable and helper copies contain no attachment bytes. No file is uploaded automatically. Shared copies cannot be recalled."))
+        }
+        helperCopies
+    }
+
+    private var helperCopies: some View {
+        let unsupported = model.selectedCount == 1 && model.currentRecords.contains {
+            model.selectedIDs.contains(RecordsToolsModel.selectionID($0)) && !$0.kind.supportsCookCopy
+        }
+        return Section(recordsText("Copies for someone else")) {
+            if unsupported {
+                Text(recordsText("This shared record can’t be used for a cook or helper copy. Choose a different record."))
+                    .font(.footnote).foregroundStyle(Theme.warning)
+                    .accessibilityIdentifier("records.helperUnavailable")
+            } else {
+                Text(recordsText("Choose one record. A cook can read the text. A helper can import the structured file."))
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+                    .accessibilityIdentifier("records.helperIntroduction")
+            }
+            Text(recordsText("Both include food names, amounts and instructions. They omit financial records, private entries and attachments. Sent copies can’t be recalled."))
                 .font(.footnote).foregroundStyle(Theme.secondary)
+            Button(recordsText("Prepare readable cook copy")) { Task { await model.prepareExport(.helperText) } }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .disabled(model.selectedCount != 1).accessibilityIdentifier("records.prepareHelperText")
+            Button(recordsText("Prepare structured helper copy")) { Task { await model.prepareExport(.helperJSON) } }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .disabled(model.selectedCount != 1).accessibilityIdentifier("records.prepareHelperJSON")
         }
     }
     @ViewBuilder private func preparedExportActions(_ document: RecordsFileDocument) -> some View {
@@ -483,11 +570,13 @@ struct RecordsToolsView: View {
             .accessibilityIdentifier("records.chooseRecipeFile")
     }
     private var importSection: some View {
-        Section(recordsText("Bring records or recipes")) {
-            Text(recordsText("Recovery saves a separate copy. A file never restores membership, consent, permissions or a retailer order."))
+        Section(recordsText("Review a file")) {
+            Text(recordsText("Review the file before saving a separate copy. Your current records stay in place."))
                 .font(.footnote).foregroundStyle(Theme.secondary)
                 .id(Tool.restore).accessibilityFocused($focusedTool, equals: .restore)
                 .accessibilityIdentifier("records.restoreIntroduction")
+            Text(recordsText("A file can’t restore membership, consent, permissions or a retailer order."))
+                .font(.footnote).foregroundStyle(Theme.secondary)
             RecordsRecoveryKeyField(title: recordsText("Key for an encrypted recovery file"), identifier: "records.importRecoveryKey",
                                     revealTitle: recordsText("Show key for import"), concealTitle: recordsText("Hide key for import"), key: $model.recoveryKey)
             Button(recordsText("Choose recovery or helper file…")) { chooseImportFile(recipes: false) }.accessibilityIdentifier("records.chooseFile")
@@ -718,8 +807,12 @@ struct RecordsToolsView: View {
     private func chooseImportFile(recipes: Bool) {
         model.beginImport(recipes ? .recipeFile : .recordsFile)
     }
-    private func recordKindLabel(_ kind: ArchiveRecordKind) -> String {
-        switch kind {
+    private func recordKindLabel(_ record: ArchiveRecord) -> String {
+        if record.kind == .ledger {
+            if record.id == "meal-library" { return recordsText("Dinner library") }
+            if record.id == "shopping-library" { return recordsText("Shopping library") }
+        }
+        switch record.kind {
         case .comparison: return recordsText("Pack comparison")
         case .ledger: return recordsText("Shopping list and dinners")
         case .pickup: return recordsText("Pickup history")

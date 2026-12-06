@@ -35,36 +35,36 @@
         }
       }
     },
-    "Printed lines selected: %@ of %@": {
+    "1 line saved in draft": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Printed lines selected: %@ of %@"
+            "value": "1 line saved in draft"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Líneas impresas seleccionadas: %@ de %@"
+            "value": "1 renglón guardado en el borrador"
           }
         }
       }
     },
-    "Review rows included: %@ of %@": {
+    "%@ lines saved in draft": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Review rows included: %@ of %@"
+            "value": "%@ lines saved in draft"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Renglones incluidos en la revisión: %@ de %@"
+            "value": "%@ renglones guardados en el borrador"
           }
         }
       }
@@ -120,19 +120,19 @@
         }
       }
     },
-    "Left out of this save. No pantry stock is added.": {
+    "Excluded from the final receipt. Nothing goes into Pantry.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Left out of this save. No pantry stock is added."
+            "value": "Excluded from the final receipt. Nothing goes into Pantry."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se omite al guardar. No se agrega nada a la despensa."
+            "value": "Se excluye del recibo final. No se agrega nada a la despensa."
           }
         }
       }
@@ -681,19 +681,19 @@
         }
       }
     },
-    "See receipt totals and all decisions, including food kept out of Pantry.": {
+    "%@ selected for review": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "See receipt totals and all decisions, including food kept out of Pantry."
+            "value": "%@ selected for review"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Consulta los totales y todas las decisiones, incluso de los alimentos que no guardaste en la despensa."
+            "value": "%@ para revisar"
           }
         }
       }
@@ -1650,6 +1650,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "Los nombres se copian tal como aparecen, incluidos los importes que formen parte del nombre."
+          }
+        }
+      }
+    },
+    "%@ selected for receipt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ selected for receipt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ para incluir en el recibo"
+          }
+        }
+      }
+    },
+    "Receipt totals and decisions, including food you ate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receipt totals and decisions, including food you ate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Totales y decisiones del recibo, incluso lo que ya comiste"
+          }
+        }
+      }
+    },
+    "This stays on the receipt. It won’t add food or record a use in My Pantry.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This stays on the receipt. It won’t add food or record a use in My Pantry."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se guardará en el recibo. No se agregarán alimentos ni se registrará un uso en Mi despensa."
+          }
+        }
+      }
+    },
+    "Load more purchases": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load more purchases"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargar más compras"
           }
         }
       }

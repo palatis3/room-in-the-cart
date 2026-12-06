@@ -9,6 +9,7 @@ struct RecordsRecoveryLink: View {
     @EnvironmentObject private var surfaces: DeviceSurfacesComposition
     var accessibilityID = "records.recovery"
     var dinnerModel: DinnerFeatureModel? = nil
+    var showsFileSummary = false
 
     var body: some View {
         NavigationLink {
@@ -22,7 +23,10 @@ struct RecordsRecoveryLink: View {
                     try await surfaces.erasePickupRecord(workspaceID: workspaceID, recordID: recordID)
                 }), dinnerModel: dinnerModel)
         } label: {
-            if dinnerModel == nil {
+            if showsFileSummary {
+                WorkingRouteLabel(recordsText("Export or recover records"),
+                                  detail: recordsText("Save a copy, restore a file or manage local data"))
+            } else if dinnerModel == nil {
                 Label(recordsText("Export or recover records"), systemImage: "archivebox")
             } else {
                 Text(recordsText("Import and use recipes"))

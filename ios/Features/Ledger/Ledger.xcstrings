@@ -273,7 +273,6 @@
         }
       }
     },
-
     "Create a named list": {
       "extractionState": "manual",
       "localizations": {
@@ -3989,7 +3988,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revisar eliminación del artículo"
+            "value": "Revisar eliminación"
           }
         }
       }
@@ -4301,14 +4300,34 @@
     },
     "Search": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Search" } },
-        "es": { "stringUnit": { "state": "translated", "value": "Buscar" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar"
+          }
+        }
       }
     },
     "Close search": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Close search" } },
-        "es": { "stringUnit": { "state": "translated", "value": "Cerrar búsqueda" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close search"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar búsqueda"
+          }
+        }
       }
     },
     "Search active items": {
@@ -8489,6 +8508,312 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vista previa de la lista seleccionada"
+          }
+        }
+      }
+    },
+    "This list is no longer available. Close history and choose another list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This list is no longer available. Close history and choose another list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta lista ya no está disponible. Cierra el historial y elige otra lista."
+          }
+        }
+      }
+    },
+    "Change list for history only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change list for history only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar de lista solo en el historial"
+          }
+        }
+      }
+    },
+    "Finish the pending save before changing list history.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish the pending save before changing list history."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Termina de guardar el cambio pendiente antes de modificar el historial de la lista."
+          }
+        }
+      }
+    },
+    "You can review this list, but you can’t reopen or restore its items right now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can review this list, but you can’t reopen or restore its items right now."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes consultar esta lista, pero por ahora no puedes reabrir ni restaurar sus artículos."
+          }
+        }
+      }
+    },
+    "Restores to %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restores to %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volverá a «%@»."
+          }
+        }
+      }
+    },
+    "Reopening clears the handling decision and any checkmark, returning this item to the list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopening clears the handling decision and any checkmark, returning this item to the list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al reabrir este artículo, se borran la decisión anterior y cualquier marca. El artículo vuelve a la lista."
+          }
+        }
+      }
+    },
+    "Reopening unchecks this item and returns it to the list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopening unchecks this item and returns it to the list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al reabrir este artículo, se quita la marca y el artículo vuelve a la lista."
+          }
+        }
+      }
+    },
+    "This also clears the amount picked, its price, any decision at this stop and the option to undo the pick.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This also clears the amount picked, its price, any decision at this stop and the option to undo the pick."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "También se borran la cantidad recogida, su precio y cualquier decisión de esta parada. Ya no podrás deshacer la recogida."
+          }
+        }
+      }
+    },
+    "This list changed. Check the item and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This list changed. Check the item and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta lista cambió. Revisa el artículo e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Restored %@ to %@ · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restored %@ to %@ · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se restauró %@ en %@ · %@"
+          }
+        }
+      }
+    },
+    "Reopened %@ on %@ · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopened %@ on %@ · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se reabrió %@ en %@ · %@"
+          }
+        }
+      }
+    },
+    "Only the name and exclusions carry over. Set the new quantity on the receiving list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the name and exclusions carry over. Set the new quantity on the receiving list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se copian el nombre y las exclusiones. Indica la nueva cantidad en la lista de destino."
+          }
+        }
+      }
+    },
+    "Add %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar %@"
+          }
+        }
+      }
+    },
+    "Added %@ to %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added %@ to %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se agregó %@ a %@."
+          }
+        }
+      }
+    },
+    "Back on the list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back on the list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De nuevo en la lista"
+          }
+        }
+      }
+    },
+    "Saved. The list changed again. Check the current item before making another change.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. The list changed again. Check the current item before making another change."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se guardó el cambio y la lista volvió a cambiar. Revisa el artículo antes de modificarlo otra vez."
+          }
+        }
+      }
+    },
+    "Saved. Check the receiving list before adding this item again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. Check the receiving list before adding this item again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se guardó el cambio. Revisa la lista de destino antes de volver a agregar este artículo."
+          }
+        }
+      }
+    },
+    "This item will return to the list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This item will return to the list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este artículo volverá a la lista."
           }
         }
       }

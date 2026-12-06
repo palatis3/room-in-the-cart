@@ -2,7 +2,7 @@ import SwiftUI
 import CoreDomain
 
 private enum LedgerHomeSheet: Hashable, Identifiable {
-    case newShop, entry, facts, history, layout, printList, familyGuide, householdSettings
+    case newShop, entry, facts, history(UUID), layout, printList, familyGuide, householdSettings
     case firstEmptyList(workspace: UUID), firstBatch(workspace: UUID)
     case inStore(UUID), shareItems(UUID), shoppingCSV(UUID), kits(UUID?), pastTrip(UUID), standing
     case stopReview(shop: UUID, stop: UUID, line: UUID)
@@ -115,7 +115,7 @@ struct LedgerHomeView: View {
                             onShopSelected?(id)
                         }
                     }
-                case .layout:
+                case .layout, .history:
                     PrivateShoppingSheet(model: model) { existingSheet(destination) }
                 case .standing:
                     PrivateShoppingSheet(model: model) { StandingListView(model: model) }
@@ -186,7 +186,7 @@ struct LedgerHomeView: View {
                             factsSummary(shop)
                         }
                         Section {
-                            Button { sheet = .history } label: {
+                            Button { sheet = .history(shop.id) } label: {
                                 Label(ledgerText("Recently checked, Handled and Trash"), systemImage: "clock.arrow.circlepath")
                                     .frame(minHeight: 44, alignment: .leading)
                             }.accessibilityIdentifier("ledgerHistory")
@@ -376,8 +376,8 @@ struct LedgerHomeView: View {
             FamilyPermissionGuide { sheet = nil }
         case .printList:
             if let shop = model.shop { LargePrintList(shop: shop, layout: model.workspace.listLayout) }
-        case .history:
-            if let shop = model.shop { LedgerHistoryView(model: model, shopID: shop.id) }
+        case .history(let shopID):
+            LedgerHistoryView(model: model, shopID: shopID)
         }
     }
 
@@ -456,7 +456,7 @@ struct LedgerHomeView: View {
             }
             Button(GuardianCopy.text("Child permissions")) { sheet = .familyGuide }
             Button(ledgerText("List order and aisles")) { sheet = .layout }
-            Button(ledgerText("List history")) { sheet = .history }
+            Button(ledgerText("List history")) { sheet = .history(shop.id) }
             Button(ledgerText("Large-print list")) { sheet = .printList }
             Button(ledgerText("Cancel"), role: .cancel) {}
         }
@@ -571,7 +571,7 @@ struct LedgerHomeView: View {
     }
 
     private func recentHistory(count: Int) -> some View {
-        Button { sheet = .history } label: {
+        Button { if let shop = model.shop { sheet = .history(shop.id) } } label: {
             Label {
                 Text(ledgerText("Recently checked"))
                 Text(count.formatted()).foregroundStyle(Theme.secondary)
@@ -992,6 +992,7 @@ struct LedgerSaveStatus: View {
     @ObservedObject var model: LedgerModel
     var showsLastSave = true
     var onRetried: (() -> Void)? = nil
+    var expectedSaveKey: String? = nil
     private enum ResultFocus: Hashable { case failure, saved }
     @AccessibilityFocusState private var resultFocus: ResultFocus?
     var body: some View {
@@ -1000,24 +1001,41 @@ struct LedgerSaveStatus: View {
                 Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning)
                     .accessibilityIdentifier("ledgerError")
                     .accessibilityFocused($resultFocus, equals: .failure)
+                    .onAppear { if expectedSaveKey != nil { resultFocus = .failure } }
             }
             if model.saving {
                 ProgressView(ledgerText("Saving…"))
             } else if model.hasPendingSave {
                 // Keep each recovery action independent inside Form and List rows.
-                Button(ledgerText("Retry save")) { Task { if await model.retrySave() { onRetried?() } } }
-                    .buttonStyle(.borderless)
-                    .accessibilityIdentifier("ledgerRetrySave")
-                Button(ledgerText("Discard unsaved change"), role: .destructive) { Task { await model.discardPendingSave() } }
-                    .buttonStyle(.borderless)
+                Button {
+                    Task {
+                        guard expectedSaveKey == nil || model.pendingSaveKey == expectedSaveKey else { return }
+                        if await model.retrySave() { onRetried?() }
+                    }
+                } label: {
+                    Text(ledgerText("Retry save")).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("ledgerRetrySave")
+                Button(role: .destructive) {
+                    Task {
+                        guard expectedSaveKey == nil || model.pendingSaveKey == expectedSaveKey else { return }
+                        await model.discardPendingSave()
+                    }
+                } label: {
+                    Text(ledgerText("Discard unsaved change")).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
             } else if showsLastSave, let savedAt = model.savedAt {
                 Label(ledgerText("Saved on this iPhone"), systemImage: "checkmark.circle")
                     .accessibilityFocused($resultFocus, equals: .saved)
                 Text(savedAt.formatted(date: .complete, time: .shortened)).font(.footnote)
             } else if showsLastSave && model.ready { Text(ledgerText("Local to this iPhone")).font(.footnote) }
         }.fixedSize(horizontal: false, vertical: true)
-            .onChange(of: model.error) { _, error in if error != nil { resultFocus = .failure } }
-            .onChange(of: model.saving) { _, saving in if !saving && model.error == nil { resultFocus = .saved } }
+            .onChange(of: model.error) { _, error in if expectedSaveKey == nil && error != nil { resultFocus = .failure } }
+            .onChange(of: model.saving) { _, saving in if showsLastSave && !saving && model.error == nil { resultFocus = .saved } }
     }
 }
 
@@ -1147,10 +1165,18 @@ func privateListLabel(_ shop: ShoppingLedger, among shops: [ShoppingLedger]) -> 
     if !branch.isEmpty, shops.filter({ $0.title == shop.title && $0.basis.branch == branch }).count == 1 {
         return shop.title + " · " + branch
     }
-    return shop.title + " · " + shop.id.uuidString.prefix(8)
+    let prefix = shop.id.uuidString.prefix(8)
+    let collision = shops.contains { $0.id != shop.id && $0.title == shop.title && $0.id.uuidString.prefix(8) == prefix }
+    return shop.title + " · " + (collision ? shop.id.uuidString : String(prefix))
 }
 
 extension PickupModel {
+    func canEditHistory(of ledger: LedgerModel, list id: UUID) -> Bool {
+        // A recovered archive can reuse live list IDs but has no live pickup.
+        guard ledger.firstListStore != nil, ledger.workspace.shops.contains(where: { $0.id == id }) else { return false }
+        return ledger.isRecoveredCopy || canEditPrivateShoppingList(id)
+    }
+
     func canEditPrivateShoppingList(_ id: UUID) -> Bool {
         guard ready, !saving, !hasPendingSave else { return false }
         guard let journey = journeys.first(where: { $0.id == id }) else { return true }
@@ -1159,7 +1185,7 @@ extension PickupModel {
 }
 
 extension LedgerWorkspace {
-    /// Reading a restored list's history does not require selecting it for shopping.
+    /// A preview is a suggestion only. The sheet pins its list ID at presentation.
     var checkedGroceryHistorySource: (shop: ShoppingLedger, latest: ShoppingLine?)? {
         let latest = shops.compactMap { shop in
             shop.lines.lazy.filter { $0.isChecked && !$0.isHandled && !$0.isTrashed }
@@ -1167,7 +1193,97 @@ extension LedgerWorkspace {
                 .map { (shop: shop, line: $0) }
         }.max { ($0.line.checkedAt ?? .distantPast) < ($1.line.checkedAt ?? .distantPast) }
         if let latest { return (latest.shop, latest.line) }
-        return (shops.first { $0.id == selectedShopID } ?? shops.first).map { ($0, nil) }
+        let selected = shops.first { $0.id == selectedShopID }
+        let withHistory = shops.filter { $0.lines.contains { $0.isHandled || $0.isTrashed } }
+        return (withHistory.first { $0.id == selectedShopID } ?? withHistory.first ?? selected ?? shops.first)
+            .map { ($0, nil) }
+    }
+}
+
+enum GroceryHistoryStatus: Equatable {
+    case open, checked, handled, trash
+
+    init(_ line: ShoppingLine, restoring: Bool = false) {
+        if line.isTrashed && !restoring { self = .trash }
+        else if line.isHandled { self = .handled }
+        else if line.isChecked { self = .checked }
+        else { self = .open }
+    }
+
+    private func returnsToDinner(_ line: ShoppingLine, in shop: ShoppingLedger) -> Bool {
+        self == .open && shop.contributions(forLineID: line.id).contains {
+            if case .meal = $0.source { return true }
+            return false
+        }
+    }
+
+    func title(for line: ShoppingLine, in shop: ShoppingLedger) -> String {
+        returnsToDinner(line, in: shop) ? ledgerText("Back on the list") : title
+    }
+
+    static func restorePreview(for line: ShoppingLine, in shop: ShoppingLedger) -> String {
+        let destination = GroceryHistoryStatus(line, restoring: true)
+        if destination.returnsToDinner(line, in: shop) {
+            return ledgerText("This item will return to the list.")
+        }
+        return ledgerFormat("Restores to %@.", destination.title)
+    }
+
+    var title: String {
+        switch self {
+        case .open: ledgerText("To buy")
+        case .checked: ledgerText("Recently checked")
+        case .handled: ledgerText("Handled")
+        case .trash: ledgerText("Trash")
+        }
+    }
+}
+
+/// Keep only IDs across async boundaries. The durable head supplies the names and outcome.
+struct GroceryHistoryChange {
+    let key = "list-history-" + UUID().uuidString
+    let sourceID: UUID
+    let revision: UUID
+    let lineID: UUID
+    let status: GroceryHistoryStatus
+    let expectedStatus: GroceryHistoryStatus
+    let workspaceRevision: Int64
+
+    init(shop: ShoppingLedger, line: ShoppingLine, workspaceRevision: Int64) {
+        self.workspaceRevision = workspaceRevision
+        sourceID = shop.id
+        revision = shop.revisionID
+        lineID = line.id
+        status = GroceryHistoryStatus(line)
+        expectedStatus = status == .trash ? GroceryHistoryStatus(line, restoring: true) : .open
+    }
+
+    func confirmedLine(in shop: ShoppingLedger, at revision: Int64) -> ShoppingLine? {
+        guard shop.id == sourceID, revision > workspaceRevision, revision - 1 == workspaceRevision,
+              let line = shop.lines.first(where: { $0.id == lineID }),
+              GroceryHistoryStatus(line) == expectedStatus else { return nil }
+        return line
+    }
+
+    func apply(to shop: inout ShoppingLedger) throws {
+        guard shop.id == sourceID, shop.revisionID == revision,
+              let line = shop.lines.first(where: { $0.id == lineID }), GroceryHistoryStatus(line) == status
+        else { throw LedgerError.stalePreview }
+        switch status {
+        case .trash: try shop.restore(lineID: lineID)
+        case .checked: try shop.setChecked(lineID: lineID, checked: false)
+        case .handled: try shop.reopen(lineID: lineID)
+        case .open: throw LedgerError.stalePreview
+        }
+    }
+
+    @MainActor func save(in model: LedgerModel, authorize: @escaping @MainActor () -> Bool) async -> Bool {
+        guard !model.saving, !model.hasPendingSave, model.revision == workspaceRevision,
+              let workspace = model.sourceWorkspaceID else { return false }
+        return await model.editShop(key: key, shopID: sourceID, authorize: {
+            authorize() && model.sourceWorkspaceID == workspace &&
+                model.workspace.shops.first { $0.id == sourceID }?.revisionID == revision
+        }, apply)
     }
 }
 
@@ -1178,55 +1294,132 @@ struct CheckedGroceriesHistoryLink: View {
     @Environment(\.guardianChildCoordinator) private var child
     @Environment(\.scenePhase) private var scene
     @State private var opened: Target?
+    @AccessibilityFocusState private var linkFocused: Bool
 
-    private struct Target: Identifiable, Equatable {
-        let id: UUID
+    private struct Scope: Equatable {
+        let workspace: UUID
         let generation: UUID
         let owner: CapturePrivateIdentity
     }
-    private var target: Target? {
-        guard scene == .active, model.firstListStore != nil, let workspace = model.sourceWorkspaceID,
-              !model.workspace.shops.isEmpty, UIApplication.shared.isProtectedDataAvailable,
+    private struct Target: Identifiable {
+        let id: UUID
+        let scope: Scope
+        let presentation: ListHistoryPresentation
+    }
+    private var scope: Scope? {
+        guard scene == .active, UIApplication.shared.applicationState == .active,
+              model.firstListStore != nil, let workspace = model.sourceWorkspaceID,
+              UIApplication.shared.isProtectedDataAvailable, !household.guardianChildOnly,
               child?.presented != true, household.projection?.grantId == nil,
               let owner = CapturePrivateIdentity.current(access: access, household: household) else { return nil }
-        return Target(id: workspace, generation: access.generation, owner: owner)
+        return Scope(workspace: workspace, generation: access.generation, owner: owner)
     }
 
     var body: some View {
         Group {
-            if let current = target, let source = model.workspace.checkedGroceryHistorySource {
-                Button { opened = current } label: {
-                    Label {
+            if let current = scope, let source = model.workspace.checkedGroceryHistorySource {
+                let name = privateListLabel(source.shop, among: model.workspace.shops)
+                Button {
+                    guard scope == current else { return }
+                    opened = Target(id: source.shop.id, scope: current, presentation: ListHistoryPresentation())
+                } label: {
+                    HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(quickGroceryText("Recently checked groceries")).font(.headline)
+                            Text(ledgerText("List history")).font(.headline).foregroundStyle(Theme.ink)
+                            Text(ledgerText("Recently checked, Handled and Trash"))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                            Text(verbatim: name).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
                             if let latest = source.latest, let checkedAt = latest.checkedAt {
-                                Text(verbatim: latest.name).foregroundStyle(Theme.ink)
-                                Text(verbatim: privateListLabel(source.shop, among: model.workspace.shops))
-                                    .font(.footnote).foregroundStyle(Theme.secondary)
+                                Text(quickGroceryFormat("Checked %@", latest.name)).foregroundStyle(Theme.ink)
                                 Text(checkedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
                                     .font(.footnote).foregroundStyle(Theme.secondary)
                             }
                         }
                         .fixedSize(horizontal: false, vertical: true)
-                    } icon: {
-                        Image(systemName: "checklist").foregroundStyle(Theme.action).accessibilityHidden(true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.secondary).accessibilityHidden(true)
                     }
-                    .padding(.vertical, 4)
+                    .multilineTextAlignment(.leading).padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .privacySensitive()
+                .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("records.checkedGroceries")
+                .accessibilityFocused($linkFocused)
             }
         }
-        .sheet(item: $opened) { original in
+        .onChange(of: scope) { _, current in
+            if opened?.scope != current { opened = nil }
+        }
+        .sheet(item: $opened, onDismiss: {
+            if scope != nil, UIAccessibility.isVoiceOverRunning { linkFocused = true }
+        }) { original in
             PrivateShoppingSheet(model: model) {
-                if target == original, let source = model.workspace.checkedGroceryHistorySource {
-                    LedgerHistoryView(model: model, shopID: source.shop.id, chooseCheckedList: true, authorize: { target == original })
+                if scope == original.scope {
+                    LedgerHistoryView(model: model, shopID: original.id, chooseCheckedList: true,
+                                      authorize: { scope == original.scope }, presentation: original.presentation)
                 } else {
                     Text(captureText("Unlock your private workspace to review this source."))
                 }
             }
         }
     }
+}
+
+/// A wrapping list of names keeps long branch labels readable at accessibility sizes.
+private struct HistoryListChooser: View {
+    @ObservedObject var model: LedgerModel
+    @EnvironmentObject private var pickup: PickupModel
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.shoppingListAuthorization) private var session
+    let selected: UUID?
+    var buyingFrom: UUID? = nil
+    let authorize: @MainActor () -> Bool
+    let select: (UUID) -> Void
+
+    var body: some View {
+        JournalList {
+            if session(), authorize() {
+                ForEach(model.workspace.shops) { shop in
+                    if buyingFrom == nil || (shop.id != buyingFrom && pickup.canEditPrivateShoppingList(shop.id)) {
+                        Button {
+                            guard session(), authorize(), model.workspace.shops.contains(where: { $0.id == shop.id }),
+                                  buyingFrom == nil || (shop.id != buyingFrom && pickup.canEditPrivateShoppingList(shop.id))
+                            else { return }
+                            select(shop.id)
+                            dismiss()
+                        } label: {
+                            HStack {
+                                Text(verbatim: privateListLabel(shop, among: model.workspace.shops))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                if selected == shop.id { Image(systemName: "checkmark").accessibilityHidden(true) }
+                            }
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityAddTraits(selected == shop.id ? .isSelected : [])
+                    }
+                }
+            } else {
+                Text(ledgerText("This list is no longer available. Close history and choose another list."))
+            }
+        }
+        .navigationTitle(tripText("Choose a list")).navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// Keep the selected list and its save outcome for the life of this sheet.
+// Publishing a ledger write can reconstruct the private navigation stack.
+// A new presentation, including one in a different workspace, starts empty.
+@MainActor @Observable final class ListHistoryPresentation {
+    var selectedSource: UUID?
+    var submitting = false
+    var pendingAction: GroceryHistoryChange?
+    var resultRevision: Int64?
+    var focusNextResult = false
+    var result: String?
 }
 
 struct LedgerHistoryView: View {
@@ -1236,167 +1429,367 @@ struct LedgerHistoryView: View {
     var authorize: @MainActor () -> Bool = { true }
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var pickup: PickupModel
+    @EnvironmentObject private var access: WorkspaceAccess
     @Environment(\.shoppingListAuthorization) private var privateSession
-    @State private var selectedSource: UUID?
+    @State var presentation = ListHistoryPresentation()
     @State private var buyAgain: BuyAgainSource?
-    private enum Focus: Hashable { case result }
-    @AccessibilityFocusState private var focus: Focus?
-    private var shop: ShoppingLedger? { model.workspace.shops.first { $0.id == (selectedSource ?? shopID) } }
-    private var sources: [ShoppingLedger] {
-        model.workspace.shops.filter { $0.id == shop?.id || $0.lines.contains { $0.isChecked && !$0.isHandled && !$0.isTrashed } }
+    @AccessibilityFocusState private var resultFocused: Bool
+    private var sourceID: UUID { presentation.selectedSource ?? shopID }
+    private var allowed: Bool {
+        privateSession() && authorize() && model.firstListStore != nil && (chooseCheckedList || model.workspace.selectedShopID == shopID)
     }
+    private var shop: ShoppingLedger? {
+        guard allowed else { return nil }
+        return model.workspace.shops.first { $0.id == sourceID }
+    }
+    private var busy: Bool { presentation.submitting || model.saving || model.hasPendingSave || model.hasPendingPantryProjection }
+
     var body: some View {
-        JournalList {
-            LedgerSaveStatus(model: model).accessibilityFocused($focus, equals: .result)
-            if authorize(), let shop {
-                if chooseCheckedList {
-                    Picker(tripText("Checked on list"), selection: Binding(get: { shop.id }, set: { selectedSource = $0 })) {
-                        ForEach(sources) { list in Text(verbatim: privateListLabel(list, among: model.workspace.shops)).tag(list.id) }
-                    }
-                    .accessibilityIdentifier("history.checked.source")
-                }
-                let checked = shop.recentlyChecked.filter { !$0.isHandled }
-                if checked.isEmpty && (chooseCheckedList || (shop.handled.isEmpty && shop.trash.isEmpty)) {
-                    Text(ledgerText("No items in this list’s history yet.")).foregroundStyle(Theme.secondary)
+        ScrollViewReader { reader in
+            JournalList {
+                if let shop {
+                    sourceHeading(shop)
+                    feedback
+                    history(shop)
                 } else {
-                    if !checked.isEmpty { historySection("Recently checked", lines: checked, kind: 0) }
-                    if !chooseCheckedList && !shop.handled.isEmpty { historySection("Handled", lines: shop.handled, kind: 1) }
-                    if !chooseCheckedList && !shop.trash.isEmpty { historySection("Trash", lines: shop.trash, kind: 2) }
+                    Text(ledgerText("This list is no longer available. Close history and choose another list."))
+                        .accessibilityIdentifier("history.sourceUnavailable")
                 }
             }
-        }.navigationTitle(chooseCheckedList ? quickGroceryText("Recently checked groceries") : ledgerText("List history"))
-            .task {
-                if chooseCheckedList {
-                    if selectedSource == nil { selectedSource = shopID }
-                    await pickup.load()
-                }
+            .onChange(of: presentation.result) { _, message in
+                if message != nil { reader.scrollTo("history.result", anchor: .top) }
             }
-            .sheet(item: $buyAgain) { original in
-                PrivateShoppingSheet(model: model) {
-                    CheckedGroceryBuyAgain(model: model, original: original, authorized: authorize) { buyAgain = nil }
-                }
-            }
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(ledgerText("Done")) { dismiss() } } }
-    }
-    private func historySection(_ title: String, lines: [ShoppingLine], kind: Int) -> some View {
-        Section(ledgerText(title)) {
-            ForEach(lines, id: \.id) { line in
-                let canRestore = kind != 2 || !(shop?.contributions(forLineID: line.id).isEmpty ?? true)
-                let label = VStack(alignment: .leading, spacing: 8) {
-                    Text(verbatim: line.name).marketJournalTitle(.headline)
-                    if let who = line.handledBy { Text(ledgerFormat("Handled by %@", who)) }
-                    if line.dinnerAtHomeAt != nil { Text(dinnerText("Already at home for this dinner")) }
-                    if let date = line.trashedAt ?? line.handledAt ?? line.dinnerAtHomeAt ?? line.checkedAt {
-                        Text(date, format: .dateTime.year().month(.abbreviated).day().hour().minute())
-                            .font(.subheadline).foregroundStyle(Theme.secondary)
-                    }
-                    if !canRestore {
-                        Text(ledgerText("All sources for this item were removed. Add a new item if you need it again."))
-                            .font(.footnote).foregroundStyle(Theme.secondary)
-                    }
-                }.padding(.vertical, 5)
-                if chooseCheckedList {
-                    label
-                    if let shop, model.workspace.shops.contains(where: { $0.id != shop.id && pickup.canEditPrivateShoppingList($0.id) }) {
-                        Button(tripFormat("Buy %@ again", line.name)) { buyAgain = BuyAgainSource(shop: shop, line: line) }
-                            .accessibilityIdentifier("history.buyAgain-" + line.id.uuidString)
-                    }
-                } else {
-                    NavigationLink { LedgerIngredientView(model: model, shopID: shopID, lineID: line.id) } label: { label }
-                }
-                Button(ledgerText(kind == 2 ? "Restore" : "Reopen")) {
-                    guard let shop else { return }
-                    let editable: @MainActor () -> Bool = {
-                        authorize() && (!chooseCheckedList || (privateSession() && pickup.canEditPrivateShoppingList(shop.id)))
-                    }
-                    let revision = shop.revisionID
-                    Task {
-                        _ = await model.editShop(key: "restore-\(line.id)", shopID: shop.id, authorize: editable) { ledger in
-                            guard ledger.revisionID == revision else { throw LedgerError.stalePreview }
-                            if kind == 2 { try ledger.restore(lineID: line.id) }
-                            else if kind == 1 { try ledger.reopen(lineID: line.id) }
-                            else { try ledger.setChecked(lineID: line.id, checked: false) }
-                        }
-                        focus = .result
-                    }
-                }.disabled(model.saving || model.hasPendingSave || !canRestore || (chooseCheckedList && shop.map { !pickup.canEditPrivateShoppingList($0.id) } == true)).frame(minHeight: 44)
-                    .accessibilityLabel(ledgerFormat(kind == 2 ? "Restore %@" : "Reopen %@", line.name))
+            .onChange(of: model.error) { _, error in
+                if error != nil && presentation.pendingAction != nil { reader.scrollTo("history.save", anchor: .top) }
             }
         }
+        .navigationTitle(ledgerText("List history")).navigationBarTitleDisplayMode(.inline)
+        .task { if allowed && !model.isRecoveredCopy { await pickup.load() } }
+        .onChange(of: sourceID) { _, _ in
+            presentation.result = nil
+            presentation.pendingAction = nil
+            buyAgain = nil
+        }
+        .sheet(item: $buyAgain) { original in
+            PrivateShoppingSheet(model: model) {
+                CheckedGroceryBuyAgain(model: model, original: original, authorized: { allowed }) { message in
+                    buyAgain = nil
+                    if let message, allowed { show(message) }
+                }
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(ledgerText("Done")) { dismiss() }.disabled(model.saving)
+            }
+        }
+        .interactiveDismissDisabled(presentation.submitting || model.saving)
+        .privacySensitive()
+    }
+
+    @ViewBuilder private func sourceHeading(_ shop: ShoppingLedger) -> some View {
+        let name = privateListLabel(shop, among: model.workspace.shops)
+        if chooseCheckedList && model.workspace.shops.count > 1 {
+            NavigationLink {
+                HistoryListChooser(model: model, selected: shop.id, authorize: { allowed }) { id in
+                    presentation.selectedSource = id
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: name).marketJournalTitle(.headline)
+                    Text(ledgerText("Change list for history only")).font(.subheadline).foregroundStyle(Theme.action)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+            }
+            .disabled(busy)
+            .accessibilityIdentifier("history.checked.source")
+        } else {
+            Text(verbatim: name).marketJournalTitle(.headline)
+                .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("history.checked.source")
+        }
+    }
+
+    @ViewBuilder private var feedback: some View {
+        if model.saving || model.hasPendingSave || (presentation.pendingAction != nil && model.error != nil) {
+            if model.hasPendingSave && (presentation.pendingAction == nil || model.pendingSaveKey != presentation.pendingAction?.key) {
+                Text(ledgerText("Finish the pending save before changing list history."))
+            } else {
+                LedgerSaveStatus(model: model, showsLastSave: false, onRetried: {
+                    if let action = presentation.pendingAction { finish(action) }
+                }, expectedSaveKey: presentation.pendingAction?.key)
+                .id("history.save")
+            }
+        } else if let result = presentation.result, presentation.resultRevision == model.revision {
+            Text(verbatim: result)
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(Theme.onSelection)
+                .listRowBackground(Theme.selection)
+                .accessibilityIdentifier("history.result")
+                .accessibilityFocused($resultFocused)
+                .id("history.result")
+                .onAppear {
+                    guard presentation.focusNextResult else { return }
+                    presentation.focusNextResult = false
+                    if UIAccessibility.isVoiceOverRunning { resultFocused = true }
+                }
+        }
+    }
+
+    @ViewBuilder private func history(_ shop: ShoppingLedger) -> some View {
+        let checked = shop.recentlyChecked.filter { !$0.isHandled }
+        let handled = shop.handled
+        let trash = shop.trash
+        let editable = pickup.canEditHistory(of: model, list: shop.id)
+        let repeatable = chooseCheckedList && !model.isRecoveredCopy && model.workspace.shops.contains {
+            $0.id != shop.id && pickup.canEditPrivateShoppingList($0.id)
+        }
+        if checked.isEmpty && handled.isEmpty && trash.isEmpty {
+            if presentation.result == nil || presentation.resultRevision != model.revision {
+                Text(ledgerText("No items in this list’s history yet.")).foregroundStyle(Theme.secondary)
+            }
+        } else {
+            if !editable && !busy {
+                Text(ledgerText("You can review this list, but you can’t reopen or restore its items right now."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            if !checked.isEmpty { historySection(.checked, lines: checked, in: shop, editable: editable, repeatable: repeatable) }
+            if !handled.isEmpty { historySection(.handled, lines: handled, in: shop, editable: editable) }
+            if !trash.isEmpty { historySection(.trash, lines: trash, in: shop, editable: editable) }
+        }
+    }
+
+    private func historySection(_ status: GroceryHistoryStatus, lines: [ShoppingLine], in shop: ShoppingLedger,
+                                editable: Bool, repeatable: Bool = false) -> some View {
+        Section(status.title) {
+            ForEach(lines) { line in
+                let canRestore = status != .trash || !shop.contributions(forLineID: line.id).isEmpty
+                let label = itemLabel(line, in: shop, status: status, canRestore: canRestore)
+                if chooseCheckedList {
+                    label
+                } else {
+                    NavigationLink { LedgerIngredientView(model: model, shopID: shop.id, lineID: line.id) } label: { label }
+                }
+                Button {
+                    change(GroceryHistoryChange(shop: shop, line: line, workspaceRevision: model.revision))
+                } label: {
+                    Text(ledgerFormat(status == .trash ? "Restore %@" : "Reopen %@", line.name))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .disabled(busy || !editable || !canRestore)
+                if repeatable {
+                    Button {
+                        presentation.result = nil
+                        buyAgain = BuyAgainSource(shop: shop, line: line, workspaceRevision: model.revision)
+                    } label: {
+                        Text(tripFormat("Buy %@ again", line.name))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                    }
+                    .disabled(busy)
+                    .accessibilityIdentifier("history.buyAgain-" + line.id.uuidString)
+                }
+            }
+        }
+    }
+
+    private func itemLabel(_ line: ShoppingLine, in shop: ShoppingLedger, status: GroceryHistoryStatus, canRestore: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: line.name).marketJournalTitle(.headline)
+            if let who = line.handledBy { Text(ledgerFormat("Handled by %@", who)) }
+            if line.dinnerAtHomeAt != nil { Text(dinnerText("Already at home for this dinner")) }
+            if let date = line.trashedAt ?? line.handledAt ?? line.dinnerAtHomeAt ?? line.checkedAt {
+                Text(date, format: .dateTime.year().month(.abbreviated).day().hour().minute())
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            if !canRestore {
+                Text(ledgerText("All sources for this item were removed. Add a new item if you need it again."))
+            } else if status == .trash {
+                Text(GroceryHistoryStatus.restorePreview(for: line, in: shop))
+            } else {
+                if status == .handled {
+                    Text(ledgerText("Reopening clears the handling decision and any checkmark, returning this item to the list."))
+                } else {
+                    Text(ledgerText("Reopening unchecks this item and returns it to the list."))
+                }
+                if line.tripPick != nil || line.packagePick != nil || line.pickedPrice != nil ||
+                    line.stopObservation != nil || line.tripUndo != nil {
+                    Text(ledgerText("This also clears the amount picked, its price, any decision at this stop and the option to undo the pick."))
+                }
+            }
+        }
+        .font(.subheadline).fixedSize(horizontal: false, vertical: true).padding(.vertical, 5)
+    }
+
+    private func change(_ action: GroceryHistoryChange) {
+        guard !busy, allowed, sourceID == action.sourceID else { return }
+        presentation.submitting = true
+        presentation.result = nil
+        presentation.pendingAction = action
+        let generation = access.generation
+        Task {
+            defer { presentation.submitting = false }
+            let saved = await action.save(in: model) {
+                allowed && access.generation == generation && pickup.canEditHistory(of: model, list: action.sourceID)
+            }
+            guard allowed, sourceID == action.sourceID, presentation.pendingAction?.key == action.key else { return }
+            if saved { finish(action) }
+            else if model.error == nil && !model.hasPendingSave {
+                show(ledgerText("This list changed. Check the item and try again."))
+            }
+        }
+    }
+
+    private func finish(_ action: GroceryHistoryChange) {
+        presentation.pendingAction = nil
+        guard let shop, let line = action.confirmedLine(in: shop, at: model.revision) else {
+            show(ledgerText("Saved. The list changed again. Check the current item before making another change."))
+            return
+        }
+        show(ledgerFormat(action.status == .trash ? "Restored %@ to %@ · %@" : "Reopened %@ on %@ · %@",
+                          line.name, privateListLabel(shop, among: model.workspace.shops), GroceryHistoryStatus(line).title(for: line, in: shop)))
+    }
+
+    private func show(_ message: String) {
+        presentation.resultRevision = model.revision
+        presentation.focusNextResult = true
+        presentation.result = message
     }
 }
 
 private struct BuyAgainSource: Identifiable {
-    let shop: ShoppingLedger
-    let line: ShoppingLine
-    var id: UUID { line.id }
+    let id: UUID
+    let shopID: UUID
+    let revision: UUID
+    let workspaceRevision: Int64
+
+    init(shop: ShoppingLedger, line: ShoppingLine, workspaceRevision: Int64) {
+        self.workspaceRevision = workspaceRevision
+        id = line.id
+        shopID = shop.id
+        revision = shop.revisionID
+    }
 }
 
 private struct CheckedGroceryBuyAgain: View {
     @ObservedObject var model: LedgerModel
     let original: BuyAgainSource
     let authorized: @MainActor () -> Bool
-    let close: () -> Void
+    let close: (String?) -> Void
     @EnvironmentObject private var pickup: PickupModel
     @Environment(\.shoppingListAuthorization) private var canRead
     @State private var destinationID: UUID?
-    @State private var reviewed: ShoppingLedger?
+    @State private var reviewedRevision: UUID?
+    @State private var saveKey: String?
 
-    private var sourceCurrent: Bool {
-        canRead() && authorized() && model.workspace.shops.first { $0.id == original.shop.id }?.revisionID == original.shop.revisionID
+    private var source: ShoppingLedger? {
+        guard canRead(), authorized(), model.revision == original.workspaceRevision else { return nil }
+        return model.workspace.shops.first { $0.id == original.shopID && $0.revisionID == original.revision }
     }
-    private var choices: [ShoppingLedger] {
-        model.workspace.shops.filter { $0.id != original.shop.id && pickup.canEditPrivateShoppingList($0.id) }
+    private var destination: ShoppingLedger? {
+        guard let destinationID, destinationID != original.shopID, pickup.canEditPrivateShoppingList(destinationID)
+        else { return nil }
+        return model.workspace.shops.first { $0.id == destinationID }
     }
+    private var busy: Bool { model.saving || model.hasPendingSave || model.hasPendingPantryProjection }
 
     var body: some View {
         WorkingForm {
-            if sourceCurrent {
-                Section(tripFormat("Checked on %@", privateListLabel(original.shop, among: model.workspace.shops))) {
-                    Text(verbatim: original.line.name).font(.headline)
-                    if let date = original.line.checkedAt { Text(date, format: .dateTime.year().month().day().hour().minute()) }
+            if let source, let line = source.lines.first(where: { $0.id == original.id }),
+               GroceryHistoryStatus(line) == .checked,
+               let row = source.previousGroceryRows.first(where: { $0.id == original.id }) {
+                Section(tripFormat("Checked on %@", privateListLabel(source, among: model.workspace.shops))) {
+                    Text(verbatim: line.name).font(.headline)
+                    if let date = line.checkedAt { Text(date, format: .dateTime.year().month().day().hour().minute()) }
                 }
-                if let reviewed {
-                    Section(shoppingFormat("Add to %@", privateListLabel(reviewed, among: model.workspace.shops))) {
-                        if let row = original.shop.previousGroceryRows.first(where: { $0.id == original.id }) {
-                            Text(verbatim: row.name)
-                            if !row.exclusions.isEmpty { Text(ledgerFormat("Exclusions: %@", row.exclusions.joined(separator: ", "))) }
-                            if row.overlaps(in: reviewed).contains(where: { !$0.isChecked && !$0.isHandled }) {
-                                Text(tripText("Already on this list. Adding it creates a separate grocery."))
-                            }
-                        }
-                        Text(tripText("Set the new quantity on the receiving list."))
-                        Button(shoppingText("Add selected items")) { Task { await apply(reviewed) } }
-                            .disabled(!isCurrent(reviewed) || model.saving || model.hasPendingSave)
-                            .accessibilityIdentifier("history.buyAgain.apply")
-                        Button(tripText("Choose another list")) { self.reviewed = nil }
+                if let reviewedRevision {
+                    if let destination, destination.revisionID == reviewedRevision {
+                        review(row, in: destination)
+                    } else {
+                        Text(ledgerText("This list changed. Check the item and try again."))
                     }
+                    Button(tripText("Choose another list")) { self.reviewedRevision = nil }
+                        .disabled(busy).frame(minHeight: 44)
                 } else {
-                    Picker(tripText("Receiving list"), selection: $destinationID) {
-                        Text(tripText("Choose a list")).tag(UUID?.none)
-                        ForEach(choices) { list in Text(verbatim: privateListLabel(list, among: model.workspace.shops)).tag(Optional(list.id)) }
-                    }.pickerStyle(.menu).accessibilityIdentifier("history.buyAgain.destination")
-                    Button(tripText("Review grocery")) { reviewed = choices.first { $0.id == destinationID } }
-                        .disabled(!choices.contains { $0.id == destinationID })
+                    NavigationLink {
+                        HistoryListChooser(model: model, selected: destinationID, buyingFrom: source.id,
+                                           authorize: { self.source != nil }) { destinationID = $0 }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(tripText("Receiving list")).font(.headline)
+                            Text(verbatim: destination.map { privateListLabel($0, among: model.workspace.shops) }
+                                 ?? tripText("Choose a list")).foregroundStyle(Theme.action)
+                        }.fixedSize(horizontal: false, vertical: true).frame(minHeight: 44)
+                    }
+                    .disabled(busy).accessibilityIdentifier("history.buyAgain.destination")
+                    Button(tripText("Review grocery")) { reviewedRevision = destination?.revisionID }
+                        .frame(minHeight: 44).disabled(destination == nil || busy)
                         .accessibilityIdentifier("history.buyAgain.review")
                 }
-            } else { Text(ledgerText("This pickup changed. Close these edits and reopen the current pickup details.")) }
-            LedgerSaveStatus(model: model, onRetried: close)
+                if model.saving || (saveKey != nil && model.error != nil) {
+                    if !model.hasPendingSave || (saveKey != nil && model.pendingSaveKey == saveKey) {
+                        LedgerSaveStatus(model: model, showsLastSave: false, onRetried: { finish() }, expectedSaveKey: saveKey)
+                    }
+                }
+            } else {
+                Text(ledgerText("This list changed. Check the item and try again."))
+            }
         }
-        .navigationTitle(tripText("Buy again"))
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Close"), action: close) } }
+        .navigationTitle(tripText("Buy again")).navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(ledgerText("Close")) { close(nil) }.disabled(model.saving)
+            }
+        }
+        .interactiveDismissDisabled(model.saving)
+        .privacySensitive()
     }
 
-    private func isCurrent(_ target: ShoppingLedger) -> Bool {
-        sourceCurrent && choices.first(where: { $0.id == target.id })?.revisionID == target.revisionID
+    private func review(_ row: ShoppingKitRow, in target: ShoppingLedger) -> some View {
+        Section(shoppingFormat("Add to %@", privateListLabel(target, among: model.workspace.shops))) {
+            Text(verbatim: row.name)
+            if !row.exclusions.isEmpty { Text(ledgerFormat("Exclusions: %@", row.exclusions.joined(separator: ", "))) }
+            if row.overlaps(in: target).contains(where: { !$0.isChecked && !$0.isHandled }) {
+                Text(tripText("Already on this list. Adding it creates a separate grocery."))
+            }
+            Text(ledgerText("Only the name and exclusions carry over. Set the new quantity on the receiving list."))
+            Button {
+                let id = target.id, revision = target.revisionID
+                Task { await apply(to: id, revision: revision) }
+            } label: {
+                Text(ledgerFormat("Add %@", row.name))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .disabled(busy)
+            .accessibilityIdentifier("history.buyAgain.apply")
+        }
     }
 
-    private func apply(_ target: ShoppingLedger) async {
-        let saved = await model.change(key: "buy-again-\(original.id)-\(target.revisionID)", reviewedPantryBasis: nil,
-                              authorize: { isCurrent(target) }) { workspace in
-            try workspace.buyCheckedGroceryAgain(lineID: original.id, from: original.shop.id, sourceRevision: original.shop.revisionID,
-                                                 to: target.id, destinationRevision: target.revisionID)
+    private func apply(to id: UUID, revision: UUID) async {
+        guard !busy, source != nil, destination?.id == id, destination?.revisionID == revision,
+              reviewedRevision == revision else { return }
+        let key = "buy-again-" + UUID().uuidString
+        saveKey = key
+        let saved = await model.change(key: key, reviewedPantryBasis: nil, authorize: {
+            source != nil && pickup.canEditPrivateShoppingList(id) &&
+                model.workspace.shops.first { $0.id == id }?.revisionID == revision
+        }) { workspace in
+            try workspace.buyCheckedGroceryAgain(lineID: original.id, from: original.shopID, sourceRevision: original.revision,
+                                                 to: id, destinationRevision: revision)
         }
-        if saved { close() }
+        if saved { finish() }
+    }
+
+    private func finish() {
+        guard canRead(), authorized(), model.revision == original.workspaceRevision + 1,
+              let source = model.workspace.shops.first(where: { $0.id == original.shopID && $0.revisionID == original.revision }),
+              let line = source.lines.first(where: { $0.id == original.id }),
+              let list = model.workspace.shops.first(where: { $0.id == destinationID })
+        else { close(ledgerText("Saved. Check the receiving list before adding this item again.")); return }
+        close(ledgerFormat("Added %@ to %@.", line.name, privateListLabel(list, among: model.workspace.shops)))
     }
 }

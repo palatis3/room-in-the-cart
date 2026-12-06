@@ -9,6 +9,29 @@ struct PickupDecisionEvidence: Identifiable {
     let retailerResponse: String?
     let arrivals: [ReceiptFragment]
 
+    struct Group: Identifiable {
+        let id: UUID
+        let title: String
+        let saved: String
+        let decisions: [PickupDecisionEvidence]
+    }
+
+    static func groups(in journeys: [PickupJourney], shopID: UUID?) -> [Group] {
+        let sources = journeys.filter { (shopID == nil || $0.id == shopID) && hasRecords(in: $0) }
+        let titles = Dictionary(grouping: sources, by: { $0.pickupHistoryTitle })
+        return sources.map { source in
+            let title = source.pickupHistoryTitle
+            let matches = titles[title, default: []]
+            var saved = source.pickupSavedLabel
+            if matches.count > 1 {
+                let prefix = String(source.id.uuidString.prefix(8))
+                let collides = matches.contains { $0.id != source.id && $0.id.uuidString.hasPrefix(prefix) }
+                saved += " · " + (collides ? source.id.uuidString : prefix)
+            }
+            return Group(id: source.id, title: title, saved: saved, decisions: records(in: source))
+        }
+    }
+
     static func hasRecords(in journey: PickupJourney) -> Bool {
         !journey.repairs.isEmpty || journey.offers.contains(where: hasPreference)
     }

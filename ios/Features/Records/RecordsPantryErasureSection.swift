@@ -6,8 +6,11 @@ struct RecordsPantryErasureSection: View {
     @State private var presenting = false
 
     var body: some View {
-        Section {
-            Button(recordsText("Delete pantry data")) { presenting = true }
+        Section(recordsText("Pantry on this iPhone")) {
+            Text(recordsText("Choose individual records or the entire pantry on this iPhone. Review what will be removed before you confirm."))
+                .font(.footnote).foregroundStyle(Theme.secondary)
+            Button(recordsText("Delete pantry data"), role: .destructive) { presenting = true }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         }
         .sheet(isPresented: $presenting, onDismiss: { Task { await didDismiss() } }) {
             NavigationStack {

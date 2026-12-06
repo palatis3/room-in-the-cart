@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "No saved snapshots for this account on this iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved snapshots for this account on this iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay copias guardadas para esta cuenta en este iPhone."
+          }
+        }
+      }
+    },
+    "Captured %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captured %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se capturó el %@"
+          }
+        }
+      }
+    },
     "Matches the current frozen basket": {
       "extractionState": "manual",
       "localizations": {

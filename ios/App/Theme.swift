@@ -229,10 +229,10 @@ struct JournalActionLabel: View {
 struct WorkingRouteLabel: View {
     let title: String
     let detail: String?
-    let systemImage: String
+    let systemImage: String?
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    init(_ title: String, detail: String? = nil, systemImage: String) {
+    init(_ title: String, detail: String? = nil, systemImage: String? = nil) {
         self.title = title
         self.detail = detail
         self.systemImage = systemImage
@@ -240,7 +240,7 @@ struct WorkingRouteLabel: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            if !typeSize.isAccessibilitySize {
+            if let systemImage, !typeSize.isAccessibilitySize {
                 Image(systemName: systemImage)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Theme.onSelection)

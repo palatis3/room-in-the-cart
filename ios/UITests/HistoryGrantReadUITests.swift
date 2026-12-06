@@ -18,6 +18,9 @@ import XCTest
     func testFreeGrantDiscoversReadOnlyShopOpensRawRecordsAndRejectsPaidAndForeignAccess() {
         openGrantedHistory()
         let create = element("history.newObservation"); reveal(create); XCTAssertFalse(create.isEnabled)
+        let guidance = element("history.observationAccess")
+        reveal(guidance)
+        XCTAssertTrue(guidance.label.contains("Only the assigned shopper can record a price."))
         XCTAssertFalse(app.staticTexts[foreign].exists,"A remembered foreign source must not become a visible saved reference")
         let remembered = element("history.savedReference." + allowed)
         reveal(remembered)
@@ -200,6 +203,7 @@ import XCTest
         tap(app.buttons["Choose shared shop"])
         let granted = app.buttons["household.shopChoice.90000000-0000-4000-8000-000000000003"]
         XCTAssertTrue(granted.waitForExistence(timeout:15))
+        XCTAssertTrue(element("household.shopChoiceScope").label.contains("throughout the app"))
         XCTAssertFalse(app.buttons["household.shopChoice.90000000-0000-4000-8000-000000000004"].exists)
         tap(granted)
         if app.buttons["Check access again"].waitForExistence(timeout:3) { tap(app.buttons["Check access again"]) }

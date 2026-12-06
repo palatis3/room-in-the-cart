@@ -427,19 +427,19 @@
         }
       }
     },
-    "View uses recorded in My Pantry": {
+    "No uses recorded for Pantry batches yet": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "View uses recorded in My Pantry"
+            "value": "No uses recorded for Pantry batches yet"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ver los usos registrados en Mi despensa"
+            "value": "Aún no hay usos de lotes de la despensa"
           }
         }
       }
@@ -1311,13 +1311,13 @@
         }
       }
     },
-    "Review putaway decisions": {
+    "Review what goes in Pantry": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Review putaway decisions"
+            "value": "Review what goes in Pantry"
           }
         },
         "es": {
@@ -20080,6 +20080,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ya no hay lotes con esta fecha de revisión."
+          }
+        }
+      }
+    },
+    "Loading uses by batch…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading uses by batch…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargando usos por lote…"
+          }
+        }
+      }
+    },
+    "Record a use from a batch in My Pantry. “Ate this” stays on the receipt.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record a use from a batch in My Pantry. “Ate this” stays on the receipt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registra un uso desde un lote en Mi despensa. «Me lo comí» solo se guarda en el recibo."
+          }
+        }
+      }
+    },
+    "For “My delivery receipts”, choose “Add a receipt”.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For “My delivery receipts”, choose “Add a receipt”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para ver «Mis recibos de entrega», elige «Añadir un recibo»."
           }
         }
       }

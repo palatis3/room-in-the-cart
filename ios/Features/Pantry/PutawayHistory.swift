@@ -187,7 +187,7 @@ struct PutawayHistory: View {
     @State private var failed = false
 
     var body: some View {
-        List {
+        JournalList {
             if model.canEdit {
                 ForEach(headers) { header in
                     NavigationLink { PutawayHistoryDetail(model: model, header: header, isReadOnly: isReadOnly) } label: {
@@ -198,11 +198,17 @@ struct PutawayHistory: View {
                 if failed { Text(putawayText("Could not load receipt decisions.")) }
                 if headers.isEmpty && !more { Text(putawayText("No reviewed purchases yet.")) }
                 if more {
-                    Button(pantryText("Load receipt lines")) { Task { await load() } }.disabled(busy)
+                    if busy {
+                        ProgressView(pantryText("Working…"))
+                    } else {
+                        Button(failed ? pantryText("Try again") : putawayText("Load more purchases")) {
+                            Task { await load() }
+                        }.frame(minHeight: 44)
+                    }
                 }
             }
         }
-        .workingSurface().privacySensitive()
+        .privacySensitive()
         .navigationTitle(putawayText("Reviewed purchases"))
         .task(id: model.snapshot?.state.workspaceID) { headers = []; more = true; await load() }
     }

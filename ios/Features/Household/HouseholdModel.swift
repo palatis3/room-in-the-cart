@@ -395,10 +395,14 @@ private struct DeletionSessionVault: RefreshTokenVault {
             try await self.deviceRevocationStore.purge(householdID: scope.householdID, subject: scope.subject)
         }
     }
+    var canChooseSharedShop: Bool {
+        guard !guardianChildOnly, !locked, service != nil, let scope = projection, scope.grantId == nil else { return false }
+        return scope.canSelectShop == true || scope.selectionRequired == true
+    }
+
     @discardableResult
     func selectShop(_ id: UUID?) async -> Bool {
-        guard !guardianChildOnly, let service, let scope = projection, scope.canSelectShop == true || scope.selectionRequired == true,
-              scope.grantId == nil, !busy, !locked else { return false }
+        guard canChooseSharedShop, !busy, let service, let scope = projection else { return false }
         onScopeChange?()
         clearProjection()
         busy = true; defer { busy = false }
