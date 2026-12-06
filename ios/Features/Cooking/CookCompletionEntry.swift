@@ -215,7 +215,7 @@ private struct CookCompletionForm: View {
 }
 
 func cookBatchLabel(_ lot: InventoryLot) -> String {
-    let location = pantryLocationName(lot.location)
+    let location = pantryPlacePath(lot.location, lot.namedPlace)
     let identifier = lot.id.uuidString.suffix(6)
     return "\(lot.name) · \(location) · \(identifier)"
 }
@@ -312,7 +312,7 @@ private struct CookSubstitutionReview: View {
                     Text(cookCompletionText("Suggestions need compatible reviewed product details and currently free stock. You can separately record an actual substitution in the cooking form."))
                     ForEach(model.suggestions(for: ingredientID)) { row in
                         Section(row.lot.name) {
-                            Text(pantryLocationName(row.lot.location) + " · " + pantryCount(row.lot.count))
+                            Text(pantryPlacePath(row.lot.location, row.lot.namedPlace) + " · " + pantryCount(row.lot.count))
                             LabeledContent(cookCompletionText("Currently free"), value: pantryQuantity(row.available))
                             ForEach(Array((row.issues + row.softDifferences).enumerated()), id: \.offset) { _, issue in Text(tonightIssue(issue)) }
                             Button(cookCompletionText("Review this batch’s ingredient and brand details")) { food = row.lot }
@@ -330,7 +330,7 @@ private struct CookSubstitutionReview: View {
             .sheet(item: $food) { lot in
                 NavigationStack {
                     TonightFoodReview(food: .init(id: lot.id, name: lot.name,
-                        detail: pantryLocationName(lot.location) + " · " + pantryCount(lot.count)),
+                        detail: pantryPlacePath(lot.location, lot.namedPlace) + " · " + pantryCount(lot.count)),
                         authorize: { model.hasAccess }) { evidence in try model.reviewFoodDetails(lot: lot, evidence: evidence) }
                 }
             }
@@ -358,7 +358,7 @@ private struct CookCompletionReviewView: View {
                 ForEach(review.changes, id: \.lot.id) { change in
                     VStack(alignment: .leading, spacing: 5) {
                         Text(verbatim: change.lot.name).font(.headline)
-                        Text(pantryLocationName(change.lot.location)).font(.subheadline).foregroundStyle(Theme.secondary)
+                        Text(pantryPlacePath(change.lot.location, change.lot.namedPlace)).font(.subheadline).foregroundStyle(Theme.secondary)
                         if let previous = model.context?.inventory.lots.first(where: { $0.id == change.lot.id }) {
                             LabeledContent(cookCompletionText("Before cooking"), value: pantryCount(previous.count))
                         }

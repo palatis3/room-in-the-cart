@@ -604,7 +604,7 @@ final class PantryModel: ObservableObject, PantryErasureObserver {
     }
 
     func prepareNewFood(name: String, existingFoodID: UUID? = nil, reviewedFood: PantryReviewedFood? = nil,
-                        location: InventoryLocation, amount: String, unit: UnitOfMeasure) async {
+                        location: InventoryLocation, amount: String, unit: UnitOfMeasure, namedPlace: InventoryNamedPlace? = nil) async {
         guard canEdit, let snapshot else { return }
         guard reviewedFood?.matches(snapshot.state) != false else {
             requiresFreshReview = true; notice = .stale; return
@@ -629,7 +629,7 @@ final class PantryModel: ObservableObject, PantryErasureObserver {
             let count = try Self.count(amount, unit: unit)
             let lotID = UUID(), origin = snapshot.state.workspaceID
             let seed = InventoryLotSeed(foodID: foodID, name: reviewedName,
-                source: .manual(originID: origin, sourceID: lotID), location: location, unit: unit, count: count)
+                source: .manual(originID: origin, sourceID: lotID), location: location, unit: unit, count: count, namedPlace: namedPlace)
             await prepare(InventoryCommand(id: UUID(), originID: origin, lotID: lotID, eventID: UUID(),
                 expectedRevision: nil, occurredAt: clock(), change: .create(seed, observationID: UUID())), reviewedFood: reviewedFood)
         } catch { notice = .invalidEntry }

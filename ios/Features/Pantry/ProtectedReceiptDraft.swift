@@ -94,6 +94,8 @@ private struct ReceiptPutawayDraftRecord: Codable {
         let usable: String
         let unit: UnitOfMeasure
         let location: InventoryLocation
+        let namedPlace: InventoryNamedPlace?
+        let needsPlaceChoice: Bool?
         let paid: String
     }
     let draftID: UUID
@@ -131,7 +133,8 @@ private struct ReceiptPutawayDraftRecord: Codable {
             return Row(id: line.id, ordinal: line.ordinal, original: line.original, document: line.documentLine,
                        printed: line.printed, name: line.name, needsDeliveryChoice: needsChoice ? true : nil,
                        treatment: treatment, received: line.received,
-                       usable: line.usable, unit: line.unit, location: line.location, paid: line.paid)
+                       usable: line.usable, unit: line.unit, location: line.location, namedPlace: line.namedPlace,
+                       needsPlaceChoice: line.needsPlaceChoice, paid: line.paid)
         }
     }
 
@@ -146,7 +149,9 @@ private struct ReceiptPutawayDraftRecord: Codable {
               purchaseDate.timeIntervalSinceReferenceDate.isFinite,
               zone.map({ TimeZone(identifier: $0) != nil }) ?? true else { throw ProtectedReceiptDraftStore.Failure.invalid }
         for row in lines {
-            guard row.needsDeliveryChoice != true || row.treatment == .skip,
+            try row.namedPlace?.validate()
+            guard row.needsPlaceChoice != true || row.namedPlace == nil,
+                  row.needsDeliveryChoice != true || row.treatment == .skip,
                   row.ordinal >= 0, fits(row.original, 4096), fits(row.name, 2048),
                   fits(row.received, 80), fits(row.usable, 80), fits(row.paid, 80),
                   row.document.map({ $0.ordinal == row.ordinal }) ?? true else { throw ProtectedReceiptDraftStore.Failure.invalid }
@@ -169,7 +174,8 @@ extension ReceiptImportDraft {
             Line(id: row.id, ordinal: row.ordinal, original: row.original, documentLine: row.document,
                  printed: row.printed, sourceName: row.printed?.name, name: row.name,
                  needsDeliveryChoice: row.needsDeliveryChoice == true, treatment: row.treatment,
-                 received: row.received, usable: row.usable, unit: row.unit, location: row.location, paid: row.paid)
+                 received: row.received, usable: row.usable, unit: row.unit, location: row.location,
+                 namedPlace: row.namedPlace, needsPlaceChoice: row.needsPlaceChoice, paid: row.paid)
         }
     }
 }

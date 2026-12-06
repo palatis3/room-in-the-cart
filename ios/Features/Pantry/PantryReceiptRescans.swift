@@ -47,6 +47,9 @@ struct ReceiptRecognition {
             keys[row.ordinal] = Self.wordingKey(raw)
             fields += [String(row.ordinal), raw, row.name, row.received, row.usable, row.paid, row.unit.rawValue,
                        row.location.rawValue, String(describing: row.treatment), row.appliedAlias?.id.uuidString ?? ""]
+            if let name = row.namedPlace, row.treatment == .add || row.treatment == .keptSome {
+                fields += ["place", name.storage, name.drawer]
+            }
         }
         wording = keys
         var lookup = Set(keys.values)

@@ -418,13 +418,26 @@ import XCTest
         let initial = try await repo.load(at: now)
         var draft = try receipt(store: inventory, lines: ["Dry beans"])
         draft.lines[0].treatment = .add; draft.lines[0].received = "2"; draft.lines[0].usable = "1"
+        draft.lines[0].place = nil
+        XCTAssertThrowsError(try draft.facts(receiptID: draft.receiptID, snapshot: initial, at: now))
+        let name = InventoryNamedPlace(storage: "Despensa", drawer: "Cajón 2")
+        draft.lines[0].place = PantryPlace(location: .cupboard, namedPlace: name)
         let saved = try await repo.saveReceiptDraft(.putaway(draft), replacing: nil)
         let preview = try await repo.reviewReceipt(draft, expected: initial.state, at: now)
         let batch = try XCTUnwrap(preview.batch)
+        let lineID = try XCTUnwrap(preview.newStockFacts.first?.lineID)
+        XCTAssertEqual(preview.newPlaces[lineID], name)
+        var conflicting = draft
+        conflicting.lines[0].place = PantryPlace(location: .cupboard, namedPlace: .init(storage: "Repisa"))
+        let other = try await repo.reviewReceipt(conflicting, expected: initial.state, at: now)
+        XCTAssertNotEqual(other.batch?.request, batch.request)
+        XCTAssertEqual(other.facts, preview.facts)
         let marker = ProtectedReceiptDraftStore.Pending(operation: batch.operationID, request: batch.request)
         try files.mark(scope, revision: saved.revision, expected: nil, next: marker)
         let beforeCommit = try await repo.savedReceiptDraft()
         XCTAssertEqual(beforeCommit?.revision, saved.revision)
+        guard case .putaway(let resumed) = beforeCommit?.payload else { return XCTFail("Missing receipt draft") }
+        XCTAssertEqual(resumed.lines[0].place, draft.lines[0].place)
         XCTAssertNil(try files.read(scope)?.finishing)
         let stillEmpty = try await repo.load(at: now)
         XCTAssertTrue(stillEmpty.lots.isEmpty)
@@ -441,6 +454,11 @@ import XCTest
         let final = try await repo.load(at: now)
         XCTAssertEqual(final.state.revision, initial.state.revision + 1)
         XCTAssertEqual(final.lots.map(\.name), ["Dry beans"])
+        XCTAssertEqual(final.lots.first?.namedPlace, name)
+        do {
+            _ = try await repo.reviewReceipt(conflicting, expected: final.state, at: now)
+            XCTFail("A conflicting location must return to review")
+        } catch PantryReceiptError.changedEvidence {}
         another.lines[0].treatment = .add; another.lines[0].received = "1"; another.lines[0].usable = "1"
         let reviewedAnother = try await repo.reviewReceipt(another, expected: final.state, at: now)
         do {

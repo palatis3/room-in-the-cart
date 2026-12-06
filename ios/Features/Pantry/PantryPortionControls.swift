@@ -12,7 +12,7 @@ struct PantryPortionControls: View {
     @State private var moveUnit: UnitOfMeasure?
     @State private var discarded = ""
     @State private var reason = ""
-    @State private var destination = InventoryLocation.freezer
+    @State private var destination: InventoryLocation?
 
     private var free: Quantity? { model.snapshot?.availability.lots.first { $0.id == lot.id }?.free }
     private var moveAmount: Quantity? { try? DinnerEntry.quantity(moved, unit: moveUnit ?? lot.unit) }
@@ -35,15 +35,18 @@ struct PantryPortionControls: View {
                     ForEach(UnitOfMeasure.allCases.filter { $0.dimension == lot.unit.dimension }, id: \.self) { Text(pantryUnit($0)).tag($0) }
                 }
                 Picker(pantryText("Move to"), selection: $destination) {
-                    ForEach(InventoryLocation.allCases.filter { $0 != lot.location }, id: \.self) { Text(pantryLocationName($0)).tag($0) }
+                    Text(pantryText("Choose a place")).tag(nil as InventoryLocation?)
+                    ForEach(InventoryLocation.allCases.filter { $0 != lot.location }, id: \.self) {
+                        Text(pantryLocationName($0)).tag(Optional($0))
+                    }
                 }
                 Button(pantryText("Review transfer")) {
-                    guard let moveAmount else { return }
+                    guard let moveAmount, let destination, destination != lot.location else { return }
                     Task { await model.preparePortion(.split(amount: moveAmount, destination: destination, lotID: UUID(),
                                                               eventID: UUID(), observationID: UUID()), from: lot) }
-                }.disabled(!canMove)
+                }.disabled(!canMove || destination == nil || destination == lot.location)
             } else { Text(pantryText("Recount this batch and review its reservations before moving part of it.")) }
-        }.onAppear { if destination == lot.location { destination = .cupboard } }
+        }.onChange(of: lot.location) { _, _ in destination = nil }
         DisclosureGroup(pantryText("Discarded"), isExpanded: $discarding) {
             TextField(pantryText("Amount discarded (optional)") + " · " + pantryUnit(lot.unit), text: $discarded)
             TextField(pantryText("Reason (optional)"), text: $reason)

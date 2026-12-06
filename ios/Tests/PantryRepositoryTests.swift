@@ -43,8 +43,9 @@ final class PantryRepositoryTests: XCTestCase {
         try await activate(store)
         let repo = PantryRepository(store: store, authorize: { true })
         let id = UUID(), firstObservation = UUID()
+        let originalPlace = InventoryNamedPlace(storage: "Repisa", drawer: "Cajón 2")
         let seed = InventoryLotSeed(foodID: UUID(), name: "Oats", source: .manual(originID: store.workspaceID, sourceID: id),
-                                    location: .fridge, unit: .count, count: .unknown)
+                                    location: .fridge, unit: .count, count: .unknown, namedPlace: originalPlace)
         let create = InventoryCommand(id: UUID(), originID: store.workspaceID, lotID: id, eventID: UUID(),
                                       expectedRevision: nil, occurredAt: now, change: .create(seed, observationID: firstObservation))
         var current = try await repo.apply(create, reviewedInventoryRevision: 1, at: now).current
@@ -56,6 +57,8 @@ final class PantryRepositoryTests: XCTestCase {
         let moved = try XCTUnwrap(current.lots.first)
         let initial = try await repo.initialPlacement(of: moved, basis: current.state)
         XCTAssertEqual(initial?.location, .fridge)
+        XCTAssertEqual(initial?.namedPlace, originalPlace)
+        XCTAssertNil(moved.namedPlace)
         XCTAssertEqual(initial?.addedAt, now)
         let observed = InventoryCountRevision(count: .someLeft, observationID: UUID(), observedAt: now, countWording: "about half")
         current = try await repo.apply(change(create, revision: 2, .revise(.init(observation: observed))),

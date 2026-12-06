@@ -101,7 +101,7 @@ struct PantrySetupView: View {
                             if startsEmpty && destination == .home {
                                 VStack(alignment: .leading, spacing: 12) {
                                     PantryJournalHeading(title: pantryText("Food at home"), isEmpty: true)
-                                    Text(pantryText("Keep track of what’s in your fridge, freezer and cupboards."))
+                                    Text(pantryText("Add food where you keep it. Dinner ideas update as your pantry changes."))
                                         .foregroundStyle(Theme.secondary)
                                     Button(pantryText("Add my first food")) {
                                         Task { await perform(.apply, opening: .add) }

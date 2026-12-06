@@ -99,6 +99,60 @@ import RecordArchive
         XCTAssertNil(projection.lots.first?.free)
     }
 
+    func testNamedPlaceAndSpreadsheetHistorySurvivesBothArchiveReadersAndRestore() throws {
+        func evidence(_ note: String) -> InventorySpreadsheetRow {
+            .init(sourceName: "Kitchen", rowKey: "row-1", label: "Corn", quantity: "", unit: "",
+                  barcode: "", date: "", location: "Freezer", category: "", note: note)
+        }
+        let origin = UUID(), id = UUID(), name = InventoryNamedPlace(storage: "Repisa", drawer: "Cajón 2")
+        let seed = InventoryLotSeed(foodID: id, name: "Corn", source: .manual(originID: origin, sourceID: id),
+                                    location: .freezer, unit: .count, count: .unknown, spreadsheetRow: evidence("First"))
+        let changes: [InventoryChange] = [
+            .create(seed, observationID: UUID()), .revise(.init(placeEdit: .assign(name))),
+            .revise(.init(placeEdit: .clear)), .revise(.init(placeEdit: .assign(name))),
+            .revise(.init(spreadsheetRow: evidence("Edited")))
+        ]
+        var head: InventoryLot?
+        var events: [InventoryEvent] = []
+        var observations: [InventoryObservation] = []
+        for change in changes {
+            let command = InventoryCommand(id: UUID(), originID: origin, lotID: id, eventID: UUID(),
+                expectedRevision: head?.revision, occurredAt: now, change: change)
+            let prepared = try InventoryEngine.prepare(command, current: head, at: now)
+            head = prepared.lot
+            events.append(prepared.event)
+            if let observation = prepared.observation { observations.append(observation) }
+        }
+        let lot = try XCTUnwrap(head)
+        XCTAssertEqual(observations.count, 1)
+        XCTAssertEqual(lot.physicalBasis, 1)
+        let source = PantryArchiveCodec.Snapshot(descriptor: .init(originID: origin, inventoryRevision: lot.revision,
+            capturedAt: now), lots: [lot], observations: observations, events: events, reservations: [],
+            sourceLinks: [.init(lotID: id, source: seed.source)], history: [])
+        let decoded = try PantryArchiveCodec.decode(PantryArchiveCodec.encode(source))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let index = try PantryArchiveIndex(url: url)
+        let items = decoded.lots.map(PantryArchiveCodec.Item.lot) + decoded.events.map(PantryArchiveCodec.Item.event)
+            + decoded.observations.map(PantryArchiveCodec.Item.observation) + decoded.sourceLinks.map(PantryArchiveCodec.Item.sourceLink)
+        for (ordinal, item) in items.enumerated() { try index.append(item, ordinal: ordinal, at: now) }
+        try index.validate(descriptor: decoded.descriptor)
+        try index.close()
+        let restored = try PantryArchiveRestore.prepare(decoded, newOriginID: UUID(), restorationID: UUID(), at: now)
+        XCTAssertEqual(restored.lots.first?.namedPlace, name)
+        XCTAssertEqual(restored.lots.first?.spreadsheetRow, evidence("Edited"))
+        XCTAssertEqual(restored.lots.first?.count, .unknown)
+        XCTAssertEqual(restored.lots.first?.confirmedAt, lot.confirmedAt)
+        let encoded = try JSONEncoder().encode(events[1])
+        var malformed = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        for revision in [InventoryLotRevision(location: .fridge, placeEdit: .clear),
+                         InventoryLotRevision(placeEdit: .assign(.init(storage: ""))), InventoryLotRevision()] {
+            malformed["change"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(InventoryChange.revise(revision)))
+            let event = try JSONDecoder().decode(InventoryEvent.self, from: JSONSerialization.data(withJSONObject: malformed))
+            XCTAssertThrowsError(try PantryArchiveCodec.validateEventShape(event))
+        }
+    }
+
     func testCompleteGraphRoundTripPreservesObservationHistoryAndPhysicalSource() throws {
         let original = try snapshot(), lot = try XCTUnwrap(original.lots.first)
         let command = InventoryCommand(id: UUID(), originID: original.descriptor.originID, lotID: lot.id, eventID: UUID(),

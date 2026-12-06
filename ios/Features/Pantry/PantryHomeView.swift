@@ -69,7 +69,7 @@ struct PantryHomeView: View {
     var openTools: Binding<Bool>? = nil
     var openShelfLot: ((UUID) -> Void)? = nil
     @State private var sheet: PantrySheet?
-    @State private var selectedLocation: InventoryLocation?
+    @State private var shelfFilter = PantryShelfFilter.all
     @State private var openMealIdeas = false
     @ObservedObject private var digestStore = PantryDigestStore.shared
     @Environment(\.scenePhase) private var scene
@@ -105,7 +105,7 @@ struct PantryHomeView: View {
         let access: PantryDigestAccess
         var selectedLotID: UUID?
         var selectedCheckDay: String?
-        var location: InventoryLocation?
+        var filter: PantryShelfFilter
     }
     @AccessibilityFocusState private var checkFocused: Bool
     @AccessibilityFocusState private var focusedLot: UUID?
@@ -150,7 +150,7 @@ struct PantryHomeView: View {
 
     private func revealLot(_ id: UUID, reader: ScrollViewProxy) {
         guard accessAllowed, model.phase == .ready, model.snapshot?.lots.contains(where: { $0.id == id }) == true else { return }
-        selectedLocation = nil
+        shelfFilter = .all
         Task { @MainActor in
             await Task.yield()
             guard accessAllowed, model.phase == .ready, model.snapshot?.lots.contains(where: { $0.id == id }) == true else { return }
@@ -161,16 +161,17 @@ struct PantryHomeView: View {
 
     var body: some View {
         let checks = homeChecks
-        let showsMealShortcut = offersTonight && !checks.isEmpty && !typeSize.isAccessibilitySize
         return shelf(checks: checks)
             .navigationDestination(isPresented: $openMealIdeas) {
                 TonightEntry(pantryDiscovery: true)
             }
             .onChange(of: toolsScope) { _, scope in
                 openMealIdeas = false
+                choosingLocation = false
+                selectedDigest = nil
                 if openToolsScope != scope { openToolsScope = nil }
                 toolResult = nil
-                selectedLocation = nil
+                shelfFilter = .all
             }
             .task(id: digestBasis) {
                 digest = nil
@@ -189,26 +190,18 @@ struct PantryHomeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if accessAllowed && model.phase == .ready && openToolsScope == nil {
-                    if showsMealShortcut {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button { openMealIdeas = true } label: {
-                                Text(pantryText("Meal ideas"))
-                            }
-                            .accessibilityLabel(pantryText("What can I make?"))
-                            .accessibilityIdentifier("pantry.discoverMeals")
-                        }
-                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             openToolsScope = toolsScope
                         } label: {
-                            if typeSize.isAccessibilitySize || widthClass == .compact {
+                            if typeSize.isAccessibilitySize {
                                 Image(systemName: "slider.horizontal.3")
                             } else {
-                                Text(pantryText("Pantry tools"))
+                                Text(pantryText(widthClass == .compact ? "Tools" : "Pantry tools"))
                             }
                         }
                         .accessibilityLabel(pantryText("Pantry tools"))
+                        .accessibilityInputLabels([Text(pantryText("Tools")), Text(pantryText("Pantry tools"))])
                         .accessibilityIdentifier("pantry.moreTools")
                     }
                 }
@@ -234,84 +227,51 @@ struct PantryHomeView: View {
             })) {
                 if let selectedDigest {
                     PantryDigestList(model: selectedDigest.model, access: selectedDigest.access, selectedLotID: selectedDigest.selectedLotID,
-                                    selectedCheckDay: selectedDigest.selectedCheckDay, location: selectedDigest.location)
+                                    selectedCheckDay: selectedDigest.selectedCheckDay, filter: selectedDigest.filter)
                 }
             }
             .privacySensitive()
     }
 
-    @ViewBuilder private var locationFilter: some View {
+    private var locationFilter: some View {
         let title = pantryText("Filter by location")
-        let allLocations = pantryText("All locations")
-        if typeSize.isAccessibilitySize {
-            let value = selectedLocation.map(pantryLocationName) ?? allLocations
-            Button { choosingLocation = true } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.subheadline).foregroundStyle(Theme.secondary)
+        let value = shelfFilter.title
+        return Button { choosingLocation = true } label: {
+            Group {
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title).font(.subheadline).foregroundStyle(Theme.secondary)
+                        filterValue(value)
+                    }
+                } else {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(value)
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.up.chevron.down").imageScale(.small).accessibilityHidden(true)
-                    }
-                    .foregroundStyle(Theme.action)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .accessibilityLabel(title).accessibilityValue(value).accessibilityIdentifier("pantry.locationFilter")
-            .sheet(isPresented: $choosingLocation) {
-                NavigationStack {
-                    JournalList {
-                        locationChoice(nil)
-                        ForEach(InventoryLocation.allCases, id: \.self) { location in
-                            locationChoice(location)
-                        }
-                    }
-                    .navigationTitle(title)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(pantryText("Cancel")) { choosingLocation = false }
-                                .accessibilityLabel(pantryText("Cancel"))
-                                .accessibilityIdentifier("pantry.cancelLocationFilter")
-                        }
+                        Text(pantryText("Your food")).marketJournalTitle(.title3)
+                            .foregroundStyle(Theme.ink).layoutPriority(1)
+                        Spacer(minLength: 6)
+                        filterValue(value).multilineTextAlignment(.trailing)
                     }
                 }
             }
-        } else {
-            Picker(selection: $selectedLocation) {
-                Text(allLocations).tag(nil as InventoryLocation?)
-                ForEach(InventoryLocation.allCases, id: \.self) { location in
-                    Text(pantryLocationName(location)).tag(Optional(location))
-                }
-            } label: {
-                Text(pantryText("Your food")).font(.system(.title3, design: .serif, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title).accessibilityValue(value).accessibilityIdentifier("pantry.locationFilter")
+        .sheet(isPresented: $choosingLocation) {
+            if toolsScope != nil, let lots = model.snapshot?.lots {
+                PantryShelfSelection(selected: $shelfFilter, lots: lots)
             }
-            .accessibilityLabel(title)
-            .accessibilityIdentifier("pantry.locationFilter")
         }
     }
 
-    private func locationChoice(_ location: InventoryLocation?) -> some View {
-        let name = location.map(pantryLocationName) ?? pantryText("All locations")
-        let selected = selectedLocation == location
-        return Button {
-            selectedLocation = location
-            choosingLocation = false
-        } label: {
-            HStack {
-                Text(name)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+    private func filterValue(_ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(verbatim: value).font(.subheadline.weight(.semibold))
+            if typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+            Image(systemName: "chevron.up.chevron.down").imageScale(.small).accessibilityHidden(true)
         }
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .foregroundStyle(Theme.action)
     }
 
     private var showsActionBar: Bool {
@@ -371,7 +331,7 @@ struct PantryHomeView: View {
             }
             Button(pantryText("Choose a batch")) {
                 guard access.authorized() else { return }
-                selectedDigest = DigestSelection(model: model, access: access, selectedCheckDay: item.rule.day.iso8601, location: selectedLocation)
+                selectedDigest = DigestSelection(model: model, access: access, selectedCheckDay: item.rule.day.iso8601, filter: shelfFilter)
             }
             .buttonStyle(PrimaryAction())
             .accessibilityValue(Text(verbatim: count))
@@ -380,7 +340,7 @@ struct PantryHomeView: View {
         } else {
             Button {
                 guard access.authorized() else { return }
-                selectedDigest = DigestSelection(model: model, access: access, selectedLotID: item.lot.id, location: selectedLocation)
+                selectedDigest = DigestSelection(model: model, access: access, selectedLotID: item.lot.id, filter: shelfFilter)
             } label: {
                 HStack(spacing: 12) {
                     Capsule().fill(Theme.action).frame(width: 4).accessibilityHidden(true)
@@ -411,7 +371,7 @@ struct PantryHomeView: View {
 
     private var homeChecks: [PantryDigestDocument.HomeCheck] {
         guard let basis = digestBasis, let digest, digest.basis == basis, let lots = model.snapshot?.lots else { return [] }
-        return digest.document.earliestHomeChecks(lots: lots, now: clock, zone: .current, location: selectedLocation)
+        return digest.document.earliestHomeChecks(lots: lots.filter(shelfFilter.includes), now: clock, zone: .current)
     }
 
     private func pantryList(checks: [PantryDigestDocument.HomeCheck]) -> some View {
@@ -433,13 +393,12 @@ struct PantryHomeView: View {
                     if model.phase == .ready, let snapshot = model.snapshot {
                         Section {
                             VStack(alignment: .leading, spacing: 10) {
-                                PantryJournalHeading(title: pantryText("Food at home"), isEmpty: snapshot.lots.isEmpty)
-                                BrandScopeLabel(recoveredHistoryAccess == nil ? pantryText("Private · On this iPhone") : recordsText("Recovered workspace"), systemImage: recoveredHistoryAccess == nil ? "lock" : "archivebox")
+                                if snapshot.lots.isEmpty { PantryJournalHeading(title: pantryText("Food at home"), isEmpty: true) }
+                                BrandScopeLabel(recoveredHistoryAccess == nil ? pantryText("Private · On this iPhone") : recordsText("Recovered workspace"), systemImage: recoveredHistoryAccess == nil ? "lock" : "archivebox", showsSelection: true)
                                 if snapshot.lots.isEmpty {
                                     Text(pantryText("No food recorded here.")).foregroundStyle(Theme.secondary)
                                 }
                                 if !showsActionBar { addFood }
-                                else { Rectangle().fill(Theme.action.opacity(0.65)).frame(height: 1).accessibilityHidden(true) }
                                 receiptEntry
                             }
                             .padding(.vertical, 4)
@@ -448,13 +407,19 @@ struct PantryHomeView: View {
                         if let digestAccess, let first = checks.first {
                             Section { checkCard(first, checks: checks, access: digestAccess) }
                         }
-                        if offersTonight, checks.isEmpty || typeSize.isAccessibilitySize {
+                        if offersTonight {
                             Section {
                                 Button { openMealIdeas = true } label: {
-                                    HStack {
-                                        if let mealPreview { mealPreview } else { PantryDinnerLabel() }
+                                    HStack(spacing: 12) {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            if let mealPreview { mealPreview } else { PantryDinnerLabel() }
+                                            if shelfFilter != .all {
+                                                Text(pantryText("Uses food from all locations"))
+                                                    .font(.footnote.weight(.medium)).foregroundStyle(Theme.secondary)
+                                            }
+                                        }
                                         Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
-                                            .foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                                            .foregroundStyle(Theme.action).accessibilityHidden(true)
                                     }.contentShape(Rectangle())
                                 }.buttonStyle(.plain).accessibilityIdentifier("pantry.discoverMeals")
                             }
@@ -465,49 +430,17 @@ struct PantryHomeView: View {
                                     PantryVoiceView(model: model, household: household, origin: snapshot.state.workspaceID)
                                 } label: {
                                     Label(pantryText("Record food I used"), systemImage: "waveform")
+                                        .font(.body.weight(.semibold)).foregroundStyle(Theme.action)
+                                        .frame(minHeight: 44)
                                 }
                                 .disabled(!model.canEdit)
                                 .accessibilityIdentifier("pantry.recordFoodUse")
                             }
-                            locationFilter
                         }
-                        ForEach(InventoryLocation.allCases, id: \.self) { location in
-                            let lots = snapshot.lots.filter { $0.location == location }.sorted {
-                                $0.name == $1.name ? $0.id.uuidString < $1.id.uuidString : $0.name.localizedStandardCompare($1.name) == .orderedAscending
-                            }
-                            let names = Dictionary(grouping: lots, by: { $0.name.lowercased() })
-                            if (selectedLocation == location || selectedLocation == nil && !lots.isEmpty) && !snapshot.lots.isEmpty {
-                                Section {
-                                    if lots.isEmpty { Text(pantryText("No food recorded here.")).foregroundStyle(Theme.secondary) }
-                                    ForEach(lots) { lot in
-                                        let label = PantryShelfLotLabel(lot: lot, availability: snapshot.availability.lots.first { $0.id == lot.id },
-                                                                        distinguishesBatches: (names[lot.name.lowercased()]?.count ?? 0) > 1)
-                                        Group {
-                                            if let openShelfLot {
-                                                Button { openShelfLot(lot.id) } label: {
-                                                    HStack {
-                                                        label
-                                                        Spacer(minLength: 4)
-                                                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
-                                                            .foregroundStyle(Theme.secondary).accessibilityHidden(true)
-                                                    }.contentShape(Rectangle())
-                                                }
-                                            } else {
-                                                NavigationLink {
-                                                    PantryLotEntryView(model: model, lotID: lot.id, accessAllowed: accessAllowed, offersTonight: offersTonight,
-                                                                       household: household, recoveredHistoryAccess: recoveredHistoryAccess)
-                                                } label: { label }
-                                            }
-                                        }
-                                        .accessibilityIdentifier("pantry.lot.\(lot.id)")
-                                        .accessibilityFocused($focusedLot, equals: lot.id)
-                                        .id(lot.id)
-                                    }
-                                } header: {
-                                    Label(pantryLocationName(location), systemImage: location == .fridge ? "refrigerator" : location == .freezer ? "snowflake" : "cabinet")
-                                }
-                            }
-                        }
+                        locationFilter
+                            .listRowBackground(Theme.canvas)
+                            .listRowSeparator(.hidden)
+                        shelfRows(snapshot)
                     } else {
                         Section { Text(pantryPhase(model.phase)) }
                     }
@@ -518,14 +451,54 @@ struct PantryHomeView: View {
                         }
                     }
                     if model.busy { ProgressView(pantryText("Working…")) }
-                }
+                }.listSectionSpacing(12)
             } else { Text(pantryText("Unlock the authorized private workspace to view pantry food.")) }
+        }
+    }
+
+    @ViewBuilder private func shelfRows(_ snapshot: PantryRepository.Snapshot) -> some View {
+        let groups = shelfFilter.groups(in: snapshot.lots)
+        if groups.isEmpty && !snapshot.lots.isEmpty {
+            Section {
+                Text(pantryText("No food recorded here.")).foregroundStyle(Theme.secondary)
+                Button(pantryText("Show all food")) { shelfFilter = .all }
+                    .accessibilityIdentifier("pantry.clearFilter")
+            }
+        }
+        ForEach(groups) { group in
+            Section {
+                ForEach(group.lots) { lot in
+                    let label = PantryShelfLotLabel(lot: lot, availability: snapshot.availability.lots.first { $0.id == lot.id },
+                        distinguishesBatches: group.repeatedNames.contains(lot.name.lowercased()))
+                    Group {
+                        if let openShelfLot {
+                            Button { openShelfLot(lot.id) } label: {
+                                HStack {
+                                    label
+                                    Spacer(minLength: 4)
+                                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                                        .foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                                }.contentShape(Rectangle())
+                            }
+                        } else {
+                            NavigationLink {
+                                PantryLotEntryView(model: model, lotID: lot.id, accessAllowed: accessAllowed, offersTonight: offersTonight,
+                                                   household: household, recoveredHistoryAccess: recoveredHistoryAccess)
+                            } label: { label }
+                        }
+                    }
+                    .accessibilityIdentifier("pantry.lot.\(lot.id)")
+                    .accessibilityFocused($focusedLot, equals: lot.id)
+                    .id(lot.id)
+                }
+            } header: {
+                Label(group.id.shortPath, systemImage: group.symbol).textCase(nil)
+                    .font(.headline).foregroundStyle(Theme.ink)
+            }
         }
     }
 }
 
-/// Tool navigation retains the shelf and its selection. Only a successful "show saved batch"
-/// returns to a different shelf position, identified by the saved lot in this same workspace.
 private struct PantryToolsDirectory: View {
     @ObservedObject var model: PantryModel
     let origin: UUID
@@ -633,31 +606,31 @@ private struct PantryToolsDirectory: View {
                 Button {
                     countingShelf = digestAccess
                 } label: {
-                    WorkingRouteLabel(pantryText("Count one shelf"), systemImage: "checklist")
+                    WorkingRouteLabel(pantryText("Count one shelf"), detail: pantryText("Check what’s there and correct the amounts."), systemImage: "checklist")
                 }.accessibilityIdentifier("pantry.shelfCount")
                 Button {
                     checkingDates = digestAccess
                 } label: {
-                    WorkingRouteLabel(pantryText("My check dates"), systemImage: "calendar")
+                    WorkingRouteLabel(pantryText("My check dates"), detail: pantryText("See which foods you wanted to check first."), systemImage: "calendar")
                 }.accessibilityIdentifier("pantry.allCheckDates")
                 NavigationLink {
                     PantryStandingChecksView(scope: digestAccess.scope)
                 } label: {
-                    WorkingRouteLabel(pantryText("Schedule a stock check"), systemImage: "repeat")
+                    WorkingRouteLabel(pantryText("Schedule a stock check"), detail: pantryText("Choose when to revisit a shelf."), systemImage: "repeat")
                 }.accessibilityIdentifier("pantry.standingChecks")
                 NavigationLink {
                     PantryMinimumsView(model: model, scope: digestAccess.scope)
                 } label: {
-                    WorkingRouteLabel(pantryText("Staple minimums"), systemImage: "slider.horizontal.3")
+                    WorkingRouteLabel(pantryText("Staple minimums"), detail: pantryText("Set how much you like to keep on hand."), systemImage: "slider.horizontal.3")
                 }
             }
             if offersStaplePrompts && model.supportsReceiptAliases {
                 NavigationLink { PantryStaplesView(model: model) } label: {
-                    WorkingRouteLabel(pantryText("Running-low staples"), systemImage: "basket")
+                    WorkingRouteLabel(pantryText("Running-low staples"), detail: pantryText("See which staples may need a refill."), systemImage: "basket")
                 }.accessibilityIdentifier("pantry.staples")
             }
             NavigationLink { PantryNamedPlacesView(model: model, origin: origin) } label: {
-                WorkingRouteLabel(pantryText("Named pantry places"), systemImage: "cabinet")
+                WorkingRouteLabel(pantryText("Named pantry places"), detail: pantryText("Label shelves, drawers and other spots."), systemImage: "cabinet")
             }.accessibilityIdentifier("pantry.namedPlaces")
             if recoveredAccess == nil {
                 PantryShelfPhotoLink(expectedOrigin: origin, detail: pantryText("Keep a private photo for reference."))
@@ -668,11 +641,11 @@ private struct PantryToolsDirectory: View {
     private var purchases: some View {
         Section(pantryText("Receipts and purchases")) {
             Button { sheet = .prices } label: {
-                WorkingRouteLabel(pantryText("Receipt history"), systemImage: pantryReceiptSymbol)
+                WorkingRouteLabel(pantryText("Receipt history"), detail: pantryText("Reopen past receipts and check prices."), systemImage: pantryReceiptSymbol)
             }.disabled(!model.canEdit).accessibilityIdentifier("pantry.receiptHistory")
             if model.supportsReceiptAliases {
                 Button { sheet = .aliases } label: {
-                    WorkingRouteLabel(pantryText("Saved receipt spellings"), systemImage: "textformat")
+                    WorkingRouteLabel(pantryText("Saved receipt spellings"), detail: pantryText("See how store abbreviations match your food."), systemImage: "textformat")
                 }
             }
             if !model.recentPurchases.isEmpty {
@@ -1066,9 +1039,6 @@ private struct PantryShelfLotLabel: View {
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let place = lot.namedPlace {
-                Text(verbatim: pantryPlacePath(lot.location, place)).font(.caption).foregroundStyle(Theme.secondary)
-            }
             if let availability, availability.issues.isEmpty, let held = availability.held, held.amount > .zero {
                 Text(pantryFormat("%@ reserved · %@ available", pantryQuantity(held), pantryQuantity(availability.free)))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -1176,7 +1146,7 @@ private struct PantryLotView: View {
 
     private func observationTitle(_ lot: InventoryLot) -> String {
         if let initialPlacement, initialPlacement.observationID == lot.observationID {
-            return pantryFormat("Added to %@", pantryLocationName(initialPlacement.location))
+            return pantryFormat("Added to %@", pantryPlacePath(initialPlacement.location, initialPlacement.namedPlace))
         }
         return pantryText(lot.count.quantity != nil ? "Last quantity confirmation" : "Last recorded observation")
     }
@@ -1273,8 +1243,10 @@ private struct PantryLotView: View {
                 }
                 PantryLotFoodKeeperSection(model: model, lot: lot, accessAllowed: accessAllowed)
                 if offersTonight, let originID = model.snapshot?.state.workspaceID {
-                    NavigationLink(tonightText("Find meals that use this batch")) {
-                        TonightEntry(batch: .init(originID: originID, lotID: lot.id))
+                    NavigationLink {
+                        TonightEntry(batch: .init(originID: originID, lotID: lot.id), pantryDiscovery: true)
+                    } label: {
+                        WorkingRouteLabel(tonightText("Find meals that use this batch"), detail: lot.name, systemImage: "fork.knife")
                     }.accessibilityIdentifier("pantry.batch.meals")
                 }
                 PantryReservationSection(model: model, lot: lot, availabilityNeedsReview: availabilityNeedsReview,
@@ -1282,6 +1254,17 @@ private struct PantryLotView: View {
                     .id(lot.id)
                 Section {
                     action("Opened now", .opened).accessibilityIdentifier("pantry.opened")
+                    if let origin = model.snapshot?.state.workspaceID {
+                        NavigationLink {
+                            PantryNamedPlacesView(model: model, origin: origin, initialLot: lot)
+                        } label: {
+                            WorkingRouteLabel(pantryText("Change shelf or drawer"), detail: pantryPlacePath(lot.location, lot.namedPlace), systemImage: "cabinet")
+                        }.accessibilityIdentifier("pantry.lot.place")
+                    }
+                    Text(pantryText(lot.namedPlace == nil
+                        ? "After moving food, check the storage guide again."
+                        : "Moving to another storage type clears this shelf or drawer. Check the storage guide again."))
+                        .font(.footnote).foregroundStyle(Theme.secondary)
                     ForEach(InventoryLocation.allCases.filter { $0 != lot.location }, id: \.self) { location in
                         Button(pantryFormat("Move to %@", pantryLocationName(location))) {
                             Task { await model.prepare(lotID: lotID, action: .move(location)) }
@@ -1354,6 +1337,7 @@ private struct PantryFoodEditor: View {
     var sourceShelf: PantryShelfCount? = nil
     var finishScan: ((UUID) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     private struct ProductScan: Identifiable { let id: UUID }
     @State private var productScan: ProductScan?
     @State private var initialized = false
@@ -1361,66 +1345,194 @@ private struct PantryFoodEditor: View {
     @State private var name = ""
     @State private var amount = ""
     @State private var unit = UnitOfMeasure.count
-    @State private var location = InventoryLocation.cupboard
+    @State private var place: PantryPlace?
+    @State private var checkedAmount = false
     private enum Field { case name, amount }
     @FocusState private var editing: Field?
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @AccessibilityFocusState private var amountErrorFocused: Bool
+    @AccessibilityFocusState private var placeFocused: Bool
+
     private var lot: InventoryLot? { lotID.flatMap { id in model.snapshot?.lots.first { $0.id == id } } }
-    private var foods: [InventoryLot] {
-        var seen = Set<UUID>()
-        return (model.snapshot?.lots ?? []).sorted { $0.id.uuidString < $1.id.uuidString }.filter { seen.insert($0.foodID).inserted }
+    private var lots: [InventoryLot] { model.snapshot?.lots ?? [] }
+    private var canChooseFood: Bool { lotID == nil && reviewedFood == nil }
+    private var canChoosePlace: Bool { lotID == nil || purchase != nil }
+    // Recent purchases can change physical zone only. Returning to the original
+    // zone preserves the remembered place, just as the inventory revision does.
+    private var placeSelection: Binding<PantryPlace?> {
+        Binding(get: { place }, set: { choice in
+            if purchase != nil, let lot, choice?.location == lot.location {
+                place = PantryPlace(location: lot.location, namedPlace: lot.namedPlace)
+            } else {
+                place = choice
+            }
+        })
     }
-    // Return to an unfinished manual entry even when a separate scan succeeds.
+    private var isRecount: Bool { lotID != nil && purchase == nil }
+    private var isBlank: Bool { amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var invalidAmount: Bool {
+        amount.utf8.count > 64 || (!isBlank && (try? DinnerEntry.quantity(amount, unit: unit)) == nil)
+    }
+    private var hasFood: Bool {
+        if lotID != nil { return lot != nil }
+        if reviewedFood != nil { return true }
+        if let existingFoodID { return lots.contains { $0.foodID == existingFoodID } }
+        return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    private var canReview: Bool {
+        accessAllowed && model.canEdit && hasFood && (!canChoosePlace || place != nil) && (!isRecount || !isBlank)
+    }
+
+    // A nested scan can close a pristine add sheet, but must never discard a manual draft.
     private var finishScanFromEmptyEditor: ((UUID) -> Void)? {
         guard name.isEmpty, amount.isEmpty, existingFoodID == nil, unit == .count,
-              location == (initialLocation ?? .cupboard) else { return nil }
+              place == initialLocation.map({ PantryPlace(location: $0) }) else { return nil }
         return finishScan
-    }
-    private var scanProductsLabel: some View {
-        Label(pantryText("Scan products"), systemImage: "barcode.viewfinder")
-    }
-
-    @ViewBuilder private var storagePicker: some View {
-        let title = pantryText("Storage location")
-        let picker = Picker(title, selection: $location) {
-            ForEach(InventoryLocation.allCases, id: \.self) { Text(pantryLocationName($0)).tag($0) }
-        }
-        if typeSize.isAccessibilitySize {
-            journalStackedMenu(title, value: pantryLocationName(location), id: "pantry.foodLocation") {
-                picker.pickerStyle(.inline)
-            }
-        } else {
-            picker.accessibilityIdentifier("pantry.foodLocation")
-        }
-    }
-
-    @ViewBuilder private var foodIdentityFields: some View {
-        if let reviewedFood {
-            LabeledContent(pantryText("Food identity"), value: reviewedFood.name)
-        } else {
-            if !foods.isEmpty {
-                Picker(pantryText("Food"), selection: $existingFoodID) {
-                    Text(pantryText("New food")).tag(nil as UUID?)
-                    ForEach(foods) { food in
-                        Text(food.name + " · " + food.foodID.uuidString.suffix(8)).tag(Optional(food.foodID))
-                    }
-                }
-            }
-            if existingFoodID == nil {
-                WorkingField(pantryText("Food name")) {
-                    TextField("", text: $name)
-                        .textFieldStyle(WorkingInputStyle())
-                        .focused($editing, equals: .name)
-                        .accessibilityIdentifier("pantry.foodName")
-                }
-                .contentShape(Rectangle())
-                .simultaneousGesture(TapGesture().onEnded { editing = .name })
-            }
-        }
     }
 
     private var editorTitle: String {
-        pantryText(purchase != nil ? "Review recent purchase" : lotID == nil ? "Add food" : "Recount food")
+        pantryText(purchase != nil ? "Review recent purchase" : isRecount ? "Recount food" : "Add food")
+    }
+
+    private var batchChoice: some View {
+        NavigationLink {
+            PantryBatchFoodChoices(model: model, selection: $existingFoodID)
+        } label: {
+            if let existingFoodID {
+                WorkingRouteLabel(pantryText("Another batch of"),
+                                  detail: lots.first { $0.foodID == existingFoodID }?.name ?? pantryText("Food unavailable"))
+            } else {
+                WorkingRouteLabel(pantryText("Add another batch"), detail: pantryText("Choose a food already in My Pantry"))
+            }
+        }
+        .accessibilityIdentifier("pantry.chooseExistingFood")
+    }
+
+    @ViewBuilder private var identity: some View {
+        if let purchase {
+            Section {
+                Text(verbatim: purchase.reviewedFood.name).font(.headline)
+                LabeledContent(pantryText("Received quantity"), value: pantryQuantity(purchase.received))
+            }
+        } else if let lot {
+            Section {
+                PantryBatchHeading(lot: lot)
+                LabeledContent(pantryText("Previously recorded"), value: pantryCount(lot.count, estimate: lot.countWording))
+            }
+        } else if let reviewedFood {
+            WorkingRecordHeading(reviewedFood.name, detail: pantryText("New batch"), systemImage: "shippingbox")
+        } else if existingFoodID != nil {
+            batchChoice
+        } else {
+            WorkingField(pantryText("Food name")) {
+                TextField("", text: $name, prompt: Text(pantryText("For example, apples")))
+                    .textFieldStyle(WorkingInputStyle())
+                    .focused($editing, equals: .name)
+                    .submitLabel(.done)
+                    .onSubmit { editing = nil }
+                    .accessibilityIdentifier("pantry.foodName")
+            }
+            .contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded { editing = .name })
+        }
+    }
+
+    private var amountField: some View {
+        Section {
+            WorkingField(pantryText(isRecount || purchase != nil ? "Amount remaining" : "Amount, if known")) {
+                TextField("", text: $amount, prompt: Text(pantryText(isRecount ? "For example, 1/2" : "Leave blank if unknown")))
+                    .textFieldStyle(WorkingInputStyle())
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .focused($editing, equals: .amount)
+                    .submitLabel(.done)
+                    .onSubmit { editing = nil }
+                    .accessibilityIdentifier("pantry.amount")
+            }
+            // iOS 17 includes the caption in the editable row's accessibility frame.
+            .contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded { editing = .amount })
+        } footer: {
+            if checkedAmount && invalidAmount {
+                Text(pantryText(isRecount ? "Enter a number like 1, 0.5 or 1/2." : "Enter a number like 1, 0.5 or 1/2, or leave it blank."))
+                    .foregroundStyle(Theme.error)
+                    .accessibilityIdentifier("pantry.amountError")
+                    .accessibilityFocused($amountErrorFocused)
+            } else {
+                Text(pantryText(isRecount ? "Enter the total left in this batch. Enter 0 if none is left." :
+                                    "Leave blank if unsure. Enter 0 if none is left."))
+            }
+        }
+    }
+
+    @ViewBuilder private var unitField: some View {
+        if purchase != nil {
+            LabeledContent(pantryText("Unit"), value: pantryEntryUnit(unit))
+        } else {
+            Section {
+                PantryUnitPicker(selection: $unit, id: "pantry.foodUnit")
+            } footer: {
+                Text(unit == .count
+                     ? pantryText("Count items like 3 apples or 2 eggs. Choose Weight for pounds or Volume for cups.")
+                     : pantryFormat("For example, %@. Changing the unit keeps the number you typed.", pantryUnitExample(unit)))
+            }
+        }
+    }
+
+    @ViewBuilder private var alternatives: some View {
+        if canChooseFood, let origin = model.snapshot?.state.workspaceID {
+            if existingFoodID != nil {
+                Button(pantryText("Enter a new food")) { existingFoodID = nil }
+                    .frame(minHeight: 44).accessibilityIdentifier("pantry.newFood")
+            } else if !lots.isEmpty {
+                batchChoice
+            }
+            if #available(iOS 18, *) {
+                NavigationLink {
+                    PantryProductBatchView(model: model, workspaceID: origin, sourceShelf: sourceShelf, didFinishWithLot: finishScanFromEmptyEditor)
+                } label: { scanLabel }
+            } else {
+                // Present independently of the editor's form on iOS 17.
+                Button { productScan = ProductScan(id: origin) } label: { scanLabel }
+            }
+        }
+    }
+
+    private var scanLabel: some View {
+        Text(pantryText("Scan products")).font(.headline).foregroundStyle(Theme.action)
+            .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+    }
+
+    private func prepare() {
+        checkedAmount = true
+        guard !invalidAmount else {
+            editing = .amount
+            amountErrorFocused = true
+            return
+        }
+        guard canReview else { return }
+        editing = nil
+        Task {
+            if let purchase, let place {
+                await model.prepareRecentPurchase(purchase, amount: amount, location: place.location)
+            } else if let lotID {
+                await model.prepare(lotID: lotID, action: .recount(amount, unit))
+            } else if let place {
+                await model.prepareNewFood(name: name, existingFoodID: existingFoodID, reviewedFood: reviewedFood,
+                                           location: place.location, amount: amount, unit: unit, namedPlace: place.namedPlace)
+            }
+        }
+    }
+
+    private func seed() {
+        guard !initialized else { return }
+        initialized = true
+        if let lot {
+            amount = lot.count.quantity?.amount.description ?? ""
+            unit = lot.unit
+            place = PantryPlace(location: lot.location, namedPlace: lot.namedPlace)
+        } else if let initialLocation {
+            place = PantryPlace(location: initialLocation)
+        }
     }
 
     var body: some View {
@@ -1431,89 +1543,127 @@ private struct PantryFoodEditor: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("pantry.foodEditorHeading")
                 }
-                if lotID == nil, reviewedFood == nil, let origin = model.snapshot?.state.workspaceID {
-                    if #available(iOS 18, *) {
-                        NavigationLink {
-                            PantryProductBatchView(model: model, workspaceID: origin, sourceShelf: sourceShelf, didFinishWithLot: finishScanFromEmptyEditor)
-                        } label: { scanProductsLabel }
-                    } else {
-                        // Present independently of the editor’s form on iOS 17.
-                        Button { productScan = ProductScan(id: origin) } label: { scanProductsLabel }
-                    }
+                identity
+                amountField
+                unitField
+                if canChoosePlace && editing == nil {
+                    PantryPlacePicker(selection: placeSelection, lots: lots, id: "pantry.foodLocation", physicalOnly: purchase != nil)
+                        .accessibilityFocused($placeFocused)
                 }
-                if let lot, purchase == nil {
-                    Section {
-                        PantryBatchHeading(lot: lot)
-                        LabeledContent(pantryText("Previously recorded"), value: pantryCount(lot.count, estimate: lot.countWording))
-                    }
-                }
-                if let purchase {
-                    Section {
-                        Text(purchase.reviewedFood.name).font(.headline)
-                        LabeledContent(pantryText("Received quantity"), value: pantryQuantity(purchase.received))
-                        storagePicker
-                    }
-                }
-                Section {
-                    if lotID == nil { foodIdentityFields }
-                    WorkingField(pantryText(purchase == nil ? "Amount, if known" : "Amount remaining")) {
-                        TextField("", text: $amount)
-                            .textFieldStyle(WorkingInputStyle())
-                            .focused($editing, equals: .amount)
-                            .accessibilityIdentifier("pantry.amount")
-                    }
-                    // iOS 17 includes the caption in the editable row’s accessibility frame.
-                    .contentShape(Rectangle())
-                    .simultaneousGesture(TapGesture().onEnded { editing = .amount })
-                    if purchase != nil {
-                        LabeledContent(pantryText("Unit"), value: pantryUnit(unit))
-                    } else {
-                        Picker(pantryText("Unit"), selection: $unit) {
-                            ForEach(UnitOfMeasure.allCases, id: \.self) { Text(pantryUnit($0)).tag($0) }
-                        }.accessibilityIdentifier("pantry.foodUnit")
-                    }
-                    if lotID == nil { storagePicker }
-                } footer: {
-                    if lotID == nil, !foods.isEmpty, reviewedFood == nil {
-                        Text(pantryText("Choose the same food to add another batch of it."))
-                    }
-                    Text(pantryText("Leave blank if unknown. Enter 0 only for confirmed none. Count means individual units, not an assumed package size."))
-                }
+                alternatives
                 if let notice = model.notice { Text(pantryNotice(notice)) }
             } else { Text(pantryText("Unlock the authorized private workspace to view pantry food.")) }
         }
         .navigationTitle(typeSize.isAccessibilitySize ? "" : editorTitle)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(pantryText("Cancel")) { dismiss() }.disabled(model.busy)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button(pantryText("Review")) {
-                    editing = nil
-                    Task {
-                        if let purchase { await model.prepareRecentPurchase(purchase, amount: amount, location: location) }
-                        else if let lotID { await model.prepare(lotID: lotID, action: .recount(amount, unit)) }
-                        else { await model.prepareNewFood(name: name, existingFoodID: existingFoodID, reviewedFood: reviewedFood, location: location, amount: amount, unit: unit) }
-                    }
-                }.disabled(!accessAllowed || !model.canEdit || (lotID == nil && reviewedFood == nil && existingFoodID == nil && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                Button(pantryText("Review"), action: prepare)
+                    .disabled(!canReview)
                     .accessibilityIdentifier("pantry.review")
             }
         }
-        .onAppear {
-            guard !initialized else { return }
-            initialized = true
-            if let lot {
-                amount = lot.count.quantity?.amount.description ?? ""
-                unit = lot.unit
-                location = lot.location
-            } else if let initialLocation {
-                location = initialLocation
+        .onAppear(perform: seed)
+        .onChange(of: editing) { old, new in
+            if old == .amount && new != .amount { checkedAmount = true }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if accessAllowed && model.phase == .ready {
+                // Keep the presenting view mounted if the keyboard resigns during a place sheet.
+                HStack(spacing: 12) {
+                    if canChoosePlace {
+                        PantryPlacePicker(selection: placeSelection, lots: lots, id: "pantry.keyboardPlace",
+                                          physicalOnly: purchase != nil, compact: true, returnToForm: {
+                            editing = nil
+                            Task { @MainActor in
+                                await Task.yield()
+                                if editing == nil && canChoosePlace { placeFocused = true }
+                            }
+                        })
+                    }
+                    Spacer(minLength: 0)
+                    Button(pantryText("Done")) { editing = nil }
+                        .font(.body.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
+                        .accessibilityIdentifier("pantry.editorDone")
+                }
+                .padding(.horizontal).background(.bar)
+                .frame(height: editing == nil ? 0 : nil).clipped()
+                .accessibilityHidden(editing == nil).allowsHitTesting(editing != nil)
             }
         }
         .sheet(item: $productScan) { scan in
             NavigationStack { PantryProductBatchView(model: model, workspaceID: scan.id, sourceShelf: sourceShelf, didFinishWithLot: finishScanFromEmptyEditor) }
         }
         .interactiveDismissDisabled(model.busy)
+        .privacySensitive()
+    }
+}
+
+private struct PantryBatchFoodChoices: View {
+    @ObservedObject var model: PantryModel
+    @Binding var selection: UUID?
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    private struct Choice: Identifiable {
+        let food: InventoryLot
+        let detail: String
+        var id: UUID { food.foodID }
+    }
+
+    private var choices: [Choice] {
+        let grouped = Dictionary(grouping: model.snapshot?.lots ?? [], by: \.foodID)
+        let foods = grouped.values.compactMap { batches in
+            batches.max { lhs, rhs in
+                lhs.confirmedAt == rhs.confirmedAt ? lhs.id.uuidString < rhs.id.uuidString : lhs.confirmedAt < rhs.confirmedAt
+            }
+        }
+        let names = Dictionary(grouping: foods) { $0.name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current) }
+        return foods.map { food in
+            let name = food.name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            let day = food.confirmedAt.formatted(date: .abbreviated, time: .omitted)
+            var detail = pantryPlacePath(food.location, food.namedPlace) + " · " + pantryFormat("Last checked %@", day)
+            if (names[name]?.count ?? 0) > 1 { detail += " · " + food.packageBatchLabel }
+            return Choice(food: food, detail: detail)
+        }.sorted { lhs, rhs in
+            let order = lhs.food.name.localizedStandardCompare(rhs.food.name)
+            return order == .orderedSame ? lhs.id.uuidString < rhs.id.uuidString : order == .orderedAscending
+        }
+    }
+
+    var body: some View {
+        let options = choices
+        let matches = options.filter { query.isEmpty || $0.food.name.localizedStandardContains(query) }
+        JournalList {
+            if model.phase == .ready {
+                Text(pantryText("Choose a food to add a separate batch."))
+                    .foregroundStyle(Theme.secondary).listRowBackground(Color.clear)
+                Section {
+                    ForEach(matches) { choice in
+                        Button {
+                            selection = choice.id
+                            dismiss()
+                        } label: {
+                            WorkingRouteLabel(choice.food.name, detail: choice.detail)
+                        }
+                        .accessibilityAddTraits(choice.id == selection ? .isSelected : [])
+                        .accessibilityIdentifier("pantry.existingFood." + choice.id.uuidString)
+                    }
+                    if matches.isEmpty { Text(pantryText("No matching foods")) }
+                }
+                Button(pantryText("Enter a new food")) {
+                    selection = nil
+                    dismiss()
+                }
+                .frame(minHeight: 44).accessibilityIdentifier("pantry.newFood")
+            }
+        }
+        .navigationTitle(pantryText("Add another batch"))
+        .searchable(text: $query, prompt: Text(pantryText("Food name")))
         .privacySensitive()
     }
 }
@@ -1530,7 +1680,58 @@ private struct PantryReviewView: View {
     @State private var confirming = false
     private var saving: Bool { confirming || (model.busy && model.pending != nil) }
 
-    private var showsTitleInForm: Bool { typeSize >= .xLarge && accessAllowed && model.review != nil && !saving }
+    private var creating: Bool {
+        guard returnsToFoodEditor, let review = model.review, case .create = review.command.change else { return false }
+        return true
+    }
+    private var showsTitleInForm: Bool { (creating || typeSize >= .xLarge) && accessAllowed && model.review != nil && !saving }
+
+    private var editButton: some View {
+        Button(pantryText(returnsToFoodEditor ? "Edit entry" : "Cancel")) {
+            model.cancelReview()
+            if !returnsToFoodEditor { dismiss() }
+        }
+        .disabled(model.busy || model.pending != nil)
+        .accessibilityIdentifier("pantry.cancelReview")
+    }
+
+    private var confirmButton: some View {
+        Button(pantryText(creating ? "Confirm and add" : "Confirm")) {
+            confirming = true
+            Task {
+                defer { confirming = false }
+                await model.confirmReview(acknowledgingReservations: acknowledged)
+            }
+        }
+        .disabled(!accessAllowed || confirming || model.busy || model.pending != nil || model.review == nil ||
+                  (!acknowledged && model.review?.affectedReservations.isEmpty == false))
+        .accessibilityIdentifier("pantry.confirm")
+    }
+
+    private func fact(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.subheadline).foregroundStyle(Theme.secondary)
+            Text(verbatim: value).font(.headline)
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func newBatchSummary(_ lot: InventoryLot, repeated: Bool) -> some View {
+        let amount = lot.count.quantity.map { quantity in
+            quantity.originalLiteral + " " + pantryUnit(quantity.unit, singular: quantity.amount > .zero && quantity.amount <= .one)
+        } ?? pantryText("Amount unknown") + " · " + pantryEntryUnit(lot.unit)
+        return Group {
+            fact(pantryText("Food"), lot.name)
+            fact(pantryText("Amount"), amount)
+                .accessibilityIdentifier("pantry.lotSummary")
+            fact(pantryText("Storage place"), pantryPlacePath(lot.location, lot.namedPlace))
+                .accessibilityIdentifier("pantry.reviewLocation")
+            fact(pantryText("How it will be added"), repeated
+                 ? pantryFormat("Separate batch of %@", lot.name) : pantryText("New batch"))
+        }
+    }
 
     var body: some View {
         WorkingForm {
@@ -1544,21 +1745,30 @@ private struct PantryReviewView: View {
                     }
                 }
                 Section {
-                    PantryLotSummary(lot: review.proposedLot,
-                        availability: review.proposedAvailability.lots.first { $0.id == review.command.lotID },
-                        availabilityNeedsReview: availabilityNeedsReview)
-                    PantryStorageReadout(value: pantryLocationName(review.proposedLot.location))
-                        .accessibilityIdentifier("pantry.reviewLocation")
+                    let lot = review.proposedLot
+                    let availability = review.proposedAvailability.lots.first { $0.id == lot.id }
+                    if creating {
+                        newBatchSummary(lot, repeated: review.before.lots.contains { $0.foodID == lot.foodID })
+                        if availabilityNeedsReview || availability == nil || availability?.issues.contains(where: { $0 != .countUnknown }) == true {
+                            Label(pantryText("Availability needs review. Unknown food is not counted as free."), systemImage: "questionmark.circle")
+                                .foregroundStyle(Theme.warning)
+                        }
+                    } else {
+                        PantryLotSummary(lot: lot, availability: availability, availabilityNeedsReview: availabilityNeedsReview)
+                        PantryStorageReadout(value: pantryPlacePath(lot.location, lot.namedPlace))
+                            .accessibilityIdentifier("pantry.reviewLocation")
+                    }
                     if let opened = review.proposedLot.openedAt {
                         LabeledContent(pantryText("Opened"), value: opened.formatted(date: .abbreviated, time: .shortened))
                     }
                     if let before = review.before.lots.first(where: { $0.id == review.command.lotID }) {
                         LabeledContent(pantryText("Previously recorded"), value: pantryCount(before.count))
-                        LabeledContent(pantryText("Previous location"), value: pantryLocationName(before.location))
+                        LabeledContent(pantryText("Previous location"), value: pantryPlacePath(before.location, before.namedPlace))
                     }
                 } header: {
                     if showsTitleInForm {
                         Text(pantryText("Review food"))
+                            .marketJournalTitle(.title2).textCase(nil)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("pantry.reviewHeading")
                     } else {
@@ -1601,6 +1811,13 @@ private struct PantryReviewView: View {
                     Text(model.pendingWasCommitted ? pantryText("Your change is saved. Retry to finish recovery.") : pantryNotice(notice))
                         .accessibilityIdentifier("pantry.reviewStatus")
                 }
+                if creating && model.pending == nil {
+                    Section {
+                        confirmButton.buttonStyle(PrimaryAction())
+                            .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                        editButton.font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                }
             } else if accessAllowed, let pending = model.pending {
                 Section(pantryText("Review pending save")) {
                     PantryPendingSummary(entry: pending)
@@ -1632,26 +1849,11 @@ private struct PantryReviewView: View {
 
         }
         .navigationTitle(showsTitleInForm ? "" : pantryText("Review food")).navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(returnsToFoodEditor)
+        .navigationBarBackButtonHidden(returnsToFoodEditor && (!creating || model.pending != nil || saving))
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button(pantryText(returnsToFoodEditor ? "Edit entry" : "Cancel")) {
-                    model.cancelReview()
-                    if !returnsToFoodEditor { dismiss() }
-                }
-                .disabled(model.busy || model.pending != nil)
-                .accessibilityIdentifier("pantry.cancelReview")
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button(pantryText("Confirm")) {
-                    confirming = true
-                    Task {
-                        defer { confirming = false }
-                        await model.confirmReview(acknowledgingReservations: acknowledged)
-                    }
-                }
-                    .disabled(!accessAllowed || confirming || model.busy || model.pending != nil || model.review == nil || (!acknowledged && model.review?.affectedReservations.isEmpty == false))
-                    .accessibilityIdentifier("pantry.confirm")
+            if !creating {
+                ToolbarItem(placement: .cancellationAction) { editButton }
+                ToolbarItem(placement: .confirmationAction) { confirmButton }
             }
         }
         .interactiveDismissDisabled(model.busy || model.pending != nil)
@@ -1693,7 +1895,7 @@ private struct PantryPendingSummary: View {
             Text(pantryText("Add food")).font(.headline)
             Text(seed.name)
             Text(pantryCount(seed.count))
-            Text(pantryLocationName(seed.location))
+            Text(pantryPlacePath(seed.location, seed.namedPlace))
         case .count(let count, _):
             Text(pantryText("Recount food")).font(.headline)
             Text(pantryCount(count))

@@ -14,6 +14,57 @@ private actor CatalogTestTransport {
 }
 
 final class PantryProductCatalogTests: XCTestCase {
+    func testPrivateProductDestinationsStayWithTheirOwnRowsAcrossDraftAndReceipt() throws {
+        var batch = PantryProductBatch(workspaceID: UUID())
+        XCTAssertTrue(try batch.addManual(name: "Peas", code: "4006381333931"))
+        batch.locateNewRows(from: 0, on: nil)
+        XCTAssertNil(batch.candidates[0].place)
+        batch.candidates[0].perPack = "2"
+        batch.candidates[0].packages = "2"
+        batch.candidates[0].unit = .cup
+        XCTAssertThrowsError(try batch.draft(merchant: "Market", purchaseDate: Date(), confirmed: true))
+        let label = InventoryNamedPlace(storage: "Repisa", drawer: "Cajón A")
+        batch.candidates[0].place = .init(location: .freezer, namedPlace: label)
+        try batch.separate(batch.candidates[0].id)
+        batch.locateNewRows(from: 1, on: nil)
+        XCTAssertEqual(batch.candidates[1].place, batch.candidates[0].place)
+        batch.candidates[1].place = .init(location: .fridge, namedPlace: label)
+        let restored = try JSONDecoder().decode(PantryProductBatch.self, from: JSONEncoder().encode(batch))
+        let receipt = try restored.draft(merchant: "Market", purchaseDate: Date(), confirmed: true)
+        XCTAssertEqual(receipt.lines.map(\.place), batch.candidates.map(\.place))
+        XCTAssertEqual(receipt.lines.map(\.location), [.freezer, .fridge])
+        XCTAssertEqual(receipt.lines.map(\.namedPlace), [label, label])
+    }
+
+    func testReceivedAndExpiredShelfScansRequireTheirOwnPlaceWithoutRelocatingEarlierRows() throws {
+        let shelf = PantryShelfCount(id: UUID(), name: "Top", location: .fridge, batches: [])
+        let replacement = PantryShelfCount(id: UUID(), name: "Top", location: .fridge, batches: [])
+        var original = PantryProductBatch(workspaceID: UUID(), sourceShelf: shelf)
+        XCTAssertTrue(try original.addManual(name: "Milk", code: "4006381333931"))
+        original.locateNewRows(from: 0, on: shelf)
+        original.candidates[0].perPack = "1"
+        original.candidates[0].packages = "1"
+        original.candidates[0].place = PantryPlace(location: .freezer, namedPlace: .init(storage: "Basket"))
+        for active in [nil, replacement] as [PantryShelfCount?] {
+            var resumed = try JSONDecoder().decode(PantryProductBatch.self, from: JSONEncoder().encode(original))
+            let start = resumed.candidates.count
+            XCTAssertTrue(try resumed.addScan(.init(symbology: "EAN-13", value: "3017620422003")))
+            resumed.locateNewRows(from: start, on: active)
+            resumed.candidates[1].name = "Peas"
+            resumed.candidates[1].perPack = "1"
+            resumed.candidates[1].packages = "1"
+            XCTAssertEqual(resumed.candidates[0], original.candidates[0])
+            XCTAssertNil(resumed.candidates[1].place)
+            XCTAssertThrowsError(try resumed.draft(merchant: "Market", purchaseDate: Date(), confirmed: true))
+            resumed.candidates[1].place = PantryPlace(location: .fridge)
+            let reviewed = try resumed.draft(merchant: "Market", purchaseDate: Date(), confirmed: true)
+            XCTAssertEqual(reviewed.lines.map(\.location), [.freezer, .fridge])
+            try resumed.separate(resumed.candidates[0].id)
+            resumed.locateNewRows(from: 2, on: active)
+            XCTAssertEqual(resumed.candidates[2].place, original.candidates[0].place)
+        }
+    }
+
     func testShelfDefaultsRespectSeparateLotsAndPersistedOverrides() throws {
         let shelf = PantryShelfCount(id: UUID(), name: "Top", location: .fridge, batches: [])
         let other = PantryShelfCount(id: UUID(), name: "Other", location: .cupboard, batches: [])

@@ -9,6 +9,10 @@ private func mealFormat(_ key: String, _ values: CVarArg...) -> String {
     String(format: pantryMealText(key), locale: .current, arguments: values)
 }
 
+func pantrySuggestionLabel(_ idea: TonightMealModel.PantryIdea) -> String {
+    mealFormat("Possible ingredients: %@", idea.candidateNames.formatted(.list(type: .and)))
+}
+
 func pantryMealStatus(_ idea: TonightMealModel.PantryIdea?) -> String {
     guard let idea else { return pantryMealText("Pantry not checked") }
     switch idea.readiness {
@@ -28,6 +32,7 @@ func pantryMealStatus(_ idea: TonightMealModel.PantryIdea?) -> String {
         if idea.uncertainIngredients.count == 1, let row = idea.uncertainIngredients.first, row.foodID != nil {
             return mealFormat("Check the amount of %@", row.ingredient.name)
         }
+        if !idea.candidateNames.isEmpty { return pantryMealText("Check ingredients and amounts") }
         if let row = idea.uncertainIngredients.first {
             return mealFormat("Check %@", row.ingredient.name)
         }
@@ -86,7 +91,7 @@ private func pantryMatchSummary(_ evidence: TonightMealModel.PantryMatchEvidence
     let rows = idea.review.numericIngredients
     let held = rows.filter { idea.evidenceByIngredient[$0.id]?.hasReservation == true }
     let possible = rows.first { $0.foodID == nil && idea.evidenceByIngredient[$0.id] != nil }
-    let highlights = held.isEmpty ? possible.map { [$0] } ?? [] : held
+    let highlights = held.isEmpty && idea.candidateNames.isEmpty ? possible.map { [$0] } ?? [] : held
     for row in highlights {
         guard let evidence = idea.evidenceByIngredient[row.id] else { continue }
         let line = pantryMatchSummary(evidence, ingredient: row.ingredient.name, suggested: row.foodID == nil)
@@ -197,6 +202,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
     @ObservedObject var model: TonightMealModel
     let recipe: MealTemplate
     let catalogOnly: Bool
+    let refreshing: Bool
     let bundled: Bool
     let actionIssue: DinnerPlanningError?
     let authorize: () -> Bool
@@ -220,6 +226,8 @@ struct PantryMealIdeaDetail<Memory: View>: View {
         let input: TonightMealModel.Input
     }
     @State private var formChoice: FormChoice?
+    @State private var portionRoute: MealPortionRoute?
+    @State private var checkedPortions: [UUID: [UUID: MealPortionCheck]] = [:]
 
     private var idea: TonightMealModel.PantryIdea? {
         catalogOnly ? nil : model.pantryIdeas.first { $0.review.recipe == recipe }
@@ -284,6 +292,9 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                 }
                             }
                         }
+                        if let current, current.review.eligibility.eligible, let input = model.input {
+                            portionChecks(current, input: input)
+                        }
                         if catalogOnly || current?.readiness != .ready {
                             Section(pantryMealText("Ingredients")) {
                                 ForEach(recipe.ingredients) { ingredient in
@@ -302,7 +313,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                  ? pantryMealText("You can read this saved recipe. Planning or shopping from it requires Household.")
                                  : tonightText("Refresh before reviewing this match."))
                                 .foregroundStyle(Theme.secondary)
-                        } else if let current, current.readiness != .needsReview, TonightMealModel.canChoose(current.review) {
+                        } else if let current, current.readiness != .needsReview, model.canPlanFromPantry(current.review) {
                             Section {
                                 Button(pantryMealText("Plan this dinner")) {
                                     guard authorize(), self.idea?.review == current.review else { return }
@@ -310,7 +321,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                 }.frame(minHeight: 44, alignment: .leading).accessibilityIdentifier("pantryMeals.plan")
                             }
                         }
-                        if bundled, actionIssue == nil, current == nil || current?.readiness == .needsReview,
+                        if bundled, model.batch == nil, actionIssue == nil, current == nil || current?.readiness == .needsReview,
                            current?.review.eligibility.eligible != false {
                             NavigationLink(pantryMealText("Plan this dinner")) {
                                 SavedDinnerHandoffView(recipe: recipe, isCatalog: true)
@@ -331,8 +342,47 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                     }
                 }.listRowBackground(Theme.surface)
             }.listStyle(.insetGrouped).workingSurface()
+            // Preserve the List and its scroll anchor across the paired-store read.
+            // Hide all previous claims and actions, including from accessibility.
+            .opacity(refreshing ? 0 : 1)
+            .disabled(refreshing).allowsHitTesting(!refreshing).accessibilityHidden(refreshing)
+            .overlay {
+                if refreshing {
+                    VStack(spacing: 12) {
+                        Text(verbatim: recipe.title).marketJournalTitle(.title2)
+                        ProgressView(tonightText("Refreshing recipes and pantry…"))
+                    }.padding()
+                }
+            }
         }
+            .onChange(of: refreshing) { _, pending in
+                if pending { formChoice = nil }
+            }
+            .onChange(of: model.input) { old, new in
+                guard old != new else { return }
+                checkedPortions = [:]
+                portionRoute = nil
+                formChoice = nil
+            }
             .navigationTitle(pantryMealText("Recipe")).navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $portionRoute) { route in
+                NavigationStack {
+                    if (refreshing && model.input == route.input) || portionIsCurrent(route) {
+                        MealPortionEditor(route: route) { checked in
+                            guard portionIsCurrent(route) else { return false }
+                            checkedPortions[route.ingredient.id, default: [:]][route.lot.id] = checked
+                            portionRoute = nil
+                            return true
+                        }
+                        .opacity(refreshing ? 0 : 1).disabled(refreshing)
+                        .allowsHitTesting(!refreshing).accessibilityHidden(refreshing)
+                        .overlay { if refreshing { ProgressView(tonightText("Refreshing recipes and pantry…")) } }
+                    } else {
+                        Text(tonightText("Refresh before reviewing this match."))
+                        Button(ledgerText("Done")) { portionRoute = nil }
+                    }
+                }.privacySensitive()
+            }
             .confirmationDialog(pantryMealText("Confirm the ingredient form"),
                 isPresented: Binding(get: { formChoice != nil }, set: { if !$0 { formChoice = nil } }),
                 titleVisibility: .visible, presenting: formChoice) { choice in
@@ -348,9 +398,55 @@ struct PantryMealIdeaDetail<Memory: View>: View {
             }
     }
 
+    private func portionIsCurrent(_ route: MealPortionRoute) -> Bool {
+        guard authorize(), !model.busy, model.input == route.input, recipe == route.recipe,
+              pickup.pantrySnapshot?.lots.contains(route.lot) == true, let current = idea,
+              current.review.eligibility.eligible, current.review == route.review else { return false }
+        return model.portionLots(for: route.ingredient, in: current).contains(route.lot)
+    }
+
+    @ViewBuilder private func portionChecks(_ current: TonightMealModel.PantryIdea, input: TonightMealModel.Input) -> some View {
+        let rows = current.review.numericIngredients.filter { !model.portionLots(for: $0.ingredient, in: current).isEmpty }
+        if !rows.isEmpty {
+            Section {
+                ForEach(rows) { row in
+                    let lots = model.portionLots(for: row.ingredient, in: current)
+                    ForEach(lots) { lot in
+                        let route = MealPortionRoute(recipe: recipe, ingredient: row.ingredient, lot: lot,
+                                                     input: input, review: current.review)
+                        Button {
+                            guard portionIsCurrent(route) else { return }
+                            portionRoute = route
+                        } label: {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(verbatim: lot.name).font(.headline).foregroundStyle(Theme.ink)
+                                    Text(verbatim: route.batchLabel).font(.subheadline).foregroundStyle(Theme.secondary)
+                                    if let check = checkedPortions[row.id]?[lot.id], check.route.lot == lot, check.route.input == input,
+                                       check.route.recipe == recipe {
+                                        Text(verbatim: mealFormat("Measured for this recipe: %@", cookingQuantity(check.measured)))
+                                    } else {
+                                        Text(verbatim: route.prompt)
+                                    }
+                                }.fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).accessibilityHidden(true)
+                            }.frame(minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain).foregroundStyle(Theme.action)
+                            .accessibilityIdentifier("pantryMeals.portion." + row.id.uuidString + "." + lot.id.uuidString)
+                    }
+                }
+            } header: {
+                Text(pantryMealText("Check by batch"))
+            } footer: {
+                Text(pantryMealText("These measurements are just for this recipe. They don’t change your pantry or count as confirmed stock."))
+            }.listRowBackground(Theme.surface)
+        }
+    }
+
     @ViewBuilder private func forKitchen(_ idea: TonightMealModel.PantryIdea) -> some View {
         if idea.needsThawCheck {
-            Text(pantryMealText("Check that the frozen food is in the form the recipe calls for. After it is ready to use, update that batch’s storage in My Pantry and return here."))
+            Text(pantryMealText("Check the package instructions and the form the recipe needs. Only update storage if you moved the food."))
                 .font(.subheadline)
             NavigationLink(tonightText("Open My Pantry")) { PantrySetupView(pickup: pickup, ledger: ledger) }
         }
@@ -371,13 +467,13 @@ struct PantryMealIdeaDetail<Memory: View>: View {
         }
         if let row = idea.uncertainIngredients.first(where: { $0.foodID != nil && !$0.needsShoppingCountReview }),
            let food = row.foodID, row.ingredient.quantity != nil {
-            let lots = pickup.pantrySnapshot?.lots.filter { $0.foodID == food && $0.count.quantity == nil } ?? []
+            let lots = model.recountLots(for: food, in: pickup.pantrySnapshot?.lots ?? [])
             if !lots.isEmpty {
                 ForEach(lots) { lot in
                     Button {
                         if authorize(), self.idea?.review == idea.review { recount(lot, row.ingredient) }
                     } label: {
-                        Label(mealFormat("Check %1$@ · %2$@", lot.name, pantryLocationName(lot.location)), systemImage: "scalemass")
+                        Label(mealFormat("Check %1$@ · %2$@", lot.name, pantryPlacePath(lot.location, lot.namedPlace)), systemImage: "scalemass")
                     }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantryMeals.recount." + lot.id.uuidString)
                 }
             }
@@ -403,6 +499,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                         Text(verbatim: evidence(row)).font(.subheadline).foregroundStyle(Theme.secondary)
                             .accessibilityIdentifier("pantryMeals.evidence." + ingredient.id.uuidString)
                         if ingredient.checkedWithoutAmount != true {
+                            reviewFormSuggestion(row)
                             matchPicker(ingredient)
                             memory(ingredient)
                         }
@@ -470,6 +567,27 @@ struct PantryMealIdeaDetail<Memory: View>: View {
         return mealFormat("Free stock credited: %@", ledgerQuantity(assigned))
     }
 
+    @ViewBuilder private func reviewFormSuggestion(_ row: PantryMealMatcher.IngredientReview) -> some View {
+        if bundled, row.foodID == nil, let input = model.input {
+            let foods = model.candidateFoods(for: row.ingredient, in: recipe)
+            if foods.contains(where: { !model.canLinkGroupedFood($0, to: row.ingredient, in: recipe) }) {
+                Text(pantryMealText("These batches have different labels. Check their forms in My Pantry before using them together."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            } else if foods.count == 1, let food = foods.first,
+                      model.suggestedFoods(for: row.ingredient, in: recipe).isEmpty {
+                Button(mealFormat("Check %@", food.packLabel ?? food.name)) {
+                    guard authorize(), model.input == input else { return }
+                    formChoice = FormChoice(ingredient: row.ingredient, food: food, input: input)
+                }.buttonStyle(.borderless).frame(minHeight: 44, alignment: .leading)
+                    .accessibilityIdentifier("pantryMeals.checkForm." + row.id.uuidString)
+                Button(pantryMealText("Skip this match")) {
+                    change { try model.declineSuggestion(for: row.ingredient, in: recipe) }
+                }.buttonStyle(.borderless).frame(minHeight: 44, alignment: .leading)
+                    .accessibilityLabel(mealFormat("Skip match for %@", row.ingredient.name))
+            }
+        }
+    }
+
     @ViewBuilder private func matchPicker(_ ingredient: MealIngredient) -> some View {
         let foods = model.input?.foods ?? []
         if !foods.isEmpty {
@@ -490,6 +608,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                     let name = food.packLabel ?? food.name
                     let sameName = foods.contains { $0.id != food.id && ($0.packLabel ?? $0.name) == name }
                     Text(verbatim: sameName ? name + " · " + food.detail : name).tag(Optional(food.id))
+                        .disabled(!model.canLinkGroupedFood(food, to: ingredient, in: recipe))
                 }
             }
             let id = "tonight.match." + ingredient.id.uuidString
@@ -505,7 +624,8 @@ struct PantryMealIdeaDetail<Memory: View>: View {
         let candidates = current.uncertainIngredients.compactMap { row -> (MealIngredient,TonightMealModel.Food)? in
             guard row.foodID == nil, !model.isConfirmedAbsent(recipeID: recipe.id, ingredientID: row.id) else { return nil }
             let foods = model.suggestedFoods(for: row.ingredient, in: recipe)
-            guard foods.count == 1, let food = foods.first else { return nil }
+            guard foods.count == 1, let food = foods.first,
+                  model.candidateFoods(for: row.ingredient, in: recipe).count == 1 else { return nil }
             return (row.ingredient,food)
         }
         if !candidates.isEmpty {
@@ -626,7 +746,7 @@ struct PantryMealRecount: View {
             } else if accessAllowed, currentLot(), model.snapshot?.lots.contains(lot) == true {
                 Section {
                     Text(verbatim: lot.name).marketJournalTitle(.title2)
-                    LabeledContent(pantryText("Storage location"), value: pantryLocationName(lot.location))
+                    LabeledContent(pantryText("Storage location"), value: pantryPlacePath(lot.location, lot.namedPlace))
                     LabeledContent(pantryText("Previously recorded"), value: pantryCount(lot.count))
                         .accessibilityElement(children: .combine).accessibilityIdentifier("pantryMeals.previousCount")
                     Text(verbatim: mealFormat("Recipe needs %@", ingredient.reviewedAmountLabel))
@@ -665,5 +785,118 @@ struct PantryMealRecount: View {
             }))
         .task { if accessAllowed { await model.loadForReceiptComparison() } }
         .privacySensitive()
+    }
+}
+
+/// A cook's measurement of prepared food is a temporary recipe note. It must
+/// never become a package conversion, a global count, or a grocery shortfall.
+private struct MealPortionRoute: Identifiable {
+    let id = UUID()
+    let recipe: MealTemplate
+    let ingredient: MealIngredient
+    let lot: InventoryLot
+    let input: TonightMealModel.Input
+    let review: PantryMealMatcher.Review
+
+    var batchLabel: String {
+        let place = pantryPlacePath(lot.location, lot.namedPlace)
+        let amount = pantryCount(lot.count, estimate: lot.countWording)
+        let duplicates = input.reviewLots.filter {
+            $0.name == lot.name && $0.location == lot.location && $0.namedPlace == lot.namedPlace
+        }
+        guard duplicates.count > 1 else { return place + " · " + amount }
+        return place + " · " + amount + " · " + lot.confirmedAt.formatted(date: .abbreviated, time: .shortened)
+            + " · " + String(lot.id.uuidString.suffix(4))
+    }
+
+    private var drained: Bool {
+        let name = lot.name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        return ["canned", "en lata", "enlatad"].contains(where: { name.contains($0) })
+    }
+
+    var prompt: String {
+        if drained { return pantryMealText("Check the drained amount") }
+        if lot.location == .freezer || ingredient.quantity?.unit.dimension != lot.unit.dimension {
+            return pantryMealText("Check the prepared amount")
+        }
+        return pantryMealText("Check the form and amount")
+    }
+}
+
+private struct MealPortionCheck {
+    let route: MealPortionRoute
+    let measured: Quantity
+}
+
+private struct MealPortionEditor: View {
+    let route: MealPortionRoute
+    let confirm: (MealPortionCheck) -> Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var reviewing = false
+    @State private var stale = false
+    @FocusState private var focused: Bool
+
+    private var measured: Quantity? {
+        guard let unit = route.ingredient.quantity?.unit, let amount = try? ListQuantityParser.numericAmount(text),
+              amount > .zero else { return nil }
+        return Quantity(amount: amount, unit: unit, originalLiteral: text)
+    }
+
+    var body: some View {
+        JournalList {
+            Section(pantryMealText("Your batch")) {
+                Text(verbatim: route.lot.name).marketJournalTitle(.title2)
+                Text(verbatim: route.batchLabel)
+                Text(verbatim: route.prompt).foregroundStyle(Theme.secondary)
+            }
+            Section(pantryMealText("For this recipe")) {
+                LabeledContent(route.ingredient.name, value: route.ingredient.reviewedAmountLabel)
+                if let unit = route.ingredient.quantity?.unit {
+                    let label = mealFormat("Measured amount in %@", pantryUnit(unit, singular: false))
+                    if reviewing, let measured {
+                        LabeledContent(label, value: cookingQuantity(measured))
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(verbatim: label).font(.headline)
+                            TextField(pantryMealText("Enter a number or fraction"), text: $text)
+                                .focused($focused).submitLabel(.done).onSubmit { focused = false }
+                                .keyboardType(.numbersAndPunctuation).textFieldStyle(.roundedBorder)
+                                .accessibilityLabel(Text(verbatim: label)).accessibilityIdentifier("pantryMeals.portionAmount")
+                            if !text.isEmpty, measured == nil {
+                                Text(pantryMealText("Enter an amount greater than zero.")).foregroundStyle(Theme.error)
+                            }
+                        }
+                    }
+                }
+                Text(pantryMealText("These measurements are just for this recipe. They don’t change your pantry or count as confirmed stock."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            Section {
+                if stale {
+                    Text(tonightText("Refresh before reviewing this match."))
+                } else if reviewing, let measured {
+                    Button(pantryMealText("Confirm for this recipe")) {
+                        stale = !confirm(.init(route: route, measured: measured))
+                    }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantryMeals.portionConfirm")
+                    Button(pantryMealText("Edit amount")) { reviewing = false }
+                } else {
+                    Button(pantryMealText("Review ingredient")) {
+                        guard measured != nil else { return }
+                        focused = false
+                        reviewing = true
+                    }.buttonStyle(PrimaryAction()).disabled(measured == nil).accessibilityIdentifier("pantryMeals.portionReview")
+                }
+            }
+        }
+        .navigationTitle(pantryMealText(reviewing ? "Review ingredient" : "Check ingredient"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Cancel")) { dismiss() } }
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button(ledgerText("Done")) { focused = false }
+            }
+        }
     }
 }

@@ -274,6 +274,10 @@ extension PantryPackMemory {
         let batch = stored.value.batch
         guard stored.owner == scope.owner, batch.workspaceID == scope.origin, (1...12).contains(batch.candidates.count),
               Set(batch.candidates.map(\.id)).count == batch.candidates.count else { throw ProductBatchError.invalid }
+        for row in batch.candidates {
+            try row.namedPlace?.validate()
+            guard row.needsPlaceChoice != true || row.namedPlace == nil else { throw ProductBatchError.invalid }
+        }
         if now.timeIntervalSince(stored.modified) >= 7 * 86_400 {
             try FileManager.default.removeItem(at: file)
             return nil

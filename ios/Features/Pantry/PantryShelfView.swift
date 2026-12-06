@@ -1,6 +1,42 @@
 import CoreDomain
 import SwiftUI
 
+/// A stock commit publishes its lot before Pickup finishes refreshing the authorized read.
+struct PantryShelfEdit {
+    let session: PantryShelfCount
+    let adding: Bool
+    let scope: PantryDigestScope
+    let lotID: UUID
+    let revision: Int64
+    let observationID: UUID
+
+    init(session: PantryShelfCount, adding: Bool, scope: PantryDigestScope, proposed: InventoryLot) {
+        self.session = session
+        self.adding = adding
+        self.scope = scope
+        lotID = proposed.id
+        revision = proposed.revision
+        observationID = proposed.observationID
+    }
+
+    @MainActor func ready(model: PantryModel, access: PantryDigestAccess?) -> Bool {
+        guard model.savedLotID == lotID, !model.busy, model.pending == nil, model.phase == .ready,
+              model.snapshot?.state.workspaceID == scope.origin,
+              let access, access.scope == scope, access.authorized() else { return false }
+        return true
+    }
+
+    @MainActor func record(model: PantryModel, access: PantryDigestAccess, store: PantryDigestStore) throws {
+        guard ready(model: model, access: access) else { throw PantryDigestFailure.changed }
+        // A replay may already include another person's later edit. Never certify that newer count.
+        guard let lot = model.snapshot?.lots.first(where: { $0.id == lotID }),
+              lot.revision == revision, lot.observationID == observationID else { return }
+        let original = try store.document(scope).shelf
+        guard var next = original, next.markSaved(lot, from: session, adding: adding) else { return }
+        try store.updateShelf(original, next: next, access: access)
+    }
+}
+
 struct PantryShelfView: View {
     @ObservedObject var model: PantryModel
     let openingAccess: PantryDigestAccess
@@ -14,6 +50,7 @@ struct PantryShelfView: View {
     @State private var editingLot: UUID?
     @State private var adding = false
     @State private var editingSession: PantryShelfCount?
+    @State private var reviewedEdit: PantryShelfEdit?
     @State private var error = false
     @State private var selected = Set<UUID>()
 
@@ -35,7 +72,9 @@ struct PantryShelfView: View {
         let presentation = Self.editorAccess(opened: openingAccess, current: currentAccess, scene: scene,
                                             workspace: model.snapshot?.state.workspaceID, saving: model.busy)
         JournalList {
-            if let access, let doc = try? store.document(scope), let snapshot = model.snapshot {
+            if let reviewedEdit, model.savedLotID == reviewedEdit.lotID, presentation != nil {
+                ProgressView(pantryText("Saving your change…"))
+            } else if let access, let doc = try? store.document(scope), let snapshot = model.snapshot {
                 if let session = doc.shelf {
                     let byID = Dictionary(uniqueKeysWithValues: snapshot.lots.map { ($0.id, $0) })
                     let shelf = session.batches.compactMap { byID[$0.id] }.filter { $0.location == session.location }
@@ -70,7 +109,12 @@ struct PantryShelfView: View {
                         Text(pantryText("Leave this screen to resume your count later."))
                     }
                     Button(pantryText("Finish shelf count")) {
-                        do { try store.updateShelf(session, next: nil, access: access) } catch { self.error = true }
+                        do {
+                            try store.updateShelf(session, next: nil, access: access)
+                            selected.removeAll()
+                            name = ""
+                            error = false
+                        } catch { self.error = true }
                     }
                 } else {
                     Picker(pantryText("Storage location"), selection: $location) {
@@ -100,14 +144,26 @@ struct PantryShelfView: View {
         .privacySensitive()
         .onChange(of: location) { _, _ in selected.removeAll() }
         .accessibilityHidden(sheet != nil)
-        .modifier(PantryEntryPresentation(model: model, accessAllowed: presentation != nil, sheet: $sheet, handlesReview: sheet != nil, didSave: {
-            defer { editingSession = nil; editingLot = nil; adding = false }
-            guard let access, let original = editingSession, let saved = model.savedLotID,
-                  let doc = try? store.document(scope), var session = doc.shelf,
-                  let lot = model.snapshot?.lots.first(where: { $0.id == saved }), adding || editingLot == saved,
-                  session.markSaved(lot, from: original, adding: adding) else { return }
-            do { try store.updateShelf(doc.shelf, next: session, access: access) } catch { self.error = true }
-        }))
+        .onChange(of: model.review?.command.id) { _, _ in
+            guard let review = model.review, sheet != nil, let editingSession,
+                  adding || editingLot == review.proposedLot.id else { return }
+            reviewedEdit = PantryShelfEdit(session: editingSession, adding: adding, scope: scope, proposed: review.proposedLot)
+        }
+        .onChange(of: reviewedEdit?.ready(model: model, access: scene == .active ? presentation : nil)) { _, ready in
+            guard ready == true, let reviewedEdit, let access = presentation else { return }
+            defer { self.reviewedEdit = nil; editingSession = nil; editingLot = nil; adding = false }
+            do {
+                try reviewedEdit.record(model: model, access: access, store: store)
+                error = false
+            } catch { self.error = true }
+        }
+        .onChange(of: sheet?.id) { _, id in
+            if id == nil && model.savedLotID == nil && model.pending == nil {
+                reviewedEdit = nil
+                editingSession = nil
+            }
+        }
+        .modifier(PantryEntryPresentation(model: model, accessAllowed: presentation != nil, sheet: $sheet, handlesReview: sheet != nil))
         .environment(\.pantryDigestAccess, presentation)
     }
 

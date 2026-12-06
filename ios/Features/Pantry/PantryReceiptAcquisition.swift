@@ -60,6 +60,17 @@ struct ReceiptImportDraft: Equatable {
         var usable: String = ""
         var unit: UnitOfMeasure = .count
         var location: InventoryLocation = .cupboard
+        var namedPlace: InventoryNamedPlace?
+        // An absent flag keeps the existing physical choice in older protected drafts.
+        var needsPlaceChoice: Bool?
+        var place: PantryPlace? {
+            get { needsPlaceChoice == true ? nil : .init(location: location, namedPlace: namedPlace) }
+            set {
+                needsPlaceChoice = newValue == nil
+                namedPlace = newValue?.namedPlace
+                if let newValue { location = newValue.location }
+            }
+        }
         var selectedIntact = false
         var comparedOrderLine: ReceiptAcquisition.OrderMatch?
         var comparedPickup: ReceiptAcquisition.SavedPickup?
@@ -199,6 +210,8 @@ struct ReceiptImportDraft: Equatable {
             switch row.treatment {
             case .skip, .receiptOnly, .eaten, .missing, .chargeOrReturn: throw PantryReceiptError.invalid
             case .add, .keptSome:
+                guard row.place != nil else { throw PantryReceiptError.invalid }
+                try row.namedPlace?.validate()
                 if tracksPutaway {
                     guard usable.amount > .zero, row.treatment != .keptSome || usable.amount < received.amount else {
                         throw PantryReceiptError.invalid
@@ -242,6 +255,7 @@ struct PantryReceiptReview: Identifiable {
     let batch: InventoryBatch?
     var putaway: ReviewedPutawayReceipt? = nil
     var sourceDraftID: UUID? = nil
+    var newPlaces: [UUID: InventoryNamedPlace] = [:]
 
     var newStockFacts: [ReceiptAcquisition] {
         facts.filter { fact in
@@ -258,6 +272,7 @@ struct ReceiptPutawayRequest: Encodable {
     let acquisitions: [InventoryAcquisitionRow]
     let bindings: [InventoryReceiptBinding]
     let review: ReviewedPutawayReceipt?
+    var newPlaces: [String: InventoryNamedPlace]? = nil
 }
 
 enum PantryAcquisitionCodec {

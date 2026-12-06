@@ -79,7 +79,9 @@ struct PantryProductBatchView: View {
         lookupAccess = access
         closeLookup = close
         didFinishWithLot = nil
-        _batch = State(initialValue: lookupBatch)
+        var unplaced = lookupBatch
+        unplaced.locateNewRows(from: 0, on: nil)
+        _batch = State(initialValue: unplaced)
         _initialAccess = State(initialValue: access)
         _reviewingLookup = State(initialValue: true)
     }
@@ -258,7 +260,7 @@ struct PantryProductBatchView: View {
                                 } else if let wording = row.reviewedDateWording {
                                     LabeledContent(pantryText("Printed wording to review"), value: wording)
                                 }
-                                Text(pantryLocationName(row.location))
+                                Text(verbatim: pantryPlacePath(row.location, row.namedPlace))
                             }.accessibilityElement(children: .combine)
                                 .accessibilityFocused($reviewFocus, equals: .product(row.ordinal))
                         }
@@ -274,7 +276,7 @@ struct PantryProductBatchView: View {
                             switch row.stock {
                             case .added(let location):
                                 Text(pantryText("Add a separate physical batch"))
-                                Text(pantryLocationName(location))
+                                Text(verbatim: pantryPlacePath(location, review.newPlaces[row.lineID]))
                             case .linked:
                                 Text(pantryText("Link evidence to the delivered batch. Its pantry count stays the same."))
                                 if let delivery = candidate?.linkedDelivery {
@@ -858,6 +860,12 @@ struct PantryProductBatchView: View {
 
     private func prepare() {
         guard review == nil, !working, authorized, confirmed, model.canEdit else { return }
+        if let missing = batch.candidates.first(where: { $0.included && $0.linkedDelivery == nil && $0.place == nil }) {
+            focus = nil
+            result = pantryText("Choose a place for each product you’re adding.")
+            selection.row = missing
+            return
+        }
         let request = UUID()
         preparationID = request
         focus = nil
@@ -1223,9 +1231,7 @@ private struct PantryProductCandidateEditor: View {
                             measuredPackageFields
                         }
                         if row.linkedDelivery == nil {
-                            Picker(pantryText("Storage location"), selection: $row.location) {
-                                ForEach(InventoryLocation.allCases, id: \.self) { Text(pantryLocationName($0)).tag($0) }
-                            }.accessibilityIdentifier("productBatch.location")
+                            PantryPlacePicker(selection: $row.place, lots: model.snapshot?.lots ?? [], id: "productBatch.location")
                         }
                     }
                     if row.barcode != nil && row.existingReceipt == nil && row.remembered == nil && row.appliedCatalog == nil {

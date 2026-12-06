@@ -82,6 +82,9 @@ import CoreDomain
     @FocusState private var structuredFieldFocus: StructuredCaptureField?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var largeReceiptText: Bool { kind == .receipt && typeSize.isAccessibilitySize }
 
     init(kind: ScanKind, target: CaptureTarget, initialLabel: String = "",
          correctionScope: CaptureCorrectionScope? = nil, recipeCameraScope: RecipeCameraPromptScope? = nil,
@@ -98,6 +101,15 @@ import CoreDomain
     var body: some View {
         ScrollViewReader { scroll in
             scanForm(scroll)
+                .onChange(of: focusedField) { previous, next in
+                    if largeReceiptText, previous != nil, next == .sourceText, canReview, !protectReceiptSource {
+                        scroll.scrollTo("scan.sourceEditor", anchor: .bottom)
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                    guard largeReceiptText, focusedField == .sourceText, canReview, !protectReceiptSource else { return }
+                    scroll.scrollTo("scan.sourceEditor", anchor: .bottom)
+                }
                 .task {
                     guard focusReceiptText, kind == .receipt, authorize() else { return }
                     await Task.yield()
@@ -165,12 +177,21 @@ import CoreDomain
                 }
                 let sourceLabel = kind == .receipt ? captureText("Type or paste receipt lines") : captureText("Editable source text")
                 Section(sourceLabel) {
+                    if largeReceiptText && !protectReceiptSource {
+                        Text(captureText("Enter one printed line per row."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                            .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("scan.receipt.sourceHint")
+                    }
                     TextEditor(text: Binding(get: { model.text }, set: { updated in
                         guard kind != .receipt || (canReview && !protectReceiptSource) else { return }
                         model.text = updated
-                    })).frame(minHeight: 150)
+                    }))
+                        // Keep the native editor in the visible area so it scrolls the insertion
+                        // point into view as large text wraps across several receipt lines.
+                        .frame(minHeight: 150, maxHeight: largeReceiptText && focusedField == .sourceText ? 150 : nil)
                         .overlay(alignment: .topLeading) {
-                            if kind == .receipt, model.text.isEmpty {
+                            if kind == .receipt, !largeReceiptText, model.text.isEmpty {
                                 Text(captureText("Enter one printed line per row."))
                                     .foregroundStyle(Theme.secondary)
                                     .padding(.horizontal, 5).padding(.vertical, 8)
@@ -184,7 +205,7 @@ import CoreDomain
                             }
                         }
                         .accessibilityLabel(sourceLabel)
-                        .accessibilityHint(kind == .receipt ? captureText("Enter one printed line per row.") : "")
+                        .accessibilityHint(kind == .receipt && !largeReceiptText ? captureText("Enter one printed line per row.") : "")
                         .id("scan.sourceEditor")
                         .accessibilityIdentifier("scan.sourceEditor")
                         .focused($focusedField, equals: .sourceText)
@@ -458,10 +479,21 @@ import CoreDomain
         return Section(captureText("Receipt lines are evidence only")) {
             Text(captureText("Leaving the app clears this text screen. Leave unclear amounts blank."))
             WorkingField(storeLabel) {
-                TextField(storeLabel, text: $label, prompt: Text(""))
-                    .receiptInputChrome()
-                    .focused($focusedField, equals: .sourceLabel)
-                    .accessibilityIdentifier("scan.receipt.store")
+                // Preserve the single-line Return key and one editable VoiceOver element.
+                // When editing ends, let the same field show the name at its full height.
+                let showFullName = largeReceiptText && focusedField != .sourceLabel && !label.isEmpty
+                ZStack(alignment: .leading) {
+                    TextField(storeLabel, text: $label, prompt: Text(""))
+                        .foregroundStyle(showFullName ? Color.clear : Color.primary)
+                        .focused($focusedField, equals: .sourceLabel)
+                        .accessibilityIdentifier("scan.receipt.store")
+                    if showFullName {
+                        Text(verbatim: label)
+                            .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
+                .receiptInputChrome()
             }
             .id("scan.receipt.store")
             .contentShape(Rectangle())
@@ -504,8 +536,20 @@ import CoreDomain
                         Button {
                             focusedField = nil
                             inspectedLineID = snapshot.id
-                        } label: { Label(pantryText("Original lines"), systemImage: "text.magnifyingglass").frame(minHeight: 44) }
-                        .buttonStyle(.borderless)
+                        } label: {
+                            Group {
+                                if typeSize.isAccessibilitySize {
+                                    Text(pantryText("Original lines")).font(.subheadline.weight(.semibold))
+                                } else {
+                                    Label(pantryText("Original lines"), systemImage: "text.magnifyingglass")
+                                }
+                            }
+                            .multilineTextAlignment(.leading)
+                            .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .foregroundStyle(Theme.action).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                         .accessibilityIdentifier("scan.receipt.inspect.\(snapshot.id)")
                         let wordingLabel = captureText("Reviewed line wording")
                         WorkingField(wordingLabel) {

@@ -197,7 +197,7 @@ struct PantryDigestList: View {
     var notificationsOnly = false
     var selectedLotID: UUID?
     var selectedCheckDay: String?
-    var location: InventoryLocation?
+    var filter: PantryShelfFilter = .all
     @State private var returningLot: UUID?
     @AccessibilityFocusState private var focusedBatch: UUID?
     @ObservedObject private var store = PantryDigestStore.shared
@@ -219,7 +219,7 @@ struct PantryDigestList: View {
                 if notificationsOnly {
                     Section(pantryText("Daily notification")) { notificationSettings(doc) }.disabled(busy)
                 } else if let selectedCheckDay {
-                    let checks = doc.checks(on: selectedCheckDay, lots: snapshot.lots).filter { location == nil || $0.lot.location == location }
+                    let checks = doc.checks(on: selectedCheckDay, lots: snapshot.lots).filter { filter.includes($0.lot) }
                     Section(checks.first?.checkTitle(now: Date(), zone: .current) ?? pantryText("Foods to check")) {
                         if checks.isEmpty {
                             Text(pantryText("No batches still have this check date."))
@@ -256,19 +256,22 @@ struct PantryDigestList: View {
     }
     @ViewBuilder private func digestSections(_ doc: PantryDigestDocument, lots: [InventoryLot]) -> some View {
         if let selectedLotID, let rule = doc.rules.first(where: { $0.lotID == selectedLotID }),
-           let lot = lots.first(where: { $0.id == selectedLotID && (location == nil || $0.location == location) }) {
+           let lot = lots.first(where: { $0.id == selectedLotID && filter.includes($0) }) {
             Section {
                 batchDinnerLink(.init(lot: lot, rule: rule), distinguishesBatch: false, identifier: "pantry.digest.selectedBatchMeals")
             }
         }
         Section(pantryText("Foods to check")) {
-            if doc.rules.isEmpty { Text(pantryText("Choose a batch in My Pantry and set a check date.")) }
+            let filtered = lots.filter(filter.includes)
+            if !doc.rules.contains(where: { rule in filtered.contains { $0.id == rule.lotID } }) {
+                Text(pantryText("Choose a batch in My Pantry and set a check date."))
+            }
             ForEach(doc.rules.sorted { $0.day.iso8601 < $1.day.iso8601 }, id: \.lotID) { rule in
-                if let lot = lots.first(where: { $0.id == rule.lotID }) {
+                if let lot = filtered.first(where: { $0.id == rule.lotID }) {
                     NavigationLink { PantryDigestDayEditor(model: model, access: access, lot: lot, offersMealIdeas: true) } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(verbatim: lot.name).font(.body.weight(.medium))
-                            Text(verbatim: [pantryLocationName(lot.location), PantryDigestDocument.HomeCheck(lot: lot, rule: rule).caption]
+                            Text(verbatim: [pantryPlacePath(lot.location, lot.namedPlace), PantryDigestDocument.HomeCheck(lot: lot, rule: rule).caption]
                                 .joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.secondary)
                         }
                         .fixedSize(horizontal: false, vertical: true)
@@ -291,11 +294,11 @@ struct PantryDigestList: View {
     private func batchDinnerLink(_ check: PantryDigestDocument.HomeCheck, distinguishesBatch: Bool, identifier: String) -> some View {
         NavigationLink {
             if originalAccessReady, let snapshot = model.snapshot, snapshot.state.workspaceID == access.scope.origin,
-               snapshot.lots.contains(where: { $0.id == check.lot.id && (location == nil || $0.location == location) }),
+               snapshot.lots.contains(where: { $0.id == check.lot.id && filter.includes($0) }),
                currentDocument(snapshot.lots)?.rules.contains(where: {
                    $0.lotID == check.lot.id && (selectedCheckDay == nil || $0.day.iso8601 == selectedCheckDay)
                }) == true {
-                TonightEntry(batch: .init(originID: access.scope.origin, lotID: check.lot.id))
+                TonightEntry(batch: .init(originID: access.scope.origin, lotID: check.lot.id), pantryDiscovery: true)
                     .onAppear { returningLot = check.lot.id }
             } else {
                 Text(pantryText("This food is unavailable. Return to My Pantry and refresh."))
@@ -438,7 +441,7 @@ struct PantryDigestDayEditor: View {
                 }
                 if offersMealIdeas {
                     NavigationLink(tonightText("Find meals that use this batch")) {
-                        TonightEntry(batch: .init(originID: access.scope.origin, lotID: lot.id))
+                        TonightEntry(batch: .init(originID: access.scope.origin, lotID: lot.id), pantryDiscovery: true)
                     }
                     .accessibilityIdentifier("pantry.digest.batchMeals")
                 }

@@ -82,11 +82,16 @@ struct ReceiptIntactToggle: View {
         .accessibilityValue(line.selectedIntact ? putawayText("Selected intact") :
                             line.treatment == .skip ? putawayText("Unselected") : putawayText("Reviewed individually"))
         .accessibilityIdentifier("receipt.intact.\(line.ordinal)")
+        if line.selectedIntact {
+            PantryPlacePicker(selection: $line.place, lots: lots, id: "receipt.storage.\(line.ordinal)",
+                              title: putawayText("Destination in My Pantry"))
+                .id("receipt.place.\(line.ordinal)")
+        }
     }
 
     private var amountAndDestination: String {
         if line.selectedIntact {
-            return pantryPrintedQuantity(line.usable, unit: line.unit) + " · " + pantryLocationName(line.location)
+            return pantryPrintedQuantity(line.usable, unit: line.unit) + " · " + (line.place?.path ?? pantryText("Choose a place"))
         }
         switch line.treatment {
         case .skip:

@@ -15,7 +15,27 @@ import RecordArchive
 
     var selectedLot: ConfirmedStockLot? {
         guard let batch, let input, batch.originID == input.basis.originID else { return nil }
-        return input.freeLots.first { $0.id == batch.lotID && !input.unresolvedFoods.contains($0.foodID) }
+        return input.freeLots.first {
+            $0.id == batch.lotID && $0.usable.amount > .zero && !input.unresolvedFoods.contains($0.foodID) &&
+                !input.confirmedZeroFoods.contains($0.foodID)
+        }
+    }
+
+    /// Matching a product shared by several lots does not prove that the selected
+    /// lot contributed. Use this predicate for readiness, the visible action and its handler.
+    func usesFocusedBatch(_ review: PantryMealMatcher.Review) -> Bool {
+        guard let batch else { return true }
+        guard let lot = selectedLot else { return false }
+        return review.projectedUse(from: lot)?.lotID == batch.lotID
+    }
+
+    func canPlanFromPantry(_ review: PantryMealMatcher.Review) -> Bool {
+        Self.canChoose(review) && usesFocusedBatch(review)
+    }
+
+    func recountLots(for food: UUID, in lots: [InventoryLot]) -> [InventoryLot] {
+        let focus = selectedLot?.foodID ?? focusedReviewLot?.foodID
+        return lots.filter { $0.foodID == food && $0.count.quantity == nil && (focus != food || $0.id == batch?.lotID) }
     }
 
     struct Food: Identifiable, Equatable {
@@ -61,6 +81,8 @@ import RecordArchive
         var confirmedZeroFoods: Set<UUID> = []
         var feedbackOwner: String? = nil
         var rememberedProducts: [RecipeProductMatch] = []
+        // Includes genuine presence-only observations, never a released or unsupported receipt.
+        var reviewLots: [InventoryLot] = []
     }
     enum Failure: Error { case unavailable, stale, recipeChanged }
     @Published private(set) var input: Input?
@@ -167,7 +189,7 @@ import RecordArchive
             guard token == generation else { return }
             guard authorize() else { invalidate(); return }
             let identicalInput = input == next
-            if !identicalInput, let old = input, old.basis != next.basis || old.workspace.withoutMealFeedback().withoutRecipeShortcuts() != next.workspace.withoutMealFeedback().withoutRecipeShortcuts() || old.feedbackOwner != next.feedbackOwner || old.foods != next.foods || old.freeLots != next.freeLots || old.unresolvedFoods != next.unresolvedFoods || old.partiallyUncountedFoods != next.partiallyUncountedFoods || old.confirmedZeroFoods != next.confirmedZeroFoods || old.reservedFoods != next.reservedFoods || old.sources != next.sources {
+            if !identicalInput, let old = input, old.basis != next.basis || old.workspace.withoutMealFeedback().withoutRecipeShortcuts() != next.workspace.withoutMealFeedback().withoutRecipeShortcuts() || old.feedbackOwner != next.feedbackOwner || old.reviewLots != next.reviewLots || old.foods != next.foods || old.freeLots != next.freeLots || old.unresolvedFoods != next.unresolvedFoods || old.partiallyUncountedFoods != next.partiallyUncountedFoods || old.confirmedZeroFoods != next.confirmedZeroFoods || old.reservedFoods != next.reservedFoods || old.sources != next.sources {
                 clearPairing()
                 resetDiscoveryEvidence()
                 matches = [:]; manualMatches = [:]; overriddenIngredients = [:]; foodEvidence = [:]; selectedVersions = [:]
@@ -217,6 +239,8 @@ import RecordArchive
               input.feedbackOwner == prior.owner, isBundledRecipe(prior.recipe) else { throw Failure.stale }
         let current = Dictionary(uniqueKeysWithValues: input.foods.map { ($0.id, $0) })
         for (ingredient, old) in prior.ingredients where current[old.id]?.productDigest == old.productDigest {
+            guard let food = current[old.id], let line = prior.recipe.ingredients.first(where: { $0.id == ingredient }),
+                  canLinkGroupedFood(food, to: line, in: prior.recipe) else { continue }
             manualMatches[prior.recipe.id, default: [:]][ingredient] = old.id
         }
         if prior.equipmentConfirmed { confirmedEquipment.insert(prior.recipe.id) }
@@ -225,8 +249,11 @@ import RecordArchive
 
     func match(recipeID: UUID, ingredientID: UUID, foodID: UUID?) throws {
         guard let input, let recipe = discoveryRecipes.first(where: { $0.id == recipeID }),
-              recipe.ingredients.contains(where: { $0.id == ingredientID && $0.checkedWithoutAmount != true }),
-              foodID == nil || input.foods.contains(where: { $0.id == foodID }) else { throw Failure.stale }
+              let ingredient = recipe.ingredients.first(where: { $0.id == ingredientID && $0.checkedWithoutAmount != true }) else { throw Failure.stale }
+        if let foodID {
+            guard let food = input.foods.first(where: { $0.id == foodID }),
+                  canLinkGroupedFood(food, to: ingredient, in: recipe) else { throw Failure.stale }
+        }
         confirmedAbsent[recipeID]?.remove(ingredientID)
         manualMatches[recipeID, default: [:]][ingredientID] = foodID
         overriddenIngredients[recipeID, default: []].insert(ingredientID)
@@ -257,7 +284,19 @@ import RecordArchive
         try rebuild()
     }
 
+    // An allocation covers a food ID, not a chosen spelling. A zero-quantity
+    // "Cooked rice" record cannot authorize a sibling labeled "Dry rice".
+    func canLinkGroupedFood(_ food: Food, to ingredient: MealIngredient, in recipe: MealTemplate) -> Bool {
+        guard food.nameKeys.count > 1 else { return true }
+        let forms = isBundledRecipe(recipe) ? ingredient.formNames ?? [ingredient.name] : [ingredient.name]
+        return food.nameKeys.isSubset(of: Set(forms.map(Food.nameKey)))
+    }
+
     func suggestedFoods(for ingredient: MealIngredient, in recipe: MealTemplate) -> [Food] {
+        nameCandidates(for: ingredient, in: recipe).filter { canLinkGroupedFood($0, to: ingredient, in: recipe) }
+    }
+
+    private func nameCandidates(for ingredient: MealIngredient, in recipe: MealTemplate) -> [Food] {
         guard input != nil, recipe.ingredients.contains(ingredient), ingredient.quantity != nil,
               overriddenIngredients[recipe.id]?.contains(ingredient.id) != true else { return [] }
         let names = isBundledRecipe(recipe) ? ingredient.formNames ?? [ingredient.name] : [ingredient.name]
@@ -265,9 +304,19 @@ import RecordArchive
         return names.flatMap { foodsByName[Food.nameKey($0)] ?? [] }.filter { seen.insert($0.id).inserted }
     }
 
+    /// Discovery can ask about common labels without admitting them to bulk confirmation.
+    func candidateFoods(for ingredient: MealIngredient, in recipe: MealTemplate) -> [Food] {
+        let exact = nameCandidates(for: ingredient, in: recipe)
+        guard isBundledRecipe(recipe), recipe.ingredients.contains(ingredient), ingredient.quantity != nil,
+              overriddenIngredients[recipe.id]?.contains(ingredient.id) != true else { return exact }
+        let terms = DinnerPatternCatalog.reviewNames(for: ingredient, in: recipe, includeGeneric: exact.isEmpty)
+        var seen = Set(exact.map(\.id))
+        return exact + terms.flatMap { foodsByName[Food.nameKey($0)] ?? [] }.filter { seen.insert($0.id).inserted }
+    }
+
     func declineSuggestion(for ingredient: MealIngredient, in recipe: MealTemplate) throws {
         guard discoveryRecipes.contains(recipe), matches[recipe.id]?[ingredient.id] == nil,
-              !suggestedFoods(for: ingredient, in: recipe).isEmpty else { throw Failure.stale }
+              !candidateFoods(for: ingredient, in: recipe).isEmpty else { throw Failure.stale }
         try match(recipeID: recipe.id, ingredientID: ingredient.id, foodID: nil)
     }
 
@@ -278,6 +327,7 @@ import RecordArchive
         for (id, food) in links {
             guard let ingredient = recipe.ingredients.first(where: { $0.id == id }),
                   matches[recipe.id]?[id] == nil, !isConfirmedAbsent(recipeID: recipe.id, ingredientID: id),
+                  candidateFoods(for: ingredient, in: recipe).map(\.id) == [food],
                   suggestedFoods(for: ingredient, in: recipe).map(\.id) == [food] else { throw Failure.stale }
         }
         manualMatches[recipe.id, default: [:]].merge(links) { _, confirmed in confirmed }
@@ -324,7 +374,7 @@ import RecordArchive
     }
     func assertCurrent(_ original: Input, recipe: MealTemplate, matches originalMatches: [UUID: UUID]) throws {
         guard let input, original.basis == input.basis, original.workspace.withoutRecipeShortcuts() == input.workspace.withoutRecipeShortcuts(),
-              original.sources == input.sources, original.rememberedProducts == input.rememberedProducts, original.foods == input.foods,
+              original.sources == input.sources, original.rememberedProducts == input.rememberedProducts, original.foods == input.foods, original.reviewLots == input.reviewLots,
               original.freeLots == input.freeLots, original.unresolvedFoods == input.unresolvedFoods, original.partiallyUncountedFoods == input.partiallyUncountedFoods,
               original.confirmedZeroFoods == input.confirmedZeroFoods, original.reservedFoods == input.reservedFoods, original.feedbackOwner == input.feedbackOwner, discoveryRecipes.contains(recipe), matches[recipe.id, default: [:]] == originalMatches else { throw Failure.stale }
     }
@@ -384,7 +434,8 @@ import RecordArchive
     }
 
     private func usableProduct(_ food: Food, for ingredient: MealIngredient, recipe: MealTemplate, input: Input) -> Bool {
-        guard ingredient.quantity != nil, food.productDigest != nil, !input.unresolvedFoods.contains(food.id),
+        guard ingredient.quantity != nil, food.productDigest != nil, canLinkGroupedFood(food, to: ingredient, in: recipe),
+              !input.unresolvedFoods.contains(food.id),
               input.confirmedZeroFoods.contains(food.id) || input.freeLots.contains(where: { $0.foodID == food.id && $0.usable.amount > .zero })
         else { return false }
         var rules = MealPreferenceSettings()
@@ -409,12 +460,19 @@ import RecordArchive
     }
     func evaluate(_ recipes: [MealTemplate], lots: [ConfirmedStockLot], input: Input) throws -> [PantryMealMatcher.Review] {
         let knownFoodIDs = input.confirmedZeroFoods.union(input.freeLots.map(\.foodID))
-        let uncounted = Set(input.foods.map(\.id)).subtracting(knownFoodIDs).union(input.unresolvedFoods)
+        var uncounted = Set(input.foods.map(\.id)).subtracting(knownFoodIDs).union(input.unresolvedFoods)
+        // A scoped unknown lot remains a check even if a measured sibling of
+        // the same product would suffice on the ordinary whole-pantry screen.
+        var supplies = lots
+        if selectedLot == nil, let focus = focusedReviewLot {
+            uncounted.insert(focus.foodID)
+            supplies.removeAll { $0.foodID == focus.foodID }
+        }
         return try recipes.map { recipe in
             let profile = input.workspace.dinnerPlanning.privateMealPreferences
             @MainActor func review(unresolved: Set<UUID>) throws -> PantryMealMatcher.Review {
                 try PantryMealMatcher.review(recipe: recipe, reviewedFoods: matches[recipe.id, default: [:]],
-                    globallyFreeLots: lots, unresolvedFoods: unresolved, profile: profile,
+                    globallyFreeLots: supplies, unresolvedFoods: unresolved, profile: profile,
                     foodEvidence: foodEvidence, firstLotID: selectedLot?.id)
             }
             let result = try review(unresolved: uncounted)
@@ -461,7 +519,10 @@ import RecordArchive
             var details: [String] = []
             for row in rows {
                 names.append(row.current.name)
-                details.append(DinnerPantrySupply.lotDetail(row.current))
+                let place = pantryPlacePath(row.current.location, row.current.namedPlace)
+                let count = pantryCount(row.current.count, estimate: row.current.countWording)
+                let date = row.current.confirmedAt.formatted(date: .abbreviated, time: .shortened)
+                details.append([place, count, date].joined(separator: " · "))
             }
             let distinctNames = Set(names)
             let name = distinctNames.sorted().joined(separator: " / ")
@@ -482,9 +543,16 @@ import RecordArchive
         let unresolved = uncounted.subtracting(resolved)
             .union(context.snapshot.reservations.filter { $0.state == .unresolved }.map(\.foodID))
         let positive = Set(live.canonicalFreeLots.map(\.foodID))
+        let reserved = context.reservedFoods
         let zero = resolved.subtracting(positive).subtracting(uncounted).subtracting(unresolved)
         return Input(workspace: workspace, ledgerRevision: ledgerRevision, basis: basis, foods: foods,
-                     freeLots: live.canonicalFreeLots, unresolvedFoods: unresolved, sources: sources, reservedFoods: context.reservedFoods,
-                     partiallyUncountedFoods: uncounted.intersection(resolved), confirmedZeroFoods: zero)
+                     freeLots: live.canonicalFreeLots, unresolvedFoods: unresolved, sources: sources, reservedFoods: reserved,
+                     partiallyUncountedFoods: uncounted.intersection(resolved), confirmedZeroFoods: zero,
+                     reviewLots: live.lots.compactMap { row in
+                         if let free = row.free, free.amount > .zero { return row.current }
+                         guard row.current.count.quantity == nil, !reserved.contains(row.current.foodID),
+                               row.issues.allSatisfy({ $0 == .inventory(.countUnknown) }) else { return nil }
+                         return row.current
+                     })
     }
 }

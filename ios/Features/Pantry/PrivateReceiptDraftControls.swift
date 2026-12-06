@@ -237,6 +237,7 @@ struct ReceiptStartButton: View {
     let resume: (ReceiptDraftRoute) -> Void
     let open: () -> Void
     @Environment(\.scenePhase) private var scene
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var saved: Summary?
 
     private struct Scope: Equatable {
@@ -269,15 +270,23 @@ struct ReceiptStartButton: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
-                            Label(pantryText("Resume receipt draft"), systemImage: "lock.doc")
-                                .font(.headline).foregroundStyle(Theme.action)
+                            if typeSize.isAccessibilitySize {
+                                Text(pantryText("Resume receipt draft"))
+                                    .font(.headline).foregroundStyle(Theme.action)
+                            } else {
+                                Label(pantryText("Resume receipt draft"), systemImage: "lock.doc")
+                                    .font(.headline).foregroundStyle(Theme.action)
+                            }
                             Text(verbatim: saved.stage).font(.subheadline.weight(.semibold))
                             if !saved.name.isEmpty { Text(verbatim: saved.name).font(.body) }
                             Text(verbatim: saved.progress).font(.subheadline).foregroundStyle(Theme.secondary)
                         }
-                        Spacer(minLength: 6)
-                        Image(systemName: "chevron.forward").accessibilityHidden(true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        if !typeSize.isAccessibilitySize {
+                            Image(systemName: "chevron.forward").accessibilityHidden(true)
+                        }
                     }
+                    .multilineTextAlignment(.leading)
                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                     .padding(12).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.controlEdge).allowsHitTesting(false) }
