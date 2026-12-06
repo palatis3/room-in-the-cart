@@ -20,9 +20,16 @@ func ledgerImportLimitMessage(_ limit: ImportTextLimit) -> String {
     }
 }
 
+extension UnitOfMeasure {
+    /// Shop shows exact fractions. Use the singular unit for part of one measure, such as 1/4 US cup.
+    func ledgerLabel(for amount: Rational) -> String {
+        amount > .zero && amount <= .one ? comparisonLabel(for: .one) : displayName
+    }
+}
+
 func ledgerQuantity(_ quantity: Quantity?) -> String {
     guard let quantity else { return ledgerText("Quantity unresolved") }
-    return "\(amountText(quantity.amount)) \(quantity.unit.comparisonLabel(for: quantity.amount))"
+    return "\(amountText(quantity.amount)) \(quantity.unit.ledgerLabel(for: quantity.amount))"
 }
 
 extension GroceryPackageCount.Kind {
