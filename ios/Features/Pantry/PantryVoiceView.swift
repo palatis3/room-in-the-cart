@@ -395,7 +395,9 @@ struct VoicePantryRow {
                     }
             }
         }
-        .navigationTitle(pantryText(stage == .review ? "Review pantry changes" : (startingLot == nil ? "Talk or type" : "Record use")))
+        .navigationTitle(stage == .review
+            ? pantryText(typeSize.isAccessibilitySize ? "Review" : "Review pantry changes")
+            : pantryText(startingLot == nil ? "Talk or type" : "Record use"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .privacySensitive()

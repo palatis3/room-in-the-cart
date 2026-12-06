@@ -578,6 +578,19 @@ extension TonightMealModelTests {
         XCTAssertTrue(model.matches.isEmpty)
     }
 
+    func testPortionPromptDoesNotInferPreparedFoodFromStorageOrUnits() {
+        for (batch, ingredient) in [("Ground beef", "Raw ground beef"),
+                                    ("Carne molida congelada", "Carne molida de res cruda"),
+                                    ("Canned tomato sauce", "Tomato sauce"),
+                                    ("Frozen peas", "Peas")] {
+            XCTAssertEqual(mealPortionPrompt(batch: batch, ingredient: ingredient), pantryMealText("Check the form and amount"))
+        }
+        for (batch, ingredient) in [("Canned corn", "Corn kernels"), ("Elote en lata", "Granos de maíz"),
+                                    ("Frijoles enlatados", "Frijoles cocidos")] {
+            XCTAssertEqual(mealPortionPrompt(batch: batch, ingredient: ingredient), pantryMealText("Check the drained amount"))
+        }
+    }
+
     func testSingleRecipePortionShowsItsOwnFractionalGapWithoutCombiningBatchesOrCreditingStock() async throws {
         let recipe = DinnerPatternCatalog.patterns[3], corn = recipe.ingredients[2]
         let half = try XCTUnwrap(corn.quantity)

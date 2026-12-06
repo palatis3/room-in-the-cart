@@ -837,7 +837,21 @@ struct PantryMealRecount: View {
     }
 }
 
-/// A cook's measurement of prepared food is a temporary recipe note. It must
+/// Storage and the units on a package say nothing about whether a food is cooked.
+/// Only suggest draining when both the package and the recipe support it.
+func mealPortionPrompt(batch: String, ingredient: String) -> String {
+    let name = batch.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+    let words = name.split { !$0.isLetter }
+    let canned = words.contains("canned") || words.contains(where: { $0.hasPrefix("enlatad") }) ||
+        zip(words, words.dropFirst()).contains { $0 == "en" && $1 == "lata" }
+    if canned, let token = DinnerPatternCatalog.publicToken(for: ingredient),
+       ["corn", "cooked_beans", "tuna"].contains(token) {
+        return pantryMealText("Check the drained amount")
+    }
+    return pantryMealText("Check the form and amount")
+}
+
+/// A cook's measurement for one dish is a temporary recipe note. It must
 /// never become a package conversion, a global count, or a grocery shortfall.
 private struct MealPortionRoute: Identifiable {
     let id = UUID()
@@ -858,18 +872,7 @@ private struct MealPortionRoute: Identifiable {
             + " · " + String(lot.id.uuidString.suffix(4))
     }
 
-    private var drained: Bool {
-        let name = lot.name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-        return ["canned", "en lata", "enlatad"].contains(where: { name.contains($0) })
-    }
-
-    var prompt: String {
-        if drained { return pantryMealText("Check the drained amount") }
-        if lot.location == .freezer || ingredient.quantity?.unit.dimension != lot.unit.dimension {
-            return pantryMealText("Check the prepared amount")
-        }
-        return pantryMealText("Check the form and amount")
-    }
+    var prompt: String { mealPortionPrompt(batch: lot.name, ingredient: ingredient.name) }
 }
 
 private struct MealPortionCheck {

@@ -141,6 +141,10 @@ import XCTest
                 let review = app.buttons["pantryMeals.portionReview"]
                 XCTAssertTrue(review.waitForExistence(timeout: 8))
                 XCTAssertFalse(review.isEnabled)
+                let prompt = line == "03"
+                    ? (spanish ? "Revisar la cantidad escurrida" : "Check the drained amount")
+                    : (spanish ? "Revisar la presentación y la cantidad" : "Check the form and amount")
+                XCTAssertTrue(app.staticTexts[prompt].exists)
                 tap(amount)
                 amount.typeText(measure)
                 let keyboardReview = app.buttons["pantryMeals.portionKeyboardReview"]
