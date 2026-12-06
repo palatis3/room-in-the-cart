@@ -1,6 +1,57 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "You’re the assigned shopper. You decide which grocery changes to approve.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You’re the assigned shopper. You decide which grocery changes to approve."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estás a cargo de la compra. Tú decides qué cambios aprobar en la lista."
+          }
+        }
+      }
+    },
+    "You can propose meal changes. The assigned shopper approves grocery changes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can propose meal changes. The assigned shopper approves grocery changes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes proponer cambios en las comidas. La persona encargada de la compra aprueba los cambios en la lista."
+          }
+        }
+      }
+    },
+    "Review one dinner before sharing. Nothing is sent when you open it. Your prices and stock stay private.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review one dinner before sharing. Nothing is sent when you open it. Your prices and stock stay private."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa una cena antes de compartirla. Abrirla no envía nada. Tus precios y existencias siguen siendo privados."
+          }
+        }
+      }
+    },
     "Shop together": {
       "localizations": {
         "en": {

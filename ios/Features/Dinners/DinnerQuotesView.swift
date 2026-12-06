@@ -10,10 +10,19 @@ struct DinnerQuotesView: View {
     @FocusState private var inputFocus: String?
     var body: some View {
         WorkingForm {
-            if model.budgetVisible, let basis = model.shop?.basis {
+            if model.budgetVisible, let shop = model.shop {
+                let basis = shop.basis
                 Section(dinnerText("Available budget")) {
+                    JournalSourceLabel(kind: .shoppingList, title: dinnerDestinationLabel(shop, in: model.workspace))
+                        .foregroundStyle(Theme.secondary)
+                    if pair == nil {
+                        Text(dinnerText("Which trip costs less after travel?")).marketJournalTitle(.title2)
+                        Text(dinnerText("Enter prices for the same needs at both stores. Include only the extra travel cost for each trip."))
+                            .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                    }
                     if !basis.branch.isEmpty { Text(dinnerFormat("Current pickup branch: %@",basis.branch)).accessibilityIdentifier("quoteCurrentBranch") }
                     Text(dinnerFormat("Amount available for %@: %@", dinnerBudgetScope(basis.capScope), dinnerMoney(basis.cap)))
+                        .font(.headline)
                     if let reserve = basis.fixedReserve { Text(dinnerFormat("Reserve recorded separately: %@", dinnerMoney(reserve))) }
                     Text(dinnerText("The entered cap is already the amount available for its scope. A recorded reserve is not subtracted again."))
                 }
@@ -38,16 +47,23 @@ struct DinnerQuotesView: View {
                         LabeledContent(dinnerText("Lower confirmed total cash"), value: preferred == pair.first.id ? pair.first.label : pair.second.label)
                     }
                     ForEach(result.issues, id: \.self) { Text(dinnerIssue($0)) }
-                    Button(dinnerText("Save reviewed comparison")) { Task { _ = await model.saveQuotePair(pair) } }.disabled(!model.editable)
+                }
+                Section {
+                    let current = model.shop?.id == pair.shopID && model.shop?.revisionID == pair.baseRevisionID && model.shop?.basisRevision == pair.basisRevision
                     if model.state.quotePairs.contains(pair) {
-                        let current = model.shop?.revisionID == pair.baseRevisionID && model.shop?.basisRevision == pair.basisRevision
+                        Label(dinnerText("Comparison saved"), systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(Theme.onSelection).listRowBackground(Theme.selection)
                         if !current { Text(dinnerText("This saved comparison uses an earlier pickup revision. Review the store options again to change the current pickup.")) }
                         Button(dinnerFormat("Preview using %@", pair.first.label)) { showPreview = model.previewAdoption(pair, option: pair.first) }
                             .disabled(!current || !result.comparable || !result.first.coverageConfirmed || !model.editable)
                         Button(dinnerFormat("Preview using %@", pair.second.label)) { showPreview = model.previewAdoption(pair, option: pair.second) }
                             .disabled(!current || !result.comparable || !result.second.coverageConfirmed || !model.editable)
+                    } else if current {
+                        Button(dinnerText("Save reviewed comparison")) { Task { _ = await model.saveQuotePair(pair) } }
+                            .buttonStyle(PrimaryAction()).disabled(!model.editable)
+                    } else {
+                        Text(dinnerText("The pickup changed. Edit the quotes and review both trips again."))
                     }
-                    Button(dinnerText("Continue editing"), action: editQuotes)
                     Button(dinnerText("Start a new comparison")) { draft = DinnerQuoteEditDraft(); editQuotes() }
                 }
             } else if model.budgetVisible {
@@ -67,7 +83,7 @@ struct DinnerQuotesView: View {
                             let candidate = try draft.pair(for: shop)
                             let compared = try model.compare(candidate); pair = candidate; result = compared
                         } catch { model.report(error) }
-                    }.disabled(!model.editable)
+                    }.buttonStyle(PrimaryAction()).disabled(!model.editable)
                 }
             } else { Text(dinnerText("Budget access is required to review store quotes.")) }
             DinnerFeedback(model: model)
@@ -146,13 +162,21 @@ struct DinnerQuotesView: View {
 
     private func quoteResult(_ option: StoreQuoteOption, _ value: StoreQuoteResult) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(option.label).font(.headline)
+            Text(verbatim: option.label).marketJournalTitle(.title2)
+            Text(option.available == true ? dinnerText("Required availability reviewed") : dinnerText("Required availability unresolved"))
+                .font(.subheadline.weight(.semibold))
+            switch option.quote.context.mode {
+            case .pickup: Text(dinnerText("Pickup"))
+            case .delivery: Text(dinnerText("Delivery"))
+            case .inStore: Text(dinnerText("In store"))
+            }
             Text(dinnerFormat("Store and branch: %@ · %@", option.quote.context.storeID, option.quote.context.branchID))
             Text(dinnerFormat("Store slot: %@", DinnerStoreDraft.slotDate(option.quote.context.slot).map { dinnerStoreSlot($0, zoneID: option.adoptionBasis?.timeZoneIdentifier) } ?? option.quote.context.slot))
             if let terms = option.eligibilityTerms { Text(dinnerFormat("Price conditions: %@", terms)) }
             Text(dinnerFormat("Items before fees and discounts: %@", dinnerMoney(try? TwoStoreQuoteEngine.itemSubtotal(option))))
-            Text(option.quote.context.source)
-            Text(option.quote.context.observedAt.formatted(date: .abbreviated, time: .shortened))
+            Text(dinnerFormat("Price evidence: %@ · %@", option.quote.context.source,
+                              option.quote.context.observedAt.formatted(date: .abbreviated, time: .shortened)))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             if option.quote.scope != .wholeCheckout {
                 Text(dinnerFormat("Recorded scope: %@", dinnerBudgetScope(option.quote.scope == .dinner ? .dinnersOnly : .selectedItems)))
             }
@@ -162,16 +186,16 @@ struct DinnerQuotesView: View {
             } else {
                 Text(dinnerFormat("Checkout: %@", dinnerMoney(value.checkout.total.exact)))
             }
-            QuoteOrderEvidenceSummary(status: value.minimumStatus, minimum: option.orderMinimum, rows: option.supplies ?? [],
-                names: Dictionary(uniqueKeysWithValues: option.commitments.commitments.map { ($0.id, $0.name) }))
-            Text(dinnerCap(value.checkout.cap))
             switch option.trip.incrementalCash {
             case .exact(let amount): Text(dinnerFormat("Incremental trip cash: %@", dinnerMoney(amount)))
             case .bounded(let lower, let upper, _): Text(dinnerFormat("Incremental trip cash range: %@ to %@", dinnerMoney(lower), dinnerMoney(upper)))
             case .unknown: Text(dinnerFormat("Incremental trip cash: %@", dinnerMoney(nil)))
             }
             Text(dinnerFormat("Checkout plus incremental trip cash: %@", dinnerMoney(value.tripInclusive.total.exact)))
-            Text(option.available == true ? dinnerText("Required availability reviewed") : dinnerText("Required availability unresolved"))
+                .font(.headline)
+            QuoteOrderEvidenceSummary(status: value.minimumStatus, minimum: option.orderMinimum, rows: option.supplies ?? [],
+                names: Dictionary(uniqueKeysWithValues: option.commitments.commitments.map { ($0.id, $0.name) }))
+            Text(dinnerCap(value.checkout.cap))
             if let minutes = value.extraMinutes { Text(dinnerFormat("Extra minutes: %d", minutes)) }
             Text(option.trip.tripAlreadyPlanned ? dinnerText("Trip already planned") : dinnerText("Additional trip"))
         }.padding(.vertical, 6).accessibilityElement(children: .combine)
@@ -375,11 +399,19 @@ struct WeeklyCostReviewView: View {
             }
             if let receipt, let baseline = receipt.costBaseline {
                 Section(dinnerText("Original shopping estimate")) {
-                    Text(receipt.appliedAt.formatted())
+                    if let shop = model.shop {
+                        JournalSourceLabel(kind: .shoppingList, title: dinnerDestinationLabel(shop, in: model.workspace))
+                    }
+                    Text(receipt.appliedAt.formatted()).font(.subheadline).foregroundStyle(Theme.secondary)
                     if !baseline.store.isEmpty { Text(verbatim: baseline.store) }
                     let prices = baseline.lines.compactMap(\.estimate)
                     LabeledContent(dinnerText("Priced items"), value: "\(prices.count) / \(baseline.lines.count)")
                     LabeledContent(dinnerText("Known estimated subtotal"), value: dinnerMoney(try? WeeklyPurchaseReview.total(prices)))
+                        .font(.headline)
+                    if prices.count < baseline.lines.count {
+                        Text(dinnerFormat("Unpriced items: %d", baseline.lines.count - prices.count))
+                            .foregroundStyle(Theme.warning)
+                    }
                 }
                 let current = key != nil && loaded == key ? review : nil
                 purchaseSection(current, currency: baseline.currency)
@@ -395,10 +427,15 @@ struct WeeklyCostReviewView: View {
 
     private func purchaseSection(_ current: WeeklyPurchaseReview?, currency: Currency) -> some View {
         Section(dinnerText("Confirmed private purchases")) {
-            LabeledContent(dinnerText("Known paid subtotal"), value: dinnerMoney(current?.knownActual))
             if let current {
+                LabeledContent(dinnerText("Known paid subtotal"), value: dinnerMoney(current.knownActual))
+                    .font(.headline)
                 let matching = current.purchases.filter { $0.net?.currency == currency }
                 Text(dinnerFormat("Receipt lines with an amount in %@: %d of %d", currency.rawValue, matching.count, current.purchases.count))
+                if matching.count < current.purchases.count {
+                    Text(dinnerFormat("Receipt lines excluded from this subtotal: %d", current.purchases.count - matching.count))
+                        .foregroundStyle(Theme.warning)
+                }
                 Text(dinnerFormat("Planned items without a linked receipt line: %d", current.unmatchedPlanLines))
                 ForEach(current.purchases.filter { $0.plannedLineID == nil }, id: \.acquisition.id) { purchase in
                     purchaseRow(purchase)
@@ -437,7 +474,7 @@ struct WeeklyCostReviewView: View {
                         guard let match = purchase.acquisition.orderMatch, match.portions.count > 1 else { return nil }
                         return match.portions.first { $0.lineID == line.id }?.quantity
                     } ?? []
-                    if purchases.isEmpty && split.isEmpty { Text(dinnerText("No matched receipt line")) }
+                    if current != nil, purchases.isEmpty, split.isEmpty { Text(dinnerText("No matched receipt line")) }
                     ForEach(purchases, id: \.acquisition.id) { purchase in purchaseRow(purchase) }
                     ForEach(Array(split.enumerated()), id: \.offset) { _, quantity in
                         Text(dinnerFormat("Split receipt quantity: %@", dinnerQuantity(quantity)))
@@ -479,8 +516,7 @@ struct WeeklyCostReviewView: View {
     }
 
     @ViewBuilder private func waitingFood(receipt: DinnerApplyReceipt, next: MealDay) -> some View {
-        if key != nil, let snapshot = pickup.pantrySnapshot {
-            let claims = (try? model.cookedDinners(pickup: pickup)) ?? []
+        if key != nil, let snapshot = pickup.pantrySnapshot, let claims = try? model.cookedDinners(pickup: pickup) {
             let meals = Set(receipt.proposal.changes.compactMap { change -> UUID? in
                 if case .choose(let dinner) = change { return dinner.occurrenceID }
                 return nil

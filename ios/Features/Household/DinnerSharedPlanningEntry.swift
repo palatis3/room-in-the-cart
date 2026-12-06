@@ -14,42 +14,104 @@ extension EnvironmentValues {
 /// The household route receives no device-private ledger or stock store.
 struct DinnerSharedPlanningEntry: View {
     @ObservedObject var household: HouseholdModel
-    @State private var showingChanges = false
-    @State private var showingDates = false
-    @State private var pendingShopReview = false
+    private enum Destination: Hashable { case dates, changes }
+    private struct Presentation: Identifiable {
+        let id = UUID()
+        let destination: Destination
+        let scope: SharedMealChangeScope
+    }
+
+    @State private var presentation: Presentation?
+    @State private var pendingShopReview: SharedMealChangeScope?
     @State private var reviewingShop = false
-    private func openShopReview() { pendingShopReview = true; showingChanges = false; showingDates = false }
-    private func sheetClosed() { if pendingShopReview { pendingShopReview = false; reviewingShop = true } }
+    @State private var returnTarget: Destination?
+    @AccessibilityFocusState private var focused: Destination?
+
     var body: some View {
         JournalList {
-            HouseholdTonightLink(household: household)
-            if household.canOpenSharedDinnerPlanning {
-                Section(ht("Shared meal plan")) {
-                    NavigationLink(ht("Shared meal ideas")) { SharedMealIdeasView(household: household) }
-                        .accessibilityIdentifier("dinner.sharedIdeas")
-                    Button(ht("Guest, ingredient, and serving-group proposals")) { showingChanges = true }
-                    Button(ht("Shared meal dates")) { showingDates = true }
-                    if let shopModel = household.sharedShop {
-                        SharedWeekDeliveryLink(model: shopModel, household: household)
+            if let scope = household.sharedMealChangeScope, let projection = household.projection {
+                Section {
+                    WorkingRecordHeading(projection.household.label, detail: projection.role == "shopper"
+                        ? ht("You’re the assigned shopper. You decide which grocery changes to approve.")
+                        : ht("You can propose meal changes. The assigned shopper approves grocery changes."),
+                        systemImage: "person.2")
+                        .privacySensitive()
+                        .accessibilityIdentifier("dinner.sharedRole")
+                    route(.dates, scope: scope, title: ht("Shared meal dates"), symbol: "calendar")
+                    NavigationLink {
+                        SharedMealIdeasView(household: household)
+                    } label: {
+                        WorkingRouteLabel(ht("Shared meal ideas"), systemImage: "lightbulb")
                     }
-                    HouseholdPantryLink(household: household)
+                    .accessibilityIdentifier("dinner.sharedIdeas")
+                    route(.changes, scope: scope, title: ht("Guest, ingredient, and serving-group proposals"),
+                          symbol: "person.2")
                 }
+                if let shopModel = household.sharedShop {
+                    SharedWeekDeliveryLink(model: shopModel, household: household)
+                }
+                HouseholdPantryLink(household: household)
             } else {
                 Text(ht("Refresh the household and check meal planning access."))
             }
-        }.navigationTitle(ht("Shared meal plan"))
-        .sheet(isPresented: $showingChanges, onDismiss: sheetClosed) {
-            NavigationStack { SharedMealChangesView(household: household, onReviewOpened: openShopReview)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ht("Cancel")) { showingChanges = false } } } }
+            HouseholdTonightLink(household: household)
         }
-        .sheet(isPresented: $showingDates, onDismiss: sheetClosed) {
-            NavigationStack { SharedMealMovesView(household: household, onReviewOpened: openShopReview)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ht("Cancel")) { showingDates = false } } } }
+        .navigationTitle(ht("Shared meal plan"))
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $presentation, onDismiss: sheetClosed) { item in
+            NavigationStack {
+                if item.scope == household.sharedMealChangeScope {
+                    Group {
+                        switch item.destination {
+                        case .changes:
+                            SharedMealChangesView(household: household, onReviewOpened: { openShopReview(item) })
+                        case .dates:
+                            SharedMealMovesView(household: household, onReviewOpened: { openShopReview(item) })
+                        }
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(ht("Cancel")) { presentation = nil }
+                        }
+                    }
+                }
+            }
         }
         .navigationDestination(isPresented: $reviewingShop) { HouseholdShopView(model: household) }
         .onChange(of: household.sharedMealChangeScope) { _, _ in
-            showingChanges = false; showingDates = false; pendingShopReview = false; reviewingShop = false
+            presentation = nil
+            pendingShopReview = nil
+            reviewingShop = false
+            returnTarget = nil
         }
+    }
+
+    private func route(_ destination: Destination, scope: SharedMealChangeScope,
+                       title: String, symbol: String) -> some View {
+        Button {
+            guard scope == household.sharedMealChangeScope else { return }
+            returnTarget = destination
+            presentation = Presentation(destination: destination, scope: scope)
+        } label: {
+            WorkingRouteLabel(title, systemImage: symbol)
+        }
+        .accessibilityFocused($focused, equals: destination)
+    }
+
+    private func openShopReview(_ item: Presentation) {
+        guard item.scope == household.sharedMealChangeScope else { return }
+        pendingShopReview = item.scope
+        presentation = nil
+    }
+
+    private func sheetClosed() {
+        if let pendingShopReview, pendingShopReview == household.sharedMealChangeScope {
+            reviewingShop = true
+        } else {
+            focused = returnTarget
+        }
+        pendingShopReview = nil
+        returnTarget = nil
     }
 }
 
@@ -88,54 +150,114 @@ private struct DinnerSharedProposalContent: View {
     @ObservedObject var model: DinnerFeatureModel
     @ObservedObject var household: HouseholdModel
     let preview: DinnerPreview
-    @State private var seed: SharedMealChangeSeed?
+    private struct OpenReview: Identifiable {
+        let id = UUID()
+        let proposalID: UUID
+        let scope: SharedMealChangeScope
+        let seed: SharedMealChangeSeed
+    }
+
+    @State private var review: OpenReview?
     @State private var showing = false
     @State private var failure: String?
-    @State private var reviewedScope: SharedMealChangeScope?
     @State private var pendingShopReview = false
     @State private var reviewingShop = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
+    @AccessibilityFocusState private var focusedMeal: UUID?
+
+    private var canReview: Bool {
+        household.canOpenSharedDinnerPlanning && model.canReviewPreview && model.preview == preview &&
+        model.shop?.revisionID == preview.proposal.baseRevisionID &&
+        model.state.revisionID == preview.proposal.planningRevisionID
+    }
+
+    // Both the old and replacement previews can be valid in the same render.
+    // Check the captured identity before displaying the seed or resuming a shop review.
+    private var currentReview: OpenReview? {
+        guard scenePhase == .active, let review, review.proposalID == preview.proposal.id,
+              review.scope == household.sharedMealChangeScope, canReview else { return nil }
+        return review
+    }
+
+    private var meals: [MealOccurrence] {
+        preview.projectedMeals.filter { meal in
+            meal.removedAt == nil && !meal.isHidden && meal.carryover == nil &&
+                (preview.changedOccurrenceIDs.contains(meal.id) ||
+                 meal.ingredientContributionIDs.contains { preview.changedContributionIDs.contains($0) })
+        }
+    }
+
     var body: some View {
         Group {
-        if household.canOpenSharedDinnerPlanning {
-        Section(ht("Shared meal proposal")) {
-            Text(ht("Choose one reviewed dinner to share. Review the exact household meal and food details before sending. Local prices and stock are not copied."))
-            ForEach(preview.projectedMeals.filter { (preview.changedOccurrenceIDs.contains($0.id) || !$0.ingredientContributionIDs.filter { preview.changedContributionIDs.contains($0) }.isEmpty) && $0.removedAt == nil && $0.carryover == nil }) { meal in
-                Button {
-                    do {
-                        guard model.canReviewPreview, model.preview == preview, household.canOpenSharedDinnerPlanning else { return }
-                        seed = try SharedMealChangeSeed(preview: preview, occurrenceID: meal.id, state: model.state)
-                        reviewedScope = household.sharedMealChangeScope
-                        failure = nil; showing = true
-                    } catch {
-                        failure = ht("This dinner needs complete shared portion evidence. Review the groups and quantities before sharing.")
+            if canReview, !meals.isEmpty {
+                Section(ht("Shared meal proposal")) {
+                    Text(ht("Review one dinner before sharing. Nothing is sent when you open it. Your prices and stock stay private."))
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForEach(meals) { meal in
+                        Button { openReview(meal.id) } label: {
+                            WorkingRouteLabel(meal.title,
+                                detail: meal.scheduledDay.map { DinnerWeekDate.label($0, locale: locale) } ?? dinnerText("Unscheduled"),
+                                systemImage: "person.2")
+                        }
+                        .accessibilityIdentifier("dinner.shareProposal.\(meal.id)")
+                        .accessibilityFocused($focusedMeal, equals: meal.id)
                     }
-                } label: { Text(verbatim: meal.title) }
-                .accessibilityIdentifier("dinner.shareProposal.\(meal.id)")
+                    if let failure { Text(failure).foregroundStyle(Theme.error) }
+                }
             }
-            if let failure { Text(failure).foregroundStyle(.red) }
         }
-        }
-        }
-        .sheet(isPresented: $showing, onDismiss: {
-            seed = nil
-            if pendingShopReview, reviewedScope == household.sharedMealChangeScope { reviewingShop = true }
-            pendingShopReview = false
-        }) {
+        .sheet(isPresented: $showing, onDismiss: sheetClosed) {
             NavigationStack {
-                if reviewedScope == household.sharedMealChangeScope {
-                SharedMealChangesView(household: household, seed: seed, onReviewOpened: { pendingShopReview = true; showing = false })
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ht("Cancel")) { showing = false } } }
+                if let opened = currentReview {
+                    SharedMealChangesView(household: household, seed: opened.seed, onReviewOpened: {
+                        guard currentReview?.id == opened.id else { return }
+                        pendingShopReview = true
+                        showing = false
+                    })
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(ht("Cancel")) { showing = false }
+                        }
+                    }
                 }
             }
         }
         .navigationDestination(isPresented: $reviewingShop) { HouseholdShopView(model: household) }
-        .onChange(of: model.preview) { _, next in if next != preview { showing = false; seed = nil } }
-        .onChange(of: household.sharedMealChangeScope) { _, _ in
-            showing = false; seed = nil; reviewedScope = nil; pendingShopReview = false; reviewingShop = false
+        .onChange(of: preview.proposal.id) { _, _ in invalidateReview() }
+        .onChange(of: canReview) { _, allowed in if !allowed { invalidateReview() } }
+        .onChange(of: household.sharedMealChangeScope) { _, _ in invalidateReview() }
+        .onChange(of: scenePhase) { _, phase in if phase != .active { invalidateReview() } }
+    }
+
+    private func openReview(_ id: UUID) {
+        guard scenePhase == .active, review == nil, canReview, let scope = household.sharedMealChangeScope,
+              meals.contains(where: { $0.id == id }) else { return }
+        do {
+            let seed = try SharedMealChangeSeed(preview: preview, occurrenceID: id, state: model.state)
+            review = OpenReview(proposalID: preview.proposal.id, scope: scope, seed: seed)
+            failure = nil
+            showing = true
+        } catch {
+            failure = ht("This dinner needs complete shared portion evidence. Review the groups and quantities before sharing.")
         }
-        .onChange(of: scenePhase) { _, phase in
-            if phase != .active { showing = false; seed = nil; reviewedScope = nil; pendingShopReview = false; reviewingShop = false }
+    }
+
+    private func sheetClosed() {
+        if let opened = currentReview {
+            if pendingShopReview { reviewingShop = true }
+            else { focusedMeal = opened.seed.localOccurrenceID }
         }
+        pendingShopReview = false
+        review = nil
+    }
+
+    private func invalidateReview() {
+        showing = false
+        review = nil
+        failure = nil
+        focusedMeal = nil
+        pendingShopReview = false
+        reviewingShop = false
     }
 }

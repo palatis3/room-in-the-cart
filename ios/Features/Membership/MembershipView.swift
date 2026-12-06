@@ -62,6 +62,32 @@ struct MembershipPlanPanel<Content: View>: View {
     }
 }
 
+/// Keep the same decision order for the public catalog and an eligible adult’s offer.
+/// The caller owns the StoreKit checks. A price here never grants checkout access.
+struct DinnerMembershipSummary<Price: View>: View {
+    @ViewBuilder let price: Price
+
+    var body: some View {
+        MembershipPlanPanel {
+            Text(mtr("Annual plan for up to two named adult planners"))
+                .font(.headline).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("membership.annualSeats")
+            price.font(.headline)
+                .foregroundStyle(Theme.onSelection)
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(Theme.selection, in: RoundedRectangle(cornerRadius: 8))
+            Divider()
+            Text(mtr("Free · Plan by hand and save one dinner to reuse."))
+                .accessibilityIdentifier("membership.dinnerFree")
+            Text(mtr("Planners suggest meals. Only the assigned shopper approves grocery changes."))
+                .foregroundStyle(Theme.secondary)
+                .accessibilityIdentifier("membership.dinnerApproval")
+        }
+        .multilineTextAlignment(.leading)
+    }
+}
+
 struct MembershipFreeTools: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -313,7 +339,7 @@ struct MembershipView: View {
                     if isPurchaserContext, model.canManageSeats, let snapshot = model.state.snapshot {
                         seatRoster(snapshot)
                     }
-                    if !typeSize.isAccessibilitySize { returnButton }
+                    if !typeSize.isAccessibilitySize, !(origin.isDinnerPlanning && model.presentsAnnualOffer) { returnButton }
                     if !model.hasPaidAccess && !model.canManageSeats { MembershipFreeTools() }
                     Divider()
                     if isPurchaserContext {
@@ -376,30 +402,39 @@ struct MembershipView: View {
 
     @ViewBuilder private var annualOffer: some View {
         let offer = model.displayedAnnualOffer
-        MembershipHeading(title: offer?.displayName ?? mtr("Household subscription"), symbol: "person.2")
-        MembershipPlanPanel {
-            Text(mtr("Household Annual includes up to two named adult planners.")).font(.headline)
-            MembershipPlanningJobs()
-            if origin != .example { MembershipSampleLink() }
-        }
-        if let offer, offer.canQuoteNewSubscription(contact: model.renewalContactFailed ? nil : model.renewalContact,
-                                                     verifiedSandbox: model.verifiedSandboxRenewal) {
-            VStack(alignment: .leading, spacing: 4) {
-                let price = Text(verbatim: offer.displayPrice).font(.largeTitle.bold()).monospacedDigit()
-                // The storefront admits only a one-year period. Use the localized annual
-                // idiom and include the actual StoreKit period in the spoken offer.
-                let period = Text(mtr("per year")).font(.title3.weight(.medium)).foregroundStyle(Theme.secondary)
-                if typeSize.isAccessibilitySize { price; period }
-                else {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) { price; period }.fixedSize()
-                        VStack(alignment: .leading, spacing: 4) { price; period }
-                    }
+        let canQuote = offer?.canQuoteNewSubscription(contact: model.renewalContactFailed ? nil : model.renewalContact,
+                                                       verifiedSandbox: model.verifiedSandboxRenewal) == true
+        if origin.isDinnerPlanning {
+            DinnerMembershipSummary {
+                if let offer, canQuote {
+                    Text(String(format: mtr("%@ per year"), offer.displayPrice))
+                        .monospacedDigit()
+                        .accessibilityLabel(String(format: mtr("%@ every %@"), offer.displayPrice, offer.localizedPeriod))
+                        .accessibilityIdentifier("membership.annualPrice")
+                } else if offer == nil, model.isLoadingOffer {
+                    ProgressView(mtr("Loading the subscription offer…"))
+                } else {
+                    Text(mtr("Annual offer unavailable"))
+                        .accessibilityIdentifier("membership.storefrontGuidance")
                 }
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(String(format: mtr("%@ every %@"), offer.displayPrice, offer.localizedPeriod))
-            .accessibilityIdentifier("membership.annualPrice")
+            if !typeSize.isAccessibilitySize { returnButton }
+            Text(mtr("Save a private dinner rotation and review the groceries it adds."))
+            if origin != .example { MembershipSampleLink() }
+        } else {
+            MembershipHeading(title: offer?.displayName ?? mtr("Household subscription"), symbol: "person.2")
+            MembershipPlanPanel {
+                Text(mtr("Household Annual includes up to two named adult planners.")).font(.headline)
+                MembershipPlanningJobs()
+                if origin != .example { MembershipSampleLink() }
+            }
+        }
+        if let offer, canQuote {
+            if origin.isDinnerPlanning {
+                MembershipHeading(title: offer.displayName, symbol: "person.2")
+            } else {
+                annualPrice(offer)
+            }
             MembershipPlanPanel {
                 Text(String(format: mtr("%@ due when you confirm with Apple."), offer.displayPrice)).font(.headline)
                 Text(String(format: mtr("Renews at %@ each year. Apple may charge you in the 24 hours before renewal. Manage or cancel in Apple subscriptions. Apple shows the final charge."), offer.displayPrice))
@@ -427,7 +462,7 @@ struct MembershipView: View {
             }
             MembershipAccessNotes()
         } else if model.isLoadingOffer {
-            ProgressView(mtr("Loading the subscription offer…"))
+            if !origin.isDinnerPlanning { ProgressView(mtr("Loading the subscription offer…")) }
         } else if model.configuration.isReady {
             Text(mtr("The subscription offer is unavailable. Your Free access is ready to use."))
             Button(mtr("Retry offer")) { Task { await model.loadOffer() } }
@@ -436,6 +471,25 @@ struct MembershipView: View {
             Text(mtr("Household subscription purchases are unavailable. You can keep using the free planning tools."))
         }
         if offer == nil { MembershipAccessNotes() }
+    }
+
+    private func annualPrice(_ offer: MembershipOffer) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            let price = Text(verbatim: offer.displayPrice).font(.largeTitle.bold()).monospacedDigit()
+            // The storefront admits only a one-year period. Use the localized annual
+            // idiom and include the actual StoreKit period in the spoken offer.
+            let period = Text(mtr("per year")).font(.title3.weight(.medium)).foregroundStyle(Theme.secondary)
+            if typeSize.isAccessibilitySize { price; period }
+            else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) { price; period }.fixedSize()
+                    VStack(alignment: .leading, spacing: 4) { price; period }
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(format: mtr("%@ every %@"), offer.displayPrice, offer.localizedPeriod))
+        .accessibilityIdentifier("membership.annualPrice")
     }
 
     private var renewalNoticeSection: some View {

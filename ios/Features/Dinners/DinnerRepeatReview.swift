@@ -29,6 +29,8 @@ struct DinnerRepeatReview {
     let start: MealDay
     let identity: DinnerFeatureModel.EditorIdentity
     let sourceShopIDs: Set<UUID>
+    let ledgerRevision: Int64
+    let journeyRevisions: [UUID: Int64]
     let hasPaidEvidence: Bool
     let targetRevision: UUID
     let planningRevision: UUID
@@ -43,6 +45,19 @@ struct DinnerRepeatReview {
 }
 
 extension DinnerFeatureModel {
+    /// Check the sources of the displayed names and amounts before showing
+    /// them again. Preparing a proposal still rebuilds the selected evidence.
+    func repeatEvidenceIsCurrent(_ review: DinnerRepeatReview, pickup: PickupModel) -> Bool {
+        guard review.hasPaidEvidence == paid, review.targetRevision == shop?.revisionID,
+              review.planningRevision == state.revisionID, canReadRepeatSources(review.sourceShopIDs, identity: review.identity),
+              let ledger = pickup.recoveryLedger, ledger === store, ledger.revision == review.ledgerRevision,
+              pickup.ready, !pickup.saving, !pickup.hasPendingSave,
+              pickup.sourceHeads(for: review.sourceShopIDs.union([review.identity.shopID])) == review.journeyRevisions
+        else { return false }
+        do { return try pickup.pantryReviewContext()?.dinnerBasis == review.pantryBasis }
+        catch { return false }
+    }
+
     /// Keep civil day labels across changes to daylight saving time.
     private func repeatDays(start: MealDay, offsets: Range<Int>) throws -> [MealDay] {
         try start.validate()
@@ -112,7 +127,8 @@ extension DinnerFeatureModel {
     }
 
     func repeatWeekReview(start: MealDay, pickup: PickupModel) throws -> DinnerRepeatReview {
-        guard editable, let shop, let identity = editorIdentity, let workspaceID = localIdeaWorkspaceID else {
+        guard editable, let shop, let identity = editorIdentity, let workspaceID = localIdeaWorkspaceID,
+              let ledger = pickup.recoveryLedger, ledger === store else {
             throw DinnerPlanningError.forbidden
         }
         let access = try access(for: shop.id)
@@ -142,7 +158,9 @@ extension DinnerFeatureModel {
             authorizedShopIDs: allowed, targetShopID: shop.id, sourceDays: sourceDays, targetDays: targetDays,
             staples: staples + settled, recoveredMeals: recovered, canonical: canonical, unknownFoodIDs: unknownFoods, asOf: now)
         let sourceShopIDs = mealShops.union((staples + settled).map { $0.source.shopID })
-        return DinnerRepeatReview(start: start, identity: identity, sourceShopIDs: sourceShopIDs, hasPaidEvidence: access.hasPaidTools, targetRevision: shop.revisionID,
+        return DinnerRepeatReview(start: start, identity: identity, sourceShopIDs: sourceShopIDs,
+            ledgerRevision: ledger.revision, journeyRevisions: pickup.sourceHeads(for: sourceShopIDs.union([shop.id])),
+            hasPaidEvidence: access.hasPaidTools, targetRevision: shop.revisionID,
             planningRevision: state.revisionID, pantryBasis: canonical?.basis, meals: candidates.map(DinnerRepeatChoice.init),
             staples: staples, evidence: evidence)
     }
