@@ -204,6 +204,11 @@ struct PantryDigestList: View {
     @State private var message: String?
     @State private var busy = false
     @State private var loadedTime = false
+    @State private var today = try? MealDay(date: Date(), timeZoneIdentifier: TimeZone.current.identifier)
+
+    private func refreshCheckDay() {
+        today = try? MealDay(date: Date(), timeZoneIdentifier: TimeZone.current.identifier)
+    }
     @State private var time = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: Date()) ?? Date()
 
     private var originalAccessReady: Bool { scene == .active && access.authorized() }
@@ -237,7 +242,11 @@ struct PantryDigestList: View {
             else { Text(pantryText("Unlock the authorized private workspace to view pantry food.")) }
         }
         .privacySensitive().navigationTitle(pantryText(notificationsOnly ? "Daily notification" : (selectedCheckDay == nil ? "Use soon" : "Choose a batch")))
+        .onReceive(NotificationCenter.default.pantryClockChanges(for: .NSCalendarDayChanged)) { _ in refreshCheckDay() }
+        .onReceive(NotificationCenter.default.pantryClockChanges(for: UIApplication.significantTimeChangeNotification)) { _ in refreshCheckDay() }
+        .onReceive(NotificationCenter.default.pantryClockChanges(for: .NSSystemTimeZoneDidChange)) { _ in refreshCheckDay() }
         .onAppear {
+            refreshCheckDay()
             guard let returningLot else { return }
             self.returningLot = nil
             if UIAccessibility.isVoiceOverRunning, originalAccessReady,
@@ -247,6 +256,7 @@ struct PantryDigestList: View {
         }
         .task(id: ReviewRead(authorized: originalAccessReady, generation: model.generation)) {
             guard originalAccessReady else { return }
+            refreshCheckDay()
             await model.loadDigestReview { originalAccessReady }
             if !loadedTime, !Task.isCancelled, originalAccessReady, let doc = try? store.document(access.scope) {
                 time = Calendar.current.date(bySettingHour: doc.minute / 60, minute: doc.minute % 60, second: 0, of: Date()) ?? time
@@ -271,6 +281,10 @@ struct PantryDigestList: View {
                     NavigationLink { PantryDigestDayEditor(model: model, access: access, lot: lot, offersMealIdeas: true) } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(verbatim: lot.name).font(.body.weight(.medium))
+                            if let today, rule.day.hasSameCivilDate(as: today) {
+                                Text(pantryText("Check today"))
+                                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                            }
                             Text(verbatim: [pantryPlacePath(lot.location, lot.namedPlace), PantryDigestDocument.HomeCheck(lot: lot, rule: rule).caption]
                                 .joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.secondary)
                         }

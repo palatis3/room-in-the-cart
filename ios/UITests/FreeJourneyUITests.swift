@@ -1510,6 +1510,7 @@ import XCTest
         capture("Kitchen journal - pantry without a check date")
         tap(lot)
         tap(app.buttons["pantry.digest.checkDate"])
+        let savedToday = Date()
         tap(app.buttons["pantry.digest.saveDate"])
         XCTAssertTrue(app.staticTexts["Check date saved."].waitForExistence(timeout: 10))
         app.terminate()
@@ -1527,6 +1528,11 @@ import XCTest
         let lotID = lot.identifier.replacingOccurrences(of: "pantry.lot.", with: "")
         tap(check)
         let item = app.buttons["pantry.digest.day." + lotID]
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        if Calendar.current.isDateInToday(savedToday) {
+            XCTAssertTrue(item.label.contains("Check today"), item.label)
+        }
+        XCTAssertTrue(item.label.contains("Your check date"), item.label)
         let dinners = app.buttons["pantry.digest.selectedBatchMeals"]
         XCTAssertTrue(dinners.waitForExistence(timeout: 10))
         XCTAssertTrue(dinners.label.contains("Find dinners with Green lentils"), dinners.label)
