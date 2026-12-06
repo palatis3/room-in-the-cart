@@ -404,7 +404,9 @@ import XCTest
         app.revealRestoredGrocery(row, afterDismissing: detailTitle)
         XCTAssertEqual(row.label, "Marcar Limes")
         let details = app.buttons["ledgerInspect-" + id]
-        reveal(details)
+        // At AX5 the check can be hittable while the inspection link is clipped.
+        // Undo reflows the row, so the link can be on either side of the viewport.
+        app.revealRestoredGrocery(details, afterDismissing: detailTitle)
         XCTAssertTrue((details.value as? String)?.contains("3") == true)
         XCTAssertTrue((details.value as? String)?.contains("Produce") == true)
     }
