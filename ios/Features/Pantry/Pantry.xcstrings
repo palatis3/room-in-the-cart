@@ -1,6 +1,159 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Continue without retrying": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue without retrying"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuar sin reintentar"
+          }
+        }
+      }
+    },
+    "Food saved and shelf count updated.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Food saved and shelf count updated."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se guardó el alimento y se actualizó el recuento del estante."
+          }
+        }
+      }
+    },
+    "Food saved in the other location. This shelf count hasn’t changed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Food saved in the other location. This shelf count hasn’t changed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se guardó el alimento en el otro lugar. El recuento de este estante no cambió."
+          }
+        }
+      }
+    },
+    "Food saved. This count already has 128 batches.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Food saved. This count already has 128 batches."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se guardó el alimento. Este recuento ya tiene 128 lotes."
+          }
+        }
+      }
+    },
+    "Food saved. We couldn’t confirm the shelf count.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Food saved. We couldn’t confirm the shelf count."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se guardó el alimento. No se pudo confirmar el recuento del estante."
+          }
+        }
+      }
+    },
+    "Retry shelf count only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry shelf count only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reintentar solo el recuento del estante"
+          }
+        }
+      }
+    },
+    "The count still couldn’t be updated. Your food is saved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The count still couldn’t be updated. Your food is saved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no se pudo actualizar el recuento. El alimento ya está guardado."
+          }
+        }
+      }
+    },
+    "This count has 128 batches. Finish it before adding more food.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This count has 128 batches. Finish it before adding more food."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este recuento tiene 128 lotes. Finalízalo antes de añadir más alimentos."
+          }
+        }
+      }
+    },
+    "Updating the shelf count…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updating the shelf count…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizando el recuento del estante…"
+          }
+        }
+      }
+    },
     "1 batch selected": {
       "extractionState": "manual",
       "localizations": {

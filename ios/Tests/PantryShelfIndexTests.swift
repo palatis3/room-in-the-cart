@@ -65,6 +65,64 @@ final class PantryShelfIndexTests: XCTestCase {
         XCTAssertEqual(try broad.start(name: "", selected: [beans.id]).batches.map(\.id), [beans.id])
     }
 
+    func testNamedCountKeepsExactDrawerAcrossResumeAndExcludesChangedDestinations() throws {
+        let top = PantryPlace(location: .cupboard, namedPlace: .init(storage: "Repisa", drawer: "A"))
+        let bottom = InventoryNamedPlace(storage: "Repisa", drawer: "B")
+        let original = lot("Elote", .cupboard, top.namedPlace)
+        let options = PantryShelfCountOptions(filter: .place(top), lots: [original], origin: origin)
+        let count = try options.start(name: "Lunes", selected: [original.id])
+        let restored = try JSONDecoder().decode(PantryShelfCount.self, from: JSONEncoder().encode(count))
+        XCTAssertEqual(restored.name, "Lunes")
+        XCTAssertEqual(restored.exactPlace, top)
+        XCTAssertEqual(restored.defaultPlace, top)
+        let found = lot("Frijoles", .cupboard, top.namedPlace)
+        let elsewhere = [lot("Arroz", .cupboard, bottom), lot("Avena", .cupboard), lot("Uvas", .fridge, top.namedPlace)]
+        var next = restored
+        for other in elsewhere {
+            XCTAssertFalse(next.markSaved(other, from: restored, adding: true))
+        }
+        XCTAssertEqual(restored.scanProgress(for: elsewhere, current: restored), .noneNeeded)
+        XCTAssertTrue(next.markSaved(found, from: restored, adding: true))
+        XCTAssertEqual(restored.scanProgress(for: [found] + elsewhere, current: restored), .update(next))
+        XCTAssertEqual(restored.scanProgress(for: [found], current: next), .alreadyMarked)
+        XCTAssertEqual(restored.scanProgress(for: [found], current: nil), .changed)
+        XCTAssertEqual(next.answer(for: found), .recounted)
+        for label in [bottom, nil] {
+            let moved = InventoryLot(id: found.id, foodID: found.foodID, name: found.name, source: found.source,
+                revision: found.revision + 1, location: .cupboard, unit: found.unit, count: found.count,
+                observationID: found.observationID, confirmedAt: found.confirmedAt, updatedAt: .now, namedPlace: label)
+            XCTAssertFalse(next.includes(moved))
+            XCTAssertNil(next.answer(for: moved))
+            var changed = next
+            XCTAssertFalse(changed.markSaved(moved, from: next, adding: false))
+        }
+        var different = next
+        different.exactPlace = nil
+        XCTAssertEqual(restored.scanProgress(for: [found], current: different), .changed)
+        XCTAssertFalse(different.markSaved(found, from: next, adding: false))
+    }
+
+    func testLegacyCountsNeverInferAPlaceFromTitleAndBareCupboardStaysExact() throws {
+        let bytes = Data(#"{"id":"83BA2F16-EFD5-4ADE-B254-28EF16498560","name":"Repisa","location":"cupboard","batches":[]}"#.utf8)
+        let legacy = try JSONDecoder().decode(PantryShelfCount.self, from: bytes)
+        let bare = PantryPlace(location: .cupboard)
+        let labeled = lot("Avena", .cupboard, .init(storage: "Repisa"))
+        XCTAssertNil(legacy.exactPlace)
+        XCTAssertEqual(legacy.defaultPlace, bare)
+        XCTAssertTrue(legacy.includes(labeled))
+        let beans = lot("Frijoles", .cupboard)
+        let options = PantryShelfCountOptions(filter: .place(bare), lots: [beans, labeled], origin: origin)
+        let count = try options.start(name: "Repisa", selected: [beans.id])
+        XCTAssertEqual(count.exactPlace, bare)
+        XCTAssertTrue(count.includes(beans))
+        XCTAssertFalse(count.includes(labeled))
+        var malformed = count
+        malformed.exactPlace = .init(location: .freezer)
+        XCTAssertThrowsError(try malformed.validate())
+        malformed.exactPlace = .init(location: .cupboard, namedPlace: .init(storage: ""))
+        XCTAssertThrowsError(try malformed.validate())
+    }
+
     func testEmptyPhysicalShelfStillSupportsFoundFoodAndCannotSpanStorageTypes() throws {
         let empty = PantryShelfCountOptions(filter: .storage(.fridge), lots: [], origin: origin)
         XCTAssertFalse(empty.placeUnavailable)

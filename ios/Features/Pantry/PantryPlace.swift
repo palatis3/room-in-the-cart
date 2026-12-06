@@ -2,7 +2,7 @@ import CoreDomain
 import SwiftUI
 
 /// A private label refines a physical storage type. Only the type informs food guidance.
-struct PantryPlace: Hashable {
+struct PantryPlace: Codable, Hashable {
     let location: InventoryLocation
     var namedPlace: InventoryNamedPlace? = nil
 

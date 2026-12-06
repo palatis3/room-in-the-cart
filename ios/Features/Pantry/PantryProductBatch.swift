@@ -279,7 +279,7 @@ struct PantryProductBatch: Codable, Equatable {
         // Only new rows inherit a matching session. A deliberate split keeps its own choice.
         let active = shelf == sourceShelf ? shelf : nil
         for index in candidates.indices.dropFirst(start) where candidates[index].needsPlaceChoice == nil {
-            candidates[index].place = active.map { PantryPlace(location: $0.location) }
+            candidates[index].place = active?.defaultPlace
         }
     }
 

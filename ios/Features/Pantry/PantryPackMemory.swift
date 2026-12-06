@@ -205,6 +205,7 @@ struct ReviewedPackSave: Codable, Equatable {
     }
 
     func validate(_ scope: PantryDigestScope) throws {
+        try sourceShelf?.validate()
         guard batch.workspaceID == scope.origin, owner == scope.owner, batch.mode == .mutate, batch.expectedRevision >= 0,
               batch.erasures.isEmpty, batch.comparisons.isEmpty, batch.aliasEdit == nil, batch.price == nil,
               (1...12).contains(rows.count), Set(rows.map(\.id)).count == rows.count else { throw ProductBatchError.invalid }
@@ -272,6 +273,7 @@ extension PantryPackMemory {
         guard FileManager.default.fileExists(atPath: file.path) else { return nil }
         let stored = try JSONDecoder().decode(StoredPantryScanDraft.self, from: PantryArchiveFiles.read(file, maximum: 262_144))
         let batch = stored.value.batch
+        try batch.sourceShelf?.validate()
         guard stored.owner == scope.owner, batch.workspaceID == scope.origin, (1...12).contains(batch.candidates.count),
               Set(batch.candidates.map(\.id)).count == batch.candidates.count else { throw ProductBatchError.invalid }
         for row in batch.candidates {
@@ -296,6 +298,7 @@ extension PantryPackMemory {
             return nil
         }
         guard value.batch.workspaceID == scope.origin, (1...12).contains(value.batch.candidates.count) else { throw PantryDigestFailure.changed }
+        try value.batch.sourceShelf?.validate()
         let record = StoredPantryScanDraft(version: UUID(), owner: scope.owner, modified: now, value: value)
         let bytes = try JSONEncoder().encode(record)
         guard bytes.count <= 262_144 else { throw PantryDigestFailure.capacity }

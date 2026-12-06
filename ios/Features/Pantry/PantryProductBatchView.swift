@@ -109,8 +109,7 @@ struct PantryProductBatchView: View {
 
     private var activeShelf: PantryShelfCount? {
         guard atHome, let shelf = batch.sourceShelf, shelf == launchShelf,
-              let access, access.authorized(), access.scope.origin == batch.workspaceID,
-              let document = try? PantryDigestStore.shared.document(access.scope), document.shelf == shelf else { return nil }
+              shelf.isActive(in: .shared, access: access, workspace: batch.workspaceID) else { return nil }
         return shelf
     }
 
@@ -307,7 +306,7 @@ struct PantryProductBatchView: View {
                 .transition(reduceMotion ? .identity : .opacity)
             } else {
                 if let shelf = activeShelf {
-                    Text(pantryFormat("Counting in %@", pantryLocationName(shelf.location)))
+                    Text(pantryFormat("Counting in %@", shelf.defaultPlace.path))
                         .font(.headline).accessibilityIdentifier("productBatch.shelf")
                 }
                 Section {

@@ -1138,6 +1138,134 @@ extension PantryModelTests {
         XCTAssertEqual(try reopened.document(scope).shelf, complete)
     }
 
+    func testFoundFoodUsesActivePrivatePlaceAndOnlyCreditsTheReviewedShelf() async throws {
+        let (dir, db) = try await database()
+        let cleanup = SQLiteFixtureDirectory(dir, test: self)
+        cleanup.track(db)
+        let editor = model(db)
+        await editor.load()
+        let scope = PantryDigestScope(origin: db.workspaceID, identity: .init(actorID: UUID(), subject: nil,
+            householdID: nil, memberID: nil, role: nil))
+        var unlocked = true
+        let access = PantryDigestAccess(scope: scope, authorized: { unlocked })
+        let folder = dir.appendingPathComponent("counts")
+        let store = PantryDigestStore(folder: folder, scheduler: DigestSchedulerSpy())
+        let exact = PantryPlace(location: .cupboard, namedPlace: .init(storage: "Repisa", drawer: "A"))
+        let other = PantryPlace(location: .cupboard, namedPlace: .init(storage: "Repisa", drawer: "B"))
+        let session = PantryShelfCount(id: UUID(), name: "Monday", location: .cupboard, batches: [], exactPlace: exact)
+        try store.updateShelf(nil, next: session, access: access)
+        let reopened = PantryDigestStore(folder: folder, scheduler: DigestSchedulerSpy())
+        XCTAssertFalse(session.isActive(in: reopened, access: access, workspace: UUID()))
+        unlocked = false
+        XCTAssertFalse(session.isActive(in: reopened, access: access, workspace: db.workspaceID))
+        unlocked = true
+        XCTAssertTrue(session.isActive(in: reopened, access: access, workspace: db.workspaceID))
+        for (food, place) in [("Rice", other), ("Corn", session.defaultPlace)] {
+            await editor.prepareNewFood(name: food, location: place.location, amount: "2", unit: .count, namedPlace: place.namedPlace)
+            let proposed = try XCTUnwrap(editor.review?.proposedLot)
+            XCTAssertTrue(place.matches(proposed))
+            let change = PantryShelfEdit(session: session, adding: true, scope: scope, proposed: proposed)
+            await editor.confirmReview(acknowledgingReservations: false)
+            let progress = try change.record(model: editor, access: access, store: reopened)
+            XCTAssertEqual(progress, place == exact ? .recorded : .elsewhere)
+            let saved = try XCTUnwrap(editor.snapshot?.lots.first { $0.id == proposed.id })
+            XCTAssertTrue(place.matches(saved))
+            let current = try XCTUnwrap(reopened.document(scope).shelf)
+            XCTAssertEqual(current.answer(for: saved), place == exact ? .recounted : nil)
+        }
+        let marked = try XCTUnwrap(reopened.document(scope).shelf)
+        XCTAssertEqual(marked.batches.count, 1)
+        XCTAssertFalse(session.isActive(in: reopened, access: access, workspace: db.workspaceID))
+        let id = try XCTUnwrap(marked.batches.first?.id)
+        var batch = PantryProductBatch(workspaceID: db.workspaceID, sourceShelf: marked)
+        XCTAssertTrue(try batch.addManual(name: "Beans", code: nil))
+        batch.locateNewRows(from: 0, on: marked)
+        let draft = PantryScanDraft(batch: batch, atHome: true, merchant: "", retailer: "", purchaseDate: now, purchaseZone: .gmt)
+        try reopened.packMemory.updateDraft(draft, replacing: nil, access: access)
+        XCTAssertEqual(try store.packMemory.scanDraft(scope)?.value.batch.sourceShelf, marked)
+        await editor.prepare(lotID: id, action: .move(.freezer))
+        await editor.confirmReview(acknowledgingReservations: false)
+        let moved = try XCTUnwrap(editor.snapshot?.lots.first { $0.id == id })
+        XCTAssertFalse(marked.includes(moved))
+        try await reopened.erase(origin: db.workspaceID, whole: false, inventory: db)
+        XCTAssertNil(try store.document(scope).shelf)
+        XCTAssertNil(try store.packMemory.scanDraft(scope))
+        XCTAssertFalse(marked.isActive(in: store, access: access, workspace: db.workspaceID))
+        XCTAssertEqual(editor.snapshot?.lots.count, 2)
+    }
+
+    func testFoundFoodRetryAfterCountWriteFailureCannotAddAnotherLotOrCreditStaleStock() async throws {
+        let (dir, db) = try await database()
+        let cleanup = SQLiteFixtureDirectory(dir, test: self)
+        cleanup.track(db)
+        let editor = model(db)
+        await editor.load()
+        let scope = PantryDigestScope(origin: db.workspaceID, identity: .init(actorID: UUID(), subject: nil,
+            householdID: nil, memberID: nil, role: nil))
+        let access = PantryDigestAccess(scope: scope, authorized: { true })
+        let folder = dir.appendingPathComponent("counts")
+        var failWrite = false
+        let digest = PantryDigestStore(folder: folder, scheduler: DigestSchedulerSpy(), invalidateHome: { _, _, _ in
+            if failWrite { throw CocoaError(.fileWriteUnknown) }
+        })
+        let place = PantryPlace(location: .cupboard, namedPlace: .init(storage: "Repisa", drawer: "A"))
+        let session = PantryShelfCount(id: UUID(), name: "Monday", location: .cupboard, batches: [], exactPlace: place)
+        try digest.updateShelf(nil, next: session, access: access)
+        await editor.prepareNewFood(name: "Elote", location: place.location, amount: "2", unit: .count, namedPlace: place.namedPlace)
+        let proposed = try XCTUnwrap(editor.review?.proposedLot)
+        let edit = PantryShelfEdit(session: session, adding: true, scope: scope, proposed: proposed)
+        await editor.confirmReview(acknowledgingReservations: false)
+        let committed = try XCTUnwrap(editor.snapshot)
+        XCTAssertEqual(committed.lots, [proposed])
+        failWrite = true
+        XCTAssertThrowsError(try edit.record(model: editor, access: access, store: digest))
+        XCTAssertEqual(try digest.document(scope).shelf, session)
+        do {
+            _ = try await edit.retryCount(model: editor, access: access, store: digest)
+            XCTFail("A second failed count write must leave the same edit available.")
+        } catch let error as CocoaError { XCTAssertEqual(error.code, .fileWriteUnknown) }
+        failWrite = false
+        let reopened = PantryDigestStore(folder: folder, scheduler: DigestSchedulerSpy())
+        let denied = PantryDigestAccess(scope: scope, authorized: { false })
+        let blocked = try await edit.retryCount(model: editor, access: denied, store: reopened)
+        XCTAssertEqual(blocked, .changed)
+        XCTAssertEqual(try reopened.document(scope).shelf, session)
+        for _ in 0..<2 {
+            let result = try await edit.retryCount(model: editor, access: access, store: reopened)
+            XCTAssertEqual(result, .recorded)
+            let shelf = try XCTUnwrap(reopened.document(scope).shelf)
+            XCTAssertEqual(shelf.batches.map(\.id), [proposed.id])
+            XCTAssertEqual(shelf.answer(for: proposed), .recounted)
+        }
+        let otherWindow = model(db)
+        await otherWindow.load()
+        XCTAssertEqual(otherWindow.snapshot?.lots, committed.lots)
+        XCTAssertEqual(otherWindow.snapshot?.state, committed.state)
+        let marked = try XCTUnwrap(reopened.document(scope).shelf)
+        let replacement = PantryShelfCount(id: UUID(), name: session.name, location: .cupboard, batches: [], exactPlace: place)
+        try reopened.updateShelf(marked, next: replacement, access: access)
+        let changed = try await edit.retryCount(model: editor, access: access, store: reopened)
+        XCTAssertEqual(changed, .changed)
+        XCTAssertEqual(try reopened.document(scope).shelf, replacement)
+
+        // The count can reach capacity in another window while the editor is still open.
+        var full = session
+        full.batches = (0..<128).map { _ in .init(id: UUID(), revision: 1) }
+        XCTAssertTrue(full.isFull)
+        try reopened.updateShelf(replacement, next: full, access: access)
+        XCTAssertEqual(try edit.record(model: editor, access: access, store: reopened), .full)
+        XCTAssertEqual(try reopened.document(scope).shelf, full)
+        try reopened.updateShelf(full, next: session, access: access)
+        await otherWindow.prepare(lotID: proposed.id, action: .recount("1", .count))
+        await otherWindow.confirmReview(acknowledgingReservations: false)
+        XCTAssertNotEqual(otherWindow.snapshot?.lots.first?.revision, proposed.revision)
+        XCTAssertEqual(editor.snapshot?.lots, [proposed])
+        let stale = try await edit.retryCount(model: editor, access: access, store: reopened)
+        XCTAssertEqual(stale, .changed)
+        XCTAssertEqual(try reopened.document(scope).shelf, session)
+        XCTAssertEqual(otherWindow.snapshot?.lots.map(\.id), [proposed.id])
+    }
+
     func testShelfScanReconcilesDurableExactRowsAfterPhysicalCommitAndWriteFailure() async throws {
         let (directory, db) = try await database()
         let cleanup = SQLiteFixtureDirectory(directory, test: self)
@@ -1152,16 +1280,19 @@ extension PantryModelTests {
         let originalStore = PantryDigestStore(folder: folder, scheduler: DigestSchedulerSpy(), invalidateHome: { _, _, _ in
             if failWrite { throw CocoaError(.fileWriteUnknown) }
         })
-        let shelf = PantryShelfCount(id: UUID(), name: "Top shelf", location: .fridge, batches: [])
+        let place = PantryPlace(location: .fridge, namedPlace: .init(storage: "Door", drawer: "Top"))
+        let shelf = PantryShelfCount(id: UUID(), name: "Friday", location: .fridge, batches: [], exactPlace: place)
         try originalStore.updateShelf(nil, next: shelf, access: access)
         var intake = PantryProductBatch(workspaceID: db.workspaceID, sourceShelf: shelf)
         let firstCode = CapturedBarcode(symbology: "manual", value: "(01)04006381333931(10)A12(17)261202")
         let secondCode = CapturedBarcode(symbology: "manual", value: "(01)04006381333931(10)A19(17)261206")
         XCTAssertTrue(try intake.addScan(firstCode))
         intake.candidates[0].name = "Oat milk"
+        intake.locateNewRows(from: 0, on: shelf)
+        XCTAssertEqual(intake.candidates[0].place, place)
         try intake.separate(intake.candidates[0].id, scanned: secondCode)
+        intake.candidates[1].place = .init(location: .freezer)
         for index in intake.candidates.indices {
-            intake.candidates[index].location = index == 0 ? .fridge : .freezer
             intake.candidates[index].onePackageUnknown = true
         }
         let review = try await model.reviewHomePacks(intake)
@@ -1170,6 +1301,8 @@ extension PantryModelTests {
         try await model.saveReceipt(review)
         let lots = try XCTUnwrap(model.snapshot?.lots)
         XCTAssertEqual(Set(lots.map(\.id)), exact.newLotIDs)
+        XCTAssertEqual(lots.filter(place.matches).map(\.id), [intake.candidates[0].id])
+        XCTAssertEqual(lots.first { $0.id == intake.candidates[1].id }?.location, .freezer)
         failWrite = true
         XCTAssertThrowsError(try exact.reconcileShelf(in: originalStore, lots: lots, access: access))
         XCTAssertEqual(try originalStore.document(scope).shelf, shelf)

@@ -26,14 +26,38 @@ struct PantryShelfEdit {
         return true
     }
 
-    @MainActor func record(model: PantryModel, access: PantryDigestAccess, store: PantryDigestStore) throws {
+    enum Progress: Equatable { case recorded, elsewhere, changed, full }
+
+    @MainActor private func committedLot(in model: PantryModel) -> InventoryLot? {
+        model.snapshot?.lots.first {
+            $0.id == lotID && $0.source.originID == scope.origin && $0.revision == revision && $0.observationID == observationID
+        }
+    }
+
+    @discardableResult
+    @MainActor func record(model: PantryModel, access: PantryDigestAccess, store: PantryDigestStore) throws -> Progress {
         guard ready(model: model, access: access) else { throw PantryDigestFailure.changed }
         // A replay may already include another person's later edit. Never certify that newer count.
-        guard let lot = model.snapshot?.lots.first(where: { $0.id == lotID }),
-              lot.revision == revision, lot.observationID == observationID else { return }
+        guard let lot = committedLot(in: model) else { return .changed }
+        guard session.includes(lot) else { return .elsewhere }
         let original = try store.document(scope).shelf
-        guard var next = original, next.markSaved(lot, from: session, adding: adding) else { return }
+        guard var next = original, next.id == session.id, next.location == session.location,
+              next.exactPlace == session.exactPlace else { return .changed }
+        // A write can have landed before its final file protection step reported an error.
+        if next.answer(for: lot) == .recounted { return .recorded }
+        if adding && next.isFull { return .full }
+        guard next.markSaved(lot, from: session, adding: adding) else { return .changed }
         try store.updateShelf(original, next: next, access: access)
+        return .recorded
+    }
+
+    /// Recheck the durable observation after an interruption. Never submit another inventory command.
+    @MainActor func retryCount(model: PantryModel, access: PantryDigestAccess, store: PantryDigestStore) async throws -> Progress {
+        guard ready(model: model, access: access), let lot = committedLot(in: model) else { return .changed }
+        do { try await model.verifyDigestLot(lot, origin: scope.origin) }
+        catch PantryDigestFailure.changed { return .changed }
+        try Task.checkCancellation()
+        return try record(model: model, access: access, store: store)
     }
 }
 
@@ -52,6 +76,12 @@ struct PantryShelfView: View {
     @State private var adding = false
     @State private var editingSession: PantryShelfCount?
     @State private var reviewedEdit: PantryShelfEdit?
+    private enum SavedFood {
+        case retry(PantryShelfEdit, failedAgain: Bool)
+        case status(PantryShelfEdit.Progress)
+    }
+    @State private var savedFood: SavedFood?
+    @State private var retrying = false
     @State private var error = false
     @State private var selected = Set<UUID>()
 
@@ -75,10 +105,12 @@ struct PantryShelfView: View {
         JournalList {
             if let reviewedEdit, model.savedLotID == reviewedEdit.lotID, presentation != nil {
                 ProgressView(pantryText("Saving your change…"))
+            } else if let access, let savedFood {
+                savedFoodNotice(savedFood, access: access)
             } else if let access, let doc = try? store.document(scope), let snapshot = model.snapshot {
                 if let session = doc.shelf {
                     let byID = Dictionary(uniqueKeysWithValues: snapshot.lots.map { ($0.id, $0) })
-                    let shelf = session.batches.compactMap { byID[$0.id] }.filter { $0.location == session.location }
+                    let shelf = session.batches.compactMap { byID[$0.id] }.filter(session.includes)
                     let remaining = shelf.filter { session.answer(for: $0) == nil }
                     let answered = shelf.filter { session.answer(for: $0) != nil }
                     Section {
@@ -103,9 +135,18 @@ struct PantryShelfView: View {
                             .disclosureGroupStyle(LabeledFormDisclosureStyle(label: pantryText("Reviewed batches"),
                                                                             identifier: "pantry.shelf.reviewedBatches"))
                         }
-                        Button(pantryText("Add a found item")) { editingSession = session; adding = true; editingLot = nil; sheet = .found(session) }
+                        if session.isFull {
+                            Text(pantryText("This count has 128 batches. Finish it before adding more food."))
+                        } else {
+                            Button(pantryText("Add a found item")) { editingSession = session; adding = true; editingLot = nil; sheet = .found(session) }
+                        }
                     } header: {
-                        Text(session.name.isEmpty ? pantryStorageTypeName(session.location) : session.name)
+                        if !session.name.isEmpty { Text(verbatim: session.name) }
+                        if let place = session.exactPlace {
+                            Text(verbatim: place.path)
+                        } else if session.name.isEmpty {
+                            Text(pantryStorageTypeName(session.location))
+                        }
                     } footer: {
                         Text(pantryText("Leave this screen to resume your count later."))
                     }
@@ -131,6 +172,10 @@ struct PantryShelfView: View {
             error = false
         }
         .onChange(of: model.generation) { _, _ in
+            savedFood = nil
+            retrying = false
+            reviewedEdit = nil
+            editingSession = nil
             choosingPlace = false
             selected.removeAll()
             name = ""
@@ -145,10 +190,11 @@ struct PantryShelfView: View {
         .onChange(of: reviewedEdit?.ready(model: model, access: scene == .active ? presentation : nil)) { _, ready in
             guard ready == true, let reviewedEdit, let access = presentation else { return }
             defer { self.reviewedEdit = nil; editingSession = nil; editingLot = nil; adding = false }
+            error = false
             do {
-                try reviewedEdit.record(model: model, access: access, store: store)
-                error = false
-            } catch { self.error = true }
+                let result = try reviewedEdit.record(model: model, access: access, store: store)
+                if result != .recorded { savedFood = .status(result) }
+            } catch { savedFood = .retry(reviewedEdit, failedAgain: false) }
         }
         .onChange(of: sheet?.id) { _, id in
             if id == nil && model.savedLotID == nil && model.pending == nil {
@@ -158,6 +204,50 @@ struct PantryShelfView: View {
         }
         .modifier(PantryEntryPresentation(model: model, accessAllowed: presentation != nil, sheet: $sheet, handlesReview: sheet != nil))
         .environment(\.pantryDigestAccess, presentation)
+    }
+
+    @ViewBuilder private func savedFoodNotice(_ notice: SavedFood, access: PantryDigestAccess) -> some View {
+        // Show this independently of reading the digest. That read can itself be the failed step.
+        Section {
+            switch notice {
+            case .retry(let edit, let failedAgain):
+                if retrying {
+                    ProgressView(pantryText("Updating the shelf count…"))
+                } else if failedAgain {
+                    Text(pantryText("The count still couldn’t be updated. Your food is saved."))
+                } else {
+                    Text(pantryText("Food saved. We couldn’t confirm the shelf count."))
+                }
+                Button(pantryText("Retry shelf count only")) {
+                    guard !retrying else { return }
+                    retrying = true
+                    let generation = model.generation
+                    Task {
+                        defer { if model.generation == generation { retrying = false } }
+                        do {
+                            let result = try await edit.retryCount(model: model, access: access, store: store)
+                            guard generation == model.generation, access.authorized() else { return }
+                            savedFood = .status(result)
+                        } catch {
+                            guard generation == model.generation, access.authorized() else { return }
+                            savedFood = .retry(edit, failedAgain: true)
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pantry.shelf.retryCount")
+                .buttonStyle(PrimaryAction())
+                Button(pantryText("Continue without retrying")) { savedFood = nil }
+            case .status(let progress):
+                switch progress {
+                case .recorded: Text(pantryText("Food saved and shelf count updated."))
+                case .elsewhere: Text(pantryText("Food saved in the other location. This shelf count hasn’t changed."))
+                case .changed: Text(pantryText("The food was saved. Review the shelf count again."))
+                case .full: Text(pantryText("Food saved. This count already has 128 batches."))
+                }
+                Button(pantryText("Done")) { savedFood = nil }
+            }
+        }
+        .disabled(retrying)
     }
 
     @ViewBuilder private func countSetup(_ snapshot: PantryRepository.Snapshot) -> some View {
@@ -216,7 +306,7 @@ struct PantryShelfView: View {
         }
         .buttonStyle(PrimaryAction())
         .accessibilityIdentifier("pantry.shelf.start")
-        .disabled(name.utf8.count > 128 || selected.count > 128 || options.placeUnavailable)
+        .disabled(name.utf8.count > 128 || selected.count > PantryShelfCount.capacity || options.placeUnavailable)
     }
 
     private func shelfLot(_ lot: InventoryLot, session: PantryShelfCount, snapshot: PantryRepository.Snapshot, access: PantryDigestAccess) -> some View {
@@ -262,7 +352,7 @@ struct PantryShelfView: View {
             do {
                 try await model.verifyDigestLot(lot, origin: scope.origin)
                 var next = session
-                guard let index = next.batches.firstIndex(where: { $0.id == lot.id }) else { return }
+                guard session.includes(lot), let index = next.batches.firstIndex(where: { $0.id == lot.id }) else { return }
                 next.batches[index] = .init(id: lot.id, revision: lot.revision, answer: answer)
                 try store.updateShelf(session, next: next, sighting: answer == .present ? lot.id : nil, access: access)
                 error = false
