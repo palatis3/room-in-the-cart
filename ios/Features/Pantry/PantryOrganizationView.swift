@@ -31,13 +31,24 @@ struct PantryNamedPlacesView: View {
             if model.permitsOrganization(in: origin), let snapshot = model.snapshot {
                 if let message { Text(message) }
                 if let review {
-                    Section(pantryText("Review named location")) {
-                        Text(verbatim: pantryPlacePath(review.storage, review.destination))
+                    Section(pantryText("Review place change")) {
                         ForEach(review.rows) { row in
-                            LabeledContent(row.name, value: pantryPlacePath(review.storage, row.before))
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(verbatim: row.name).font(.headline).accessibilityAddTraits(.isHeader)
+                                placeReadout(pantryText("Current place"), path: pantryPlacePath(review.storage, row.before),
+                                             id: "pantry.organize.current." + row.id.uuidString)
+                                placeReadout(pantryText("New place"), path: pantryPlacePath(review.storage, review.destination),
+                                             id: "pantry.organize.new." + row.id.uuidString)
+                            }.padding(.vertical, 4)
                         }
-                        Button(pantryText("Save location labels")) { Task { await save(review, undoing: false) } }
-                            .disabled(!model.canEdit || snapshot.state != review.basis)
+                        Text(pantryText("Only the place label changes. The storage type and amount stay the same."))
+                            .font(.footnote).foregroundStyle(Theme.secondary)
+                        Button(pantryText(review.destination == nil ? "Remove place label" : "Save new place")) {
+                            Task { await save(review, undoing: false) }
+                        }
+                        .buttonStyle(PrimaryAction())
+                        .accessibilityIdentifier("pantry.organize.save")
+                        .disabled(!model.canEdit || snapshot.state != review.basis)
                         if snapshot.state != review.basis { Text(pantryText("Pantry changed. Review your selection again.")) }
                         Button(pantryText("Cancel")) { self.review = nil }
                     }
@@ -52,6 +63,7 @@ struct PantryNamedPlacesView: View {
                                     Text(pantryText("The pantry changed after put-away. These selected location labels can still be restored."))
                                 }
                                 Button(pantryText("Undo location labels")) { Task { await save(undo, undoing: true) } }
+                                    .accessibilityIdentifier("pantry.organize.undo")
                                     .disabled(!model.canEdit)
                             } else {
                                 Text(pantryText("These batches changed after put-away. Undo is unavailable."))
@@ -100,8 +112,10 @@ struct PantryNamedPlacesView: View {
                         }
                     }
                     if !selection.isEmpty, let physical {
-                        Section(pantryText("Put away selected food")) {
-                            Text(pantryFormat("%lld batches selected", Int64(selection.count)))
+                        Section(pantryText("Change shelf or drawer")) {
+                            Text(selection.count == 1 ? pantryText("1 batch selected")
+                                 : pantryFormat("%lld batches selected", Int64(selection.count)))
+                                .accessibilityIdentifier("pantry.organize.selectedCount")
                             PantryPlacePicker(selection: $destination, lots: snapshot.lots,
                                               id: "pantry.organize.place", restrictedTo: physical)
                             if let destination, destination.namedPlace == nil,
@@ -109,7 +123,8 @@ struct PantryNamedPlacesView: View {
                                 Text(pantryText("Saving without a name removes the label and keeps the storage type."))
                                     .font(.footnote).foregroundStyle(Theme.secondary)
                             }
-                            Button(pantryText("Review named location")) { stage(snapshot) }
+                            Button(pantryText("Review place change")) { stage(snapshot) }
+                                .accessibilityIdentifier("pantry.organize.review")
                                 .disabled(!model.canEdit || !hasChange(in: snapshot))
                             DisclosureGroup(pantryText("Move to another storage type")) {
                                 ForEach(snapshot.lots.filter { selection.contains($0.id) }) { lot in
@@ -137,6 +152,17 @@ struct PantryNamedPlacesView: View {
         .onChange(of: model.generation) { _, _ in
             review = nil; undo = nil; selection.removeAll(); message = nil; query = ""; destination = nil
         }
+    }
+
+    private func placeReadout(_ title: String, path: String, id: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(verbatim: title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
+            Text(verbatim: path).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: title))
+        .accessibilityValue(Text(verbatim: path))
+        .accessibilityIdentifier(id)
     }
 
     private func hasChange(in snapshot: PantryRepository.Snapshot) -> Bool {

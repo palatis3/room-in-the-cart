@@ -765,6 +765,68 @@ import XCTest
         XCTAssertFalse(element("pantry.usageEvent.1").exists)
     }
 
+    func testSpanishPlaceChangeNamesCurrentAndNewShelfBeforeSaveAndUndo() {
+        openPantry(reset: true, spanish: true, locale: "es_MX")
+        let id = addLot("Elote en lata", amount: "1", location: "Repisa")
+        let batch = String(id.dropFirst("pantry.lot.".count))
+        tap(app.buttons[id])
+        tap(app.buttons["pantry.lot.place"])
+        let selected = element("pantry.organize.selectedCount")
+        XCTAssertTrue(selected.waitForExistence(timeout: 8))
+        XCTAssertEqual(selected.label, "1 lote seleccionado")
+        let picker = app.buttons["pantry.organize.place"]
+        tap(picker)
+        tap(app.buttons["pantry.place.pantry"])
+        tap(app.buttons["pantry.organize.review"])
+        let current = element("pantry.organize.current." + batch)
+        let next = element("pantry.organize.new." + batch)
+        XCTAssertTrue(current.waitForExistence(timeout: 8))
+        XCTAssertTrue(next.waitForExistence(timeout: 8))
+        XCTAssertEqual(current.label, "Lugar actual")
+        XCTAssertEqual(next.label, "Nuevo lugar")
+        XCTAssertTrue((current.value as? String)?.contains("Repisa") == true, current.debugDescription)
+        XCTAssertTrue((next.value as? String)?.contains("Despensa") == true, next.debugDescription)
+        XCTAssertLessThan(current.frame.minY, next.frame.minY)
+        let save = app.buttons["pantry.organize.save"]
+        XCTAssertEqual(save.label, "Guardar nuevo lugar")
+        tap(save)
+        let undo = app.buttons["pantry.organize.undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 8))
+        XCTAssertEqual(selected.label, "1 lote seleccionado")
+        XCTAssertTrue((picker.value as? String)?.contains("Despensa") == true, picker.debugDescription)
+        tap(undo)
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 8))
+        XCTAssertTrue((picker.value as? String)?.contains("Repisa") == true, picker.debugDescription)
+    }
+
+    func testSpanishShelfCountOffersSavedPlacesAndOnlyChecksTheSelectedShelf() {
+        openPantry(reset: true, spanish: true, locale: "es_MX")
+        let corn = addLot("Elote en lata", amount: "1", location: "Repisa")
+        let beans = addLot("Frijoles", amount: "2", location: "Alacena")
+        tap(app.pantryToolButton("pantry.shelfCount"))
+        let first = app.switches["pantry.shelf.batch." + String(corn.dropFirst("pantry.lot.".count))]
+        let other = app.switches["pantry.shelf.batch." + String(beans.dropFirst("pantry.lot.".count))]
+        XCTAssertTrue(first.waitForExistence(timeout: 8))
+        XCTAssertTrue(other.waitForExistence(timeout: 8))
+        let filter = app.buttons["pantry.shelf.location"]
+        tap(filter)
+        XCTAssertFalse(app.buttons["Todos los lugares"].exists)
+        tap(app.buttons["Repisa"])
+        XCTAssertTrue(other.waitForNonExistence(timeout: 8))
+        XCTAssertEqual(filter.value as? String, "Repisa")
+        XCTAssertTrue(first.isHittable)
+        first.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(first.value as? String, "1")
+        tap(app.buttons["pantry.shelf.start"])
+        XCTAssertTrue(app.buttons["Volver a contar"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Elote en lata"].exists)
+        XCTAssertFalse(app.staticTexts["Frijoles"].exists)
+        tap(app.buttons["Finalizar el recuento"])
+        XCTAssertTrue(other.waitForExistence(timeout: 8))
+        XCTAssertEqual(first.value as? String, "0")
+        XCTAssertEqual(other.value as? String, "0")
+    }
+
     func testSpanishShelfRecountAcceptsItsOwnCorrectionAndClearsTheFinishedSelection() {
         openPantry(reset: true, spanish: true, locale: "es_MX")
         addLot("Jitomates", amount: "4")

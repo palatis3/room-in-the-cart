@@ -1,6 +1,210 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "1 batch selected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 batch selected"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 lote seleccionado"
+          }
+        }
+      }
+    },
+    "Current place": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current place"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lugar actual"
+          }
+        }
+      }
+    },
+    "New place": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New place"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevo lugar"
+          }
+        }
+      }
+    },
+    "No batches to check here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No batches to check here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquí no hay lotes por revisar."
+          }
+        }
+      }
+    },
+    "Only the place label changes. The storage type and amount stay the same.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the place label changes. The storage type and amount stay the same."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo cambia la etiqueta del lugar. Se mantienen el tipo de almacenamiento y la cantidad."
+          }
+        }
+      }
+    },
+    "Remove place label": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove place label"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar etiqueta del lugar"
+          }
+        }
+      }
+    },
+    "Review place change": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review place change"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar cambio de lugar"
+          }
+        }
+      }
+    },
+    "Save new place": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save new place"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar nuevo lugar"
+          }
+        }
+      }
+    },
+    "The shelf name is only for this count. It won’t change where food is stored.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The shelf name is only for this count. It won’t change where food is stored."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El nombre del estante solo identifica este recuento. No cambia el lugar de los alimentos."
+          }
+        }
+      }
+    },
+    "For example, enter “Kitchen pantry” and “Top shelf”.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example, enter “Kitchen pantry” and “Top shelf”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por ejemplo, escribe «Despensa» y «Repisa de arriba»."
+          }
+        }
+      }
+    },
+    "Shelf, drawer or bin (optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shelf, drawer or bin (optional)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repisa, cajón o contenedor (opcional)"
+          }
+        }
+      }
+    },
+    "See foods by the check dates you set.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See foods by the check dates you set."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta los alimentos por las fechas de revisión que elegiste."
+          }
+        }
+      }
+    },
     "Place": {
       "extractionState": "manual",
       "localizations": {

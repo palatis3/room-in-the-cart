@@ -611,8 +611,10 @@ private struct PantryToolsDirectory: View {
                 Button {
                     checkingDates = digestAccess
                 } label: {
-                    WorkingRouteLabel(pantryText("My check dates"), detail: pantryText("See which foods you wanted to check first."), systemImage: "calendar")
-                }.accessibilityIdentifier("pantry.allCheckDates")
+                    WorkingRouteLabel(pantryText("Use soon"), detail: pantryText("See foods by the check dates you set."), systemImage: "calendar")
+                }
+                .accessibilityInputLabels([Text(pantryText("Use soon")), Text(pantryText("My check dates"))])
+                .accessibilityIdentifier("pantry.allCheckDates")
                 NavigationLink {
                     PantryStandingChecksView(scope: digestAccess.scope)
                 } label: {
@@ -1547,8 +1549,8 @@ private struct PantryFoodEditor: View {
                 amountField
                 unitField
                 if canChoosePlace && editing == nil {
-                    PantryPlacePicker(selection: placeSelection, lots: lots, id: "pantry.foodLocation", physicalOnly: purchase != nil)
-                        .accessibilityFocused($placeFocused)
+                    PantryPlacePicker(selection: placeSelection, lots: lots, id: "pantry.foodLocation",
+                                      physicalOnly: purchase != nil, requestedFocus: $placeFocused)
                 }
                 alternatives
                 if let notice = model.notice { Text(pantryNotice(notice)) }

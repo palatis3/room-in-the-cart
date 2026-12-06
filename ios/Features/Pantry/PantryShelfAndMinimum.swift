@@ -2,6 +2,42 @@ import CoreDomain
 import Foundation
 import CryptoKit
 
+/// The chosen place filters an authorized snapshot. Only the checked batch IDs and
+/// revisions enter the count. A count title never becomes an inventory label.
+struct PantryShelfCountOptions {
+    let filter: PantryShelfFilter
+    let available: [InventoryLot]
+    let candidates: [InventoryLot]
+
+    init(filter: PantryShelfFilter, lots: [InventoryLot], origin: UUID) {
+        self.filter = filter
+        available = lots.filter { $0.source.originID == origin && $0.count.quantity?.amount != .zero }
+        candidates = available.filter(filter.includes)
+    }
+
+    var placeUnavailable: Bool {
+        if case .place = filter { return candidates.isEmpty }
+        return filter == .all
+    }
+
+    func start(name: String, selected: Set<UUID>) throws -> PantryShelfCount {
+        let location: InventoryLocation
+        switch filter {
+        case .all: throw PantryDigestFailure.invalid
+        case .storage(let type): location = type
+        case .place(let place):
+            guard !candidates.isEmpty else { throw PantryDigestFailure.changed }
+            location = place.location
+        }
+        let batches = candidates.filter { selected.contains($0.id) }.map {
+            PantryShelfCount.Batch(id: $0.id, revision: $0.revision)
+        }
+        guard selected.count == batches.count else { throw PantryDigestFailure.changed }
+        guard batches.count <= 128, name.utf8.count <= 128 else { throw PantryDigestFailure.invalid }
+        return PantryShelfCount(id: UUID(), name: name, location: location, batches: batches)
+    }
+}
+
 struct PantryShelfCount: Codable, Equatable {
     enum Answer: String, Codable { case present, skipped, recounted }
     struct Batch: Codable, Equatable, Identifiable {

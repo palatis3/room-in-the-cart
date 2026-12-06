@@ -44,7 +44,8 @@ struct PantryShelfView: View {
     @Environment(\.scenePhase) private var scene
     @Environment(\.pantryDigestAccess) private var currentAccess
     @ObservedObject private var store = PantryDigestStore.shared
-    @State private var location = InventoryLocation.cupboard
+    @State private var filter = PantryShelfFilter.storage(.cupboard)
+    @State private var choosingPlace = false
     @State private var name = ""
     @State private var sheet: PantrySheet?
     @State private var editingLot: UUID?
@@ -104,7 +105,7 @@ struct PantryShelfView: View {
                         }
                         Button(pantryText("Add a found item")) { editingSession = session; adding = true; editingLot = nil; sheet = .found(session) }
                     } header: {
-                        Text(session.name.isEmpty ? pantryLocationName(session.location) : session.name)
+                        Text(session.name.isEmpty ? pantryStorageTypeName(session.location) : session.name)
                     } footer: {
                         Text(pantryText("Leave this screen to resume your count later."))
                     }
@@ -112,37 +113,29 @@ struct PantryShelfView: View {
                         do {
                             try store.updateShelf(session, next: nil, access: access)
                             selected.removeAll()
+                            filter = .storage(session.location)
                             name = ""
                             error = false
                         } catch { self.error = true }
                     }
                 } else {
-                    Picker(pantryText("Storage location"), selection: $location) {
-                        ForEach(InventoryLocation.allCases, id: \.self) { Text(pantryLocationName($0)).tag($0) }
-                    }.accessibilityIdentifier("pantry.shelf.location")
-                    TextField(pantryText("Shelf name (optional)"), text: $name)
-                    let candidates = snapshot.lots.filter { $0.location == location && $0.count.quantity?.amount != .zero }
-                    Section(pantryText("Choose batches to check")) {
-                        ForEach(candidates) { lot in
-                            Toggle(isOn: Binding(get: { selected.contains(lot.id) }, set: { on in
-                                if on { selected.insert(lot.id) } else { selected.remove(lot.id) }
-                            })) {
-                                Text(lot.name + " · " + String(lot.id.uuidString.suffix(8)))
-                            }
-                        }
-                    }
-                    Button(pantryText("Start shelf count")) {
-                        let batches = candidates.filter { selected.contains($0.id) }.map { PantryShelfCount.Batch(id: $0.id, revision: $0.revision) }
-                        do { try store.updateShelf(nil, next: .init(id: UUID(), name: name, location: location, batches: batches), access: access) }
-                        catch { self.error = true }
-                    }.buttonStyle(PrimaryAction()).disabled(name.utf8.count > 128 || selected.count > 128)
+                    countSetup(snapshot)
                 }
                 if error { Text(pantryText("Food or reservations changed. Refresh and review again before saving.")) }
             } else { Text(pantryText("Unlock the authorized private workspace to view pantry food.")) }
         }
         .navigationTitle(pantryText("Count one shelf"))
         .privacySensitive()
-        .onChange(of: location) { _, _ in selected.removeAll() }
+        .onChange(of: filter) { _, _ in
+            selected.removeAll()
+            error = false
+        }
+        .onChange(of: model.generation) { _, _ in
+            choosingPlace = false
+            selected.removeAll()
+            name = ""
+            filter = .storage(.cupboard)
+        }
         .accessibilityHidden(sheet != nil)
         .onChange(of: model.review?.command.id) { _, _ in
             guard let review = model.review, sheet != nil, let editingSession,
@@ -167,10 +160,71 @@ struct PantryShelfView: View {
         .environment(\.pantryDigestAccess, presentation)
     }
 
+    @ViewBuilder private func countSetup(_ snapshot: PantryRepository.Snapshot) -> some View {
+        let options = PantryShelfCountOptions(filter: filter, lots: snapshot.lots, origin: scope.origin)
+        let candidates = options.candidates
+        let names = Dictionary(grouping: candidates) { $0.name.lowercased() }
+        Section {
+            Button { choosingPlace = true } label: {
+                HStack {
+                    WorkingRouteLabel(pantryText("Filter by location"), detail: filter.title)
+                    Image(systemName: "chevron.up.chevron.down").foregroundStyle(Theme.action)
+                        .accessibilityHidden(true)
+                }.contentShape(Rectangle())
+            }
+            .accessibilityLabel(pantryText("Filter by location"))
+            .accessibilityValue(Text(verbatim: filter.title))
+            .accessibilityIdentifier("pantry.shelf.location")
+            .sheet(isPresented: $choosingPlace) {
+                if access != nil, let current = model.snapshot {
+                    let choices = PantryShelfCountOptions(filter: filter, lots: current.lots, origin: scope.origin)
+                    PantryShelfSelection(selected: $filter, lots: choices.available, allowsAllLocations: false)
+                }
+            }
+            TextField(pantryText("Shelf name (optional)"), text: $name)
+        } footer: {
+            Text(pantryText("The shelf name is only for this count. It won’t change where food is stored."))
+        }
+        Section(pantryText("Choose batches to check")) {
+            if candidates.isEmpty {
+                Text(pantryText("No batches to check here."))
+            }
+            ForEach(candidates) { lot in
+                Toggle(isOn: Binding(get: { selected.contains(lot.id) }, set: { on in
+                    if on { selected.insert(lot.id) } else { selected.remove(lot.id) }
+                })) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: lot.name)
+                        Text(verbatim: pantryPlacePath(lot.location, lot.namedPlace))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                        if names[lot.name.lowercased(), default: []].count > 1 {
+                            Text(pantryFormat("Batch %@", String(lot.id.uuidString.suffix(8))))
+                                .font(.footnote).foregroundStyle(Theme.secondary)
+                        }
+                    }.fixedSize(horizontal: false, vertical: true)
+                }.accessibilityIdentifier("pantry.shelf.batch." + lot.id.uuidString)
+            }
+        }
+        .onChange(of: candidates.map(\.id)) { _, ids in selected.formIntersection(ids) }
+        Button(pantryText("Start shelf count")) {
+            guard let access, model.snapshot?.state == snapshot.state else { error = true; return }
+            do {
+                let count = try options.start(name: name, selected: selected)
+                try store.updateShelf(nil, next: count, access: access)
+                error = false
+            } catch { self.error = true }
+        }
+        .buttonStyle(PrimaryAction())
+        .accessibilityIdentifier("pantry.shelf.start")
+        .disabled(name.utf8.count > 128 || selected.count > 128 || options.placeUnavailable)
+    }
+
     private func shelfLot(_ lot: InventoryLot, session: PantryShelfCount, snapshot: PantryRepository.Snapshot, access: PantryDigestAccess) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(lot.name).font(.title3.weight(.semibold))
-            Text(pantryCount(lot.count)).monospacedDigit()
+            Text(verbatim: pantryPlacePath(lot.location, lot.namedPlace))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+            Text(pantryCount(lot.count, estimate: lot.countWording)).monospacedDigit()
             LabeledContent(pantryText("Reserved"), value: pantryQuantity(snapshot.availability.lots.first { $0.id == lot.id }?.held))
             Text(pantryFormat("Batch %@", String(lot.id.uuidString.suffix(8)))).font(.footnote).foregroundStyle(Theme.secondary)
             if let answer = session.answer(for: lot) {

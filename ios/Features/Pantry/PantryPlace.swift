@@ -48,6 +48,7 @@ struct PantryPlacePicker: View {
     var restrictedTo: InventoryLocation?
     var title = pantryText("Storage place")
     var returnToForm: (() -> Void)? = nil
+    var requestedFocus: AccessibilityFocusState<Bool>.Binding? = nil
     @State private var presented = false
     @AccessibilityFocusState private var focused: Bool
 
@@ -78,9 +79,10 @@ struct PantryPlacePicker: View {
         .accessibilityLabel(Text(verbatim: title))
         .accessibilityValue(Text(verbatim: selection?.path ?? pantryText("Choose a place")))
         .accessibilityIdentifier(id)
-        .accessibilityFocused($focused)
+        .accessibilityFocused(requestedFocus ?? $focused)
         .sheet(isPresented: $presented, onDismiss: {
-            if let returnToForm { returnToForm() } else { focused = true }
+            if let returnToForm { returnToForm() }
+            else { (requestedFocus ?? $focused).wrappedValue = true }
         }) {
             NavigationStack {
                 PantryPlaceChoices(selected: selection, saved: physicalOnly ? [] : PantryPlace.saved(in: lots),
@@ -226,8 +228,8 @@ private struct PantryCustomPlace: View {
                     TextField(pantryText("Storage name"), text: $storage, prompt: Text(""))
                         .focused($editing).accessibilityIdentifier("pantry.place.storageName")
                 }
-                WorkingField(pantryText("Drawer or bin (optional)")) {
-                    TextField(pantryText("Drawer or bin (optional)"), text: $drawer, prompt: Text(""))
+                WorkingField(pantryText("Shelf, drawer or bin (optional)")) {
+                    TextField(pantryText("Shelf, drawer or bin (optional)"), text: $drawer, prompt: Text(""))
                         .focused($editing).accessibilityIdentifier("pantry.place.drawer")
                 }
                 if let location, valid {
@@ -236,7 +238,7 @@ private struct PantryCustomPlace: View {
                     Text(pantryText("Enter a storage name. Keep both names short and on one line."))
                 }
             } footer: {
-                Text(pantryText("For example, name a shelf and add the drawer or bin."))
+                Text(pantryText("For example, enter “Kitchen pantry” and “Top shelf”."))
             }
             Button(pantryText("Use this place")) {
                 guard let location, valid else { return }

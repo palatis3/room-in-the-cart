@@ -60,12 +60,13 @@ enum PantryShelfFilter: Hashable {
 struct PantryShelfSelection: View {
     @Binding var selected: PantryShelfFilter
     let lots: [InventoryLot]
+    var allowsAllLocations = true
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             JournalList {
-                choice(.all)
+                if allowsAllLocations { choice(.all) }
                 Section(pantryText("Storage type")) {
                     ForEach(PantryShelfFilter.physicalOrder, id: \.self) { choice(.storage($0)) }
                 }
