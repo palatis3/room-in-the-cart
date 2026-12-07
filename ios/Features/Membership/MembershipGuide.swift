@@ -93,11 +93,11 @@ enum MembershipAccessTask {
     case invitation, restore
 
     var title: String {
-        self == .invitation ? mtr("I have an adult invitation") : mtr("I already paid")
+        self == .invitation ? mtr("I have an adult invitation") : mtr("Already have a plan?")
     }
 
     var detail: String {
-        self == .invitation ? mtr("How to join and check your role") : mtr("Find the account that bought the plan")
+        self == .invitation ? mtr("How to join and check your role") : mtr("Restore a purchase or check access if someone else paid")
     }
 }
 

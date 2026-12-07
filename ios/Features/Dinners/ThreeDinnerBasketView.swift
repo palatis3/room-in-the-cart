@@ -216,6 +216,9 @@ struct ThreeDinnerBasketView: View {
                     }
                 }
                 Section(dinnerText("Included with Free")) {
+                    Text(dinnerText("Add one dinner at a time. You can use the same grocery list for all of them."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     if #available(iOS 18, *) {
                         manualDinner
                     } else {

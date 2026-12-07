@@ -314,7 +314,7 @@ import SwiftUI
     var presentsAnnualOffer: Bool {
         guard !isStopped, context?.appAccountToken != nil, !checkoutBeingChecked, !verificationFailed,
               let status = state.snapshot?.status, [.free, .expired, .revoked].contains(status),
-              purchaseReport != .pending, purchaseReport != .awaitingResult else { return false }
+              notice != .restoreUnavailable, purchaseReport != .pending, purchaseReport != .awaitingResult else { return false }
         if (purchaseReport == .unverified || purchaseRejection != nil) && notice != .restoredFree { return false }
         return !deliveryOutcomes.values.contains { outcome in
             switch outcome {

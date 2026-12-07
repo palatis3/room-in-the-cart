@@ -197,6 +197,11 @@ import XCTest
         switchTo("shopper")
         openPage()
         XCTAssertTrue(contains("The amount at home is still unknown.").waitForExistence(timeout: 5))
+        for control in ["adultChecks.openGrocery", "Mark reply reviewed", "adultChecks.withdraw"] {
+            let action = app.buttons[control]
+            XCTAssertTrue(action.waitForExistence(timeout: 5), control)
+            XCTAssertGreaterThanOrEqual(action.frame.height, 44, control)
+        }
         let withdrawal = app.alerts["Withdraw this question?"]
         tap(app.buttons["adultChecks.withdraw"])
         XCTAssertTrue(withdrawal.waitForExistence(timeout: 5))

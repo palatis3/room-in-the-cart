@@ -281,6 +281,47 @@ import XCTest
         XCTAssertTrue(app.buttons["Fixture family"].waitForExistence(timeout: 10))
     }
 
+    func testMembershipRestoreLeavesSignupAndItsCodeBehind() {
+        app.launchArguments = ["--ui-testing", "--guardian-enrollment-fixture", "--guardian-fixture-root",
+                               "--reset-guardian-root-fixture", "--household-first-sign-in",
+                               "-AppleLanguages", "(en-US)", "-AppleLocale", "en_US"]
+        app.launch()
+        tap("settings")
+        tap("Household membership")
+        let membership = signedOutMembershipContent
+        XCTAssertTrue(membership.waitForExistence(timeout: 8))
+        let account = membership.buttons["membership.accountOptions"]
+        reveal(account, in: membership)
+        account.tap()
+        tap("Create an account")
+        let email = app.textFields["Email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 8))
+        let address = "shopper@example.invalid"
+        type(email, address)
+        toggle("household.adultEmailDeclaration")
+        tap("Email me a code")
+        let code = app.secureTextFields["Email sign-in code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(membership.waitForExistence(timeout: 8))
+        let restore = membership.buttons["membership.alreadyPaid"]
+        reveal(restore, in: membership)
+        restore.tap()
+        tap("membership.accountOptions")
+        XCTAssertTrue(app.staticTexts["household.adultRestoreGuide"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Create an account"].exists)
+        XCTAssertFalse(app.switches["household.adultEmailDeclaration"].exists)
+        XCTAssertFalse(code.exists)
+        XCTAssertEqual(email.value as? String, address)
+        capture("Original account sign-in after leaving a signup")
+        tap("Email me a code")
+        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        type(code, "123456")
+        tap("Verify code")
+        XCTAssertTrue(app.buttons["Fixture family"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Create household"].exists)
+    }
+
     func testMembershipListRetriesAfterVerifiedSignInWithoutAnotherCode() {
         signInFromPrivateSettings(hasHousehold: true, loseFirstWorkspaceList: true)
         let retry = app.buttons["household.workspaces.retry"]

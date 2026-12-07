@@ -4077,19 +4077,19 @@
         }
       }
     },
-    "I already paid": {
+    "Already have a plan?": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "I already paid"
+            "value": "Already have a plan?"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ya pagué"
+            "value": "¿Ya tienes un plan?"
           }
         }
       }
@@ -4111,19 +4111,19 @@
         }
       }
     },
-    "Find the account that bought the plan": {
+    "Restore a purchase or check access if someone else paid": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Find the account that bought the plan"
+            "value": "Restore a purchase or check access if someone else paid"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Identifica la cuenta con la que compraste el plan"
+            "value": "Restaura tu compra o revisa tu acceso si pagó otra persona"
           }
         }
       }

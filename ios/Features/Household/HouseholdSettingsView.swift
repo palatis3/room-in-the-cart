@@ -176,24 +176,26 @@ struct HouseholdSettingsView: View {
                     Button(ht("Resume saved account")) { Task { await model.unlock() } }
                         .accessibilityIdentifier("household.resumeAccount")
                     if model.emailOTPEnabled {
-                        Picker(ht("Account access"), selection: $model.creatingAdultAccount) {
-                            Text(ht("Sign in")).tag(false)
-                            Text(ht("Create an account")).tag(true)
-                        }.pickerStyle(.segmented)
+                        if !restoringMembership {
+                            Picker(ht("Account access"), selection: $model.creatingAdultAccount) {
+                                Text(ht("Sign in")).tag(false)
+                                Text(ht("Create an account")).tag(true)
+                            }.pickerStyle(.segmented)
+                        }
                         WorkingField(ht("Email")) {
                             TextField(ht("Email"), text: $model.email)
                                 .textFieldStyle(WorkingInputStyle())
                                 .textContentType(.emailAddress).keyboardType(.emailAddress)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
                         }
-                        if model.creatingAdultAccount {
+                        if !restoringMembership, model.creatingAdultAccount {
                             Toggle(ht("I confirm I am 18 or older"), isOn: $model.adultSignInConfirmed)
                                 .disabled(model.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                                 .accessibilityIdentifier("household.adultEmailDeclaration")
                         }
-                        Button(ht("Email me a code")) { Task { await model.sendCode() } }
+                        Button(ht("Email me a code")) { Task { await model.sendCode(existingAccountOnly: restoringMembership) } }
                             .disabled(!model.canRequestAdultCode || model.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        if model.codeSent {
+                        if model.codeSent && (!restoringMembership || !model.creatingAdultAccount) {
                             WorkingField(ht("Email sign-in code")) {
                                 SecureField(ht("Email sign-in code"), text: $model.code)
                                     .textFieldStyle(WorkingInputStyle())
@@ -202,7 +204,7 @@ struct HouseholdSettingsView: View {
                             Button(ht("Verify code")) {
                                 let entry = visibleEntry
                                 Task {
-                                    await model.verifyCode {
+                                    await model.verifyCode(existingAccountOnly: restoringMembership) {
                                         continuesAfterWorkspaceLock && entry != nil && entry == visibleEntry
                                     }
                                 }
@@ -451,7 +453,10 @@ struct HouseholdSettingsView: View {
             if !showsAdultSignIn, let notice = model.notice { Section { Text(notice).accessibilityIdentifier("household.notice") } }
             if model.busy { ProgressView(ht("Checking service…")) }
         }
-        .onAppear { visibleEntry = UUID() }
+        .onAppear {
+            visibleEntry = UUID()
+            if restoringMembership { model.prepareMembershipRecovery() }
+        }
         .onDisappear {
             visibleEntry = nil
             model.lifecycle?.invalidateInvitationPreview()

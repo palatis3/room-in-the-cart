@@ -372,8 +372,8 @@ private struct HouseholdCheckView: View {
                     LabeledContent(checkText("Received"), value: time.formatted(date: .abbreviated, time: .shortened))
                 }
                 if !page.shopper, check.attendanceBasis != nil {
-                    Button(checkText("Change my reply")) {
-                        pendingReply = Reply(check: check, answer: answer)
+                    Button { pendingReply = Reply(check: check, answer: answer) } label: {
+                        checkAction("Change my reply")
                     }.accessibilityIdentifier("adultChecks.correct")
                     if check.previousAnswer != nil {
                         Text(checkText("The shopper can review your updated reply."))
@@ -384,14 +384,15 @@ private struct HouseholdCheckView: View {
                     if let recipient = page.recipient { LabeledContent(checkText("Reply from"), value: recipient.label) }
                     Text(checkText(answer.reviewPrompt))
                     if check.kind == .attendance, household.sharedMealChangeScope != nil {
-                        Button(checkText("Review this dinner")) { dinnerReview = check }
+                        Button { dinnerReview = check } label: { checkAction("Review this dinner") }
                             .buttonStyle(.bordered)
                     } else if check.kind == .cupboard, household.sharedShop?.canManage == true, let answered = check.answeredAt {
-                        Button(checkText("Review this grocery")) {
+                        Button {
                             grocery = SharedGroceryTarget(shopID: page.shopId, rowID: check.sourceId,
                                 revision: page.shopRevision, authorityEpoch: page.authorityEpoch,
                                 reply: .init(id: check.id, pairRevision: page.pairRevision, answeredAt: answered))
-                        }.buttonStyle(.bordered).accessibilityIdentifier("adultChecks.openGrocery")
+                        } label: { checkAction("Review this grocery") }
+                        .buttonStyle(.bordered).accessibilityIdentifier("adultChecks.openGrocery")
                     } else if check.kind == .attendance, household.sharedShop?.canManage == true {
                         NavigationLink(checkText("Review shared groceries")) { HouseholdShopView(model: household) }
                     }
@@ -399,9 +400,10 @@ private struct HouseholdCheckView: View {
                     else {
                         Text(checkText("Marking a reply reviewed leaves portions and groceries unchanged."))
                             .font(.subheadline).foregroundStyle(Theme.secondary)
-                        Button(checkText("Mark reply reviewed")) {
+                        Button {
                             Task { await perform { try await $0.reviewAdultCheck(in: $1, check: check) } }
-                        }.buttonStyle(.borderless)
+                        } label: { checkAction("Mark reply reviewed") }
+                        .buttonStyle(.borderless)
                     }
                 }
             } else if check.canAnswer {
@@ -415,12 +417,18 @@ private struct HouseholdCheckView: View {
                 }
             } else { Text(checkText("Waiting for a reply")) }
             Button(role: .destructive) { withdrawing = check } label: {
-                Text(checkText("Withdraw question"))
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+                checkAction("Withdraw question")
             }
             .buttonStyle(.borderless).accessibilityIdentifier("adultChecks.withdraw")
         }.disabled(loading)
+    }
+
+    private func checkAction(_ key: String) -> some View {
+        Text(checkText(key))
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
     }
 
     private func ask(_ page: AdultCheckPage, item: AdultCheckPage.Choice, recipient: UUID) {

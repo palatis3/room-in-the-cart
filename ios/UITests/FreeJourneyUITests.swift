@@ -157,6 +157,10 @@ import XCTest
             for purpose in ["membership.adultInvitation", "membership.alreadyPaid"] {
                 let link = app.buttons[purpose]
                 reveal(link, requiredHit: CGVector(dx: 0.5, dy: 0.5))
+                if purpose == "membership.alreadyPaid" {
+                    XCTAssertTrue(link.label.contains(spanish ? "¿Ya tienes un plan?" : "Already have a plan?"), link.label)
+                    capture("Membership for either adult " + (spanish ? "es" : "en"))
+                }
                 link.tap()
                 let leave = app.buttons["membership.guide.back"]
                 XCTAssertTrue(leave.waitForExistence(timeout: 6))

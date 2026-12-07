@@ -219,7 +219,18 @@ private struct DeletionSessionVault: RefreshTokenVault {
                 }
             })
     }
-    func sendCode() async {
+    /// Recovery is for an existing account. Entering from an unfinished signup
+    /// clears its declaration and code through the same mode-change boundary.
+    func prepareMembershipRecovery() {
+        guard identity == nil, creatingAdultAccount else { return }
+        creatingAdultAccount = false
+    }
+
+    func sendCode(existingAccountOnly: Bool = false) async {
+        if existingAccountOnly {
+            prepareMembershipRecovery()
+            guard identity == nil, !creatingAdultAccount else { return }
+        }
         guard !guardianChildOnly, emailOTPEnabled else { notice = ht("Email sign-in is unavailable. You can still use your private shopping tools."); return }
         guard canRequestAdultCode || accountAccess == .existingAccountDeletion else { return }
         guard let auth, !busy else { return }
@@ -253,7 +264,10 @@ private struct DeletionSessionVault: RefreshTokenVault {
         dismissVerifiedHousehold()
     }
 
-    func verifyCode(continueInHousehold: () -> Bool = { false }) async {
+    func verifyCode(existingAccountOnly: Bool = false, continueInHousehold: () -> Bool = { false }) async {
+        if existingAccountOnly {
+            guard identity == nil, !creatingAdultAccount, codeSent else { return }
+        }
         guard !guardianChildOnly, emailOTPEnabled else { notice = ht("Email sign-in is unavailable. You can still use your private shopping tools."); return }
         guard accountAccess.allowsHousehold || (accountAccess == .existingAccountDeletion && codeSent),
               let auth, service != nil, !busy else { return }

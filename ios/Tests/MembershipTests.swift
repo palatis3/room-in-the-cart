@@ -1088,6 +1088,11 @@ import StoreKit
             XCTAssertEqual(model.statusMessages, [.otherNotice(expected)])
             XCTAssertEqual(service.fetches, fetches)
             XCTAssertTrue(model.canPurchase)
+            XCTAssertEqual(model.presentsAnnualOffer, expected != .restoreUnavailable)
+            if expected == .restoreUnavailable {
+                await model.purchase(fromPresentedOffer: true)
+                XCTAssertEqual(model.notice, .restoreUnavailable)
+            }
             XCTAssertTrue(model.deliveryOutcomes.isEmpty)
             XCTAssertNil(model.purchaseReport)
         }

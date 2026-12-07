@@ -185,6 +185,8 @@ import XCTest
         membershipTap("restore")
         let failure = membershipElement("status.notice.restore-unavailable")
         revealMembership(failure)
+        XCTAssertFalse(app.buttons["membership.subscribe"].exists)
+        XCTAssertFalse(membershipElement("annualPrice").exists)
         captureMembership("Interrupted restore")
         membershipTap("restore")
         revealMembership(membershipElement("status.notice.restored-free"))
