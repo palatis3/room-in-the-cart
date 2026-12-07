@@ -158,6 +158,110 @@ import XCTest
         XCTAssertEqual(writes.label, "Fixture shared applications: 2")
     }
 
+    func testSavedWeekSeatLossClearsPreviewAndRejectsLateReply() {
+        app.launchArguments = ["--ui-testing", "--shared-meal-fixture", "--saved-week-ui-fixture", "--week-seat-change",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let open = app.buttons["savedWeek.open"]
+        let preview = app.buttons["savedWeek.preview"]
+        let confirm = app.buttons["savedWeek.confirm"]
+        let resume = app.buttons["savedWeek.resume"]
+        let basket = element("savedWeek.basket.66666666-6666-4666-8666-666666666666")
+        let writes = element("fixture.s17.applications")
+        let requests = element("fixture.week.requests")
+        let release = app.buttons["fixture.week.release"]
+        let notice = element("savedWeek.seatNotice")
+
+        func expectCount(_ count: Int) {
+            let applied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@",
+                "Fixture shared applications: \(count)"), object: writes)
+            XCTAssertEqual(XCTWaiter.wait(for: [applied], timeout: 10), .completed)
+            XCTAssertEqual(requests.label, "\(count == 0 ? 0 : 1) confirmations · \(count) steps")
+        }
+        func requestPreview() {
+            tap(open)
+            reveal(preview)
+            XCTAssertFalse(preview.isEnabled, "A new seat must not inherit an old selection.")
+            enableSwitch("savedWeek.select.55555555-5555-4555-8555-555555555555")
+            enableSwitch("savedWeek.select.88888888-8888-4888-8888-888888888888")
+            tap(preview)
+        }
+        func removeSeat() {
+            tap(app.buttons["fixture.week.remove"])
+            XCTAssertTrue(app.buttons["fixture.week.reassign"].waitForExistence(timeout: 10))
+            XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(basket.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(resume.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(preview.waitForNonExistence(timeout: 5))
+        }
+        func returnToOrdinaryPlan() {
+            // SwiftUI may pop a navigation link whose source was removed, or leave its access notice open.
+            let bar = app.navigationBars["Change saved nights"]
+            if bar.exists { tap(bar.buttons.firstMatch) }
+            reveal(notice)
+            XCTAssertFalse(open.exists)
+            let proposals = app.buttons["Guest, ingredient, and serving-group proposals"]
+            reveal(proposals)
+            XCTAssertTrue(proposals.isEnabled)
+            reveal(app.buttons["Refresh meal plan"])
+            XCTAssertTrue(app.buttons["Refresh meal plan"].isEnabled)
+        }
+        func restoreAndRefresh() {
+            tap(app.buttons["fixture.week.reassign"])
+            XCTAssertTrue(app.buttons["fixture.week.remove"].waitForExistence(timeout: 5))
+            XCTAssertFalse(open.exists, "The server-side assignment alone must not unlock cached results.")
+            tap(app.buttons["Refresh meal plan"])
+            reveal(open)
+            XCTAssertFalse(notice.exists)
+        }
+
+        // Use the real initial offline failure and retry before changing only the named seat.
+        XCTAssertTrue(app.navigationBars["Shared meal plan"].waitForExistence(timeout: 20))
+        tap(app.buttons["savedWeek.retryConnection"])
+        requestPreview()
+        reveal(basket)
+        reveal(confirm)
+        removeSeat()
+        returnToOrdinaryPlan()
+        expectCount(0)
+        capture("Week seat removed, ordinary shopper actions remain")
+
+        restoreAndRefresh()
+        requestPreview()
+        XCTAssertTrue(release.waitForExistence(timeout: 10))
+        removeSeat()
+        tap(release)
+        XCTAssertTrue(element("fixture.week.delivered").waitForExistence(timeout: 5))
+        returnToOrdinaryPlan()
+        XCTAssertFalse(basket.exists)
+        XCTAssertFalse(confirm.exists)
+        expectCount(0)
+
+        restoreAndRefresh()
+        requestPreview()
+        reveal(basket)
+        tap(confirm)
+        // Night one committed before its reply was lost. A seat change must never auto-resume it.
+        XCTAssertTrue(element("savedWeek.error").waitForExistence(timeout: 12))
+        tap(app.buttons["savedWeek.reload"])
+        reveal(resume)
+        expectCount(1)
+        removeSeat()
+        returnToOrdinaryPlan()
+        restoreAndRefresh()
+        tap(open)
+        reveal(resume)
+        expectCount(1)
+        tap(resume)
+        expectCount(2)
+        XCTAssertTrue(resume.waitForNonExistence(timeout: 10))
+        tap(app.buttons["savedWeek.reload"])
+        reveal(preview)
+        XCTAssertFalse(preview.isEnabled)
+        expectCount(2)
+        capture("Reassigned shopper resumed just the unsaved night")
+    }
+
     func testSharedRepeatReviewLoadsWhenOpenedForTheFirstTime() {
         let lastWeek = Calendar.current.date(byAdding: .day, value: -7, to: Date())!
         let sourceDate = lastWeek.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: Locale(identifier: "en_US")))
