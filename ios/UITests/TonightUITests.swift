@@ -321,7 +321,12 @@ import XCTest
         XCTAssertTrue(bowlCard.label.localizedCaseInsensitiveContains("Stovetop"), bowlCard.label)
         XCTAssertTrue(bowlCard.label.contains("¼") && bowlCard.label.localizedCaseInsensitiveContains("Corn kernels"), bowlCard.label)
         tap(bowlCard)
-        tap(app.buttons["pantryMeals.confirmEquipment"])
+        let equipment = app.buttons["pantryMeals.confirmEquipment"]
+        XCTAssertTrue(equipment.wait(for: \.isHittable, toEqual: true, timeout: 8),
+                      "Answer the equipment question from the recipe summary without scrolling.")
+        XCTAssertTrue((equipment.value as? String ?? "").localizedCaseInsensitiveContains("Stovetop"))
+        capture("Rice bowls — answer the stovetop check beside the pantry summary")
+        equipment.tap()
         let state = app.descendants(matching: .any).matching(identifier: "pantryMeals.state." + bowlID).firstMatch
         let visible = NSPredicate(format: "exists == true AND hittable == true")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visible, object: state)], timeout: 8), .completed)

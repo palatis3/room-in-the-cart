@@ -280,6 +280,9 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                 PantryMealStatusView(idea: current).accessibilityFocused($summaryFocused)
                                     .accessibilityIdentifier("pantryMeals.state." + recipe.id.uuidString)
                                 if let current {
+                                    if equipmentIsNext(current) {
+                                        equipmentButton(scroll).buttonStyle(PrimaryAction())
+                                    }
                                     forKitchen(current)
                                     if current.readiness == .missingOne, let row = current.missingIngredients.first, actionIssue == nil {
                                         Button(shoppingTitle(saved: hasShoppingReceipt(row.id))) {
@@ -328,7 +331,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                             }
                         }
                         method
-                        if let current { pantryEvidence(current) }
+                        if let current { pantryEvidence(current, scroll: scroll) }
                         if current != nil, let actionIssue {
                             Text(actionIssue == .paidAccessRequired
                                  ? pantryMealText("You can read this saved recipe. Planning or shopping from it requires Household.")
@@ -348,15 +351,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                 SavedDinnerHandoffView(recipe: recipe, isCatalog: true)
                             }.accessibilityIdentifier("pantryMeals.planByDate")
                         }
-                        if let current {
-                            kitchen(current) {
-                                Task { @MainActor in
-                                    await Task.yield()
-                                    scroll.scrollTo(Anchor.summary, anchor: .top)
-                                    if UIAccessibility.isVoiceOverRunning { summaryFocused = true }
-                                }
-                            }
-                        }
+                        if let current { kitchen(current, scroll: scroll) }
                         if let error { Text(verbatim: error).foregroundStyle(Theme.error) }
                     } else {
                         Text(tonightText("Refresh before reviewing this match."))
@@ -515,10 +510,10 @@ struct PantryMealIdeaDetail<Memory: View>: View {
         }
     }
 
-    @ViewBuilder private func pantryEvidence(_ current: TonightMealModel.PantryIdea) -> some View {
+    @ViewBuilder private func pantryEvidence(_ current: TonightMealModel.PantryIdea, scroll: ScrollViewProxy) -> some View {
         Section {
             if current.review.eligibility.eligible {
-                suggestedMatches(current)
+                suggestedMatches(current, scroll: scroll)
             }
             ForEach(recipe.ingredients) { ingredient in
                 let row = current.review.ingredients.first { $0.id == ingredient.id }
@@ -669,7 +664,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
         }
     }
 
-    @ViewBuilder private func suggestedMatches(_ current: TonightMealModel.PantryIdea) -> some View {
+    @ViewBuilder private func suggestedMatches(_ current: TonightMealModel.PantryIdea, scroll: ScrollViewProxy) -> some View {
         let candidates = current.uncertainIngredients.compactMap { row -> (MealIngredient,TonightMealModel.Food)? in
             guard row.foodID == nil, !model.isConfirmedAbsent(recipeID: recipe.id, ingredientID: row.id) else { return nil }
             let foods = model.suggestedFoods(for: row.ingredient, in: recipe)
@@ -703,7 +698,10 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                     }
                 }
                 Button(pantryMealText("Confirm these food matches")) {
-                    change { try model.confirmSuggestions(Dictionary(uniqueKeysWithValues: candidates.map { ($0.0.id,$0.1.id) }), for: recipe) }
+                    change {
+                        try model.confirmSuggestions(Dictionary(uniqueKeysWithValues: candidates.map { ($0.0.id,$0.1.id) }), for: recipe)
+                        if let idea, equipmentIsNext(idea) { showSummary(scroll) }
+                    }
                 }.buttonStyle(.borderless)
                     .lineLimit(nil).multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -733,17 +731,40 @@ struct PantryMealIdeaDetail<Memory: View>: View {
         }
     }
 
-    @ViewBuilder private func kitchen(_ current: TonightMealModel.PantryIdea, showResult: @escaping () -> Void) -> some View {
+    // Keep the answer next to the question when the status asks about a
+    // specific appliance. Never promote it over an unresolved food check.
+    private func equipmentIsNext(_ current: TonightMealModel.PantryIdea) -> Bool {
+        current.readiness == .needsReview && current.review.eligibility.eligible &&
+            current.uncertainIngredients.isEmpty && current.candidateNames.isEmpty &&
+            !current.needsThawCheck && current.needsEquipmentCheck && model.requiresEquipmentCheck(for: recipe)
+    }
+
+    private func showSummary(_ scroll: ScrollViewProxy) {
+        Task { @MainActor in
+            await Task.yield()
+            guard !refreshing, idea != nil else { return }
+            scroll.scrollTo(Anchor.summary, anchor: .top)
+            if UIAccessibility.isVoiceOverRunning { summaryFocused = true }
+        }
+    }
+
+    private func equipmentButton(_ scroll: ScrollViewProxy) -> some View {
+        Button(pantryMealText("I have this equipment")) {
+            change {
+                try model.confirmEquipment(for: recipe)
+                showSummary(scroll)
+            }
+        }
+        .accessibilityValue((recipe.eligibilityEvidence?.requiredAppliances ?? []).formatted(.list(type: .and)))
+        .accessibilityIdentifier("pantryMeals.confirmEquipment")
+    }
+
+    @ViewBuilder private func kitchen(_ current: TonightMealModel.PantryIdea, scroll: ScrollViewProxy) -> some View {
         Section(pantryMealText("Kitchen and preferences")) {
             if let required = recipe.eligibilityEvidence?.requiredAppliances, !required.isEmpty {
                 Text(verbatim: mealFormat("Equipment: %@", required.formatted(.list(type: .and))))
-                if model.requiresEquipmentCheck(for: recipe) {
-                    Button(pantryMealText("I have this equipment")) {
-                        change {
-                            try model.confirmEquipment(for: recipe)
-                            showResult()
-                        }
-                    }.accessibilityIdentifier("pantryMeals.confirmEquipment")
+                if !equipmentIsNext(current), model.requiresEquipmentCheck(for: recipe) {
+                    equipmentButton(scroll)
                 }
             }
             ForEach(Array((current.review.eligibility.blocked + current.review.eligibility.unresolved + current.review.eligibility.softDifferences).enumerated()), id: \.offset) { _, issue in
