@@ -50,8 +50,10 @@ enum TrackingMealFixture {
         afterPage = F.edit(afterPage, "coverage.unboundFactIds", [F.id(24), F.id(25), F.id(26)]) as! [String: Any]
         let transfers: [[String: Any]] = quantify ? [["factId": F.id(24), "before": oldTransfer, "after": nextTransfer]] : []
         let disclosure: [String: Any] = ["changes": ["kind": "mealActionChange", "mealChange": change, "transferredChanges": transfers], "pickup": F.pickup(afterPage), "money": ["before": F.checkout, "after": F.checkout]]
-        let candidate: [String: Any] = ["schemaVersion": 2, "candidateId": F.id(61), "candidateDigest": String(repeating: "a", count: 64), "expiresAt": F.expiry, "action": action, "after": afterPage["state"]!, "disclosure": disclosure]
-        let preview: [String: Any] = ["schemaVersion": 2, "previewId": F.id(61), "previewDigest": String(repeating: "c", count: 64), "trackingVersion": 2, "expiresAt": F.expiry,
+        // A preview echoes its candidate’s expiry, even if the clock crosses a second.
+        let expiresAt = F.expiry
+        let candidate: [String: Any] = ["schemaVersion": 2, "candidateId": F.id(61), "candidateDigest": String(repeating: "a", count: 64), "expiresAt": expiresAt, "action": action, "after": afterPage["state"]!, "disclosure": disclosure]
+        let preview: [String: Any] = ["schemaVersion": 2, "previewId": F.id(61), "previewDigest": String(repeating: "c", count: 64), "trackingVersion": 2, "expiresAt": expiresAt,
             "action": action, "disclosure": disclosure, "moneyAcknowledgments": ["acceptOverage": false, "acceptUnknown": true]]
         return ["page": page, "catalog": catalog, "candidate": candidate, "preview": preview, "quantify": quantify]
     }
