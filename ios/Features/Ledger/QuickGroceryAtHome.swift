@@ -154,7 +154,7 @@ struct QuickGroceryAtHome: View {
         return DisclosureGroup(quickGroceryText("Choose a pantry product"), isExpanded: $expanded) {
             ForEach(productIDs, id: \.self) { id in
                 if let lot = matches.byProduct[id]?.first {
-                    let title = [lot.current.name, pantryLocationName(lot.current.location), String(id.uuidString.suffix(6))]
+                    let title = [lot.current.name, pantryPlacePath(lot.current.location, lot.current.namedPlace), String(id.uuidString.suffix(6))]
                         .joined(separator: " · ")
                     Button(title) {
                         choice = Choice(wording: matches.wording, foodID: id)
@@ -175,7 +175,7 @@ private struct QuickGroceryBatchRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(lot.current.name + " · " + pantryLocationName(lot.current.location))
+                Text(lot.current.name + " · " + pantryPlacePath(lot.current.location, lot.current.namedPlace))
                 let confirmed = lot.current.confirmedAt.formatted(date: .abbreviated, time: .shortened)
                 Text(pantryText("Last quantity confirmation") + " · " + confirmed)
                 Text(pantryText("Available for other meals") + " · " + pantryQuantity(lot.free))

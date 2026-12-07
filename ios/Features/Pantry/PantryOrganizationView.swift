@@ -3,35 +3,52 @@ import LocalStore
 import SwiftUI
 import UniformTypeIdentifiers
 
-func pantryPlacePath(_ location: InventoryLocation, _ place: InventoryNamedPlace?) -> String {
-    ([pantryLocationName(location)] + [place?.storage, place?.drawer].compactMap { $0 }.filter { !$0.isEmpty })
-        .joined(separator: " › ")
-}
-
 struct PantryNamedPlacesView: View {
     @ObservedObject var model: PantryModel
     let origin: UUID
     @State private var query = ""
     @State private var physical: InventoryLocation?
     @State private var selection = Set<UUID>()
-    @State private var storage = ""
-    @State private var drawer = ""
+    @State private var destination: PantryPlace?
+    private let initialLotID: UUID?
     @State private var review: PantryPutaway?
     @State private var undo: PantryPutaway?
     @State private var message: String?
+
+    init(model: PantryModel, origin: UUID, initialLot: InventoryLot? = nil) {
+        self.model = model
+        self.origin = origin
+        self.initialLotID = initialLot?.source.originID == origin ? initialLot?.id : nil
+        if let lot = initialLot, lot.source.originID == origin {
+            _physical = State(initialValue: lot.location)
+            _selection = State(initialValue: [lot.id])
+            _destination = State(initialValue: PantryPlace(location: lot.location, namedPlace: lot.namedPlace))
+        }
+    }
 
     var body: some View {
         JournalList {
             if model.permitsOrganization(in: origin), let snapshot = model.snapshot {
                 if let message { Text(message) }
                 if let review {
-                    Section(pantryText("Review named location")) {
-                        Text(verbatim: pantryPlacePath(review.storage, review.destination))
+                    Section(pantryText("Review place change")) {
                         ForEach(review.rows) { row in
-                            LabeledContent(row.name, value: pantryPlacePath(review.storage, row.before))
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(verbatim: row.name).font(.headline).accessibilityAddTraits(.isHeader)
+                                placeReadout(pantryText("Current place"), path: pantryPlacePath(review.storage, row.before),
+                                             id: "pantry.organize.current." + row.id.uuidString)
+                                placeReadout(pantryText("New place"), path: pantryPlacePath(review.storage, review.destination),
+                                             id: "pantry.organize.new." + row.id.uuidString)
+                            }.padding(.vertical, 4)
                         }
-                        Button(pantryText("Save location labels")) { Task { await save(review, undoing: false) } }
-                            .disabled(!model.canEdit || snapshot.state != review.basis)
+                        Text(pantryText("Only the place label changes. The storage type and amount stay the same."))
+                            .font(.footnote).foregroundStyle(Theme.secondary)
+                        Button(pantryText(review.destination == nil ? "Remove place label" : "Save new place")) {
+                            Task { await save(review, undoing: false) }
+                        }
+                        .buttonStyle(PrimaryAction())
+                        .accessibilityIdentifier("pantry.organize.save")
+                        .disabled(!model.canEdit || snapshot.state != review.basis)
                         if snapshot.state != review.basis { Text(pantryText("Pantry changed. Review your selection again.")) }
                         Button(pantryText("Cancel")) { self.review = nil }
                     }
@@ -46,6 +63,7 @@ struct PantryNamedPlacesView: View {
                                     Text(pantryText("The pantry changed after put-away. These selected location labels can still be restored."))
                                 }
                                 Button(pantryText("Undo location labels")) { Task { await save(undo, undoing: true) } }
+                                    .accessibilityIdentifier("pantry.organize.undo")
                                     .disabled(!model.canEdit)
                             } else {
                                 Text(pantryText("These batches changed after put-away. Undo is unavailable."))
@@ -53,52 +71,61 @@ struct PantryNamedPlacesView: View {
                             }
                         }
                     }
-                    Section(pantryText("Find food")) {
-                        TextField(pantryText("Search food, storage or drawer"), text: $query)
-                        Picker(pantryText("Storage location"), selection: Binding(get: { physical }, set: {
-                            physical = $0
-                            selection.removeAll(); storage = ""; drawer = ""
-                        })) {
-                            Text(pantryText("All locations")).tag(nil as InventoryLocation?)
-                            ForEach(InventoryLocation.allCases, id: \.self) { Text(pantryLocationName($0)).tag(Optional($0)) }
+                    if let initialLotID, let lot = snapshot.lots.first(where: { $0.id == initialLotID }) {
+                        Section {
+                            WorkingRouteLabel(lot.name, detail: pantryPlacePath(lot.location, lot.namedPlace))
                         }
-                        ForEach(snapshot.lots.filter {
-                            let path = pantryPlacePath($0.location, $0.namedPlace)
-                            return (physical == nil || $0.location == physical) && (query.isEmpty ||
-                                $0.name.localizedStandardContains(query) || path.localizedStandardContains(query))
-                        }) { lot in
-                            Button {
-                                if selection.contains(lot.id) { selection.remove(lot.id) }
-                                else if selection.count < 64 {
-                                    selection.insert(lot.id)
-                                    if physical == nil { physical = lot.location }
-                                }
-                            } label: {
-                                HStack {
-                                    Image(systemName: selection.contains(lot.id) ? "checkmark.circle.fill" : "circle")
-                                    VStack(alignment: .leading) {
-                                        Text(verbatim: lot.name)
-                                        Text(verbatim: pantryPlacePath(lot.location, lot.namedPlace)).font(.caption)
+                    } else {
+                        Section(pantryText("Find food")) {
+                            TextField(pantryText("Search food, storage or drawer"), text: $query)
+                            Picker(pantryText("Storage location"), selection: Binding(get: { physical }, set: {
+                                physical = $0
+                                selection.removeAll(); destination = nil
+                            })) {
+                                Text(pantryText("All locations")).tag(nil as InventoryLocation?)
+                                ForEach(InventoryLocation.allCases, id: \.self) { Text(pantryStorageTypeName($0)).tag(Optional($0)) }
+                            }
+                            ForEach(snapshot.lots.filter {
+                                let path = pantryPlacePath($0.location, $0.namedPlace)
+                                return (physical == nil || $0.location == physical) && (query.isEmpty ||
+                                    $0.name.localizedStandardContains(query) || path.localizedStandardContains(query))
+                            }) { lot in
+                                Button {
+                                    if selection.contains(lot.id) {
+                                        selection.remove(lot.id)
+                                        if selection.isEmpty { destination = nil }
                                     }
-                                }
-                            }.accessibilityAddTraits(selection.contains(lot.id) ? .isSelected : [])
+                                    else if selection.count < 64 {
+                                        selection.insert(lot.id)
+                                        if physical == nil { physical = lot.location }
+                                    }
+                                } label: {
+                                    HStack {
+                                        Image(systemName: selection.contains(lot.id) ? "checkmark.circle.fill" : "circle")
+                                        VStack(alignment: .leading) {
+                                            Text(verbatim: lot.name)
+                                            Text(verbatim: pantryPlacePath(lot.location, lot.namedPlace)).font(.caption)
+                                        }
+                                    }
+                                }.accessibilityAddTraits(selection.contains(lot.id) ? .isSelected : [])
+                            }
                         }
                     }
                     if !selection.isEmpty, let physical {
-                        Section(pantryText("Put away selected food")) {
-                            Text(pantryFormat("%lld batches selected", Int64(selection.count)))
-                            TextField(pantryText("Storage name"), text: $storage)
-                            TextField(pantryText("Drawer or bin (optional)"), text: $drawer)
-                            let existing = Set(snapshot.lots.filter { $0.location == physical }.compactMap(\.namedPlace))
-                            if !existing.isEmpty {
-                                Menu(pantryText("Use a saved place")) {
-                                    ForEach(existing.sorted { ($0.storage, $0.drawer) < ($1.storage, $1.drawer) }, id: \.self) { place in
-                                        Button(pantryPlacePath(physical, place)) { storage = place.storage; drawer = place.drawer }
-                                    }
-                                }
+                        Section(pantryText("Change shelf or drawer")) {
+                            Text(selection.count == 1 ? pantryText("1 batch selected")
+                                 : pantryFormat("%lld batches selected", Int64(selection.count)))
+                                .accessibilityIdentifier("pantry.organize.selectedCount")
+                            PantryPlacePicker(selection: $destination, lots: snapshot.lots,
+                                              id: "pantry.organize.place", restrictedTo: physical)
+                            if let destination, destination.namedPlace == nil,
+                               snapshot.lots.contains(where: { selection.contains($0.id) && $0.namedPlace != nil }) {
+                                Text(pantryText("Saving without a name removes the label and keeps the storage type."))
+                                    .font(.footnote).foregroundStyle(Theme.secondary)
                             }
-                            Button(pantryText("Review named location")) { stage(snapshot) }
-                                .disabled(!model.canEdit || (storage.isEmpty && !drawer.isEmpty))
+                            Button(pantryText("Review place change")) { stage(snapshot) }
+                                .accessibilityIdentifier("pantry.organize.review")
+                                .disabled(!model.canEdit || !hasChange(in: snapshot))
                             DisclosureGroup(pantryText("Move to another storage type")) {
                                 ForEach(snapshot.lots.filter { selection.contains($0.id) }) { lot in
                                     NavigationLink {
@@ -123,15 +150,30 @@ struct PantryNamedPlacesView: View {
             selection.formIntersection(snapshot.lots.filter { $0.location == physical }.map(\.id))
         }
         .onChange(of: model.generation) { _, _ in
-            review = nil; undo = nil; selection.removeAll(); message = nil; query = ""; storage = ""; drawer = ""
+            review = nil; undo = nil; selection.removeAll(); message = nil; query = ""; destination = nil
         }
+    }
+
+    private func placeReadout(_ title: String, path: String, id: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(verbatim: title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
+            Text(verbatim: path).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: title))
+        .accessibilityValue(Text(verbatim: path))
+        .accessibilityIdentifier(id)
+    }
+
+    private func hasChange(in snapshot: PantryRepository.Snapshot) -> Bool {
+        guard let destination, destination.location == physical else { return false }
+        return snapshot.lots.contains { selection.contains($0.id) && $0.namedPlace != destination.namedPlace }
     }
 
     private func stage(_ snapshot: PantryRepository.Snapshot) {
         do {
-            let place = storage.isEmpty && drawer.isEmpty ? nil : InventoryNamedPlace(storage: storage, drawer: drawer)
-            guard let physical else { return }
-            review = try PantryPutaway(storage: physical, destination: place, selection: selection,
+            guard let physical, let destination, destination.location == physical else { return }
+            review = try PantryPutaway(storage: physical, destination: destination.namedPlace, selection: selection,
                                        lots: snapshot.lots, basis: snapshot.state)
             message = nil
         } catch { message = pantryText("Choose a different place or check its name.") }
@@ -142,7 +184,15 @@ struct PantryNamedPlacesView: View {
         do {
             try await model.saveOrganization(change.edits(undo: undoing), basis: undoing ? basis : change.basis)
             undo = undoing ? nil : change
-            review = nil; selection.removeAll(); message = pantryText("Saved")
+            review = nil
+            destination = nil
+            selection.removeAll()
+            if let initialLotID, let lot = model.snapshot?.lots.first(where: { $0.id == initialLotID }) {
+                physical = lot.location
+                selection.insert(lot.id)
+                destination = PantryPlace(location: lot.location, namedPlace: lot.namedPlace)
+            }
+            message = pantryText("Saved")
         } catch {
             await model.load()
             message = pantryText("Pantry changed. Review your selection again.")

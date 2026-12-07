@@ -491,6 +491,7 @@ final class PantryRepository {
         let location: InventoryLocation
         let addedAt: Date
         let observationID: UUID
+        var namedPlace: InventoryNamedPlace? = nil
     }
 
     /// A migrated unknown baseline has an observation but may have no physical
@@ -504,7 +505,7 @@ final class PantryRepository {
         try await visitEvents(lot, bytes: &bytes, count: &count) { event in
             guard event.revision == 1, case .create(let seed, let observationID) = event.change,
                   observationID == lot.observationID, seed.count == .unknown, seed.source == lot.source else { return }
-            placement = InitialPlacement(location: seed.location, addedAt: event.occurredAt, observationID: observationID)
+            placement = InitialPlacement(location: seed.location, addedAt: event.occurredAt, observationID: observationID, namedPlace: seed.namedPlace)
         }
         let final = try await store.inventoryState()
         try requireAccess()
@@ -859,6 +860,7 @@ final class PantryRepository {
         var bindings: [InventoryReceiptBinding] = []
         var writes: [InventoryWrite] = [], rows: [InventoryAcquisitionRow] = []
         var existing = Set<UUID>(), acquisitionBytes = 0
+        var newPlaces: [UUID: InventoryNamedPlace] = [:]
         for (index, line) in draft.stockLines.enumerated() {
             let fact = facts[index]
             let mapped = plan.originals[line.ordinal]
@@ -877,6 +879,16 @@ final class PantryRepository {
                       old.received == fact.received,
                       old.usable == fact.usable, old.currency == fact.currency, old.paidLineTotal == fact.paidLineTotal, old.stock == fact.stock,
                       old.purchaseDate == fact.purchaseDate, old.purchaseDay == fact.purchaseDay, old.merchant == fact.merchant else { throw PantryReceiptError.changedEvidence }
+                if case .added = old.stock, let selected = line.namedPlace {
+                    // Match the original intake. A later move never changes the earlier receipt.
+                    guard let lot = before.lots.first(where: { $0.id == old.lotID }) else { throw PantryReceiptError.stale }
+                    var bytes = 0, count = 0
+                    var original: InventoryNamedPlace?
+                    try await visitEvents(lot, bytes: &bytes, count: &count) { event in
+                        if event.revision == 1, case .create(let seed, _) = event.change { original = seed.namedPlace }
+                    }
+                    guard original == selected else { throw PantryReceiptError.changedEvidence }
+                }
                 if let recognition, !plan.bound.contains(line.ordinal), plan.authorizedRows.contains(old.id) {
                     bindings.append(recognition.binding(old, ordinal: line.ordinal, additionalDocument: plan.document != nil))
                 }
@@ -885,13 +897,15 @@ final class PantryRepository {
                 continue
             }
             if case .added(let location) = fact.stock {
+                newPlaces[fact.lineID] = line.namedPlace
                 let key = ReceiptKey(sourceEventID: "receipt-acquisition/" + fact.receiptID.uuidString, orderLineID: fact.lineID,
                     branchID: fact.merchant, segmentID: String(fact.ordinal))
                 let command = InventoryCommand(id: ReceiptAcquisition.identity(["create", fact.lineID.uuidString]),
                     originID: originID, lotID: fact.lotID, eventID: ReceiptAcquisition.identity(["event", fact.lineID.uuidString]),
                     expectedRevision: nil, occurredAt: now, change: .create(.init(foodID: fact.foodID, name: fact.name,
                         source: .receipt(originID: originID, key: key), location: location, unit: fact.usable.unit,
-                        count: .exact(fact.usable), observedAt: now, packageCode: line.packageCode, intakeOrdinal: line.packageCode == nil ? nil : line.ordinal), observationID: ReceiptAcquisition.identity(["count", fact.lineID.uuidString])))
+                        count: .exact(fact.usable), observedAt: now, packageCode: line.packageCode, intakeOrdinal: line.packageCode == nil ? nil : line.ordinal,
+                        namedPlace: line.namedPlace), observationID: ReceiptAcquisition.identity(["count", fact.lineID.uuidString])))
                 writes += try PantryPersistenceCodec.writes(InventoryEngine.prepare(command, current: nil, at: now))
             }
             let row = try PantryAcquisitionCodec.row(fact)
@@ -907,9 +921,10 @@ final class PantryRepository {
         let id = UUID()
         let batch = rows.isEmpty && bindings.isEmpty && !putaway.changed ? nil : try InventoryBatch(workspaceID: originID, operationID: id,
             expectedRevision: expected.revision, request: Data(SHA256.hash(data: PantryAcquisitionCodec.data(
-                ReceiptPutawayRequest(acquisitions: rows, bindings: bindings, review: putaway.value)))),
+                ReceiptPutawayRequest(acquisitions: rows, bindings: bindings, review: putaway.value,
+                    newPlaces: newPlaces.isEmpty ? nil : Dictionary(uniqueKeysWithValues: newPlaces.map { ($0.key.uuidString, $0.value) }))))),
             writes: writes, acquisitions: rows, receiptBindings: bindings, reviewedReceipt: putaway.changed ? putaway.value : nil)
-        return .init(id: id, workspaceID: originID, revision: expected.revision, facts: facts, existing: existing, batch: batch, putaway: putaway.value, sourceDraftID: draft.draftID)
+        return .init(id: id, workspaceID: originID, revision: expected.revision, facts: facts, existing: existing, batch: batch, putaway: putaway.value, sourceDraftID: draft.draftID, newPlaces: newPlaces)
     }
 
     func applyReceipt(_ review: PantryReceiptReview, at now: Date) async throws {

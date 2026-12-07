@@ -94,7 +94,7 @@ private struct PickupLivePantrySection: View {
                         VStack(alignment: .leading, spacing: 6) {
                             PantryLotSummary(lot: row.current, availability: row.availability,
                                              availabilityNeedsReview: !row.issues.isEmpty)
-                            LabeledContent(pantryText("Storage location"), value: pantryLocationName(row.current.location))
+                            LabeledContent(pantryText("Storage location"), value: pantryPlacePath(row.current.location, row.current.namedPlace))
                             if row.current.useFirst == true { Text(pTr("Use this batch first")) }
                         }.accessibilityElement(children: .combine)
                     }.accessibilityIdentifier("stockBatch-" + row.readerID.uuidString)

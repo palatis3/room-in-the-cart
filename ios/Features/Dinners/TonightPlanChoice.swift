@@ -167,13 +167,14 @@ struct SavedDinnerHandoffView: View {
         let basis: LedgerCanonicalPackStockEvidence.Basis
         let generation: UUID
         var confirmedAbsent: Set<UUID> = []
+        var receiptShopID: UUID? = nil
     }
 
     let recipe: MealTemplate
     private let shortfall: Shortfall?
     private let shortfallEvidence: DinnerShoppingShortfall?
     private let isCatalog: Bool
-    private let shortfallIsCurrent: () -> Bool
+    private let shortfallIsCurrent: (String?) -> Bool
     private var catalog: [MealTemplate]? { isCatalog ? DinnerPatternCatalog.patterns : nil }
     @Environment(\.currentDinnerPlanner) private var planner
     @EnvironmentObject private var ledger: LedgerModel
@@ -221,7 +222,7 @@ struct SavedDinnerHandoffView: View {
     @State private var busy = false
 
     init(recipe: MealTemplate, selectingGroceries: Bool = false, initialIngredientID: UUID? = nil,
-         shortfall: Shortfall? = nil, isCatalog: Bool = false, shortfallIsCurrent: @escaping () -> Bool = { false }) {
+         shortfall: Shortfall? = nil, isCatalog: Bool = false, shortfallIsCurrent: @escaping (String?) -> Bool = { _ in false }) {
         self.recipe = recipe
         self.shortfall = shortfall
         let reviewedIDs: Set<UUID> = initialIngredientID.map { [$0] } ?? []
@@ -260,9 +261,11 @@ struct SavedDinnerHandoffView: View {
         return recipe.ingredients.compactMap { shortfallEvidence.ingredient(for: $0.id) }
     }
 
-    private func hasCurrentShortfall() -> Bool {
+    private func saveKey(_ review: SavedDinnerReview) -> String { "saved-dinner-\(review.id)" }
+
+    private func hasCurrentShortfall(committing key: String? = nil) -> Bool {
         guard let shortfall else { return true }
-        guard authorized, shortfallIsCurrent(), pickup.pantryRouteAvailable, pickup.pantryIsActive,
+        guard authorized, shortfallIsCurrent(key), pickup.pantryRouteAvailable, pickup.pantryIsActive,
               shortfall.generation == pickup.privatePantryGeneration,
               shortfall.basis.originID == pickup.sourceWorkspaceID,
               let context = try? pickup.pantryReviewContext() else { return false }
@@ -308,7 +311,7 @@ struct SavedDinnerHandoffView: View {
         WorkingForm {
             if authorized, let receipt = displayedShortfallReceipt, let shop = destination {
                 shortfallReceipt(receipt, shop: shop)
-            } else if !authorized || (shortfall != nil && !sourceIsCurrent) || (savedReceipt == nil && (!hasCurrentShortfall() || startingSelection != ledger.workspace.selectedShopID || (destinationID != nil && destination == nil))) {
+            } else if !authorized || (shortfall != nil && !sourceIsCurrent) || (savedReceipt == nil && (!hasCurrentShortfall(committing: review.map(saveKey)) || startingSelection != ledger.workspace.selectedShopID || (destinationID != nil && destination == nil))) {
                 Text(dinnerText("The pickup or dinner plan changed. Make a new preview before applying."))
             } else if let row = shortfall?.match.ingredients.first(where: {
                 shortfallEvidence?.reviewedIngredientIDs.contains($0.id) == true && $0.needsShoppingCountReview
@@ -488,7 +491,9 @@ struct SavedDinnerHandoffView: View {
                 originalIdentity = identity
                 ledgerID = ledger.sourceWorkspaceID
                 startingSelection = ledger.workspace.selectedShopID
-                destinationID = startingSelection
+                // A reviewed shortfall may have been sent to a different list.
+                // Reopen that receipt without changing the active grocery list.
+                destinationID = shortfall?.receiptShopID ?? startingSelection
                 restoreOptionalChoices()
             }
             .onChange(of: savedReceipt?.id) { _, id in
@@ -926,8 +931,9 @@ struct SavedDinnerHandoffView: View {
         guard !changesBlocked, self.review?.id == review.id, !review.isApplied(in: ledger.workspace) else { return }
         busy = true
         defer { busy = false }
+        let key = saveKey(review)
         func validate() throws {
-            guard hasCurrentShortfall() else { throw DinnerPlanningError.stalePreview }
+            guard hasCurrentShortfall(committing: key) else { throw DinnerPlanningError.stalePreview }
             if let choice = productChoice {
                 guard privateProductAccess(), choice.generation == pickup.privatePantryGeneration,
                       choice.basis.originID == pickup.sourceWorkspaceID, review.pantryProducts?.originID == choice.basis.originID
@@ -939,7 +945,7 @@ struct SavedDinnerHandoffView: View {
         }
         do {
             try validate()
-            let saved = await ledger.change(key: "saved-dinner-\(review.id)", reviewedPantryBasis: shortfall?.basis ?? productChoice?.basis, authorize: { (try? validate()) != nil }) { workspace in
+            let saved = await ledger.change(key: key, reviewedPantryBasis: shortfall?.basis ?? productChoice?.basis, authorize: { (try? validate()) != nil }) { workspace in
                 let now = Date()
                 try review.apply(to: &workspace, access: context(at: now), phase: TonightPlanChoice.phase(pickup, shopID: review.shopID), at: now, catalog: catalog, pantryBasis: shortfall?.basis)
             }

@@ -79,12 +79,12 @@ import XCTest
         name.typeText(corn + "\n")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         // A blank amount records presence only. The shopper has not confirmed even half a cup.
+        app.choosePantryPlace()
         tap(app.buttons["pantry.review"])
         let confirm = app.buttons["pantry.confirm"]
         tap(confirm)
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
         tap(discover)
-        tap(app.buttons["pantryMeals.checkPossible"])
         tap(bowl)
         let cornID = "60FAD324-EDB2-472A-B387-829051D60103"
         tap(app.buttons["tonight.match." + cornID])
@@ -95,6 +95,125 @@ import XCTest
         let state = app.descendants(matching: .any).matching(identifier: "pantryMeals.state." + bowlID).firstMatch
         reveal(state)
         XCTAssertFalse(state.label.localizedCaseInsensitiveContains("ready"), state.label)
+    }
+
+    func testFreshBilingualSkilletAcrossPlacesAndIndependentRecipeMeasurements() {
+        for spanish in [false, true] {
+            app.launchArguments = ["--ui-testing", "--reset-test-workspace",
+                "-AppleLanguages", spanish ? "(es-MX)" : "(en)", "-AppleLocale", spanish ? "es_MX" : "en_US"]
+            app.launch()
+            tap(app.pantryTab)
+            let foods = spanish ? ["Carne molida de res", "Chícharos congelados", "Elote en lata"]
+                                : ["Ground beef", "Frozen peas", "Canned corn"]
+            for (index, food) in foods.enumerated() {
+                tap(app.buttons[index == 0 ? "pantry.setup.firstFood" : "pantry.add"])
+                let name = app.textFields["pantry.foodName"]
+                tap(name)
+                name.typeText(food + "\n")
+                XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+                app.choosePantryPlace(["fridge", "freezer", "cupboard"][index])
+                tap(app.buttons["pantry.review"])
+                let confirm = app.buttons["pantry.confirm"]
+                tap(confirm)
+                XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
+            }
+            let preview = app.buttons["pantry.discoverMeals"]
+            let title = spanish ? "Carne molida de res con chícharos y elote" : "Ground beef with peas and corn"
+            let updated = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", title), object: preview)
+            reveal(preview)
+            XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 12), .completed, preview.label)
+            tap(app.buttons["pantry.locationFilter"])
+            tap(app.buttons[spanish ? "Congelador" : "Freezer"])
+            reveal(preview)
+            XCTAssertTrue(preview.label.contains(title), preview.label)
+            XCTAssertTrue(preview.label.contains(spanish ? "todos los lugares" : "all locations"), preview.label)
+            tap(preview)
+            let prefix = "60FAD324-EDB2-472A-B387-829051D604"
+            let card = app.buttons["pantryMeals.idea." + prefix + "00"]
+            reveal(card)
+            for food in foods { XCTAssertTrue(card.label.contains(food), card.label) }
+            XCTAssertFalse(app.buttons["pantryMeals.checkPossible"].exists)
+            tap(card)
+            let amount = app.textFields["pantryMeals.portionAmount"]
+            for (line, measure) in [("03", "1/4"), ("01", "8")] {
+                let check = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pantryMeals.portion." + prefix + line + ".")).firstMatch
+                tap(check)
+                let review = app.buttons["pantryMeals.portionReview"]
+                XCTAssertTrue(review.waitForExistence(timeout: 8))
+                XCTAssertFalse(review.isEnabled)
+                let prompt = line == "03"
+                    ? (spanish ? "Revisar la cantidad escurrida" : "Check the drained amount")
+                    : (spanish ? "Revisar la presentación y la cantidad" : "Check the form and amount")
+                XCTAssertTrue(app.staticTexts[prompt].exists)
+                tap(amount)
+                amount.typeText(measure)
+                let keyboardReview = app.buttons["pantryMeals.portionKeyboardReview"]
+                XCTAssertTrue(keyboardReview.waitForExistence(timeout: 5))
+                let keyboard = app.keyboards.firstMatch
+                let visible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    guard amount.exists, amount.isHittable, keyboard.exists, keyboardReview.isHittable else { return false }
+                    return amount.frame.maxY <= keyboardReview.frame.minY &&
+                        keyboardReview.frame.maxY <= keyboard.frame.minY + 1
+                }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 8), .completed,
+                               "The keyboard controls must leave the typed amount visible.")
+                XCTAssertEqual(amount.value as? String, measure)
+                keyboardReview.tap()
+                tap(app.buttons["pantryMeals.portionConfirm"])
+                XCTAssertTrue(amount.waitForNonExistence(timeout: 8))
+                if line == "03" {
+                    reveal(check)
+                    XCTAssertTrue(check.label.contains(spanish ? "faltan ¼ de taza" : "¼ cup short"), check.label)
+                }
+            }
+            XCTAssertFalse(app.buttons["pantryMeals.plan"].exists)
+            app.terminate()
+        }
+    }
+
+    func testOptionalDinnerRankingIsExplicitAndPreservesLocalChoicesWithoutNetwork() {
+        app.launchArguments = ["--ui-testing", "--reset-test-workspace", "--preview-pantry-ideas",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        tap(app.pantryTab)
+        app.completePantrySetupOnShelf()
+        addMeasuredPantryFood("Cooked rice", amount: "2", unitLabel: "cups")
+        addMeasuredPantryFood("Cooked beans", amount: "1", unitLabel: "cups")
+        tap(app.buttons["pantry.discoverMeals"])
+        let open = app.buttons["pantryIdeas.choose"]
+        tap(open)
+        let rice = app.switches["pantryIdeas.select.cooked_rice"]
+        let beans = app.switches["pantryIdeas.select.cooked_beans"]
+        let review = app.buttons["pantryIdeas.review"]
+        reveal(review)
+        XCTAssertFalse(review.isEnabled)
+        tap(rice, at: CGVector(dx: 0.92, dy: 0.5))
+        XCTAssertFalse(review.isEnabled)
+        tap(beans, at: CGVector(dx: 0.92, dy: 0.5))
+        tap(review)
+        XCTAssertFalse(app.buttons["pantryIdeas.result.d01"].exists)
+        let run = app.buttons["pantryIdeas.send"]
+        XCTAssertEqual(run.label, "Run local example")
+        tap(app.buttons["Cancel"])
+        tap(open)
+        reveal(review)
+        XCTAssertFalse(review.isEnabled)
+        tap(rice, at: CGVector(dx: 0.92, dy: 0.5))
+        tap(beans, at: CGVector(dx: 0.92, dy: 0.5))
+        tap(review)
+        tap(run)
+        tap(app.buttons["pantryIdeas.result.d01"])
+        let firstStep = app.descendants(matching: .any).matching(identifier: "pantryMeals.step.0").firstMatch
+        reveal(firstStep)
+        XCTAssertTrue(firstStep.label.localizedCaseInsensitiveContains("warm"), firstStep.label)
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "--preview-pantry-ideas" || $0 == "--reset-test-workspace" }
+        app.launch()
+        tap(app.pantryTab)
+        tap(app.buttons["pantry.discoverMeals"])
+        let card = app.buttons["pantryMeals.idea.60FAD324-EDB2-472A-B387-829051D60100"]
+        reveal(card)
+        XCTAssertFalse(open.exists)
     }
 
     func testRecountUnknownBeansFromDinnerAndReviewQuarterCupInEnglish() {
@@ -116,7 +235,6 @@ import XCTest
         addMeasuredPantryFood(spanish ? "Frijoles cocidos" : "Cooked beans", amount: "", unitLabel: cups)
         addMeasuredPantryFood(spanish ? "Granos de elote" : "Corn kernels", amount: "1/2", unitLabel: cups)
         tap(app.buttons["pantry.discoverMeals"])
-        tap(app.buttons["pantryMeals.checkPossible"])
         let bowl = "60FAD324-EDB2-472A-B387-829051D60100"
         tap(app.buttons["pantryMeals.idea." + bowl])
         tap(app.buttons["pantryMeals.confirmMatches"])
@@ -195,7 +313,6 @@ import XCTest
         tap(app.buttons["pantry.discoverMeals"])
         let bowlID = "60FAD324-EDB2-472A-B387-829051D60100"
         let cornID = "60FAD324-EDB2-472A-B387-829051D60103"
-        tap(app.buttons["pantryMeals.checkPossible"])
         let bowlCard = app.buttons["pantryMeals.idea." + bowlID]
         tap(bowlCard)
         tap(app.buttons["pantryMeals.confirmMatches"])
@@ -204,11 +321,19 @@ import XCTest
         XCTAssertTrue(bowlCard.label.localizedCaseInsensitiveContains("Stovetop"), bowlCard.label)
         XCTAssertTrue(bowlCard.label.contains("¼") && bowlCard.label.localizedCaseInsensitiveContains("Corn kernels"), bowlCard.label)
         tap(bowlCard)
-        tap(app.buttons["pantryMeals.confirmEquipment"])
+        let equipment = app.buttons["pantryMeals.confirmEquipment"]
+        XCTAssertTrue(equipment.wait(for: \.isHittable, toEqual: true, timeout: 8),
+                      "Answer the equipment question from the recipe summary without scrolling.")
+        XCTAssertTrue((equipment.value as? String ?? "").localizedCaseInsensitiveContains("Stovetop"))
+        capture("Rice bowls — answer the stovetop check beside the pantry summary")
+        equipment.tap()
         let state = app.descendants(matching: .any).matching(identifier: "pantryMeals.state." + bowlID).firstMatch
         let visible = NSPredicate(format: "exists == true AND hittable == true")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visible, object: state)], timeout: 8), .completed)
         XCTAssertTrue(state.label.contains("Still needed: ¼ cup") && state.label.contains("Corn kernels"), state.label)
+        let shoppingAction = app.buttons["pantryMeals.reviewShortfall"]
+        reveal(shoppingAction)
+        XCTAssertEqual(shoppingAction.label, "Review missing amount for shopping")
         capture("Rice bowls — measured shortage from a three-food pantry")
         tap(app.buttons["pantryMeals.shortfall." + cornID])
 
@@ -226,7 +351,11 @@ import XCTest
         XCTAssertTrue(amount.label.contains("Added ¼ cup of Corn kernels to "), amount.label)
         capture("Saved shopping receipt — one quarter cup of corn")
         tap(app.buttons["dinner.handoff.done"])
-        tap(app.buttons["pantryMeals.shortfall." + cornID])
+        let savedRow = app.buttons["pantryMeals.shortfall." + cornID]
+        reveal(savedRow)
+        XCTAssertEqual(savedRow.label, "View what you added")
+        capture("Recipe ingredient reopens its shopping record")
+        tap(savedRow)
         XCTAssertTrue(saved.waitForExistence(timeout: 8))
         XCTAssertFalse(confirm.exists)
         XCTAssertTrue(app.buttons["dinner.handoff.undoAddition"].exists)
@@ -253,11 +382,13 @@ import XCTest
         // Reopen the persisted receipt through the recipe whose shortage was added.
         tap(app.pantryTab)
         tap(app.buttons["pantry.discoverMeals"])
-        tap(app.buttons["pantryMeals.checkPossible"])
         tap(bowlCard)
         tap(app.buttons["pantryMeals.confirmMatches"])
         tap(app.buttons["pantryMeals.confirmEquipment"])
-        tap(app.buttons["pantryMeals.reviewShortfall"])
+        reveal(shoppingAction)
+        XCTAssertEqual(shoppingAction.label, "View what you added")
+        capture("Recipe reopens the recorded addition after relaunch")
+        tap(shoppingAction)
         reveal(amount)
         XCTAssertTrue(amount.label.contains("Added ¼ cup of Corn kernels to "), amount.label)
         let undo = app.buttons["dinner.handoff.undoAddition"]
@@ -560,6 +691,7 @@ import XCTest
             tap(field)
             field.typeText(value + "\n")
         }
+        app.choosePantryPlace()
         tap(app.buttons["pantry.review"])
         tap(app.buttons["pantry.confirm"])
         XCTAssertTrue(app.buttons["pantry.confirm"].waitForNonExistence(timeout: 8))
@@ -678,6 +810,7 @@ import XCTest
             input.typeText(wording + "\n")
             XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         }
+        app.choosePantryPlace()
         tap(app.buttons["pantry.review"])
         tap(app.buttons["pantry.confirm"])
         XCTAssertTrue(app.buttons["pantry.confirm"].waitForNonExistence(timeout: 8))
@@ -1538,8 +1671,10 @@ import XCTest
         }
         let unit = app.buttons["pantry.foodUnit"]
         tapPantryRowBelowName(unit)
-        tap(app.buttons[unitLabel])
-        XCTAssertTrue(unit.label.contains(unitLabel))
+        tap(app.buttons["pantry.unit.cup"])
+        XCTAssertTrue(unit.waitForExistence(timeout: 8))
+        XCTAssertTrue((unit.value as? String ?? "").localizedCaseInsensitiveContains(unitLabel))
+        app.choosePantryPlace()
         tap(app.buttons["pantry.review"])
         let confirm = app.buttons["pantry.confirm"]
         tap(confirm)

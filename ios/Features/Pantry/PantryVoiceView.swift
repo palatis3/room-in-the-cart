@@ -395,7 +395,9 @@ struct VoicePantryRow {
                     }
             }
         }
-        .navigationTitle(pantryText(stage == .review ? "Review pantry changes" : (startingLot == nil ? "Talk or type" : "Record use")))
+        .navigationTitle(stage == .review
+            ? pantryText(typeSize.isAccessibilitySize ? "Review" : "Review pantry changes")
+            : pantryText(startingLot == nil ? "Talk or type" : "Record use"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .privacySensitive()
@@ -539,7 +541,7 @@ struct VoicePantryRow {
             }
             ForEach(matches) { lot in
                 batchHeading(lot)
-                Button(pantryText("Usage history") + " · " + pantryLocationName(lot.location)) {
+                Button(pantryText("Usage history") + " · " + pantryPlacePath(lot.location, lot.namedPlace)) {
                     guard authorized, basis == model.snapshot?.state else { return }
                     balanceHistoryLot = lot
                 }
@@ -551,12 +553,12 @@ struct VoicePantryRow {
     private var lots: [InventoryLot] { model.snapshot?.lots ?? [] }
 
     private func lotLabel(_ lot: InventoryLot) -> String {
-        [lot.name, pantryLocationName(lot.location), pantryCount(lot.count, estimate: lot.countWording),
+        [lot.name, pantryPlacePath(lot.location, lot.namedPlace), pantryCount(lot.count, estimate: lot.countWording),
          pantryFormat("Batch %@", String(lot.id.uuidString.suffix(8)))].joined(separator: " · ")
     }
 
     private func batchDetail(_ lot: InventoryLot, includeCount: Bool = true) -> String {
-        var details = [pantryLocationName(lot.location)]
+        var details = [pantryPlacePath(lot.location, lot.namedPlace)]
         if includeCount { details.append(pantryCount(lot.count, estimate: lot.countWording)) }
         if lots.contains(where: { $0.id != lot.id && $0.location == lot.location && $0.name.localizedCaseInsensitiveCompare(lot.name) == .orderedSame }) {
             details.append(pantryFormat("Batch %@", String(lot.id.uuidString.suffix(8))))
@@ -960,7 +962,7 @@ struct VoicePantryRow {
                 PantryNoticeLabel(notice: .saved, identifier: "pantry.voiceSaved")
             }
             ForEach(Array(saved.enumerated()), id: \.element.id) { index, lot in
-                Text(pantryLocationName(lot.location))
+                Text(pantryPlacePath(lot.location, lot.namedPlace))
                 if let wording = lot.countWording {
                     Text(pantryFormat("%@ · Remaining estimate: %@", lot.name, wording))
                         .accessibilityIdentifier("pantry.voiceSavedWording.\(index)")

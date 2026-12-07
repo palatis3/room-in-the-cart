@@ -54,6 +54,7 @@ struct DinnerSwapReview {
         let location: InventoryLocation
         let confirmedAt: Date
         let purchased: Bool
+        var namedPlace: InventoryNamedPlace? = nil
     }
     let preview: DinnerPreview
     let original: MealOccurrence
@@ -290,7 +291,7 @@ struct DinnerSwapReview {
             let purchased: Bool
             if case .receipt = lot.source { purchased = true } else { purchased = false }
             return DinnerSwapReview.Retained(id: lot.id, name: lot.name, count: lot.count, location: lot.location,
-                                             confirmedAt: lot.confirmedAt, purchased: purchased)
+                                             confirmedAt: lot.confirmedAt, purchased: purchased, namedPlace: lot.namedPlace)
         }
         var review = DinnerSwapReview(preview: preview, original: original, replacement: replacement.template,
                                       pantryBasis: supply?.basis, ingredients: ingredients, foods: rows, retained: retained)

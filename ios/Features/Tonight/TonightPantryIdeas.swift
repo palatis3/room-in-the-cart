@@ -29,6 +29,7 @@ extension TonightMealModel {
         let missingIngredients: [PantryMealMatcher.IngredientReview]
         let uncertainIngredients: [PantryMealMatcher.IngredientReview]
         let suggestedMatchCount: Int
+        let candidateNames: [String]
         let evidenceByIngredient: [UUID: PantryMatchEvidence]
         let hasKitchenLead: Bool
         let needsThawCheck: Bool
@@ -42,15 +43,77 @@ extension TonightMealModel {
         pantryIdeas.filter(\.hasKitchenLead)
     }
 
+    /// The first screen and the shelf use this same ordered projection. Keep browse-only
+    /// recipes available for explicit browsing, and keep all tentative links out of the allocator.
+    var discoveryIdeas: [PantryIdea] {
+        pantryIdeas.filter { $0.hasKitchenLead || !$0.candidateNames.isEmpty }
+    }
+
+    var focusedReviewLot: InventoryLot? {
+        guard let batch, let input, batch.originID == input.basis.originID else { return nil }
+        return input.reviewLots.first { lot in
+            guard lot.id == batch.lotID, !input.confirmedZeroFoods.contains(lot.foodID) else { return false }
+            return selectedLot != nil || (lot.count.quantity == nil && !input.reservedFoods.contains(lot.foodID))
+        }
+    }
+
+    /// A portion note is independent of stock allocation. Only offer live, usable or
+    /// genuinely uncounted batches, and never conflate identically named products.
+    func portionLots(for ingredient: MealIngredient, in idea: PantryIdea) -> [InventoryLot] {
+        guard let input, idea.review.eligibility.eligible, let required = ingredient.quantity,
+              let row = idea.review.numericIngredients.first(where: { $0.ingredient == ingredient }),
+              !isConfirmedAbsent(recipeID: idea.id, ingredientID: ingredient.id) else { return [] }
+        let recipe = idea.review.recipe
+        let foods = row.foodID.map { [$0] } ?? candidateFoods(for: ingredient, in: recipe).map(\.id)
+        let distinct = Set(foods).subtracting(input.foods.filter {
+            foods.contains($0.id) && !canLinkGroupedFood($0, to: ingredient, in: recipe)
+        }.map(\.id))
+        let exact = Set(suggestedFoods(for: ingredient, in: recipe).map(\.id))
+        let focusFood = selectedLot?.foodID ?? focusedReviewLot?.foodID
+        let focusedLine = focusFood.map(distinct.contains) == true
+        return input.reviewLots.filter { lot in
+            guard distinct.contains(lot.foodID), !input.reservedFoods.contains(lot.foodID),
+                  !focusedLine || batch?.lotID == lot.id else { return false }
+            if row.foodID == nil && !exact.contains(lot.foodID) { return true }
+            return !row.covered && (lot.count.quantity == nil || lot.unit.dimension != required.unit.dimension ||
+                row.needsShoppingCountReview || foods.count > 1) || lot.location == .freezer && idea.needsThawCheck
+        }
+    }
+
+    func publicTokens(for idea: PantryIdea) -> Set<String> {
+        guard let input, !failed, !busy, pantryIdeas.contains(idea), idea.review.eligibility.eligible,
+              isBundledRecipe(idea.review.recipe) else { return [] }
+        var tokens = Set<String>()
+        for row in idea.review.numericIngredients {
+            let candidates: [Food]
+            if let foodID = row.foodID {
+                candidates = input.foods.filter { $0.id == foodID }
+            } else {
+                candidates = candidateFoods(for: row.ingredient, in: idea.review.recipe)
+            }
+            for food in candidates where food.recordedNames.count <= 1 && !input.unresolvedFoods.contains(food.id) &&
+                !input.confirmedZeroFoods.contains(food.id) && input.freeLots.contains(where: { $0.foodID == food.id && $0.usable.amount > .zero }) {
+                guard let token = DinnerPatternCatalog.publicToken(for: food.name),
+                      DinnerPatternCatalog.publicToken(for: row.ingredient.name) == token else { continue }
+                tokens.insert(token)
+            }
+        }
+        return tokens
+    }
+
     func rankPantryIdeas(_ reviews: [PantryMealMatcher.Review], input: Input) -> [PantryIdea] {
-        if batch != nil && selectedLot == nil { return [] }
+        let focusFood = selectedLot?.foodID ?? focusedReviewLot?.foodID
+        if batch != nil && focusFood == nil { return [] }
+        let reviewable = Set(input.reviewLots.filter {
+            $0.count.quantity == nil && !input.reservedFoods.contains($0.foodID)
+        }.map(\.foodID)).union(input.freeLots.filter { $0.usable.amount > .zero }.map(\.foodID))
         let frozenFoods = Set(input.freeLots.filter { $0.source == .freezer }.map(\.foodID))
         let lots = Dictionary(grouping: input.freeLots, by: \.foodID)
         let evidence = Dictionary(uniqueKeysWithValues: input.foods.map { food in
             let amounts = lots[food.id, default: []].map(\.usable).filter { $0.amount > .zero }
             let partial = input.partiallyUncountedFoods.contains(food.id)
             let availability: PantryMatchEvidence.Availability
-            if input.unresolvedFoods.contains(food.id) {
+            if input.unresolvedFoods.contains(food.id) || (focusFood == food.id && selectedLot == nil) {
                 availability = .unknown
             } else if !amounts.isEmpty {
                 availability = .measured(batches: amounts, partiallyUncounted: partial)
@@ -66,7 +129,8 @@ extension TonightMealModel {
         for review in reviews where review.eligibility.blocked.isEmpty {
             var missing: [PantryMealMatcher.IngredientReview] = []
             var uncertain: [PantryMealMatcher.IngredientReview] = []
-            var suggestedCount = 0
+            var candidateNames: [String] = []
+            var suggestedIDs = Set<UUID>()
             var suggestedBatch = false
             var byIngredient: [UUID: PantryMatchEvidence] = [:]
             for row in review.numericIngredients {
@@ -83,24 +147,43 @@ extension TonightMealModel {
                     }
                 } else {
                     uncertain.append(row)
-                    let possible = suggestedFoods(for: row.ingredient, in: review.recipe)
+                    let possible = candidateFoods(for: row.ingredient, in: review.recipe)
                     if let first = possible.first {
-                        suggestedCount += 1
-                        byIngredient[row.id] = possible.count == 1 ? evidence[first.id] : .ambiguous
+                        let leads = possible.filter { reviewable.contains($0.id) && !input.confirmedZeroFoods.contains($0.id) }
+                        if let lead = leads.first(where: { !suggestedIDs.contains($0.id) }) {
+                            suggestedIDs.insert(lead.id)
+                            candidateNames.append(leads.count == 1 ? lead.name : row.ingredient.name)
+                        }
+                        byIngredient[row.id] = possible.count == 1 && canLinkGroupedFood(first, to: row.ingredient, in: review.recipe)
+                            ? evidence[first.id] : .ambiguous
                     }
-                    if let selectedLot, possible.contains(where: { $0.id == selectedLot.foodID }) { suggestedBatch = true }
+                    if let focusFood, possible.contains(where: { $0.id == focusFood }) { suggestedBatch = true }
+                }
+            }
+
+            // The domain suppresses allocation rows while ingredient or brand
+            // restrictions remain unresolved. Retain only the overlap for review.
+            if review.ingredients.isEmpty, !review.eligibility.unresolved.isEmpty {
+                for ingredient in review.recipe.ingredients where ingredient.checkedWithoutAmount != true {
+                    let possible = candidateFoods(for: ingredient, in: review.recipe)
+                    let leads = possible.filter { reviewable.contains($0.id) && !input.confirmedZeroFoods.contains($0.id) }
+                    if let lead = leads.first(where: { !suggestedIDs.contains($0.id) }) {
+                        suggestedIDs.insert(lead.id)
+                        candidateNames.append(ingredient.name)
+                    }
+                    if let focusFood, leads.contains(where: { $0.id == focusFood }) ||
+                        matches[review.id]?[ingredient.id] == focusFood { suggestedBatch = true }
                 }
             }
 
             // A focused batch is a filter, including plausible links the cook can
             // review. An unrelated dish must never pose as a use for that lot.
-            if let selectedLot, review.batchUse?.lotID != selectedLot.id && !suggestedBatch &&
-                !review.ingredients.contains(where: { $0.foodID == selectedLot.foodID }) { continue }
+            if let focusFood, !suggestedBatch && !review.ingredients.contains(where: { $0.foodID == focusFood }) { continue }
 
             // A frozen ingredient needs a preparation check until the method records its usable form.
             let frozenRows = review.ingredients.filter { $0.hasConfirmedStock && $0.foodID.map(frozenFoods.contains) == true }
-            var needsThawCheck = false
-            if !frozenRows.isEmpty {
+            var needsThawCheck = selectedLot?.source == .freezer && review.batchUse?.lotID == selectedLot?.id
+            if !needsThawCheck && !frozenRows.isEmpty {
                 let otherLots = input.freeLots.filter { $0.source != .freezer }
                 let unfrozen = try? evaluate([review.recipe], lots: otherLots, input: input).first
                 needsThawCheck = frozenRows.contains { row in
@@ -119,7 +202,7 @@ extension TonightMealModel {
                     matches[review.id]?[$0.id] != nil
                 })
             let readiness: PantryIdeaReadiness
-            if !review.eligibility.eligible || !uncertain.isEmpty || !knownEquipment || !hasMethod || needsThawCheck {
+            if !usesFocusedBatch(review) || !review.eligibility.eligible || !uncertain.isEmpty || !knownEquipment || !hasMethod || needsThawCheck {
                 readiness = .needsReview
             } else if !missing.isEmpty {
                 readiness = missing.count == 1 ? .missingOne : .missingSeveral
@@ -129,7 +212,7 @@ extension TonightMealModel {
                 readiness = .needsReview
             }
             ideas.append(.init(review: review, readiness: readiness, missingIngredients: missing,
-                               uncertainIngredients: uncertain, suggestedMatchCount: suggestedCount,
+                               uncertainIngredients: uncertain, suggestedMatchCount: candidateNames.count, candidateNames: candidateNames,
                                evidenceByIngredient: byIngredient, hasKitchenLead: hasKitchenLead, needsThawCheck: needsThawCheck,
                                needsEquipmentCheck: !knownEquipment, needsMethod: !hasMethod))
         }
@@ -150,6 +233,9 @@ extension TonightMealModel {
             case (_?, nil): return true
             case (nil, _?): return false
             case (nil, nil):
+                let lhs = left.suggestedMatchCount * max(1, right.review.numericIngredients.count)
+                let rhs = right.suggestedMatchCount * max(1, left.review.numericIngredients.count)
+                if lhs != rhs { return lhs > rhs }
                 if left.suggestedMatchCount != right.suggestedMatchCount { return left.suggestedMatchCount > right.suggestedMatchCount }
                 if left.uncertainIngredients.count != right.uncertainIngredients.count { return left.uncertainIngredients.count < right.uncertainIngredients.count }
                 return left.id.uuidString < right.id.uuidString

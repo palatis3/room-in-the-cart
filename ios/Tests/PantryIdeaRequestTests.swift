@@ -1,0 +1,92 @@
+import Foundation
+import XCTest
+@testable import RoomInTheCart
+
+final class PantryIdeaRequestTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let foods: Set<String> = ["ground_beef", "peas", "corn"]
+    private var choices: PantryIdeaRequest.Selection {
+        .init(locale: "es", options: [
+            .init(id: UUID(), code: "d04", title: "Carne con verduras", supported: foods),
+            .init(id: UUID(), code: "d05", title: "Tacos", supported: ["ground_beef", "corn", "tortillas"])
+        ])
+    }
+
+    func testOnlyPublicTermsAndAnExplicitlyApprovedEnvelopeLeaveThePhone() throws {
+        let options = choices
+        XCTAssertEqual(Set(PantryIdeaRequest.terms.keys), Set(DinnerPatternCatalog.publicDishes.values.joined()))
+        XCTAssertEqual(DinnerPatternCatalog.publicDishes["d04"], ["ground_beef", "peas", "corn"])
+        XCTAssertNil(DinnerPatternCatalog.publicToken(for: "Peas for Ana"))
+        XCTAssertNil(DinnerPatternCatalog.publicToken(for: "corn syrup"))
+        XCTAssertNil(DinnerPatternCatalog.publicToken(for: "carne molida"))
+        XCTAssertEqual(DinnerPatternCatalog.publicToken(for: "Carne molida de res"), "ground_beef")
+        XCTAssertThrowsError(try options.makePayload(foods, consent: false, now: now))
+        for invalid: Set<String> in [[], ["corn"], ["corn", "peas", "Sara"], ["tortillas", "peas"]] {
+            XCTAssertThrowsError(try options.makePayload(invalid, consent: true, now: now))
+        }
+        let payload = try options.makePayload(["ground_beef", "peas"], consent: true, now: now)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(payload)) as? [String: Any])
+        XCTAssertEqual(Set(json.keys), ["version", "issuedAt", "requestID", "consent", "locale", "ingredients"])
+        XCTAssertEqual(json["ingredients"] as? [String], ["ground_beef", "peas"])
+        XCTAssertEqual(json["locale"] as? String, "es")
+        XCTAssertEqual(json["consent"] as? Bool, true)
+        XCTAssertNotEqual(payload.requestID, try options.makePayload(foods, consent: true, now: now).requestID)
+    }
+
+    func testAbsentOrMisconfiguredBuildSettingNeverEnablesRequests() {
+        for setting: Any? in [nil, false, true, "true", "", "$(RITC_PANTRY_IDEAS_ONLINE)", "NO"] {
+            XCTAssertFalse(PantryIdeaRequest.onlineAllowed(setting: setting))
+        }
+        XCTAssertTrue(PantryIdeaRequest.onlineAllowed(setting: "YES"))
+    }
+
+    @MainActor func testRevocationBeforeOrDuringDeliveryAndCancellationDiscardEvenAValidReply() async throws {
+        let options = choices
+        let payload = try options.makePayload(foods, consent: true, now: Date())
+        let reply = PantryIdeaRequest.Reply(requestID: payload.requestID, dishes: ["d04"])
+        var calls = 0
+        var authorized = false
+        do {
+            _ = try await options.rank(payload, current: { authorized }) { _ in calls += 1; return reply }
+            XCTFail("A withdrawn selection reached transport")
+        } catch PantryIdeaRequest.Failure.expired {}
+        XCTAssertEqual(calls, 0)
+        authorized = true
+        do {
+            _ = try await options.rank(payload, current: { authorized }) { _ in
+                calls += 1
+                authorized = false
+                return reply
+            }
+            XCTFail("The prior owner’s response survived the scope change")
+        } catch PantryIdeaRequest.Failure.expired {}
+        XCTAssertEqual(calls, 1)
+        let pending = Task { @MainActor in
+            try await options.rank(payload, current: { true }) { _ in
+                withUnsafeCurrentTask { $0?.cancel() }
+                return reply
+            }
+        }
+        do {
+            _ = try await pending.value
+            XCTFail("A cancelled request published its late response")
+        } catch is CancellationError {}
+    }
+
+    func testReplyMustMatchCurrentRequestAndCurrentLocalEligibility() throws {
+        let options = choices
+        let payload = try options.makePayload(foods, consent: true, now: now)
+        let reply = PantryIdeaRequest.Reply(requestID: payload.requestID, dishes: ["d05", "d04"])
+        XCTAssertEqual(try options.resolve(reply, for: payload, now: now).map(\.id), options.options.reversed().map(\.id))
+        let changed = PantryIdeaRequest.Selection(locale: "es", options: [options.options[0]])
+        XCTAssertEqual(try changed.resolve(reply, for: payload, now: now), [options.options[0]])
+        XCTAssertThrowsError(try options.resolve(reply, for: payload, now: now.addingTimeInterval(301)))
+        XCTAssertThrowsError(try options.resolve(.init(requestID: UUID(), dishes: []), for: payload, now: now))
+        XCTAssertThrowsError(try options.resolve(.init(version: 2, requestID: payload.requestID, dishes: []), for: payload, now: now))
+        for invalid in [["d04", "d04"], ["d01"], ["d99"], ["d04", "d03", "d05", "d06"]] {
+            XCTAssertThrowsError(try options.resolve(.init(requestID: payload.requestID, dishes: invalid), for: payload, now: now))
+        }
+        let extra = #"{"version":1,"requestID":"\#(payload.requestID)","dishes":["d04"],"advice":"unexpected"}"#
+        XCTAssertThrowsError(try JSONDecoder().decode(PantryIdeaRequest.Reply.self, from: Data(extra.utf8)))
+    }
+}

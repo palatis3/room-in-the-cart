@@ -92,6 +92,26 @@ import CoreDomain
         return shop
     }
 
+    func testShoppingRowsAndSpokenAmountsUseSingularUnitsForExactFractions() throws {
+        let quarter = try Rational(1, 4)
+        let need = Quantity(amount: quarter, unit: .cup, originalLiteral: "1/4")
+        var shop = ShoppingLedger()
+        _ = try shop.chooseMeal(.init(title: "Rice bowls", ingredients: [.init(name: "Corn kernels", quantity: need)]))
+        let line = try XCTUnwrap(shop.lines.first)
+        let measure = try XCTUnwrap(TripMeasure(shop, line: line, packages: []))
+        let label = "1/4 " + tr("US cup")
+        XCTAssertEqual(shop.groceryRowAmount(line, measure: measure), label)
+        XCTAssertEqual(shop.tripAmountLabel(line, measure: measure), label)
+        XCTAssertEqual(shop.shoppingRowQuantity(for: line), label)
+        XCTAssertEqual(shop.contributions(forLineID: line.id).first?.sourceQuantityLabel, label)
+        XCTAssertEqual(try shop.quantity(forLineID: line.id)?.amount, quarter)
+        XCTAssertEqual(measure.display(.zero), "0 " + tr("US cups"))
+        XCTAssertEqual(measure.display(.one), "1 " + tr("US cup"))
+        XCTAssertEqual(measure.display(try Rational(3, 2)), "3/2 " + tr("US cups"))
+        XCTAssertEqual(ledgerQuantity(.init(amount: try Rational(3, 4), unit: .pound, originalLiteral: "0.75")),
+                       "3/4 " + pTr("pound"))
+    }
+
     func testShoppingRowRetainsDeliberateUnmeasuredRecipeDecision() throws {
         var shop = ShoppingLedger()
         _ = try shop.chooseMeal(.init(title: "Sopa", ingredients: [

@@ -3,6 +3,7 @@ import {tripConfiguration} from './trip-substitutions.js';
 import {adultPickupConfiguration} from './adult-pickup.js';
 import {moderationConfiguration} from './moderation.js';
 import { VoiceAssistance } from './voice-assistance.js';
+import { configuredPantryIdeas } from './pantry-ideas.js';
 import { ReceiptAssistance } from './receipt-assistance.js';
 import type { PoolConfig } from 'pg';
 import {createServer,type IncomingMessage,type Server} from 'node:http';
@@ -100,6 +101,7 @@ export async function createRuntime(environment: NodeJS.ProcessEnv = process.env
     const clientAddress = deploymentClientAddress(environment);
     privacyRuntime=createPrivacyRuntime(pool,environment,'application');
     const privacy = new PrivacyService(repository,privacyRuntime.options);
+    const pantryIdeas = configuredPantryIdeas(environment);
     const receiptAssistance = ReceiptAssistance.configured(environment);
     const voiceAssistance = VoiceAssistance.configured(environment, receiptAssistance?.budget);
     const { primary, review, notifications } = appleGatewaysFromEnvironment(environment);
@@ -109,7 +111,7 @@ export async function createRuntime(environment: NodeJS.ProcessEnv = process.env
       throw new Error('First checkout trial requires an explicit closed Sandbox review household');
     }
     const server = createHTTPServer({ ...(closedReview ? {closedReview} : {}), ...(voiceAssistance ? {voiceAssistance} : {}), repository, verifier, billing: new BillingService(primary, review, notifications, trialHousehold), renewalNotices:renewalConfig(environment),
-      privacy,guardian:guardian.service, ...(receiptAssistance ? { receiptAssistance } : {}),
+      privacy,guardian:guardian.service, ...(pantryIdeas ? { pantryIdeas } : {}), ...(receiptAssistance ? { receiptAssistance } : {}),
       ...(webOrigin ? { webOrigin } : {}), ...(browserAuth ? { browserAuth } : {}), ...(clientAddress ? { clientAddress } : {}) });
     server.requestTimeout = 15_000;
     server.headersTimeout = 10_000;

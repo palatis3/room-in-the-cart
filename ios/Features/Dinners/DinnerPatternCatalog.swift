@@ -8,10 +8,69 @@ enum DinnerPatternCatalog {
         UUID(uuid: (0x60,0xfa,0xd3,0x24,0xed,0xb2,0x47,0x2a,0xb3,0x87,0x82,0x90,0x51,0xd6,pattern,ingredient))
     }
 
-    private enum Form: String {
+    private enum Form: String, CaseIterable {
         case cookedRice = "Cooked rice", cookedBeans = "Cooked beans", corn = "Corn kernels"
         case pasta = "Dry short pasta", sauce = "Tomato sauce", peas = "Peas"
         case tortillas = "Tortillas", cabbage = "Shredded cabbage"
+
+        case beef = "Raw ground beef", eggs = "Eggs", cheese = "Shredded cheese"
+        case salsa = "Prepared salsa", bread = "Sliced bread", tomato = "Tomatoes"
+        case tuna = "Drained canned tuna", potatoes = "Potatoes"
+
+        var token: String {
+            switch self {
+            case .cookedRice: "cooked_rice"
+            case .cookedBeans: "cooked_beans"
+            case .corn: "corn"
+            case .pasta: "dry_pasta"
+            case .sauce: "tomato_sauce"
+            case .peas: "peas"
+            case .tortillas: "tortillas"
+            case .cabbage: "cabbage"
+            case .beef: "ground_beef"
+            case .eggs: "eggs"
+            case .cheese: "cheese"
+            case .salsa: "salsa"
+            case .bread: "bread"
+            case .tomato: "tomato"
+            case .tuna: "tuna"
+            case .potatoes: "potatoes"
+            }
+        }
+
+        // A public food family may be clear even when the usable form or amount is unknown.
+        // These whole labels must never authorize an ingredient binding or a bulk confirmation.
+        var recognizableNames: [String] {
+            switch self {
+            case .corn: ["Corn", "Sweet corn", "Canned corn", "Canned sweet corn", "Frozen corn", "Frozen corn kernels",
+                         "Canned corn kernels", "Maíz", "Elote", "Elotes", "Elote en lata", "Maíz en lata", "Granos de elote en lata",
+                         "Elote enlatado", "Maíz enlatado", "Maíz congelado", "Elote congelado", "Granos de elote congelados"]
+            case .peas: ["Green peas", "Frozen peas", "Frozen green peas", "Canned peas", "Canned green peas", "Fresh peas",
+                         "Arvejas", "Chícharos congelados", "Chícharos en lata", "Chícharos enlatados", "Guisantes congelados",
+                         "Guisantes en lata", "Arvejas congeladas", "Arvejas en lata"]
+            case .beef: ["Ground beef", "Lean ground beef", "Ground chuck", "Minced beef", "Beef mince", "Ground beef 80/20",
+                         "Ground beef 85/15", "Ground beef 90/10", "Carne molida de res", "Carne de res molida", "Res molida"]
+            case .pasta: ["Dry pasta", "Pasta seca"]
+            case .tortillas: ["Corn tortillas", "Flour tortillas", "Tortillas de maíz", "Tortillas de harina"]
+            case .cabbage: ["Cabbage", "Col", "Repollo"]
+            case .cheese: ["Cheese", "Cheddar", "Queso", "Queso cheddar"]
+            case .salsa: ["Salsa", "Salsa roja", "Salsa verde"]
+            case .bread: ["Bread", "Pan", "Pan de caja"]
+            case .tuna: ["Canned tuna", "Atún en lata", "Atún enlatado"]
+            default: []
+            }
+        }
+
+        var localHints: [String] {
+            switch self {
+            case .beef: ["Carne molida"]
+            case .cookedRice: ["Rice", "Arroz"]
+            case .cookedBeans: ["Beans", "Frijoles", "Canned beans", "Frijoles en lata", "Frijoles enlatados"]
+            case .pasta: ["Pasta", "Penne", "Macaroni", "Macarrones"]
+            case .tuna: ["Tuna", "Atún"]
+            default: []
+            }
+        }
 
         var aliases: [String] {
             switch self {
@@ -23,6 +82,14 @@ enum DinnerPatternCatalog {
             case .peas: [rawValue, "Chícharos", "Guisantes"]
             case .tortillas: [rawValue, "Tortilla"]
             case .cabbage: [rawValue, "Repollo rallado", "Col rallada"]
+            case .beef: [rawValue, "Carne molida de res cruda", "Carne de res molida cruda"]
+            case .eggs: [rawValue, "Egg", "Huevos", "Huevo"]
+            case .cheese: [rawValue, "Queso rallado"]
+            case .salsa: [rawValue, "Salsa preparada"]
+            case .bread: [rawValue, "Pan rebanado"]
+            case .tomato: [rawValue, "Tomato", "Jitomate", "Jitomates", "Tomate", "Tomates"]
+            case .tuna: [rawValue, "Atún enlatado escurrido"]
+            case .potatoes: [rawValue, "Potato", "Papas", "Papa", "Patatas", "Patata"]
             }
         }
     }
@@ -50,6 +117,7 @@ enum DinnerPatternCatalog {
 
     private static let revisionOne: [Pattern] = {
         let two = try! Rational(2), four = try! Rational(4), six = try! Rational(6), half = try! Rational(1,2)
+        let eight = try! Rational(8)
         return [
             Pattern(number: 1, title: "Rice bowls with beans and corn",
                 lines: [Line(.cookedRice, two, .cup), Line(.cookedBeans, .one, .cup), Line(.corn, half, .cup)],
@@ -65,9 +133,125 @@ enum DinnerPatternCatalog {
                 lines: [Line(.tortillas, four, .count), Line(.cookedBeans, .one, .cup), Line(.cabbage, .one, .cup)],
                 notes: "Divide the beans and cabbage between four tortillas. The estimate assumes cooked beans and shredded cabbage. List any sauce separately.",
                 method: ["Divide the cooked beans and shredded cabbage between the tortillas.", "Roll up the wraps and serve two per person."],
-                minutes: 15, usesStovetop: false)
+                minutes: 15, usesStovetop: false),
+            Pattern(number: 4, title: "Ground beef with peas and corn",
+                lines: [Line(.beef, eight, .ounce), Line(.peas, half, .cup), Line(.corn, half, .cup)],
+                notes: "Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.",
+                method: ["Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.",
+                         "Break up the ground beef in a skillet over medium heat. Cook until a food thermometer reads 160°F (71.1°C) throughout. Drain excess fat.",
+                         "Fold the peas and corn into the cooked beef. Heat through and divide between two plates."],
+                minutes: 20, usesStovetop: true),
+            Pattern(number: 5, title: "Ground beef and corn tacos",
+                lines: [Line(.beef, eight, .ounce), Line(.corn, half, .cup), Line(.tortillas, four, .count)],
+                notes: "Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.",
+                method: ["Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.",
+                         "Break up the ground beef in a skillet over medium heat. Cook until a food thermometer reads 160°F (71.1°C) throughout. Drain excess fat.",
+                         "Stir the corn into the cooked beef and heat through.",
+                         "Warm the tortillas in a dry skillet. Divide the filling among the tortillas and fold them in half."],
+                minutes: 25, usesStovetop: true),
+            Pattern(number: 6, title: "Rice bowls with ground beef and peas",
+                lines: [Line(.beef, eight, .ounce), Line(.cookedRice, two, .cup), Line(.peas, half, .cup)],
+                notes: "Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.",
+                method: ["Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.",
+                         "Break up the ground beef in a skillet over medium heat. Cook until a food thermometer reads 160°F (71.1°C) throughout. Drain excess fat.",
+                         "Use freshly cooked rice. Divide the hot rice between two bowls.",
+                         "Stir the peas into the cooked beef. Heat through and spoon over the rice."],
+                minutes: 20, usesStovetop: true),
+            Pattern(number: 7, title: "Bean and corn tacos",
+                lines: [Line(.cookedBeans, .one, .cup), Line(.corn, half, .cup), Line(.tortillas, four, .count)],
+                notes: "Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.",
+                method: ["Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.",
+                         "Lightly mash the cooked beans in a skillet. Mix in the corn and heat through.",
+                         "Warm the tortillas in a dry skillet. Divide the filling among the tortillas and fold them in half."],
+                minutes: 15, usesStovetop: true),
+            Pattern(number: 8, title: "Rice with scrambled eggs and peas",
+                lines: [Line(.eggs, four, .count), Line(.cookedRice, two, .cup), Line(.peas, half, .cup)],
+                notes: "Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.",
+                method: ["Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.",
+                         "Combine freshly cooked rice and peas in a nonstick skillet over medium heat.",
+                         "Beat the eggs. Stir them into the skillet and cook until firm, with no liquid egg remaining."],
+                minutes: 15, usesStovetop: true),
+            Pattern(number: 9, title: "Pasta with ground beef and tomato sauce",
+                lines: [Line(.pasta, six, .ounce), Line(.beef, eight, .ounce), Line(.sauce, .one, .cup)],
+                notes: "Cook the pasta in water according to the package instructions, then drain.",
+                method: ["Cook the pasta in water according to the package instructions, then drain.",
+                         "Break up the ground beef in a skillet over medium heat. Cook until a food thermometer reads 160°F (71.1°C) throughout. Drain excess fat.",
+                         "Stir the tomato sauce into the cooked beef and simmer for 5 minutes. Toss with the pasta."],
+                minutes: 30, usesStovetop: true),
+            Pattern(number: 10, title: "Scrambled egg quesadillas",
+                lines: [Line(.eggs, four, .count), Line(.tortillas, four, .count), Line(.cheese, half, .cup)],
+                notes: "Warm a nonstick skillet over medium heat.",
+                method: ["Warm a nonstick skillet over medium heat.",
+                         "Beat the eggs. Stir them into the skillet and cook until firm, with no liquid egg remaining.",
+                         "Divide the eggs and cheese among four tortillas. Fold each in half and warm in the skillet until the cheese melts."],
+                minutes: 15, usesStovetop: true),
+            Pattern(number: 11, title: "Rice and beans with salsa",
+                lines: [Line(.cookedRice, two, .cup), Line(.cookedBeans, .one, .cup), Line(.salsa, half, .cup)],
+                notes: "Use freshly cooked rice. Divide the hot rice between two bowls.",
+                method: ["Use freshly cooked rice. Divide the hot rice between two bowls.",
+                         "Warm the cooked beans in a pan. Spoon them over the rice and top with salsa."],
+                minutes: 10, usesStovetop: true),
+            Pattern(number: 12, title: "Toasted tomato and cheese sandwiches",
+                lines: [Line(.bread, four, .count), Line(.cheese, half, .cup), Line(.tomato, .one, .count)],
+                notes: "Wash and slice the tomato. Divide the slices and cheese between two slices of bread. Top with the remaining bread.",
+                method: ["Wash and slice the tomato. Divide the slices and cheese between two slices of bread. Top with the remaining bread.",
+                         "Toast the sandwiches in a dry skillet over medium heat, turning once, until the cheese melts."],
+                minutes: 15, usesStovetop: true),
+            Pattern(number: 13, title: "Pasta with tuna and peas",
+                lines: [Line(.tuna, four, .ounce), Line(.pasta, six, .ounce), Line(.peas, half, .cup)],
+                notes: "Cook the pasta in water according to the package instructions, then drain.",
+                method: ["Cook the pasta in water according to the package instructions, then drain.",
+                         "Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.",
+                         "Flake the drained tuna into the pasta. Stir in the peas and heat through."],
+                minutes: 20, usesStovetop: true),
+            Pattern(number: 14, title: "Potato and cheese scramble",
+                lines: [Line(.eggs, four, .count), Line(.potatoes, eight, .ounce), Line(.cheese, half, .cup)],
+                notes: "Wash and dice the potatoes. Boil in water until tender, drain and transfer to a nonstick skillet over medium heat.",
+                method: ["Wash and dice the potatoes. Boil in water until tender, drain and transfer to a nonstick skillet over medium heat.",
+                         "Beat the eggs. Stir them into the skillet and cook until firm, with no liquid egg remaining.",
+                         "Sprinkle with cheese and cover until melted."],
+                minutes: 25, usesStovetop: true),
+            Pattern(number: 15, title: "Tomato stew with beans and corn",
+                lines: [Line(.cookedBeans, .one, .cup), Line(.sauce, .one, .cup), Line(.corn, half, .cup)],
+                notes: "Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.",
+                method: ["Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.",
+                         "Combine the cooked beans, tomato sauce and corn in a saucepan. Simmer for 10 minutes, stirring often."],
+                minutes: 15, usesStovetop: true)
         ]
     }()
+
+    // Public protocol v1. Pattern numbers are permanent identifiers, independent of sort order.
+    private static func code(_ number: UInt8) -> String { number < 10 ? "d0" + String(number) : "d" + String(number) }
+    static let publicDishes: [String: [String]] = Dictionary(uniqueKeysWithValues: revisionOne.map { pattern in
+        (code(pattern.number), pattern.lines.map { $0.form.token })
+    })
+    private static let publicNames: [String: Set<String>] = {
+        var result: [String: Set<String>] = [:]
+        for form in Form.allCases {
+            for name in form.aliases + form.recognizableNames {
+                result[normalizedName(name), default: []].insert(form.token)
+            }
+        }
+        return result
+    }()
+    private static func normalizedName(_ name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+    }
+    static func publicToken(for name: String) -> String? {
+        guard let keys = publicNames[normalizedName(name)], keys.count == 1 else { return nil }
+        return keys.first
+    }
+    static func publicCode(for recipe: MealTemplate) -> String? {
+        guard patterns.contains(recipe), let record = revisionOne.first(where: { id($0.number) == recipe.id }) else { return nil }
+        return code(record.number)
+    }
+    static func reviewNames(for ingredient: MealIngredient, in recipe: MealTemplate, includeGeneric: Bool) -> [String] {
+        guard let record = revisionOne.first(where: { id($0.number) == recipe.id }),
+              let index = recipe.ingredients.firstIndex(of: ingredient), record.lines.indices.contains(index) else { return [] }
+        let form = record.lines[index].form
+        return form.recognizableNames + (includeGeneric ? form.localHints : [])
+    }
 
     static let patterns = templates(localize: dinnerText)
     // Reviewed pantry bindings survive a language change. Keep their digest in a

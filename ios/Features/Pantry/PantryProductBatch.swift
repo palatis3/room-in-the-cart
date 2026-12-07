@@ -72,6 +72,17 @@ struct PantryProductBatch: Codable, Equatable {
             return quantity
         }
         var location = InventoryLocation.cupboard
+        var namedPlace: InventoryNamedPlace?
+        // An absent flag keeps the existing physical choice in older protected drafts.
+        var needsPlaceChoice: Bool?
+        var place: PantryPlace? {
+            get { needsPlaceChoice == true ? nil : .init(location: location, namedPlace: namedPlace) }
+            set {
+                needsPlaceChoice = newValue == nil
+                namedPlace = newValue?.namedPlace
+                if let newValue { location = newValue.location }
+            }
+        }
         enum StockAction: Equatable, Codable {
             case separate
             case link(PantryReceiptDelivery)
@@ -264,8 +275,12 @@ struct PantryProductBatch: Codable, Equatable {
     }
 
     mutating func locateNewRows(from start: Int, on shelf: PantryShelfCount?) {
-        guard let shelf, shelf == sourceShelf else { return }
-        for index in candidates.indices.dropFirst(start) { candidates[index].location = shelf.location }
+        // A paused count or a switch to received products has no active shelf.
+        // Only new rows inherit a matching session. A deliberate split keeps its own choice.
+        let active = shelf == sourceShelf ? shelf : nil
+        for index in candidates.indices.dropFirst(start) where candidates[index].needsPlaceChoice == nil {
+            candidates[index].place = active?.defaultPlace
+        }
     }
 
     /// A Find result starts a fresh intake. Only the shopper's entered name and barcode evidence carry over.
@@ -383,7 +398,7 @@ struct PantryProductBatch: Codable, Equatable {
             copy.retailer = original.retailer
             copy.remembered = original.remembered
             copy.appliedCatalog = original.appliedCatalog
-            copy.location = original.location
+            if scanned == nil || splitExistingCount { copy.place = original.place }
         }
         // The second physical package needs its own count, dates and stock decision.
         if splitExistingCount, let i = candidates.firstIndex(where: { $0.id == id }), let count = Int(candidates[i].packages), count > 1 {
@@ -406,8 +421,10 @@ struct PantryProductBatch: Codable, Equatable {
             }
             let usable = try candidate.usableQuantity().amount.description
             let treatment = try candidate.treatment(deliveries: deliveries, workspaceID: workspaceID)
+            if treatment == .add, candidate.place == nil { throw ProductBatchError.invalid }
             return .init(id: candidate.id, ordinal: candidate.ordinal, original: candidate.evidenceLine(unitLabel: candidate.unit.rawValue), confirmedPackID: candidate.confirmedPackID, packageCode: candidate.barcode, name: candidate.name,
-                         treatment: treatment, received: total.description, usable: usable, unit: candidate.unit, location: candidate.location)
+                         treatment: treatment, received: total.description, usable: usable, unit: candidate.unit, location: candidate.location,
+                         namedPlace: treatment == .add ? candidate.namedPlace : nil)
         }
         guard confirmed, !rows.isEmpty else { throw ProductBatchError.invalid }
         return ReceiptImportDraft(batchID: id, workspaceID: workspaceID, merchant: merchant, purchaseDate: purchaseDate, lines: rows, timeZone: timeZone)
@@ -469,11 +486,11 @@ extension PantryRepository {
         guard basis == before.state, originID == intake.workspaceID, !rows.isEmpty else { throw PantryReceiptError.stale }
         var writes: [InventoryWrite] = []
         for row in rows {
-            guard row.existingReceipt == nil, row.linkedDelivery == nil else { throw ProductBatchError.invalid }
+            guard row.existingReceipt == nil, row.linkedDelivery == nil, row.place != nil else { throw ProductBatchError.invalid }
             let count = try row.homeCount()
             let name = row.name.trimmingCharacters(in: .whitespacesAndNewlines)
             let seed = InventoryLotSeed(foodID: row.confirmedPackID ?? row.id, name: name,
-                source: .manual(originID: originID, sourceID: row.id), location: row.location, unit: row.unit, count: count, observedAt: time, packageCode: row.barcode, intakeOrdinal: row.ordinal)
+                source: .manual(originID: originID, sourceID: row.id), location: row.location, unit: row.unit, count: count, observedAt: time, packageCode: row.barcode, intakeOrdinal: row.ordinal, namedPlace: row.namedPlace)
             let command = InventoryCommand(id: PantryProductBatch.homeOperationID(for: row.id), originID: originID,
                 lotID: row.id, eventID: ReceiptAcquisition.identity(["event", row.id.uuidString]), expectedRevision: nil,
                 occurredAt: time, change: .create(seed, observationID: ReceiptAcquisition.identity(["count", row.id.uuidString])))

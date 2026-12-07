@@ -312,7 +312,6 @@ enum PantryArchiveCodec {
         case .opened(let date):
             guard date.timeIntervalSinceReferenceDate.isFinite, date <= event.occurredAt else { throw Failure.invalid }
         case .revise(let revision):
-            guard revision.observation != nil || revision.foodID != nil || revision.name != nil || revision.useFirst != nil || revision.location != nil else { throw Failure.invalid }
             if let name = revision.name { guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.utf8.count <= 512 else { throw Failure.invalid } }
             if let changed = revision.observation {
                 try changed.count.validate(wording: changed.countWording)
@@ -371,6 +370,8 @@ enum PantryArchiveCodec {
         case .reservation: throw Failure.invalid // Claim-only writes never create physical lot events.
         case let .create(seed, _):
             try seed.source.validate(); try seed.count.validate()
+            try seed.namedPlace?.validate()
+            try seed.spreadsheetRow?.validate()
             guard event.revision == 1, seed.source.originID == event.originID,
                   !seed.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, seed.name.utf8.count <= 512,
                   seed.count.quantity.map({ $0.unit == seed.unit }) ?? true,
@@ -381,7 +382,14 @@ enum PantryArchiveCodec {
             guard event.revision > 1, date.timeIntervalSinceReferenceDate.isFinite, date <= event.occurredAt else { throw Failure.invalid }
         case .revise(let change):
             try change.validateUsage()
-            guard event.revision > 1, change.observation != nil || change.foodID != nil || change.name != nil || change.useFirst != nil || change.location != nil else { throw Failure.invalid }
+            guard event.revision > 1 else { throw Failure.invalid }
+            let physical = change.observation != nil || change.foodID != nil || change.name != nil ||
+                change.useFirst != nil || change.location != nil
+            if change.placeEdit != nil || change.spreadsheetRow != nil {
+                guard !physical, change.portion == nil, change.usage == nil else { throw Failure.invalid }
+                if case .assign(let place) = change.placeEdit { try place.validate() }
+                try change.spreadsheetRow?.validate()
+            } else if !physical { throw Failure.invalid }
             if let name = change.name { guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.utf8.count <= 512 else { throw Failure.invalid } }
             if let observed = change.observation {
                 try observed.count.validate(wording: observed.countWording)

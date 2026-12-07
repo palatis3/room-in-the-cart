@@ -79,7 +79,9 @@ struct PantryProductBatchView: View {
         lookupAccess = access
         closeLookup = close
         didFinishWithLot = nil
-        _batch = State(initialValue: lookupBatch)
+        var unplaced = lookupBatch
+        unplaced.locateNewRows(from: 0, on: nil)
+        _batch = State(initialValue: unplaced)
         _initialAccess = State(initialValue: access)
         _reviewingLookup = State(initialValue: true)
     }
@@ -107,8 +109,7 @@ struct PantryProductBatchView: View {
 
     private var activeShelf: PantryShelfCount? {
         guard atHome, let shelf = batch.sourceShelf, shelf == launchShelf,
-              let access, access.authorized(), access.scope.origin == batch.workspaceID,
-              let document = try? PantryDigestStore.shared.document(access.scope), document.shelf == shelf else { return nil }
+              shelf.isActive(in: .shared, access: access, workspace: batch.workspaceID) else { return nil }
         return shelf
     }
 
@@ -142,6 +143,22 @@ struct PantryProductBatchView: View {
 
     private var batchForm: some View {
         VStack(spacing: 0) {
+            if review != nil, canPresent {
+                // This stays outside the scrolling form and the reserved review
+                // footprint. The native toolbar reduces this target to 36 points.
+                Button(action: cancelReview) {
+                    Label(pantryText(typeSize.isAccessibilitySize ? "Cancel" : "Cancel review"), systemImage: "chevron.backward")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minWidth: 44, minHeight: 48, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(pantryText("Cancel review"))
+                .accessibilityIdentifier("productBatch.cancelReview")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal).padding(.vertical, 4).background(Theme.surface)
+                Divider()
+            }
             ScrollViewReader { reader in
                 batchFields.onChange(of: inputFeedback?.id) { _, id in
                     guard let id, authorized else { return }
@@ -152,8 +169,8 @@ struct PantryProductBatchView: View {
             if showsReviewFooter { reviewFooter }
         }
         .disabled(working || !authorized)
-        .navigationTitle(pantryText("Scan products"))
-        .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
+        .navigationTitle(review == nil ? pantryText("Scan products") : visibleReviewTitle)
+        .navigationBarTitleDisplayMode(review != nil || typeSize.isAccessibilitySize ? .inline : .automatic)
         .privacySensitive().scrollDismissesKeyboard(.interactively)
         .keyboardDoneAction(visible: focus != nil, title: pantryText("Done"), identifier: "productBatch.keyboardDone") { focus = nil }
         .toolbar {
@@ -246,7 +263,7 @@ struct PantryProductBatchView: View {
                     finish(with: savedLotID)
                 }.accessibilityIdentifier("productBatch.done")
             } else if let review {
-                Section(pantryText(atHome ? "Review pantry count" : "Review received products")) {
+                Section {
                     if atHome {
                         ForEach(batch.candidates.filter(\.included)) { row in
                             VStack(alignment: .leading) {
@@ -258,8 +275,9 @@ struct PantryProductBatchView: View {
                                 } else if let wording = row.reviewedDateWording {
                                     LabeledContent(pantryText("Printed wording to review"), value: wording)
                                 }
-                                Text(pantryLocationName(row.location))
+                                Text(verbatim: pantryPlacePath(row.location, row.namedPlace))
                             }.accessibilityElement(children: .combine)
+                                .accessibilityIdentifier("productBatch.reviewItem." + String(row.ordinal))
                                 .accessibilityFocused($reviewFocus, equals: .product(row.ordinal))
                         }
                     }
@@ -274,7 +292,7 @@ struct PantryProductBatchView: View {
                             switch row.stock {
                             case .added(let location):
                                 Text(pantryText("Add a separate physical batch"))
-                                Text(pantryLocationName(location))
+                                Text(verbatim: pantryPlacePath(location, review.newPlaces[row.lineID]))
                             case .linked:
                                 Text(pantryText("Link evidence to the delivered batch. Its pantry count stays the same."))
                                 if let delivery = candidate?.linkedDelivery {
@@ -289,12 +307,6 @@ struct PantryProductBatchView: View {
                         Text(date, format: .dateTime.year().month().day())
                     }
                     Button(pantryText(atHome ? "Save pantry count" : "Save received products")) { commit(review) }.buttonStyle(PrimaryAction()).accessibilityIdentifier("productBatch.commit")
-                    Button(action: cancelReview) {
-                        Text(pantryText("Cancel")).font(.headline).frame(maxWidth: .infinity, minHeight: 52)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel(pantryText("Cancel review"))
-                    .accessibilityIdentifier("productBatch.cancelReview")
                 }.disabled(working)
                 .task(id: review.id) {
                     guard authorized, self.review?.id == review.id else { return }
@@ -305,7 +317,7 @@ struct PantryProductBatchView: View {
                 .transition(reduceMotion ? .identity : .opacity)
             } else {
                 if let shelf = activeShelf {
-                    Text(pantryFormat("Counting in %@", pantryLocationName(shelf.location)))
+                    Text(pantryFormat("Counting in %@", shelf.defaultPlace.path))
                         .font(.headline).accessibilityIdentifier("productBatch.shelf")
                 }
                 Section {
@@ -402,8 +414,7 @@ struct PantryProductBatchView: View {
                         ReceiptDatePicker(title: pantryText("Purchase date"), identifier: "productBatch.purchaseDate", date: $date)
                             .environment(\.timeZone, purchaseTimeZone)
                         }
-                        Toggle(confirmationText, isOn: $confirmed)
-                            .accessibilityIdentifier("productBatch.received")
+                        packageConfirmation
                     }
                     }
                 }
@@ -414,6 +425,35 @@ struct PantryProductBatchView: View {
             }
             if authorized, let result { Text(result).accessibilityIdentifier("productBatch.status") }
         }
+    }
+
+    private var unplacedPackages: [PantryProductBatch.Candidate] {
+        batch.candidates.filter { $0.included && $0.linkedDelivery == nil && $0.place == nil }
+    }
+
+    @ViewBuilder private var packageConfirmation: some View {
+        let missing = unplacedPackages
+        if missing.isEmpty {
+            Toggle(confirmationText, isOn: $confirmed)
+                .accessibilityIdentifier("productBatch.received")
+        } else {
+            // Resolve the missing fact here. Reopening the full product editor
+            // can hide both the explanation and the place picker at large type.
+            ForEach(missing) { row in
+                let name = row.name.isEmpty ? (row.barcode?.displayValue ?? pantryText("Product photo")) : row.name
+                let item = batch.candidates.count > 1 ? "\(row.ordinal + 1). \(name)" : name
+                PantryPlacePicker(selection: missingPlace(for: row), lots: model.snapshot?.lots ?? [],
+                                  id: "productBatch.missingPlace.\(row.ordinal)", title: pantryFormat("Place for %@", item))
+            }
+        }
+    }
+
+    private func missingPlace(for row: PantryProductBatch.Candidate) -> Binding<PantryPlace?> {
+        Binding(get: { batch.candidates.first { $0.id == row.id }?.place }, set: { place in
+            guard canCapture, let place, let index = batch.candidates.firstIndex(where: { $0.id == row.id }),
+                  batch.candidates[index] == row, row.included, row.linkedDelivery == nil, row.place == nil else { return }
+            batch.candidates[index].place = place
+        })
     }
 
     @ViewBuilder private var savedReceiptLinks: some View {
@@ -593,6 +633,10 @@ struct PantryProductBatchView: View {
                 Text(pantryText("Enter an amount or leave the contents unknown.")).font(.caption)
                     .fixedSize(horizontal: false, vertical: true)
             } else { Text(pantryText("Choose a package size and count.")).font(.caption) }
+            if row.included, row.linkedDelivery == nil, let place = row.place {
+                Text(verbatim: place.path).font(.caption).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         if #available(iOS 18, *) {
             NavigationLink {
@@ -858,6 +902,7 @@ struct PantryProductBatchView: View {
 
     private func prepare() {
         guard review == nil, !working, authorized, confirmed, model.canEdit else { return }
+        guard unplacedPackages.isEmpty else { confirmed = false; return }
         let request = UUID()
         preparationID = request
         focus = nil
@@ -1223,9 +1268,7 @@ private struct PantryProductCandidateEditor: View {
                             measuredPackageFields
                         }
                         if row.linkedDelivery == nil {
-                            Picker(pantryText("Storage location"), selection: $row.location) {
-                                ForEach(InventoryLocation.allCases, id: \.self) { Text(pantryLocationName($0)).tag($0) }
-                            }.accessibilityIdentifier("productBatch.location")
+                            PantryPlacePicker(selection: $row.place, lots: model.snapshot?.lots ?? [], id: "productBatch.location")
                         }
                     }
                     if row.barcode != nil && row.existingReceipt == nil && row.remembered == nil && row.appliedCatalog == nil {

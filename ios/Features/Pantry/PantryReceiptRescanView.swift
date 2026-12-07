@@ -65,7 +65,7 @@ struct PantryReceiptRescanView: View {
         VStack(alignment: .leading) {
             Text(verbatim: fact.originalLine).font(.headline)
             Text(verbatim: fact.name)
-            if case .added(let location) = fact.stock { Text(pantryLocationName(location)) }
+            if case .added(let location) = fact.stock { Text(pantryStorageTypeName(location)) }
             Text(pantryFormat("Received %@", pantryQuantity(fact.received)))
             Text(pantryFormat("Usable %@", pantryQuantity(fact.usable)))
             if let paid = fact.paidLineTotal { Text(pantryFormat("Paid line total %@", receiptMoney(paid))) }
@@ -77,7 +77,7 @@ struct PantryReceiptRescanView: View {
         VStack(alignment: .leading) {
             Text(verbatim: row.original)
             Text(verbatim: row.name)
-            if row.treatment == .add { Text(pantryLocationName(row.location)) }
+            if row.treatment == .add || row.treatment == .keptSome { Text(verbatim: row.place?.path ?? pantryText("Choose a place")) }
             Text(pantryFormat("Received %@", pantryPrintedQuantity(row.received, unit: row.unit)))
             Text(pantryFormat("Usable %@", pantryPrintedQuantity(row.usable, unit: row.unit)))
                 .accessibilityIdentifier("receipt.rescan.usable.\(row.ordinal)")

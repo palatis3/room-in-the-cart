@@ -59,6 +59,7 @@ struct PantryReceiptEntry: View {
     @State private var inspectingHistory = false
     @State private var expandedLines = Set<UUID>()
     @State private var discardDraft = false
+    @State private var missingPlace: Int?
     @State private var amountCorrection: ReceiptAmountCorrection?
     @State private var correctionRequest: UUID?
     @State private var storeFocusRequest: UUID?
@@ -69,6 +70,7 @@ struct PantryReceiptEntry: View {
         let ordinal: Int
         let existing: Bool
         let stock: ReceiptAcquisition.Stock
+        let namedPlace: InventoryNamedPlace?
     }
     @Environment(\.pantryDigestAccess) private var digestAccess
     @State private var savedScope: PantryDigestScope?
@@ -198,7 +200,7 @@ struct PantryReceiptEntry: View {
                             if case .added(let location) = food.stock {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(verbatim: food.name).font(.headline)
-                                    Text(verbatim: pantryQuantity(food.usable) + " · " + pantryLocationName(location))
+                                    Text(verbatim: pantryQuantity(food.usable) + " · " + pantryPlacePath(location, savedLots.first { $0.id == food.lotID }?.namedPlace))
                                         .monospacedDigit()
                                 }
                                 .accessibilityElement(children: .combine)
@@ -536,6 +538,11 @@ struct PantryReceiptEntry: View {
                     .padding(.horizontal).padding(.vertical, 6).background(Theme.canvas)
             }
         }
+        .onChange(of: missingPlace) { _, ordinal in
+            guard let ordinal else { return }
+            proxy.scrollTo("receipt.place.\(ordinal)", anchor: .center)
+            missingPlace = nil
+        }
         .onChange(of: draft?.lines) { _, rows in
             correctionRequest = nil
             if let issue = amountCorrection, rows?.first(where: { $0.id == issue.lineID })?.amountCorrection != issue {
@@ -751,7 +758,7 @@ struct PantryReceiptEntry: View {
             if let state = model.snapshot?.state, model.permitsReceiptSource {
                 assistance = AssistanceReview(id: displayed.draftID, state: state, line: line)
             }
-        }, permitsPutaway: displayed.tracksPutaway, grouped: grouped,
+        }, allowsNamedPlaces: true, permitsPutaway: displayed.tracksPutaway, grouped: grouped,
            correction: amountCorrection?.lineID == line.id ? amountCorrection : nil,
            correctionRequest: correctionRequest, correctionViewport: receiptViewport, focusCorrection: { request in
             guard correctionRequest == request, let issue = amountCorrection, issue.lineID == line.id,
@@ -840,7 +847,7 @@ struct PantryReceiptEntry: View {
                     }
                     Text(pantryFormat("Usable %@", pantryQuantity(row.usable)))
                 } else if case .added(let location) = row.stock {
-                    stockOutcome(pantryFormat("Add %@ to %@", pantryQuantity(row.usable), pantryLocationName(location)),
+                    stockOutcome(pantryFormat("Add %@ to %@", pantryQuantity(row.usable), pantryPlacePath(location, review.newPlaces[row.lineID])),
                                  symbol: "shippingbox")
                 }
             }
@@ -872,7 +879,7 @@ struct PantryReceiptEntry: View {
             NavigationLink {
                 PantryLotStorageReference(model: model, lotID: lot.id, accessAllowed: model.permitsReceiptSource)
             } label: {
-                LabeledContent(lot.name, value: pantryLocationName(lot.location))
+                LabeledContent(lot.name, value: pantryPlacePath(lot.location, lot.namedPlace))
             }
             .accessibilityIdentifier("receipt.storageGuide." + lot.id.uuidString)
         }
@@ -887,6 +894,12 @@ struct PantryReceiptEntry: View {
         var proposed = input
         guard !working else { return }
         field = nil
+        if input.firstAmountCorrection == nil,
+           let row = input.stockLines.first(where: { ($0.treatment == .add || $0.treatment == .keptSome) && $0.place == nil }) {
+            expandedLines.insert(row.id)
+            missingPlace = row.ordinal
+            return
+        }
         resultFocused = false
         historyGeneration = nil
         working = true
@@ -969,7 +982,7 @@ struct PantryReceiptEntry: View {
         let reviewed = Dictionary(uniqueKeysWithValues: original.lines.filter { selected.contains($0.id) }.map { ($0.id, $0) })
         for index in current.lines.indices {
             guard let item = reviewed[current.lines[index].ordinal] else { continue }
-            current.lines[index].location = item.disposition.storage ?? .fridge
+            current.lines[index].place = item.disposition.storage.map { PantryPlace(location: $0) }
             current.lines[index].treatment = .add
         }
         draft = current
@@ -979,7 +992,11 @@ struct PantryReceiptEntry: View {
                         printedPaidTotal: ExtractedReceiptDocument.PrintedPaidTotal? = nil) {
         guard model.canEdit, model.snapshot?.state.workspaceID == source.target.workspaceID else { return }
         do {
-            draft = try ReceiptImportDraft(source: source, fromSavedPickup: fromSavedPickup, lots: model.snapshot?.lots ?? [])
+            var intake = try ReceiptImportDraft(source: source, fromSavedPickup: fromSavedPickup, lots: model.snapshot?.lots ?? [])
+            for index in intake.lines.indices where intake.lines[index].printed?.storage == nil {
+                intake.lines[index].place = nil
+            }
+            draft = intake
             draft?.tracksPutaway = !source.receiptLines.contains { $0.documentLine?.stage == .order }
             draft?.printedPaidTotal = printedPaidTotal
             reviewedSourceImage = source.imageJPEG
@@ -996,7 +1013,7 @@ struct PantryReceiptEntry: View {
                 if row.existing { Text(pantryText("Already in your pantry")) }
                 else {
                     switch row.stock {
-                    case .added(let location): Text(pantryFormat("Added to %@", pantryLocationName(location)))
+                    case .added(let location): Text(pantryFormat("Added to %@", pantryPlacePath(location, row.namedPlace)))
                     case .linked: Text(pantryText("Evidence linked to an existing batch."))
                     }
                 }
@@ -1038,7 +1055,8 @@ struct PantryReceiptEntry: View {
                 var seen = Set<UUID>()
                 savedLots = value.facts.compactMap { fact in
                     guard seen.insert(fact.lotID).inserted else { return nil }
-                    return SavedLot(id: fact.lotID, ordinal: fact.ordinal, existing: value.existing.contains(fact.lineID), stock: fact.stock)
+                    return SavedLot(id: fact.lotID, ordinal: fact.ordinal, existing: value.existing.contains(fact.lineID), stock: fact.stock,
+                                    namedPlace: value.newPlaces[fact.lineID])
                 }
                 message = value.batch == nil ? pantryText("These lines were already saved.") : pantryText("Reviewed receipt lines saved.")
                 if let sharedSource {
@@ -1274,6 +1292,7 @@ struct PantryReceiptLineEditor: View {
     let verifyAlias: @MainActor (InventoryReceiptAlias) async -> Bool
     var assist: (() -> Void)? = nil
     var householdDeliveries: [HouseholdPantryPage.Lot] = []
+    var allowsNamedPlaces = false
     var permitsPutaway = false
     var grouped = false
     var correction: ReceiptAmountCorrection? = nil
@@ -1553,17 +1572,21 @@ struct PantryReceiptLineEditor: View {
                 .id("usable-\(line.ordinal)")
                 .listRowBackground(Theme.selection)
             Picker(pantryText("Unit"), selection: $line.unit) { ForEach(UnitOfMeasure.allCases, id: \.self) { Text(pantryUnit($0)).tag($0) } }
-            if line.treatment == .add || line.treatment == .keptSome {
+            if !line.selectedIntact, line.treatment == .add || line.treatment == .keptSome {
                 if let storage = line.printed?.storage {
                     LabeledContent(pantryText("Suggested storage to check"), value: pantryLocationName(storage))
                 } else if line.treatment == .keptSome { Text(putawayText("Choose where you stored the portion you kept.")).font(.caption) }
-                else { Text(pantryText("Choose where you put this food. The initial selection is cupboard.")).font(.caption) }
                 let destination = putawayText("Destination in My Pantry")
-                journalStackedMenu(destination, value: pantryLocationName(line.location), id: "receipt.storage.\(line.ordinal)") {
-                    Picker(destination, selection: $line.location) {
-                        ForEach(InventoryLocation.allCases, id: \.self) { Text(pantryLocationName($0)).tag($0) }
+                if allowsNamedPlaces {
+                    PantryPlacePicker(selection: $line.place, lots: lots, id: "receipt.storage.\(line.ordinal)", title: destination)
+                        .id("receipt.place.\(line.ordinal)")
+                } else {
+                    journalStackedMenu(destination, value: pantryLocationName(line.location), id: "receipt.storage.\(line.ordinal)") {
+                        Picker(destination, selection: $line.location) {
+                            ForEach(InventoryLocation.allCases, id: \.self) { Text(pantryLocationName($0)).tag($0) }
+                        }
+                        .pickerStyle(.inline)
                     }
-                    .pickerStyle(.inline)
                 }
             }
             if permitsPutaway, line.treatment == .add, !line.selectedIntact, line.usable.isEmpty,
@@ -1768,7 +1791,8 @@ struct PantryReceiptHistory: View {
             Text(pantryFormat("Received %@", pantryQuantity(row.received))).monospacedDigit()
             Text(pantryFormat("Usable %@", pantryQuantity(row.usable))).monospacedDigit()
             if case .added(let location) = row.stock {
-                LabeledContent(putawayText("Destination in My Pantry"), value: pantryLocationName(location))
+                // The purchase record only carries the physical type. A later move cannot change it.
+                LabeledContent(putawayText("Destination in My Pantry"), value: pantryStorageTypeName(location))
             } else {
                 Text(putawayText("Linked to prior delivery"))
             }

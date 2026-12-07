@@ -7,6 +7,8 @@
 		<key>UIColorName</key>
 		<string>canvas</string>
 	</dict>
+	<key>PantryIdeasOnline</key>
+	<string>$(RITC_PANTRY_IDEAS_ONLINE)</string>
 	<key>HouseholdServiceURL</key>
 	<string>$(RITC_SERVICE_URL)</string>
 	<key>RITCBuildEnvironment</key>

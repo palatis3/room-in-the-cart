@@ -11,16 +11,20 @@ struct PantryDinnerLink: View {
 }
 
 struct PantryDinnerLabel: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     var meal: String? = nil
     var evidence: String? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: "fork.knife")
-                .font(.headline).foregroundStyle(Theme.action).accessibilityHidden(true)
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: "fork.knife")
+                    .font(.headline).foregroundStyle(Theme.action).accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 4) {
-                Text(pantryText("What can I make?")).marketJournalTitle(.title3)
-                if let meal { Text(verbatim: meal).font(.headline).foregroundStyle(Theme.ink) }
+                Text(pantryText("What can I make?"))
+                    .font(.headline).foregroundStyle(Theme.action)
+                if let meal { Text(verbatim: meal).marketJournalTitle(.title2).foregroundStyle(Theme.ink) }
                 Text(verbatim: evidence ?? pantryText("Browse dinner ideas"))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
             }.fixedSize(horizontal: false, vertical: true)
@@ -43,7 +47,10 @@ struct PantryDinnerLabel: View {
     @ObservedObject private var packMemory = PantryDigestStore.shared.packMemory
     @ObservedObject private var productMemory = PantryDigestStore.shared.recipeProductMemory
 
+    @State private var day = Calendar.current.startOfDay(for: Date())
+
     private struct Basis: Equatable {
+        let day: Date
         let ledgerID: UUID
         let ledgerRevision: Int64
         let scope: PantryDigestScope
@@ -73,7 +80,7 @@ struct PantryDinnerLabel: View {
               !context.snapshot.lots.isEmpty else { return nil }
         let stock = LedgerCanonicalPackStockEvidence.Basis(originID: origin, inventoryRevision: shelfRevision,
             sourceHeads: context.mapping.sourceHeads.map { .init(journeyID: $0.id, revision: $0.revision) })
-        return Basis(ledgerID: ledgerID, ledgerRevision: ledger.revision, scope: access.scope,
+        return Basis(day: day, ledgerID: ledgerID, ledgerRevision: ledger.revision, scope: access.scope,
                      generation: pickup.privatePantryGeneration, stock: stock,
                      products: productMemory.generation, packs: packMemory.generation, language: locale.identifier)
     }
@@ -82,6 +89,12 @@ struct PantryDinnerLabel: View {
         let current = basis
         let shown = preview.flatMap { $0.basis == current ? $0 : nil }
         PantryDinnerLabel(meal: shown?.title, evidence: shown?.reason)
+            .onReceive(NotificationCenter.default.pantryClockChanges(for: .NSCalendarDayChanged)) { _ in
+                day = Calendar.current.startOfDay(for: Date())
+            }
+            .onReceive(NotificationCenter.default.pantryClockChanges(for: UIApplication.significantTimeChangeNotification)) { _ in
+                day = Date()
+            }
             .task(id: current) {
                 preview = nil
                 guard let current, let context = try? pickup.pantryReviewContext() else { return }
@@ -96,17 +109,10 @@ struct PantryDinnerLabel: View {
                     return input
                 }
                 guard !Task.isCancelled, current == basis,
-                      let idea = model.recommendedPantryIdeas.first else { return }
-                let reason: String
-                switch idea.readiness {
-                case .ready:
-                    reason = idea.review.hasHandCheckedIngredients
-                        ? tonightText("Measured ingredients covered")
-                        : pantryText("Your kitchen has the ingredients")
-                case .needsReview: reason = pantryText("Check the ingredients and amounts")
-                case .missingOne: reason = pantryText("One ingredient short")
-                case .missingSeveral: reason = pantryText("See which ingredients are missing")
-                }
+                      let idea = model.discoveryIdeas.first else { return }
+                // The shelf and the list agree about what to check first. The shelf
+                // can name candidates inline because it has no separate evidence row.
+                let reason = pantryMealStatus(idea, showPossibleNames: true)
                 preview = .init(basis: current, title: idea.review.recipe.title, reason: reason)
             }
             .privacySensitive()

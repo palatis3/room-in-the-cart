@@ -470,7 +470,7 @@ private struct PickupMealRecoveryEditor: View {
                 ForEach(canonical.lots, id: \.id) { lot in
                     VStack(alignment: .leading) {
                         Text(lot.name + " · " + pantryCount(lot.count))
-                        Text(pantryLocationName(lot.location))
+                        Text(pantryPlacePath(lot.location, lot.namedPlace))
                         Text(pantryText("Last quantity confirmation") + ": " + lot.confirmedAt.formatted())
                     }
                 }

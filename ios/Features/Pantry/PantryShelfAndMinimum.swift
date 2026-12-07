@@ -2,6 +2,47 @@ import CoreDomain
 import Foundation
 import CryptoKit
 
+/// Only checked batches enter the count. Found food can inherit the selected
+/// place, never the shopper's optional title for the count.
+struct PantryShelfCountOptions {
+    let filter: PantryShelfFilter
+    let available: [InventoryLot]
+    let candidates: [InventoryLot]
+
+    init(filter: PantryShelfFilter, lots: [InventoryLot], origin: UUID) {
+        self.filter = filter
+        available = lots.filter { $0.source.originID == origin && $0.count.quantity?.amount != .zero }
+        candidates = available.filter(filter.includes)
+    }
+
+    var placeUnavailable: Bool {
+        if case .place = filter { return candidates.isEmpty }
+        return filter == .all
+    }
+
+    func start(name: String, selected: Set<UUID>) throws -> PantryShelfCount {
+        let location: InventoryLocation
+        let exactPlace: PantryPlace?
+        switch filter {
+        case .all: throw PantryDigestFailure.invalid
+        case .storage(let type):
+            location = type
+            exactPlace = nil
+        case .place(let place):
+            guard !candidates.isEmpty else { throw PantryDigestFailure.changed }
+            location = place.location
+            exactPlace = place
+        }
+        let batches = candidates.filter { selected.contains($0.id) }.map {
+            PantryShelfCount.Batch(id: $0.id, revision: $0.revision)
+        }
+        guard selected.count == batches.count else { throw PantryDigestFailure.changed }
+        let count = PantryShelfCount(id: UUID(), name: name, location: location, batches: batches, exactPlace: exactPlace)
+        try count.validate()
+        return count
+    }
+}
+
 struct PantryShelfCount: Codable, Equatable {
     enum Answer: String, Codable { case present, skipped, recounted }
     struct Batch: Codable, Equatable, Identifiable {
@@ -13,17 +54,43 @@ struct PantryShelfCount: Codable, Equatable {
     let name: String
     let location: InventoryLocation
     var batches: [Batch]
+    // Missing in older private counts and when counting an entire storage type.
+    // An exact cupboard without a label is narrower than all room-temperature food.
+    var exactPlace: PantryPlace? = nil
+
+    static let capacity = 128
+    var isFull: Bool { batches.count >= Self.capacity }
+    var defaultPlace: PantryPlace { exactPlace ?? PantryPlace(location: location) }
+
+    func includes(_ lot: InventoryLot) -> Bool {
+        location == lot.location && exactPlace?.matches(lot) != false
+    }
+
+    func validate() throws {
+        guard name.utf8.count <= 128, batches.count <= Self.capacity,
+              Set(batches.map(\.id)).count == batches.count,
+              batches.allSatisfy({ $0.revision > 0 }),
+              defaultPlace.location == location else { throw PantryDigestFailure.invalid }
+        try exactPlace?.namedPlace?.validate()
+    }
+
+    @MainActor func isActive(in store: PantryDigestStore, access: PantryDigestAccess?, workspace: UUID?) -> Bool {
+        guard let access, access.authorized(), access.scope.origin == workspace,
+              let doc = try? store.document(access.scope) else { return false }
+        return doc.shelf == self
+    }
 
     /// A committed physical edit stays saved if another window finishes this count.
     /// Only the session and batch that opened the editor may receive its progress.
     mutating func markSaved(_ lot: InventoryLot, from original: Self, adding: Bool) -> Bool {
-        guard id == original.id, location == lot.location else { return false }
+        guard id == original.id, location == original.location, exactPlace == original.exactPlace,
+              includes(lot) else { return false }
         let row = Batch(id: lot.id, revision: lot.revision, answer: .recounted)
         if let index = batches.firstIndex(where: { $0.id == lot.id }) {
             guard original.batches.first(where: { $0.id == lot.id }) == batches[index] else { return false }
             batches[index] = row
         } else {
-            guard adding, batches.count < 128, !original.batches.contains(where: { $0.id == lot.id }) else { return false }
+            guard adding, !isFull, !original.batches.contains(where: { $0.id == lot.id }) else { return false }
             batches.append(row)
         }
         return true
@@ -36,9 +103,9 @@ struct PantryShelfCount: Codable, Equatable {
     /// Compare the protected original shelf with its current record before
     /// applying progress. A replay after a successful write needs no mutation.
     func scanProgress(for created: [InventoryLot], current: Self?) -> ScanProgress {
-        let eligible = created.filter { $0.location == location }
+        let eligible = created.filter(includes)
         guard !eligible.isEmpty else { return .noneNeeded }
-        guard let current, current.id == id, current.location == location,
+        guard let current, current.id == id, current.location == location, current.exactPlace == exactPlace,
               eligible.allSatisfy({ lot in !batches.contains { $0.id == lot.id } }) else { return .changed }
         if eligible.allSatisfy({ current.answer(for: $0) == .recounted }) { return .alreadyMarked }
         guard current == self else { return .changed }
@@ -50,7 +117,8 @@ struct PantryShelfCount: Codable, Equatable {
     }
 
     func answer(for lot: InventoryLot) -> Answer? {
-        batches.first { $0.id == lot.id && $0.revision == lot.revision && location == lot.location }?.answer
+        guard includes(lot) else { return nil }
+        return batches.first { $0.id == lot.id && $0.revision == lot.revision }?.answer
     }
 }
 

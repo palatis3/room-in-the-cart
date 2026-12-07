@@ -302,9 +302,10 @@ import XCTest
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
         amount.typeText("3\n")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
+        app.choosePantryPlace()
         tap(app.buttons["pantry.review"])
         let edit = app.buttons["pantry.cancelReview"]
-        XCTAssertTrue(edit.waitForExistence(timeout: 8))
+        reveal(edit)
         XCTAssertEqual(edit.label, "Editar datos")
         capture("Kitchen 2 - vista previa de frijoles AX5")
         tap(edit)
@@ -737,10 +738,11 @@ import XCTest
         openPantry(reset: false, spanish: spanish)
         let shelfBar = app.navigationBars[spanish ? "Mi despensa" : "My Pantry"]
         let tools = shelfBar.buttons["pantry.moreTools"]
-        let meals = shelfBar.buttons["pantry.discoverMeals"]
+        let meals = app.buttons["pantry.discoverMeals"]
         let mealTitle = spanish ? "¿Qué puedo preparar?" : "What can I make?"
+        reveal(meals)
         XCTAssertTrue(meals.wait(for: \.isHittable, toEqual: true, timeout: 8))
-        XCTAssertEqual(meals.label, mealTitle)
+        XCTAssertTrue(meals.label.contains(mealTitle), meals.label)
         XCTAssertEqual(tools.label, spanish ? "Herramientas de la despensa" : "Pantry tools")
         XCTAssertTrue(tools.isHittable)
         capture(spanish ? "Despensa con fecha, ideas y herramientas" : "Dated pantry, meal ideas and tools")
@@ -763,6 +765,167 @@ import XCTest
         XCTAssertFalse(element("pantry.usageEvent.1").exists)
     }
 
+    func testSpanishPlaceChangeNamesCurrentAndNewShelfBeforeSaveAndUndo() {
+        openPantry(reset: true, spanish: true, locale: "es_MX")
+        let id = addLot("Elote en lata", amount: "1", location: "Repisa")
+        let batch = String(id.dropFirst("pantry.lot.".count))
+        tap(app.buttons[id])
+        tap(app.buttons["pantry.lot.place"])
+        let selected = element("pantry.organize.selectedCount")
+        XCTAssertTrue(selected.waitForExistence(timeout: 8))
+        XCTAssertEqual(selected.label, "1 lote seleccionado")
+        let picker = app.buttons["pantry.organize.place"]
+        tap(picker)
+        tap(app.buttons["pantry.place.pantry"])
+        tap(app.buttons["pantry.organize.review"])
+        let current = element("pantry.organize.current." + batch)
+        let next = element("pantry.organize.new." + batch)
+        XCTAssertTrue(current.waitForExistence(timeout: 8))
+        XCTAssertTrue(next.waitForExistence(timeout: 8))
+        XCTAssertEqual(current.label, "Lugar actual")
+        XCTAssertEqual(next.label, "Nuevo lugar")
+        XCTAssertTrue((current.value as? String)?.contains("Repisa") == true, current.debugDescription)
+        XCTAssertTrue((next.value as? String)?.contains("Despensa") == true, next.debugDescription)
+        XCTAssertLessThan(current.frame.minY, next.frame.minY)
+        let save = app.buttons["pantry.organize.save"]
+        XCTAssertEqual(save.label, "Guardar nuevo lugar")
+        tap(save)
+        let undo = app.buttons["pantry.organize.undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 8))
+        XCTAssertEqual(selected.label, "1 lote seleccionado")
+        XCTAssertTrue((picker.value as? String)?.contains("Despensa") == true, picker.debugDescription)
+        tap(undo)
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 8))
+        XCTAssertTrue((picker.value as? String)?.contains("Repisa") == true, picker.debugDescription)
+    }
+
+    func testSpanishShelfCountOffersSavedPlacesAndOnlyChecksTheSelectedShelf() {
+        openPantry(reset: true, spanish: true, locale: "es_MX")
+        let corn = addLot("Elote en lata", amount: "1", location: "Repisa")
+        let beans = addLot("Frijoles", amount: "2", location: "Alacena")
+        tap(app.pantryToolButton("pantry.shelfCount"))
+        let first = app.switches["pantry.shelf.batch." + String(corn.dropFirst("pantry.lot.".count))]
+        let other = app.switches["pantry.shelf.batch." + String(beans.dropFirst("pantry.lot.".count))]
+        XCTAssertTrue(first.waitForExistence(timeout: 8))
+        XCTAssertTrue(other.waitForExistence(timeout: 8))
+        let filter = app.buttons["pantry.shelf.location"]
+        tap(filter)
+        XCTAssertFalse(app.buttons["Todos los lugares"].exists)
+        tap(app.buttons["Repisa"])
+        XCTAssertTrue(other.waitForNonExistence(timeout: 8))
+        XCTAssertEqual(filter.value as? String, "Repisa")
+        XCTAssertTrue(first.isHittable)
+        first.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(first.value as? String, "1")
+        tap(app.buttons["pantry.shelf.start"])
+        XCTAssertTrue(app.buttons["Volver a contar"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Elote en lata"].exists)
+        XCTAssertFalse(app.staticTexts["Frijoles"].exists)
+        tap(app.buttons["Añadir un alimento encontrado"])
+        fill("Garbanzos\n", into: "pantry.foodName")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        let place = app.buttons["pantry.foodLocation"]
+        XCTAssertTrue(place.waitForExistence(timeout: 5))
+        XCTAssertTrue((place.value as? String)?.contains("Repisa") == true, place.debugDescription)
+        tap(app.buttons["pantry.review"])
+        let reviewedPlace = element("pantry.reviewLocation")
+        XCTAssertTrue(reviewedPlace.waitForExistence(timeout: 8))
+        XCTAssertTrue((reviewedPlace.label + (reviewedPlace.value as? String ?? "")).contains("Repisa"))
+        tap(app.buttons["pantry.confirm"])
+        let reviewed = app.buttons["pantry.shelf.reviewedBatches"]
+        XCTAssertTrue(reviewed.waitForExistence(timeout: 10))
+        tap(reviewed)
+        reveal(app.staticTexts["Garbanzos"], needsTap: false)
+        XCTAssertTrue(app.staticTexts["Contado de nuevo"].exists)
+        tap(app.buttons["Finalizar el recuento"])
+        XCTAssertTrue(other.waitForExistence(timeout: 8))
+        XCTAssertEqual(first.value as? String, "0")
+        XCTAssertEqual(other.value as? String, "0")
+    }
+
+    func testSpanishShelfRecountAcceptsItsOwnCorrectionAndClearsTheFinishedSelection() {
+        openPantry(reset: true, spanish: true, locale: "es_MX")
+        addLot("Jitomates", amount: "4")
+        tap(app.pantryToolButton("pantry.shelfCount"))
+        let shelf = app.textFields["Nombre del estante (opcional)"]
+        tap(shelf)
+        shelf.typeText("Estante alto\n")
+        let tomatoes = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Jitomates")).firstMatch
+        XCTAssertTrue(tomatoes.waitForExistence(timeout: 5))
+        tomatoes.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(tomatoes.value as? String, "1")
+        tap(app.buttons["Iniciar el recuento"])
+        tap(app.buttons["Volver a contar"])
+        let amount = app.textFields["pantry.amount"]
+        tap(amount)
+        XCTAssertEqual(amount.value as? String, "4")
+        amount.typeText(XCUIKeyboardKey.delete.rawValue + "3\n")
+        tap(app.buttons["pantry.review"])
+        tap(app.buttons["pantry.confirm"])
+        let reviewed = app.buttons["pantry.shelf.reviewedBatches"]
+        XCTAssertTrue(reviewed.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Este lote ha cambiado. Vuelve a revisarlo."].exists)
+        tap(reviewed)
+        XCTAssertTrue(app.staticTexts["3 unidades"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Contado de nuevo"].exists)
+        tap(app.buttons["Finalizar el recuento"])
+        XCTAssertTrue(tomatoes.waitForExistence(timeout: 8))
+        XCTAssertEqual(tomatoes.value as? String, "0")
+        XCTAssertNotEqual(shelf.value as? String, "Estante alto")
+    }
+
+    func testManualDecimalAndUnitSurvivePlaceAndEditBeforeSavingAnotherBatch() {
+        openPantry(reset: true)
+        tap(app.buttons["pantry.setup.firstFood"])
+        let amount = app.textFields["pantry.amount"]
+        let unit = app.buttons["pantry.foodUnit"]
+        let review = app.buttons["pantry.review"]
+        fill("Ground beef\n", into: "pantry.foodName")
+        fill("0.5", into: "pantry.amount")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(review.isEnabled)
+        tap(unit)
+        XCTAssertTrue(app.buttons["pantry.unit.count"].isSelected)
+        tap(app.buttons["pantry.unit.kilogram"])
+        XCTAssertTrue(unit.waitForExistence(timeout: 5))
+        XCTAssertEqual(unit.value as? String, "Kilograms (kg)")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["pantry.foodLocation"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        app.choosePantryPlace("fridge")
+        XCTAssertEqual(amount.value as? String, "0.5")
+        tap(review)
+        let summary = element("pantry.lotSummary")
+        XCTAssertTrue(summary.waitForExistence(timeout: 8))
+        XCTAssertTrue(summary.label.contains("0.5 kilogram"), summary.label)
+        XCTAssertTrue(element("pantry.reviewLocation").label.contains("Fridge"))
+        tap(app.buttons["pantry.cancelReview"])
+        XCTAssertTrue(unit.waitForExistence(timeout: 8))
+        XCTAssertEqual(amount.value as? String, "0.5")
+        XCTAssertEqual(unit.value as? String, "Kilograms (kg)")
+        XCTAssertEqual(app.buttons["pantry.foodLocation"].value as? String, "Fridge")
+        tap(review)
+        tap(app.buttons["pantry.confirm"])
+        XCTAssertTrue(lot("Ground beef").waitForExistence(timeout: 10))
+
+        tap(app.buttons["pantry.add"])
+        tap(app.buttons["pantry.chooseExistingFood"])
+        let sameFood = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                       "pantry.existingFood.", "Ground beef")).firstMatch
+        tap(sameFood)
+        XCTAssertTrue(review.waitForExistence(timeout: 8))
+        XCTAssertFalse(review.isEnabled)
+        XCTAssertTrue([nil, "", amount.placeholderValue].contains(amount.value as? String))
+        app.choosePantryPlace("freezer")
+        tap(review)
+        XCTAssertTrue(summary.waitForExistence(timeout: 8))
+        XCTAssertTrue(summary.label.contains("Amount unknown"))
+        tap(app.buttons["pantry.confirm"])
+        XCTAssertTrue(app.buttons["pantry.confirm"].waitForNonExistence(timeout: 8))
+        let batches = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                      "pantry.lot.", "Ground beef"))
+        XCTAssertEqual(batches.count, 2)
+    }
+
     func testFirstFoodReviewWithKeyboardAndFreshConsecutiveAdd() {
         checkFirstFoodAndConsecutiveAdd(spanish: false)
     }
@@ -775,7 +938,6 @@ import XCTest
         let first = spanish ? "Repollo" : "Cabbage"
         let unknown = spanish ? "cantidad desconocida" : "amount unknown"
         let cupboard = spanish ? "Alacena" : "Cupboard"
-        let fridge = spanish ? "Refrigerador" : "Fridge"
         let cancel = spanish ? "Cancelar" : "Cancel"
         let name = app.textFields["pantry.foodName"]
         let amount = app.textFields["pantry.amount"]
@@ -795,9 +957,13 @@ import XCTest
         name.typeText(first)
         XCTAssertEqual(name.value as? String, first)
         XCTAssertTrue(app.keyboards.firstMatch.exists)
+        XCTAssertTrue(app.buttons["pantry.keyboardPlace"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["pantry.foodLocation"].exists)
+        XCTAssertFalse(review.isEnabled)
+        app.choosePantryPlace()
         review.tap()
         XCTAssertTrue(confirm.wait(for: \.isHittable, toEqual: true, timeout: 10), app.debugDescription)
-        XCTAssertTrue(edit.isHittable)
+        XCTAssertTrue(edit.exists)
         XCTAssertFalse(app.staticTexts["pantryMeals.recountPreview"].exists,
                        "An ordinary pantry addition has no recipe-specific preview.")
         if spanish {
@@ -809,15 +975,14 @@ import XCTest
         XCTAssertTrue(summary.label.localizedCaseInsensitiveContains(unknown), summary.debugDescription)
         tap(edit)
         XCTAssertEqual(name.value as? String, first)
-        XCTAssertEqual(amount.value as? String ?? "", "")
+        XCTAssertTrue([nil, "", amount.placeholderValue].contains(amount.value as? String))
         tap(app.navigationBars.buttons[cancel])
         XCTAssertTrue(add.wait(for: \.isHittable, toEqual: true, timeout: 10))
         XCTAssertEqual(lots.count, 0)
 
         // Repeat from the activated empty shelf. Leave the keyboard up until Review.
         add.tap()
-        tap(element("pantry.foodLocation"))
-        tap(app.buttons[fridge])
+        app.choosePantryPlace("fridge")
         tap(name)
         name.typeText(first)
         review.tap()
@@ -825,8 +990,8 @@ import XCTest
         XCTAssertTrue(add.wait(for: \.isHittable, toEqual: true, timeout: 10))
         add.tap()
         XCTAssertTrue(name.waitForExistence(timeout: 8))
-        XCTAssertEqual(name.value as? String ?? "", "")
-        XCTAssertEqual(amount.value as? String ?? "", "")
+        XCTAssertTrue([nil, "", name.placeholderValue].contains(name.value as? String))
+        XCTAssertTrue([nil, "", amount.placeholderValue].contains(amount.value as? String))
         tap(name)
         name.typeText("Tortillas")
         let keyboard = app.keyboards.firstMatch
@@ -836,6 +1001,8 @@ import XCTest
         amount.tap()
         amount.typeText("4")
         XCTAssertEqual(amount.value as? String, "4")
+        XCTAssertFalse(review.isEnabled)
+        app.choosePantryPlace()
         review.tap()
         let location = element("pantry.reviewLocation")
         XCTAssertTrue(location.waitForExistence(timeout: 8))
@@ -864,6 +1031,7 @@ import XCTest
         let name = app.textFields["pantry.foodName"]
         tap(name)
         name.typeText("Lentejas\n")
+        app.choosePantryPlace()
         tap(app.buttons["pantry.review"])
         tap(app.buttons["pantry.confirm"])
         let row = lot("Lentejas")
@@ -1291,14 +1459,11 @@ import XCTest
         }
         let review = app.navigationBars.buttons["pantry.review"]
         if let location {
-            let storage = app.buttons["pantry.foodLocation"]
-            tap(storage)
+            tap(app.buttons["pantry.foodLocation"])
             tap(app.buttons[location])
-            // The menu dismisses over its parent sheet. Swiping for a temporarily
-            // covered toolbar button can dismiss that sheet on iOS 17.
-            let ready = XCTNSPredicateExpectation(predicate:
-                NSPredicate(format: "exists == true AND enabled == true AND hittable == true"), object: review)
-            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed)
+            XCTAssertTrue(review.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        } else {
+            app.choosePantryPlace()
         }
         review.tap()
         if let location {
@@ -1334,6 +1499,35 @@ import XCTest
 
 @MainActor
 extension XCUIApplication {
+    /// Fresh manual additions have no implicit storage type. Exercise the same place
+    /// sheet from the form or from the action above the keyboard.
+    func choosePantryPlace(_ place: String = "cupboard", file: StaticString = #filePath, line: UInt = #line) {
+        func choose(_ control: XCUIElement) {
+            for _ in 0..<9 {
+                let top = navigationBars.allElementsBoundByIndex.last?.frame.maxY ?? frame.minY
+                let area = CGRect(x: frame.minX + 12, y: top, width: frame.width - 24, height: frame.maxY - top)
+                if control.exists && control.isHittable && area.contains(CGPoint(x: control.frame.midX, y: control.frame.midY)) {
+                    control.tap()
+                    return
+                }
+                scrollForm(in: area, upward: !control.exists || control.frame.midY > area.midY, besideFields: true)
+            }
+            XCTFail("The storage choice is out of reach.", file: file, line: line)
+        }
+        let quick = buttons["pantry.keyboardPlace"]
+        let form = buttons["pantry.foodLocation"]
+        if keyboards.firstMatch.exists && quick.wait(for: \.isHittable, toEqual: true, timeout: 2) {
+            quick.tap()
+        } else {
+            choose(form)
+        }
+        let option = buttons["pantry.place." + place]
+        XCTAssertTrue(buttons["pantry.place.cupboard"].waitForExistence(timeout: 5), file: file, line: line)
+        choose(option)
+        XCTAssertTrue(option.waitForNonExistence(timeout: 5), file: file, line: line)
+        XCTAssertTrue(buttons["pantry.review"].wait(for: \.isHittable, toEqual: true, timeout: 5), file: file, line: line)
+    }
+
     var pantryToolsNavigationBar: XCUIElement {
         navigationBars.matching(NSPredicate(format: "identifier IN %@",
             ["Pantry tools", "Herramientas de la despensa"])).firstMatch

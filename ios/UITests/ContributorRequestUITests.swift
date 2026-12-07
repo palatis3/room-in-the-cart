@@ -314,6 +314,7 @@ import XCTest
         tap(app.buttons["pantry.add"])
         fill("Private lentils", into: "pantry.foodName")
         fill("7", into: "pantry.amount")
+        app.choosePantryPlace()
         tap(app.buttons["pantry.review"])
         tap(app.buttons["pantry.confirm"])
         let privateLot = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",

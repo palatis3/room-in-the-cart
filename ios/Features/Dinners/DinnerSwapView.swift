@@ -225,7 +225,7 @@ struct DinnerSwapEvidenceView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(lot.name).font(.headline)
                         if lot.purchased { Text(dinnerText("Purchased food")) }
-                        Text(pantryLocationName(lot.location) + " · " + pantryCount(lot.count))
+                        Text(pantryPlacePath(lot.location, lot.namedPlace) + " · " + pantryCount(lot.count))
                         Text(lot.confirmedAt.formatted(date: .abbreviated, time: .shortened))
                     }.accessibilityElement(children: .combine)
                 }

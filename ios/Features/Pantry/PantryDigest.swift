@@ -92,11 +92,7 @@ struct PantryDigestDocument: Codable, Equatable {
             try range.earliest.validate()
             try range.latest.validate()
         }
-        if let shelf {
-            guard shelf.name.utf8.count <= 128, shelf.batches.count <= 128,
-                  Set(shelf.batches.map(\.id)).count == shelf.batches.count,
-                  shelf.batches.allSatisfy({ $0.revision > 0 }) else { throw PantryDigestFailure.invalid }
-        }
+        try shelf?.validate()
         let checks = standingChecks ?? []
         guard checks.count <= 64, Set(checks.map(\.id)).count == checks.count else { throw PantryDigestFailure.invalid }
         try checks.forEach { try $0.validate() }
@@ -601,7 +597,13 @@ typealias PantryNotificationPresenter = @MainActor (PantryNotificationRequest) a
             let before = doc
             let workflowLots = Set((doc.shelf?.batches.map(\.id) ?? []) + (doc.presence?.map(\.lotID) ?? []) + (doc.minimums?.map(\.anchorLotID) ?? []))
             for id in workflowLots {
-                if try await inventory.inventoryRecord(.init(.lot, id)) == nil {
+                if let record = try await inventory.inventoryRecord(.init(.lot, id)) {
+                    // An unrelated or relabeled survivor cannot keep an erased shelf's private name alive.
+                    if let place = doc.shelf?.exactPlace, doc.shelf?.batches.contains(where: { $0.id == id }) == true,
+                       !place.matches(try PantryPersistenceCodec.lot(record)) {
+                        doc.shelf?.batches.removeAll { $0.id == id }
+                    }
+                } else {
                     doc.shelf?.batches.removeAll { $0.id == id }
                     doc.presence?.removeAll { $0.lotID == id }
                     doc.minimums?.removeAll { $0.anchorLotID == id }

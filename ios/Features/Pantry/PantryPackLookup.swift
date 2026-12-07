@@ -343,7 +343,7 @@ struct PackLotLabel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(lot.name).font(.headline)
-            Text(pantryLocationName(lot.location) + " · " + pantryCount(lot.count, estimate: lot.countWording))
+            Text(pantryPlacePath(lot.location, lot.namedPlace) + " · " + pantryCount(lot.count, estimate: lot.countWording))
             Text(lot.packageBatchLabel).font(.caption)
             if let access, access.authorized(), access.scope.origin == lot.source.originID {
                 if let label = try? printed.load(access.scope, lot: lot.id) {

@@ -1,6 +1,703 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Bean and corn tacos": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bean and corn tacos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tacos de frijoles y elote"
+          }
+        }
+      }
+    },
+    "Beat the eggs. Stir them into the skillet and cook until firm, with no liquid egg remaining.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beat the eggs. Stir them into the skillet and cook until firm, with no liquid egg remaining."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bate los huevos. Agrégalos al sartén y revuelve hasta que cuajen por completo."
+          }
+        }
+      }
+    },
+    "Break up the ground beef in a skillet over medium heat. Cook until a food thermometer reads 160°F (71.1°C) throughout. Drain excess fat.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Break up the ground beef in a skillet over medium heat. Cook until a food thermometer reads 160°F (71.1°C) throughout. Drain excess fat."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desmenuza la carne molida en un sartén a fuego medio. Cocínala hasta que un termómetro para alimentos marque 160 °F (71.1 °C) en toda la carne. Escurre el exceso de grasa."
+          }
+        }
+      }
+    },
+    "Combine freshly cooked rice and peas in a nonstick skillet over medium heat.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combine freshly cooked rice and peas in a nonstick skillet over medium heat."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mezcla el arroz recién cocido con los chícharos en un sartén antiadherente a fuego medio."
+          }
+        }
+      }
+    },
+    "Combine the cooked beans, tomato sauce and corn in a saucepan. Simmer for 10 minutes, stirring often.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combine the cooked beans, tomato sauce and corn in a saucepan. Simmer for 10 minutes, stirring often."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mezcla los frijoles cocidos, la salsa de tomate y el elote en una olla. Cocina a fuego lento durante 10 minutos y revuelve con frecuencia."
+          }
+        }
+      }
+    },
+    "Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cook fresh or frozen vegetables according to the package instructions. Drain canned vegetables before measuring."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuece las verduras frescas o congeladas según las instrucciones del paquete. Escurre las verduras enlatadas antes de medirlas."
+          }
+        }
+      }
+    },
+    "Cook the pasta in water according to the package instructions, then drain.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cook the pasta in water according to the package instructions, then drain."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuece la pasta en agua según las instrucciones del paquete y escúrrela."
+          }
+        }
+      }
+    },
+    "Divide the eggs and cheese among four tortillas. Fold each in half and warm in the skillet until the cheese melts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Divide the eggs and cheese among four tortillas. Fold each in half and warm in the skillet until the cheese melts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reparte el huevo y el queso entre cuatro tortillas. Dóblalas a la mitad y caliéntalas en el sartén hasta que se derrita el queso."
+          }
+        }
+      }
+    },
+    "Drained canned tuna": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drained canned tuna"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atún enlatado escurrido"
+          }
+        }
+      }
+    },
+    "Eggs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eggs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Huevos"
+          }
+        }
+      }
+    },
+    "Flake the drained tuna into the pasta. Stir in the peas and heat through.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flake the drained tuna into the pasta. Stir in the peas and heat through."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desmenuza el atún escurrido sobre la pasta. Incorpora los chícharos y calienta bien."
+          }
+        }
+      }
+    },
+    "Fold the peas and corn into the cooked beef. Heat through and divide between two plates.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fold the peas and corn into the cooked beef. Heat through and divide between two plates."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incorpora los chícharos y el elote a la carne cocida. Calienta bien y sirve en dos platos."
+          }
+        }
+      }
+    },
+    "Ground beef and corn tacos": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ground beef and corn tacos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tacos de carne molida y elote"
+          }
+        }
+      }
+    },
+    "Ground beef with peas and corn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ground beef with peas and corn"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carne molida de res con chícharos y elote"
+          }
+        }
+      }
+    },
+    "Lightly mash the cooked beans in a skillet. Mix in the corn and heat through.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightly mash the cooked beans in a skillet. Mix in the corn and heat through."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Machaca un poco los frijoles cocidos en un sartén. Agrega el elote y calienta bien."
+          }
+        }
+      }
+    },
+    "Pasta with ground beef and tomato sauce": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasta with ground beef and tomato sauce"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasta con carne molida y salsa de tomate"
+          }
+        }
+      }
+    },
+    "Pasta with tuna and peas": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasta with tuna and peas"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasta con atún y chícharos"
+          }
+        }
+      }
+    },
+    "Potato and cheese scramble": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Potato and cheese scramble"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Huevos revueltos con papa y queso"
+          }
+        }
+      }
+    },
+    "Potatoes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Potatoes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Papas"
+          }
+        }
+      }
+    },
+    "Prepared salsa": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepared salsa"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salsa preparada"
+          }
+        }
+      }
+    },
+    "Raw ground beef": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raw ground beef"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carne molida de res cruda"
+          }
+        }
+      }
+    },
+    "Rice and beans with salsa": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rice and beans with salsa"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arroz y frijoles con salsa"
+          }
+        }
+      }
+    },
+    "Rice bowls with ground beef and peas": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rice bowls with ground beef and peas"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tazones de arroz con carne molida y chícharos"
+          }
+        }
+      }
+    },
+    "Rice with scrambled eggs and peas": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rice with scrambled eggs and peas"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arroz con huevo revuelto y chícharos"
+          }
+        }
+      }
+    },
+    "Scrambled egg quesadillas": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrambled egg quesadillas"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quesadillas de huevo revuelto"
+          }
+        }
+      }
+    },
+    "Shredded cheese": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shredded cheese"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queso rallado"
+          }
+        }
+      }
+    },
+    "Sliced bread": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sliced bread"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pan rebanado"
+          }
+        }
+      }
+    },
+    "Sprinkle with cheese and cover until melted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprinkle with cheese and cover until melted."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espolvorea el queso y tapa hasta que se derrita."
+          }
+        }
+      }
+    },
+    "Stir the corn into the cooked beef and heat through.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stir the corn into the cooked beef and heat through."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrega el elote a la carne cocida y calienta bien."
+          }
+        }
+      }
+    },
+    "Stir the peas into the cooked beef. Heat through and spoon over the rice.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stir the peas into the cooked beef. Heat through and spoon over the rice."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mezcla los chícharos con la carne cocida. Calienta bien y sirve sobre el arroz."
+          }
+        }
+      }
+    },
+    "Stir the tomato sauce into the cooked beef and simmer for 5 minutes. Toss with the pasta.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stir the tomato sauce into the cooked beef and simmer for 5 minutes. Toss with the pasta."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrega la salsa de tomate a la carne cocida y deja hervir a fuego lento durante 5 minutos. Mezcla con la pasta."
+          }
+        }
+      }
+    },
+    "Toast the sandwiches in a dry skillet over medium heat, turning once, until the cheese melts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toast the sandwiches in a dry skillet over medium heat, turning once, until the cheese melts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuesta los sándwiches en un sartén sin aceite a fuego medio. Voltéalos una vez y deja que se derrita el queso."
+          }
+        }
+      }
+    },
+    "Toasted tomato and cheese sandwiches": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toasted tomato and cheese sandwiches"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sándwiches tostados de jitomate y queso"
+          }
+        }
+      }
+    },
+    "Tomato stew with beans and corn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomato stew with beans and corn"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guiso de frijoles con tomate y elote"
+          }
+        }
+      }
+    },
+    "Tomatoes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomatoes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jitomates"
+          }
+        }
+      }
+    },
+    "Use freshly cooked rice. Divide the hot rice between two bowls.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use freshly cooked rice. Divide the hot rice between two bowls."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa arroz recién cocido. Reparte el arroz caliente en dos tazones."
+          }
+        }
+      }
+    },
+    "Warm a nonstick skillet over medium heat.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warm a nonstick skillet over medium heat."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calienta un sartén antiadherente a fuego medio."
+          }
+        }
+      }
+    },
+    "Warm the cooked beans in a pan. Spoon them over the rice and top with salsa.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warm the cooked beans in a pan. Spoon them over the rice and top with salsa."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calienta los frijoles cocidos en una olla. Sírvelos sobre el arroz y agrega la salsa."
+          }
+        }
+      }
+    },
+    "Warm the tortillas in a dry skillet. Divide the filling among the tortillas and fold them in half.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warm the tortillas in a dry skillet. Divide the filling among the tortillas and fold them in half."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calienta las tortillas en un sartén sin aceite. Reparte el relleno entre las tortillas y dóblalas a la mitad."
+          }
+        }
+      }
+    },
+    "Wash and dice the potatoes. Boil in water until tender, drain and transfer to a nonstick skillet over medium heat.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wash and dice the potatoes. Boil in water until tender, drain and transfer to a nonstick skillet over medium heat."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lava las papas y córtalas en cubos. Hiérvelas en agua hasta que se ablanden, escúrrelas y pásalas a un sartén antiadherente a fuego medio."
+          }
+        }
+      }
+    },
+    "Wash and slice the tomato. Divide the slices and cheese between two slices of bread. Top with the remaining bread.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wash and slice the tomato. Divide the slices and cheese between two slices of bread. Top with the remaining bread."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lava y rebana el jitomate. Reparte el jitomate y el queso entre dos rebanadas de pan. Cubre con las otras dos rebanadas."
+          }
+        }
+      }
+    },
     "A separate row has the same name.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "A separate row has the same name."}}, "es": {"stringUnit": {"state": "translated", "value": "Hay otro renglón con el mismo nombre."}}}},
     "Already on a separate row: %@": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Already on a separate row: %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Ya en otro renglón: %@"}}}},
     "If you still need to buy these, restore them from Trash in Shop.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "If you still need to buy these, restore them from Trash in Shop."}}, "es": {"stringUnit": {"state": "translated", "value": "Si aún necesitas comprarlos, recupéralos de la papelera en Compras."}}}},
