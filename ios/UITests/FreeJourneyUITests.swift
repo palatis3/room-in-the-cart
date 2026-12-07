@@ -5974,9 +5974,7 @@ import XCTest
         tap(element("ledgerReviewImport"))
         tap(element("ledgerCommitImport"))
 
-        let menu = app.buttons.matching(identifier: "ledgerListOptions").firstMatch
-        menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        tap(app.buttons["List order and aisles"])
+        chooseListOption("List order and aisles")
         choose("List order", value: "Group by aisle")
         tap(element("saveListOrder"))
         // Saving dismisses the order editor asynchronously. A drag while the
@@ -6000,14 +5998,24 @@ import XCTest
         XCTAssertEqual(XCTWaiter.wait(for: [underThumb], timeout: 8), .completed)
     }
 
+    private func chooseListOption(_ label: String) {
+        // The menu can exist underneath the saving sheet. Wait for a saved
+        // grocery to be actionable before sending the single menu tap.
+        XCTAssertTrue(element("ledgerCommitImport").waitForNonExistence(timeout: 8))
+        let firstGrocery = app.collectionViews.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "ledgerInspect-")
+        ).firstMatch
+        XCTAssertTrue(firstGrocery.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        let menu = app.buttons.matching(identifier: "ledgerListOptions").firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 8))
+        // iOS 17 can expose a nested Menu button with no computed XCTest hit point.
+        menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let option = app.buttons[label]
+        XCTAssertTrue(option.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        option.tap()
+    }
+
     func testManualListOrderSurvivesRestartAndOpensLargePrint() throws {
-        func chooseListOption(_ label: String) {
-            let menu = app.buttons.matching(identifier: "ledgerListOptions").firstMatch
-            XCTAssertTrue(menu.waitForExistence(timeout: 8))
-            // iOS 17 can expose a nested Menu button with no computed XCTest hit point.
-            menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            tap(app.buttons[label])
-        }
         launch(reset: true)
         openShoppingList()
         tap(element("ledgerImport")); fill("Apples\nMilk", into: "ledgerImportText")
