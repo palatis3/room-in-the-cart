@@ -4250,7 +4250,9 @@ import XCTest
         amount.typeText("4")
         XCTAssertEqual(amount.value as? String, "4")
         XCTAssertTrue(app.keyboards.firstMatch.exists)
-        enableSwitch("I reviewed every food identity, usable unit and inherited exclusion")
+        enableSwitch("I reviewed every food identity, usable unit and inherited exclusion") {
+            self.reveal($0, requiredHit: CGVector(dx: 0.92, dy: 0.5))
+        }
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         let preview = element("mealRecovery.preview")
         XCTAssertTrue(preview.waitForExistence(timeout: 5) && preview.isHittable && preview.isEnabled)
@@ -5173,15 +5175,23 @@ import XCTest
         tap(app.buttons["Prepare complete dated instruction"])
         let instruction = app.textViews["Editable cook instruction"]
         reveal(instruction)
-        XCTAssertTrue((instruction.value as? String ?? "").contains("set aside first"))
-        XCTAssertTrue((instruction.value as? String ?? "").contains("No sesame"))
+        let reviewedInstruction = try XCTUnwrap(instruction.value as? String)
+        XCTAssertTrue(reviewedInstruction.contains("set aside first"))
+        XCTAssertTrue(reviewedInstruction.contains("No sesame"))
+        XCTAssertTrue(reviewedInstruction.contains("Set aside two lunch wraps first"))
         tap(app.buttons["Save dated copy"])
         capture("Free-complete-cook-note")
         restart()
         shopRoot()
         tap(app.shopToolButton("Pickup, repairs and handoffs"))
         tap(app.buttons["Tell the cook"])
-        assertText("Set aside two lunch wraps first")
+        // The history row names the dated revision. Open it to check the
+        // complete saved copy, including protected lunch and exclusions.
+        tap(app.buttons["Review this saved copy"])
+        let reopened = app.textViews["Editable cook instruction"]
+        reveal(reopened, initiallyUpward: false)
+        XCTAssertEqual(reopened.value as? String, reviewedInstruction)
+        capture("Free-reopened-cook-note")
         back(to: "Close the pickup")
         tap(app.buttons["Close the pickup"])
         try fillReviewedFields([("Amount (USD)", "2.00")], doneIdentifier: "pickup.settlement.doneTyping")
@@ -7414,8 +7424,9 @@ import XCTest
             }
             let area = scrollableArea()
             let upward: Bool
-            if exists {
-                let frame = target.frame
+            // A keyboard dismissal can unmount a lazy row between the first
+            // query and the viewport read. Reacquire it on the next scroll.
+            if exists, let frame = try? target.snapshot().frame {
                 upward = frame.isEmpty ? (attempt < 16 ? initiallyUpward : !initiallyUpward) : frame.midY > area.midY
             } else { upward = attempt < 16 ? initiallyUpward : !initiallyUpward }
             scrollContent(upward: upward, area: area, positioningDistance: requiredHit == nil ? nil : area.height * 0.6)
