@@ -26,7 +26,7 @@ struct SharedCookHistoryView: View {
     }
 
     var body: some View {
-        List {
+        JournalList {
             Group {
                 if allowed {
                     Section(occurrence.meal.title) {
@@ -43,7 +43,10 @@ struct SharedCookHistoryView: View {
                                     })
                                 } label: {
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text(ht("Copy version") + " " + copy.version.formatted())
+                                        Text(ht("Copy version") + " " + copy.version.formatted()).font(.headline)
+                                        if copies.first?.id == copy.id {
+                                            Text(cookingText("Latest saved version")).font(.subheadline).foregroundStyle(Theme.secondary)
+                                        }
                                         if let date = serviceDate(copy.createdAt) { Text(date.formatted()).font(.subheadline) }
                                         Text(copy.language == "es" ? pTr("Español (EE. UU.)") : pTr("English (US)"))
                                             .font(.subheadline)
@@ -55,8 +58,8 @@ struct SharedCookHistoryView: View {
                 } else {
                     Text(ht("Refresh deliveries and review the current record."))
                 }
-            }.listRowBackground(Theme.surface)
-        }.workingSurface()
+            }
+        }
         .navigationTitle(pTr("Saved cook notes"))
         .task(id: page) { await load() }
         .refreshable { await load() }
@@ -108,15 +111,9 @@ private struct SharedCookSavedView: View {
         let text: String
         let assisted: Bool
     }
-    private var paid: Bool {
-        guard let seat = membership.model, seat.context?.householdID == model.householdID,
-              seat.context?.purchaserID == model.memberID else { return false }
-        return seat.hasPaidAccess
-    }
+    private var paid: Bool { seatDeadline != nil }
     private var seatDeadline: Date? {
-        guard paid, let snapshot = membership.model?.state.snapshot,
-              let end = snapshot.status == .grace ? snapshot.graceExpiresAt : snapshot.expiresAt else { return nil }
-        return min(snapshot.validUntil, end)
+        membership.sharedCookingDeadline(householdID: model.householdID, memberID: model.memberID)
     }
     @FocusState private var enteringName: Bool
 
@@ -139,8 +136,12 @@ private struct SharedCookSavedView: View {
     var body: some View {
         WorkingForm {
             if allowed {
-                Section(occurrence.meal.title) {
+                Section {
+                    WorkingRecordHeading(occurrence.meal.title,
+                        detail: latest ? cookingText("Latest saved version") : cookingText("Earlier version. Open the latest saved copy to review a correction."),
+                        systemImage: "doc.text")
                     LabeledContent(ht("Copy version"), value: copy.version.formatted())
+                    if let date = serviceDate(copy.createdAt) { Text(date.formatted()).font(.subheadline) }
                     Text(verbatim: copy.text).textSelection(.enabled).accessibilityIdentifier("delivery.cook.savedText")
                     if copy.canReportContent == true {
                         SharedSafetyButton(channel: household.sharedSafetyChannel(afterBlock: {
@@ -158,9 +159,11 @@ private struct SharedCookSavedView: View {
                     }.accessibilityIdentifier("delivery.cook.savedShare")
                 }
                 Section {
-                    TextField(pTr("Recipient (for explicit sent history)"), text: $recipient)
-                        .focused($enteringName).autocorrectionDisabled().submitLabel(.done)
-                        .accessibilityIdentifier("delivery.cook.recipient")
+                    WorkingField(pTr("Recipient (for explicit sent history)"), onTitleTap: { enteringName = true }) {
+                        TextField(pTr("Recipient (for explicit sent history)"), text: $recipient, prompt: Text("")).frame(minHeight: 44)
+                            .focused($enteringName).autocorrectionDisabled().submitLabel(.done)
+                            .accessibilityIdentifier("delivery.cook.recipient")
+                    }
                     Button(ht("Check previous send")) { Task { await checkRecipient() } }
                         .disabled(!canCheck || name.isEmpty)
                         .accessibilityIdentifier("delivery.cook.checkRecipient")
@@ -171,6 +174,8 @@ private struct SharedCookSavedView: View {
                             if let date = serviceDate(prior.send.sentAt) { Text(date.formatted()) }
                             DisclosureGroup(pTr("Last marked sent")) { Text(verbatim: prior.copy.text).textSelection(.enabled) }
                             if latest && paid && model.canReviewCookCorrection {
+                                Text(cookingText("Confirm the same recipient to compare versions. Otherwise, review the full instructions."))
+                                    .font(.subheadline).foregroundStyle(Theme.secondary)
                                 Toggle(pTr("I know the previous copy went to this recipient"), isOn: Binding(
                                     get: { destinationConfirmed },
                                     set: { value in
@@ -188,6 +193,10 @@ private struct SharedCookSavedView: View {
                             }
                         } else { Text(ht("No previous send recorded for this recipient.")) }
                         if latest {
+                            if !paid && model.canReviewCookCorrection && reviewed.baseline != nil {
+                                Text(cookingText("You can send the full instructions. Comparing changes for this recipient needs an assigned Household seat."))
+                                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                            }
                             Button(pTr("Review correction")) {
                                 Task { await reviewCorrection(reviewed) }
                             }.disabled(!canCheck)
@@ -195,10 +204,18 @@ private struct SharedCookSavedView: View {
                             if let correction {
                                 switch correction {
                                 case .full:
-                                    TextField(ht("Full correction for this recipient"), text: $fullWording, axis: .vertical)
-                                        .accessibilityIdentifier("delivery.cook.fullCorrection")
+                                    WorkingField(ht("Full correction for this recipient")) {
+                                        TextField(ht("Full correction for this recipient"), text: $fullWording, prompt: Text(""), axis: .vertical)
+                                            .frame(minHeight: 44)
+                                            .accessibilityIdentifier("delivery.cook.fullCorrection")
+                                    }
+                                    if !fullWording.utf8.elementsEqual(copy.text.utf8) {
+                                        Text(cookingText("Edits apply only to this message. You can mark only the saved wording as sent."))
+                                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                                    }
                                     Toggle(pTr("Include the saved custom or private wording in this correction"), isOn: $wordingConfirmed)
                                 case .changes:
+                                    LabeledContent(cookingText("Changes for"), value: reviewed.name)
                                     Text(verbatim: correction.text(current: copy.handoff(pieces: [])))
                                         .accessibilityIdentifier("delivery.cook.correctionText")
                                 }
@@ -255,9 +272,7 @@ private struct SharedCookSavedView: View {
             #if DEBUG && CONTRIBUTOR_CAPTURE_UI_FIXTURE
             traceDestination("paid-changed")
             #endif
-            requestID = nil
-            if sharing?.assisted == true { sharing = nil }
-            clearCorrection()
+            clearAssistedReview()
         }
         .task(id: seatDeadline) {
             guard let end = seatDeadline else { return }
@@ -265,8 +280,7 @@ private struct SharedCookSavedView: View {
             #if DEBUG && CONTRIBUTOR_CAPTURE_UI_FIXTURE
             traceDestination("seat-deadline-fired")
             #endif
-            if sharing?.assisted == true { sharing = nil }
-            clearCorrection()
+            if !paid { clearAssistedReview() }
         }
         .onDisappear {
             #if DEBUG && CONTRIBUTOR_CAPTURE_UI_FIXTURE
@@ -304,6 +318,15 @@ private struct SharedCookSavedView: View {
         case .changes: return paid && destinationConfirmed
         case nil: return false
         }
+    }
+
+    private func clearAssistedReview() {
+        if sharing?.assisted == true { sharing = nil }
+        if destinationConfirmed {
+            requestID = nil
+            destinationConfirmed = false
+        }
+        if case .changes = correction { clearCorrection() }
     }
 
     private func clearCorrection() {

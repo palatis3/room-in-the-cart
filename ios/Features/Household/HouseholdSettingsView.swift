@@ -6,6 +6,8 @@ struct HouseholdSettingsView: View {
     @ObservedObject var model: HouseholdModel
     var continuesAfterWorkspaceLock = false
     var showsMembershipDiscovery = false
+    var adultSetupOnly = false
+    var restoringMembership = false
     @State private var visibleEntry: UUID?
     @State private var openedPantry: PantrySheet?
     #if DEBUG && CONTRIBUTOR_CAPTURE_UI_FIXTURE
@@ -129,10 +131,20 @@ struct HouseholdSettingsView: View {
         WorkingForm {
             if let scope = model.projection, !scope.enrolled {
                 Section { Text(ht("Access has ended. Choose an available workspace.")) }
-            } else if model.projection == nil, model.configured {
+            } else if model.projection == nil, model.configured, !model.locked {
                 Section {
-                    Text(ht("Your lists and meal plans stay on this iPhone when you join."))
-                        .foregroundStyle(Theme.secondary)
+                    if restoringMembership {
+                        WorkingRecordHeading(ht("Return to your household"),
+                            detail: ht("Choose the household with your plan. If you’re still a member, you don’t need an invitation."),
+                            systemImage: "arrow.clockwise")
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("household.restoreHeading")
+                    } else {
+                        WorkingRecordHeading(ht("Join or create a household"),
+                            detail: ht("Your lists and meal plans stay on this iPhone when you join."),
+                            systemImage: "person.2")
+                    }
                 }
             }
             if !model.configured {
@@ -151,26 +163,49 @@ struct HouseholdSettingsView: View {
                 }
             } else if model.identity == nil {
                 Section(ht("Adult sign-in")) {
-                    Button(ht("Resume saved account")) { Task { await model.unlock() } }
+                    if restoringMembership {
+                        Text(ht(model.emailOTPEnabled
+                            ? "Sign in with the adult account you used for this plan. Creating a new account won’t restore it."
+                            : "Resume the adult account saved on this iPhone for this plan."))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("household.adultRestoreGuide")
+                    } else {
+                        Text(ht(model.emailOTPEnabled
+                            ? "Have an invitation? Sign in as an adult, then enter the code and check your role."
+                            : "Use an adult account saved on this iPhone. Enter your invitation code after you connect."))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("household.adultJoinGuide")
+                    }
+                    Button(ht("Resume saved account")) {
+                        let entry = visibleEntry
+                        Task {
+                            await model.unlock {
+                                restoringMembership && continuesAfterWorkspaceLock && entry != nil && entry == visibleEntry
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("household.resumeAccount")
                     if model.emailOTPEnabled {
-                        Picker(ht("Account access"), selection: $model.creatingAdultAccount) {
-                            Text(ht("Sign in")).tag(false)
-                            Text(ht("Create an account")).tag(true)
-                        }.pickerStyle(.segmented)
+                        if !restoringMembership {
+                            Picker(ht("Account access"), selection: $model.creatingAdultAccount) {
+                                Text(ht("Sign in")).tag(false)
+                                Text(ht("Create an account")).tag(true)
+                            }.pickerStyle(.segmented)
+                        }
                         WorkingField(ht("Email")) {
                             TextField(ht("Email"), text: $model.email)
                                 .textFieldStyle(WorkingInputStyle())
                                 .textContentType(.emailAddress).keyboardType(.emailAddress)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
                         }
-                        if model.creatingAdultAccount {
+                        if !restoringMembership, model.creatingAdultAccount {
                             Toggle(ht("I confirm I am 18 or older"), isOn: $model.adultSignInConfirmed)
                                 .disabled(model.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                                 .accessibilityIdentifier("household.adultEmailDeclaration")
                         }
-                        Button(ht("Email me a code")) { Task { await model.sendCode() } }
+                        Button(ht("Email me a code")) { Task { await model.sendCode(existingAccountOnly: restoringMembership) } }
                             .disabled(!model.canRequestAdultCode || model.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        if model.codeSent {
+                        if model.codeSent && (!restoringMembership || !model.creatingAdultAccount) {
                             WorkingField(ht("Email sign-in code")) {
                                 SecureField(ht("Email sign-in code"), text: $model.code)
                                     .textFieldStyle(WorkingInputStyle())
@@ -179,7 +214,7 @@ struct HouseholdSettingsView: View {
                             Button(ht("Verify code")) {
                                 let entry = visibleEntry
                                 Task {
-                                    await model.verifyCode {
+                                    await model.verifyCode(existingAccountOnly: restoringMembership) {
                                         continuesAfterWorkspaceLock && entry != nil && entry == visibleEntry
                                     }
                                 }
@@ -187,6 +222,9 @@ struct HouseholdSettingsView: View {
                         }
                     } else {
                         Text(ht("Email sign-in is unavailable. You can still use your private shopping tools."))
+                        Text(ht("No saved account? Use a device where you can sign in, or get help below."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                            .accessibilityIdentifier("household.noSavedAccount")
                     }
                     if let notice = model.notice { Text(notice).accessibilityIdentifier("household.notice") }
                 }
@@ -341,8 +379,13 @@ struct HouseholdSettingsView: View {
                                     .accessibilityIdentifier("sharedShop.storeQuotes")
                             }
                         }
-                        if projection.capabilities.contains("meal_proposals") {
-                            NavigationLink(ht("Propose a meal move")) { SharedMealMovesView(household: model) }
+                        if model.canOpenSharedDinnerPlanning {
+                            NavigationLink {
+                                DinnerSharedPlanningEntry(household: model)
+                            } label: {
+                                WorkingRouteLabel(ht("Shared meal plan"),
+                                    detail: ht("Dinner ideas, dates and proposed changes"), systemImage: "calendar")
+                            }.accessibilityIdentifier("household.sharedMealPlan")
                         }
                     }
                     if let lifecycle = model.lifecycle {
@@ -385,11 +428,11 @@ struct HouseholdSettingsView: View {
                         Text(ht("This account has no active household access. Your private work stays on this phone."))
                     }
                     if let lifecycle = model.lifecycle {
-                        HouseholdSetupSections(model: lifecycle, showsNewSetup: model.workspaceListState == .loaded)
+                        HouseholdSetupSections(model: lifecycle, showsNewSetup: !restoringMembership && model.workspaceListState == .loaded)
                     }
                 }
             }
-            if model.projection?.grantId == nil {
+            if !adultSetupOnly, model.projection?.grantId == nil {
                 Section(GuardianCopy.text("Child sign-in")) {
                     GuardianChildEntryButton(household: model)
                 }
@@ -420,7 +463,10 @@ struct HouseholdSettingsView: View {
             if !showsAdultSignIn, let notice = model.notice { Section { Text(notice).accessibilityIdentifier("household.notice") } }
             if model.busy { ProgressView(ht("Checking service…")) }
         }
-        .onAppear { visibleEntry = UUID() }
+        .onAppear {
+            visibleEntry = UUID()
+            if restoringMembership { model.prepareMembershipRecovery() }
+        }
         .onDisappear {
             visibleEntry = nil
             model.lifecycle?.invalidateInvitationPreview()

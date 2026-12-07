@@ -1361,6 +1361,431 @@
           }
         }
       }
+    },
+    "Change dates or shop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change dates or shop"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar las fechas o la compra"
+          }
+        }
+      }
+    },
+    "Changes for": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes for"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambios para"
+          }
+        }
+      }
+    },
+    "Check the use, source and amount for each ingredient.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the use, source and amount for each ingredient."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa cómo usaste cada ingrediente, de dónde salió y cuánto usaste."
+          }
+        }
+      }
+    },
+    "Choose a later date for the second dinner.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a later date for the second dinner."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una fecha posterior para la segunda cena."
+          }
+        }
+      }
+    },
+    "Choose one dinner below. Comparing two at once needs an assigned Household seat.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose one dinner below. Comparing two at once needs an assigned Household seat."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes elegir una cena aquí. Para comparar dos a la vez necesitas un lugar de planificación asignado."
+          }
+        }
+      }
+    },
+    "Choose up to 12 foods to use first. Leave all unchecked to consider any of them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose up to 12 foods to use first. Leave all unchecked to consider any of them."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige hasta 12 alimentos para usar primero. Si no marcas ninguno, se tomarán en cuenta todos."
+          }
+        }
+      }
+    },
+    "Confirm the same recipient to compare versions. Otherwise, review the full instructions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm the same recipient to compare versions. Otherwise, review the full instructions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirma que es la misma persona para comparar versiones. Si tienes dudas, revisa las instrucciones completas."
+          }
+        }
+      }
+    },
+    "Earlier version. Open the latest saved copy to review a correction.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earlier version. Open the latest saved copy to review a correction."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versión anterior. Abre la última copia guardada para revisar una corrección."
+          }
+        }
+      }
+    },
+    "Edits apply only to this message. You can mark only the saved wording as sent.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edits apply only to this message. You can mark only the saved wording as sent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los cambios solo se aplican a este mensaje. Solo puedes marcar como enviado el texto guardado."
+          }
+        }
+      }
+    },
+    "Latest saved version": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latest saved version"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Última versión guardada"
+          }
+        }
+      }
+    },
+    "Name each batch of leftovers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name each batch of leftovers."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponle nombre a cada lote de sobras."
+          }
+        }
+      }
+    },
+    "No meals are eligible for portion reservations.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No meals are eligible for portion reservations."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay comidas para las que puedas reservar porciones."
+          }
+        }
+      }
+    },
+    "Preview two recipes and what would be left. Nothing is reserved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview two recipes and what would be left. Nothing is reserved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa dos recetas y cuánto quedaría. No se reservarán alimentos."
+          }
+        }
+      }
+    },
+    "Record what you used and what’s left in the shared pantry.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record what you used and what’s left in the shared pantry."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anota qué usaste y qué queda en la despensa compartida."
+          }
+        }
+      }
+    },
+    "Reduce the reservations to fit the portions in each batch.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduce the reservations to fit the portions in each batch."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduce las reservas para que no superen las porciones de cada lote."
+          }
+        }
+      }
+    },
+    "Reservations are unavailable. Remove them to save this batch, or refresh to check access.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reservations are unavailable. Remove them to save this batch, or refresh to check access."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pueden reservar porciones. Quita las reservas para guardar el lote o actualiza para verificar tu acceso."
+          }
+        }
+      }
+    },
+    "Review pantry changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review pantry changes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar cambios en la despensa"
+          }
+        }
+      }
+    },
+    "Review the wording before sharing. A dated copy won’t update when the meal changes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review the wording before sharing. A dated copy won’t update when the meal changes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa el texto antes de compartirlo. La copia con fecha no se actualiza si cambia la comida."
+          }
+        }
+      }
+    },
+    "Saving updates shared stock. You can resolve unknown amounts later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving updates shared stock. You can resolve unknown amounts later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al guardar se actualizan las existencias compartidas. Puedes aclarar las cantidades desconocidas después."
+          }
+        }
+      }
+    },
+    "See earlier copies or record which version you sent.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See earlier copies or record which version you sent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta las copias anteriores o registra qué versión enviaste."
+          }
+        }
+      }
+    },
+    "See what you can cook from the shared pantry.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See what you can cook from the shared pantry."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta qué puedes cocinar con lo que hay en la despensa compartida."
+          }
+        }
+      }
+    },
+    "The two-dinner review closed. You can still review individual recipes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The two-dinner review closed. You can still review individual recipes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se cerró la revisión de las dos cenas. Aún puedes revisar cada receta por separado."
+          }
+        }
+      }
+    },
+    "You can save leftovers without reservations. Reserving portions for another meal needs a verified Household seat.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can save leftovers without reservations. Reserving portions for another meal needs a verified Household seat."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes guardar las sobras sin reservarlas. Para reservar porciones para otra comida necesitas un lugar de planificación verificado."
+          }
+        }
+      }
+    },
+    "You can send the full instructions. Comparing changes for this recipient needs an assigned Household seat.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can send the full instructions. Comparing changes for this recipient needs an assigned Household seat."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes enviar las instrucciones completas. Para comparar cambios para esta persona necesitas un lugar de planificación asignado."
+          }
+        }
+      }
+    },
+    "Couldn’t verify portion reservations. Refresh or save the leftovers without reservations.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t verify portion reservations. Refresh or save the leftovers without reservations."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron verificar las reservas de porciones. Actualiza o guarda las sobras sin reservarlas."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

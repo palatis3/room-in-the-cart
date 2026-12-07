@@ -906,6 +906,13 @@ struct ShopGroceryPreview: View {
                 .disabled(model.saving || model.hasPendingSave)
             }
             if !visible.isEmpty { Divider() }
+            if !showsListLink, activeRows.count > visible.count, !visible.isEmpty, retainedIDs.isEmpty {
+                Text(quickGroceryFormat("Showing %lld of %lld to buy. Open the shopping list for the rest.",
+                                        Int64(visible.count), Int64(activeRows.count)))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
+                    .accessibilityIdentifier("shop.previewCount")
+            }
             if !activeRows.isEmpty, !visible.isEmpty, visible.allSatisfy(\.isChecked) {
                 Button(quickGroceryText("Show next groceries"), action: releaseRows)
                     .frame(minHeight: 44).foregroundStyle(Theme.action)

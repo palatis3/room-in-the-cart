@@ -28,7 +28,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añadir artículo a la cesta"
+            "value": "Añadir artículo a la canasta"
           }
         }
       }
@@ -140,7 +140,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Artículo de la cesta"
+            "value": "Artículo de la canasta"
           }
         }
       }
@@ -252,7 +252,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Confirma que cada nombre modificado de la cesta sigue haciendo referencia a las mismas fuentes de alimentos."
+            "value": "Confirma que cada nombre modificado de la canasta sigue haciendo referencia a las mismas fuentes de alimentos."
           }
         }
       }
@@ -796,7 +796,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conserva el texto de la solicitud y los paquetes revisados. Introduce las cantidades de alimentos de forma explícita; vincular un artículo de la cesta no asigna por sí solo alimentos existentes."
+            "value": "Conserva el texto de la solicitud y los paquetes revisados. Introduce las cantidades de alimentos de forma explícita; vincular un artículo de la canasta no asigna por sí solo alimentos existentes."
           }
         }
       }
@@ -940,7 +940,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nuevo artículo de la cesta"
+            "value": "Nuevo artículo de la canasta"
           }
         }
       }
@@ -1052,7 +1052,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nombre anterior en la cesta"
+            "value": "Nombre anterior en la canasta"
           }
         }
       }

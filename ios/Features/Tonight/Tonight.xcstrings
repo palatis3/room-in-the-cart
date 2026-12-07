@@ -1867,7 +1867,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guardar crea tu cena reutilizable del plan Free. No inicia una recogida ni añade compras."
+            "value": "Guardar crea tu cena reutilizable del plan gratuito. No inicia una recogida ni añade compras."
           }
         }
       }
@@ -2428,7 +2428,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cena reutilizable del plan Free"
+            "value": "Cena reutilizable del plan gratuito"
           }
         }
       }
@@ -2479,7 +2479,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se guarda una copia revisada del plan Free. La receta aceptada y las cenas ya elegidas conservan sus datos originales."
+            "value": "Se guarda una copia revisada del plan gratuito. La receta aceptada y las cenas ya elegidas conservan sus datos originales."
           }
         }
       }

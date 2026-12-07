@@ -8,6 +8,7 @@ struct SharedRecoveryReview: View {
     let page: SharedRecoveryPage
     let fallback: SharedFallbackOptions.Option?
     let usualMinutes: Int?
+    let assistance: SharedFallbackModel?
     let finish: (Bool) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scene
@@ -25,15 +26,19 @@ struct SharedRecoveryReview: View {
 
     init(model: HouseholdShopModel, household: HouseholdModel, page: SharedRecoveryPage,
          initial: SharedRecoveryPreview, originalIntent: SharedRecoveryIntent, fallback: SharedFallbackOptions.Option? = nil,
-         usualMinutes: Int? = nil, finish: @escaping (Bool) -> Void) {
+         usualMinutes: Int? = nil, assistance: SharedFallbackModel? = nil, finish: @escaping (Bool) -> Void) {
         self.model = model; self.household = household; self.page = page
         self.fallback = fallback; self.usualMinutes = usualMinutes
+        self.assistance = assistance
         self.finish = finish
         _intent = State(initialValue: originalIntent); _preview = State(initialValue: initial)
     }
 
     private var allowed: Bool {
-        showsReviewedRecovery(page, model: model, household: household) && model.shop?.phase == "placed" && !invalid
+        guard showsReviewedRecovery(page, model: model, household: household), model.shop?.phase == "placed", !invalid else { return false }
+        guard let fallback else { return true }
+        guard let assistance, assistance.canSuggest, let ranking = assistance.ranking else { return false }
+        return ranking.base == page.base && ranking.target.id == intent.occurrenceId && ranking.options.contains(fallback)
     }
     private var agreed: Bool {
         (!preview.repeatRequired || repeatAgreement) && (!intent.proposesExtraTrip || tripAgreement) &&
@@ -48,7 +53,12 @@ struct SharedRecoveryReview: View {
         WorkingForm {
             if allowed {
                 Section {
-                    Text(verbatim: intent.replacement.title).font(.headline)
+                    WorkingRecordHeading(intent.replacement.title,
+                        detail: sharedRecoveryText("Saving changes the meal plan. It won’t place an order or send new cooking instructions."),
+                        systemImage: "list.clipboard")
+                    if let original = preview.before.meals.first(where: { $0.id == intent.occurrenceId }) {
+                        LabeledContent(sharedRecoveryText("Before replacement"), value: original.title)
+                    }
                     LabeledContent(sharedRecoveryText("Food coverage"), value: preview.foodConfirmed ? sharedRecoveryText("Confirmed") : sharedRecoveryText("Still unresolved"))
                     LabeledContent(sharedRecoveryText("Meal timing"), value: preview.timingConfirmed ? sharedRecoveryText("Confirmed") : sharedRecoveryText("Unresolved"))
                     if let date = serviceDate(preview.asOf) { LabeledContent(ht("Checked at"), value: date.formatted()) }
@@ -94,6 +104,10 @@ struct SharedRecoveryReview: View {
                     if !preview.feasible {
                         Toggle(sharedRecoveryText("Save this meal with its unresolved needs or timing"), isOn: $unresolvedAgreement)
                             .disabled(checking).accessibilityIdentifier("recovery.agreeUnresolved")
+                    }
+                    if !agreed {
+                        Text(sharedRecoveryText("Check each agreement to continue, or cancel to keep the current meal."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
                     if agreementsReviewed {
                         Button(sharedRecoveryText(intent.undoesSwap == nil ? "Apply meal replacement" : "Restore this dinner")) { Task { await apply() } }
@@ -199,6 +213,10 @@ struct SharedRecoveryReview: View {
             intent = candidate
             preview = checked
             message = nil
+        } catch ClientError.service(status: 403, code: "membership_inactive", correlationID: _, retryAfter: _) {
+            guard review == presentation else { return }
+            assistance?.endAssistance()
+            invalid = true
         } catch { message = model.notice ?? sharedRecoveryText("Reconnect and preview the current meal again.") }
     }
 

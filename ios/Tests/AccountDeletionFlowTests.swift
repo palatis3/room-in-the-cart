@@ -223,6 +223,47 @@ private final class DeletionProtocol: URLProtocol {
         XCTAssertNotNil(deletion.preview)
     }
 
+    func testMembershipRecoveryCannotConsumeASignupCodeOrCreateAnAccount() async throws {
+        let account = try await model(signIn: false)
+        defer { DeletionProtocol.handle = nil }
+        account.email = "fixture@example.test"
+        account.creatingAdultAccount = true
+        account.adultSignInConfirmed = true
+        await account.sendCode()
+        XCTAssertEqual(createUserFlags, [true])
+        XCTAssertTrue(account.codeSent)
+        account.code = "123456"
+        await account.verifyCode(existingAccountOnly: true)
+        XCTAssertEqual(verifiedCodes, 0)
+        account.prepareMembershipRecovery()
+        XCTAssertFalse(account.creatingAdultAccount)
+        XCTAssertFalse(account.adultSignInConfirmed)
+        XCTAssertFalse(account.codeSent)
+        XCTAssertTrue(account.code.isEmpty)
+        XCTAssertEqual(account.email, "fixture@example.test")
+        account.code = "123456"
+        await account.verifyCode(existingAccountOnly: true)
+        XCTAssertEqual(verifiedCodes, 0)
+
+        // Even if another entry changed the selection since the view appeared,
+        // recovery must never request creation or send a signup declaration.
+        account.creatingAdultAccount = true
+        account.adultSignInConfirmed = true
+        await account.sendCode(existingAccountOnly: true)
+        XCTAssertEqual(createUserFlags, [true, false])
+        XCTAssertNil(declarations.last ?? nil)
+        XCTAssertTrue(account.codeSent)
+        account.code = "123456"
+        await account.verifyCode(existingAccountOnly: true) { true }
+        XCTAssertEqual(verifiedCodes, 1)
+        XCTAssertEqual(account.identity?.subject, "same-subject")
+        XCTAssertTrue(account.showingVerifiedHousehold)
+        XCTAssertTrue(account.restoringVerifiedMembership)
+        account.dismissVerifiedHousehold()
+        XCTAssertFalse(account.restoringVerifiedMembership)
+        XCTAssertFalse(account.showingVerifiedHousehold)
+    }
+
     func testEmailCodeBelongsToTheAddressThatRequestedIt() async throws {
         let account = try await model(signIn: false)
         defer { DeletionProtocol.handle = nil }

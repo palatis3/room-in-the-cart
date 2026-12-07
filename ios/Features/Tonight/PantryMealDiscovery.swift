@@ -333,10 +333,14 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                         method
                         if let current { pantryEvidence(current, scroll: scroll) }
                         if current != nil, let actionIssue {
-                            Text(actionIssue == .paidAccessRequired
-                                 ? pantryMealText("You can read this saved recipe. Planning or shopping from it requires Household.")
-                                 : tonightText("Refresh before reviewing this match."))
-                                .foregroundStyle(Theme.secondary)
+                            if actionIssue == .paidAccessRequired {
+                                WorkingRecordHeading(mtr("You can still read this recipe"),
+                                                     detail: mtr("You can plan by hand for free. For automatic grocery changes, use your free reusable dinner or check your Household planning access."),
+                                                     systemImage: "book")
+                                    .accessibilityIdentifier("pantryMeals.planningAccess")
+                            } else {
+                                Text(tonightText("Refresh before reviewing this match.")).foregroundStyle(Theme.secondary)
+                            }
                         } else if let current, current.readiness != .needsReview, model.canPlanFromPantry(current.review) {
                             Section {
                                 Button(pantryMealText("Plan this dinner")) {

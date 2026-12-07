@@ -105,7 +105,9 @@ struct DinnerPreviewView: View {
                     Section { ProgressView(ledgerText("Saving…")) }
                 } else if model.preview != nil {
                     Section {
-                        Text(dinnerText("The pickup or dinner plan changed. Make a new preview before applying."))
+                        Text(dinnerText(model.canReviewPreview
+                            ? "The pickup or dinner plan changed. Make a new preview before applying."
+                            : "This review is no longer available. Cancel it to see your current planning options."))
                         cancelButton
                     }
                 } else {
@@ -202,6 +204,9 @@ struct DinnerPreviewView: View {
 
     @ViewBuilder private func fullReview(_ preview: DinnerPreview, shop: ShoppingLedger) -> some View {
         let meals = preview.projectedMeals.filter { preview.changedOccurrenceIDs.contains($0.id) }
+        if !model.sharedPreview && !preview.needsPurchaseAmendment {
+            reviewPurpose(preview.proposal)
+        }
         if !meals.isEmpty {
             Section {
                 ForEach(meals) { meal in
@@ -209,7 +214,7 @@ struct DinnerPreviewView: View {
                 }
             }
         }
-        if preview.proposal.isIsolatedPreview || preview.needsPurchaseAmendment || model.sharedPreview {
+        if preview.needsPurchaseAmendment || model.sharedPreview {
             Section {
                 if preview.proposal.isIsolatedPreview { Text(dinnerText("Exploration only. This preview cannot be applied.")) }
                 if preview.needsPurchaseAmendment { Text(dinnerText("This basket is locked. Save a proposal for a purchase amendment.")) }
@@ -223,6 +228,32 @@ struct DinnerPreviewView: View {
         otherEffects(preview)
         DinnerSharedProposalEntry(model: model, preview: preview)
         actions(preview, meals: meals)
+    }
+
+    @ViewBuilder private func reviewPurpose(_ proposal: DinnerProposal) -> some View {
+        if proposal.isIsolatedPreview {
+            WorkingRecordHeading(dinnerText("Exploration only. This preview cannot be applied."),
+                detail: dinnerText(proposal.tool == .guests
+                    ? "Cancel this preview and choose Edit quantities manually on the dinner to enter your own amounts."
+                    : "Cancel this preview to return to Dinners. You can still plan a dinner by hand."),
+                systemImage: "eye")
+        } else if proposal.repeatWeek != nil {
+            WorkingRecordHeading(dinnerText("Review the new week"),
+                detail: dinnerText("These choices change the destination list. Last week’s dinners stay as they were."),
+                systemImage: "calendar.badge.clock")
+        } else if proposal.tool == .rotation || proposal.tool == .threeDinnerBasket {
+            WorkingRecordHeading(dinnerText("Check the nights and groceries"),
+                detail: dinnerText("Confirming adds these dinners and ingredient amounts to your plan. You can still cancel without changing the list."),
+                systemImage: "calendar.badge.plus")
+        } else if proposal.tool == .guests {
+            WorkingRecordHeading(dinnerText("Check the new portions"),
+                detail: dinnerText("Check the ingredient amounts for each group. Protected portions stay the same."),
+                systemImage: "person.2")
+        } else if proposal.swapOriginalID != nil || proposal.tool == .pairing {
+            WorkingRecordHeading(dinnerText("Review the replacement"),
+                detail: dinnerText("Check which ingredients leave the list and which you’ll need. This swap does not use up pantry stock."),
+                systemImage: "arrow.left.arrow.right")
+        }
     }
 
     private func mealReview(_ meal: MealOccurrence, preview: DinnerPreview, shop: ShoppingLedger) -> some View {

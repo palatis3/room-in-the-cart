@@ -123,7 +123,13 @@ struct WorkspaceUnlockView: View {
             }
             .workingSurface()
             .onChange(of: access.error) { _, error in errorFocused = error != nil }
-            .navigationDestination(for: Route.self) { _ in HouseholdSettingsView(model: household) }
+            .navigationDestination(for: Route.self) { _ in
+                HouseholdSettingsView(model: household, adultSetupOnly: household.restoringVerifiedMembership,
+                                      restoringMembership: household.restoringVerifiedMembership)
+                    // This stack opens already pushed. A large title can cover
+                    // the first instruction before the list has ever scrolled.
+                    .navigationBarTitleDisplayMode(.inline)
+            }
         }
     }
 }

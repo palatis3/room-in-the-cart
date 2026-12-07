@@ -3,6 +3,24 @@ import Combine
 import CoreDomain
 import HouseholdClient
 
+// Permission to propose meals and a planning seat are independent. Only the
+// service can tell us which is missing. Ordinary shopper actions need no seat.
+enum SharedPlanningAccess {
+    static func notice(for error: Error) -> String? {
+        if let publication = sharedPublicationNotice(error) { return publication }
+        return switch error as? ClientError {
+        case .service(403, "membership_inactive", _, _):
+            ht("Ask the purchaser to check your planning seat, then refresh. The shopper manages meal access for this pickup.")
+        case .service(503, "billing_unavailable", _, _):
+            ht("We couldn’t check your planning seat. Refresh in a moment.")
+        case .accessEnded, .sessionNeeded, .service(404, _, _, _), .service(403, _, _, _):
+            ht("Shared meal access changed. Refresh the household before continuing.")
+        default:
+            nil
+        }
+    }
+}
+
 struct SharedMealChangeScope: Hashable {
     let generation: UUID; let enrollmentRevision: UUID?
     let subject: String; let householdID: String; let memberID: String; let shopID: UUID; let authorityStamp: String
@@ -186,10 +204,9 @@ extension HouseholdService: SharedMealChangesServing {}
             notice = ht("Group amounts must add up to the ingredient total in the same unit. Review each amount; quantities are not scaled automatically.")
             return
         }
-        switch error as? ClientError {
-        case .accessEnded, .sessionNeeded, .service(status: 404, code: _, correlationID: _, retryAfter: _), .service(status: 403, code: _, correlationID: _, retryAfter: _):
-            page = nil; pending = nil; notice = ht("Shared meal access changed. Refresh the household before continuing.")
-        default:
+        if let problem = SharedPlanningAccess.notice(for: error) {
+            page = nil; pending = nil; notice = problem
+        } else {
             notice = ht("The proposal result is not confirmed. Refresh shared status or retry the exact saved proposal.")
         }
     }

@@ -15,12 +15,14 @@ struct HistoryEntryView: View {
     @State private var selectedShop = ""
     @State private var showingPriceFilters = false
     @State private var clearingRetry = false
+    @State private var checkedPeriodAccess = false
     @State private var basketGeneration: UUID?
     @AccessibilityFocusState private var sourceButtonFocus: String?
     @AccessibilityFocusState private var evidenceFocus: UUID?
     @AccessibilityFocusState private var sourceHeadingFocused: Bool
     private var permitsPaidResults: Bool {
-        model.canReadPaidHistory(context: membership.model?.context, snapshot: membership.model?.state.snapshot, at: Date())
+        membership.model?.hasPaidAccess == true &&
+            model.canReadPaidHistory(context: membership.model?.context, snapshot: membership.model?.state.snapshot, at: Date())
     }
     private enum NumericField: Hashable {
         case packNumerator, packDenominator, exactPrice, lowerPrice, upperPrice
@@ -48,7 +50,7 @@ struct HistoryEntryView: View {
             if model.authorized {
                 Section {
                     WorkingRecordHeading(HistoryCopy.text("Recorded by your household"),
-                                         detail: HistoryCopy.text("Prices and budgets come from amounts entered by household members."),
+                                         detail: HistoryCopy.text("You can open prices and plans from shops you can access. Opening a record keeps your shopping list private."),
                                          systemImage: "person.2")
                 }
                 if let chooseShop, !editingObservation, model.periodDraft == nil, model.reviewed == nil, model.pending == nil {
@@ -83,7 +85,7 @@ struct HistoryEntryView: View {
                 if model.busy { ProgressView(HistoryCopy.text("Checking current access and records…")) }
             } else {
                 Section {
-                    Text(HistoryCopy.text("Open your adult household account to use these records. Each source still requires current shopper access."))
+                    Text(HistoryCopy.text("Open your adult household account. For each shop you need to be the shopper or have permission to see its budget."))
                     Button(HistoryCopy.text("Check access again")) { Task { await model.load() } }
                         .frame(minHeight: 44)
                 }
@@ -121,8 +123,17 @@ struct HistoryEntryView: View {
         } message: {
             Text(HistoryCopy.text("Current access and saved status will be checked first. Clearing a retry does not undo a write already received. Exact retry is the way to recover the original receipt."))
         }
-        .onChange(of: model.currentGeneration) { _, _ in showingPriceFilters = false }
-        .onChange(of: permitsPaidResults) { _, allowed in if !allowed { showingPriceFilters = false } }
+        .onChange(of: model.currentGeneration) { _, _ in
+            showingPriceFilters = false
+            checkedPeriodAccess = false
+        }
+        .onChange(of: permitsPaidResults) { _, allowed in
+            checkedPeriodAccess = false
+            if !allowed {
+                showingPriceFilters = false
+                model.discardPaidResults()
+            }
+        }
         .onChange(of: model.ownedShops) { _, shops in
             if !shops.contains(where: { $0.shopId == selectedShop }) { selectedShop = "" }
         }
@@ -174,12 +185,22 @@ struct HistoryEntryView: View {
         if let observation = model.selectedObservation {
             Section(HistoryCopy.text("Saved observation")) { HistoryObservationDetails(observation: observation) }
         }
-        Section(HistoryCopy.text("Price history · Household")) {
+        Section(HistoryCopy.text("Search and compare prices")) {
             let matchingPrices = permitsPaidResults ? model.filteredObservations : []
-            Button(HistoryCopy.text(model.priceLoad == .failed ? "Retry price history" : "Load price history")) { Task { await model.loadPriceHistory(permitsResults: { permitsPaidResults }) } }
-                .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.loadPrices")
-            Text(HistoryCopy.text("History requires active membership and current access. Saved individual records remain available with Free access."))
-                .font(.footnote)
+            Text(HistoryCopy.text(permitsPaidResults
+                ? "Search the prices you can see and compare matching packs. Filters use only the records you load."
+                : "A planning seat lets you search and compare prices from shops you can access. You can still open individual records above."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+                .accessibilityIdentifier("history.priceScope")
+            Button(HistoryCopy.text(permitsPaidResults
+                ? (model.priceLoad == .failed ? "Retry price history" : "Load price history")
+                : "Check price history access")) {
+                Task {
+                    guard await checkHistoryScope() else { return }
+                    await model.loadPriceHistory(permitsResults: { permitsPaidResults })
+                }
+            }
+            .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.loadPrices")
             if permitsPaidResults, model.priceLoad == .loaded, !model.observations.isEmpty || model.filter.isActive || model.observationCursor != nil {
                 DisclosureGroup(HistoryCopy.text("Filter prices"), isExpanded: $showingPriceFilters) {
                     priceFilterFields
@@ -343,16 +364,42 @@ struct HistoryEntryView: View {
         }
     }
 
+    /// The price and period endpoints also check source access. A missing local
+    /// seat must not prevent a read-only recheck or disclose an unverified result.
+    private func checkHistoryScope() async -> Bool {
+        guard let generation = model.currentGeneration else { return false }
+        if !permitsPaidResults, let member = membership.model, model.matchesMembership(member.context) {
+            await member.verifyMembership()
+        }
+        return generation == model.currentGeneration && scenePhase == .active
+    }
+
     @ViewBuilder private var periodRecords: some View {
         Section(HistoryCopy.text("Your saved period records")) {
-            Text(HistoryCopy.text("Your shared-shop selection also limits these records. Use the household overview before planning across several shops."))
-                .font(.footnote)
+            Text(HistoryCopy.text(permitsPaidResults
+                ? "A period can include shops assigned to you. To plan across shops, select the household overview."
+                : "You can read your saved plan while you have access to every shop in it. Creating or editing a plan and calculating totals require a planning seat."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+                .accessibilityIdentifier("history.periodScope")
             Button(HistoryCopy.text("Refresh saved periods")) { Task { await model.loadPeriods() } }
                 .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.loadPeriods")
-            Button(HistoryCopy.text("Plan a new period")) { model.beginPeriod() }
-                .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.newPeriod").disabled(!model.canEdit)
-            Text(HistoryCopy.text("Opening a saved raw plan stays Free when all its sources remain authorized. Creating plans and calculating period totals require Household membership."))
-                .font(.footnote)
+            if permitsPaidResults {
+                Button(HistoryCopy.text("Plan a new period")) {
+                    if permitsPaidResults { model.beginPeriod() }
+                }
+                .frame(minHeight: 44).accessibilityIdentifier("history.newPeriod").disabled(!model.canEdit)
+            } else if model.periods.isEmpty, let member = membership.model, model.matchesMembership(member.context) {
+                Button(HistoryCopy.text("Check planning access")) {
+                    Task { checkedPeriodAccess = await checkHistoryScope() }
+                }
+                .frame(minHeight: 44).disabled(model.busy || member.isVerifyingMembership)
+                if checkedPeriodAccess && !member.isVerifyingMembership {
+                    Text(HistoryCopy.text(member.verificationFailed
+                        ? "Couldn’t verify planning access. Reconnect and try again."
+                        : "Planning access is still unavailable. Ask the person who pays for the plan to check your assignment."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+            }
             if model.canEdit, model.notice == nil, model.periods.isEmpty, model.periodCursor == nil {
                 Text(HistoryCopy.text("No saved periods are available for this selection."))
                     .foregroundStyle(Theme.secondary)
@@ -368,8 +415,13 @@ struct HistoryEntryView: View {
                     }
                     Button(HistoryCopy.text("Open raw saved plan")) { Task { await model.openPeriod(period.periodId) } }.accessibilityIdentifier("history.openRawPeriod")
                         .disabled(model.busy).frame(minHeight: 44)
-                    Button(HistoryCopy.text("Review period totals")) { Task { await model.openPeriod(period.periodId, analyze: true, permitsAnalysis: { permitsPaidResults }) } }
-                        .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.analyzePeriod")
+                    Button(HistoryCopy.text(permitsPaidResults ? "Review period totals" : "Check access to period totals")) {
+                        Task {
+                            guard await checkHistoryScope() else { return }
+                            await model.openPeriod(period.periodId, analyze: true, permitsAnalysis: { permitsPaidResults })
+                        }
+                    }
+                    .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("history.analyzePeriod")
                 }.buttonStyle(.borderless)
             }
             if model.periodCursor != nil {
@@ -403,7 +455,7 @@ struct HistoryEntryView: View {
                     DisclosureGroup(HistoryCopy.text("Saved plan details")) {
                         HistoryPeriodDetails(period: value.period, shopLabel: model.periodShopLabel)
                     }
-                    if model.canEditSelectedPeriod {
+                    if permitsPaidResults, model.canEditSelectedPeriod {
                         Button(HistoryCopy.text("Edit this period plan")) { model.editSelectedPeriod() }
                             .frame(minHeight: 44)
                     }
@@ -425,9 +477,9 @@ struct HistoryEntryView: View {
         } else if model.periodAnalysis == nil, let selected = model.selectedPeriod {
             Section(HistoryCopy.text("Saved raw plan · no calculated balance")) {
                 HistoryPeriodDetails(period: selected.period, shopLabel: model.periodShopLabel)
-                Text(HistoryCopy.text("This raw record does not calculate a remaining balance or establish current membership."))
+                Text(HistoryCopy.text("This raw record does not calculate a remaining balance. Check the dated amounts before planning another shop."))
                     .font(.footnote)
-                if model.canEditSelectedPeriod {
+                if permitsPaidResults, model.canEditSelectedPeriod {
                     Button(HistoryCopy.text("Edit this period plan")) { model.editSelectedPeriod() }
                         .frame(minHeight: 44)
                 }
@@ -463,9 +515,9 @@ struct HistoryEntryView: View {
                 .focused($focusedAmount, equals: .budget)
             TextField(HistoryCopy.currencyLabel("Reserve already excluded, optional %@", currency: currency.rawValue), text: periodField(\.excludedReserve)).keyboardType(.decimalPad)
                 .focused($focusedAmount, equals: .excludedReserve)
-            Text(HistoryCopy.text("The budget is already net of the excluded reserve. The reserve is explanatory and will not be subtracted twice."))
+            Text(HistoryCopy.text("Enter what you can spend after setting money aside. The reserve is shown for reference and will not be subtracted again."))
                 .font(.footnote)
-            Text(HistoryCopy.text("This is a shop-plan envelope, not a posting-date statement. Later credits for assigned shops remain part of their entered evidence."))
+            Text(HistoryCopy.text("Totals follow the shops you assign, including any later credits recorded for those shops."))
                 .font(.footnote)
         }.disabled(model.busy)
         Section(HistoryCopy.text("Assigned shops")) {
@@ -547,7 +599,7 @@ struct HistoryEntryView: View {
                 Task {
                     let observationID: String?
                     if case .observation(let value) = reviewed { observationID = value.id } else { observationID = nil }
-                    await model.applyReviewed()
+                    await model.applyReviewed(permitsPeriod: { permitsPaidResults })
                     if let observationID, model.selectedObservation?.id == observationID { editingObservation = false }
                 }
             }
@@ -745,7 +797,8 @@ private struct HistoryBasketComparisonGate: View {
     @Environment(\.scenePhase) private var scenePhase
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { tick in
-            let permitted = model.canReadPaidHistory(context: membership.model?.context, snapshot: membership.model?.state.snapshot, at: tick.date)
+            let permitted = membership.model?.hasPaidAccess == true &&
+                model.canReadPaidHistory(context: membership.model?.context, snapshot: membership.model?.state.snapshot, at: tick.date)
             Group {
                 if scenePhase == .active, model.currentGeneration == generation, permitted { HistoryBasketComparisonView(model: model) }
                 else { Text(dinnerText("Planning access changed or expired. Reconnect and review again.")) }

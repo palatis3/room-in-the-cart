@@ -216,11 +216,14 @@ struct PickupRecipientSection: View {
     var body: some View {
         if allowed, let journey = model.journey, let copy = model.handoffCopy(channel: channel, versionID: versionID, language: language) {
             Section(pTr("Recipient and version")) {
-                TextField(pTr("Recipient (for explicit sent history)"), text: $recipient)
-                    .accessibilityIdentifier("handoffRecipient")
-                    .focused($recipientFocused)
-                    .onSubmit { recipientFocused = false }
-                    .textInputAutocapitalization(.words).autocorrectionDisabled().submitLabel(.done)
+                WorkingField(recoveryText("Recipient for your records"), onTitleTap: { recipientFocused = true }) {
+                    TextField("", text: $recipient)
+                        .textFieldStyle(WorkingInputStyle())
+                        .accessibilityIdentifier("handoffRecipient")
+                        .focused($recipientFocused)
+                        .onSubmit { recipientFocused = false }
+                        .textInputAutocapitalization(.words).autocorrectionDisabled().submitLabel(.done)
+                }
                 let savedRecipients = Set((journey.recipientSends ?? []).filter { $0.channel == channel }.map(\.recipient)).sorted()
                 if !savedRecipients.isEmpty {
                     Menu(pTr("Choose a saved recipient")) {
@@ -253,9 +256,15 @@ struct PickupRecipientSection: View {
                 }
                 Text(pTr("A sent version does not prove receipt or acknowledgment. Cancelling share does not mark it sent."))
                 if current {
-                    if canCompareVersions {
+                    if canCompareVersions, let last, let previous = model.handoffCopy(
+                        channel: channel, versionID: last.versionID, language: last.language
+                    ), previous.language == copy.language, !previous.needsPrivateReview, !copy.needsPrivateReview {
+                        Text(recoveryText("To compare changes, confirm the last copy went to this person. Otherwise you’ll get the full instructions."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
                         Toggle(pTr("I know the previous copy went to this recipient"), isOn: $destinationConfirmed)
-                            .disabled(name.isEmpty || last == nil)
+                    } else {
+                        Text(recoveryText("Review the full instructions. You can copy them without a paid plan."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
                     if copy.needsPrivateReview {
                         Toggle(pTr("Include the saved custom or private wording in this correction"), isOn: $privateWordingConfirmed)
@@ -286,11 +295,18 @@ struct PickupRecipientSection: View {
                 privateWordingConfirmed = false
                 resetReview()
             }
-            .onChange(of: language) { _, _ in destinationConfirmed = false; resetReview() }
+            .onChange(of: journey.lastSend(channel, recipient: name)) { _, _ in
+                destinationConfirmed = false
+                privateWordingConfirmed = false
+                resetReview()
+            }
+            .onChange(of: language) { _, _ in destinationConfirmed = false; privateWordingConfirmed = false; resetReview() }
             .onChange(of: recipient) { _, _ in destinationConfirmed = false; privateWordingConfirmed = false; resetReview() }
             .onChange(of: destinationConfirmed) { _, _ in resetReview() }
             .onChange(of: privateWordingConfirmed) { _, _ in reviewRevision = nil }
-            .onChange(of: scenePhase) { _, value in if value != .active { privateWordingConfirmed = false; resetReview() } }
+            .onChange(of: scenePhase) { _, value in
+                if value != .active { destinationConfirmed = false; privateWordingConfirmed = false; resetReview() }
+            }
             .onReceive(model.cookLedgerRevisions) { _ in if channel == .cook { resetReview() } }
         }
     }

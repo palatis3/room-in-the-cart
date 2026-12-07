@@ -6,16 +6,21 @@ private actor IdeaServiceFixture: SharedMealIdeasServing {
     var page: SharedMealIdeaPage
     var lost = false
     var readDenied = false
+    var missingSeat = false
     var requests: [SharedMealIdeaWrite] = []
     var onRead: (@Sendable () async -> Void)?
     init(page: SharedMealIdeaPage) { self.page = page }
     func setLost(_ value: Bool) { lost = value }
     func denyRead() { readDenied = true }
+    func setMissingSeat(_ missing: Bool) { missingSeat = missing }
     func readHook(_ hook: @escaping @Sendable () async -> Void) { onRead = hook }
     func sent() -> [SharedMealIdeaWrite] { requests }
     func sharedMealIdeas(shopID: UUID) async throws -> SharedMealIdeaPage {
         await onRead?()
         if readDenied { throw ClientError.accessEnded }
+        if missingSeat {
+            throw ClientError.service(status: 403, code: "membership_inactive", correlationID: nil, retryAfter: nil)
+        }
         return page
     }
     func writeSharedMealIdea(shopID: UUID, request: SharedMealIdeaWrite) async throws -> SharedMealIdeaReceipt {
@@ -30,6 +35,24 @@ private actor IdeaServiceFixture: SharedMealIdeasServing {
     private func page(_ scope: SharedMealChangeScope) throws -> SharedMealIdeaPage {
         try JSONDecoder().decode(SharedMealIdeaPage.self, from: JSONSerialization.data(withJSONObject: ["shopId":scope.shopID.uuidString,"shopRevision":1,"authorityEpoch":1,"grantRevision":1,"shopper":false,"ideas":[]]))
     }
+    func testIdeaEditorClosesForMissingSeatAndRestoresAfterAuthorizedRefreshWithoutWriting() async throws {
+        let scope = scope(), service = IdeaServiceFixture(page: try page(scope))
+        let model = SharedMealIdeaModel(scope: scope, service: service, runtime: { scope })
+        await model.load()
+        XCTAssertNotNil(model.page)
+        await service.setMissingSeat(true)
+        await model.load()
+        XCTAssertNil(model.page)
+        XCTAssertEqual(model.notice, ht("Ask the purchaser to check your planning seat, then refresh. The shopper manages meal access for this pickup."))
+        await model.write(ideaID: UUID(), draft: draft(), approve: false, reviewed: false)
+        await service.setMissingSeat(false)
+        await model.load()
+        XCTAssertNotNil(model.page)
+        XCTAssertNil(model.notice)
+        let requests = await service.sent()
+        XCTAssertTrue(requests.isEmpty)
+    }
+
     func testForeignDraftFollowsTheAuthorizedRowAndDoesNotBecomeALocalDraftAfterDeniedRefresh() async throws {
         let scope = scope(), planner = UUID(), ideaID = UUID()
         func returnedPage(_ actor: UUID, _ revision: Int, _ title: String) throws -> SharedMealIdeaPage {

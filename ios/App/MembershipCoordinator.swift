@@ -65,6 +65,7 @@ enum MembershipSessionEvent: Equatable { case projection, identity, lock }
     private weak var source: (any MembershipSessionSource)?
     private var changes: AnyCancellable?
     private var modelChanges: AnyCancellable?
+    private var seatChanges: AnyCancellable?
     private var activeSession: MembershipSession?
     private var loadingTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
@@ -161,6 +162,7 @@ enum MembershipSessionEvent: Equatable { case projection, identity, lock }
         loadingTask?.cancel(); loadingTask = nil
         refreshTask?.cancel(); refreshTask = nil
         modelChanges?.cancel(); modelChanges = nil
+        seatChanges?.cancel(); seatChanges = nil
         model?.stop(); model = nil
         activeSession = nil
         isLoading = false
@@ -202,6 +204,13 @@ enum MembershipSessionEvent: Equatable { case projection, identity, lock }
                         self.stop()
                         self.failure = true
                     }
+                }
+                // An unanswered removal suspends this adult’s paid access
+                // before a new snapshot exists. A failed write can also restore
+                // that access after the unchanged snapshot was already emitted.
+                self.seatChanges = fresh.$seatUpdate.removeDuplicates().dropFirst().sink { [weak self] _ in
+                    guard let self, self.generation == current else { return }
+                    self.objectWillChange.send()
                 }
                 await fresh.start()
                 guard self.generation == current else { return }

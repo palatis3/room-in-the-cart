@@ -20,20 +20,19 @@ struct PickupMealRecoveryEntry: View {
     var body: some View {
         WorkingForm {
             PickupSaveStatus(model: model)
-            Section {
-                WorkingRecordHeading(recoveryText("Private pickup · Free manual recovery"),
-                                     detail: model.journey?.closedAt != nil
-                                     ? recoveryText("This pickup is closed. You can read its saved dinner instructions.")
-                                     : pTr("Review a replacement dinner using the food that came home. Saved orders and charges stay as recorded."),
-                                     systemImage: "fork.knife")
-            }
             if currentAuthority() != nil {
                 switch definitions {
                 case .success(let values):
-                    if values.isEmpty || (occurrenceID != nil && !values.contains(where: { $0.meal.id == occurrenceID })) { Text(recoveryText("No exactly linked dinner is available for replacement.")) }
-                    ForEach(values.filter { occurrenceID == nil || $0.meal.id == occurrenceID }, id: \.meal.id) { value in
+                    let visible = values.filter { occurrenceID == nil || $0.meal.id == occurrenceID }
+                    if visible.isEmpty {
+                        Text(recoveryText("No exactly linked dinner is available for replacement."))
+                    } else {
+                        pickupSummary(visible)
+                    }
+                    ForEach(visible, id: \.meal.id) { value in
                         Section(value.meal.title) {
-                            PickupRecoveryMealSummary(definition: value, allocation: model.stockAllocation, carryovers: model.journey?.awayCarryovers ?? [])
+                            PickupRecoveryMealSummary(definition: value, allocation: model.stockAllocation,
+                                                      carryovers: model.journey?.awayCarryovers ?? [], compact: true)
                             if model.journey?.mealRecovery?.domain.events.contains(where: { $0.request.target.id == value.meal.id }) == true {
                                 NavigationLink(recordsText("Cook this dinner")) {
                                     ChosenDinnerCookingEntry(ledger: ledger, pickup: model, shopID: pickupID, mealID: value.meal.id) {
@@ -66,19 +65,25 @@ struct PickupMealRecoveryEntry: View {
                                             .id(leaseID)
                                     }.accessibilityIdentifier("mealRecovery.undo." + value.meal.id.uuidString)
                                 }
-                                NavigationLink(recoveryText("Replace this whole dinner")) {
+                                let manualTitle = recoveryText("Write a replacement")
+                                let manualLabel = String.localizedStringWithFormat(recoveryText("Replace %@"), value.meal.title)
+                                NavigationLink(manualTitle) {
                                     PickupMealRecoveryEditor(model: model, original: value,
                                         currentAuthority: currentAuthority)
                                         .id(leaseID)
-                                }.accessibilityLabel(String.localizedStringWithFormat(recoveryText("Replace %@"), value.meal.title))
+                                }.accessibilityLabel(manualLabel)
+                                    .accessibilityInputLabels([Text(manualTitle), Text(manualLabel)])
                                     .accessibilityIdentifier("mealRecovery.target." + value.meal.id.uuidString)
                                 if let carryoverPlanner {
                                     DinnerAwayCarryoverLink(model: carryoverPlanner, occurrenceID: value.meal.id)
                                 }
                                 if membership.model?.hasPaidAccess == true {
-                                    NavigationLink(dinnerText("Recover with an accepted dinner")) {
+                                    let acceptedTitle = recoveryText("Choose an accepted dinner")
+                                    let acceptedLabel = String.localizedStringWithFormat(recoveryText("Choose an accepted dinner for %@"), value.meal.title)
+                                    NavigationLink(acceptedTitle) {
                                         acceptedDinners(for: value)
-                                    }.accessibilityLabel(String.localizedStringWithFormat(recoveryText("Choose an accepted dinner for %@"), value.meal.title))
+                                    }.accessibilityLabel(acceptedLabel)
+                                        .accessibilityInputLabels([Text(acceptedTitle), Text(acceptedLabel)])
                                         .accessibilityIdentifier("mealRecovery.accepted." + value.meal.id.uuidString)
                                 }
                             }
@@ -103,11 +108,53 @@ struct PickupMealRecoveryEntry: View {
         .onChange(of: ledger.shop?.revisionID) { _, _ in rotateLease() }
         .onChange(of: ledger.sourceWorkspaceID) { _, _ in rotateLease() }
     }
+    @ViewBuilder private func pickupSummary(_ meals: [PickupRecoveryMealDefinition]) -> some View {
+        let paid = membership.model?.hasPaidAccess == true
+        let closed = model.journey?.closedAt != nil
+        Section {
+            if closed {
+                WorkingRecordHeading(recoveryText("Saved dinners"),
+                    detail: recoveryText("This pickup is closed. You can read its saved dinner instructions."),
+                    systemImage: "book.closed")
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(recoveryText("Private pickup"))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                    Text(firstShortage(meals) ?? recoveryText("Check the food for each dinner"))
+                        .font(.system(.title2, design: .serif, weight: .semibold))
+                        .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(recoveryText(paid
+                        ? "Use an accepted dinner with your plan or write a replacement for free."
+                        : "Manual changes are free. You can read saved instructions. Choosing an accepted dinner needs paid access."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                        .accessibilityIdentifier(paid ? "mealRecovery.savedAccess" : "mealRecovery.manualAccess")
+                }
+            }
+        }
+    }
+
+    private func firstShortage(_ meals: [PickupRecoveryMealDefinition]) -> String? {
+        guard let allocation = model.stockAllocation else { return nil }
+        for definition in meals {
+            for item in definition.meal.ingredients {
+                guard let coverage = allocation.demands.first(where: { $0.id == item.need.id }),
+                      let amount = coverage.shortfall, amount > .zero else { continue }
+                return String.localizedStringWithFormat(recoveryText("%@ · Short %@ of %@"),
+                    definition.meal.title, pQuantity(amount, unit: coverage.unit), item.foodName)
+            }
+        }
+        return nil
+    }
+
     private func acceptedDinners(for original: PickupRecoveryMealDefinition) -> some View {
         let library = ledger.workspace.dinnerPlanning.acceptedDinners.filter(\.acceptedFallback)
         return WorkingForm {
             if acceptedAuthority() != nil {
-                if library.isEmpty { Text(dinnerText("No household dinner is marked as an accepted fallback.")) }
+                WorkingRecordHeading(original.meal.title,
+                    detail: recoveryText("Choose a dinner to check its ingredients and portions."),
+                    systemImage: "book")
+                if library.isEmpty { Text(recoveryText("No accepted dinners yet. Go back to write a replacement.")) }
                 ForEach(library) { dinner in
                     NavigationLink(dinner.template.title) {
                         if let draft = try? PickupRecoveryDraft(original, using: dinner.template) {
@@ -120,7 +167,7 @@ struct PickupMealRecoveryEntry: View {
                     }
                 }
             } else { Text(dinnerText("This assisted tool requires paid access. Manual dinner editing remains available.")) }
-        }.navigationTitle(dinnerText("Accepted fallbacks"))
+        }.navigationTitle(recoveryText("Accepted dinners"))
     }
     private func acceptedAuthority() -> PickupRecoveryAuthority? {
         guard membership.model?.hasPaidAccess == true, var authority = currentAuthority() else { return nil }
@@ -228,25 +275,17 @@ private struct PickupRecoveryMealSummary: View {
     let definition: PickupRecoveryMealDefinition
     let allocation: StockAllocationResult?
     let carryovers: [AwayCarryoverRecord]
+    var compact = false
+    @Environment(\.locale) private var locale
     var body: some View {
         let meal = definition.meal
-        LabeledContent(recoveryText("Servings"), value: meal.servings.description)
-        if let day = meal.scheduledDay { Text(day.iso8601) }
-        Text(meal.timeZoneID)
-        Text(meal.due.map { recoveryText("Needed by") + ": " + recoveryDate($0, zone: meal.timeZoneID) }
-            ?? recoveryText("Deadline unknown · timing remains conditional"))
-        ForEach(definition.groups) { group in
-            Text(group.name + ": " + group.servings.description +
-                (group.isProtected ? " · " + recoveryText("Protected") : ""))
-        }
-        if !meal.exclusions.isEmpty { Text(recoveryText("Keep these exclusions") + ": " + pExclusions(meal.exclusions)) }
         ForEach(meal.ingredients, id: \.need.id) { item in
             VStack(alignment: .leading, spacing: 6) {
                 Text(item.foodName + " · " + pQuantity(item.need.amount))
                 if item.need.priority == .protected { Text(recoveryText("Protected · unchanged")) }
                 if let rule = definition.ingredientRules.first(where: { $0.needID == item.need.id }) {
                     if !rule.notes.isEmpty { Text(rule.notes) }
-                    if !rule.exclusions.isEmpty { Text(recoveryText("Keep these exclusions") + ": " + pExclusions(rule.exclusions)) }
+                    if !rule.exclusions.isEmpty { Text(recoveryText("Keep these exclusions") + ": " + pExclusions(rule.exclusions)).fixedSize(horizontal: false, vertical: true) }
                 }
                 let transfers = carryovers.filter { $0.intent.sourceNeed.id == item.need.id && ($0.phase == .completed || $0.phase == .reserved) }
                 ForEach(transfers) { record in
@@ -257,6 +296,43 @@ private struct PickupRecoveryMealSummary: View {
             }.accessibilityElement(children: .combine)
                 .accessibilityIdentifier("mealRecovery.need." + item.need.id.uuidString)
         }
+        LabeledContent(recoveryText("Servings"), value: meal.servings.description)
+        if let day = meal.scheduledDay {
+            Text(DinnerWeekDate.label(day, locale: locale))
+        }
+        if !compact || meal.due != nil { zone }
+        if let deadline = meal.due {
+            Text(recoveryText("Needed by") + ": " + recoveryDate(deadline, zone: meal.timeZoneID))
+        } else {
+            Text(compact ? recoveryText("No deadline saved") : recoveryText("Deadline unknown · timing remains conditional"))
+        }
+        ForEach(definition.groups) { group in
+            Text(group.name + ": " + group.servings.description +
+                (group.isProtected ? " · " + recoveryText("Protected") : ""))
+        }
+        if !meal.exclusions.isEmpty { Text(recoveryText("Keep these exclusions") + ": " + pExclusions(meal.exclusions)).fixedSize(horizontal: false, vertical: true) }
+        if compact {
+            DisclosureGroup {
+                if meal.due == nil { zone }
+                preparation
+            } label: {
+                Text(recoveryText("Prep time and notes"))
+                    .frame(minHeight: 44, alignment: .leading)
+            }
+            .accessibilityIdentifier("mealRecovery.prep." + meal.id.uuidString)
+        } else {
+            preparation
+        }
+    }
+
+    private var zone: some View {
+        let meal = definition.meal
+        return Text(meal.scheduledDay.map { DinnerWeekDate.zoneLabel($0, locale: locale) } ?? meal.timeZoneID)
+            .font(.subheadline).foregroundStyle(Theme.secondary)
+    }
+
+    @ViewBuilder private var preparation: some View {
+        let meal = definition.meal
         if let minutes = meal.remainingElapsedMinutes {
             Text(pTr("Saved elapsed preparation minutes") + ": " + String(minutes))
         } else { Text(pTr("Remaining preparation time unknown")) }
@@ -289,7 +365,13 @@ private struct PickupMealRecoveryEditor: View {
     @State private var draftAuthority: PickupRecoveryAuthority?
     @State private var draft: PickupRecoveryDraft
     @State private var review: PickupMealRecoveryReview?
-    @State private var error: String?
+    private struct PreviewFailure: Identifiable {
+        let id = UUID()
+        let message: String
+    }
+    @State private var previewFailure: PreviewFailure?
+    @State private var lastFocusedFailure: UUID?
+    @AccessibilityFocusState private var failureFocus: UUID?
     @State private var agreesTrip = false
     @State private var agreesRepeat = false
     @State private var acceptsUnresolved = false
@@ -305,28 +387,62 @@ private struct PickupMealRecoveryEditor: View {
         _draftAuthority = State(initialValue: currentAuthority())
     }
     var body: some View {
+        ScrollViewReader { scroll in
+            editorForm
+                .task(id: previewFailure?.id) {
+                    guard let failure = previewFailure else { return }
+                    // The form inserts the row after the failed attempt. Scroll to its
+                    // leading edge so even a long translation starts above the inset.
+                    await Task.yield()
+                    guard !Task.isCancelled, previewFailure?.id == failure.id else { return }
+                    scroll.scrollTo(failure.id, anchor: .top)
+                }
+        }
+    }
+
+    private var editorForm: some View {
         WorkingForm {
             PickupSaveStatus(model: model)
             if liveAuthority() == nil {
                 Text(recoveryText("Return to the same unlocked private pickup to review its dinners."))
             } else if applied {
                 Section {
+                    let current = try? model.recoveryDefinitions().first(where: { $0.meal.id == original.meal.id })
+                    if let current {
+                        Text(current.meal.title).font(.system(.title2, design: .serif, weight: .semibold)).foregroundStyle(Theme.ink)
+                    }
                     Text(recoveryText("Dinner replacement saved. The original purchase is unchanged."))
                         .accessibilityFocused($resultFocused).accessibilityIdentifier("mealRecovery.saved")
-                    if let current = try? model.recoveryDefinitions().first(where: { $0.meal.id == original.meal.id }) {
+                    if let current {
                         PickupRecoveryMealSummary(definition: current, allocation: model.stockAllocation, carryovers: model.journey?.awayCarryovers ?? [])
                     }
                 }
             } else if let review {
                 reviewSections(review)
             } else {
+                if let failure = previewFailure {
+                    Text(failure.message)
+                        .foregroundStyle(Theme.error)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .listRowBackground(Color("error_surface"))
+                        .accessibilityIdentifier("mealRecovery.error")
+                        .accessibilityFocused($failureFocus, equals: failure.id)
+                        .id(failure.id)
+                        .task(id: failure.id) {
+                            // Focus announces the visible message once per attempt,
+                            // including consecutive failures with identical wording.
+                            await Task.yield()
+                            guard !Task.isCancelled, previewFailure?.id == failure.id,
+                                  lastFocusedFailure != failure.id else { return }
+                            lastFocusedFailure = failure.id
+                            failureFocus = failure.id
+                        }
+                }
                 editorSections
             }
-            if let error {
-                Text(error).foregroundStyle(Theme.error).listRowBackground(Color("error_surface"))
-                    .accessibilityIdentifier("mealRecovery.error")
-            }
         }
+        // Each step starts at its own heading, even after scrolling a long editor.
+        .id(applied ? "saved" : review == nil ? "edit" : "review")
         .navigationTitle(recoveryText("Replace a whole dinner"))
         .environment(\.timeZone, TimeZone(identifier: original.meal.timeZoneID) ?? .current)
         .scrollDismissesKeyboard(.immediately)
@@ -352,17 +468,22 @@ private struct PickupMealRecoveryEditor: View {
             resultFocused = true
         }
         .onChange(of: draft.rows) { _, _ in draft.identityReviewed = false }
+        .onChange(of: draft) { _, _ in previewFailure = nil }
     }
     @ViewBuilder private var editorSections: some View {
-        Section(recoveryText("Original current dinner")) {
-            PickupRecoveryMealSummary(definition: original, allocation: model.stockAllocation, carryovers: model.journey?.awayCarryovers ?? [])
+        Section {
+            WorkingRecordHeading(original.meal.title,
+                detail: recoveryText("Check what each meal still needs. Your order and charges stay the same."),
+                systemImage: "fork.knife")
+            DisclosureGroup(recoveryText("Current dinner")) {
+                PickupRecoveryMealSummary(definition: original, allocation: model.stockAllocation, carryovers: model.journey?.awayCarryovers ?? [])
+            }.disclosureGroupStyle(LabeledFormDisclosureStyle(identifier: "mealRecovery.original"))
         }
-        Section(draft.template == nil ? recoveryText("Manual replacement") : dinnerText("Accepted fallbacks")) {
+        Section(draft.template == nil ? recoveryText("Manual replacement") : recoveryText("Accepted dinner")) {
             if let template = draft.template {
                 Text(template.title).font(.headline)
                 if !template.notes.isEmpty { Text(template.notes) }
                 if let url = template.sourceURL { Text(url).textSelection(.enabled) }
-                if !template.exclusions.isEmpty { Text(recoveryText("Keep these exclusions") + ": " + pExclusions(template.exclusions)) }
                 if let minutes = template.leadTimeMinutes { Text(pTr("Required advance preparation (minutes)") + ": " + String(minutes)) }
             } else {
                 field("Dinner title", text: $draft.title, id: "title")
@@ -372,6 +493,8 @@ private struct PickupMealRecoveryEditor: View {
                 field("Recipe source URL (optional)", text: $draft.sourceURL, id: "source")
                 Text(recoveryText("This is a new manual dinner version. It does not edit the reusable recipe. Serving groups, protected portions and saved exclusions remain in force."))
             }
+            let exclusions = Array(Set(original.meal.exclusions + (draft.template?.exclusions ?? []))).sorted()
+            if !exclusions.isEmpty { Text(recoveryText("Keep these exclusions") + ": " + pExclusions(exclusions)).fixedSize(horizontal: false, vertical: true) }
             ForEach(draft.rows) { row in
                 ingredient(row)
             }
@@ -380,10 +503,11 @@ private struct PickupMealRecoveryEditor: View {
                     .foregroundStyle(Theme.action)
             }
         }
-        Section(recoveryText("Timing and explicit agreements")) {
-            field("Remaining elapsed preparation minutes (optional)", text: $draft.minutes, id: "minutes")
+        Section(recoveryText("Time and review")) {
+            field("Minutes left to prep", text: $draft.minutes, id: "minutes")
                 .keyboardType(.numberPad)
-            Text(recoveryText("Include thawing, soaking and marinating in the remaining elapsed time. Unknown preparation or deadline stays conditional."))
+            Text(recoveryText("Count thawing, soaking and marinating. Leave time blank if you’re unsure."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             Toggle(recoveryText("Required advance preparation is already complete"), isOn: $draft.advanceComplete)
             if original.meal.due == nil {
                 Toggle(recoveryText("I can confirm this previously unknown deadline"), isOn: $draft.confirmsDeadline)
@@ -394,34 +518,49 @@ private struct PickupMealRecoveryEditor: View {
                     if reviewed { focused = nil }
                 }
             Toggle(recoveryText("This replacement proposes an extra trip"), isOn: $draft.proposesTrip)
-            Text(recoveryText("Agreeing to a trip does not add stock or confirm a delivery."))
+            if draft.proposesTrip {
+                Text(recoveryText("Agreeing to a trip does not add stock or confirm a delivery."))
+            }
             if !draft.identityReviewed { previewButton }
         }
     }
     @ViewBuilder private func ingredient(_ row: PickupRecoveryDraft.Ingredient) -> some View {
         let fields = dinnerDraftBinding(row, in: $draft.rows)
         VStack(alignment: .leading, spacing: 10) {
-            Text(draft.groupName(row.groupID)).font(.headline)
+            Text(draft.groupName(row.groupID)).font(.headline).fixedSize(horizontal: false, vertical: true)
             if draft.template != nil {
-                Text(row.name)
-                if let quantity = try? DinnerEntry.quantity(row.amount, unit: row.unit) { Text(pQuantity(quantity)) }
-                if !row.notes.isEmpty { Text(row.notes) }
+                Text(row.name).fixedSize(horizontal: false, vertical: true)
+                if let quantity = try? DinnerEntry.quantity(row.amount, unit: row.unit) { Text(pQuantity(quantity)).fixedSize(horizontal: false, vertical: true) }
+                if !row.notes.isEmpty { Text(row.notes).fixedSize(horizontal: false, vertical: true) }
             } else {
                 field("Food name", text: fields.name, id: row.id.uuidString + ".name")
             }
-            Picker(recoveryText("Reviewed matching food"), selection: fields.foodID) {
-                Text(recoveryText("No confirmed matching food · unresolved")).tag(UUID?.none)
-                ForEach(model.recoveryStockMatches) { Text($0.name).tag(Optional($0.id)) }
-            }
+            let matches = model.recoveryStockMatches
+            PickupChoiceRow(title: recoveryText("Reviewed matching food"), selection: fields.foodID,
+                options: [(nil, recoveryText("No match yet"))] + matches.map { (Optional($0.id), $0.name) })
             if draft.template == nil {
                 field("Required usable amount", text: fields.amount, id: row.id.uuidString + ".amount")
                     .keyboardType(.decimalPad)
-                Picker(recoveryText("Usable unit"), selection: fields.unit) {
-                    ForEach(UnitOfMeasure.allCases, id: \.self) { Text(pTr($0.rawValue)).tag($0) }
-                }
+                PickupChoiceRow(title: recoveryText("Usable unit"), selection: fields.unit,
+                    options: UnitOfMeasure.allCases.map { ($0, dinnerUnit($0)) })
                 field("Ingredient notes", text: fields.notes, id: row.id.uuidString + ".notes", multiline: true)
             }
-            Text(recoveryText("Keep these exclusions") + ": " + row.requiredExclusions.joined(separator: ", "))
+        }
+        // A picker changing its value can compress a long all-in-one Form
+        // cell. Keep required exclusions independent of both editable rows.
+        if !row.requiredExclusions.isEmpty {
+            let names = row.requiredExclusions.joined(separator: "\n")
+            VStack(alignment: .leading, spacing: 6) {
+                Text(recoveryText("Keep these exclusions")).font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: names)
+                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("mealRecovery.requiredExclusions." + row.id.uuidString)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .contain)
+        }
+        VStack(alignment: .leading, spacing: 10) {
             field("Additional exclusions, one per line", text: fields.extraExclusions,
                   id: row.id.uuidString + ".exclusions", multiline: true)
             if draft.template == nil {
@@ -434,11 +573,11 @@ private struct PickupMealRecoveryEditor: View {
         }
     }
     @ViewBuilder private func reviewSections(_ value: PickupMealRecoveryReview) -> some View {
-        Section(recoveryText("Before replacement")) {
-            Text(original.meal.title).font(.headline)
-            PickupRecoveryMealSummary(definition: original, allocation: value.domain.beforeAllocation, carryovers: model.journey?.awayCarryovers ?? [])
-        }
         Section(recoveryText("Review every current meal")) {
+            Text(String.localizedStringWithFormat(recoveryText("Replace %@ with %@"), original.meal.title, value.definition.meal.title))
+                .font(.system(.title2, design: .serif, weight: .semibold))
+                .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
             Text(recoveryText(value.domain.feasible ? "Confirmed food and entered preparation fit this deadline" : "Conditional replacement · unresolved food or timing stays open"))
                 .accessibilityFocused($resultFocused)
             Text(value.domain.request.reviewedAt.formatted())
@@ -463,6 +602,12 @@ private struct PickupMealRecoveryEditor: View {
                     Text(recoveryText("After") + ": " + recoveryCoverage(value.domain.afterAllocation.demands.first { $0.id == need.id }))
                 }
             }
+        }
+        Section {
+            DisclosureGroup(recoveryText("Before replacement")) {
+                Text(original.meal.title).font(.headline)
+                PickupRecoveryMealSummary(definition: original, allocation: value.domain.beforeAllocation, carryovers: model.journey?.awayCarryovers ?? [])
+            }.disclosureGroupStyle(LabeledFormDisclosureStyle(identifier: "mealRecovery.before"))
         }
         Section(recoveryText("Reviewed stock evidence")) {
             Text(recoveryText("Only confirmed stock available at the review time can cover a need. Future observations and planned trips do not add available food."))
@@ -515,9 +660,12 @@ private struct PickupMealRecoveryEditor: View {
         }
     }
     private func field(_ key: String, text: Binding<String>, id: String, multiline: Bool = false) -> some View {
-        workingTextField(recoveryText(key), text: text, axis: multiline ? .vertical : .horizontal)
-            .accessibilityLabel(recoveryText(key)).accessibilityIdentifier("mealRecovery." + id)
-            .focused($focused, equals: id)
+        WorkingField(recoveryText(key), onTitleTap: { focused = id }) {
+            TextField("", text: text, axis: multiline ? .vertical : .horizontal)
+                .textFieldStyle(WorkingInputStyle())
+                .accessibilityIdentifier("mealRecovery." + id)
+                .focused($focused, equals: id)
+        }
     }
     private func confirmed(_ value: PickupMealRecoveryReview) -> PickupMealRecoveryReview {
         var approved = value
@@ -529,7 +677,7 @@ private struct PickupMealRecoveryEditor: View {
         return authority
     }
     private var previewButton: some View {
-        Button(recoveryText("Preview whole-dinner replacement")) { preview() }
+        Button(recoveryText("Preview changes")) { preview() }
             .buttonStyle(PrimaryAction()).disabled(!draft.identityReviewed || model.hasPendingSave)
             .accessibilityIdentifier("mealRecovery.preview")
     }
@@ -542,10 +690,85 @@ private struct PickupMealRecoveryEditor: View {
                 confirmedUnknownDeadline: draft.confirmsDeadline ? draft.deadline : nil,
                 agreesToRepeat: false, proposesExtraTrip: draft.proposesTrip,
                 agreesToExtraTrip: false, acceptsUnresolved: false, authority: authority)
-            error = nil; effectsReviewed = false; resultFocused = true
+            previewFailure = nil; effectsReviewed = false; resultFocused = true
             agreesRepeat = false; agreesTrip = false; acceptsUnresolved = false
         } catch {
-            self.error = recoveryText("Review the complete dinner, amounts, food matches, preserved exclusions and agreements. If the pickup changed, return and open the current dinner again.")
+            previewFailure = PreviewFailure(message: previewMessage(for: error))
+        }
+    }
+
+    private func previewMessage(for error: Error) -> String {
+        switch error {
+        case PickupMealRecoveryError.stale, PickupMealRecoveryError.sourceChanged,
+             PickupMealRecoveryError.metadataChanged, PickupMealRecoveryError.forbidden,
+             PickupMealRecoveryError.unavailable, MealRecoveryError.stale:
+            return recoveryText("Go back and reopen this dinner to check the latest pickup.")
+        case MealRecoveryError.protectedAllocation:
+            return recoveryText("Keep the portions set aside for other meals. Check the amounts.")
+        default:
+            if !draft.minutes.isEmpty, (try? DinnerEntry.minutes(draft.minutes)) == nil {
+                return recoveryText("Check the prep time. Use whole minutes or leave it blank.")
+            }
+            return recoveryText("Check the dinner name, food matches, quantities and exclusions before previewing again.")
+        }
+    }
+}
+
+/// Long food names and unset choices need the same width as the surrounding form.
+/// A cancelled sheet leaves the original selection and review state untouched.
+struct PickupChoiceRow<Value: Hashable>: View {
+    let title: String
+    @Binding var selection: Value
+    let options: [(Value, String)]
+    @State private var choosing = false
+
+    var body: some View {
+        let value = options.first { $0.0 == selection }?.1 ?? recoveryText("Unresolved")
+        Button { choosing = true } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.subheadline).foregroundStyle(Theme.secondary)
+                Text(value).font(.body.weight(.medium)).foregroundStyle(Theme.action)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
+        .sheet(isPresented: $choosing) {
+            NavigationStack {
+                WorkingForm {
+                    Section {
+                        ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                            Button {
+                                selection = option.0
+                                choosing = false
+                            } label: {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(option.1).fixedSize(horizontal: false, vertical: true)
+                                    if option.0 == selection {
+                                        Spacer(minLength: 4)
+                                        Image(systemName: "checkmark").accessibilityHidden(true)
+                                    }
+                                }
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(option.1)
+                            .accessibilityAddTraits(option.0 == selection ? .isSelected : [])
+                        }
+                    } header: { Text(title).fixedSize(horizontal: false, vertical: true) }
+                }
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(pTr("Cancel")) { choosing = false }
+                    }
+                }
+            }
         }
     }
 }

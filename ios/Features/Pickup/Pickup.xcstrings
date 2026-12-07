@@ -1397,13 +1397,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A sent version does not prove receipt or acknowledgment. Cancelling share does not mark it sent."
+            "value": "Mark a copy sent only after sending it. This doesn’t confirm receipt."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una versión enviada no prueba su recepción ni confirmación. Cancelar no la marca como enviada."
+            "value": "Marca la copia como enviada solo después de enviarla. Esto no confirma que la hayan recibido."
           }
         }
       }
@@ -9035,13 +9035,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "How to share this instruction"
+            "value": "Sharing options"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cómo compartir esta instrucción"
+            "value": "Opciones para compartir"
           }
         }
       }
@@ -9051,13 +9051,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save or share a dated copy below, or prepare a separate current shared view. A dated copy stays as sent; a current view can expire or be revoked."
+            "value": "A dated copy stays as sent. A separate shared view can expire or be revoked."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guarda o comparte abajo una copia con fecha, o prepara por separado una vista compartida actual. La copia con fecha queda como se envió; la vista actual puede vencer o revocarse."
+            "value": "La copia con fecha queda como se envió. La vista compartida es independiente y puede vencer o revocarse."
           }
         }
       }

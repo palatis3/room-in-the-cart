@@ -998,7 +998,12 @@ import UIKit
         let corrected = app.textFields["quote.second.eligibilityTerms"]
         tap(corrected)
         XCTAssertEqual(corrected.value as? String, "Card price")
-        corrected.typeText(" with membership")
+        // A center tap can put the caret between the two words. After
+        // focus, tap the empty end of this short, single-line field.
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        corrected.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        app.typeText(" with membership")
+        XCTAssertEqual(corrected.value as? String, "Card price with membership")
         tap(app.buttons["quoteKeyboardDone"])
         tapQuoteRow("Review two complete trips")
         reveal(second)

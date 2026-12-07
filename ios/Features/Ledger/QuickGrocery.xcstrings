@@ -1400,6 +1400,23 @@
           }
         }
       }
+    },
+    "Showing %lld of %lld to buy. Open the shopping list for the rest.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing %lld of %lld to buy. Open the shopping list for the rest."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se muestran %lld de %lld productos por comprar. Abre la lista de compras para ver los demás."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

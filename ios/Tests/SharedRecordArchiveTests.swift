@@ -178,8 +178,8 @@ final class SharedRecordArchiveTests: XCTestCase {
         for locale in ["en_US", "es_US"] {
             let text = try SharedHistoryArchiveAdapter.readable(record, locale: Locale(identifier: locale))
             let spanish = locale == "es_US"
-            XCTAssertTrue(text.contains(spanish ? "Borrador · Cesta creada" : "Draft · Basket created"))
-            XCTAssertTrue(text.contains(spanish ? "Fijada · Cesta fijada" : "Frozen · Basket frozen"))
+            XCTAssertTrue(text.contains(spanish ? "Borrador · Canasta creada" : "Draft · Basket created"))
+            XCTAssertTrue(text.contains(spanish ? "Fijada · Canasta fijada" : "Frozen · Basket frozen"))
             XCTAssertTrue(text.contains(spanish ? "Realizada · Pedido realizado" : "Placed · Order placed"))
             XCTAssertTrue(text.contains(spanish ? "Alcance / límite: compra completa / USD 38.00 · compra completa" : "Scope / cap: whole checkout / USD 38.00 · whole checkout"))
             XCTAssertTrue(text.contains(spanish ? "Fictional market · Main · Estante de la tienda · Recogida" : "Fictional market · Main · Store shelf · Pickup"))

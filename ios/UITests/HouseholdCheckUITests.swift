@@ -180,6 +180,45 @@ import XCTest
         XCTAssertTrue(contains("Respuesta revisada").exists)
     }
 
+    func testCannotCheckKeepsAmountUnknownAndWithdrawalRequiresConfirmation() {
+        launch(spanish: false)
+        openPage()
+        choose("Question", option: "Check one ingredient")
+        choose("Grocery", option: "Arroz integral")
+        tap(app.buttons["adultChecks.send"])
+        counts("1/0/1/0")
+        switchTo("dani")
+        openPage()
+        tap(app.buttons["Can’t check"])
+        XCTAssertTrue(contains("The shopper will know the amount is still unknown.").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields["Amount on hand (optional)"].exists)
+        tap(app.buttons["Send reply"])
+        counts("1/1/2/0")
+        switchTo("shopper")
+        openPage()
+        XCTAssertTrue(contains("The amount at home is still unknown.").waitForExistence(timeout: 5))
+        for control in ["adultChecks.openGrocery", "Mark reply reviewed", "adultChecks.withdraw"] {
+            let action = app.buttons[control]
+            XCTAssertTrue(action.waitForExistence(timeout: 5), control)
+            XCTAssertGreaterThanOrEqual(action.frame.height, 44, control)
+        }
+        let withdrawal = app.alerts["Withdraw this question?"]
+        tap(app.buttons["adultChecks.withdraw"])
+        XCTAssertTrue(withdrawal.waitForExistence(timeout: 5))
+        XCTAssertTrue(contains("This removes the question and any reply").waitForExistence(timeout: 5))
+        tap(withdrawal.buttons["Cancel"])
+        XCTAssertTrue(withdrawal.waitForNonExistence(timeout: 5))
+        counts("1/1/2/0")
+        tap(app.buttons["adultChecks.withdraw"])
+        XCTAssertTrue(withdrawal.waitForExistence(timeout: 5))
+        tap(withdrawal.buttons["Withdraw question"])
+        counts("0/0/3/0")
+        XCTAssertTrue(contains("No questions for this trip yet.").waitForExistence(timeout: 5))
+        switchTo("dani")
+        openPage()
+        XCTAssertFalse(contains("Arroz integral").exists)
+    }
+
     func testCookingStepOfferedAndAcceptedInSpanish() {
         app.launchArguments = ["--ui-testing", "--adult-checks-fixture", "--cook-handoff-fixture", "-AppleLanguages", "(es)", "-AppleLocale", "es_MX"]
         app.launch()

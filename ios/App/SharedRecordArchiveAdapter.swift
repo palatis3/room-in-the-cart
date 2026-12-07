@@ -84,11 +84,11 @@ private struct SharedRecordText {
 
     func basketPurpose(_ purpose: String) -> String {
         switch purpose {
-        case "create": word("Basket created", "Cesta creada")
-        case "patch": word("Basket updated", "Cesta actualizada")
+        case "create": word("Basket created", "Canasta creada")
+        case "patch": word("Basket updated", "Canasta actualizada")
         case "decision": word("Request decision", "Decisión sobre una solicitud")
-        case "freeze": word("Basket frozen", "Cesta fijada")
-        case "reopen": word("Basket reopened", "Cesta reabierta")
+        case "freeze": word("Basket frozen", "Canasta fijada")
+        case "reopen": word("Basket reopened", "Canasta reabierta")
         case "placed": word("Order placed", "Pedido realizado")
         default: unknown
         }
@@ -116,7 +116,7 @@ extension SharedRecordArchiveAdapter {
             word("Saved date not supplied", "Fecha de guardado no indicada"),
             word("Tracked subtotals only; this record does not establish complete food coverage or free unbound supply.", "Solo subtotales registrados; este registro no confirma cobertura completa ni disponibilidad de alimentos sin vincular.")]
         if value.food.status == .reviewRequired { lines.append(word("Source data changed. Previous pack reviews were erased; review is required.", "Los datos de origen cambiaron. Se borraron las revisiones de paquetes anteriores; se necesita una nueva revisión.")) }
-        lines.append(word("Basket packages and prices", "Paquetes y precios de la cesta"))
+        lines.append(word("Basket packages and prices", "Paquetes y precios de la canasta"))
         for row in value.food.basket { lines.append("\(row.name) · \(row.packs) " + word(row.packs == 1 ? "pack" : "packs", row.packs == 1 ? "paquete" : "paquetes") + " · " + word("price per pack: ", "precio por paquete: ") + money(row.priceMinor)) }
         lines.append(word("Pack yield review", "Revisión del rendimiento por paquete"))
         for pack in value.food.packReview.values ?? [] {
@@ -212,14 +212,14 @@ extension SharedHistoryArchiveAdapter {
         }
         var lines = [w("Shared pickup history", "Historial de compra compartida"),
             w("Read-only copy. Household access and checkout authority are not restored.", "Copia de solo lectura. No restablece acceso al hogar ni permisos de compra."),
-            w("Includes saved basket and meal revisions, cook notes, deliveries, decisions and financial records. Live household access is not restored.", "Incluye revisiones guardadas de cestas y comidas, notas de cocina, entregas, decisiones y registros financieros. No restablece el acceso al hogar."),
+            w("Includes saved basket and meal revisions, cook notes, deliveries, decisions and financial records. Live household access is not restored.", "Incluye revisiones guardadas de canastas y comidas, notas de cocina, entregas, decisiones y registros financieros. No restablece el acceso al hogar."),
             w("Source household: ", "Hogar de origen: ") + value.origin.householdId.string,
             w("Source shop: ", "Compra de origen: ") + value.origin.shopId.string]
         func section(_ en: String, _ esText: String, _ count: Int) {
             lines.append("\n" + w(en, esText) + " (\(count))")
             if count == 0 { lines.append(w("No saved entries.", "No hay registros guardados.")) }
         }
-        section("Basket revisions", "Revisiones de la cesta", value.basketRevisions.count)
+        section("Basket revisions", "Revisiones de la canasta", value.basketRevisions.count)
         for basket in value.basketRevisions {
             let q = basket.quote
             func money(_ amount: Int?) -> String { copy.money(amount, currency: q.currency) }
@@ -319,7 +319,7 @@ extension SharedHistoryArchiveAdapter {
         if let history = value.foodHistory {
             section("Food allocation history", "Historial de asignación de alimentos", history.demandRevisions.count + history.trackingRevisions.count)
             for revision in history.demandRevisions {
-                lines.append(revision.recordedAt + " · " + w("Basket revision: ", "Revisión de la cesta: ") + String(revision.shopRevision))
+                lines.append(revision.recordedAt + " · " + w("Basket revision: ", "Revisión de la canasta: ") + String(revision.shopRevision))
                 if let predecessor = revision.predecessorRevision { lines.append(w("Previous food revision: ", "Revisión anterior de alimentos: ") + String(predecessor)) }
                 lines += graphLines(revision.graph, packs: revision.packReviews)
             }
@@ -327,7 +327,7 @@ extension SharedHistoryArchiveAdapter {
             for revision in history.trackingRevisions {
                 guard let currency = basketCurrencyByRevision[revision.shopRevision] else { throw ArchiveError.invalidIdentity }
                 let food = revision.food
-                lines.append(revision.recordedAt + " · " + w("Basket revision: ", "Revisión de la cesta: ") + String(revision.shopRevision))
+                lines.append(revision.recordedAt + " · " + w("Basket revision: ", "Revisión de la canasta: ") + String(revision.shopRevision))
                 lines += graphLines(food.graph, packs: food.packReviews)
                 for row in food.basket { lines.append(row.name + " · \(row.packs) " + w(row.packs == 1 ? "pack" : "packs", row.packs == 1 ? "paquete" : "paquetes") + " · " + copy.money(row.priceMinor, currency: currency)) }
                 for fact in food.catalog {

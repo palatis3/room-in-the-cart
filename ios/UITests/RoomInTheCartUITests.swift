@@ -1171,12 +1171,14 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertFalse(compose.isEnabled)
         XCTAssertGreaterThan(row.frame.width, app.frame.width / 2)
         let label = row.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
-        let thumb = row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
-        label.tap()
+        let mark = row.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5))
+        mark.tap()
         XCTAssertTrue(compose.wait(for: \.isEnabled, toEqual: true, timeout: 5))
-        thumb.tap()
+        XCTAssertEqual(row.value as? String, "1")
+        label.tap()
         XCTAssertTrue(compose.wait(for: \.isEnabled, toEqual: false, timeout: 5))
-        thumb.tap()
+        XCTAssertEqual(row.value as? String, "0")
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.79, dy: 0.5)).tap()
         XCTAssertTrue(compose.wait(for: \.isEnabled, toEqual: true, timeout: 5))
         tap(compose)
         let preview = app.staticTexts["tripShareBody"]
@@ -1302,10 +1304,13 @@ final class RoomInTheCartUITests: XCTestCase {
         }
         openRow("settings.help", from: "Configuración", to: "Ayuda")
         openRow("help.topic.household", from: "Ayuda", to: "Compartir en el hogar")
-        let route = "En Lista de compras, abre Opciones de la lista y luego Vista previa de la lista."
-        let share = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", route)).firstMatch
+        // SwiftUI can apply the guide's identifier to both text nodes. Find
+        // the instruction by the action the shopper will look for instead.
+        let share = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Vista previa de la lista")).firstMatch
         reveal(share)
+        XCTAssertTrue(share.label.hasPrefix("Agrega un producto primero. En Lista de compras, abre Opciones de la lista (…) y después Vista previa de la lista."))
         XCTAssertTrue(share.label.contains("revisa el mensaje antes de elegir un destinatario"))
+        XCTAssertTrue(share.label.contains("Podrá leerlo sin la app. Los cambios posteriores son privados."))
         screenshot("Spanish Help private list preview guidance")
 
         let permissions = app.buttons["help.householdPermissions"]

@@ -102,6 +102,50 @@ private final class SavedWeekUIFixture {
     }
 }
 private final class S17FixtureServer: @unchecked Sendable {
+    static var exercisesSeatChange: Bool {
+        #if targetEnvironment(simulator)
+        let flags = ProcessInfo.processInfo.arguments
+        return ["--ui-testing", "--shared-meal-fixture", "--saved-week-ui-fixture", "--week-seat-change"].allSatisfy(flags.contains)
+        #else
+        return false
+        #endif
+    }
+    private var seatRevision = 1
+    private var seated = true
+    private var previews = 0
+    private var confirmations = 0
+    private var steps = 0
+    private var delayedPreview: (() -> Bool)?
+    var previewWaiting: (() -> Void)?
+    var weekRequests: ((Int, Int) -> Void)?
+
+    func setSeat(_ assigned: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        guard Self.exercisesSeatChange, seated != assigned else { return }
+        seated = assigned
+        seatRevision += 1
+    }
+
+    // Hold the response after the successful server read, outside the request lock.
+    // Other HTTP requests (including entitlement verification) must still finish.
+    func holdSecondPreview(_ request: URLRequest, reply: @escaping () -> Bool) -> Bool {
+        guard Self.exercisesSeatChange, request.url?.path.hasSuffix("/meal-plan/saved-week/preview") == true else { return false }
+        lock.lock(); defer { lock.unlock() }
+        previews += 1
+        guard previews == 2 else { return false }
+        delayedPreview = reply
+        previewWaiting?()
+        return true
+    }
+
+    func releasePreview() -> Bool {
+        lock.lock()
+        let reply = delayedPreview
+        delayedPreview = nil
+        lock.unlock()
+        return reply?() == true
+    }
+
     static let household = "11111111-1111-4111-8111-111111111111"
     static let shopper = "22222222-2222-4222-8222-222222222222"
     static let planner = "33333333-3333-4333-8333-333333333333"
@@ -214,7 +258,13 @@ private final class S17FixtureServer: @unchecked Sendable {
             let now = Date(), format = ISO8601DateFormatter()
             let end = format.string(from: now.addingTimeInterval(3600))
             let expired = ProcessInfo.processInfo.arguments.contains("--expired-recovery-seat")
-            return try json(["householdID": Self.household, "purchaserID": Self.planner, "revision": expired ? 2 : 1,
+            if Self.exercisesSeatChange && !seated {
+                // The member loses only the seat. The shop, authority, role and grant are untouched.
+                return try json(["householdID": Self.household, "purchaserID": Self.shopper, "revision": 0,
+                    "status": "free", "expiresAt": NSNull(), "graceExpiresAt": NSNull(),
+                    "verifiedAt": format.string(from: now), "validUntil": format.string(from: now), "seats": []])
+            }
+            return try json(["householdID": Self.household, "purchaserID": Self.planner, "revision": expired ? 2 : seatRevision,
                 "status": expired ? "expired" : "active", "expiresAt": expired ? format.string(from: now) : end,
                 "verifiedAt": format.string(from: now), "validUntil": end,
                 "seats": [["userID": Self.shopper, "displayName": "Fixture shopper", "isAdult": true]]])
@@ -366,6 +416,12 @@ private final class S17FixtureServer: @unchecked Sendable {
         let savedWeekPath = deliveryPath + "/meal-plan/saved-week"
         if let savedWeek, path == savedWeekPath || path.hasPrefix(savedWeekPath + "/") {
             guard shopper, request.value(forHTTPHeaderField: "X-Device-Token") == "shopper-token" else { return try denied() }
+            if Self.exercisesSeatChange {
+                if path == savedWeekPath + "/confirm" { confirmations += 1 }
+                if path == savedWeekPath + "/step" { steps += 1 }
+                weekRequests?(confirmations, steps)
+                guard seated else { return try json(["error": ["code": "membership_inactive"]], status: 403) }
+            }
             defer { changed?(proposals.count, savedWeek.completed) }
             return try json(savedWeek.respond(String(path.dropFirst(savedWeekPath.count)), method: request.httpMethod, input: input))
         }
@@ -426,11 +482,28 @@ private final class S17FixtureProtocol: URLProtocol {
     override func startLoading() {
         do { guard let server = Self.server else { throw URLError(.unsupportedURL) }
             let (status,data) = try server.respond(request)
-            client?.urlProtocol(self,didReceive:HTTPURLResponse(url:request.url!,statusCode:status,httpVersion:nil,headerFields:["Content-Type":"application/json"])!,cacheStoragePolicy:.notAllowed)
-            client?.urlProtocol(self,didLoad:data);client?.urlProtocolDidFinishLoading(self)
+            if status == 200, server.holdSecondPreview(request, reply: { [weak self] in
+                self?.finish(status, data) == true
+            }) { return }
+            _ = finish(status, data)
         } catch { client?.urlProtocol(self,didFailWithError:error) }
     }
-    override func stopLoading() {}
+    private let responseLock = NSRecursiveLock()
+    private var stopped = false
+    private func finish(_ status: Int, _ data: Data) -> Bool {
+        responseLock.lock(); defer { responseLock.unlock() }
+        guard !stopped, let client, let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil,
+                                             headerFields: ["Content-Type": "application/json"]) else { return false }
+        client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client.urlProtocol(self, didLoad: data)
+        client.urlProtocolDidFinishLoading(self)
+        return true
+    }
+    override func stopLoading() {
+        responseLock.lock(); defer { responseLock.unlock() }
+        stopped = true
+    }
 }
 @MainActor final class S17FixtureState: ObservableObject {
     @Published var planner: HouseholdModel?
@@ -439,10 +512,33 @@ private final class S17FixtureProtocol: URLProtocol {
     @Published var applications = 0
     @Published var failure: String?
     private let server = S17FixtureServer()
+    @Published private(set) var seatAssigned = true
+    @Published private(set) var holdingPreview = false
+    @Published private(set) var releasedPreview = false
+    @Published private(set) var weekRequests = "0 confirmations · 0 steps"
+
+    func changeSeat(using membership: MembershipCoordinator) async {
+        guard let shopper, let model = membership.model(for: shopper.membershipSession) else { return }
+        let assigned = !seatAssigned
+        server.setSeat(assigned)
+        // Removal arrives while the review is open. Reassignment is discovered by the app's own refresh.
+        if !assigned { await model.verifyMembership() }
+        seatAssigned = assigned
+    }
+
+    func releasePreview() {
+        releasedPreview = server.releasePreview()
+        holdingPreview = false
+    }
+
     func start() async {
         guard planner == nil, ProcessInfo.processInfo.arguments.contains("--ui-testing"), ProcessInfo.processInfo.arguments.contains("--shared-meal-fixture") else { return }
         do {
             S17FixtureProtocol.server = server
+            server.previewWaiting = { [weak self] in Task { @MainActor in self?.holdingPreview = true } }
+            server.weekRequests = { [weak self] confirmations, steps in
+                Task { @MainActor in self?.weekRequests = "\(confirmations) confirmations · \(steps) steps" }
+            }
             server.changed = { [weak self] proposed,applied in Task { @MainActor in self?.proposals = proposed; self?.applications = applied } }
             planner = try await make(role:"planner"); shopper = try await make(role:"shopper")
         } catch { failure = "Fixture setup failed" }
@@ -482,6 +578,7 @@ private final class S17FixtureProtocol: URLProtocol {
 }
 struct S17SharedMealFixtureRoot: View {
     @StateObject private var state = S17FixtureState()
+    @StateObject private var membership = S17FixtureState.recoveryMembership()
     @State private var shopperMode = ProcessInfo.processInfo.arguments.contains("--shopper-meal-seed") || ProcessInfo.processInfo.arguments.contains("--shared-meal-deadline-fixture")
     @State private var directSeed = ProcessInfo.processInfo.arguments.contains("--shopper-meal-seed")
     @State private var directShopReview = ProcessInfo.processInfo.arguments.contains("--shared-meal-deadline-fixture")
@@ -493,6 +590,30 @@ struct S17SharedMealFixtureRoot: View {
     @ViewBuilder var body: some View {
         if ProcessInfo.processInfo.arguments.contains("--shared-meal-civil-date-fixture") {
             SharedMealCivilDateFixtureRoot()
+        } else if S17FixtureServer.exercisesSeatChange {
+            // Keep the test controls outside the navigation stack so a pushed review remains open.
+            VStack {
+                if let shopper = state.shopper {
+                    HStack {
+                        Button(state.seatAssigned ? "Remove seat" : "Reassign seat") {
+                            Task { await state.changeSeat(using: membership) }
+                        }.accessibilityIdentifier(state.seatAssigned ? "fixture.week.remove" : "fixture.week.reassign")
+                        if state.holdingPreview {
+                            Button("Release reply") { state.releasePreview() }.accessibilityIdentifier("fixture.week.release")
+                        } else if state.releasedPreview {
+                            Text("Reply delivered").accessibilityIdentifier("fixture.week.delivered")
+                        }
+                    }
+                    Text(verbatim: state.weekRequests).accessibilityIdentifier("fixture.week.requests")
+                    Text("Fixture shared applications: \(state.applications)").accessibilityIdentifier("fixture.s17.applications")
+                    NavigationStack { SharedMealMovesView(household: shopper) }
+                } else { ProgressView() }
+            }
+            .environmentObject(membership)
+            .task {
+                await state.start()
+                if let shopper = state.shopper { membership.bind(to: shopper) }
+            }
         } else { sharedMealContent }
     }
     private var sharedMealContent: some View {
@@ -516,7 +637,12 @@ struct S17SharedMealFixtureRoot: View {
                 }.id(shopperMode ? (directSeed ? "shopper-seed":"shopper") : "planner")
             } else if let failure = state.failure { Text(failure).accessibilityIdentifier("fixture.failure") }
             else { ProgressView("Opening isolated shared meal fixture") }
-        }.task { await state.start() }
+        }
+        .environmentObject(membership)
+        .task {
+            await state.start()
+            if let shopper = state.shopper { membership.bind(to: shopper) }
+        }
     }
 }
 

@@ -1088,6 +1088,261 @@
           }
         }
       }
+    },
+    "Accept a recipe in the library before comparing dinners.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accept a recipe in the library before comparing dinners."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acepta una receta en la biblioteca antes de comparar cenas."
+          }
+        }
+      }
+    },
+    "Accepting saves these details for household suggestions. It leaves the scheduled meal unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accepting saves these details for household suggestions. It leaves the scheduled meal unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al aceptar, guardas estos datos para las sugerencias del hogar. La comida programada queda igual."
+          }
+        }
+      }
+    },
+    "Another trip needed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another trip needed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hace falta otra vuelta a la tienda"
+          }
+        }
+      }
+    },
+    "Approving and comparing recipes needs an assigned Household seat. Close to enter a replacement yourself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approving and comparing recipes needs an assigned Household seat. Close to enter a replacement yourself."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para aprobar y comparar recetas necesitas un lugar de planificación asignado. Cierra esta pantalla para ingresar un reemplazo por tu cuenta."
+          }
+        }
+      }
+    },
+    "Household approval withdrawn.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Household approval withdrawn."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se retiró la aprobación del hogar."
+          }
+        }
+      }
+    },
+    "No scheduled meal has required ingredients to replace.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No scheduled meal has required ingredients to replace."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguna comida programada tiene ingredientes obligatorios que reemplazar."
+          }
+        }
+      }
+    },
+    "Open the library to check the saved change before comparing recipes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the library to check the saved change before comparing recipes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre la biblioteca para revisar el cambio guardado antes de comparar recetas."
+          }
+        }
+      }
+    },
+    "Read accepted recipes or compare them with a Household seat.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read accepted recipes or compare them with a Household seat."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta las recetas aceptadas o compáralas si tienes un lugar para planear."
+          }
+        }
+      }
+    },
+    "Read the saved instructions or withdraw a recipe.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the saved instructions or withdraw a recipe."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lee las instrucciones guardadas o retira una receta."
+          }
+        }
+      }
+    },
+    "Recipe accepted for household suggestions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recipe accepted for household suggestions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se aceptó la receta para las sugerencias del hogar."
+          }
+        }
+      }
+    },
+    "Refresh to check your Household seat. You can still read or withdraw accepted recipes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh to check your Household seat. You can still read or withdraw accepted recipes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualiza para verificar tu lugar de planificación. Aún puedes leer o retirar las recetas aceptadas."
+          }
+        }
+      }
+    },
+    "Select recipes, then check the food and time for each. Comparing won’t change this meal.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select recipes, then check the food and time for each. Comparing won’t change this meal."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecciona recetas y revisa los alimentos y el tiempo de cada una. La comparación no cambiará esta comida."
+          }
+        }
+      }
+    },
+    "The result is unconfirmed. Retry sends the same change. Clearing the retry leaves the household library as it is.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The result is unconfirmed. Retry sends the same change. Clearing the retry leaves the household library as it is."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta confirmar el resultado. Al reintentar se envía el mismo cambio. Borrar el reintento deja intacta la biblioteca del hogar."
+          }
+        }
+      }
+    },
+    "This removes the recipe from future suggestions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This removes the recipe from future suggestions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La receta dejará de aparecer en las sugerencias."
+          }
+        }
+      }
+    },
+    "Uses food on hand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses food on hand"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa alimentos disponibles"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

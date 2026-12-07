@@ -608,7 +608,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para preguntar, hace falta otra persona adulta con acceso activo al plan Hogar."
+            "value": "Para preguntar, se necesita otra persona adulta con un lugar de planificación vigente."
           }
         },
         "en": {
@@ -795,7 +795,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Necesitas un lugar activo en el plan Hogar y acceso a la compra seleccionada."
+            "value": "Necesitas un lugar de planificación vigente y acceso a la compra seleccionada."
           }
         },
         "en": {
@@ -1492,7 +1492,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se necesita otra persona adulta con un lugar asignado y acceso a esta compra."
+            "value": "Se necesita otra persona adulta con un lugar de planificación asignado y acceso a esta compra."
           }
         },
         "en": {
@@ -1737,6 +1737,363 @@
           "stringUnit": {
             "state": "translated",
             "value": "You passed this step back."
+          }
+        }
+      }
+    },
+    "A question expired. It no longer accepts replies.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A question expired. It no longer accepts replies."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una pregunta venció y ya no admite respuestas."
+          }
+        }
+      }
+    },
+    "Accept to take this step. Mark cooking progress separately.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accept to take this step. Mark cooking progress separately."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acepta para encargarte de este paso. Marca el avance de la preparación por separado."
+          }
+        }
+      }
+    },
+    "Both adults need a planning seat and access to this pickup. You can still review groceries yourself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both adults need a planning seat and access to this pickup. You can still review groceries yourself."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ambas personas adultas necesitan un lugar de planificación y acceso a este pedido. Puedes revisar la lista por tu cuenta."
+          }
+        }
+      }
+    },
+    "Marking a reply reviewed leaves portions and groceries unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marking a reply reviewed leaves portions and groceries unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar una respuesta como revisada no cambia las porciones ni la lista de compras."
+          }
+        }
+      }
+    },
+    "No one available to answer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No one available to answer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay nadie disponible para responder"
+          }
+        }
+      }
+    },
+    "Only this adult receives your question. You decide whether to change portions or groceries.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only this adult receives your question. You decide whether to change portions or groceries."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo esta persona adulta recibirá la pregunta. Tú decides si cambias las porciones o la lista de compras."
+          }
+        }
+      }
+    },
+    "Only this adult sees the step. You’re responsible until they accept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only this adult sees the step. You’re responsible until they accept."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo esta persona adulta verá el paso. Tú sigues a cargo hasta que acepte."
+          }
+        }
+      }
+    },
+    "Only your reply, including any amount you enter, goes to the shopper.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only your reply, including any amount you enter, goes to the shopper."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se comparte tu respuesta con quien hace la compra, incluida la cantidad que indiques."
+          }
+        }
+      }
+    },
+    "Open a step while cooking to offer it to the other adult.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a step while cooking to offer it to the other adult."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mientras cocinas, abre un paso para ofrecérselo a la otra persona adulta."
+          }
+        }
+      }
+    },
+    "Questions from the shopper": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questions from the shopper"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntas de quien hace la compra"
+          }
+        }
+      }
+    },
+    "Replies leave portions, groceries and pantry amounts unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replies leave portions, groceries and pantry amounts unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las respuestas no cambian las porciones, la lista de compras ni las cantidades en la despensa."
+          }
+        }
+      }
+    },
+    "See who’s taking a step or respond to an offer.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See who’s taking a step or respond to an offer."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta quién se encarga de un paso o responde a una propuesta."
+          }
+        }
+      }
+    },
+    "The pickup or the adults changed. Check who can answer before asking again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The pickup or the adults changed. Check who can answer before asking again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambió el pedido o cambió quién participa. Revisa quién puede responder antes de volver a preguntar."
+          }
+        }
+      }
+    },
+    "The shopper or your access may have changed. Refresh the household and check the selected pickup.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The shopper or your access may have changed. Refresh the household and check the selected pickup."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es posible que haya cambiado tu acceso o quién hace la compra. Actualiza el hogar y revisa el pedido seleccionado."
+          }
+        }
+      }
+    },
+    "The shopper will know the amount is still unknown.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The shopper will know the amount is still unknown."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quien hace la compra sabrá que aún se desconoce la cantidad."
+          }
+        }
+      }
+    },
+    "The shopper will see both replies and can review your change.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The shopper will see both replies and can review your change."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quien hace la compra verá ambas respuestas y podrá revisar el cambio."
+          }
+        }
+      }
+    },
+    "This removes the question and any reply for both of you. Groceries and portions stay the same.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This removes the question and any reply for both of you. Groceries and portions stay the same."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se eliminarán la pregunta y la respuesta para ambas personas. La lista de compras y las porciones no cambiarán."
+          }
+        }
+      }
+    },
+    "This step changed. Return to cooking and open the current step.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This step changed. Return to cooking and open the current step."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este paso cambió. Vuelve a la preparación y abre el paso actual."
+          }
+        }
+      }
+    },
+    "We couldn’t check your planning seat. Refresh in a moment.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We couldn’t check your planning seat. Refresh in a moment."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No pudimos verificar tu lugar de planificación. Actualiza en un momento."
+          }
+        }
+      }
+    },
+    "Who’s eating? Is there enough of an ingredient at home?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who’s eating? Is there enough of an ingredient at home?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Quién va a comer? ¿Hay suficiente de un ingrediente en casa?"
+          }
+        }
+      }
+    },
+    "Withdraw this question?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Withdraw this question?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Retirar esta pregunta?"
           }
         }
       }

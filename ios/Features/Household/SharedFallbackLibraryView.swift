@@ -5,7 +5,8 @@ struct SharedFallbackRecipeFacts: View {
     let recipe: SharedFallbackRecipe
     var body: some View {
         Section {
-            Text(verbatim: recipe.title).font(.headline)
+            Text(verbatim: recipe.title).font(.system(.title2, design: .serif, weight: .semibold))
+                .foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
             LabeledContent(ht("Portions"), value: String(recipe.portions))
             LabeledContent(fallbackText("Total preparation minutes"), value: recipe.elapsedMinutes.map(String.init) ?? ht("Unknown"))
             LabeledContent(sharedRecoveryText("Required lead time in minutes"), value: recipe.requiredLeadMinutes.map(String.init) ?? ht("Unknown"))
@@ -64,6 +65,7 @@ struct SharedFallbackLibraryView: View {
             if model.live, let library = model.library, library.shopId == recovery.shopId {
                 if model.pending != nil {
                     Section {
+                        Text(fallbackText("The result is unconfirmed. Retry sends the same change. Clearing the retry leaves the household library as it is."))
                         Button(fallbackText("Retry the saved recipe change")) { Task { await model.retry() } }
                             .accessibilityIdentifier("fallback.retry")
                             .disabled(model.busy)
@@ -84,6 +86,9 @@ struct SharedFallbackLibraryView: View {
                         }
                     }
                 } header: { Text(fallbackText("Household fallback recipes")) }
+                if !model.canSuggest, !model.busy, model.pending == nil {
+                    Text(fallbackText("Approving and comparing recipes needs an assigned Household seat. Close to enter a replacement yourself."))
+                }
                 if model.canSuggest, model.pending == nil {
                     Button(fallbackText("Share one fallback recipe")) { enteringRecipe = true }
                         .accessibilityIdentifier("fallback.disclose")
@@ -213,7 +218,9 @@ private struct SharedFallbackCandidateView: View {
                                 _ = await model.save(.revoke(candidateId: candidate.id, baseRevision: candidate.revision), reviewed: reviewed)
                             }
                         }.accessibilityIdentifier("fallback.withdrawConfirm")
-                    } message: { _ in Text(verbatim: candidate.recipe.title) }
+                    } message: { _ in
+                        Text(verbatim: candidate.recipe.title + "\n" + fallbackText("This removes the recipe from future suggestions."))
+                    }
             }
             if let notice = model.notice { Text(verbatim: notice) }
         }
@@ -243,6 +250,8 @@ private struct FallbackApprovalSheet: View {
         NavigationStack {
             WorkingForm {
                 if model.canSuggest, model.library == review.library {
+                    Text(fallbackText("Accepting saves these details for household suggestions. It leaves the scheduled meal unchanged."))
+                        .accessibilityIdentifier("fallback.approvalScope")
                     SharedFallbackRecipeFacts(recipe: review.recipe)
                     Toggle(fallbackText("Usual fallback"), isOn: $usual).accessibilityIdentifier("fallback.usual")
                     Button(fallbackText("Accept this recipe for household suggestions")) {

@@ -49,7 +49,7 @@ struct DinnerRepeatWeekView: View {
                         if !review.evidence.stapleChecks.isEmpty { stapleHistory(review) }
                     } else {
                         Section(dinnerText("Staples for this pickup")) {
-                            Text(ledgerText("Assisted staple recall requires an active adult planning seat. You can still review open deferrals and enter items manually."))
+                            Text(dinnerText("You can repeat dinners for free. Add staples by hand in Shop. Reviewing past staples here needs a planning seat."))
                         }
                     }
                     if !review.stock.isEmpty { stockSection(review) }
@@ -102,6 +102,8 @@ struct DinnerRepeatWeekView: View {
                 }
                 if let shop = model.shop { JournalSourceLabel(kind: .shoppingList, title: dinnerDestinationLabel(shop, in: model.workspace)) }
             }.fixedSize(horizontal: false, vertical: true)
+            Text(dinnerText("Uncheck any dinners you want to leave out. You’ll review the new dates and grocery amounts before saving."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             DatePicker(dinnerText("Week starting"), selection: Binding(get: { date }, set: load),
                        displayedComponents: .date)
                 .accessibilityIdentifier("repeatWeek.start")
@@ -141,7 +143,8 @@ struct DinnerRepeatWeekView: View {
                         Text(dinnerFormat("Servings: %@", portions[id] ?? amountText(meal.servings))).font(.subheadline)
                         DinnerNightContext(day: meal.day, current: current)
                     }.fixedSize(horizontal: false, vertical: true)
-                }.accessibilityIdentifier("repeatWeek.meal." + id.shopID.uuidString + "." + id.occurrenceID.uuidString)
+                }.toggleStyle(LabeledRowToggleStyle())
+                .accessibilityIdentifier("repeatWeek.meal." + id.shopID.uuidString + "." + id.occurrenceID.uuidString)
                 if selected.contains(id) {
                     DisclosureGroup(dinnerText("Change date or servings")) {
                         LabeledContent(dinnerText("Previous date"), value: dinnerDay(meal.sourceDay))
@@ -236,6 +239,8 @@ struct DinnerRepeatWeekView: View {
 
     private func stapleSection(_ review: DinnerRepeatReview) -> some View {
         Section(dinnerText("Staples for this pickup")) {
+            Text(dinnerText("Only staples marked Needed add groceries. Leave a choice for later to repeat just the dinners."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             ForEach(review.staples) { staple in
                 Picker(selection: Binding(get: { staples[staple.id] }, set: { staples[staple.id] = $0 })) {
                     Text(weekReviewText("Decide later")).tag(Optional<StapleChoice>.none)

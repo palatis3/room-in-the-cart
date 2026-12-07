@@ -122,13 +122,33 @@ extension DinnerWorkspaceStore {
         guard let preview, shop?.id == preview.proposal.shopID, let access = try? access(for: preview.proposal.shopID) else { return false }
         let namespace: String
         switch access.scope { case .local(let id): namespace = "local:\(id.uuidString)"; case .household(let id): namespace = "household:\(id)" }
-        if preview.proposal.tool == .threeDinnerBasket, !basketPrepAccess() || !access.hasPaidTools || !access.canReadBudget { return false }
+        // A pending review may outlive a planning seat. Keep isolated Free
+        // explorations and the designated reusable dinner available, but never
+        // turn a paid review into a Free proposal when returning to this screen.
+        let proposal = preview.proposal
+        guard canUseDinnerTools(for: proposal, access: access, freeDinner: state.freeReusableDinnerID) else { return false }
         if let repeated = preview.proposal.repeatWeek {
-            guard let identity = editorIdentity, canReadRepeatSources(repeated.sourceShopIDs, identity: identity),
-                  repeated.staples.isEmpty || access.hasPaidTools else { return false }
+            guard let identity = editorIdentity, canReadRepeatSources(repeated.sourceShopIDs, identity: identity) else { return false }
         }
         return namespace == preview.proposal.namespace && access.actorID == preview.proposal.authorID &&
             preview.proposal.preferenceRevision == state.preferences(for: access)?.revision
+    }
+    private func canUseDinnerTools(for proposal: DinnerProposal, access: DinnerAccessContext, freeDinner: UUID?) -> Bool {
+        if proposal.tool == .threeDinnerBasket {
+            return basketPrepAccess() && access.hasPaidTools && access.canReadBudget
+        }
+        if (proposal.tool == .quoteAdoption || proposal.tool == .pairing) && !access.canReadBudget { return false }
+        if access.hasPaidTools || proposal.isIsolatedPreview { return true }
+        guard !proposal.tool.requiresPaidAccess, proposal.batchWeek == nil,
+              proposal.repeatWeek?.staples.isEmpty != false else { return false }
+        let chosen = proposal.changes.compactMap { change -> PlannedDinner? in
+            guard case .choose(let meal) = change else { return nil }
+            return meal
+        }
+        return chosen.allSatisfy { meal in
+            guard let id = meal.acceptedDinnerID else { return true }
+            return chosen.count == 1 && id == freeDinner
+        }
     }
     var canApply: Bool {
         guard editable, canReviewPreview, let preview, !preview.needsPurchaseAmendment, !preview.proposal.isIsolatedPreview,
@@ -304,6 +324,8 @@ extension DinnerWorkspaceStore {
         guard canReviewPreview, let reviewed = preview, !reviewed.proposal.isIsolatedPreview else { return false }
         let ok = await mutate(key: "dinner-proposal-\(reviewed.proposal.id)", shopID: reviewed.proposal.shopID,
             reviewedPantryBasis: reviewedPantryBasis) { workspace, _, access, now in
+            guard self.canUseDinnerTools(for: reviewed.proposal, access: access, freeDinner: workspace.dinnerPlanning.freeReusableDinnerID)
+            else { throw DinnerPlanningError.forbidden }
             try workspace.dinnerPlanning.saveProposal(reviewed.proposal, access: access, at: now)
         }
         if ok { notice = dinnerText("Proposal saved on this device. It has not been sent or applied.") }

@@ -177,12 +177,19 @@ struct SharedDeliveryCookView: View {
         coverage.reviewedPantry == nil ? ht("Refresh deliveries and review the current record.") :
             String(localized: "Review the current pantry and delivery records.", table: "DeliveryCook")
     }
+    private var mealTitle: String {
+        if case let .recovered(_, _, meal) = coverage { return meal.title }
+        return occurrence.meal.title
+    }
     private var text: String { wording[language] ?? original ?? "" }
     private var canReview: Bool { allowed && model.pending == nil && !model.busy && !stale && !checking && scenePhase == .active && original != nil }
 
     var body: some View {
         WorkingForm {
             if allowed && !stale {
+                WorkingRecordHeading(mealTitle,
+                    detail: cookingText("Review the wording before sharing. A dated copy won’t update when the meal changes."),
+                    systemImage: "doc.text")
                 Picker(pTr("Recipient language"), selection: $language) {
                     Text(pTr("English (US)")).tag("en-US")
                     Text(pTr("Español (EE. UU.)")).tag("es-US")
@@ -257,8 +264,10 @@ struct SharedDeliveryCookView: View {
                 Text(refreshMessage)
             }
             if model.canReadCookCopies && !household.locked && household.sharedShop === model {
-                NavigationLink(pTr("Saved cook notes")) {
+                NavigationLink {
                     SharedCookHistoryView(model: model, household: household, page: page, occurrence: occurrence)
+                } label: {
+                    WorkingRouteLabel(pTr("Saved cook notes"), detail: cookingText("See earlier copies or record which version you sent."), systemImage: "clock")
                 }
                 .accessibilityIdentifier("delivery.cook.history")
             }

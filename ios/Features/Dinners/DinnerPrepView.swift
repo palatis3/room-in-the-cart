@@ -243,6 +243,10 @@ private struct DinnerServeScheduleSection: View {
                         }
                     }
                 }
+                if saved != nil && !model.paid {
+                    Text(dinnerText("Your saved schedule stays here. Editing the sequence needs a planning seat. You can still remove it or use a manual prep task."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
                 if model.paid {
                     DinnerDecisionButton(model: model, title: dinnerPlanText(saved == nil ? "Plan backward from serving time" : "Edit serve-time schedule"),
                                          identifier: "dinner.prep.serveSchedule") {
@@ -375,6 +379,8 @@ private struct DinnerServeScheduleEditor: View {
                 Text(dinnerText("The pickup or dinner plan changed. Make a new preview before applying."))
             } else if reviewing, let sequence = try? draft.sequence() {
                 Section(dinnerPlanText("Review cooking times")) {
+                    Text(dinnerText("Saving sets the times for this dinner only. Your groceries stay the same. Manage alerts separately on this device."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     Text(dinnerPlanFormat("Serve at %@", dinnerStoreSlot(draft.serveAt, zoneID: draft.dinnerDay.timeZoneIdentifier)))
                         .accessibilityFocused($reviewFocus)
                     ServeScheduleRows(schedule: draft, sequence: sequence, previous: (try? original?.sequence()) ?? [])
@@ -392,6 +398,9 @@ private struct DinnerServeScheduleEditor: View {
                 if let error = model.error { Text(error) }
             } else {
                 Section {
+                    WorkingRecordHeading(dinnerText("When should dinner be ready?"),
+                        detail: dinnerText("Work back from serving time to see when each dish needs to start."),
+                        systemImage: "clock")
                     DatePicker(dinnerPlanText("Serving time"), selection: $draft.serveAt, displayedComponents: .hourAndMinute)
                         .environment(\.timeZone, TimeZone(identifier: draft.dinnerDay.timeZoneIdentifier) ?? .current)
                     Stepper(dinnerPlanFormat("Time available: %lld min", Int64(draft.availableMinutes)), value: $draft.availableMinutes, in: 5...1440, step: 5)

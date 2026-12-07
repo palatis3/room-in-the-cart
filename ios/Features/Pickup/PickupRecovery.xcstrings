@@ -234,7 +234,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cenas actuales después de la llegada"
+            "value": "Cenas tras la compra"
           }
         }
       }
@@ -846,7 +846,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revisa el reemplazo de toda una cena. La cesta comprada, los registros de llegada y los cargos se conservan tal como se guardaron. La recuperación de comidas compartidas no está disponible aquí."
+            "value": "Revisa el reemplazo de toda una cena. La canasta comprada, los registros de llegada y los cargos se conservan tal como se guardaron. La recuperación de comidas compartidas no está disponible aquí."
           }
         }
       }
@@ -1426,6 +1426,686 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restaurar esta cena cambiaría los alimentos ya asignados a otra necesidad. Revisa las comidas y las reservas afectadas."
+          }
+        }
+      }
+    },
+    "%@ · Short %@ of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Short %@ of %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Faltan %@ de %@"
+          }
+        }
+      }
+    },
+    "Accepted dinner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accepted dinner"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cena aceptada"
+          }
+        }
+      }
+    },
+    "Accepted dinners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accepted dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cenas aceptadas"
+          }
+        }
+      }
+    },
+    "Check food, timing and any extra trip. The option you choose goes into a draft for you to review.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check food, timing and any extra trip. The option you choose goes into a draft for you to review."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa los alimentos, el tiempo y cualquier vuelta adicional. La opción que elijas se guardará en un borrador para que la revises."
+          }
+        }
+      }
+    },
+    "Check shortages and saved instructions for this pickup.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check shortages and saved instructions for this pickup."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa qué faltó en este pedido y las instrucciones guardadas."
+          }
+        }
+      }
+    },
+    "Check the food for each dinner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the food for each dinner"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa los alimentos para cada cena"
+          }
+        }
+      }
+    },
+    "Check the ingredients and portions before replacing this dinner. Your order and charges stay the same.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the ingredients and portions before replacing this dinner. Your order and charges stay the same."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa los ingredientes y las porciones antes de cambiar esta cena. El pedido y los cargos no cambian."
+          }
+        }
+      }
+    },
+    "Check what each meal still needs. Your order and charges stay the same.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check what each meal still needs. Your order and charges stay the same."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa qué le falta a cada comida. El pedido y los cargos no cambian."
+          }
+        }
+      }
+    },
+    "Choose a meal, enter portions and set a deadline to compare options.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a meal, enter portions and set a deadline to compare options."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una comida e indica las porciones y la hora límite para comparar opciones."
+          }
+        }
+      }
+    },
+    "Choose an accepted dinner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an accepted dinner"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir una cena aceptada"
+          }
+        }
+      }
+    },
+    "Compare accepted dinners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare accepted dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparar cenas aceptadas"
+          }
+        }
+      }
+    },
+    "Compare saved options with paid access, or write instructions below for free.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare saved options with paid access, or write instructions below for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con el plan de pago puedes comparar las opciones guardadas. Abajo puedes escribir las instrucciones gratis."
+          }
+        }
+      }
+    },
+    "Count thawing, soaking and marinating. Leave time blank if you’re unsure.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Count thawing, soaking and marinating. Leave time blank if you’re unsure."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incluye el tiempo para descongelar, remojar y marinar. Si no lo sabes, deja el campo en blanco."
+          }
+        }
+      }
+    },
+    "Dated copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dated copy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia con fecha"
+          }
+        }
+      }
+    },
+    "Manual changes are free. You can read saved instructions. Choosing an accepted dinner needs paid access.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual changes are free. You can read saved instructions. Choosing an accepted dinner needs paid access."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes hacer cambios manuales gratis y leer las instrucciones guardadas. Para elegir una cena aceptada necesitas un plan de pago."
+          }
+        }
+      }
+    },
+    "No accepted dinners yet. Go back to write a replacement.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No accepted dinners yet. Go back to write a replacement."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay cenas aceptadas. Regresa para escribir otra cena."
+          }
+        }
+      }
+    },
+    "No match yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No match yet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin coincidencia"
+          }
+        }
+      }
+    },
+    "Preview changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview changes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar cambios"
+          }
+        }
+      }
+    },
+    "Private pickup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private pickup"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pedido privado"
+          }
+        }
+      }
+    },
+    "Read the copy aloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the copy aloud"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leer la copia en voz alta"
+          }
+        }
+      }
+    },
+    "Recipient for your records": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recipient for your records"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destinatario para tu registro"
+          }
+        }
+      }
+    },
+    "Replace %@ with %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace %@ with %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar %@ por %@"
+          }
+        }
+      }
+    },
+    "Return to manual repair": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to manual repair"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a las instrucciones manuales"
+          }
+        }
+      }
+    },
+    "Review the full instructions. You can copy them without a paid plan.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review the full instructions. You can copy them without a paid plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa las instrucciones completas. Puedes copiarlas sin un plan de pago."
+          }
+        }
+      }
+    },
+    "Saved dinners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cenas guardadas"
+          }
+        }
+      }
+    },
+    "Saved on this iPhone. Saving a copy doesn’t send it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved on this iPhone. Saving a copy doesn’t send it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia guardada en este iPhone. Guardarla no la envía."
+          }
+        }
+      }
+    },
+    "This is an earlier copy. Prepare a new one for current instructions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is an earlier copy. Prepare a new one for current instructions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta copia es anterior. Prepara otra para ver las instrucciones actuales."
+          }
+        }
+      }
+    },
+    "Time and review": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time and review"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiempo y revisión"
+          }
+        }
+      }
+    },
+    "To compare changes, confirm the last copy went to this person. Otherwise you’ll get the full instructions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To compare changes, confirm the last copy went to this person. Otherwise you’ll get the full instructions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para comparar los cambios, confirma que enviaste la última copia a esta persona. Si no, verás las instrucciones completas."
+          }
+        }
+      }
+    },
+    "Use an accepted dinner with your plan or write a replacement for free.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use an accepted dinner with your plan or write a replacement for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu plan te permite usar una cena aceptada. También puedes escribir otra cena gratis."
+          }
+        }
+      }
+    },
+    "Write a replacement": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write a replacement"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribir otra cena"
+          }
+        }
+      }
+    },
+    "Go back and reopen this dinner to check the latest pickup.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go back and reopen this dinner to check the latest pickup."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regresa y abre la cena de nuevo para revisar el pedido actual."
+          }
+        }
+      }
+    },
+    "Keep the portions set aside for other meals. Check the amounts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep the portions set aside for other meals. Check the amounts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Respeta las porciones reservadas para otras comidas. Revisa las cantidades."
+          }
+        }
+      }
+    },
+    "Check the prep time. Use whole minutes or leave it blank.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the prep time. Use whole minutes or leave it blank."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa el tiempo de preparación. Usa minutos enteros o deja el campo en blanco."
+          }
+        }
+      }
+    },
+    "Check the dinner name, food matches, quantities and exclusions before previewing again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the dinner name, food matches, quantities and exclusions before previewing again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa el nombre de la cena, los alimentos, las cantidades y las exclusiones."
+          }
+        }
+      }
+    },
+    "Choose a dinner to check its ingredients and portions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a dinner to check its ingredients and portions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una cena para revisar los ingredientes y las porciones."
+          }
+        }
+      }
+    },
+    "No deadline saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No deadline saved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin hora límite guardada"
+          }
+        }
+      }
+    },
+    "Prep time and notes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prep time and notes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiempo de preparación y notas"
+          }
+        }
+      }
+    },
+    "Saved on this iPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved on this iPhone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardado en este iPhone"
+          }
+        }
+      }
+    },
+    "Minutes left to prep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minutes left to prep"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minutos de preparación restantes"
           }
         }
       }

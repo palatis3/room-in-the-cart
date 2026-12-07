@@ -33,10 +33,12 @@ private struct SharedMealIdeaProposalContent: View {
     @State private var sharedReviewReady = false
     var body: some View {
         WorkingForm {
-            Text(verbatim: idea.draft.title)
-            SharedMealIdeaPreviewView(idea: idea)
-            Text(ht("Choose an optional night and review this proposal. Only the current shopper can apply shared packs."))
-            if model.live {
+            if model.live, model.page != nil {
+                WorkingRecordHeading(idea.draft.title,
+                    detail: ht("Choose an optional night and review this proposal. Only the current shopper can apply shared packs."),
+                    systemImage: "calendar")
+                    .privacySensitive()
+                SharedMealIdeaPreviewView(idea: idea)
                 if let review = model.review {
                     SharedMealFacts(meal: review.request.meal)
                     Button(ht("Send reviewed proposal")) { Task { await model.sendReviewed() } }
@@ -55,10 +57,13 @@ private struct SharedMealIdeaProposalContent: View {
                     Button(ht("Review new household meal proposal")) { Task { await model.prepareNew(idea: idea, day: assignNight ? sharedMealDay(day) : nil) } }
                         .accessibilityIdentifier("household-idea-prepare-proposal")
                 }
-                if let notice = model.notice { Text(notice) }
                 if household.projection?.role == "shopper", model.page?.shopper == true {
                     Button(ht("Review shared meal proposals")) { showingShopperReview = true }
                 }
+            }
+            if model.live {
+                if let notice = model.notice { Text(notice) }
+                if model.busy { ProgressView() }
                 Button(ht("Refresh shared changes")) { Task { await model.load() } }
             } else { Text(ht("Refresh the household and check meal planning access.")) }
         }.disabled(model.busy || household.sharedMealChangeScope != scope)

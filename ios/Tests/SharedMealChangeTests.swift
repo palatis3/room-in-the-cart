@@ -222,7 +222,53 @@ private actor MealChangeFixture: SharedMealChangesServing {
         let model = SharedMealChangeModel(scope: scope, service: service, store: store, runtime: { scope })
         await model.load(); XCTAssertTrue(model.hasPending); XCTAssertNil(model.pending); XCTAssertNil(model.page)
         let stored = try await store.read(); XCTAssertEqual(stored.sharedMealChanges, [intent])
+        XCTAssertEqual(model.notice, ht("Ask the purchaser to check your planning seat, then refresh. The shopper manages meal access for this pickup."))
+        await service.setDenied(false)
+        await model.load()
+        XCTAssertEqual(model.pending, intent)
+        XCTAssertNotNil(model.page)
+        XCTAssertNil(model.notice)
+        let sends = await service.sends()
+        XCTAssertTrue(sends.isEmpty)
     }
+
+    func testPlanningSeatCheckDistinguishesUnavailableServiceAndChangedAccess() {
+        let temporary = ClientError.service(status: 503, code: "billing_unavailable", correlationID: nil, retryAfter: nil)
+        let inactive = ClientError.service(status: 403, code: "membership_inactive", correlationID: nil, retryAfter: nil)
+        XCTAssertEqual(SharedPlanningAccess.notice(for: temporary), ht("We couldn’t check your planning seat. Refresh in a moment."))
+        XCTAssertNotEqual(SharedPlanningAccess.notice(for: inactive), SharedPlanningAccess.notice(for: ClientError.accessEnded))
+        XCTAssertNotEqual(AdultTaskAccess.notice(for: temporary), AdultTaskAccess.notice(for: inactive))
+        XCTAssertNotEqual(AdultTaskAccess.notice(for: inactive), AdultTaskAccess.notice(for: ClientError.accessEnded))
+        XCTAssertNil(SharedPlanningAccess.notice(for: URLError(.notConnectedToInternet)))
+        XCTAssertNil(AdultTaskAccess.notice(for: URLError(.notConnectedToInternet)))
+    }
+
+    func testMealGrantReviewRejectsAmbiguousNamesAndStaleTargetsButKeepsRemoval() throws {
+        let scope = scope(), adult = UUID(), peer = UUID()
+        func plan(_ alias: String, other: String = "Dani", shopper: Bool = true, placed: Bool = false,
+                  planner: UUID? = nil, revision: Int = 1) throws -> SharedMealPlan {
+            let adults = [["id": adult.uuidString, "label": alias], ["id": peer.uuidString, "label": other]]
+            var object: [String: Any] = [
+                "shopId": scope.shopID.uuidString, "phase": placed ? "placed" : "draft", "shopper": shopper,
+                "shopRevision": 1, "authorityEpoch": 1, "grantRevision": revision,
+                "adults": placed ? [] : adults, "meals": [], "proposals": []
+            ]
+            object["plannerId"] = planner?.uuidString
+            return try JSONDecoder().decode(SharedMealPlan.self, from: JSONSerialization.data(withJSONObject: object))
+        }
+        let menu = try plan("Cam Rivera")
+        let reviewed = try XCTUnwrap(MealPlannerReview(plan: menu, scope: scope, target: adult))
+        XCTAssertNil(MealPlannerReview(plan: try plan("  Cam  Rivera ", other: "CAM rivera"), scope: scope, target: adult))
+        XCTAssertNil(MealPlannerReview(plan: try plan(" "), scope: scope, target: adult))
+        XCTAssertNil(MealPlannerReview(plan: try plan("Cam Rivera", shopper: false), scope: scope, target: adult))
+        XCTAssertNil(MealPlannerReview(plan: menu, scope: scope, target: UUID()))
+        XCTAssertNotEqual(MealPlannerReview(plan: try plan("Cam"), scope: scope, target: adult), reviewed)
+        XCTAssertNotEqual(MealPlannerReview(plan: try plan("Cam Rivera", revision: 2), scope: scope, target: adult), reviewed)
+        let placed = try plan("Cam Rivera", placed: true, planner: peer)
+        XCTAssertNil(MealPlannerReview(plan: placed, scope: scope, target: adult))
+        XCTAssertNotNil(MealPlannerReview(plan: placed, scope: scope, target: nil))
+    }
+
     func testExplicitLocalRetryClearDoesNotClaimUndoOrSendAnything() async throws {
         let scope = scope(), page = try page(scope), service = MealChangeFixture(scope: scope, page: page), store = HistoryPendingStore(url: storeURL())
         let intent = try await service.prepareSharedMealChange(page: page, occurrenceID: page.meals[0].id, meal: page.meals[0].meal, reason: "Uncertain send")

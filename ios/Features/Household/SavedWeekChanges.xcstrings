@@ -444,7 +444,92 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Necesitas un lugar activo de planificación en Household. Revisa la membresía y actualiza la semana."
+            "value": "Necesitas un lugar de planificación vigente. Revisa tu acceso en Membresía del hogar y actualiza la semana."
+          }
+        }
+      }
+    },
+    "Preview up to seven nights. Only the shopper can confirm changes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview up to seven nights. Only the shopper can confirm changes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa hasta siete noches. Solo quien hace la compra puede confirmar los cambios."
+          }
+        }
+      }
+    },
+    "Review how removing dinners affects grocery quantities.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review how removing dinners affects grocery quantities."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa cómo cambian las cantidades de la lista al quitar cenas."
+          }
+        }
+      }
+    },
+    "Review up to seven nights. You’ll confirm changes before anything leaves the list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review up to seven nights. You’ll confirm changes before anything leaves the list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa hasta siete noches. Confirmarás los cambios antes de quitar algo de la lista."
+          }
+        }
+      }
+    },
+    "There are no saved dinners to remove this week.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no saved dinners to remove this week."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta semana no hay cenas guardadas que puedas quitar."
+          }
+        }
+      }
+    },
+    "A planning seat is needed to change or repeat a saved week. Check your seat, then refresh the meal plan.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A planning seat is needed to change or repeat a saved week. Check your seat, then refresh the meal plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para cambiar o repetir una semana guardada necesitas un lugar de planificación. Verifica tu lugar y actualiza el plan de comidas."
           }
         }
       }

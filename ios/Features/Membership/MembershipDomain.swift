@@ -29,6 +29,34 @@ struct MembershipSeat: Codable, Equatable, Identifiable, Sendable {
     let displayName: String
     let isAdult: Bool
     var id: String { userID }
+
+    /// A service alias can be an account placeholder. Never use a private
+    /// address or an opaque member identifier to distinguish two adults.
+    var publicName: String? {
+        let visible = displayName.unicodeScalars.filter {
+            !$0.properties.isDefaultIgnorableCodePoint && $0.properties.generalCategory != .format
+        }
+        let name = String(visible).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let plain = name.folding(options: [.widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        guard !plain.isEmpty, !plain.contains("@"), UUID(uuidString: plain) == nil,
+              plain.caseInsensitiveCompare(userID) != .orderedSame else { return nil }
+        return name
+    }
+
+    /// Only the signed-in adult may carry a self marker. Reserve both
+    /// languages even when a review was opened before a language change.
+    var otherAdultName: String? {
+        guard let name = publicName else { return nil }
+        let key = name.folding(options: [.caseInsensitive, .widthInsensitive, .diacriticInsensitive],
+                               locale: Locale(identifier: "en_US_POSIX")).filter { !$0.isWhitespace }
+        guard key != "you", key != "tu", !key.hasSuffix("(you)"), !key.hasSuffix("(tu)"),
+              key != "adultwithoutadisplayname", key != "personaadultasinnombrevisible" else { return nil }
+        return name
+    }
+
+    var comparisonName: String? {
+        otherAdultName?.folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+    }
 }
 
 enum MembershipStatus: String, Codable, Sendable {

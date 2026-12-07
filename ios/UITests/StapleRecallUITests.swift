@@ -76,6 +76,26 @@ import XCTest
         XCTAssertTrue(app.navigationBars["Item details"].waitForExistence(timeout: 6))
     }
 
+    func testNoMatchingStaplesCanClearPurposeAndStoreWithoutChangingTheList() {
+        continueAfterFailure = false
+        launch(fresh: true)
+        let reuse = app.buttons["ledger.reuseList"]
+        show(reuse)
+        reuse.tap()
+        app.buttons["Review prior staples"].tap()
+        let filter = app.textFields["Filter by purpose"]
+        XCTAssertTrue(filter.waitForExistence(timeout: 8))
+        enter("Nothing matches", in: filter)
+        let reset = app.buttons["staples.clearFilters"]
+        show(reset)
+        reset.tap()
+        XCTAssertFalse(reset.exists)
+        let coffee = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Coffee")).firstMatch
+        let otherStore = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "West store")).firstMatch
+        XCTAssertTrue(coffee.waitForExistence(timeout: 8))
+        XCTAssertTrue(otherStore.exists)
+    }
+
     func testInStoreCheckPriceCoverageAndOneHandedUndo() {
         continueAfterFailure = false
         launch(fresh: true)

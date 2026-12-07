@@ -220,7 +220,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Todos los artículos restantes de la cesta"
+            "value": "Todos los artículos restantes de la canasta"
           }
         }
       }
@@ -636,7 +636,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deshacer restaura el resultado exacto de la solicitud aceptada y su vínculo, junto con todos sus cambios de cesta y alimentos. Se conservan los datos posteriores no relacionados."
+            "value": "Deshacer restaura el resultado exacto de la solicitud aceptada y su vínculo, junto con todos sus cambios de canasta y alimentos. Se conservan los datos posteriores no relacionados."
           }
         }
       }

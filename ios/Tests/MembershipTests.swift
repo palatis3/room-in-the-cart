@@ -7,6 +7,44 @@ import StoreKit
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let context = MembershipContext(purchaserID: "adult-one", purchaserName: "Mia", householdID: "household-one", householdName: "Home", appAccountToken: UUID(uuidString: "33333333-3333-4333-8333-333333333333")!)
 
+    func testSharedWeekSeatDropsOnRemovalAndRechecksWithoutChangingTheShop() async throws {
+        let member = MembershipContext(purchaserID: "adult-two", purchaserName: "Sam",
+            householdID: context.householdID, householdName: context.householdName, appAccountToken: nil)
+        let adult = MembershipSeat(userID: member.purchaserID, displayName: "Sam", isAdult: true)
+        let initial = snapshot(revision: 4, seats: [adult])
+        let service = FakeMembershipService(snapshot: initial)
+        let store = FakeMembershipStorefront()
+        var clock = now
+        let model = MembershipModel(context: member, service: service, storefront: store, clock: { clock })
+        defer { model.stop() }
+        XCTAssertNil(SharedWeekSeat(model))
+        await model.verifyMembership()
+        let first = try XCTUnwrap(SharedWeekSeat(model))
+
+        // The member identity and shop grant do not change when the payer removes this seat.
+        service.snapshot = MembershipSnapshot(householdID: member.householdID, purchaserID: member.purchaserID,
+            revision: 0, status: .free, expiresAt: nil, graceExpiresAt: nil, verifiedAt: clock,
+            validUntil: clock, seats: [])
+        await model.verifyMembership()
+        XCTAssertNil(SharedWeekSeat(model))
+        XCTAssertTrue(model.state.freeManualPlanningAvailable)
+        service.snapshot = initial
+        await model.verifyMembership()
+        XCTAssertNil(SharedWeekSeat(model), "A delayed paid read cannot reopen the old week.")
+
+        clock.addTimeInterval(1)
+        service.snapshot = MembershipSnapshot(householdID: member.householdID, purchaserID: context.purchaserID,
+            revision: 6, status: .active, expiresAt: initial.expiresAt, graceExpiresAt: nil, verifiedAt: clock,
+            validUntil: clock.addingTimeInterval(90), seats: [adult])
+        await model.verifyMembership()
+        let renewed = try XCTUnwrap(SharedWeekSeat(model))
+        XCTAssertNotEqual(first, renewed)
+        clock.addTimeInterval(90)
+        XCTAssertNil(SharedWeekSeat(model))
+        XCTAssertEqual(store.syncCount, 0)
+        XCTAssertEqual(service.submissions, 0)
+    }
+
     func testMembershipPriceGuidanceUsesTheAvailableAdultRoute() {
         for signedIn in [false, true] {
             for emailSignIn in [false, true] {
@@ -1050,6 +1088,11 @@ import StoreKit
             XCTAssertEqual(model.statusMessages, [.otherNotice(expected)])
             XCTAssertEqual(service.fetches, fetches)
             XCTAssertTrue(model.canPurchase)
+            XCTAssertEqual(model.presentsAnnualOffer, expected != .restoreUnavailable)
+            if expected == .restoreUnavailable {
+                await model.purchase(fromPresentedOffer: true)
+                XCTAssertEqual(model.notice, .restoreUnavailable)
+            }
             XCTAssertTrue(model.deliveryOutcomes.isEmpty)
             XCTAssertNil(model.purchaseReport)
         }
@@ -1391,6 +1434,280 @@ import StoreKit
         XCTAssertTrue(store.finished.isEmpty)
     }
 
+    private let sam = MembershipSeat(userID: "adult-two", displayName: "Sam Lee", isAdult: true)
+    private let alex = MembershipSeat(userID: "adult-three", displayName: "Alex", isAdult: true)
+
+    func testSeatIdentityUsesYouAndBlocksOnlyIndistinguishableOtherAdults() async throws {
+        let me = try XCTUnwrap(snapshot().seats.first)
+        let duplicate = MembershipSeat(userID: "another-sam", displayName: "  SAM \n\t  lee ", isAdult: true)
+        let likeMe = MembershipSeat(userID: "another-mia", displayName: " mia ", isAdult: true)
+        let service = FakeMembershipService(snapshot: snapshot(seats: [me, sam]))
+        service.candidates = [me, sam, duplicate, likeMe, alex]
+        let model = makeModel(service, FakeMembershipStorefront())
+        defer { model.stop() }
+        await model.verifyMembership()
+        XCTAssertTrue(model.hasAmbiguousSeats)
+        XCTAssertTrue(model.isAmbiguousSeat(sam))
+        XCTAssertTrue(model.isAmbiguousSeat(duplicate))
+        XCTAssertNil(model.reviewSeatChange(from: sam, to: nil))
+        XCTAssertNil(model.reviewSeatChange(from: sam, to: alex))
+        XCTAssertNil(model.reviewSeatChange(from: me, to: duplicate))
+        XCTAssertNil(model.reviewSeatChange(from: nil, to: alex), "The roster is full")
+        XCTAssertNotNil(model.reviewSeatChange(from: me, to: alex))
+        XCTAssertFalse(model.isAmbiguousSeat(me))
+        XCTAssertFalse(model.isAmbiguousSeat(likeMe))
+        XCTAssertNotNil(model.reviewSeatChange(from: me, to: likeMe))
+        await model.replaceSeat(userID: nil, replacingUserID: sam.id, reviewedRevision: 1)
+        XCTAssertTrue(service.requestedSeatRevisions.isEmpty)
+
+        service.snapshot = snapshot(revision: 2, seats: [me])
+        service.candidates = [me, sam, duplicate, alex]
+        await model.verifyMembership()
+        XCTAssertNil(model.reviewSeatChange(from: nil, to: duplicate))
+        XCTAssertNotNil(model.reviewSeatChange(from: nil, to: alex))
+        for label in [" ", "adult-two", UUID().uuidString, "someone@example.test"] {
+            let opaque = MembershipSeat(userID: sam.id, displayName: label, isAdult: true)
+            XCTAssertNil(opaque.publicName)
+            XCTAssertTrue(model.isAmbiguousSeat(opaque))
+        }
+    }
+
+    func testSeatNamesReserveBothLocalesSelfMarkersAndPrivateFallbacks() async throws {
+        let me = MembershipSeat(userID: context.purchaserID, displayName: "Alex", isAdult: true)
+        let labels = ["You", "  yOU\t", "Tú", "TU\u{301}", "  tú ", "Alex (you)", "Alex (tú)",
+                      "  Alex\t( YOU )  ", "Alex（ TÚ ）", "Other (you)", "Other (tu)", "A (y\u{200B}ou)",
+                      "Adult without a display name", " Persona  adulta SIN nombre visible "]
+        let aliases = labels.enumerated().map { index, name in
+            MembershipSeat(userID: "alias-\(index)", displayName: name, isAdult: true)
+        }
+        let service = FakeMembershipService(snapshot: snapshot(seats: [me, aliases[5]]))
+        service.candidates = [me, alex, sam] + aliases
+        let model = makeModel(service, FakeMembershipStorefront())
+        defer { model.stop() }
+        await model.verifyMembership()
+        XCTAssertEqual(model.seatName(me), String(format: mtr("%@ (you)"), "Alex"))
+        XCTAssertFalse(model.isAmbiguousSeat(me))
+        XCTAssertNotNil(model.reviewSeatChange(from: me, to: alex), "A plain shared first name is safe with the viewer label")
+        XCTAssertNil(model.reviewSeatChange(from: aliases[5], to: nil))
+        XCTAssertNil(model.reviewSeatChange(from: aliases[5], to: sam))
+        for impostor in aliases {
+            XCTAssertEqual(model.seatName(impostor), mtr("Adult without a display name"))
+            XCTAssertTrue(model.isAmbiguousSeat(impostor))
+            XCTAssertNil(model.reviewSeatChange(from: me, to: impostor))
+        }
+        for name in ["Yousef", "Tula", "Alex (UK)", "Youn Lee"] {
+            XCTAssertFalse(model.isAmbiguousSeat(.init(userID: "safe", displayName: name, isAdult: true)))
+        }
+        let privateMe = MembershipSeat(userID: me.id, displayName: "private@example.test", isAdult: true)
+        let privateOther = MembershipSeat(userID: sam.id, displayName: "private＠example.test", isAdult: true)
+        XCTAssertEqual(model.seatName(privateMe), mtr("You"))
+        XCTAssertEqual(model.seatName(privateOther), mtr("Adult without a display name"))
+        XCTAssertTrue(model.isAmbiguousSeat(privateOther))
+        XCTAssertTrue(service.requestedSeatRevisions.isEmpty)
+    }
+
+    func testSeatCommitRejectsNewSelfLabelsEvenWhenTheViewerHasNoPublicAlias() async throws {
+        for label in ["You", " Tú ", " Alex (you) ", "Alex ( TÚ )"] {
+            let me = MembershipSeat(userID: context.purchaserID, displayName: "private@example.test", isAdult: true)
+            let service = FakeMembershipService(snapshot: snapshot(seats: [me]))
+            service.candidates = [me, sam]
+            let model = makeModel(service, FakeMembershipStorefront())
+            defer { model.stop() }
+            await model.verifyMembership()
+            let change = try XCTUnwrap(model.reviewSeatChange(from: me, to: sam))
+            let renamed = MembershipSeat(userID: sam.id, displayName: label, isAdult: true)
+            service.candidates = [me, renamed]
+            await model.replaceSeat(change)
+            XCTAssertTrue(service.requestedSeatRevisions.isEmpty)
+            XCTAssertEqual(model.seatUpdate, .reviewRequired)
+            XCTAssertNil(model.reviewSeatChange(from: nil, to: renamed))
+            XCTAssertNil(model.reviewSeatChange(from: me, to: renamed))
+            XCTAssertNotNil(model.reviewSeatChange(from: me, to: nil))
+        }
+    }
+
+    func testSeatReviewRejectsAliasRoleAndCandidateChangesEvenAtSameEntitlementRevision() async throws {
+        let me = try XCTUnwrap(snapshot().seats.first)
+        let renamed = MembershipSeat(userID: sam.id, displayName: "Sam West", isAdult: true)
+        let child = MembershipSeat(userID: sam.id, displayName: sam.displayName, isAdult: false)
+        for candidates in [[me, renamed], [me, child], [me, sam, alex], [me], [me, sam, renamed]] {
+            let service = FakeMembershipService(snapshot: snapshot())
+            service.candidates = [me, sam]
+            let model = makeModel(service, FakeMembershipStorefront())
+            defer { model.stop() }
+            await model.verifyMembership()
+            let change = try XCTUnwrap(model.reviewSeatChange(from: nil, to: sam))
+            service.candidates = candidates
+            await model.replaceSeat(change)
+            XCTAssertTrue(service.requestedSeatRevisions.isEmpty)
+            XCTAssertFalse(model.canConfirmSeatChange(change))
+            XCTAssertEqual(model.seatUpdate, .reviewRequired)
+        }
+
+        let service = FakeMembershipService(snapshot: snapshot(seats: [me, sam]))
+        let model = makeModel(service, FakeMembershipStorefront())
+        defer { model.stop() }
+        await model.verifyMembership()
+        let remove = try XCTUnwrap(model.reviewSeatChange(from: sam, to: nil))
+        service.candidates = [me, renamed]
+        await model.verifyMembership()
+        XCTAssertEqual(model.currentSeats, [me, renamed])
+        XCTAssertNil(model.reviewSeatChange(from: sam, to: nil))
+        XCTAssertFalse(model.canConfirmSeatChange(remove))
+        await model.replaceSeat(remove)
+        XCTAssertTrue(service.requestedSeatRevisions.isEmpty)
+        let fresh = try XCTUnwrap(model.reviewSeatChange(from: renamed, to: nil))
+        service.candidateError = .unavailable
+        await model.replaceSeat(fresh)
+        XCTAssertTrue(service.requestedSeatRevisions.isEmpty)
+        XCTAssertEqual(model.candidateStatus, .unavailable)
+        XCTAssertNil(model.reviewSeatChange(from: me, to: nil))
+        XCTAssertTrue(model.hasPaidAccess)
+        service.candidateError = nil
+        await model.verifyMembership()
+        XCTAssertFalse(model.canConfirmSeatChange(fresh))
+        XCTAssertNotNil(model.reviewSeatChange(from: renamed, to: nil))
+    }
+
+    func testEarlierVerificationLocksSeatWritesAndCannotSettleALostResponse() async throws {
+        let me = try XCTUnwrap(snapshot().seats.first)
+        let service = FakeMembershipService(snapshot: snapshot())
+        service.candidates = [me, sam]
+        let model = makeModel(service, FakeMembershipStorefront())
+        defer { model.stop() }
+        await model.verifyMembership()
+        let original = try XCTUnwrap(model.reviewSeatChange(from: me, to: sam))
+        var suspended: CheckedContinuation<Void, Never>?
+        service.fetchCredential = {
+            await withCheckedContinuation { suspended = $0 }
+            return "fixture"
+        }
+        let earlier = Task { await model.verifyMembership() }
+        await settle { suspended != nil }
+        XCTAssertFalse(model.seatChangesAvailable)
+        XCTAssertFalse(model.canConfirmSeatChange(original))
+        await model.replaceSeat(original)
+        XCTAssertTrue(service.requestedSeatRevisions.isEmpty)
+        service.fetchCredential = nil
+        suspended?.resume()
+        await earlier.value
+        XCTAssertFalse(model.canConfirmSeatChange(original))
+
+        let reviewed = try XCTUnwrap(model.reviewSeatChange(from: me, to: sam))
+        service.seatUpdateResponse = snapshot(revision: 2, seats: [sam])
+        service.seatWriteError = .deliveryPending
+        var write: CheckedContinuation<Void, Never>?
+        service.afterSeatRequest = { await withCheckedContinuation { write = $0 } }
+        let saving = Task { await model.replaceSeat(reviewed) }
+        await settle { write != nil }
+        await model.verifyMembership()
+        XCTAssertEqual(service.fetches, 2, "Verification cannot start while the write is in flight")
+        XCTAssertFalse(model.seatChangesAvailable)
+        write?.resume()
+        await saving.value
+        XCTAssertEqual(service.fetches, 3)
+        XCTAssertEqual(service.requestedSeatRevisions, [1])
+        XCTAssertEqual(model.seatUpdate, .confirmed)
+        XCTAssertEqual(model.currentSeats, [sam])
+        XCTAssertFalse(model.hasPaidAccess)
+        XCTAssertTrue(model.seatChangesAvailable)
+        XCTAssertTrue(model.statusMessages.isEmpty)
+        XCTAssertFalse(model.canConfirmSeatChange(reviewed))
+        XCTAssertNotNil(model.reviewSeatChange(from: sam, to: me))
+        await model.verifyMembership()
+        XCTAssertEqual(model.seatUpdate, .confirmed)
+        XCTAssertEqual(service.requestedSeatRevisions, [1])
+    }
+
+    func testLostSeatWriteRequiresBothReadsAndNeverRetriesMutationOrAppleBilling() async throws {
+        let me = try XCTUnwrap(snapshot().seats.first)
+        for failCandidates in [false, true] {
+            let service = FakeMembershipService(snapshot: snapshot())
+            service.candidates = [me, sam, alex]
+            let store = FakeMembershipStorefront()
+            let model = makeModel(service, store)
+            defer { model.stop() }
+            await model.verifyMembership()
+            let change = try XCTUnwrap(model.reviewSeatChange(from: nil, to: sam))
+            service.seatUpdateResponse = snapshot(revision: 2, seats: [me, sam])
+            service.seatWriteError = .deliveryPending
+            service.afterSeatRequest = { [weak service] in
+                if failCandidates { service?.candidateError = .deliveryPending }
+                else { service?.error = .deliveryPending }
+            }
+            await model.replaceSeat(change)
+            XCTAssertEqual(model.seatUpdate, .unavailable)
+            XCTAssertFalse(model.seatChangesAvailable)
+            XCTAssertFalse(model.canConfirmSeatChange(change))
+            XCTAssertNil(model.reviewSeatChange(from: me, to: nil))
+            XCTAssertTrue(model.hasPaidAccess, "An unavailable check must not remove an unaffected adult’s current access")
+            XCTAssertTrue(model.state.freeRecordsAndExportAvailable)
+            XCTAssertTrue(model.statusMessages.isEmpty)
+            XCTAssertNotEqual(model.state.issue, .deliveryPending)
+            await model.replaceSeat(change)
+            await model.replaceSeat(userID: alex.id, replacingUserID: me.id, reviewedRevision: 1)
+            XCTAssertEqual(service.requestedSeatRevisions, [1])
+            XCTAssertEqual(service.fetches, 2)
+            service.candidateError = nil
+            service.error = nil
+            await model.verifyMembership()
+            XCTAssertEqual(service.fetches, 3)
+            XCTAssertEqual(model.seatUpdate, .confirmed)
+            XCTAssertTrue(model.seatChangesAvailable)
+            XCTAssertFalse(model.canConfirmSeatChange(change))
+            XCTAssertNotNil(model.reviewSeatChange(from: sam, to: alex))
+            XCTAssertEqual(service.requestedSeatRevisions, [1])
+            XCTAssertEqual(store.syncCount, 0)
+            XCTAssertEqual(store.purchaseCount, 0)
+            XCTAssertEqual(store.unfinishedReads, 0)
+        }
+    }
+
+    func testLostRemovalNeedsANewReviewWhenRosterDoesNotMatchAndSessionLossRetiresEvidence() async throws {
+        let me = try XCTUnwrap(snapshot().seats.first)
+        let service = FakeMembershipService(snapshot: snapshot())
+        let model = makeModel(service, FakeMembershipStorefront())
+        defer { model.stop() }
+        await model.verifyMembership()
+        let change = try XCTUnwrap(model.reviewSeatChange(from: me, to: nil))
+        service.seatWriteError = .deliveryPending
+        await model.replaceSeat(change)
+        XCTAssertEqual(model.seatUpdate, .notConfirmed)
+        XCTAssertTrue(model.hasPaidAccess)
+        XCTAssertTrue(model.statusMessages.isEmpty)
+        XCTAssertFalse(model.canConfirmSeatChange(change))
+        await model.replaceSeat(change)
+        XCTAssertEqual(service.requestedSeatRevisions, [1])
+        let next = try XCTUnwrap(model.reviewSeatChange(from: me, to: nil))
+        let second = makeModel(service, FakeMembershipStorefront())
+        defer { second.stop() }
+        await second.verifyMembership()
+        XCTAssertFalse(second.canConfirmSeatChange(next))
+        await second.replaceSeat(next)
+        XCTAssertEqual(service.requestedSeatRevisions, [1])
+
+        var read: CheckedContinuation<Void, Never>?
+        service.fetchCredential = {
+            await withCheckedContinuation { read = $0 }
+            return "retired"
+        }
+        service.seatUpdateResponse = snapshot(revision: 2, seats: [])
+        let saving = Task { await model.replaceSeat(next) }
+        await settle { read != nil }
+        XCTAssertEqual(model.seatUpdate, .checking)
+        XCTAssertFalse(model.hasPaidAccess, "A lost removal cannot keep authorizing the previous seat")
+        XCTAssertTrue(model.state.freeRecordsAndExportAvailable)
+        model.stop()
+        read?.resume()
+        await saving.value
+        XCTAssertEqual(model.seatUpdate, .idle)
+        XCTAssertNil(model.state.snapshot)
+        XCTAssertTrue(model.currentSeats.isEmpty)
+        XCTAssertTrue(model.eligibleAdults.isEmpty)
+        XCTAssertFalse(model.seatChangesAvailable)
+        XCTAssertEqual(service.requestedSeatRevisions, [1, 1])
+    }
+
     func testSeatConflictLoadsCurrentRosterWithoutReplayingRemoval() async {
         let second = MembershipSeat(userID: "adult-two", displayName: "Sam", isAdult: true)
         let service = FakeMembershipService(snapshot: snapshot())
@@ -1398,6 +1715,10 @@ import StoreKit
         let model = makeModel(service, store)
         await model.refresh()
         service.snapshot = snapshot(revision: 2, seats: [second])
+        // The eligible-adult preflight is unchanged. Only the authoritative
+        // write detects this concurrent revision, then the next read sees Sam.
+        service.candidates = snapshot().seats
+        service.afterSeatRequest = { [weak service] in service?.candidates = nil }
         let reads = store.unfinishedReads
 
         await model.replaceSeat(userID: nil, replacingUserID: context.purchaserID, reviewedRevision: 1)
@@ -1749,6 +2070,46 @@ import StoreKit
             await Task.yield()
         }
         XCTFail("Lifecycle condition did not settle", file: file, line: line)
+    }
+
+    func testCoordinatorPublishesSuspensionAndRecoveryWithoutAnEntitlementChange() async throws {
+        let source = FakeMembershipSessionSource(session: session())
+        let service = FakeMembershipService(snapshot: snapshot())
+        let store = FakeMembershipStorefront()
+        let coordinator = MembershipCoordinator { session, _ in self.coordinatorModel(session, service, store) }
+        coordinator.bind(to: source)
+        defer { coordinator.stop() }
+        await settle { coordinator.model != nil && !coordinator.isLoading }
+        let model = try XCTUnwrap(coordinator.model)
+        let original = try XCTUnwrap(model.state.snapshot)
+        let me = try XCTUnwrap(model.currentSeats.first)
+        let remove = try XCTUnwrap(model.reviewSeatChange(from: me, to: nil))
+        XCTAssertTrue(model.hasPaidAccess)
+
+        var observed: [Bool] = []
+        let observer = coordinator.objectWillChange.sink { [weak coordinator] in
+            if let access = coordinator?.model?.hasPaidAccess { observed.append(access) }
+        }
+        defer { observer.cancel() }
+        service.seatWriteError = .deliveryPending
+        var read: CheckedContinuation<Void, Never>?
+        service.fetchCredential = {
+            await withCheckedContinuation { read = $0 }
+            return "fixture"
+        }
+        let saving = Task { await model.replaceSeat(remove) }
+        await settle { read != nil }
+        XCTAssertEqual(model.seatUpdate, .checking)
+        XCTAssertEqual(model.state.snapshot, original)
+        XCTAssertEqual(observed.last, false, "The coordinator must notify readers before the entitlement read returns")
+        observed.removeAll()
+        read?.resume()
+        await saving.value
+        XCTAssertEqual(model.seatUpdate, .notConfirmed)
+        XCTAssertEqual(model.state.snapshot, original)
+        XCTAssertEqual(observed.last, true, "The unchanged entitlement was emitted while the removal was still unresolved")
+        XCTAssertEqual(service.requestedSeatRevisions, [1])
+        XCTAssertFalse(coordinator.failure)
     }
 
     func testCoordinatorStartsWithoutScreenAndForegroundReusesOneObserver() async {
@@ -2142,6 +2503,19 @@ import StoreKit
     }
 }
 
+// Keep the StoreKit fixture shorthand out of production. A real write always
+// requires the exact review captured for the current adult and candidate set.
+extension MembershipModel {
+    func replaceSeat(userID: String?, replacingUserID: String?, reviewedRevision: Int) async {
+        guard seatChangesAvailable else { return }
+        let from = currentSeats.first { $0.id == replacingUserID }
+        let to = eligibleAdults.first { $0.id == userID }
+        guard from?.id == replacingUserID, to?.id == userID, let change = reviewSeatChange(from: from, to: to),
+              change.revision == reviewedRevision else { return }
+        await replaceSeat(change)
+    }
+}
+
 @MainActor private final class FakeMembershipService: MembershipEntitlementService {
     var snapshot: MembershipSnapshot
     var error: MembershipFailure?
@@ -2213,10 +2587,14 @@ import StoreKit
     }
     var requestedSeatRevisions: [Int] = []
     var seatUpdateResponse: MembershipSnapshot?
+    var seatWriteError: MembershipFailure?
+    var afterSeatRequest: (() async -> Void)?
     func replaceSeat(userID: String?, replacingUserID: String?, context: MembershipContext, revision: Int) async throws -> MembershipSnapshot {
         requestedSeatRevisions.append(revision)
+        await afterSeatRequest?()
         guard revision == snapshot.revision else { throw MembershipFailure.refreshRequired }
         if let seatUpdateResponse { snapshot = seatUpdateResponse }
+        if let seatWriteError { throw seatWriteError }
         return snapshot
     }
 }

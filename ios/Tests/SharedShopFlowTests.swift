@@ -15,6 +15,95 @@ import LocalAuthentication
         model.email = actor + "@example.test"; model.code = "123456"; await model.verifyCode()
         XCTAssertNotNil(model.identity); return model
     }
+    func testSharedPlanningLoadsSelectedDeliveryAfterRetryAndDropsItOnTransfer() async throws {
+        for phase in ["placed", "closed"] {
+            let fixture = SharedFlowService(), adult = try await createdHousehold(fixture)
+            let shop = try XCTUnwrap(adult.sharedShop)
+            enterShop(shop)
+            await shop.applyReviewed()
+            let commands = fixture.kinds
+            fixture.placedRevision = fixture.revision
+            fixture.phase = phase
+            fixture.revision += 1
+            await adult.refresh()
+            let scope = try XCTUnwrap(adult.sharedMealChangeScope)
+            let selected = try XCTUnwrap(fixture.shopID)
+            XCTAssertNil(shop.shop)
+            XCTAssertEqual(adult.sharedWeekDeliveryRoute(scope), .lookup)
+            fixture.readFailureAfterCreate = 503
+            await adult.loadSharedWeekDelivery(scope)
+            XCTAssertNil(shop.shop)
+            XCTAssertEqual(adult.sharedWeekDeliveryRoute(scope), .lookup)
+            fixture.readFailureAfterCreate = nil
+            await adult.loadSharedWeekDelivery(scope)
+            XCTAssertEqual(adult.sharedWeekDeliveryRoute(scope), .ready(selected))
+            XCTAssertEqual(shop.shop?.phase, phase)
+            let draft = await adult.reviewableMealShop(scope, shopID: scope.shopID,
+                revision: fixture.revision, authority: 1)
+            XCTAssertNil(draft)
+            XCTAssertNil(shop.deliveryRecord, "The destination reads delivery details only when opened.")
+            fixture.shopperTransferred = true
+            await adult.refresh()
+            XCTAssertEqual(adult.sharedWeekDeliveryRoute(scope), .unavailable)
+            await adult.loadSharedWeekDelivery(scope)
+            XCTAssertNil(shop.shop)
+            XCTAssertEqual(fixture.kinds, commands)
+        }
+    }
+
+    func testSharedMealReviewLoadsOnlyMatchingDraftAndKeepsAnOpenEditor() async throws {
+        let fixture = SharedFlowService(), adult = try await createdHousehold(fixture)
+        let shop = try XCTUnwrap(adult.sharedShop)
+        enterShop(shop)
+        await shop.applyReviewed()
+        let original = try XCTUnwrap(adult.sharedMealChangeScope)
+        let commands = fixture.kinds
+        // Selecting another draft updates the bootstrap before the shop itself is read.
+        fixture.shopID = UUID().uuidString.lowercased()
+        await adult.refresh()
+        let scope = try XCTUnwrap(adult.sharedMealChangeScope)
+        XCTAssertNotEqual(scope.shopID, original.shopID)
+        XCTAssertNil(shop.shop)
+        XCTAssertEqual(adult.sharedWeekDeliveryRoute(scope), .unavailable)
+        let old = await adult.reviewableMealShop(original, shopID: original.shopID, revision: fixture.revision, authority: 1)
+        XCTAssertNil(old)
+        XCTAssertNil(shop.shop)
+        let draft = await adult.reviewableMealShop(scope, shopID: scope.shopID, revision: fixture.revision, authority: 1)
+        XCTAssertTrue(draft === shop)
+        let staleAuthority = await adult.reviewableMealShop(scope, shopID: scope.shopID, revision: fixture.revision, authority: 2)
+        XCTAssertNil(staleAuthority)
+        let staleRevision = await adult.reviewableMealShop(scope, shopID: scope.shopID, revision: fixture.revision + 1, authority: 1)
+        XCTAssertNil(staleRevision)
+        shop.beginEditing()
+        XCTAssertTrue(shop.editing)
+        shop.draft.lines[0].item = "Keep this unsaved edit"
+        let editing = shop.draft
+        fixture.revision += 1
+        let blocked = await adult.reviewableMealShop(scope, shopID: scope.shopID, revision: fixture.revision, authority: 1)
+        XCTAssertNil(blocked)
+        XCTAssertTrue(shop.editing)
+        XCTAssertEqual(shop.draft, editing)
+        XCTAssertEqual(fixture.kinds, commands)
+    }
+
+    func testSharedPlanningLookupLeavesPendingAmendmentAndSavedBytesAlone() async throws {
+        let (fixture, adult, shop, outbox, operation) = try await waitingAmendment()
+        let commands = fixture.kinds
+        fixture.pantryAvailable = true
+        await adult.refresh()
+        let scope = try XCTUnwrap(adult.sharedMealChangeScope)
+        XCTAssertNil(shop.shop)
+        XCTAssertEqual(shop.pending, operation)
+        await adult.loadSharedWeekDelivery(scope)
+        let blocked = await adult.reviewableMealShop(scope, shopID: scope.shopID, revision: fixture.revision, authority: 1)
+        XCTAssertNil(blocked)
+        XCTAssertNil(shop.shop)
+        XCTAssertEqual(shop.pending, operation)
+        let saved = try await outbox.operations()
+        XCTAssertEqual(saved, [operation])
+        XCTAssertEqual(fixture.kinds, commands)
+    }
+
     func testReturningShopperReviewsOfflinePackChangeWithoutSendingACommand() async throws {
         let fixture = SharedFlowService()
         fixture.enrolledDeviceID = UUID().uuidString

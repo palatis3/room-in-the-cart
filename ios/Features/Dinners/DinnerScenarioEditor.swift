@@ -85,9 +85,13 @@ struct DinnerScenarioEditor: View {
                     JournalSourceLabel(kind: .shoppingList, title: dinnerDestinationLabel(shop, in: model.workspace))
                         .foregroundStyle(Theme.secondary)
                 }
-                Text(dinnerText("What would each dinner plan cost?")).marketJournalTitle(.title2)
-                Text(dinnerText("Match each ingredient to a product. Compare whole packs at checkout with the value of the portions you use."))
-                    .fixedSize(horizontal: false, vertical: true)
+                WorkingRecordHeading(dinnerText("What would each dinner plan cost?"),
+                    detail: dinnerText("Match each ingredient to a product. Compare whole packs at checkout with the value of the portions you use."),
+                    systemImage: "basket")
+                if !model.paid {
+                    Text(dinnerText("Explore pairings for free. To change your list by hand, add a dinner below."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
                 NavigationLink(dinnerText("Add a manual dinner")) { DinnerTemplateEditor(model: model, purpose: .manual) }
             }
             if model.state.acceptedDinners.isEmpty {

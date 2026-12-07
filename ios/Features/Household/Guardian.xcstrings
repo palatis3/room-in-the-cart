@@ -156,7 +156,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cuando esté disponible el registro de menores, el menor con una cuenta aprobada y el permiso de su tutor podrá pedir productos y ver el estado de sus propias solicitudes. La persona encargada de comprar decide qué agrega a la cesta. El presupuesto del hogar es privado."
+            "value": "Cuando esté disponible el registro de menores, el menor con una cuenta aprobada y el permiso de su tutor podrá pedir productos y ver el estado de sus propias solicitudes. La persona encargada de comprar decide qué agrega a la canasta. El presupuesto del hogar es privado."
           }
         }
       }
@@ -2227,7 +2227,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aquí solo aparecen tus propias solicitudes y su estado. La persona encargada de las compras decide qué va en la cesta."
+            "value": "Aquí solo aparecen tus propias solicitudes y su estado. La persona encargada de las compras decide qué va en la canasta."
           }
         }
       }
@@ -2307,7 +2307,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El permiso cubre las solicitudes propias de este menor. No da acceso a la cesta ni al presupuesto."
+            "value": "El permiso cubre las solicitudes propias de este menor. No da acceso a la canasta ni al presupuesto."
           }
         }
       }

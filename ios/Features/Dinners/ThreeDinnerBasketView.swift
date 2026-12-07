@@ -1,19 +1,70 @@
 import SwiftUI
 import CoreDomain
 
+/// The private source must stay the same while membership is open. A seat
+/// change alone does not invalidate that source or authorize a different shop.
+@MainActor struct ThreeDinnerBasketOpening {
+    let origin: DinnerFeatureModel.ChosenMealsOrigin?
+    let shopID: UUID
+    let revision: UUID
+    let planningRevision: UUID
+
+    struct Setup {
+        let days: [Date]
+        let selected: Set<UUID>
+    }
+
+    init(model: DinnerFeatureModel, shop: ShoppingLedger) {
+        origin = model.chosenMealsOrigin
+        shopID = shop.id
+        revision = shop.revisionID
+        planningRevision = model.state.revisionID
+    }
+
+    func matches(_ model: DinnerFeatureModel) -> Bool {
+        guard let origin, origin == model.chosenMealsOrigin, model.basketPrepAccess(),
+              model.localIdeaWorkspaceID != nil, model.budgetVisible,
+              let shop = model.shop, shop.id == shopID, shop.revisionID == revision,
+              model.state.revisionID == planningRevision, model.phaseProvider(shopID) == .draft
+        else { return false }
+        return true
+    }
+
+    /// Initial paid entry and an explicit start after gaining access use the
+    /// same recipe filter and the shop's current local day.
+    func setup(_ model: DinnerFeatureModel) -> Setup? {
+        guard matches(model), model.paid, let shop = model.shop else { return nil }
+        let recipes = Self.eligibleRecipes(model)
+        var templates = Set<UUID>()
+        let distinctRecipes = recipes.filter { templates.insert($0.template.id).inserted }
+        let selected = Set(distinctRecipes.prefix(12).map(\.id))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: shop.basis.timeZoneIdentifier) ?? .current
+        let today = calendar.startOfDay(for: model.clock())
+        let dates = Array((0..<366).lazy.compactMap { offset -> Date? in
+            guard let date = calendar.date(byAdding: .day, value: offset, to: today),
+                  let day = try? MealDay(date: date, timeZoneIdentifier: shop.basis.timeZoneIdentifier),
+                  !shop.mealOccurrences.contains(where: { $0.removedAt == nil && $0.scheduledDay?.hasSameCivilDate(as: day) == true }),
+                  !model.state.weekNotes.contains(where: { $0.shopID == shop.id && $0.kind == .away && $0.day.hasSameCivilDate(as: day) }) else { return nil }
+            return date
+        }.prefix(3))
+        return Setup(days: dates + Array(repeating: today, count: 3 - dates.count), selected: selected)
+    }
+
+    static func eligibleRecipes(_ model: DinnerFeatureModel) -> [AcceptedDinner] {
+        model.state.acceptedDinners.filter {
+            !$0.template.ingredients.isEmpty && MealEligibilityPolicy.evaluate(profile: model.mealPreferences, template: $0.template).eligible
+        }
+    }
+}
+
 struct ThreeDinnerBasketView: View {
     @ObservedObject var model: DinnerFeatureModel
     @Environment(\.advanceToDinnerApply) private var advance
     @Environment(\.closeDinnerDecision) private var close
     @Environment(\.dinnerHousehold) private var household
-    private struct Opening {
-        let editor: DinnerFeatureModel.EditorIdentity?
-        let shopID: UUID
-        let revision: UUID
-        let planningRevision: UUID
-        let paid: Bool
-    }
-    @State private var opening: Opening
+    @State private var opening: ThreeDinnerBasketOpening
+    @State private var started: Bool
     @State private var days: [Date]
     @State private var minutes = ["", "", ""]
     @State private var lunch = 0
@@ -33,42 +84,16 @@ struct ThreeDinnerBasketView: View {
     @State private var editingFreeDinner = false
     init(model: DinnerFeatureModel, shop: ShoppingLedger) {
         self.model = model
-        _opening = State(initialValue: Opening(editor: model.editorIdentity, shopID: shop.id,
-            revision: shop.revisionID, planningRevision: model.state.revisionID, paid: model.paid))
-        guard model.paid, model.basketPrepAccess(), model.localIdeaWorkspaceID != nil, model.budgetVisible,
-              model.phaseProvider(shop.id) == .draft else {
-            _selected = State(initialValue: [])
-            _days = State(initialValue: [Date](repeating: model.clock(), count: 3))
-            return
-        }
-        let recipes = Self.eligibleRecipes(model)
-        var templates = Set<UUID>()
-        let distinctRecipes = recipes.filter { templates.insert($0.template.id).inserted }
-        _selected = State(initialValue: Set(distinctRecipes.prefix(12).map(\.id)))
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: shop.basis.timeZoneIdentifier) ?? .current
-        let today = calendar.startOfDay(for: model.clock())
-        let dates = Array((0..<366).lazy.compactMap { offset -> Date? in
-            guard let date = calendar.date(byAdding: .day, value: offset, to: today),
-                  let day = try? MealDay(date: date, timeZoneIdentifier: shop.basis.timeZoneIdentifier),
-                  !shop.mealOccurrences.contains(where: { $0.removedAt == nil && $0.scheduledDay?.hasSameCivilDate(as: day) == true }),
-                  !model.state.weekNotes.contains(where: { $0.shopID == shop.id && $0.kind == .away && $0.day.hasSameCivilDate(as: day) }) else { return nil }
-            return date
-        }.prefix(3))
-        _days = State(initialValue: dates + Array(repeating: today, count: 3 - dates.count))
+        let opening = ThreeDinnerBasketOpening(model: model, shop: shop)
+        let setup = opening.setup(model)
+        _opening = State(initialValue: opening)
+        _started = State(initialValue: setup != nil)
+        _selected = State(initialValue: setup?.selected ?? [])
+        _days = State(initialValue: setup?.days ?? [])
     }
-    private var eligibleSource: Bool {
-        model.basketPrepAccess() && opening.editor != nil && opening.editor == model.editorIdentity && model.localIdeaWorkspaceID != nil && model.budgetVisible &&
-            model.shop?.id == opening.shopID && model.shop?.revisionID == opening.revision && model.state.revisionID == opening.planningRevision &&
-            model.phaseProvider(opening.shopID) == .draft
-    }
-    private var current: Bool { eligibleSource && opening.paid && model.paid }
-    private static func eligibleRecipes(_ model: DinnerFeatureModel) -> [AcceptedDinner] {
-        model.state.acceptedDinners.filter {
-            !$0.template.ingredients.isEmpty && MealEligibilityPolicy.evaluate(profile: model.mealPreferences, template: $0.template).eligible
-        }
-    }
-    private var eligibleRecipes: [AcceptedDinner] { Self.eligibleRecipes(model) }
+    private var eligibleSource: Bool { opening.matches(model) }
+    private var current: Bool { started && eligibleSource && model.paid }
+    private var eligibleRecipes: [AcceptedDinner] { ThreeDinnerBasketOpening.eligibleRecipes(model) }
     private var eligibleCount: Int { Set(eligibleRecipes.map(\.template.id)).count }
     private var selectedCount: Int { Set(recipes.map(\.template.id)).count }
     private var recipes: [AcceptedDinner] { eligibleRecipes.filter { selected.contains($0.id) } }
@@ -166,14 +191,40 @@ struct ThreeDinnerBasketView: View {
     private var gate: some View {
         WorkingForm {
             heading("Three dinners, one basket", id: "dinner.basket.title")
-            if eligibleSource && !model.paid && !opening.paid {
+            if eligibleSource && !started {
+                // Keep the sample, membership sheet and manual navigation link
+                // mounted until the shopper explicitly chooses the new tool.
+                Section {
+                    if model.paid {
+                        WorkingRecordHeading(dinnerText("Your planning seat is ready"),
+                            detail: dinnerText("Choose three open nights and review the groceries before adding anything to your list."),
+                            systemImage: "calendar")
+                        Button(dinnerText("Start planning three dinners")) {
+                            guard !started, !editingFreeDinner, model.editable, let setup = opening.setup(model) else { return }
+                            selected = setup.selected
+                            days = setup.days
+                            started = true
+                        }
+                        .buttonStyle(PrimaryAction())
+                        .disabled(!model.editable)
+                        .accessibilityIdentifier("dinner.basket.start")
+                    } else {
+                        WorkingRecordHeading(dinnerText("Plan three nights together"),
+                            detail: dinnerText("With a planning seat, choose three open dates, compare saved recipes and review one grocery list before adding the dinners."),
+                            systemImage: "calendar")
+                            .accessibilityIdentifier("dinner.basket.benefit")
+                    }
+                }
                 Section(dinnerText("Included with Free")) {
+                    Text(dinnerText("Add one dinner at a time. You can use the same grocery list for all of them."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     if #available(iOS 18, *) {
                         manualDinner
                     } else {
                         // Reuse the decision sheet. Pushing the editor from this live Form stalls on iOS 17.
                         Button(dinnerPlanText("Plan one dinner")) {
-                            guard model.editable, eligibleSource, !model.paid, !opening.paid else { return }
+                            guard model.editable, eligibleSource, !started else { return }
                             editingFreeDinner = true
                         }
                         .disabled(!model.editable)
@@ -181,9 +232,8 @@ struct ThreeDinnerBasketView: View {
                     }
                 }
                 Section {
-                    Text(dinnerText("A Household planner can compare three dinners in one basket."))
-                    Text(dinnerPlanText("See how two dinners use the same groceries. The example uses fictional prices and leaves your list and week unchanged."))
-                        .foregroundStyle(Theme.secondary)
+                    Text(dinnerText("The example compares two fictional dinners. Your dates, prices and groceries stay as they are."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     if #available(iOS 18, *) {
                         MembershipSampleLink(household: household)
                     } else {
@@ -192,8 +242,15 @@ struct ThreeDinnerBasketView: View {
                         }
                     }
                 } header: { Text(dinnerPlanText("Try a sample basket")) }
+                if let household {
+                    Section {
+                        HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.basket.membership", origin: .basket)
+                    }
+                }
             } else {
-                Text(dinnerText("The pickup or dinner plan changed. Make a new preview before applying."))
+                Text(dinnerText(eligibleSource && started && !model.paid
+                    ? "This basket needs a current planning seat. Return to Dinners to plan one meal at a time."
+                    : "The pickup or dinner plan changed. Make a new preview before applying."))
                 if let close { Button(dinnerPlanText("Return to Dinners"), action: close) }
             }
         }
@@ -222,6 +279,8 @@ struct ThreeDinnerBasketView: View {
 
     @ViewBuilder private var setup: some View {
         Section(dinnerText("Choose three open nights")) {
+            Text(dinnerText("Choose dates first. Then check quantities and pack prices before comparing menus."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             ForEach(0..<3, id: \.self) { index in
                 DatePicker(dinnerPlanFormat("Night %lld", Int64(index + 1)), selection: $days[index], displayedComponents: .date)
                     .environment(\.timeZone, TimeZone(identifier: model.shop?.basis.timeZoneIdentifier ?? "") ?? .current)
@@ -377,7 +436,10 @@ struct ThreeDinnerBasketView: View {
     }
 
     @ViewBuilder private var results: some View {
-        if plans.isEmpty {
+        if !plans.isEmpty {
+            Text(dinnerText("Swap one dinner to keep the other two. You’ll review all three dates and grocery changes before saving."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+        } else {
             Text(dinnerPlanText("No combination fits these nights, portions, times and known prices."))
             Button(dinnerPlanText("Change nights or recipes")) { open(.nights) }
         }

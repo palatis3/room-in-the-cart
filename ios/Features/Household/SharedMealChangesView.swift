@@ -135,10 +135,18 @@ private struct SharedMealChangeContent: View {
     @State private var clearing = false
     @State private var dismissing: SharedMealChangePage.Proposal?
     @State private var notice: String?
+    @State private var openingShop = false
     @FocusState private var inputFocus: String?
     var body: some View {
         WorkingForm {
             if let page = model.page {
+                if selectedDinner == nil, seed == nil, model.review == nil, !model.hasPending {
+                    WorkingRecordHeading(ht(page.shopper ? "Review meal changes" : "Suggest a meal change"),
+                        detail: ht(page.shopper
+                            ? "Check portions and ingredients before you approve a change to the shopping list."
+                            : "Choose a dinner and explain what to change. The shopper reviews your suggestion."),
+                        systemImage: "person.2")
+                }
                 if selectedDinner?.decisionsOnly != true && (!page.shopper || seed != nil || selectedDinner != nil) && model.review == nil && !model.hasPending { editor(page) }
                 if let review = model.review {
                     Section(ht("Review exact proposal")) {
@@ -195,7 +203,7 @@ private struct SharedMealChangeContent: View {
                 Button(ht("Check status and clear local retry"), role: .destructive) { clearing = true }
             }
             if let notice = model.notice ?? notice { Text(notice).accessibilityIdentifier("meal-change-notice") }
-            if model.busy { ProgressView() }
+            if model.busy || openingShop { ProgressView() }
             Button(ht("Refresh shared changes")) {
                 Task {
                     candidate = nil; selected = nil
@@ -207,7 +215,7 @@ private struct SharedMealChangeContent: View {
                 }
             }
         }
-        .disabled(model.busy || !model.live)
+        .disabled(model.busy || openingShop || !model.live)
         .onChange(of: model.submitted) { _, id in if id != nil { onSubmitted?() } }
         .keyboardDoneAction(visible: inputFocus != nil, title: ht("Done"), identifier: "meal-change-keyboard-done") { inputFocus = nil }
         .confirmationDialog(ht("Clear local proposal retry?"), isPresented: $clearing, titleVisibility: .visible) {
@@ -305,7 +313,7 @@ private struct SharedMealChangeContent: View {
                         if var edit = await model.reviewedShopperSeed(occurrenceID: selected, meal: candidate, evidence: evidence.shared) {
                             if selectedDinner?.requiresSwap == true { edit.dinnerSwap = true }
                             if case .attendance(_, let basis) = selectedDinner { edit.attendanceReply = basis }
-                            openDraft(edit)
+                            await openDraft(edit)
                         }
                     } }.disabled(model.busy || page.phase != "draft").accessibilityIdentifier("meal-change-shopper-seed")
                 } else {
@@ -327,13 +335,18 @@ private struct SharedMealChangeContent: View {
         }
     }
     @MainActor private func review(_ proposal: SharedMealChangePage.Proposal) async {
-        if let edit = await model.reviewedEdit(proposal) { openDraft(edit) }
+        if let edit = await model.reviewedEdit(proposal) { await openDraft(edit) }
     }
-    @MainActor private func openDraft(_ edit: SharedMealEdit) {
-        guard let page = model.page, model.live,
-              let shared = household.sharedShop, shared.canManage, shared.pending == nil, !shared.editing,
-              let shop = shared.shop, UUID(uuidString: shop.shopId) == page.shopId, shop.shopRevision == page.shopRevision,
-              shop.authorityEpoch == page.authorityEpoch else { notice = ht("Return to the shared shop and refresh or finish the current edit first."); return }
+    @MainActor private func openDraft(_ edit: SharedMealEdit) async {
+        guard !openingShop, model.live, let page = model.page, page.shopper, page.phase == "draft" else { return }
+        openingShop = true
+        defer { openingShop = false }
+        let loaded = await household.reviewableMealShop(model.scope, shopID: page.shopId,
+            revision: page.shopRevision, authority: page.authorityEpoch)
+        guard model.live, model.page == page else { return }
+        guard let shared = loaded else {
+            notice = ht("Return to the shared shop and refresh or finish the current edit first."); return
+        }
         shared.beginEditing(); guard shared.editing else { return }
         shared.draft.mealEdit = edit
         dismiss(); onReviewOpened()

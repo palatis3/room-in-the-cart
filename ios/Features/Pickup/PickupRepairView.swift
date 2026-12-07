@@ -55,7 +55,7 @@ struct UrgentRepairView: View {
                     .submitLabel(.done)
                     .onSubmit { field = nil }
             }
-            Picker(pTr("Unit"), selection: $unit) { ForEach(UnitOfMeasure.allCases, id: \.self) { Text(pTr($0.rawValue)).tag($0) } }
+            PickupChoiceRow(title: pTr("Unit"), selection: $unit, options: UnitOfMeasure.allCases.map { ($0, pTr($0.rawValue)) })
             Toggle(pTr("I checked this food’s identity and usable amount"), isOn: Binding(
                 get: { confirmedAt != nil }, set: { confirmedAt = $0 ? Date() : nil }
             ))
@@ -154,15 +154,28 @@ struct PickupRepairView: View {
         let coverageByNeed = Dictionary(demands.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         WorkingForm {
             PickupSaveStatus(model: model)
+            if let ledger = fallbackLedger, let pickupID = model.journey?.id,
+               model.journey?.basket?.phase == .reportedPlaced {
+                Section {
+                    NavigationLink {
+                        PickupMealRecoveryEntry(model: model, ledger: ledger, pickupID: pickupID)
+                    } label: {
+                        WorkingRouteLabel(recoveryText("Current dinners after arrival"),
+                            detail: recoveryText("Check shortages and saved instructions for this pickup."), systemImage: "fork.knife")
+                    }.accessibilityIdentifier("pickup.mealRecovery")
+                }
+            }
             if let pickup = journey?.pickup {
                 Section(pTr("Meal needs and protected portions")) {
                     Text(pTr("Enter separate named needs within the food required. Protected portions allocate before dinner portions."))
-                    Picker(pTr("Food"), selection: $lineID) {
-                        Text(pTr("Choose a line")).tag(UUID?.none)
-                        ForEach(pickup.orderLines) { Text($0.name).tag(Optional($0.id)) }
+                    PickupChoiceRow(title: pTr("Food"), selection: $lineID,
+                        options: [(nil, pTr("Choose a line"))] + pickup.orderLines.map { (Optional($0.id), $0.name) })
+                    WorkingField(pTr("Meal or protected purpose"), onTitleTap: { field = .purpose }) {
+                        TextField("", text: $purpose).textFieldStyle(WorkingInputStyle()).focused($field, equals: .purpose)
                     }
-                    TextField(pTr("Meal or protected purpose"), text: $purpose).focused($field, equals: .purpose)
-                    TextField(pTr("Amount in original line units"), text: $amount).keyboardType(.numbersAndPunctuation).focused($field, equals: .amount)
+                    WorkingField(pTr("Amount in original line units"), onTitleTap: { field = .amount }) {
+                        TextField("", text: $amount).textFieldStyle(WorkingInputStyle()).keyboardType(.numbersAndPunctuation).focused($field, equals: .amount)
+                    }
                     Picker(pTr("Priority"), selection: $priority) {
                         Text(pTr("Protected")) .tag(AllocationPriority.protected)
                         Text(pTr("Required")).tag(AllocationPriority.required)
@@ -207,12 +220,6 @@ struct PickupRepairView: View {
             }
             if model.journey?.closedAt == nil { PickupNewStockSection(model: model, field: $stockField).id(model.selectedID) }
             if let journey = model.journey { PickupSavedStockSection(model: model, journey: journey) }
-            if let ledger = fallbackLedger, let pickupID = model.journey?.id,
-               model.journey?.basket?.phase == .reportedPlaced {
-                NavigationLink(recoveryText("Current dinners after arrival")) {
-                    PickupMealRecoveryEntry(model: model, ledger: ledger, pickupID: pickupID)
-                }.accessibilityIdentifier("pickup.mealRecovery")
-            }
             if let ledger = fallbackLedger {
                 NavigationLink {
                     PickupFallbackReviewEntry(model: model, ledger: ledger) { selected in
@@ -220,21 +227,27 @@ struct PickupRepairView: View {
                         repairDraft = selected
                     }
                 } label: {
-                    WorkingRouteLabel(dinnerText("Recover with an accepted dinner"), detail: pTr("Included with paid access"), systemImage: "book")
+                    WorkingRouteLabel(dinnerText("Recover with an accepted dinner"),
+                        detail: recoveryText("Compare saved options with paid access, or write instructions below for free."),
+                        systemImage: "book")
                 }
                 .accessibilityLabel(dinnerText("Recover with an accepted dinner"))
-                .accessibilityValue(pTr("Included with paid access"))
+                .accessibilityValue(recoveryText("Compare saved options with paid access, or write instructions below for free."))
             }
             Section(pTr("Free manual meal repair")) {
-                Picker(pTr("Affected meal need"), selection: $repairDraft.fields.needID) {
-                    Text(pTr("Choose a need")).tag(UUID?.none)
-                    ForEach(repairNeeds) { Text($0.name).tag(Optional($0.id)) }
-                    ForEach(urgentNeeds) { Text($0.meal).tag(Optional($0.id)) }
+                let choices: [(UUID?, String)] = [(nil, pTr("Choose a need"))]
+                    + repairNeeds.map { (Optional($0.id), $0.name) } + urgentNeeds.map { (Optional($0.id), $0.meal) }
+                PickupChoiceRow(title: pTr("Affected meal need"), selection: $repairDraft.fields.needID, options: choices)
+                WorkingField(pTr("Exact food, portions, exclusions and instructions"), onTitleTap: { field = .instruction }) {
+                    TextField("", text: $repairDraft.fields.instruction, axis: .vertical)
+                        .textFieldStyle(WorkingInputStyle()).focused($field, equals: .instruction)
                 }
-                TextField(pTr("Exact food, portions, exclusions and instructions"), text: $repairDraft.fields.instruction, axis: .vertical).focused($field, equals: .instruction)
                 Toggle(pTr("I agree to an extra top-up trip for this repair"), isOn: $repairDraft.extraTrip)
                 Toggle(pTr("I agree to repeat a meal for this repair"), isOn: $repairDraft.repeatMeal)
-                TextField(pTr("Remaining elapsed preparation minutes (optional)"), text: $repairDraft.fields.minutes).keyboardType(.numberPad).focused($field, equals: .minutes)
+                WorkingField(pTr("Remaining elapsed preparation minutes (optional)"), onTitleTap: { field = .minutes }) {
+                    TextField("", text: $repairDraft.fields.minutes).textFieldStyle(WorkingInputStyle())
+                        .keyboardType(.numberPad).focused($field, equals: .minutes)
+                }
                 Toggle(pTr("Meal deadline is known"), isOn: $repairDraft.fields.knownDue)
                 if repairDraft.fields.knownDue { DatePicker(pTr("Meal deadline"), selection: $repairDraft.fields.due) }
                 Text(pTr("Include thawing, soaking and marinating time unless those steps are already complete. A note does not confirm new stock or settle a shortage."))
@@ -305,11 +318,13 @@ struct PickupCookView: View {
     @EnvironmentObject private var access: WorkspaceAccess
     @EnvironmentObject private var household: HouseholdModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var readback: PickupCookReadbackBinding?
     @State private var language = "en-US"
     @State private var requestedLanguage: String?
     @State private var includeBudget = false
     @State private var text = ""
+    @FocusState private var editorFocused: Bool
     @State private var prepared: CookHandoffReview?
     @State private var preparedRevision: Int64?
     @State private var preparedText = ""
@@ -328,24 +343,55 @@ struct PickupCookView: View {
         WorkingForm {
             PickupSaveStatus(model: model)
             CookLiveViewContextLink()
-            Picker(pTr("Recipient language"), selection: Binding(get: { language }, set: selectLanguage)) {
-                Text(pTr("English (US)")).tag("en-US")
-                Text(pTr("Español (EE. UU.)")).tag("es-US")
+            Section(recoveryText("Dated copy")) {
+                journalStackedMenu(pTr("Recipient language"),
+                    value: pTr(language.hasPrefix("es") ? "Español (EE. UU.)" : "English (US)"),
+                    id: "pickup.recipientLanguage") {
+                    Button(pTr("English (US)")) { selectLanguage("en-US") }
+                    Button(pTr("Español (EE. UU.)")) { selectLanguage("es-US") }
+                }
+                Toggle(pTr("Include private budget in this copy"), isOn: Binding(
+                    get: { includeBudget }, set: { includeBudget = $0; readback = nil }
+                ))
+                Button(pTr("Prepare complete dated instruction")) { prepare() }
+                    .foregroundStyle(Theme.action)
+                WorkingField(pTr("Editable cook instruction")) {
+                    // Let the form scroll through the whole note before Save at accessibility sizes.
+                    TextEditor(text: $text)
+                        .scrollDisabled(typeSize.isAccessibilitySize)
+                        .frame(minHeight: text.isEmpty ? 96 : 220)
+                        .modifier(WorkingInputBorder(isFocused: editorFocused))
+                        .focused($editorFocused)
+                        .accessibilityLabel(pTr("Editable cook instruction"))
+                }.id("pickup.cookInstructionEditor")
+                Button(pTr("Save dated copy")) {
+                    editorFocused = false
+                    Task {
+                        guard await saveNote(), let saved = noteID else { return }
+                        DispatchQueue.main.async {
+                            guard scenePhase == .active, noteID == saved else { return }
+                            scroll.scrollTo("pickup.savedActions", anchor: .top)
+                        }
+                    }
+                }.buttonStyle(PrimaryAction()).disabled(text.isEmpty || model.saving || model.hasPendingSave)
             }
-            Toggle(pTr("Include private budget in this copy"), isOn: Binding(
-                get: { includeBudget }, set: { includeBudget = $0; readback = nil }
-            ))
-            Button(pTr("Prepare complete dated instruction")) { prepare() }
-            TextEditor(text: $text).frame(minHeight: 220).accessibilityLabel(pTr("Editable cook instruction"))
-                .id("pickup.cookInstructionEditor")
             if let readback {
                 Section {
-                    CookReadbackView(instruction: readback.instruction, authorize: authorizeReadback)
-                        .id(readback.authorityBindingID)
+                    if typeSize.isAccessibilitySize {
+                        DisclosureGroup(recoveryText("Read the copy aloud")) {
+                            cookReadback(readback)
+                        }.disclosureGroupStyle(LabeledFormDisclosureStyle(identifier: "pickup.readback"))
+                    } else {
+                        cookReadback(readback)
+                    }
                 }
             }
-            Button(pTr("Save dated copy")) { Task { await saveNote() } }.disabled(text.isEmpty)
             if let noteID, let copy = model.handoffCopy(channel: .cook, versionID: noteID, language: language) {
+                Text(recoveryText(model.isCurrent(copy)
+                    ? "Saved on this iPhone. Saving a copy doesn’t send it."
+                    : "This is an earlier copy. Prepare a new one for current instructions."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .id("pickup.savedActions")
                 CookSavedCopyShareButton(copy: copy) {
                     guard access.unlocked, scenePhase == .active, self.noteID == copy.versionID,
                           language == copy.language, text == copy.fullText,
@@ -359,20 +405,11 @@ struct PickupCookView: View {
                 PickupRecipientSection(model: model, channel: .cook, versionID: noteID, language: language)
                     .id(noteID)
             }
-            Section(pTr("Saved cook notes")) {
-                ForEach(model.journey?.notes ?? []) { note in
-                    Text(note.text).textSelection(.enabled)
-                    Button(pTr("Review this saved copy")) {
-                        readback = nil; prepared = nil; preparedRevision = nil
-                        language = note.language; text = note.text; noteID = note.id; editingSavedID = note.id
-                        // Opening a saved copy changes the size of the readback
-                        // and sharing sections between this button and its editor.
-                        DispatchQueue.main.async {
-                            guard scenePhase == .active, noteID == note.id else { return }
-                            scroll.scrollTo("pickup.cookInstructionEditor", anchor: .top)
-                        }
+            if let notes = model.journey?.notes, !notes.isEmpty {
+                Section(pTr("Saved cook notes")) {
+                    ForEach(notes.reversed()) { note in
+                        savedNote(note, scroll: scroll)
                     }
-                    if let sent = note.sentTo { Text("\(pTr("Reported sent to")): \(sent)") }
                 }
             }
         }.navigationTitle(pTr("Tell the cook"))
@@ -404,6 +441,38 @@ struct PickupCookView: View {
                 }
             }
     }
+
+    private func cookReadback(_ binding: PickupCookReadbackBinding) -> some View {
+        CookReadbackView(instruction: binding.instruction, authorize: authorizeReadback)
+            .id(binding.authorityBindingID)
+    }
+
+    private func savedNote(_ note: PickupCookNote, scroll: ScrollViewProxy) -> some View {
+        let localeName = pTr(note.language.hasPrefix("es") ? "Español (EE. UU.)" : "English (US)")
+        let version = pCook("Revision", language: note.language) + " " + String(note.revision)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(recoveryText("Saved on this iPhone") + " · " + note.createdAt.formatted())
+                .font(.headline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text(localeName + " · " + version).font(.subheadline).foregroundStyle(Theme.secondary)
+            if let sent = note.sentTo { Text("\(pTr("Reported sent to")): \(sent)") }
+            Button(pTr("Review this saved copy")) {
+                editorFocused = false
+                includeBudget = false
+                readback = nil; prepared = nil; preparedRevision = nil
+                language = note.language; text = note.text; noteID = note.id; editingSavedID = note.id
+                // Opening a saved copy changes the size of the readback
+                // and sharing sections between this button and its editor.
+                DispatchQueue.main.async {
+                    guard scenePhase == .active, noteID == note.id else { return }
+                    scroll.scrollTo("pickup.cookInstructionEditor", anchor: .top)
+                }
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(Theme.action)
+            .accessibilityValue(note.createdAt.formatted() + " · " + localeName + " · " + version)
+        }
+    }
+
     private var readbackContext: PickupCookReadbackContext {
         .init(scope: .init(localActorID: access.localActorID, accountSubject: household.identity?.subject,
             householdID: household.projection?.household.id, memberID: household.projection?.memberId, role: household.projection?.role),

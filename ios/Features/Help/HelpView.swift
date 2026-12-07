@@ -8,7 +8,7 @@ struct PrivateListSharingGuide: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(helpText("Share a list copy")).font(.headline).accessibilityAddTraits(.isHeader)
-            Text(helpText("In Shopping list, open List options, then Preview list copy. Select the groceries to include and review the message before choosing a recipient. They can read it without the app."))
+            Text(helpText("Add a grocery first. In Shopping list, open List options (…), then Preview list copy. Select the groceries to include and review the message before choosing a recipient. They can read it without the app. Later edits stay private."))
                 .accessibilityIdentifier("help.privateListSharing.instructions")
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -164,7 +164,7 @@ enum OfflineHelpEntry: Hashable {
         case .article(.lostDevice): "lost missing phone iphone device remove revoke access devices stolen offline lost access teléfono celular teléfono perdido perdí robaron quitar dispositivo dispositivos revocar acceso"
         case .article(.invitations): "invite invites invited invitation invitations link code lost missing expired revoked unavailable new adult organizer cook helper join invitar invitaron invitación invitaciones enlace código perdido perdida vencido vencida caducado caducada revocado revocada nueva adulto organizador cocina unirse"
         case .permissions: "child children guardian family permission account menor menores niña niño hijos familia tutor tutora permiso permisos cuenta"
-        case .article(.membership): "membership subscription free annual purchase restore cancel assign planning seats planners membresía suscripción gratis anual compra restaurar cancelar asignar plaza plazas acceso planificación"
+        case .article(.membership): "membership subscription free annual purchase restore cancel assign planning seats planners membresía suscripción gratis anual compra restaurar cancelar asignar plaza plazas puesto puestos lugar lugares acceso planificación planear"
         case .article(.appearanceAndLanguage): "change settings appearance display language light dark system English Spanish cambiar ajustes configuración apariencia pantalla idioma claro oscuro sistema inglés español"
         case .article(.shortcuts): "capture photo camera reminders voice barcode widgets notifications permission shortcuts captura fotos cámara recordatorios voz código barras notificaciones permisos atajos"
         case .article(.records): "export recover backups delete restore files data history exportar recuperar respaldos copias seguridad datos borrar eliminar archivos historial registros"
@@ -234,6 +234,7 @@ struct ReceiptDraftHelpLink: View {
 }
 
 private struct HelpArticleView: View {
+    @Environment(\.guardianChildCoordinator) private var child
     @EnvironmentObject private var household: HouseholdModel
     let topic: HelpTopic
     var body: some View {
@@ -347,6 +348,12 @@ private struct HelpArticleView: View {
                     paragraph(mtr("Save dinner rotations and compare what two plans put on your shopping list. Household includes up to two named adult planners."))
                     paragraph(helpText("The adult who bought Household can open Household membership to assign planning seats to eligible adults in that household."))
                     MembershipHelpAccess()
+                }
+                if household.canOpenMembership, child?.presented != true {
+                    Section(mtr("I have an adult invitation")) {
+                        paragraph(mtr("Joining is free. To plan a shared dinner, the payer assigns you a planning seat and the shopper grants access to that shop."))
+                        NavigationLink(HelpTopic.invitations.title) { HelpArticleView(topic: .invitations) }
+                    }
                 }
             }
         }.navigationTitle(topic.navigationTitle).navigationBarTitleDisplayMode(.inline)

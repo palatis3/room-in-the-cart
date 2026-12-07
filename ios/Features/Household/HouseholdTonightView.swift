@@ -30,8 +30,10 @@ struct HouseholdTonightLink: View {
     @ObservedObject var household: HouseholdModel
     var body: some View {
         if household.projection?.canBrowseHouseholdTonight == true, let scope = household.householdPantryScope {
-            NavigationLink(tonightText("Household Tonight")) {
+            NavigationLink {
                 HouseholdTonightView(household: household, scope: scope)
+            } label: {
+                WorkingRouteLabel(tonightText("Household Tonight"), detail: cookingText("See what you can cook from the shared pantry."), systemImage: "fork.knife")
             }.accessibilityIdentifier("household.tonight")
         }
     }
@@ -43,6 +45,7 @@ private struct HouseholdTonightView: View {
     @Environment(\.scenePhase) private var scene
     @EnvironmentObject private var membership: MembershipCoordinator
     @State private var twoNights: HouseholdTwoNightPlan?
+    @State private var pairDenied = false
     @State private var selectedLots = Set<UUID>()
     @State private var session: HouseholdPantrySession?
     @State private var page: HouseholdTonightPage?
@@ -73,11 +76,22 @@ private struct HouseholdTonightView: View {
         let lots: Set<UUID>
     }
 
-    private var paid: Bool {
-        guard let seat = membership.model, seat.context?.householdID == scope.householdID,
-              seat.context?.purchaserID == scope.memberID else { return false }
-        return seat.hasPaidAccess
+    private var paid: Bool { !pairDenied && seatDeadline != nil }
+    private var seatDeadline: Date? {
+        membership.sharedCookingDeadline(householdID: scope.householdID, memberID: scope.memberID)
     }
+
+    private func discardPair() {
+        let resume = household.tonightDestinationReturn
+        let resumingPair = resume?.pair != nil && resume?.generation == scope.generation && resume?.subject == scope.subject
+        guard twoNights != nil || secondSelection != nil || resumingPair else { return }
+        if secondSelection != nil { preview = nil; selection = nil; secondSelection = nil }
+        if resumingPair { household.tonightDestinationReturn = nil }
+        twoNights = nil
+        selectedLots = []
+        notice = cookingText("The two-dinner review closed. You can still review individual recipes.")
+    }
+
     private var live: Bool {
         scene == .active && UIApplication.shared.isProtectedDataAvailable && household.projection?.canBrowseHouseholdTonight == true && household.householdPantryScope == scope
     }
@@ -86,8 +100,9 @@ private struct HouseholdTonightView: View {
             if live {
                 JournalList {
                     Section {
-                        Text(verbatim: household.projection?.household.label ?? "").font(.headline)
-                        Text(tonightText("Only recipes reviewed for this household and food available after reservations are shown here."))
+                        WorkingRecordHeading(household.projection?.household.label ?? "",
+                            detail: tonightText("Only recipes reviewed for this household and food available after reservations are shown here."),
+                            systemImage: "cabinet")
                     }
                     if let notice { Text(notice).accessibilityIdentifier("householdTonight.notice") }
                     if busy { ProgressView() }
@@ -103,6 +118,13 @@ private struct HouseholdTonightView: View {
         }
         .navigationTitle(tonightText("Household Tonight")).privacySensitive()
         .task(id: live) { reset(); if live { await load() } }
+        .onChange(of: paid) { _, current in if !current { discardPair() } }
+        .onChange(of: seatDeadline) { _, current in if current != nil { pairDenied = false } }
+        .task(id: seatDeadline) {
+            guard let end = seatDeadline else { return }
+            do { try await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow))) } catch { return }
+            if seatDeadline == nil { pairDenied = true; discardPair() }
+        }
         .onDisappear { reset() }
         .sheet(isPresented: $editingRecipe, onDismiss: { if live { Task { await load() } } }) {
             if live, let page, page.canReviewRecipes {
@@ -139,6 +161,10 @@ private struct HouseholdTonightView: View {
         if paid {
             Section(cookingText("Use soon across two dinners")) {
                 if let twoNights {
+                    if !twoNights.lots.isEmpty {
+                        Text(cookingText("Choose up to 12 foods to use first. Leave all unchecked to consider any of them."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
                     ForEach(twoNights.lots) { lot in
                         Toggle(isOn: Binding(get: { selectedLots.contains(lot.id) }, set: { selected in
                             if selected { selectedLots.insert(lot.id) } else { selectedLots.remove(lot.id) }
@@ -162,24 +188,35 @@ private struct HouseholdTonightView: View {
                                     LabeledContent(cookingText(index == 0 ? "First dinner" : "Second dinner"), value: recipe.title)
                                 }
                             }
+                            if !twoNights.remainders.isEmpty {
+                                Text(cookingText("These amounts would remain after both dinners.")).font(.subheadline)
+                            }
                             ForEach(twoNights.remainders) { lot in
                                 LabeledContent(lot.name, value: lot.amount + " " + cookingText(lot.unit))
                             }
                             Button(cookingText("Review both dinners")) {
-                                guard let first = page.recipes.first(where: { $0.id == twoNights.recipeIds[0] }),
+                                guard paid, self.twoNights == twoNights, twoNights.recipeIds.count == 2,
+                                      let first = page.recipes.first(where: { $0.id == twoNights.recipeIds[0] }),
                                       let second = page.recipes.first(where: { $0.id == twoNights.recipeIds[1] }) else { return }
                                 day = sharedMealPickerToday()
                                 secondDay = Calendar(identifier: .gregorian).date(byAdding: .day, value: 1, to: day) ?? day
                                 selection = first; secondSelection = second; notice = nil
                             }
-                            Text(cookingText("These amounts would remain after both dinners."))
-                                .font(.footnote)
+                            .accessibilityIdentifier("householdTonight.reviewPair")
                         }
                     }
                 } else {
-                    Button(cookingText("Find two dinners using available food")) { Task { await loadTwoNights(page) } }.disabled(busy)
+                    Button { Task { await loadTwoNights(page) } } label: {
+                        WorkingRouteLabel(cookingText("Find two dinners using available food"),
+                            detail: cookingText("Preview two recipes and what would be left. Nothing is reserved."),
+                            systemImage: "calendar")
+                    }.disabled(busy).accessibilityIdentifier("householdTonight.findPair")
                 }
             }
+        }
+        if !paid, page.recipes.contains(where: { $0.status == .eligible }), notice == nil {
+            Text(cookingText("Choose one dinner below. Comparing two at once needs an assigned Household seat."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
         }
         if page.canReviewRecipes, let excluded = page.excludedReviewedRecipes, !excluded.isEmpty {
             Section(tonightText("Your recipes excluded from Tonight")) {
@@ -197,7 +234,8 @@ private struct HouseholdTonightView: View {
         }
         ForEach(page.recipes) { recipe in
             Section {
-                Text(verbatim: recipe.title).font(.headline)
+                Text(verbatim: recipe.title).font(.system(.title2, design: .serif, weight: .semibold))
+                    .foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                 if page.canReviewRecipes, let editable = recipe.editable {
                     Button(tonightText("Edit household recipe")) { Task { await openRecipe(page, original: editable) } }
                         .disabled(busy)
@@ -234,6 +272,9 @@ private struct HouseholdTonightView: View {
                 DatePicker(cookingText("Second dinner day"), selection: $secondDay, displayedComponents: .date)
                     .environment(\.timeZone, TimeZone(secondsFromGMT: 0)!)
             }
+            if secondSelection != nil, sharedMealDay(secondDay) <= sharedMealDay(day) {
+                Text(cookingText("Choose a later date for the second dinner.")).foregroundStyle(Theme.error)
+            }
             if let shop = household.sharedShop, shop.canManage, let id = household.projection?.shopId {
                 Button {
                     Task { await prepare(recipe, page: page, shop: shop) }
@@ -258,7 +299,7 @@ private struct HouseholdTonightView: View {
             if household.sharedShop?.canManage != true {
                 Text(tonightText("You can browse the shared recipes and available food. Ask the assigned shopper to plan this dinner, or choose a draft shop assigned to you."))
             } else { Text(tonightText("Only the assigned shopper can add a dinner to a draft shared shop.")) }
-            Button(ht("Cancel")) { household.tonightDestinationReturn = nil; selection = nil; notice = nil }.accessibilityIdentifier("householdTonight.cancel")
+            Button(ht("Cancel")) { household.tonightDestinationReturn = nil; selection = nil; secondSelection = nil; notice = nil }.accessibilityIdentifier("householdTonight.cancel")
         }.disabled(busy)
     }
 
@@ -275,7 +316,9 @@ private struct HouseholdTonightView: View {
             }
             Button(value.second == nil ? tonightText("Confirm shared dinner") : cookingText("Confirm both dinners")) { Task { await apply(value) } }
                 .accessibilityIdentifier("householdTonight.confirm").disabled(value.second != nil && !paid)
-            Button(ht("Cancel")) { preview = nil; selection = nil }.accessibilityIdentifier("householdTonight.cancel")
+            Button(cookingText("Change dates or shop")) { preview = nil }
+                .accessibilityIdentifier("householdTonight.editDestination")
+            Button(ht("Cancel")) { preview = nil; selection = nil; secondSelection = nil }.accessibilityIdentifier("householdTonight.cancel")
         }.disabled(busy)
     }
 
@@ -293,7 +336,14 @@ private struct HouseholdTonightView: View {
         } catch {
             if current(start) {
                 twoNights = nil; selectedLots = []; secondSelection = nil
-                notice = cookingText("Refresh recipes and pantry before reviewing two dinners again.")
+                if case ClientError.service(status: 403, code: "membership_inactive", correlationID: _, retryAfter: _) = error {
+                    pairDenied = true
+                    notice = cookingText("Choose one dinner below. Comparing two at once needs an assigned Household seat.")
+                } else if case ClientError.service(let status, _, _, _) = error, [401, 403, 404].contains(status) {
+                    await fail(error)
+                } else {
+                    notice = cookingText("Refresh recipes and pantry before reviewing two dinners again.")
+                }
             }
         }
     }
@@ -387,12 +437,14 @@ private struct HouseholdTonightView: View {
     }
 
     @MainActor private func prepare(_ recipe: HouseholdTonightPage.Recipe, page: HouseholdTonightPage, shop: HouseholdShopModel) async {
-        guard !busy, live, selection == recipe, self.page == page else { return }
+        guard !busy, live, selection == recipe, self.page == page, secondSelection == nil || paid else { return }
+        let reviewedSecond = secondSelection
         let start = generation
         busy = true
         defer { if generation == start { busy = false } }
         await shop.load()
-        guard current(start), household.sharedShop === shop, shop.canManage, shop.pending == nil,
+        guard current(start), selection == recipe, reviewedSecond == secondSelection, reviewedSecond == nil || paid else { return }
+        guard household.sharedShop === shop, shop.canManage, shop.pending == nil,
               !shop.editing, let destination = shop.shop, destination.phase == "draft", destination.shopId == shop.scope.shopId else {
             if current(start) { notice = tonightText("Choose a current draft shop and resolve any saved change first.") }
             return
@@ -407,7 +459,7 @@ private struct HouseholdTonightView: View {
         busy = true
         defer { if generation == start { busy = false } }
         do {
-            if value.second != nil && !paid { throw ClientError.accessEnded }
+            if value.second != nil && !paid { discardPair(); return }
             try await shop.chooseTonight(value.recipe, from: value.page, destination: value.shop, day: value.day, occurrence: value.occurrence,
                 second: value.second.map { ($0, value.secondDay, value.secondOccurrence) }, selectedLots: value.lots)
             guard current(start) else { return }
@@ -421,7 +473,12 @@ private struct HouseholdTonightView: View {
         household.tonightDestinationReturn = nil
         preview = nil; selection = nil; page = nil; editingRecipe = false; recipeWrite = nil
         switch error as? ClientError {
-        case .accessEnded, .sessionNeeded, .service(status: 403, code: _, correlationID: _, retryAfter: _),
+        case .service(status: 403, code: "membership_inactive", correlationID: _, retryAfter: _):
+            pairDenied = true
+            twoNights = nil; selectedLots = []; secondSelection = nil
+            notice = cookingText("Refresh recipes and pantry before reviewing two dinners again.")
+        case .accessEnded, .sessionNeeded, .service(status: 401, code: _, correlationID: _, retryAfter: _),
+             .service(status: 403, code: _, correlationID: _, retryAfter: _),
              .service(status: 404, code: _, correlationID: _, retryAfter: _):
             notice = ht("Refresh the household and check meal planning access.")
             await household.refresh()

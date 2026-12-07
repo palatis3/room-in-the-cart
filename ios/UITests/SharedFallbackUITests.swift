@@ -152,7 +152,7 @@ final class SharedFallbackUITests: XCTestCase {
                             ("fallback.recipe.ingredient", "Kidney beans"),
                             ("fallback.recipe.quantity", "4")] {
             let field = app.textFields[id]
-            tap(field)
+            tapEntryField(field, screen: "Share one fallback recipe", doneID: "fallback.recipe.done")
             field.typeText(value)
             XCTAssertEqual(field.value as? String, value, id)
         }
@@ -202,6 +202,36 @@ final class SharedFallbackUITests: XCTestCase {
         XCTAssertEqual(quantity.value as? String, "2")
     }
 
+    /// A field may report hittable through either translucent bar. Keep the
+    /// keyboard open and position the whole input between navigation and Done.
+    private func tapEntryField(_ field: XCUIElement, screen: String, doneID: String,
+                               file: StaticString = #filePath, line: UInt = #line) {
+        let bar = app.navigationBars[screen]
+        let done = app.buttons[doneID]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5), file: file, line: line)
+        for attempt in 0...14 {
+            let bounds = app.frame
+            let top = bar.frame.maxY + 12
+            let bottom = done.exists ? done.frame.minY - 12 : bounds.maxY - 68
+            let frame = field.exists ? (try? field.snapshot().frame) ?? .zero : .zero
+            if !frame.isEmpty, frame.minY >= top, frame.maxY <= bottom, field.isHittable {
+                field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                return
+            }
+            guard attempt < 14, bottom - top > 100 else { break }
+            // The next input is below the last one. A full-screen swipe can
+            // overshoot it and leave the test oscillating across the keyboard.
+            let mid = (top + bottom) / 2
+            let up = frame.isEmpty || frame.midY > mid
+            let travel = min((bottom - top) * 0.65, max(44, abs(frame.midY - mid)))
+            let start = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: 22, dy: (up ? bottom : top) - bounds.minY))
+            let end = start.withOffset(CGVector(dx: 0, dy: up ? -travel : travel))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        XCTFail("Cannot position the field between the bars: \(field)", file: file, line: line)
+    }
+
     func testFiveUsableWrapsProtectLunchAndCompareUsualDinnerWithTwoPackTrip() throws {
         launch()
         tap(app.buttons["fallback.target." + target])
@@ -225,7 +255,7 @@ final class SharedFallbackUITests: XCTestCase {
                            ("Price per pack (USD)", "2"), ("Packs available", "2")]
         for (label, value) in offerFields {
             let field = app.textFields[label]
-            tap(field)
+            tapEntryField(field, screen: "Review ingredients, food and time", doneID: "fallback.food.done")
             if label == "Pack name" {
                 XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
                 XCTAssertTrue(app.buttons["fallback.food.done"].waitForExistence(timeout: 3))

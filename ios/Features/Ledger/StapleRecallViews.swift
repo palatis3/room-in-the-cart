@@ -74,16 +74,26 @@ struct StapleRecallView: View {
             // Keep the editor mounted while the keyboard resizes the viewport at large text sizes.
             VStack(alignment: .leading, spacing: 16) {
                 if editable, CapturePrivateIdentity.current(access: access, household: household) != nil {
+                    if let target = ledger.shop {
+                        Text(verbatim: LedgerQuickGroceryEntry.destinationTitle(list: target.title, householdMember: household.projection != nil))
+                            .marketJournalTitle(.title2)
+                            .accessibilityAddTraits(.isHeader)
+                    }
                     LedgerQuickGroceryEntry(model: ledger)
                     if !ledger.workspace.shoppingLists.kits.isEmpty {
                         Button { showsKits = true } label: {
                             JournalActionLabel(shoppingText("Shopping kits"), systemImage: "basket")
                         }
                     }
+                } else {
+                    Text(ledgerText("Open a current draft pickup to review staples for it."))
                 }
                 Divider()
-                Text(ledgerText("Assisted staple recall requires an active adult planning seat. You can still review open deferrals and enter items manually."))
-                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                WorkingRecordHeading(ledgerText("Find staples from past trips"),
+                    detail: ledgerText("A planning seat lets you find staples you saved by store or purpose. You choose what to add. You can always enter groceries by hand on an editable list."),
+                    systemImage: "basket")
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("staples.recallAccess")
                 if household.canOpenMembership {
                     Button { showsMembership = true } label: {
                         JournalActionLabel(ledgerText("Household membership"), systemImage: "person.2")
@@ -106,7 +116,7 @@ struct StapleRecallView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(verbatim: target.title).marketJournalTitle(.title2)
-                        Text(ledgerText("Choose what you need this trip. Previous checked items stay with their original pickup."))
+                        Text(ledgerText("Review staples you saved on this iPhone. Only this list changes when you add or skip an item."))
                             .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
                 }
@@ -119,7 +129,14 @@ struct StapleRecallView: View {
                 }
                 let filtered = items.filter { (store.isEmpty || $0.approval.branch == store) &&
                     (purpose.isEmpty || $0.approval.purpose.localizedCaseInsensitiveContains(purpose)) }
-                if filtered.isEmpty { Text(ledgerText("No matching staples. Open an item’s details on a previous pickup to remember its purpose and store.")) }
+                if items.isEmpty {
+                    Text(ledgerText("Open an item from a previous trip and save its store and purpose to find it here."))
+                } else if filtered.isEmpty {
+                    Text(ledgerText("No saved staples match this store and purpose."))
+                    Button(ledgerText("Show all saved staples")) { store = ""; purpose = "" }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("staples.clearFilters")
+                }
                 ForEach(filtered) { item in
                     Button { review = item } label: {
                         VStack(alignment:.leading) {
@@ -146,6 +163,13 @@ struct StapleRecallView: View {
             }
         }.navigationTitle(ledgerText("Review prior staples"))
             .onAppear { store = ledger.shop?.basis.branch.trimmingCharacters(in:.whitespacesAndNewlines) ?? "" }
+            .onChange(of: permitted && editable) { _, allowed in
+                if !allowed {
+                    review = nil
+                    store = ""
+                    purpose = ""
+                }
+            }
             .task { await pickup.load() }
             .sheet(isPresented: $showsKits) {
                 PrivateShoppingSheet(model: ledger) { ShoppingKitsView(model: ledger, shopID: targetID) }
@@ -164,7 +188,14 @@ struct StapleRecallView: View {
                 NavigationStack {
                     if permitted && editable {
                         StapleReviewSheet(ledger:ledger, item:item, authorize:{ permitted && editable })
-                    } else { Text(ledgerText("Open a current draft pickup to review staples for it.")) }
+                    } else {
+                        Text(ledgerText("Reopen the current list to check your planning access."))
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button(ledgerText("Cancel")) { review = nil }
+                                }
+                            }
+                    }
                 }
             }
     }
