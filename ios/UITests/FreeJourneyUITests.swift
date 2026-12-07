@@ -2995,7 +2995,7 @@ import XCTest
         return day
     }
 
-    private func openShareExtension(from source: String) {
+    private func openShareExtension(from source: String, preferAppsList: Bool = false) {
         let share = app.buttons[source]
         XCTAssertTrue(share.waitForExistence(timeout: 12)); share.tap()
         let name = "Room in the Cart"
@@ -3005,12 +3005,19 @@ import XCTest
         var opensAppsList = false
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             for scope in [self.app!, service] where scope.state != .notRunning {
+                let more = scope.cells["More"].firstMatch
+                // Exercise the Apps list even when iOS has already promoted the
+                // extension into the grid. The text-file case prefers the shortcut.
+                if preferAppsList, more.exists && more.isHittable {
+                    activity = more
+                    opensAppsList = true
+                    return true
+                }
                 let destination = scope.cells.matching(shortcut).firstMatch
                 if destination.exists && destination.isHittable {
                     activity = destination
                     return true
                 }
-                let more = scope.cells["More"].firstMatch
                 if more.exists && more.isHittable {
                     activity = more
                     opensAppsList = true
@@ -3024,9 +3031,13 @@ import XCTest
         }
         tapSettledShareControl(activity)
         if !opensAppsList { return }
-        let namedCells = app.cells.matching(NSPredicate(format: "label == %@", name))
-        // In the iOS 17 Apps list the cell has no label. Its child text names the destination.
-        let titledCells = app.tables.cells.containing(.staticText, identifier: name)
+        // When the extension registers late, the grid can gain its own matching
+        // shareCell behind More. Only the foreground Apps table can be tapped.
+        let apps = app.tables.cells
+        let namedCells = apps.matching(NSPredicate(format: "label == %@", name))
+        // Some iOS versions label only the child, with a separate activityTitleLabel identifier.
+        let titledCells = apps.containing(NSPredicate(format: "elementType == %d AND label == %@",
+                                                      XCUIElement.ElementType.staticText.rawValue, name))
         let listed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             namedCells.firstMatch.exists || titledCells.firstMatch.exists
         }, object: nil)
@@ -3083,7 +3094,7 @@ import XCTest
         XCTAssertTrue(marker.waitForExistence(timeout: 12), app.debugDescription)
         let token = marker.label
         XCTAssertEqual(token.count, 64)
-        openShareExtension(from: "Share sample receipt PDF")
+        openShareExtension(from: "Share sample receipt PDF", preferAppsList: true)
         let stage = app.buttons["Save receipt file for review"]
         tapSettledShareControl(stage)
         XCTAssertTrue(app.staticTexts["share.review.ready"].waitForExistence(timeout: 12), app.debugDescription)
