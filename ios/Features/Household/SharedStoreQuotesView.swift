@@ -45,6 +45,11 @@ private struct SharedStoreQuotesContent: View {
     @State private var first = SharedStoreQuoteDraft()
     @State private var second = SharedStoreQuoteDraft()
     @State private var openedSplit: UUID?
+    @State private var splitIssue: String?
+    @State private var checkedSplitAccess: UUID?
+    private var permitsSplit: Bool {
+        model.live && membership.model(for: household.membershipSession)?.hasPaidAccess == true
+    }
     @State private var expandedPairs: Set<UUID> = []
     @State private var entering = false
     @State private var acknowledgedReviewID: UUID?
@@ -56,16 +61,26 @@ private struct SharedStoreQuotesContent: View {
     @AccessibilityFocusState private var saveReviewFocused: Bool
     @AccessibilityFocusState private var resultFocused: Bool
     @AccessibilityFocusState private var pairFocus: UUID?
-    private var displayedNotice: String? { (entering ? entryNotice : nil) ?? model.notice }
+    private var displayedNotice: String? { (entering ? entryNotice : nil) ?? splitIssue ?? model.notice }
     var body: some View {
         ScrollViewReader { proxy in
         WorkingForm {
             if let page = model.page, let currency = Currency(rawValue: page.currency) {
                 Section {
-                    Text(StoreQuoteCopy.text("Manual observations only. Enter two complete single-store plans for the same shared basket. No retailer, route, order, or location is contacted.")).accessibilityIdentifier("sharedQuotes.scope")
+                    WorkingRecordHeading(StoreQuoteCopy.text("Compare the same shopping list"),
+                        detail: StoreQuoteCopy.text("Enter prices for the full list at each store. No store is contacted and no order is placed."),
+                        systemImage: "storefront")
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("sharedQuotes.scope")
                     LabeledContent(ht("Revision"), value: page.shopRevision.formatted())
                     LabeledContent(tr("Currency"), value: page.currency)
-                    Text(page.shopper ? StoreQuoteCopy.text("You are the assigned shopper. Only you can adopt a reviewed store choice.") : StoreQuoteCopy.text("Your saved comparisons stay private until you explicitly propose one to the assigned shopper."))
+                    if page.phase == "draft" {
+                        Text(StoreQuoteCopy.text(page.shopper
+                            ? "As the shopper, you can compare quotes and approve a store for this draft without a planning seat."
+                            : "Budget access lets you compare quotes privately. Only a proposal shares the comparison with the shopper, who decides which store to use."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                            .accessibilityIdentifier("sharedQuotes.role")
+                    }
                     if page.phase != "draft" { Text(StoreQuoteCopy.text("This shop is frozen or placed. Saved proof is read-only; it cannot change the order.")) }
                     if let basis = page.currentBasis {
                         LabeledContent(StoreQuoteCopy.text("Adopted store"), value: basis.store)
@@ -128,27 +143,16 @@ private struct SharedStoreQuotesContent: View {
                     if model.pairs.isEmpty { Text(StoreQuoteCopy.text("No comparisons are available in your current scope.")) }
                     ForEach(model.pairs) { pair in
                         DisclosureGroup(isExpanded: Binding(get: { expandedPairs.contains(pair.id) }, set: { expanded in
-                            if expanded { expandedPairs.insert(pair.id) } else { expandedPairs.remove(pair.id) }
+                            if expanded { expandedPairs.insert(pair.id) }
+                            else {
+                                expandedPairs.remove(pair.id)
+                                if openedSplit == pair.id { openedSplit = nil }
+                            }
                         })) {
                             if let date = serviceDate(pair.savedAt) { Text(date.formatted(date: .complete, time: .shortened)) }
                             SharedStoreQuoteFacts(options: pair.options, commitments: pair.commitments, shopID: page.shopId)
-                            if model.live, pair.current(in: page),
-                               (pair.options.first.branch != pair.options.second.branch || pair.options.first.store != pair.options.second.store),
-                               membership.model(for: household.membershipSession)?.hasPaidAccess == true {
-                                if openedSplit == pair.id {
-                                    GrocerySplitPreview(pair: pair, currency: currency)
-                                        .id("\(pair.id)-\(page.grantRevision)-\(page.authorityEpoch)-\(page.shopRevision)")
-                                } else {
-                                    Button(dinnerText("Compare a chosen two-store split")) {
-                                        Task {
-                                            openedSplit = nil
-                                            if await model.recheckSplit(pair), membership.model(for: household.membershipSession)?.hasPaidAccess == true {
-                                                openedSplit = pair.id
-                                            }
-                                        }
-                                    }
-                                    .disabled(model.busy)
-                                }
+                            if model.live, pair.current(in: page), model.review == nil, !model.hasPending {
+                                splitOptions(pair, page: page, currency: currency)
                             }
                             if !pair.current(in: page) { Text(StoreQuoteCopy.text("Earlier revision or shopper assignment. Keep this proof; enter a fresh comparison for the current draft.")) }
                             if pair.own {
@@ -221,13 +225,27 @@ private struct SharedStoreQuotesContent: View {
                 Text(notice).accessibilityIdentifier("sharedQuotes.notice").accessibilityFocused($resultFocused).id("store-quote-result")
             }
             if model.busy { ProgressView(ht("Checking service…")) }
-            Button(StoreQuoteCopy.text("Refresh store quote access")) { Task { entering = false; first = .init(); second = .init(); await model.load() } }
+            Button(StoreQuoteCopy.text("Refresh store quote access")) {
+                Task {
+                    entering = false
+                    first = .init()
+                    second = .init()
+                    splitIssue = nil
+                    openedSplit = nil
+                    await model.load()
+                }
+            }
                 .disabled(!model.live).accessibilityIdentifier("sharedQuotes.refresh")
         }
         .disabled(model.busy || !model.live)
         .workingSurface()
         .scrollDismissesKeyboard(.immediately)
+        .onChange(of: permitsSplit) { _, allowed in
+            checkedSplitAccess = nil
+            if !allowed { openedSplit = nil }
+        }
         .onChange(of: model.review?.id) { previous, id in
+            if id != nil { splitIssue = nil; openedSplit = nil }
             reviewFocused = false
             let returnsToEditor = previous != nil && previous == cancelledPrivateReviewID
             cancelledPrivateReviewID = nil
@@ -267,6 +285,57 @@ private struct SharedStoreQuotesContent: View {
             Button(StoreQuoteCopy.text("Refresh and clear local retry"), role: .destructive) { Task { await model.clearPendingAfterRefresh() } }
         } message: { Text(StoreQuoteCopy.text("Clearing cannot undo a comparison, proposal, grant, or store adoption already received. Review the refreshed household result.")) }
         .keyboardDoneAction(visible: inputFocus != nil, title: ledgerText("Done")) { inputFocus = nil }
+        }
+    }
+    @ViewBuilder private func splitOptions(_ pair: StoreQuotePage.Pair, page: StoreQuotePage, currency: Currency) -> some View {
+        if pair.options.first.branch == pair.options.second.branch && pair.options.first.store == pair.options.second.store {
+            Text(StoreQuoteCopy.text("To compare two stops, enter two different stores or branches."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+        } else if permitsSplit {
+            if openedSplit == pair.id {
+                Text(StoreQuoteCopy.text("This estimate stays on this screen. It does not propose a store or change the shared list."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                GrocerySplitPreview(pair: pair, currency: currency)
+                    .id("\(pair.id)-\(page.grantRevision)-\(page.authorityEpoch)-\(page.shopRevision)")
+                Button(StoreQuoteCopy.text("Close split preview")) { openedSplit = nil }
+                    .frame(minHeight: 44)
+            } else {
+                Button(dinnerText("Compare a chosen two-store split")) {
+                    Task {
+                        openedSplit = nil
+                        splitIssue = nil
+                        guard permitsSplit, model.canPrepare else { return }
+                        let current = await model.recheckSplit(pair)
+                        guard model.live, expandedPairs.contains(pair.id) else { return }
+                        if current && permitsSplit {
+                            openedSplit = pair.id
+                        } else if !current && model.notice == nil {
+                            splitIssue = StoreQuoteCopy.text("The quotes or shopping list changed. Refresh access and open a current comparison.")
+                        }
+                    }
+                }
+                .frame(minHeight: 44).disabled(!model.canPrepare)
+                .accessibilityIdentifier("sharedQuotes.split." + pair.id.uuidString)
+            }
+        } else {
+            Text(StoreQuoteCopy.text("With a planning seat you can estimate a split between two stops. You can still compare the full list at either store."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+                .accessibilityIdentifier("sharedQuotes.splitAccess." + pair.id.uuidString)
+            if let member = membership.model(for: household.membershipSession) {
+                Button(StoreQuoteCopy.text("Check planning access")) {
+                    Task {
+                        await member.verifyMembership()
+                        if model.live, expandedPairs.contains(pair.id) { checkedSplitAccess = pair.id }
+                    }
+                }
+                .frame(minHeight: 44).disabled(member.isVerifyingMembership)
+                if checkedSplitAccess == pair.id && !member.isVerifyingMembership {
+                    Text(StoreQuoteCopy.text(member.verificationFailed
+                        ? "Couldn’t verify planning access. Reconnect and try again."
+                        : "Planning access is still unavailable. Ask the person who pays for the plan to check your assignment."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+            }
         }
     }
     @ViewBuilder private func editor(_ page: StoreQuotePage, currency: Currency) -> some View {

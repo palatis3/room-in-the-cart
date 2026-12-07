@@ -3657,6 +3657,23 @@
           }
         }
       }
+    },
+    "Add a grocery first. In Shopping list, open List options (…), then Preview list copy. Select the groceries to include and review the message before choosing a recipient. They can read it without the app. Later edits stay private.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a grocery first. In Shopping list, open List options (…), then Preview list copy. Select the groceries to include and review the message before choosing a recipient. They can read it without the app. Later edits stay private."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrega un producto primero. En Lista de compras, abre Opciones de la lista (…) y después Vista previa de la lista. Elige los productos y revisa el mensaje antes de elegir un destinatario. Podrá leerlo sin la app. Los cambios posteriores son privados."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

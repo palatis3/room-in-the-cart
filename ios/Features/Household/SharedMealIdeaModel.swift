@@ -48,12 +48,12 @@ struct SharedMealIdeaSelection {
     private func current(_ value: UUID) -> Bool { live && generation == value }
     func load() async {
         guard live, !busy else { return }
-        let start = generation; busy = true
+        let start = generation; busy = true; notice = nil
         defer { if current(start) { busy = false } }
         do {
             let value = try await service.sharedMealIdeas(shopID: scope.shopID)
             guard current(start) else { return }; page = value
-        } catch { fail(start) }
+        } catch { fail(error, start: start) }
     }
     func write(ideaID: UUID, draft: SharedMealIdeaDraft, approve: Bool, reviewed: Bool) async {
         guard live, !busy, pending == nil, let page else { return }
@@ -76,7 +76,7 @@ struct SharedMealIdeaSelection {
             notice = ht("Idea saved in this household. Approval and a proposal are separate; no meal or pack was changed.")
             let latest = try await service.sharedMealIdeas(shopID: scope.shopID)
             guard current(start) else { return }; page = latest
-        } catch { fail(start) }
+        } catch { fail(error, start: start) }
     }
     /// A fresh read lets the adult inspect any accepted write before explicitly abandoning local retry.
     func reconcile() async {
@@ -87,9 +87,9 @@ struct SharedMealIdeaSelection {
               idea.state == (pending.action == "approve" ? "approved" : "draft") else { return }
         self.pending = nil; savedID = idea.id
     }
-    private func fail(_ start: UUID) {
+    private func fail(_ error: Error, start: UUID) {
         guard current(start) else { return }
         page = nil
-        notice = ht("The household result is not confirmed. Refresh status or retry the exact saved idea after checking your access.")
+        notice = SharedPlanningAccess.notice(for: error) ?? ht("The household result is not confirmed. Refresh status or retry the exact saved idea after checking your access.")
     }
 }

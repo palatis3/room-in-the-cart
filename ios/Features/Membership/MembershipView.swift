@@ -62,38 +62,12 @@ struct MembershipPlanPanel<Content: View>: View {
     }
 }
 
-/// Keep the same decision order for the public catalog and an eligible adult’s offer.
-/// The caller owns the StoreKit checks. A price here never grants checkout access.
-struct DinnerMembershipSummary<Price: View>: View {
-    @ViewBuilder let price: Price
-
-    var body: some View {
-        MembershipPlanPanel {
-            Text(mtr("Annual plan for up to two named adult planners"))
-                .font(.headline).foregroundStyle(Theme.ink)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("membership.annualSeats")
-            price.font(.headline)
-                .foregroundStyle(Theme.onSelection)
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(Theme.selection, in: RoundedRectangle(cornerRadius: 8))
-            Divider()
-            Text(mtr("Free · Plan by hand and save one dinner to reuse."))
-                .accessibilityIdentifier("membership.dinnerFree")
-            Text(mtr("Planners suggest meals. Only the assigned shopper approves grocery changes."))
-                .foregroundStyle(Theme.secondary)
-                .accessibilityIdentifier("membership.dinnerApproval")
-        }
-        .multilineTextAlignment(.leading)
-    }
-}
-
 struct MembershipFreeTools: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(mtr("Included with Free")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("membership.freeInclusions")
-            Text(mtr("Make a private list, check off groceries and send someone a checklist copy."))
+            Text(mtr("Send a copy of a list with at least one grocery. Later edits stay private."))
             Text(mtr("Plan dinners by hand, save one dinner and compare two store quotes you enter."))
             Text(mtr("You can keep and export your own records."))
                 .foregroundStyle(Theme.secondary)
@@ -101,39 +75,27 @@ struct MembershipFreeTools: View {
     }
 }
 
+@MainActor private var pantryPrivacyNote: some View {
+    Label {
+        Text(mtr("Your pantry stays private when you join. You choose which groceries to share."))
+    } icon: {
+        Image(systemName: "lock").accessibilityHidden(true)
+    }
+    .font(.subheadline).foregroundStyle(Theme.secondary)
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("membership.pantryPrivacy")
+}
+
 struct MembershipAccessNotes: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(mtr("The payer can assign both planning seats to other adults. Shop and budget access require separate permission."))
                 .accessibilityIdentifier("membership.seatAccess")
-            Label {
-                Text(mtr("Your pantry stays private when you join. You choose which groceries to share."))
-            } icon: {
-                Image(systemName: "lock").accessibilityHidden(true)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("membership.pantryPrivacy")
+            pantryPrivacyNote
         }
         .font(.subheadline)
         .foregroundStyle(Theme.secondary)
         .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-struct MembershipPlanningJobs: View {
-    var body: some View {
-        Text(mtr("Save a private dinner rotation and review the groceries it adds."))
-        Text(mtr("On a shared plan, a planner can propose a dinner change. The assigned shopper reviews it."))
-    }
-}
-
-struct MembershipBenefits: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(mtr("What Household adds")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            MembershipPlanningJobs()
-            Text(mtr("Household Annual includes up to two named adult planners."))
-        }
     }
 }
 
@@ -143,16 +105,35 @@ struct MembershipSampleLink: View {
     var body: some View {
         NavigationLink {
             MembershipDinnerSampleView(household: household)
-        } label: { MembershipSampleLabel() }
+        } label: { MembershipSampleLabel(standalone: household == nil) }
         .accessibilityIdentifier("membership.sample")
     }
 }
 
 struct MembershipSampleLabel: View {
+    // Forms supply their own disclosure indicator. Only use a second chevron
+    // when this sits on the free-standing membership page.
+    var standalone = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        WorkingRouteLabel(mtr("Compare two sample dinners"),
-                          detail: mtr("Tacos or soup? See what each basket needs."),
-                          systemImage: "basket")
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 5) {
+                Label(mtr("Try a sample dinner"), systemImage: "fork.knife")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                Text(mtr("Tacos or tortilla soup?")).marketJournalTitle(.title2).foregroundStyle(Theme.ink)
+                Text(mtr("See what changes on the grocery list.")).font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            if standalone && !typeSize.isAccessibilitySize {
+                Image(systemName: "chevron.forward").font(.headline).foregroundStyle(Theme.action)
+                    .accessibilityHidden(true)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -165,6 +146,7 @@ struct MembershipDinnerSampleView: View {
         WorkingForm {
             Section {
                 Text(mtr("Sample basket for two. Four tortillas are on hand. Keep one for each of tomorrow’s two lunches."))
+                    .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
                 Picker(mtr("Sample grocery currency"), selection: $currency) {
                     ForEach(Currency.allCases, id: \.self) { Text(verbatim: $0.rawValue).tag($0) }
@@ -181,11 +163,15 @@ struct MembershipDinnerSampleView: View {
                     let basket = soup ? options.soup : options.tacos
                     VStack(alignment: .leading, spacing: 5) {
                         resultLine(mtr("Known grocery subtotal"), value: moneyText(basket.result.checkout.total.lowerBound))
-                            .font(.headline).accessibilityIdentifier("membership.sample.subtotal")
+                            .font(.title3.weight(.semibold)).monospacedDigit().accessibilityIdentifier("membership.sample.subtotal")
                         resultLine(mtr("Beans"), value: mtr("Price missing"))
-                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                            .font(.subheadline).foregroundStyle(Theme.onSelection)
                             .accessibilityIdentifier("membership.sample.unpriced")
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(Theme.selection, in: RoundedRectangle(cornerRadius: 12))
+                    .foregroundStyle(Theme.onSelection)
                     Text(soup ? mtr("Soup uses four tortillas and a carton of broth.") : mtr("Tacos use eight tortillas."))
                     LabeledContent(mtr("Tortilla packs of four"),
                         value: String(format: mtr("%lld × %@"), basket.tortillaPacks, moneyText(basket.tortillaPackPrice)))
@@ -313,11 +299,29 @@ struct MembershipView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showingManage = false
     @State private var retryingDelivery = false
-    @State private var review: SeatChange?
+    @State private var review: MembershipModel.SeatChange?
+    @State private var closingSeatReview = false
+    @State private var showSeatResult = false
+    @AccessibilityFocusState private var seatResultFocused: Bool
 
     private var isPurchaserContext: Bool { model.showsPurchaserControls }
 
     var body: some View {
+        ScrollViewReader { scroll in
+            page
+                .onChange(of: showSeatResult && !closingSeatReview) { _, ready in
+                    guard ready else { return }
+                    showSeatResult = false
+                    guard isPurchaserContext, !model.isStopped, seatUpdateMessage != nil else { return }
+                    // Wait for both dismissal and verification. Focusing the actual
+                    // result lets VoiceOver read it once, with retry immediately next.
+                    scroll.scrollTo("membership.seatResult", anchor: .center)
+                    seatResultFocused = true
+                }
+        }
+    }
+
+    private var page: some View {
         MembershipPage {
             if let context = model.context {
                 BrandScopeLabel(context.householdName, systemImage: "house")
@@ -325,54 +329,47 @@ struct MembershipView: View {
                     .privacySensitive()
             }
             TimelineView(.periodic(from: .now, by: 15)) { _ in
-                VStack(alignment: .leading, spacing: 20) {
-                    if model.presentsAnnualOffer && model.state.snapshot?.status == .free {
-                        Text(mtr("Free planning")).font(.headline)
-                            .accessibilityAddTraits(.isHeader)
-                        operationUpdates
-                        annualOffer
-                    } else {
+                VStack(alignment: .leading, spacing: 18) {
+                    if !model.presentsAnnualOffer || model.state.snapshot?.status != .free {
                         currentAccess
-                        operationUpdates
-                        if model.presentsAnnualOffer { Divider(); annualOffer }
                     }
-                    if isPurchaserContext, model.canManageSeats, let snapshot = model.state.snapshot {
-                        seatRoster(snapshot)
-                    }
-                    if !typeSize.isAccessibilitySize, !(origin.isDinnerPlanning && model.presentsAnnualOffer) { returnButton }
-                    if !model.hasPaidAccess && !model.canManageSeats { MembershipFreeTools() }
-                    Divider()
+                    operationUpdates
+                    if model.presentsAnnualOffer { annualOffer }
                     if isPurchaserContext {
-                        Button(mtr("Restore Purchases")) { Task { await model.restore() } }
-                            .disabled(model.isBusy).accessibilityIdentifier("membership.restore")
-                        Button(mtr("Manage Subscription")) { showingManage = true }
-                            .accessibilityIdentifier("membership.manage")
-                        if model.renewalContactUse == .existingPurchase, model.renewalContact?.scope == .bound {
-                            renewalNoticeSection
+                        seatUpdate
+                        if model.canManageSeats, !recheckingSeats, let snapshot = model.state.snapshot {
+                            seatRoster(snapshot)
                         }
-                    } else {
-                        Button(mtr("Refresh my planning access")) { Task { await model.restore() } }
-                            .disabled(model.isBusy || model.isVerifyingMembership)
-                            .accessibilityIdentifier("membership.seat.refresh")
                     }
-                    Divider()
+                    MembershipPlanPanel {
+                        if isPurchaserContext {
+                            Button(mtr("Restore Purchases")) { Task { await model.restore() } }
+                                .disabled(model.isBusy).accessibilityIdentifier("membership.restore")
+                            Divider()
+                            Button(mtr("Manage Subscription")) { showingManage = true }
+                                .accessibilityIdentifier("membership.manage")
+                        } else {
+                            Button(mtr("Refresh my planning access")) { Task { await model.restore() } }
+                                .disabled(model.isBusy || model.isVerifyingMembership)
+                                .accessibilityIdentifier("membership.seat.refresh")
+                        }
+                        Divider()
+                        MembershipLegalLinks(configuration: model.configuration)
+                    }
+                    if isPurchaserContext, model.renewalContactUse == .existingPurchase,
+                       model.renewalContact?.scope == .bound || model.renewalContactFailed {
+                        renewalNoticeSection.membershipCard()
+                    }
+                    if !model.hasPaidAccess && !model.canManageSeats {
+                        if model.presentsAnnualOffer && origin != .example { MembershipSampleLink().membershipCard() }
+                        MembershipFreeTools()
+                    }
                     householdRoles
-                    Divider()
-                    MembershipLegalLinks(configuration: model.configuration)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if typeSize.isAccessibilitySize {
-                returnButton
-                    .frame(maxWidth: 560)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity)
-                    .background(.bar)
-            }
-        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { returnButton.membershipExit() }
         .buttonStyle(MembershipTextButton())
         .navigationTitle(mtr("Membership"))
         .navigationBarTitleDisplayMode(.inline)
@@ -393,7 +390,7 @@ struct MembershipView: View {
                 UIAccessibility.post(notification: .announcement, argument: messageText(message))
             }
         }
-        .sheet(item: $review) { change in
+        .sheet(item: $review, onDismiss: { closingSeatReview = false }) { change in
             NavigationStack { seatReview(change) }.presentationDetents([.large])
         }
         .task { await model.start() }
@@ -404,49 +401,32 @@ struct MembershipView: View {
         let offer = model.displayedAnnualOffer
         let canQuote = offer?.canQuoteNewSubscription(contact: model.renewalContactFailed ? nil : model.renewalContact,
                                                        verifiedSandbox: model.verifiedSandboxRenewal) == true
-        if origin.isDinnerPlanning {
-            DinnerMembershipSummary {
-                if let offer, canQuote {
-                    Text(String(format: mtr("%@ per year"), offer.displayPrice))
-                        .monospacedDigit()
-                        .accessibilityLabel(String(format: mtr("%@ every %@"), offer.displayPrice, offer.localizedPeriod))
-                        .accessibilityIdentifier("membership.annualPrice")
-                } else if offer == nil, model.isLoadingOffer {
-                    ProgressView(mtr("Loading the subscription offer…"))
-                } else {
-                    Text(mtr("Annual offer unavailable"))
-                        .accessibilityIdentifier("membership.storefrontGuidance")
-                }
-            }
-            if !typeSize.isAccessibilitySize { returnButton }
-            Text(mtr("Save a private dinner rotation and review the groceries it adds."))
-            if origin != .example { MembershipSampleLink() }
-        } else {
-            MembershipHeading(title: offer?.displayName ?? mtr("Household subscription"), symbol: "person.2")
-            MembershipPlanPanel {
-                Text(mtr("Household Annual includes up to two named adult planners.")).font(.headline)
-                MembershipPlanningJobs()
-                if origin != .example { MembershipSampleLink() }
-            }
-        }
+        MembershipHeading(title: (canQuote ? offer?.displayName : nil) ?? mtr("Household Annual"), symbol: "person.2")
         if let offer, canQuote {
-            if origin.isDinnerPlanning {
-                MembershipHeading(title: offer.displayName, symbol: "person.2")
-            } else {
-                annualPrice(offer)
-            }
             MembershipPlanPanel {
-                Text(String(format: mtr("%@ due when you confirm with Apple."), offer.displayPrice)).font(.headline)
-                Text(String(format: mtr("Renews at %@ each year. Apple may charge you in the 24 hours before renewal. Manage or cancel in Apple subscriptions. Apple shows the final charge."), offer.displayPrice))
-                    .foregroundStyle(Theme.secondary)
+                annualPrice(offer)
+                Text(mtr("Annual plan for up to two named adult planners"))
+                    .font(.headline)
+                    .accessibilityIdentifier("membership.annualSeats")
+                Text(mtr("Save a dinner rotation and review the groceries it adds."))
+                Text(mtr("Planners suggest meals. Only the assigned shopper approves grocery changes."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .accessibilityIdentifier("membership.dinnerApproval")
+            }
+            Text(mtr("The payer can assign both planning seats to other adults. Shop and budget access require separate permission."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+                .accessibilityIdentifier("membership.seatAccess")
+            MembershipPlanPanel {
                 if let context = model.context {
                     Text(String(format: mtr("Room in the Cart account: %@"), context.purchaserName))
-                        .font(.subheadline).foregroundStyle(Theme.secondary).privacySensitive()
-                    Text(mtr("Apple bills the Apple Account you confirm with."))
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                        .font(.headline).privacySensitive()
                 }
+                Text(mtr("Apple charges your Apple Account when you confirm."))
+                Text(String(format: mtr("Renews automatically at %@ per year until canceled. Apple may charge in the 24 hours before renewal. Manage or cancel in Apple subscriptions."), offer.displayPrice))
+                    .foregroundStyle(Theme.secondary)
+                    .accessibilityIdentifier("membership.renewalTerms")
             }
-            MembershipAccessNotes()
+            .font(.subheadline)
             if model.renewalContactUse == .checkout { renewalNoticeSection }
             Button(String(format: mtr("Subscribe for %@ per year"), offer.displayPrice)) {
                 guard model.presentsAnnualOffer else { return }
@@ -454,15 +434,16 @@ struct MembershipView: View {
             }
             .buttonStyle(PrimaryAction()).disabled(!model.canPurchase)
             .accessibilityIdentifier("membership.subscribe")
+            pantryPrivacyNote
         } else if let offer {
             if offer.storefrontCountryCode == "MEX" {
-                renewalNoticeSection
+                renewalNoticeSection.membershipCard()
             } else {
                 Text(mtr("New annual subscriptions are unavailable on this storefront. You can keep planning for free."))
             }
             MembershipAccessNotes()
         } else if model.isLoadingOffer {
-            if !origin.isDinnerPlanning { ProgressView(mtr("Loading the subscription offer…")) }
+            ProgressView(mtr("Loading the subscription offer…"))
         } else if model.configuration.isReady {
             Text(mtr("The subscription offer is unavailable. Your Free access is ready to use."))
             Button(mtr("Retry offer")) { Task { await model.loadOffer() } }
@@ -492,9 +473,23 @@ struct MembershipView: View {
         .accessibilityIdentifier("membership.annualPrice")
     }
 
-    private var renewalNoticeSection: some View {
+    @ViewBuilder private var renewalNoticeSection: some View {
+        if model.renewalContactUse == .checkout, !model.renewalContactFailed,
+           model.renewalContact?.scope == .unavailable {
+            Text(mtr("New annual subscriptions in Mexico are unavailable right now. You can continue planning for free."))
+                .accessibilityIdentifier("membership.renewal.unavailable")
+            Button(mtr("Check availability again")) { Task { await model.refreshRenewalContact() } }
+                .disabled(model.savingRenewalContact || model.isBusy)
+                .accessibilityIdentifier("membership.renewal.retry")
+        } else {
+            renewalEmailSettings
+        }
+    }
+
+    private var renewalEmailSettings: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(mtr("Annual renewal email")).font(.headline).accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("membership.renewalNotice")
             if let contact = model.renewalContact, !model.renewalContactFailed, contact.scope != .unavailable {
                 if contact.sandboxOnly == true {
                     Text(mtr("This test checks renewal email settings. No email will be sent."))
@@ -535,11 +530,11 @@ struct MembershipView: View {
                     Text(mtr("To subscribe in Mexico, set up renewal emails first. You can continue planning for free."))
                 } else if model.renewalContactFailed || model.renewalContact != nil {
                     Text(mtr("New annual subscriptions in Mexico are unavailable right now. You can continue planning for free."))
+                        .accessibilityIdentifier("membership.renewal.unavailable")
                 }
             }
         }
         .disabled(model.savingRenewalContact || model.isBusy)
-        .accessibilityIdentifier("membership.renewalNotice")
     }
 
     private var returnButton: some View {
@@ -548,21 +543,34 @@ struct MembershipView: View {
             .accessibilityIdentifier(model.hasPaidAccess ? "membership.continue" : "membership.free")
     }
 
+    private var recheckingSeats: Bool {
+        model.seatUpdate == .checking || model.seatUpdate == .unavailable
+    }
+
     @ViewBuilder private var currentAccess: some View {
         let snapshot = model.state.snapshot
-        if model.verificationIsStale || (model.verificationFailed && snapshot == nil) {
+        if isPurchaserContext && recheckingSeats {
+            // The last verified bill cannot confirm who holds the seat now.
+            // The result card below owns the explanation and the only retry.
+            MembershipHeading(title: mtr("Your planning access"), symbol: "person.2")
+        } else if model.verificationIsStale || (model.verificationFailed && snapshot == nil) {
             MembershipHeading(title: mtr("Membership needs verification"), symbol: "arrow.clockwise")
             Text(mtr("Free tools are available while you check your membership."))
         } else if let snapshot {
             if model.hasPaidAccess {
                 MembershipHeading(title: mtr("Your planning access is ready"), symbol: "person.crop.circle.badge.checkmark")
                 Text(isPurchaserContext ? mtr("Your account holds a named adult planning seat.") : mtr("You have a named adult seat. The purchasing adult manages billing and seats."))
+                    .font(.headline).foregroundStyle(Theme.onSelection)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                    .background(Theme.selection, in: RoundedRectangle(cornerRadius: 14))
+                    .accessibilityIdentifier("membership.seat.ready")
                 if household.canOpenSharedDinnerPlanning {
                     NavigationLink {
                         DinnerSharedPlanningEntry(household: household)
                     } label: {
-                        WorkingRouteLabel(ht("Shared meal plan"), systemImage: "calendar")
+                        MembershipRoute(title: ht("Shared meal plan"), detail: mtr("Open this week’s dinners"))
                     }
+                    .buttonStyle(.plain).membershipCard()
                     .accessibilityIdentifier("membership.openSharedMealPlan")
                 }
             } else if model.canManageSeats && isPurchaserContext {
@@ -575,9 +583,10 @@ struct MembershipView: View {
                 }
             }
             if isPurchaserContext {
-                Text(status(snapshot.status))
+                Text(status(snapshot.status)).font(.headline)
+                    .accessibilityIdentifier(snapshot.status == .expired ? "membership.expired" : "membership.billingState")
                 if snapshot.status == .grace, let date = snapshot.graceExpiresAt {
-                    termDate(mtr("Billing grace through"), date)
+                    termDate(mtr("Billing grace through"), date).accessibilityIdentifier("membership.graceEnd")
                 } else if snapshot.status == .active, let date = snapshot.expiresAt {
                     termDate(mtr("Current paid term ends"), date)
                 }
@@ -586,8 +595,8 @@ struct MembershipView: View {
             MembershipHeading(title: mtr("Your planning access"), symbol: "person.crop.circle")
             ProgressView(mtr("Checking your household access…"))
         }
-        if model.verificationFailed { Text(mtr("Your membership details could not be refreshed.")) }
-        if model.verificationIsStale || model.verificationFailed {
+        if model.verificationFailed && !recheckingSeats { Text(mtr("Your membership details could not be refreshed.")) }
+        if (model.verificationIsStale || model.verificationFailed) && !recheckingSeats {
             Button(mtr("Check membership again")) { Task { await model.verifyMembership() } }
                 .disabled(model.isVerifyingMembership || model.isBusy)
                 .accessibilityIdentifier("membership.verify")
@@ -606,7 +615,9 @@ struct MembershipView: View {
             ProgressView(isPurchaserContext ? mtr("Checking with Apple and your household…") : mtr("Checking your household access…"))
         }
         ForEach(model.statusMessages) { message in
-            Text(messageText(message)).accessibilityIdentifier(message.id)
+            Text(messageText(message))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .membershipCard().accessibilityIdentifier(message.id)
         }
         if isPurchaserContext, model.deliveryOutcomes.values.contains(where: {
             if case .failed = $0 { return true }
@@ -632,7 +643,7 @@ struct MembershipView: View {
                 .disabled(model.isBusy || model.isVerifyingMembership)
                 .accessibilityIdentifier("membership.checkout.refresh")
         }
-        if model.checkoutBeingChecked || model.verificationFailed || model.state.issue != nil {
+        if !recheckingSeats && (model.checkoutBeingChecked || model.verificationFailed || model.state.issue != nil) {
             NavigationLink(mtr("Get membership help")) { HelpSupportView() }
         }
     }
@@ -686,52 +697,79 @@ struct MembershipView: View {
         }
     }
 
-    private struct SeatChange: Identifiable {
-        let id = UUID()
-        let from: MembershipSeat?
-        let to: MembershipSeat?
-        let revision: Int
+    private func seatName(_ seat: MembershipSeat) -> String {
+        model.seatName(seat)
+    }
+
+    @ViewBuilder private var seatUpdate: some View {
+        if let message = seatUpdateMessage {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(message).font(.headline).accessibilityIdentifier("membership.seats.reviewStatus")
+                    .accessibilityFocused($seatResultFocused)
+                    .id("membership.seatResult")
+                if model.seatUpdate == .unavailable {
+                    Button(mtr("Check planning seats again")) {
+                        seatResultFocused = false
+                        Task {
+                            await model.verifyMembership()
+                            showSeatResult = true
+                        }
+                    }
+                        .disabled(model.isBusy || model.isVerifyingMembership)
+                        .accessibilityIdentifier("membership.seats.retry")
+                    NavigationLink(mtr("Get membership help")) { HelpSupportView() }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .membershipCard()
+        }
+    }
+
+    private var seatUpdateMessage: String? {
+        switch model.seatUpdate {
+        case .idle: nil
+        case .saving: mtr("Saving planning access…")
+        case .checking: mtr("Checking who can plan…")
+        case .confirmed: mtr("Planning access updated.")
+        case .unavailable: mtr("We couldn’t confirm the change. Check who can plan before trying again.")
+        case .notConfirmed: mtr("The current seats differ from your request. Review them before making another change.")
+        case .reviewRequired: mtr("Membership changed. Review the current seats before making another change.")
+        }
     }
 
     private func seatRoster(_ snapshot: MembershipSnapshot) -> some View {
-        let seats = snapshot.seats
-        let candidates = model.eligibleAdults.filter { adult in !seats.contains(where: { $0.id == adult.id }) }
+        let seats = model.currentSeats
+        let candidates = model.eligibleAdults.filter { adult in
+            !seats.contains(where: { $0.id == adult.id }) && !model.isAmbiguousSeat(adult)
+        }
         return VStack(alignment: .leading, spacing: 12) {
             Text(mtr("Named adult seats")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            Text(String(format: mtr("%lld of 2 planning seats assigned"), Int64(seats.count)))
+            Text(String(format: mtr("%lld of 2 planning seats assigned"), Int64(snapshot.seats.count)))
                 .monospacedDigit().font(.headline)
-            Text(mtr("The adult who pays can assign both seats to other adults."))
-                .foregroundStyle(Theme.secondary)
-            Text(mtr("A seat does not give access to a shop, its budget or the shopper’s approval role.")).foregroundStyle(Theme.secondary)
-            ForEach(seats) { seat in
-                Menu {
-                    ForEach(candidates) { adult in
-                        Button(String(format: mtr("Transfer to %@"), adult.displayName)) {
-                            review = SeatChange(from: seat, to: adult, revision: snapshot.revision)
-                        }
-                    }
-                    Button(mtr("Revoke seat"), role: .destructive) {
-                        review = SeatChange(from: seat, to: nil, revision: snapshot.revision)
-                    }
-                } label: {
-                    HStack {
-                        Label(seat.displayName, systemImage: "person.crop.circle")
-                        Spacer()
-                        Image(systemName: "ellipsis.circle")
-                    }.frame(minHeight: 44)
+                .accessibilityIdentifier("membership.seats.count")
+            if model.hasAmbiguousSeats {
+                MembershipNotice {
+                    Text(mtr("Some adults have matching or missing names. We can’t safely change their seats."))
+                        .accessibilityIdentifier("membership.seats.ambiguous")
+                    NavigationLink(mtr("Get membership help")) { HelpSupportView() }
                 }
-                .accessibilityLabel(String(format: mtr("Manage planning seat for %@"), seat.displayName))
-                .disabled(model.isBusy || model.verificationFailed)
+            }
+            ForEach(seats) { seat in
+                seatActions(for: seat, candidates: candidates)
             }
             if seats.count < 2, !candidates.isEmpty {
-                Menu(seats.count == 1 ? mtr("Choose a second planner") : mtr("Assign a planning seat")) {
+                Menu {
                     ForEach(candidates) { adult in
-                        Button(adult.displayName) {
-                            review = SeatChange(from: nil, to: adult, revision: snapshot.revision)
-                        }
+                        Button(seatName(adult)) { review = model.reviewSeatChange(from: nil, to: adult) }
                     }
-                }.disabled(model.isBusy || model.verificationFailed)
-            } else if seats.count < 2, model.candidateStatus == .loaded, !model.verificationFailed {
+                } label: {
+                    JournalActionLabel(seats.count == 1 ? mtr("Choose a second planner") : mtr("Assign a planning seat"),
+                                       systemImage: "person.badge.plus")
+                }
+                .accessibilityIdentifier("membership.seats.choose")
+                .disabled(!model.seatChangesAvailable)
+            } else if seats.count < 2, model.candidateStatus == .loaded, !model.verificationFailed,
+                      !model.hasAmbiguousSeats {
                 Text(mtr("No other eligible adults are available to assign.")).foregroundStyle(Theme.secondary)
                 if let lifecycle = household.lifecycle, lifecycle.canAdminister {
                     NavigationLink(ht("People and invitations")) { HouseholdPeopleView(model: lifecycle) }
@@ -742,45 +780,81 @@ struct MembershipView: View {
             }
             if model.candidateStatus == .loading {
                 ProgressView(mtr("Checking eligible adults…"))
-            } else if model.candidateStatus == .unavailable {
+            } else if model.candidateStatus == .unavailable && model.seatUpdate != .unavailable {
                 Text(mtr("The list of eligible adults could not be loaded."))
                 Button(mtr("Refresh eligible adults")) { Task { await model.verifyMembership() } }
                     .disabled(model.isBusy || model.isVerifyingMembership)
                     .accessibilityIdentifier("membership.seats.refresh")
             }
+            Text(mtr("The adult who pays can assign both seats to other adults."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+            Text(mtr("A seat does not give access to a shop, its budget or the shopper’s approval role."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .privacySensitive()
     }
 
-    private func seatReview(_ change: SeatChange) -> some View {
+    private func seatActions(for seat: MembershipSeat, candidates: [MembershipSeat]) -> some View {
+        Menu {
+            ForEach(candidates) { adult in
+                Button(String(format: mtr("Transfer to %@"), seatName(adult))) {
+                    review = model.reviewSeatChange(from: seat, to: adult)
+                }
+            }
+            Button(mtr("Revoke seat"), role: .destructive) {
+                review = model.reviewSeatChange(from: seat, to: nil)
+            }
+        } label: {
+            HStack {
+                WorkingRouteLabel(seatName(seat), systemImage: "person.crop.circle")
+                Image(systemName: "ellipsis.circle").accessibilityHidden(true)
+            }
+            .membershipCard()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(format: mtr("Manage planning seat for %@"), seatName(seat)))
+        .accessibilityIdentifier(seat.id == model.context?.purchaserID ? "membership.seats.manage.self" : "membership.seats.manage.adult")
+        .disabled(!model.seatChangesAvailable || model.isAmbiguousSeat(seat))
+    }
+
+    private func seatReview(_ change: MembershipModel.SeatChange) -> some View {
         MembershipPage {
-            if isPurchaserContext, model.canManageSeats, !model.verificationFailed,
-               let context = model.context, let snapshot = model.state.snapshot,
-               change.revision == snapshot.revision,
-               change.to.map(model.eligibleAdults.contains) ?? true,
-               change.from.map(snapshot.seats.contains) ?? true {
+            if model.canConfirmSeatChange(change), let context = model.context {
                 MembershipHeading(title: mtr("Review planning seat change"), symbol: "person.2")
-                Label(context.householdName, systemImage: "house").font(.headline)
-                if let from = change.from {
-                    Text(String(format: mtr("%@ will lose access to Household planning tools."), from.displayName))
-                }
-                if let to = change.to {
-                    Text(String(format: mtr("%@ will gain access to Household planning tools."), to.displayName))
-                }
+                BrandScopeLabel(context.householdName, systemImage: "house").privacySensitive()
+                MembershipPlanPanel {
+                    if let from = change.from {
+                        Label(String(format: mtr("%@ will lose access to Household planning tools."), seatName(from)),
+                              systemImage: "person.badge.minus")
+                    }
+                    if let to = change.to {
+                        Label(String(format: mtr("%@ will gain access to Household planning tools."), seatName(to)),
+                              systemImage: "person.badge.plus")
+                    }
+                }.privacySensitive()
                 Text(mtr("This changes planning access only. Household records, billing and pickup roles stay the same."))
                     .foregroundStyle(Theme.secondary)
                 Button(mtr("Confirm seat change")) {
+                    seatResultFocused = false
+                    closingSeatReview = true
                     review = nil
                     Task {
-                        await model.replaceSeat(userID: change.to?.userID, replacingUserID: change.from?.userID,
-                                                reviewedRevision: change.revision)
+                        await model.replaceSeat(change)
+                        showSeatResult = true
                     }
                 }
                 .buttonStyle(PrimaryAction()).disabled(model.isBusy)
                 .accessibilityIdentifier("membership.seats.confirm")
             } else {
-                Text(mtr("Membership changed. Review the current seats before making another change."))
+                MembershipNotice {
+                    Text(mtr("Membership changed. Review the current seats before making another change."))
+                }
             }
-            Button(tr("Cancel")) { review = nil }.frame(minHeight: 44)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button(tr("Cancel")) { review = nil }
+                .accessibilityIdentifier("membership.seats.cancel").membershipExit()
         }
     }
 }

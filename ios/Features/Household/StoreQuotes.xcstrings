@@ -1373,6 +1373,210 @@
           }
         }
       }
+    },
+    "As the shopper, you can compare quotes and approve a store for this draft without a planning seat.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As the shopper, you can compare quotes and approve a store for this draft without a planning seat."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Como responsable de la compra, puedes comparar precios y aprobar una tienda para este borrador sin acceso para planear."
+          }
+        }
+      }
+    },
+    "Budget access lets you compare quotes privately. Only a proposal shares the comparison with the shopper, who decides which store to use.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Budget access lets you compare quotes privately. Only a proposal shares the comparison with the shopper, who decides which store to use."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con permiso para ver el presupuesto puedes comparar precios en privado. Solo al proponer una tienda compartes la comparación con la persona encargada de la compra, quien decide dónde comprar."
+          }
+        }
+      }
+    },
+    "Check planning access": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check planning access"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificar acceso para planear"
+          }
+        }
+      }
+    },
+    "Close split preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close split preview"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar la vista previa"
+          }
+        }
+      }
+    },
+    "Compare the same shopping list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare the same shopping list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparar la misma lista de compras"
+          }
+        }
+      }
+    },
+    "Enter prices for the full list at each store. No store is contacted and no order is placed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter prices for the full list at each store. No store is contacted and no order is placed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anota el precio de la lista completa en cada tienda. La app no contacta a las tiendas ni hace pedidos."
+          }
+        }
+      }
+    },
+    "The quotes or shopping list changed. Refresh access and open a current comparison.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The quotes or shopping list changed. Refresh access and open a current comparison."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiaron los precios o la lista de compras. Actualiza tu acceso y abre una comparación vigente."
+          }
+        }
+      }
+    },
+    "This estimate stays on this screen. It does not propose a store or change the shared list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This estimate stays on this screen. It does not propose a store or change the shared list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta estimación solo aparece en esta pantalla. No se propone una tienda ni se modifica la lista compartida."
+          }
+        }
+      }
+    },
+    "To compare two stops, enter two different stores or branches.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To compare two stops, enter two different stores or branches."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para comparar dos paradas, elige tiendas o sucursales distintas."
+          }
+        }
+      }
+    },
+    "With a planning seat you can estimate a split between two stops. You can still compare the full list at either store.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With a planning seat you can estimate a split between two stops. You can still compare the full list at either store."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con acceso para planear puedes estimar cuánto costaría dividir la compra entre dos tiendas. También puedes comparar la lista completa en cada tienda."
+          }
+        }
+      }
+    },
+    "Couldn’t verify planning access. Reconnect and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t verify planning access. Reconnect and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo verificar tu acceso para planear. Vuelve a conectarte e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Planning access is still unavailable. Ask the person who pays for the plan to check your assignment.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planning access is still unavailable. Ask the person who pays for the plan to check your assignment."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no puedes planear. Pide a quien paga el plan que revise si te asignó un lugar."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

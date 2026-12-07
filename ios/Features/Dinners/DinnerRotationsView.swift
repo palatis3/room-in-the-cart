@@ -17,6 +17,9 @@ struct DinnerRotationsView: View {
         JournalList {
             if model.paid {
                 Section {
+                    WorkingRecordHeading(dinnerText("A menu you can use again"),
+                        detail: dinnerText("Save the pattern once. Each week, choose which dinners and groceries to add."),
+                        systemImage: "calendar.badge.clock")
                     if model.state.acceptedDinners.isEmpty {
                         NavigationLink { DinnerTemplateEditor(model: model, purpose: .reusable) } label: {
                             WorkingRouteLabel(dinnerText("Save a dinner first"), detail: dinnerText("Then choose when to repeat it."), systemImage: "book")
@@ -53,33 +56,35 @@ struct DinnerRotationsView: View {
                     LabeledContent(dinnerText("Monday"), value: dinnerText("Tacos"))
                     LabeledContent(dinnerText("Wednesday"), value: dinnerText("Tomato soup"))
                 }
-                Section(dinnerText("Included with Free")) {
-                    if #available(iOS 18, *) {
-                        NavigationLink { DinnerTemplateEditor(model: model, purpose: .manual) } label: { manualDinnerLabel }
-                            .accessibilityIdentifier("dinner.rotation.manual")
-                    } else {
-                        Button {
-                            guard model.editable, let origin = model.chosenMealsOrigin else { return }
-                            manualDinner = ManualDinnerPresentation(origin: origin)
-                        } label: { manualDinnerLabel }
+            }
+            // Neither a manual draft nor the membership sheet should lose its
+            // presenting row when a planning seat arrives or expires.
+            Section(dinnerText("Included with Free")) {
+                if #available(iOS 18, *) {
+                    NavigationLink { DinnerTemplateEditor(model: model, purpose: .manual) } label: { manualDinnerLabel }
                         .accessibilityIdentifier("dinner.rotation.manual")
-                        .accessibilityFocused($manualDinnerFocused)
-                        .disabled(!model.editable)
-                    }
-                    DinnerDecisionButton(model: model, title: dinnerText("Choose dinners from last week"),
-                                         identifier: "dinner.rotation.repeatLastWeek", systemImage: "calendar.badge.clock") {
-                        DinnerRepeatWeekView(model: model, initialDate: weekStart)
-                    }
-                }.disabled(!model.editable)
-                if let household {
-                    Section {
-                        HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.rotation.membership", origin: .rotations)
-                    }
+                } else {
+                    Button {
+                        guard model.editable, let origin = model.chosenMealsOrigin else { return }
+                        manualDinner = ManualDinnerPresentation(origin: origin)
+                    } label: { manualDinnerLabel }
+                    .accessibilityIdentifier("dinner.rotation.manual")
+                    .accessibilityFocused($manualDinnerFocused)
+                    .disabled(!model.editable)
+                }
+                DinnerDecisionButton(model: model, title: dinnerText("Choose dinners from last week"),
+                                     identifier: "dinner.rotation.repeatLastWeek", systemImage: "calendar.badge.clock") {
+                    DinnerRepeatWeekView(model: model, initialDate: weekStart)
+                }
+            }.disabled(!model.editable)
+            if let household {
+                Section {
+                    HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.rotation.membership", origin: .rotations)
                 }
             }
             DinnerFeedback(model: model)
         }
-        .navigationTitle(dinnerText("Rotations")).dinnerAccess(model)
+        .navigationTitle(dinnerText("Rotations")).dinnerAccess(model, keepsOrigin: true)
         .sheet(item: $manualDinner, onDismiss: { manualDinnerFocused = true }) { presentation in
             DinnerScopedPlannerSheet(model: model, origin: presentation.origin, protectsManualEdits: true,
                                      close: { manualDinner = nil }) {
@@ -149,6 +154,8 @@ struct DinnerRotationEditor: View {
         WorkingForm {
             if authorized {
                 Section {
+                    Text(dinnerText("Saving this rotation leaves your calendar and shopping list unchanged. Choose nights from Rotations when you’re ready."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     DinnerNamedInput(title: dinnerText("Rotation name"), activate: { focus.wrappedValue = "name" }) {
                         TextField(dinnerText("Rotation name"), text: $title, prompt: Text(dinnerText("For example, Weeknight favorites")))
                             .focused(focus, equals: "name").submitLabel(.done)
@@ -243,6 +250,9 @@ struct DinnerRotationReview: View {
                let first = try? MealDay(date: start, timeZoneIdentifier: shop.basis.timeZoneIdentifier),
                let current = try? model.currentMeals(pickup: pickup) {
                 Section {
+                    WorkingRecordHeading(dinnerText("Which nights do you want?"),
+                        detail: dinnerText("Day 1 is the date you pick below. Only selected dinners go into the preview. Existing dinners stay on the calendar."),
+                        systemImage: "calendar")
                     JournalSourceLabel(kind: .shoppingList, title: dinnerDestinationLabel(shop, in: model.workspace))
                     DatePicker(dinnerText("Week starting"), selection: $start, displayedComponents: .date)
                         .environment(\.timeZone, TimeZone(identifier: first.timeZoneIdentifier) ?? .current)
@@ -262,7 +272,7 @@ struct DinnerRotationReview: View {
                                 } else { Text(dinnerText("Unscheduled")) }
                                 if entry.pinned { Text(dinnerText("Pinned")).font(.caption) }
                             }.fixedSize(horizontal: false, vertical: true)
-                        }.disabled(recipe == nil)
+                        }.toggleStyle(LabeledRowToggleStyle()).disabled(recipe == nil)
                     }
                 } header: { Text(dinnerText("Choose rotation nights")) }
                   footer: { DinnerSelectionSummary(count: selected.count) }

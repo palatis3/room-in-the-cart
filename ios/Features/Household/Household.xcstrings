@@ -19445,6 +19445,635 @@
           }
         }
       }
+    },
+    "Ask the purchaser for a planning seat and the shopper for meal access to this pickup. You can still request groceries for free.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask the purchaser for a planning seat and the shopper for meal access to this pickup. You can still request groceries for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pide un lugar de planificación a quien compró el plan y acceso a las comidas de este pedido a quien hace la compra. Puedes seguir pidiendo artículos gratis."
+          }
+        }
+      }
+    },
+    "You can’t select adults with matching names. Ask the organizer for help, then refresh the meal plan.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can’t select adults with matching names. Ask the organizer for help, then refresh the meal plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No puedes elegir entre personas adultas con el mismo nombre. Pide ayuda a quien organiza el hogar y actualiza el plan de comidas."
+          }
+        }
+      }
+    },
+    "Ask the purchaser to check your planning seat, then refresh. The shopper manages meal access for this pickup.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask the purchaser to check your planning seat, then refresh. The shopper manages meal access for this pickup."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pide a quien compró el plan que revise tu lugar de planificación y luego actualiza. Quien hace la compra gestiona el acceso a las comidas de este pedido."
+          }
+        }
+      }
+    },
+    "Check dinner access": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check dinner access"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar el acceso a la cena"
+          }
+        }
+      }
+    },
+    "Check portions and ingredients before you approve a change to the shopping list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check portions and ingredients before you approve a change to the shopping list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa las porciones y los ingredientes antes de aprobar un cambio en la lista de compras."
+          }
+        }
+      }
+    },
+    "Choose a dinner and explain what to change. The shopper reviews your suggestion.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a dinner and explain what to change. The shopper reviews your suggestion."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una cena y explica qué quieres cambiar. Quien hace la compra revisará tu sugerencia."
+          }
+        }
+      }
+    },
+    "Choose who can see meals and suggest changes for this pickup. The purchaser assigns their planning seat separately.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose who can see meals and suggest changes for this pickup. The purchaser assigns their planning seat separately."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige quién puede ver las comidas y sugerir cambios para este pedido. Quien compró el plan asigna el lugar de planificación por separado."
+          }
+        }
+      }
+    },
+    "Dinner ideas, dates and proposed changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dinner ideas, dates and proposed changes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ideas para la cena, fechas y propuestas de cambios"
+          }
+        }
+      }
+    },
+    "Draft a dinner and check ingredients before proposing it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draft a dinner and check ingredients before proposing it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepara un borrador de la cena y revisa los ingredientes antes de proponerla."
+          }
+        }
+      }
+    },
+    "Have an invitation? Sign in as an adult, then enter the code and check your role.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Have an invitation? Sign in as an adult, then enter the code and check your role."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Tienes una invitación? Inicia sesión con una cuenta de adulto, ingresa el código y revisa tu función."
+          }
+        }
+      }
+    },
+    "How they open this dinner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How they open this dinner"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo acceder a esta cena"
+          }
+        }
+      }
+    },
+    "Join with the invitation code. Then ask the purchaser for a planning seat and the shopper for meal access to this pickup.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join with the invitation code. Then ask the purchaser for a planning seat and the shopper for meal access to this pickup."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Únete con el código de invitación. Después, pide un lugar de planificación a quien compró el plan y acceso a las comidas de este pedido a quien hace la compra."
+          }
+        }
+      }
+    },
+    "Join or create a household": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join or create a household"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Únete a un hogar o crea uno"
+          }
+        }
+      }
+    },
+    "No saved account? Use a device where you can sign in, or get help below.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved account? Use a device where you can sign in, or get help below."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿No tienes una cuenta guardada? Usa un dispositivo donde puedas iniciar sesión o consulta la ayuda más abajo."
+          }
+        }
+      }
+    },
+    "Open a dinner to check portions and decisions. Review proposed dates below.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a dinner to check portions and decisions. Review proposed dates below."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre una cena para revisar las porciones y las decisiones. Consulta las fechas propuestas más abajo."
+          }
+        }
+      }
+    },
+    "Open a dinner to see its details and decisions. Only the shopper can change the list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a dinner to see its details and decisions. Only the shopper can change the list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre una cena para ver los detalles y las decisiones. Solo quien hace la compra puede cambiar la lista."
+          }
+        }
+      }
+    },
+    "Plan together": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan together"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planifiquen en equipo"
+          }
+        }
+      }
+    },
+    "Review meal changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review meal changes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar cambios en las comidas"
+          }
+        }
+      }
+    },
+    "Review suggestions before updating the shop.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review suggestions before updating the shop."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa las sugerencias antes de actualizar el pedido."
+          }
+        }
+      }
+    },
+    "Review the week, date changes and who can plan.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review the week, date changes and who can plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa la semana, los cambios de fecha y quién puede planificar."
+          }
+        }
+      }
+    },
+    "Save an idea, check the ingredients, then propose a night. The shopper decides what goes on the list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save an idea, check the ingredients, then propose a night. The shopper decides what goes on the list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda una idea, revisa los ingredientes y propone una noche. Quien hace la compra decide qué va en la lista."
+          }
+        }
+      }
+    },
+    "See the week and suggest a different night.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See the week and suggest a different night."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta la semana y sugiere otra noche."
+          }
+        }
+      }
+    },
+    "Suggest a change or check the shopper’s decision.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggest a change or check the shopper’s decision."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sugiere un cambio o consulta la decisión de quien hace la compra."
+          }
+        }
+      }
+    },
+    "Suggest a meal change": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggest a meal change"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sugerir un cambio en una comida"
+          }
+        }
+      }
+    },
+    "The other planner will lose meal access for this pickup. Their planning seat stays the same.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The other planner will lose meal access for this pickup. Their planning seat stays the same."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La otra persona perderá el acceso a las comidas de este pedido. Conservará su lugar de planificación."
+          }
+        }
+      }
+    },
+    "Only this adult can plan this pickup with you. The purchaser manages seats separately.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only this adult can plan this pickup with you. The purchaser manages seats separately."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo esta persona adulta podrá planificar este pedido contigo. Quien compró el plan gestiona los lugares por separado."
+          }
+        }
+      }
+    },
+    "The purchaser assigns them a planning seat.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The purchaser assigns them a planning seat."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quien compró el plan le asigna un lugar de planificación."
+          }
+        }
+      }
+    },
+    "The shopper gives them meal access for this pickup.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The shopper gives them meal access for this pickup."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quien hace la compra le da acceso a las comidas de este pedido."
+          }
+        }
+      }
+    },
+    "They can request groceries for free. The purchaser assigns planning seats. You choose the shopper separately.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They can request groceries for free. The purchaser assigns planning seats. You choose the shopper separately."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puede pedir artículos gratis. Quien compró el plan asigna los lugares de planificación. Tú eliges por separado quién hace la compra."
+          }
+        }
+      }
+    },
+    "They join with the invitation code.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They join with the invitation code."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se une al hogar con el código de invitación."
+          }
+        }
+      }
+    },
+    "They’ll see the household and the contributor role before they join. The dinner stays private until they have access.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They’ll see the household and the contributor role before they join. The dinner stays private until they have access."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antes de unirse, verá el hogar y la función de colaborador. La cena seguirá siendo privada hasta que tenga acceso."
+          }
+        }
+      }
+    },
+    "Use an adult account saved on this iPhone. Enter your invitation code after you connect.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use an adult account saved on this iPhone. Enter your invitation code after you connect."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa una cuenta de adulto guardada en este iPhone. Ingresa el código de invitación después de conectarte."
+          }
+        }
+      }
+    },
+    "Use the account that joined": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the account that joined"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa la cuenta con la que te uniste"
+          }
+        }
+      }
+    },
+    "We couldn’t check your planning seat. Refresh in a moment.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We couldn’t check your planning seat. Refresh in a moment."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No pudimos verificar tu lugar de planificación. Actualiza en un momento."
+          }
+        }
+      }
+    },
+    "With a planning seat, you can suggest changes. The shopper reviews them before changing the list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With a planning seat, you can suggest changes. The shopper reviews them before changing the list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con un lugar de planificación puedes sugerir cambios. Quien hace la compra los revisa antes de cambiar la lista."
+          }
+        }
+      }
+    },
+    "Checking pickup details…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking pickup details…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consultando los detalles del pedido…"
+          }
+        }
+      }
+    },
+    "Retry loading pickup details": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry loading pickup details"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a cargar los detalles del pedido"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

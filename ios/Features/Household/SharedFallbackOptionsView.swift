@@ -42,17 +42,28 @@ struct SharedFallbackOptionsView: View {
     var body: some View {
         WorkingForm {
             if live, let currency {
-                Section(target.title) {
-                    Text(verbatim: sharedMealScheduleText(target.day))
+                Section {
+                    WorkingRecordHeading(target.title, detail: sharedMealScheduleText(target.day), systemImage: "calendar")
+                    Text(fallbackText("Select recipes, then check the food and time for each. Comparing won’t change this meal."))
+                    LabeledContent(ht("Portions"), value: target.portions.formatted())
                     if !target.exclusions.isEmpty { LabeledContent(ht("Meal exclusions"), value: target.exclusions.joined(separator: ", ")) }
                     LabeledContent(sharedRecoveryText("Meal deadline"), value: deadline)
                 }
                 Section {
                     Toggle(fallbackText("Compare a top-up trip"), isOn: $trip.include).accessibilityIdentifier("fallback.trip.include")
                     if trip.include {
-                        TextField(fallbackText("Round-trip minutes"), text: $trip.minutes).keyboardType(.numberPad).focused($editing)
-                        TextField(fallbackCurrencyLabel("Whole-trip spending limit (%@)", currency: currency.rawValue), text: $trip.budget).keyboardType(.decimalPad).focused($editing)
-                        TextField(fallbackCurrencyLabel("Extra charges and travel cost (%@)", currency: currency.rawValue), text: $trip.charges).keyboardType(.decimalPad).focused($editing)
+                        WorkingField(fallbackText("Round-trip minutes")) {
+                            TextField(fallbackText("Round-trip minutes"), text: $trip.minutes, prompt: Text("")).keyboardType(.numberPad).focused($editing)
+                                .frame(minHeight: 44)
+                        }
+                        WorkingField(fallbackCurrencyLabel("Whole-trip spending limit (%@)", currency: currency.rawValue)) {
+                            TextField(fallbackCurrencyLabel("Whole-trip spending limit (%@)", currency: currency.rawValue), text: $trip.budget, prompt: Text("")).keyboardType(.decimalPad).focused($editing)
+                                .frame(minHeight: 44)
+                        }
+                        WorkingField(fallbackCurrencyLabel("Extra charges and travel cost (%@)", currency: currency.rawValue)) {
+                            TextField(fallbackCurrencyLabel("Extra charges and travel cost (%@)", currency: currency.rawValue), text: $trip.charges, prompt: Text("")).keyboardType(.decimalPad).focused($editing)
+                                .frame(minHeight: 44)
+                        }
                     }
                 }
                 ForEach(candidates) { editor in
@@ -92,7 +103,7 @@ struct SharedFallbackOptionsView: View {
                 NavigationStack {
                     SharedRecoveryReview(model: shop, household: household, page: page, initial: chosen.preview,
                                          originalIntent: chosen.option.intent, fallback: chosen.option,
-                                         usualMinutes: ranking.usualMinutes) { saved in completed(saved) }
+                                         usualMinutes: ranking.usualMinutes, assistance: model) { saved in completed(saved) }
                 }
             }
         }
@@ -133,6 +144,8 @@ struct SharedFallbackOptionsView: View {
             let preview = try await shop.previewMealRecovery(option.intent, reviewed: page)
             guard live, model.ranking == ranking else { return }
             decision = .init(option: option, preview: preview)
+        } catch ClientError.service(status: 403, code: "membership_inactive", correlationID: _, retryAfter: _) {
+            if model.ranking == ranking { model.endAssistance() }
         } catch { message = shop.notice ?? sharedRecoveryText("Reconnect and preview the current meal again.") }
     }
 
@@ -143,6 +156,8 @@ struct SharedFallbackOptionsView: View {
         }
         ForEach(result.options) { option in
             Section(option.title) {
+                Text(option.kind == "topUp" ? fallbackText("Another trip needed") : fallbackText("Uses food on hand"))
+                    .font(.headline)
                 SharedFallbackOptionFacts(option: option, usualMinutes: result.usualMinutes)
                 if option.repeatRequired { Text(fallbackText("Repeating this meal requires agreement.")) }
                 Button(fallbackText("Review this replacement")) { Task { await choose(option, reviewed: result) } }

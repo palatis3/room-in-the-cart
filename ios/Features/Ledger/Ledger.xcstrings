@@ -8817,6 +8817,125 @@
           }
         }
       }
+    },
+    "A planning seat lets you find staples you saved by store or purpose. You choose what to add. You can always enter groceries by hand on an editable list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A planning seat lets you find staples you saved by store or purpose. You choose what to add. You can always enter groceries by hand on an editable list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con acceso para planear puedes buscar productos habituales por tienda o por uso. Tú eliges qué añadir. Siempre puedes añadir productos a mano si la lista se puede editar."
+          }
+        }
+      }
+    },
+    "Find staples from past trips": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find staples from past trips"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar productos habituales de compras anteriores"
+          }
+        }
+      }
+    },
+    "No saved staples match this store and purpose.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved staples match this store and purpose."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ningún producto habitual coincide con esta tienda y este uso."
+          }
+        }
+      }
+    },
+    "Open an item from a previous trip and save its store and purpose to find it here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open an item from a previous trip and save its store and purpose to find it here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre un producto de una compra anterior y guarda la tienda y el uso para encontrarlo aquí."
+          }
+        }
+      }
+    },
+    "Reopen the current list to check your planning access.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen the current list to check your planning access."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a abrir la lista actual para verificar tu acceso para planear."
+          }
+        }
+      }
+    },
+    "Review staples you saved on this iPhone. Only this list changes when you add or skip an item.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review staples you saved on this iPhone. Only this list changes when you add or skip an item."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa los productos habituales guardados en este iPhone. Si añades u omites uno, solo cambia esta lista."
+          }
+        }
+      }
+    },
+    "Show all saved staples": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all saved staples"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver todos los productos habituales guardados"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

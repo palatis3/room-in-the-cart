@@ -36,6 +36,10 @@ struct DinnerSwapView: View {
                     }
                 }
                 Section(dinnerText("Replacement dinner")) {
+                    Text(dinnerText(model.paid && model.budgetVisible
+                        ? "Review the ingredient changes and any available costs before you swap. Food you set aside stays protected."
+                        : "Review the ingredient changes before you swap. Food you set aside stays protected."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     if options.contains(where: \.canChoose) {
                         MealChoiceWordingLink(refresh: {
                             if pickup.pantryIsActive { return await pickup.refreshPantryStock() }
@@ -110,6 +114,9 @@ struct DinnerSwapView: View {
                 reload()
             }
             .onChange(of: groupID) { _, _ in reload() }
+            .onChange(of: model.paid) { _, _ in
+                if owner == model.editorIdentity { reload() }
+            }
             .onChange(of: model.editorIdentity) { _, current in if current != owner { close?() } }
     }
 

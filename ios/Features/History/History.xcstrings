@@ -64,7 +64,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para conservar una preferencia para futuros pedidos, necesitas una plaza de planificación activa para adultos."
+            "value": "Para conservar una preferencia para otras compras necesitas que te asignen acceso para planear."
           }
         }
       }
@@ -1974,7 +1974,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Registro manual de precios · Free"
+            "value": "Registro manual de precios · Gratis"
           }
         }
       }
@@ -2390,7 +2390,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fondo de planificación del período · %@"
+            "value": "Presupuesto del periodo · %@"
           }
         }
       }
@@ -2614,7 +2614,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Historial de precios · Household"
+            "value": "Buscar y comparar precios"
           }
         }
       }
@@ -3190,7 +3190,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plan guardado sin cálculos · sin saldo calculado"
+            "value": "Plan guardado · Sin cálculo del saldo"
           }
         }
       }
@@ -3974,7 +3974,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Decisiones guardadas en el plan gratuito"
+            "value": "Decisiones guardadas · Gratis"
           }
         }
       }
@@ -3990,7 +3990,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para buscar en el historial y conservar preferencias, necesitas una plaza de planificación activa para adultos. Puedes seguir abriendo tus decisiones guardadas."
+            "value": "Para buscar en el historial y conservar preferencias necesitas que te asignen acceso para planear. Puedes seguir abriendo tus decisiones guardadas."
           }
         }
       }
@@ -4989,6 +4989,397 @@
           "stringUnit": {
             "state": "translated",
             "value": "Con el acceso actual no hay totales de compras disponibles."
+          }
+        }
+      }
+    },
+    "A period can include shops assigned to you. To plan across shops, select the household overview.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A period can include shops assigned to you. To plan across shops, select the household overview."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes incluir las compras que te asignaron. Para planear varias, elige la vista general del hogar."
+          }
+        }
+      }
+    },
+    "A planning seat lets you search and compare prices from shops you can access. You can still open individual records above.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A planning seat lets you search and compare prices from shops you can access. You can still open individual records above."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con acceso para planear puedes buscar y comparar precios de las compras que tienes permiso de ver. Arriba puedes abrir cada registro por separado."
+          }
+        }
+      }
+    },
+    "A planning seat lets you search your assigned shops and keep preferences for later. You can still open a saved decision by its ID.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A planning seat lets you search your assigned shops and keep preferences for later. You can still open a saved decision by its ID."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con acceso para planear puedes buscar en las compras que te asignaron y conservar preferencias para después. También puedes abrir una decisión guardada con su ID."
+          }
+        }
+      }
+    },
+    "Check access to period totals": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check access to period totals"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificar acceso a los totales del periodo"
+          }
+        }
+      }
+    },
+    "Check planning access": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check planning access"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificar acceso para planear"
+          }
+        }
+      }
+    },
+    "Check price history access": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check price history access"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificar acceso al historial de precios"
+          }
+        }
+      }
+    },
+    "Check your planning access for this household. Your authorized saved raw records remain available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check your planning access for this household. Your authorized saved raw records remain available."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifica tu acceso para planear en este hogar. Aún puedes abrir los registros guardados que tienes permiso de ver."
+          }
+        }
+      }
+    },
+    "Decisions for your shops": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions for your shops"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisiones de tus compras"
+          }
+        }
+      }
+    },
+    "Enter what you can spend after setting money aside. The reserve is shown for reference and will not be subtracted again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter what you can spend after setting money aside. The reserve is shown for reference and will not be subtracted again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anota cuánto puedes gastar después de apartar dinero. La reserva se muestra como referencia y no se vuelve a descontar."
+          }
+        }
+      }
+    },
+    "No assigned shops in this selection. Choose another shop or open your private pickup decisions above.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No assigned shops in this selection. Choose another shop or open your private pickup decisions above."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tienes compras asignadas en esta selección. Elige otra compra o consulta arriba tus decisiones privadas."
+          }
+        }
+      }
+    },
+    "Only the assigned shopper can open a decision, record one or update its outcome. Notes on this iPhone stay private unless you save a shared copy.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the assigned shopper can open a decision, record one or update its outcome. Notes on this iPhone stay private unless you save a shared copy."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo la persona encargada de la compra puede abrir una decisión, registrarla o actualizar el resultado. Tus notas de este iPhone son privadas hasta que guardes una copia compartida."
+          }
+        }
+      }
+    },
+    "Open your adult household account. For each shop you need to be the shopper or have permission to see its budget.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open your adult household account. For each shop you need to be the shopper or have permission to see its budget."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre tu cuenta de adulto del hogar. Para cada compra debes estar a cargo o tener permiso para ver el presupuesto."
+          }
+        }
+      }
+    },
+    "Planning access changed. Your saved decision is still available for this shop.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planning access changed. Your saved decision is still available for this shop."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambió tu acceso para planear. Aún puedes ver la decisión guardada para esta compra."
+          }
+        }
+      }
+    },
+    "Search includes all shops assigned to you, regardless of the shop chosen for a saved decision.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search includes all shops assigned to you, regardless of the shop chosen for a saved decision."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La búsqueda incluye todas las compras que te asignaron, aunque hayas elegido otra para abrir una decisión."
+          }
+        }
+      }
+    },
+    "Search the prices you can see and compare matching packs. Filters use only the records you load.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search the prices you can see and compare matching packs. Filters use only the records you load."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca entre los precios que puedes ver y compara presentaciones equivalentes. Los filtros solo incluyen los registros que cargues."
+          }
+        }
+      }
+    },
+    "This raw record does not calculate a remaining balance. Check the dated amounts before planning another shop.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This raw record does not calculate a remaining balance. Check the dated amounts before planning another shop."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este registro no calcula el saldo disponible. Revisa las fechas y los montos antes de planear otra compra."
+          }
+        }
+      }
+    },
+    "Totals follow the shops you assign, including any later credits recorded for those shops.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Totals follow the shops you assign, including any later credits recorded for those shops."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los totales incluyen las compras que elijas y los abonos posteriores que registres para esas compras."
+          }
+        }
+      }
+    },
+    "You can read your saved plan while you have access to every shop in it. Creating or editing a plan and calculating totals require a planning seat.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can read your saved plan while you have access to every shop in it. Creating or editing a plan and calculating totals require a planning seat."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes consultar el plan guardado si tienes acceso a todas sus compras. Para crear o editar planes y calcular totales necesitas que te asignen acceso para planear."
+          }
+        }
+      }
+    },
+    "Couldn’t verify planning access. Reconnect and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t verify planning access. Reconnect and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo verificar tu acceso para planear. Vuelve a conectarte e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Planning access is still unavailable. Ask the person who pays for the plan to check your assignment.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planning access is still unavailable. Ask the person who pays for the plan to check your assignment."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no puedes planear. Pide a quien paga el plan que revise si te asignó un lugar."
+          }
+        }
+      }
+    },
+    "Search and compare prices": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search and compare prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar y comparar precios"
+          }
+        }
+      }
+    },
+    "You can open prices and plans from shops you can access. Opening a record keeps your shopping list private.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can open prices and plans from shops you can access. Opening a record keeps your shopping list private."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta precios y planes de las compras que tienes permiso de ver. Al abrir un registro no se comparte tu lista privada."
+          }
+        }
+      }
+    },
+    "Planning access changed. Check your access before starting another draft.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planning access changed. Check your access before starting another draft."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambió tu acceso para planear. Verifícalo antes de empezar otro borrador."
           }
         }
       }

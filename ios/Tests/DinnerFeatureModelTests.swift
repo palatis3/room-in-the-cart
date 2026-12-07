@@ -557,6 +557,9 @@ import CoreDomain
         XCTAssertTrue(saved)
         XCTAssertTrue(model.previewGuests(occurrenceID: meal.id, servings: [group.id: try Rational(4)], isolated: true))
         XCTAssertEqual(model.preview?.projectedContributions.first?.quantity?.amount, try Rational(12))
+        XCTAssertTrue(model.canReviewPreview)
+        let storedProposal = await model.savePreviewAsProposal()
+        XCTAssertFalse(storedProposal)
         XCTAssertFalse(model.canApply)
         let applied = await model.applyPreview(); XCTAssertFalse(applied)
         XCTAssertEqual(model.shop?.contributions.first?.quantity?.amount, try Rational(6))
@@ -758,6 +761,131 @@ import CoreDomain
         XCTAssertEqual(try draft.template().revision, 5)
         XCTAssertEqual(try draft.template().id, original.id)
     }
+    func testThreeDinnerStartAfterGainingASeatLoadsFreshOpenDatesAndRecipes() async throws {
+        let (store, seeder) = fixture()
+        let ids = [UUID(), UUID(), UUID()]
+        for id in ids {
+            let accepted = await seeder.accept(try recipe(), id: id, fallback: false)
+            XCTAssertTrue(accepted)
+        }
+        var seated = false
+        var time = now
+        let model = DinnerFeatureModel(store: store, access: { id in
+            DinnerAccessContext(scope: .local(workspaceID: store.sourceWorkspaceID!), actorID: "local", shopID: id,
+                assignedShopperID: "local", canPlan: true, canReadBudget: true, hasPaidTools: seated,
+                roleRevision: 0, verifiedAt: time, validUntil: time.addingTimeInterval(3600))
+        }, phase: { _ in .draft }, clock: { time }, basketPrepAccess: { true })
+        let shop = try XCTUnwrap(model.shop)
+        let opening = ThreeDinnerBasketOpening(model: model, shop: shop)
+        let untouched = store.workspace
+        XCTAssertTrue(opening.matches(model))
+        XCTAssertNil(opening.setup(model))
+
+        // A membership check can span midnight. Both entry paths must use
+        // the current local day, not the date when the Free view opened.
+        time = time.addingTimeInterval(86_400)
+        seated = true
+        XCTAssertTrue(opening.matches(model))
+        let setup = try XCTUnwrap(opening.setup(model))
+        let direct = try XCTUnwrap(ThreeDinnerBasketOpening(model: model, shop: shop).setup(model))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: shop.basis.timeZoneIdentifier))
+        XCTAssertEqual(setup.days.first, calendar.startOfDay(for: time))
+        XCTAssertEqual(Set(setup.days).count, 3)
+        XCTAssertEqual(setup.days, direct.days)
+        XCTAssertEqual(setup.selected, Set(ids))
+        XCTAssertEqual(setup.selected, direct.selected)
+        XCTAssertEqual(store.workspace, untouched)
+        XCTAssertNil(model.preview)
+        seated = false
+        XCTAssertNil(opening.setup(model))
+    }
+
+    func testThreeDinnerSeatGainCannotReplaceAChangedPrivateSource() async throws {
+        let (store, seeder) = fixture()
+        var seated = false, budget = true, permitted = true
+        var actor = "local"
+        var phase = BasketPhase.draft
+        let model = DinnerFeatureModel(store: store, access: { id in
+            DinnerAccessContext(scope: .local(workspaceID: store.sourceWorkspaceID!), actorID: actor, shopID: id,
+                assignedShopperID: actor, canPlan: true, canReadBudget: budget, hasPaidTools: seated,
+                roleRevision: 0, verifiedAt: self.now, validUntil: self.now.addingTimeInterval(3600))
+        }, phase: { _ in phase }, clock: { self.now }, basketPrepAccess: { permitted })
+        let shop = try XCTUnwrap(model.shop)
+        let opening = ThreeDinnerBasketOpening(model: model, shop: shop)
+        seated = true
+        XCTAssertNotNil(opening.setup(model))
+        actor = "other"
+        XCTAssertNil(opening.setup(model))
+        actor = "local"
+        budget = false
+        XCTAssertNil(opening.setup(model))
+        budget = true
+        permitted = false
+        XCTAssertNil(opening.setup(model))
+        permitted = true
+        phase = .frozen
+        XCTAssertNil(opening.setup(model))
+        phase = .draft
+
+        let before = store.workspace
+        let other = ShoppingLedger(title: "Different list")
+        store.workspace.shops.append(other)
+        store.workspace.selectedShopID = other.id
+        XCTAssertNil(opening.setup(model))
+        store.workspace = before
+        _ = try store.workspace.shops[0].addManualLine(name: "Milk", quantity: nil)
+        XCTAssertNil(opening.setup(model))
+        store.workspace = before
+        let saved = await seeder.accept(try recipe(), id: UUID(), fallback: false)
+        XCTAssertTrue(saved)
+        XCTAssertEqual(model.shop?.revisionID, shop.revisionID)
+        XCTAssertNil(opening.setup(model))
+    }
+
+    func testLosingSeatHidesPendingRotationAndAdditionalDinnerButKeepsFreeChoice() async throws {
+        let (store, _) = fixture()
+        var seated = true
+        let model = DinnerFeatureModel(store: store, access: { id in
+            DinnerAccessContext(scope: .local(workspaceID: store.sourceWorkspaceID!), actorID: "local", shopID: id,
+                assignedShopperID: "local", canPlan: true, canReadBudget: true, hasPaidTools: seated,
+                roleRevision: 0, verifiedAt: self.now, validUntil: self.now.addingTimeInterval(3600))
+        }, phase: { _ in .draft }, clock: { self.now })
+        let first = UUID(), second = UUID()
+        _ = await model.accept(try recipe(), id: first, fallback: false)
+        _ = await model.accept(try recipe(), id: second, fallback: true)
+        let entry = DinnerRotationEntry(acceptedDinnerID: first, dayOffset: 0)
+        let rotation = DinnerRotation(title: "Monday", entries: [entry])
+        let saved = await model.saveRotation(rotation)
+        XCTAssertTrue(saved)
+        let start = try MealDay(year: 2026, month: 11, day: 9, timeZoneIdentifier: "America/Los_Angeles")
+        XCTAssertTrue(model.previewRotation(rotation, selected: [entry.id], start: start))
+        XCTAssertTrue(model.canReviewPreview)
+        let before = store.workspace
+        let pending = try XCTUnwrap(model.preview)
+        seated = false
+        XCTAssertFalse(model.canReviewPreview)
+        XCTAssertFalse(model.canApply)
+        let storedProposal = await model.savePreviewAsProposal()
+        XCTAssertFalse(storedProposal)
+        model.endDecision(restoring: pending)
+        XCTAssertNil(model.preview)
+        seated = true
+        let other = try XCTUnwrap(model.state.acceptedDinners.first { $0.id == second })
+        XCTAssertTrue(model.choose(other, day: start))
+        XCTAssertTrue(model.canApply)
+        seated = false
+        XCTAssertFalse(model.canReviewPreview)
+        let applied = await model.applyPreview()
+        XCTAssertFalse(applied)
+        XCTAssertEqual(before, store.workspace)
+        let free = try XCTUnwrap(model.state.acceptedDinners.first { $0.id == first })
+        XCTAssertTrue(model.choose(free, day: start))
+        XCTAssertTrue(model.canReviewPreview)
+        XCTAssertTrue(model.canApply)
+        XCTAssertEqual(model.state.rotations, [rotation])
+    }
+
     func testFreeRotationCannotSaveButManualStillWorks() async throws {
         let (_, model) = fixture(); let id = UUID()
         _ = await model.accept(try recipe(), id: id, fallback: false)

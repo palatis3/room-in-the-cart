@@ -8,7 +8,7 @@ struct PrivateListSharingGuide: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(helpText("Share a list copy")).font(.headline).accessibilityAddTraits(.isHeader)
-            Text(helpText("In Shopping list, open List options, then Preview list copy. Select the groceries to include and review the message before choosing a recipient. They can read it without the app."))
+            Text(helpText("Add a grocery first. In Shopping list, open List options (…), then Preview list copy. Select the groceries to include and review the message before choosing a recipient. They can read it without the app. Later edits stay private."))
                 .accessibilityIdentifier("help.privateListSharing.instructions")
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -234,6 +234,7 @@ struct ReceiptDraftHelpLink: View {
 }
 
 private struct HelpArticleView: View {
+    @Environment(\.guardianChildCoordinator) private var child
     @EnvironmentObject private var household: HouseholdModel
     let topic: HelpTopic
     var body: some View {
@@ -347,6 +348,12 @@ private struct HelpArticleView: View {
                     paragraph(mtr("Save dinner rotations and compare what two plans put on your shopping list. Household includes up to two named adult planners."))
                     paragraph(helpText("The adult who bought Household can open Household membership to assign planning seats to eligible adults in that household."))
                     MembershipHelpAccess()
+                }
+                if household.canOpenMembership, child?.presented != true {
+                    Section(mtr("I have an adult invitation")) {
+                        paragraph(mtr("Joining is free. To plan a shared dinner, the payer assigns you a planning seat and the shopper grants access to that shop."))
+                        NavigationLink(HelpTopic.invitations.title) { HelpArticleView(topic: .invitations) }
+                    }
                 }
             }
         }.navigationTitle(topic.navigationTitle).navigationBarTitleDisplayMode(.inline)

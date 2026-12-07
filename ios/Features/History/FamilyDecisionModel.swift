@@ -26,12 +26,35 @@ import HouseholdClient
         self.access = access; self.service = service; self.store = store; self.currentAccess = currentAccess
     }
     private var live: Bool { access == currentAccess() }
-    var canWrite: Bool { live && !busy && pending == nil && epoch != nil }
+    var hasAssignedShops: Bool { live && epoch != nil && !shops.isEmpty }
+    var canWrite: Bool { hasAssignedShops && !busy && pending == nil }
+
+    func canReview(_ action: FamilyDecisionAction, shopID: UUID, recordID: UUID?, planning: Bool) -> Bool {
+        guard canWrite, searchShopID == nil || searchShopID == shopID else { return false }
+        switch action {
+        case .create:
+            return recordID == nil && shops.contains { UUID(uuidString: $0.shopId) == shopID }
+        case .observe(let version, _), .promote(let version):
+            // An authorized search can open a pickup beyond the first page of the picker.
+            guard let record, record.shopId == shopID, record.id == recordID, record.version == version else { return false }
+            if case .promote = action { return planning && record.kind == .preference && record.scope == .oneShop }
+            return true
+        }
+    }
+    private func clearAssignment() {
+        record = nil
+        refs = []
+        shops = []
+        shopCursor = nil
+        searchShopID = nil
+        // Keep the retry epoch for an already staged change. The service
+        // reauthorizes the original identity independently of this picker.
+        forgetSearch()
+    }
     func load() async {
         await run {
             // A refreshed assignment list does not reauthorize previously displayed decisions.
-            self.record = nil
-            self.forgetSearch()
+            self.clearAssignment()
             let epoch = await self.store.epoch()
             let page = try await self.service.historyOwnedShops()
             let shopScope = await self.service.decisionSearchShopID
@@ -68,7 +91,7 @@ import HouseholdClient
     }
     func search(dish: String?, product: String?, occasion: String?, more: Bool = false,
                 permitsResults: () -> Bool = { true }) async {
-        guard permitsResults() else { forgetSearch(); return }
+        guard hasAssignedShops, permitsResults() else { forgetSearch(); return }
         if more && (cursor == nil || filters != [dish,product,occasion]) { return }
         await run {
             if !more {
@@ -96,14 +119,24 @@ import HouseholdClient
     }
     func closeRecord() { record = nil }
     func forgetSearch() { searchGeneration = UUID(); results = []; cursor = nil; searched = false }
-    func save(shopID: UUID, recordID: UUID?, action: FamilyDecisionAction) async {
-        guard canWrite, let epoch else { return }
+    func save(shopID: UUID, recordID: UUID?, action: FamilyDecisionAction, permitsPlanning: () -> Bool) async {
+        guard canReview(action, shopID: shopID, recordID: recordID, planning: permitsPlanning()), let epoch else { return }
         await run {
             let intent = try await self.service.prepareFamilyDecision(shopID: shopID, id: recordID, action: action)
             guard self.live, self.access.matches(intent) else { throw ClientError.cancelled }
+            if case .promote = action, !permitsPlanning() {
+                self.forgetSearch()
+                self.notice = HistoryCopy.text("Planning access changed. Your saved decision is still available for this shop.")
+                return
+            }
             try await self.store.stageDecision(intent, expectedEpoch: epoch)
             guard self.live else { return }
             self.pending = intent
+            if case .promote = action, !permitsPlanning() {
+                self.forgetSearch()
+                self.notice = HistoryCopy.text("Planning access changed. Your saved decision is still available for this shop.")
+                return
+            }
             try await self.deliver(intent, epoch: epoch)
         }
     }
@@ -135,11 +168,11 @@ import HouseholdClient
         catch {
             guard live else { return }
             switch error {
-            case ClientError.service(403,"membership_inactive",_,_):
-                results = []; cursor = nil; searched = false
+            case ClientError.service(403,"membership_inactive",_,_), ClientError.service(503,"billing_unavailable",_,_):
+                forgetSearch()
                 notice = HistoryCopy.text("History search and lasting preferences require an active adult planning seat. Saved decisions can still be opened.")
-            case ClientError.accessEnded, ClientError.sessionNeeded, ClientError.service(404,_,_,_):
-                record = nil; results = []; refs = []; cursor = nil; searched = false
+            case ClientError.accessEnded, ClientError.sessionNeeded, ClientError.service(403,_,_,_), ClientError.service(404,_,_,_):
+                clearAssignment()
                 notice = HistoryCopy.text("This decision is unavailable in your current shop or account. Check access again.")
             case ClientError.service(409,_,_,_):
                 record = nil; forgetSearch()

@@ -4,6 +4,19 @@ import SwiftUI
 func cookingText(_ key: String) -> String {
     String(localized: String.LocalizationValue(key), table: "SharedCooking")
 }
+
+// A named seat expires at the earlier of the eligibility check and the term or grace period.
+// Each screen still checks its own shop, pantry and operation permissions.
+extension MembershipCoordinator {
+    func sharedCookingDeadline(householdID: String, memberID: String) -> Date? {
+        guard let model, !model.isStopped, model.context?.householdID == householdID,
+              model.context?.purchaserID == memberID, model.hasPaidAccess,
+              let snapshot = model.state.snapshot,
+              let end = snapshot.status == .grace ? snapshot.graceExpiresAt : snapshot.expiresAt else { return nil }
+        return min(snapshot.validUntil, end)
+    }
+}
+
 private struct ActualUse: Identifiable {
     let id = UUID()
     var needID: UUID
@@ -38,11 +51,14 @@ struct SharedCookCompletionView: View {
     @State private var included = false
     @State private var confirmUndo = false
 
-    private var paid: Bool {
-        guard let seat = membership.model, seat.context?.householdID == model.householdID,
-              seat.context?.purchaserID == model.memberID else { return false }
-        return seat.hasPaidAccess
+    @State private var readID = UUID()
+    @State private var portionReviewAvailable = false
+
+    private var seatDeadline: Date? {
+        membership.sharedCookingDeadline(householdID: model.householdID, memberID: model.memberID)
     }
+    private var paid: Bool { seatDeadline != nil }
+    private var canReserve: Bool { paid && portionReviewAvailable }
     private var outputPortions: Int { outputs.reduce(0) { $0 + $1.portions } }
     private var allowed: Bool {
         !household.locked && household.sharedShop === model && model.canCompleteCook &&
@@ -55,9 +71,15 @@ struct SharedCookCompletionView: View {
                     .disabled(model.busy)
             }
             if allowed, let review {
-                Section { Text(verbatim: review.title).font(.headline) }
+                Section {
+                    WorkingRecordHeading(review.title,
+                        detail: review.completion == nil
+                            ? cookingText("Record what you used and what’s left in the shared pantry.")
+                            : cookingText("Cooking completed"),
+                        systemImage: "fork.knife")
+                }
                 if let completion = review.completion {
-                    Section(cookingText("Cooking completed")) {
+                    Section {
                         LabeledContent(cookingText("Actual servings"), value: completion.servings.formatted())
                         if completion.unresolved.isEmpty { Text(cookingText("Inventory updated")) }
                         else { Text(cookingText("Inventory needs review")) }
@@ -86,8 +108,19 @@ struct SharedCookCompletionView: View {
                     }
                     ForEach(review.needs) { need in ingredient(need) }
                     Section(cookingText("Counted leftovers")) {
+                        if paid && !portionReviewAvailable {
+                            Text(cookingText("Couldn’t verify portion reservations. Refresh or save the leftovers without reservations."))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        } else if !paid {
+                            Text(cookingText("You can save leftovers without reservations. Reserving portions for another meal needs a verified Household seat."))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        } else if review.portionTargets?.isEmpty != false {
+                            Text(cookingText("No meals are eligible for portion reservations.")).font(.subheadline)
+                        }
                         ForEach($outputs) { $output in
-                            TextField(cookingText("Food name"), text: $output.name)
+                            WorkingField(cookingText("Food name")) {
+                                TextField(cookingText("Food name"), text: $output.name, prompt: Text("")).frame(minHeight: 44)
+                            }
                             Stepper(value: $output.portions, in: 1...1000) {
                                 LabeledContent(cookingText("Portions"), value: output.portions.formatted())
                             }
@@ -98,10 +131,14 @@ struct SharedCookCompletionView: View {
                             if output.includeUseFirst {
                                 DatePicker(ht("Use first by"), selection: $output.useFirstAt, displayedComponents: .date)
                             }
-                            if paid, let targets = review.portionTargets, !targets.isEmpty {
+                            if canReserve, let targets = review.portionTargets, !targets.isEmpty,
+                               Set(output.allocations.keys).isSubset(of: Set(targets.map(\.id))) {
                                 allocationControls($output, targets: targets)
                             } else if !output.allocations.isEmpty {
+                                Text(cookingText("Reservations are unavailable. Remove them to save this batch, or refresh to check access."))
+                                    .foregroundStyle(Theme.warning)
                                 Button(cookingText("Remove portion reservations")) { output.allocations = [:] }
+                                    .accessibilityIdentifier("sharedCook.removeReservations")
                             }
                             Button(cookingText("Remove output"), role: .destructive) { outputs.removeAll { $0.id == output.id } }
                         }
@@ -112,8 +149,7 @@ struct SharedCookCompletionView: View {
                         }
                         Button(cookingText("Add counted leftovers")) { outputs.append(CookedOutput()) }.disabled(outputs.count >= 12)
                     }
-                    Button(cookingText("Save actual cooking")) { Task { await save(review) } }
-                        .disabled(commandUses(review) == nil || !validAllocations(review) || !outputs.allSatisfy { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+                    saveSection(review)
                 }
             } else if failed || !allowed {
                 Text(cookingText("Refresh the meal and stock to continue."))
@@ -126,6 +162,14 @@ struct SharedCookCompletionView: View {
         .disabled(model.busy)
         .navigationTitle(cookingText("Record cooking"))
         .task(id: allowed) { await load() }
+        .onChange(of: paid) { _, current in
+            if !current { portionReviewAvailable = false }
+        }
+        .task(id: seatDeadline) {
+            guard let end = seatDeadline else { return }
+            do { try await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow))) } catch { return }
+            if !paid { portionReviewAvailable = false }
+        }
         .confirmationDialog(cookingText("Undo cooking changes?"), isPresented: $confirmUndo) {
             if let review, let done = review.completion {
                 Button(cookingText("Undo cooking changes"), role: .destructive) {
@@ -162,6 +206,37 @@ struct SharedCookCompletionView: View {
             }
         }
     }
+    private func saveSection(_ review: SharedCookReview) -> some View {
+        let usesReady = commandUses(review) != nil
+        let namesReady = outputs.allSatisfy { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let allocationsReady = validAllocations(review)
+        return Section {
+            if !usesReady {
+                Text(cookingText("Check the use, source and amount for each ingredient."))
+            } else if !namesReady {
+                Text(cookingText("Name each batch of leftovers."))
+            } else if !allocationsReady, canReserve, outputPortions <= servings {
+                Text(cookingText("Reduce the reservations to fit the portions in each batch."))
+            }
+            if canReserve, allocationsReady, let targets = review.portionTargets {
+                ForEach(targets) { target in
+                    let count = outputs.reduce(0) { $0 + ($1.allocations[target.id] ?? 0) }
+                    if count > 0 {
+                        LabeledContent([target.title, sharedMealScheduleText(target.day), target.group, target.ingredient]
+                            .joined(separator: " · "), value: count.formatted())
+                    }
+                }
+            }
+            Button(cookingText("Save actual cooking")) { Task { await save(review) } }
+                .accessibilityIdentifier("sharedCook.save")
+                .disabled(!usesReady || !namesReady || !allocationsReady || model.pending != nil)
+        } header: {
+            Text(cookingText("Review pantry changes"))
+        } footer: {
+            Text(cookingText("Saving updates shared stock. You can resolve unknown amounts later."))
+        }
+    }
+
     private func validAllocations(_ review: SharedCookReview) -> Bool {
         guard outputPortions <= servings else { return false }
         var totals: [UUID: Int] = [:]
@@ -169,7 +244,7 @@ struct SharedCookCompletionView: View {
             guard out.allocations.values.reduce(0, +) <= out.portions else { return false }
             for (id, portions) in out.allocations {
                 totals[id, default: 0] += portions
-                guard paid, portions > 0, let target = review.portionTargets?.first(where: { $0.id == id }),
+                guard canReserve, portions > 0, let target = review.portionTargets?.first(where: { $0.id == id }),
                       totals[id, default: 0] <= target.limit else { return false }
             }
         }
@@ -180,7 +255,11 @@ struct SharedCookCompletionView: View {
         let output = batch.wrappedValue
         let unassigned = output.portions - output.allocations.values.reduce(0, +)
         return DisclosureGroup(cookingText("Reserve portions for people and days")) {
-            LabeledContent(cookingText("Unassigned portions"), value: unassigned.formatted())
+            if unassigned < 0 {
+                Text(cookingText("Reduce the reservations to fit the portions in each batch.")).foregroundStyle(Theme.error)
+            } else {
+                LabeledContent(cookingText("Unassigned portions"), value: unassigned.formatted())
+            }
             ForEach(targets) { target in
                 let assigned = output.allocations[target.id] ?? 0
                 let inOtherBatches = outputs.filter { $0.id != output.id }.reduce(0) { $0 + ($1.allocations[target.id] ?? 0) }
@@ -236,21 +315,33 @@ struct SharedCookCompletionView: View {
         }
     }
     private func load() async {
+        let request = UUID()
+        readID = request
         failed = false
-        guard allowed else { review = nil; resolution = nil; return }
+        guard allowed else { review = nil; resolution = nil; rows = []; outputs = []; portionReviewAvailable = false; return }
+        let requestedPortions = paid
         do {
             let next: SharedCookReview
             do {
-                next = try await model.sharedCookReview(occurrence: occurrence, includePortions: paid)
-            } catch ClientError.service(let status, _, _, _) where paid && [403, 503].contains(status) {
+                next = try await model.sharedCookReview(occurrence: occurrence, includePortions: requestedPortions)
+            } catch ClientError.service(let status, _, _, _) where requestedPortions && [403, 503].contains(status) {
+                guard allowed, readID == request, !Task.isCancelled else { return }
+                portionReviewAvailable = false
                 next = try await model.sharedCookReview(occurrence: occurrence)
             }
-            guard allowed, !Task.isCancelled else { return }
-            if next != review {
-                review = next; servings = min(1000, max(1, next.plannedPortions)); outputs = []
+            guard allowed, readID == request, !Task.isCancelled else { return }
+            // A change in seat eligibility alone must not erase ordinary cooking entries.
+            if review?.base != next.base || review?.needs != next.needs || review?.completion != next.completion ||
+                review?.title != next.title || review?.plannedPortions != next.plannedPortions {
+                servings = min(1000, max(1, next.plannedPortions)); outputs = []
                 rows = next.needs.map { ActualUse(needID: $0.id) }
             }
-        } catch { if !Task.isCancelled { review = nil; failed = true } }
+            review = next
+            portionReviewAvailable = requestedPortions && paid && next.portionTargets != nil
+        } catch {
+            guard readID == request, !Task.isCancelled else { return }
+            portionReviewAvailable = false; review = nil; failed = true
+        }
     }
     private func idValue(_ id: UUID) -> JSONValue { .string(id.uuidString.lowercased()) }
     private func physicalLabel(_ quantity: SharedMealQuantity) -> String {
@@ -298,7 +389,8 @@ struct SharedCookCompletionView: View {
         return uses
     }
     private func save(_ review: SharedCookReview) async {
-        guard let uses = commandUses(review), validAllocations(review) else { return }
+        guard let uses = commandUses(review), validAllocations(review),
+              outputs.allSatisfy({ !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { return }
         let values = outputs.map { out -> JSONValue in
             var fields: [String: JSONValue] = ["lotId": idValue(out.id), "name": .string(out.name),
                 "portions": .integer(out.portions), "location": .string(out.location)]

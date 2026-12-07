@@ -28,6 +28,22 @@ extension AdultCheckAnswer {
     }
 }
 
+enum AdultTaskAccess {
+    static func notice(for error: Error) -> String? {
+        if let publication = sharedPublicationNotice(error) { return publication }
+        switch error as? ClientError {
+        case .service(403, "membership_inactive", _, _):
+            return checkText("This trip needs an active Household seat and access to the selected shop.")
+        case .service(503, "billing_unavailable", _, _):
+            return checkText("We couldn’t check your planning seat. Refresh in a moment.")
+        case .accessEnded, .sessionNeeded, .service(404, _, _, _), .service(403, _, _, _):
+            return checkText("The shopper or your access may have changed. Refresh the household and check the selected pickup.")
+        default:
+            return nil
+        }
+    }
+}
+
 struct HouseholdCheckLink: View {
     @ObservedObject var household: HouseholdModel
     var dinner: UUID? = nil
@@ -40,7 +56,13 @@ struct HouseholdCheckLink: View {
                     HouseholdCheckView(household: household, scope: scope, dinner: dinner)
                 }
             } label: {
-                Label(checkText(dinner == nil ? "Dinner and cupboard questions" : "Ask who’s eating this dinner"), systemImage: "bubble.left.and.bubble.right")
+                if dinner == nil {
+                    WorkingRouteLabel(checkText("Dinner and cupboard questions"),
+                        detail: checkText("Who’s eating? Is there enough of an ingredient at home?"),
+                        systemImage: "bubble.left.and.bubble.right")
+                } else {
+                    Label(checkText("Ask who’s eating this dinner"), systemImage: "bubble.left.and.bubble.right")
+                }
             }.accessibilityIdentifier("household.adultChecks")
         }
     }
@@ -58,6 +80,8 @@ private struct HouseholdCheckView: View {
     @State private var selected: UUID?
     @State private var pendingAsk: Ask?
     @State private var pendingReply: Reply?
+    @State private var withdrawing: AdultCheckPage.Check?
+    @State private var observedExpiry = false
     @State private var grocery: SharedGroceryTarget?
     @State private var dinnerReview: AdultCheckPage.Check?
     @State private var preparedShopReview = false
@@ -108,8 +132,11 @@ private struct HouseholdCheckView: View {
 
         var body: some View {
             WorkingForm {
-                Text(verbatim: title)
-                if reply.check.answer != nil {
+                Text(verbatim: title).marketJournalTitle(.title2).privacySensitive()
+                if let previous = reply.check.answer {
+                    LabeledContent(checkText("Previous reply"), value: previous.label)
+                    Text(checkText("The shopper will see both replies and can review your change."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     Picker(checkText("Your reply"), selection: $answer) {
                         ForEach([AdultCheckAnswer.home, .latePlate, .out], id: \.self) { option in
                             Text(option.label).tag(option)
@@ -118,10 +145,12 @@ private struct HouseholdCheckView: View {
                 } else {
                     LabeledContent(checkText("Reply"), value: answer.label)
                 }
-                Text(checkText("Only your answer is shared. The shopper decides whether to change the plan."))
                 if answer == .enough || answer == .low {
-                    TextField(checkText("Amount on hand (optional)"), text: $amount)
-                        .keyboardType(.decimalPad)
+                    Text(checkText("Only your reply, including any amount you enter, goes to the shopper."))
+                    WorkingField(checkText("Amount on hand (optional)")) {
+                        TextField(checkText("Amount on hand (optional)"), text: $amount)
+                            .textFieldStyle(WorkingInputStyle()).keyboardType(.decimalPad)
+                    }
                     if !amount.isEmpty {
                         Picker(checkText("Unit"), selection: $unit) {
                             ForEach(units, id: \.self) { Text(checkText($0)).tag($0) }
@@ -129,6 +158,11 @@ private struct HouseholdCheckView: View {
                         if quantity == nil { Text(checkText("Enter a positive amount or leave it blank.")) }
                     }
                 }
+                if answer == .cannotCheck {
+                    Text(checkText("The shopper will know the amount is still unknown."))
+                }
+                Text(checkText("Replies leave portions, groceries and pantry amounts unchanged."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 Button(checkText(reply.check.answer == nil ? "Send reply" : "Send updated reply")) {
                     send(answer, quantity)
                 }.buttonStyle(PrimaryAction()).disabled(loading || (!amount.isEmpty && quantity == nil) || reply.check.answer == answer)
@@ -147,7 +181,17 @@ private struct HouseholdCheckView: View {
     var body: some View {
         WorkingForm {
             if let page, let deadline = page.deadline, deadline > Date() {
-                if page.shopper { compose(page) }
+                if page.shopper {
+                    compose(page)
+                } else {
+                    WorkingRecordHeading(checkText("Questions from the shopper"),
+                        detail: checkText("Replies leave portions, groceries and pantry amounts unchanged."),
+                        systemImage: "bubble.left.and.bubble.right")
+                }
+                if observedExpiry {
+                    Label(checkText("A question expired. It no longer accepts replies."), systemImage: "clock")
+                        .accessibilityIdentifier("adultChecks.expired")
+                }
                 let checks = page.checks.filter { dinner == nil || ($0.kind == .attendance && $0.sourceId == dinner) }
                 Section(checkText("Questions for this trip")) {
                     if checks.isEmpty { Text(checkText("No questions for this trip yet.")) }
@@ -176,8 +220,11 @@ private struct HouseholdCheckView: View {
                 let wait = deadline.map { max(0.1, $0.timeIntervalSince(now)) } ?? 10
                 do { try await Task.sleep(for: .seconds(min(10, wait))) } catch { return }
                 if let current = page?.deadline, current <= Date() {
+                    if page?.checks.contains(where: { ($0.deadline ?? .distantFuture) <= Date() }) == true {
+                        observedExpiry = true
+                    }
                     self.page = nil
-                    pendingReply = nil
+                    pendingReply = nil; withdrawing = nil; dinnerReview = nil
                     await reload()
                 }
             }
@@ -232,13 +279,33 @@ private struct HouseholdCheckView: View {
                 }
             }.privacySensitive()
         }
-        .onDisappear { lifetime = UUID(); page = nil; selected = nil; pendingAsk = nil; pendingReply = nil; loading = false }
+        .confirmationDialog(checkText("Withdraw this question?"), isPresented: Binding(
+            get: { withdrawing != nil }, set: { if !$0 { withdrawing = nil } }
+        ), titleVisibility: .visible, presenting: withdrawing) { check in
+            Button(checkText("Withdraw question"), role: .destructive) {
+                Task {
+                    guard let page, let expiry = page.deadline, expiry > Date(),
+                          page.checks.contains(where: { $0.id == check.id && $0.answeredAt == check.answeredAt }) else { return }
+                    await perform { try await $0.withdrawAdultCheck(in: $1, id: check.id) }
+                }
+            }
+            Button(checkText("Cancel"), role: .cancel) {}
+        } message: { _ in
+            Text(checkText("This removes the question and any reply for both of you. Groceries and portions stay the same."))
+        }
+        .onDisappear {
+            lifetime = UUID(); page = nil; selected = nil; pendingAsk = nil
+            pendingReply = nil; withdrawing = nil; observedExpiry = false; loading = false
+        }
     }
 
     @ViewBuilder private func compose(_ page: AdultCheckPage) -> some View {
         Section(checkText("Ask the other adult")) {
             if let recipient = page.recipient {
-                LabeledContent(checkText("Only shared with"), value: recipient.label)
+                WorkingRecordHeading(recipient.label,
+                    detail: checkText("Only this adult receives your question. You decide whether to change portions or groceries."),
+                    systemImage: "person.2")
+                    .privacySensitive()
                 if dinner == nil {
                     Picker(checkText("Question"), selection: $kind) {
                         Text(checkText("Who’s eating?")).tag(AdultCheckKind.attendance)
@@ -270,7 +337,12 @@ private struct HouseholdCheckView: View {
                         }
                     }
                 }
-            } else { Text(checkText("A second named adult with active Household access is needed to ask a question.")) }
+            } else {
+                WorkingRecordHeading(checkText("No one available to answer"),
+                    detail: checkText("Both adults need a planning seat and access to this pickup. You can still review groceries yourself."),
+                    systemImage: "person.2")
+                    .accessibilityIdentifier("adultChecks.noRecipient")
+            }
         }
     }
 
@@ -281,8 +353,14 @@ private struct HouseholdCheckView: View {
 
     @ViewBuilder private func checkRow(_ check: AdultCheckPage.Check, page: AdultCheckPage) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: title(check.label, day: check.day)).font(.headline)
-            Text(checkText(check.kind == .attendance ? "Will you be eating this dinner?" : "Is there enough of this ingredient at home?"))
+            Text(verbatim: title(check.label, day: check.day)).marketJournalTitle(.title3)
+                .accessibilityAddTraits(.isHeader)
+            if !page.shopper {
+                Text(checkText(check.kind == .attendance ? "Will you be eating this dinner?" : "Is there enough of this ingredient at home?"))
+            } else {
+                Text(checkText(check.kind == .attendance ? "Who’s eating?" : "Check one ingredient"))
+                    .foregroundStyle(Theme.secondary)
+            }
             if let packs = check.shoppingPacks { LabeledContent(checkText("Packs on the shopping list"), value: packs.formatted()) }
             if let expiry = check.deadline { LabeledContent(checkText("Expires"), value: expiry.formatted(date: .abbreviated, time: .shortened)) }
             if let answer = check.answer {
@@ -318,17 +396,26 @@ private struct HouseholdCheckView: View {
                         NavigationLink(checkText("Review shared groceries")) { HouseholdShopView(model: household) }
                     }
                     if check.reviewed { Label(checkText("Reply reviewed"), systemImage: "checkmark.circle") }
-                    else { Button(checkText("Mark reply reviewed")) { Task { await perform { try await $0.reviewAdultCheck(in: $1, check: check) } } } }
+                    else {
+                        Text(checkText("Marking a reply reviewed leaves portions and groceries unchanged."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                        Button(checkText("Mark reply reviewed")) {
+                            Task { await perform { try await $0.reviewAdultCheck(in: $1, check: check) } }
+                        }.buttonStyle(.borderless)
+                    }
                 }
             } else if check.canAnswer {
                 let answers: [AdultCheckAnswer] = check.kind == .attendance ? [.home, .latePlate, .out] : [.enough, .low, .cannotCheck]
                 ForEach(answers, id: \.rawValue) { answer in
-                    Button(answer.label) { pendingReply = Reply(check: check, answer: answer) }
-                        .buttonStyle(.bordered)
+                    Button { pendingReply = Reply(check: check, answer: answer) } label: {
+                        Text(answer.label).multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }.buttonStyle(.bordered)
                 }
             } else { Text(checkText("Waiting for a reply")) }
-            Button(checkText("Withdraw question"), role: .destructive) { Task { await perform { try await $0.withdrawAdultCheck(in: $1, id: check.id) } } }
-                .buttonStyle(.borderless)
+            Button(checkText("Withdraw question"), role: .destructive) { withdrawing = check }
+                .buttonStyle(.borderless).accessibilityIdentifier("adultChecks.withdraw")
         }.disabled(loading)
     }
 
@@ -347,7 +434,9 @@ private struct HouseholdCheckView: View {
             await perform { service, session in
                 try await service.askAdultCheck(in: session, page: page, id: request.id, kind: request.kind, source: request.source, expires: request.expires)
             }
-            if self.page?.checks.contains(where: { $0.id == request.id }) == true { pendingAsk = nil; selected = nil }
+            if self.page?.checks.contains(where: { $0.id == request.id }) == true {
+                pendingAsk = nil; selected = nil; observedExpiry = false
+            }
         }
     }
 
@@ -365,6 +454,14 @@ private struct HouseholdCheckView: View {
             guard lifetime == started, UIApplication.shared.isProtectedDataAvailable, UIApplication.shared.applicationState == .active,
                   household.adultRequestScope(shop: scope.shop, capability: "adult_checks") == scope else { return }
             guard let valid = result.deadline, valid > Date() else { throw ClientError.accessEnded }
+            if let page, page.pairRevision != result.pairRevision || page.authorityEpoch != result.authorityEpoch ||
+                page.shopRevision != result.shopRevision || page.recipient?.id != result.recipient?.id {
+                selected = nil; pendingAsk = nil; pendingReply = nil; withdrawing = nil; dinnerReview = nil
+                message = checkText("The pickup or the adults changed. Check who can answer before asking again.")
+            }
+            if let withdrawing, !result.checks.contains(where: { $0.id == withdrawing.id && $0.answeredAt == withdrawing.answeredAt }) {
+                self.withdrawing = nil
+            }
             page = result
             if let dinnerReview, !result.checks.contains(where: { $0.id == dinnerReview.id && $0.answeredAt == dinnerReview.answeredAt }) {
                 self.dinnerReview = nil
@@ -378,12 +475,13 @@ private struct HouseholdCheckView: View {
         } catch {
             guard lifetime == started else { return }
             page = nil
-            pendingReply = nil
+            pendingReply = nil; withdrawing = nil
             dinnerReview = nil
-            if case ClientError.service(409, _, _, _) = error {
+            if let problem = AdultTaskAccess.notice(for: error) {
+                pendingAsk = nil; selected = nil
+                message = problem
+            } else if case ClientError.service(409, _, _, _) = error {
                 message = checkText("The question changed. Refresh to see the latest reply.")
-            } else if case ClientError.service(let code, _, _, _) = error, code == 403 {
-                message = checkText("This trip needs an active Household seat and access to the selected shop.")
             } else {
                 message = checkText("Couldn’t confirm the latest questions. Refresh before trying again.")
             }

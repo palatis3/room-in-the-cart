@@ -55,6 +55,10 @@ import XCTest
         let pairID = String(known.identifier.dropFirst("sharedQuotes.pair.".count))
         XCTAssertNotNil(UUID(uuidString: pairID))
         expand(known)
+        let splitHint = element("sharedQuotes.splitAccess." + pairID)
+        reveal(splitHint)
+        XCTAssertTrue(splitHint.label.contains("compare the full list at either store"))
+        XCTAssertFalse(element("sharedQuotes.split." + pairID).exists)
         let proposeWest = app.buttons["sharedQuotes.select." + pairID + ".second"]
         reveal(proposeWest, fullyVisible: true)
         XCTAssertEqual(proposeWest.label, "Review proposing West branch")

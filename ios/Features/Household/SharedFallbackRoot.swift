@@ -53,22 +53,34 @@ private struct SharedFallbackMenu: View {
     var body: some View {
         JournalList {
             if let library = model.library, model.live {
-                NavigationLink(fallbackText("Manage accepted recipes")) {
+                NavigationLink {
                     SharedFallbackLibraryView(model: model, household: household, recovery: page)
+                } label: {
+                    WorkingRouteLabel(fallbackText("Manage accepted recipes"),
+                        detail: fallbackText("Read the saved instructions or withdraw a recipe."), systemImage: "books.vertical")
                 }.accessibilityIdentifier("fallback.library")
+                if model.pending != nil {
+                    Text(fallbackText("Open the library to check the saved change before comparing recipes."))
+                } else if !model.busy && !model.canSuggest {
+                    Text(fallbackText("Approving and comparing recipes needs an assigned Household seat. Close to enter a replacement yourself."))
+                        .accessibilityIdentifier("fallback.manualAlternative")
+                } else if model.canSuggest && library.candidates.isEmpty {
+                    Text(fallbackText("Accept a recipe in the library before comparing dinners."))
+                }
                 if model.canSuggest, !library.candidates.isEmpty, model.pending == nil {
                     Section(fallbackText("Meal to repair")) {
-                        ForEach(page.meals.filter { $0.needs.contains { $0.priority == "required" } }) { target in
+                        let targets = page.meals.filter { $0.needs.contains { $0.priority == "required" } }
+                        if targets.isEmpty { Text(fallbackText("No scheduled meal has required ingredients to replace.")) }
+                        ForEach(targets) { target in
                             NavigationLink {
                                 if model.live, model.canSuggest, model.library == library {
                                     SharedFallbackOptionsView(model: model, shop: shop, household: household, page: page,
                                                               library: library, target: target, completed: completed)
+                                } else {
+                                    Text(sharedRecoveryText("Refresh the current meal record."))
                                 }
                             } label: {
-                                VStack(alignment: .leading) {
-                                    Text(verbatim: target.title)
-                                    Text(verbatim: sharedMealScheduleText(target.day, locale: .current)).font(.subheadline)
-                                }
+                                WorkingRouteLabel(target.title, detail: sharedMealScheduleText(target.day, locale: .current))
                             }.accessibilityIdentifier("fallback.target." + target.id.uuidString)
                         }
                     }

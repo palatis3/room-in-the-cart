@@ -141,6 +141,67 @@ import XCTest
         XCTAssertTrue(app.buttons["household.planTogether"].exists)
     }
 
+    func testAdultInvitationAndRestoreKeepAccountRestrictionsAndReturnInBothLanguages() {
+        for spanish in [false, true] {
+            app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", spanish ? "(es-MX)" : "(en)",
+                                   "-AppleLocale", spanish ? "es_MX" : "en_US"]
+            app.launch()
+            tap(app.tabBars.buttons[spanish ? "Historial" : "History"])
+            tap(app.buttons["settings"])
+            tap(app.buttons[spanish ? "Membresía del hogar" : "Household membership"])
+            let back = app.buttons["membership.free"]
+            XCTAssertTrue(back.waitForExistence(timeout: 8))
+            let account = app.buttons["membership.accountOptions"]
+            XCTAssertTrue(account.waitForExistence(timeout: 8))
+            let original = account.label
+            for purpose in ["membership.adultInvitation", "membership.alreadyPaid"] {
+                let link = app.buttons[purpose]
+                reveal(link, requiredHit: CGVector(dx: 0.5, dy: 0.5))
+                link.tap()
+                let leave = app.buttons["membership.guide.back"]
+                XCTAssertTrue(leave.waitForExistence(timeout: 6))
+                XCTAssertTrue(leave.isHittable)
+                XCTAssertTrue(app.buttons["membership.guide.help"].exists)
+                XCTAssertEqual(account.label, original)
+                if original == "Saved adult account options" || original == "Opciones de la cuenta de adulto guardada" {
+                    XCTAssertTrue(element("membership.guide.savedOnly").exists)
+                }
+                XCTAssertFalse(app.buttons["membership.subscribe"].exists)
+                XCTAssertFalse(app.buttons["membership.restore"].exists)
+                XCTAssertFalse(app.secureTextFields["household.invite.code"].exists)
+                capture(purpose + (spanish ? " es" : " en"))
+                if purpose == "membership.adultInvitation" {
+                    reveal(account, requiredHit: CGVector(dx: 0.5, dy: 0.5))
+                    account.tap()
+                    XCTAssertTrue(leave.waitForNonExistence(timeout: 6))
+                    XCTAssertFalse(app.buttons["household.childInvitation"].exists)
+                    XCTAssertFalse(app.buttons["guardian.childAuthUnavailable"].exists)
+                    let navigationBack = app.navigationBars.buttons.firstMatch
+                    XCTAssertTrue(navigationBack.waitForExistence(timeout: 5))
+                    navigationBack.tap()
+                    XCTAssertTrue(leave.waitForExistence(timeout: 6))
+                    XCTAssertTrue(leave.isHittable)
+                }
+                leave.tap()
+                XCTAssertTrue(leave.waitForNonExistence(timeout: 5))
+                XCTAssertTrue(back.isHittable)
+                XCTAssertEqual(account.label, original)
+            }
+            openMembershipSample()
+            let total = element("membership.sample.subtotal")
+            XCTAssertTrue(total.waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["membership.sample.membership"].exists)
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(back.waitForExistence(timeout: 6))
+            XCTAssertTrue(back.isHittable)
+            XCTAssertEqual(account.label, original)
+            XCTAssertFalse(app.buttons["membership.subscribe"].exists)
+            back.tap()
+            XCTAssertTrue(app.navigationBars[spanish ? "Configuración" : "Settings"].waitForExistence(timeout: 6))
+            app.terminate()
+        }
+    }
+
     private func openMembershipSample() {
         let sample = app.buttons["membership.sample"]
         let center = CGVector(dx: 0.5, dy: 0.5)

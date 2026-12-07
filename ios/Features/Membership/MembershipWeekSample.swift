@@ -9,16 +9,21 @@ struct MembershipWeekSample: View {
     var body: some View {
         WorkingForm {
             Section {
-                Text(mtr("Try changing a sample week. Wednesday needs 400 g of rice. Tuesday and Thursday each need 300 g."))
+                WorkingRecordHeading(mtr("Which nights need rice?"),
+                                     detail: mtr("Wednesday needs 400 g. Tuesday and Thursday each add 300 g. This example leaves your plan alone."),
+                                     systemImage: "calendar")
                 Toggle(mtr("Cook on Tuesday"), isOn: $keepTuesday)
                 Toggle(mtr("Cook on Thursday"), isOn: $keepThursday)
             }
             Section {
-                Text(mtr("Of the 500 g at home, 200 g are saved for lunch."))
+                Label(mtr("Of the 500 g at home, 200 g are saved for lunch."), systemImage: "lock")
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 if let basket = try? DinnerBasketSample.changedWeek(currency: currency, keepTuesday: keepTuesday, keepThursday: keepThursday) {
                     LabeledContent(mtr("500 g rice packs to buy"), value: basket.packs.formatted())
+                        .font(.headline).monospacedDigit()
                         .accessibilityIdentifier("membership.weekSample.packs")
                     LabeledContent(mtr("Known grocery subtotal"), value: moneyText(basket.riceCost))
+                        .monospacedDigit().accessibilityIdentifier("membership.weekSample.subtotal")
                     Text(mtr("The coffee you added stays on the list. Its price is still unknown."))
                         .foregroundStyle(Theme.secondary)
                 } else {

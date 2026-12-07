@@ -88,6 +88,7 @@ struct DinnerDecisionButton<Decision: View>: View {
     let identifier: String
     var preservePending = true
     var systemImage: String? = nil
+    var detail: String? = nil
     @ViewBuilder let decision: () -> Decision
     @State private var previous: DinnerPreview?
     @State private var previousPantryBasis: LedgerCanonicalPackStockEvidence.Basis?
@@ -99,7 +100,7 @@ struct DinnerDecisionButton<Decision: View>: View {
             previousPantryBasis = preservePending ? model.reviewedPantryBasis : nil
             presented = true
         } label: {
-            if let systemImage { WorkingRouteLabel(title, systemImage: systemImage) }
+            if let systemImage { WorkingRouteLabel(title, detail: detail, systemImage: systemImage) }
             else { Text(verbatim: title) }
         }
             .accessibilityIdentifier(identifier)

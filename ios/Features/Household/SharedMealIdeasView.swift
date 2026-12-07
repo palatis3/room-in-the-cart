@@ -74,11 +74,13 @@ private struct SharedMealIdeaEditor: View {
     }
     var body: some View {
         WorkingForm {
-            Section(ht("Household scope")) {
-                Text(verbatim: household.projection?.household.label ?? "")
-                Text(ht("Enter only food evidence this household may share. Private device stock, prices, and decision history are not imported."))
-            }
             if let page = model.page {
+                WorkingRecordHeading(household.projection?.household.label ?? ht("Household dinner ideas"),
+                    detail: ht("Save an idea, check the ingredients, then propose a night. The shopper decides what goes on the list."),
+                    systemImage: "lightbulb")
+                    .privacySensitive()
+                Text(ht("Enter only food evidence this household may share. Private device stock, prices, and decision history are not imported."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 Section(ht("Saved household ideas")) {
                     ForEach(page.ideas.filter { !blockedAuthors.contains($0.actorId) }) { idea in
                         Button { selection.select(idea, memberID: model.scope.memberID); reviewed = false } label: {
@@ -97,7 +99,34 @@ private struct SharedMealIdeaEditor: View {
                         .disabled(model.pending != nil)
                     Button(ht("Use editable household idea template")) { template() }.disabled(model.pending != nil)
                 }
+                ideaFields
+            } else if model.busy {
+                ProgressView(ht("Household dinner ideas"))
             }
+            if let notice = model.notice { Text(notice).accessibilityIdentifier("household-idea-notice") }
+            if model.pending != nil {
+                Section(ht("Unconfirmed household idea")) {
+                    Button(ht("Reconcile household idea status")) { Task { await model.reconcile() } }
+                    Button(ht("Retry exact saved idea")) { Task { await model.retry() } }
+                }
+            }
+            Button(ht("Refresh household ideas")) { Task { await model.load() } }
+        }.disabled(model.busy || !model.live)
+        .keyboardDoneAction(visible: inputFocus != nil, title: ht("Done"), identifier: "household-idea-keyboard-done") { inputFocus = nil }
+        .onChange(of: draft) { _, _ in reviewed = false }
+        .onChange(of: model.page) { _, page in
+            selection.reconcile(page)
+            if page == nil { reviewApproval = false; reviewed = false }
+        }
+        .confirmationDialog(ht("Approve this household idea?"), isPresented: $reviewApproval, titleVisibility: .visible) {
+            Button(ht("Approve meal and quantities")) { Task { await model.write(ideaID: selection.id, draft: draft, approve: true, reviewed: reviewed) } }
+            Button(ht("Cancel")) { reviewApproval = false }
+                .accessibilityIdentifier("household-idea-cancel-approval")
+        } message: { Text(ht("This saves adult approval only. Linking a meal and changing shared packs require separate reviews.")) }
+    }
+
+    @ViewBuilder private var ideaFields: some View {
+        Group {
             Section(ht("Editable household idea")) {
                 TextField(ht("Meal name"), text: draftBinding.title)
                     .autocorrectionDisabled()
@@ -190,24 +219,9 @@ private struct SharedMealIdeaEditor: View {
                         .disabled(!reviewed || !saved.preview.canApprove || model.pending != nil).accessibilityIdentifier("household-idea-approve")
                 }
             } else { Text(ht("Save corrections to receive a fresh household preview. Saving edits replaces any earlier approval of this draft.")) }
-            if model.pending != nil {
-                Section(ht("Unconfirmed household idea")) {
-                    Button(ht("Retry exact saved idea")) { Task { await model.retry() } }
-                    Button(ht("Reconcile household idea status")) { Task { await model.reconcile() } }
-                }
-            }
-            if let notice = model.notice { Text(notice) }
-            Button(ht("Refresh household ideas")) { Task { await model.load() } }
-        }.disabled(model.busy || !model.live)
-        .keyboardDoneAction(visible: inputFocus != nil, title: ht("Done"), identifier: "household-idea-keyboard-done") { inputFocus = nil }
-        .onChange(of: draft) { _, _ in reviewed = false }
-        .onChange(of: model.page) { _, page in selection.reconcile(page) }
-        .confirmationDialog(ht("Approve this household idea?"), isPresented: $reviewApproval, titleVisibility: .visible) {
-            Button(ht("Approve meal and quantities")) { Task { await model.write(ideaID: selection.id, draft: draft, approve: true, reviewed: reviewed) } }
-            Button(ht("Cancel")) { reviewApproval = false }
-                .accessibilityIdentifier("household-idea-cancel-approval")
-        } message: { Text(ht("This saves adult approval only. Linking a meal and changing shared packs require separate reviews.")) }
+        }
     }
+
     private func multilineField(_ title: String, values: Binding<[String]>, focus: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.subheadline).accessibilityHidden(true)

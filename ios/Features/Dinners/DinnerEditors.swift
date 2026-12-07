@@ -366,6 +366,11 @@ struct DinnerTemplateEditor: View {
                 if purpose == .reusable {
                     Section {
                         Toggle(dinnerText("Accept as a fallback dinner"), isOn: $fallback)
+                            .toggleStyle(LabeledRowToggleStyle())
+                        if fallback {
+                            Text(dinnerText("This marks the recipe as a backup. You still decide whether to replace a dinner."))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
                         Text(dinnerText("Saving a reusable dinner does not choose it for this pickup."))
                     }
                 }
@@ -839,6 +844,10 @@ struct DinnerLibraryView: View {
                 }
                 if !earlier.isEmpty {
                     Section(dinnerText("My recipes")) {
+                        if !model.paid && earlier.contains(where: { $0.id != model.workspace.mealTemplates.first?.id }) {
+                            Text(dinnerText("Free includes quick reuse of the first recipe you saved here. For other recipes, choose Plan for a day and review the amounts."))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
                         ForEach(earlier) { template in
                             NavigationLink { DinnerTemplateEditor(model: model, purpose: .reusable, initial: template) } label: {
                                 Text(verbatim: template.title).font(.system(.title2, design: .serif, weight: .semibold))
@@ -863,7 +872,11 @@ struct DinnerLibraryView: View {
                 }
                 if !accepted.isEmpty || (!filtering && earlier.isEmpty) {
                     Section(dinnerText("Accepted dinners")) {
-                        if model.state.acceptedDinners.isEmpty { Text(dinnerText("No accepted dinners yet.")) }
+                        if model.state.acceptedDinners.isEmpty {
+                            Text(dinnerText("No accepted dinners yet."))
+                        } else if model.state.acceptedDinners.count > 1 {
+                            DinnerReuseExplanation(hasSeat: model.paid)
+                        }
                         ForEach(accepted) { dinner in
                             let isFreeReusable = model.state.freeReusableDinnerID == dinner.id
                             VStack(alignment: .leading, spacing: 8) {
@@ -900,7 +913,7 @@ struct DinnerLibraryView: View {
                             }
                             Button(dinnerText("Choose for this pickup")) { showPreview = model.choose(dinner, day: nil) }
                                 .disabled(!model.paid && !isFreeReusable).accessibilityIdentifier("ledgerChooseTemplate")
-                            if planning?.id == dinner.id, let zone = model.shop?.basis.timeZoneIdentifier {
+                            if planning?.id == dinner.id, isFreeReusable || model.paid, let zone = model.shop?.basis.timeZoneIdentifier {
                                 DatePicker(dinnerText("Dinner date"), selection: $date, displayedComponents: .date)
                                     .environment(\.timeZone, TimeZone(identifier: zone) ?? .current)
                                 Button(tonightText("Preview dinner choice")) {
@@ -942,7 +955,10 @@ struct DinnerLibraryView: View {
                 if filtering { libraryTools }
                 DinnerFeedback(model: model)
             }.listRowBackground(Theme.surface)
-        }.workingSurface().navigationTitle(dinnerText("Dinner library")).dinnerAccess(model).disabled(!model.editable)
+        }.workingSurface().navigationTitle(dinnerText("Dinner library")).dinnerAccess(model, keepsOrigin: true).disabled(!model.editable)
+            .onChange(of: model.paid) { _, paid in
+                if !paid && planning?.id != model.state.freeReusableDinnerID { planning = nil }
+            }
             .task(id: sourceScope) {
                 query = ""; pinnedOnly = false; planning = nil
                 await loadSources()
@@ -958,6 +974,17 @@ struct DinnerLibraryView: View {
             .dinnerApplyPresentation(model, presented: $showPreview)
     }
 }
+struct DinnerReuseExplanation: View {
+    let hasSeat: Bool
+    var body: some View {
+        WorkingRecordHeading(dinnerText(hasSeat ? "Reuse any accepted dinner" : "Choose one dinner to reuse"),
+            detail: dinnerText(hasSeat
+                ? "Your Free choice is the one you can still reuse if your planning seat ends."
+                : "Switch your Free choice anytime. Your other recipes, planned dinners and shopping list stay as they are."),
+            systemImage: "book.closed")
+    }
+}
+
 private struct DinnerServingNote: View {
     let template: MealTemplate
     @State private var expanded = false

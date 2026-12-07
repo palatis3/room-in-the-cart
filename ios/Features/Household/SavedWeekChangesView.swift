@@ -6,10 +6,55 @@ func savedWeekText(_ key: String) -> String {
     String(localized: String.LocalizationValue(key), table: "SavedWeekChanges")
 }
 
+/// Keep the operation identity stable across a routine extension of the same lease.
+/// Losing the named seat invalidates the review even when the shop grant is unchanged.
+struct SharedWeekSeat: Hashable {
+    let modelID: ObjectIdentifier
+    let revision: Int
+
+    @MainActor init?(_ model: MembershipModel?) {
+        guard let model, !model.isStopped, model.hasPaidAccess, let snapshot = model.state.snapshot else { return nil }
+        modelID = ObjectIdentifier(model)
+        revision = snapshot.revision
+    }
+}
+
+@MainActor struct SharedWeekAccess: DynamicProperty {
+    @EnvironmentObject private var membership: MembershipCoordinator
+    @Environment(\.scenePhase) private var scene
+    @State private var expired: Date?
+
+    func seat(in household: HouseholdModel) -> SharedWeekSeat? {
+        guard scene == .active, let end = deadline(in: household), end != expired else { return nil }
+        return SharedWeekSeat(membership.model(for: household.membershipSession))
+    }
+
+    func deadline(in household: HouseholdModel) -> Date? {
+        guard scene == .active, let model = membership.model(for: household.membershipSession),
+              model.hasPaidAccess, let snapshot = model.state.snapshot,
+              let end = snapshot.status == .grace ? snapshot.graceExpiresAt : snapshot.expiresAt else { return nil }
+        return min(snapshot.validUntil, end)
+    }
+
+    func observeExpiry(in household: HouseholdModel) async {
+        guard let end = deadline(in: household) else { return }
+        do { try await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow))) } catch { return }
+        guard !Task.isCancelled else { return }
+        expired = end
+    }
+
+    func verify(in household: HouseholdModel) async {
+        guard scene == .active else { return }
+        if let model = membership.model(for: household.membershipSession) { await model.verifyMembership() }
+        else { await household.refresh() }
+    }
+}
+
 struct SavedWeekEntry: View {
     @ObservedObject var household: HouseholdModel
     let scope: SharedMealChangeScope
     let start: Date
+    let denied: () -> Void
     private enum Lookup { case checking, available, retry, hidden }
     @State private var lookup: Lookup = .checking
 
@@ -19,8 +64,12 @@ struct SavedWeekEntry: View {
             case .checking:
                 ProgressView().accessibilityHidden(true).task { await checkAccess() }
             case .available:
-                NavigationLink(savedWeekText("Change saved nights")) {
-                    SavedWeekChangesView(household: household, scope: scope, start: start)
+                NavigationLink {
+                    SavedWeekChangesView(household: household, scope: scope, start: start, denied: denied)
+                } label: {
+                    WorkingRouteLabel(savedWeekText("Change saved nights"),
+                        detail: savedWeekText("Review how removing dinners affects grocery quantities."),
+                        systemImage: "calendar.badge.minus")
                 }.accessibilityIdentifier("savedWeek.open")
             case .retry:
                 Button(savedWeekText("Retry connection")) { lookup = .checking }
@@ -38,6 +87,12 @@ struct SavedWeekEntry: View {
         do {
             _ = try await service.savedWeekProgress(shop: scope.shopID, week: sharedMealDay(start))
             result = .available
+        } catch ClientError.service(403, "membership_inactive", _, _) {
+            guard !Task.isCancelled, household.sharedMealChangeScope == scope else { return }
+            denied()
+            return
+        } catch ClientError.service(503, "billing_unavailable", _, _) {
+            result = .retry
         } catch ClientError.transport {
             result = .retry
         } catch ClientError.service(let status, let code, _, let retryAfter)
@@ -60,6 +115,7 @@ struct SavedWeekChangesView: View {
     @ObservedObject var household: HouseholdModel
     let scope: SharedMealChangeScope
     let start: Date
+    let denied: () -> Void
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scene
     @State private var plan: SharedMealPlan?
@@ -70,12 +126,15 @@ struct SavedWeekChangesView: View {
     @State private var working = false
     @State private var recoveryMessage: String?
     @State private var generation = UUID()
-    private var active: Bool { household.sharedMealChangeScope == scope && scene == .active }
+    var access = SharedWeekAccess()
+    private var seat: SharedWeekSeat? { household.sharedMealChangeScope == scope ? access.seat(in: household) : nil }
+    private var active: Bool { seat != nil }
+    @State private var reviewedSeat: SharedWeekSeat?
     private var week: String { sharedMealDay(start) }
 
     var body: some View {
         WorkingForm {
-            if active {
+            if active, reviewedSeat == seat {
                 if let menu = self.plan {
                     if let progress = self.series {
                         Section(savedWeekText("Saved progress")) {
@@ -98,12 +157,20 @@ struct SavedWeekChangesView: View {
                 }
                 if let message = recoveryMessage { Text(verbatim: message).accessibilityIdentifier("savedWeek.error") }
                 Button(savedWeekText("Refresh week")) { run(.load) }.accessibilityIdentifier("savedWeek.reload")
+            } else if active {
+                ProgressView()
+            } else if scene == .active, household.sharedMealChangeScope == scope {
+                Text(savedWeekText("An active Household planning seat is required. Check membership and refresh the week."))
+                Button(savedWeekText("Refresh week")) { Task { await access.verify(in: household) } }
+                    .accessibilityIdentifier("savedWeek.reload")
             } else { Text(ht("Planning access changed or expired. Reconnect and review again.")) }
         }
         .disabled(working)
         .navigationTitle(savedWeekText("Change saved nights"))
-        .task(id: active) {
+        .task(id: access.deadline(in: household)) { await access.observeExpiry(in: household) }
+        .task(id: seat) {
             clear()
+            reviewedSeat = seat
             if active { await perform(.load) }
         }
         .onDisappear { clear() }
@@ -150,7 +217,16 @@ struct SavedWeekChangesView: View {
             Button(savedWeekText("Back to selection")) { self.reviewed = nil }
         } else {
             Section(savedWeekText("Choose dinners to remove")) {
-                ForEach(nights.filter { $0.meal.kind == "dinner" }) { night in
+                let dinners = nights.filter { $0.meal.kind == "dinner" }
+                if dinners.isEmpty {
+                    Text(savedWeekText("There are no saved dinners to remove this week."))
+                } else {
+                    Text(savedWeekText(plan.shopper
+                        ? "Review up to seven nights. You’ll confirm changes before anything leaves the list."
+                        : "Preview up to seven nights. Only the shopper can confirm changes."))
+                        .foregroundStyle(Theme.secondary)
+                }
+                ForEach(dinners) { night in
                     let held = night.meal.protected || night.meal.planning?.groups.contains(where: \.protected) == true
                     Toggle(isOn: Binding(get: { selected.contains(night.id) }, set: { on in
                         if on { selected.insert(night.id) } else { selected.remove(night.id) }
@@ -178,12 +254,12 @@ struct SavedWeekChangesView: View {
     private enum Action { case load, preview, confirm, resume, stop }
     private func run(_ action: Action) { Task { await perform(action) } }
     @MainActor private func clear() {
-        generation = UUID(); plan = nil; series = nil; reviewed = nil; selected = []; recoveryMessage = nil; working = false
+        generation = UUID(); reviewedSeat = nil; plan = nil; series = nil; reviewed = nil; selected = []; recoveryMessage = nil; working = false
     }
     @MainActor private func perform(_ action: Action) async {
-        guard active, !working, let service = household.service else { return }
+        guard let expected = seat, reviewedSeat == expected, !working, let service = household.service else { return }
         let token = generation
-        func current() -> Bool { active && token == generation && !Task.isCancelled }
+        func current() -> Bool { seat == expected && reviewedSeat == expected && token == generation && !Task.isCancelled }
         working = true; recoveryMessage = nil
         defer { if current() { working = false } }
         do {
@@ -225,12 +301,13 @@ struct SavedWeekChangesView: View {
             guard current() else { return }
             // Clear any cached budget-free meal/basket details after a failed grant check.
             plan = nil; reviewed = nil; series = nil; selected = []
-            recoveryMessage = savedWeekText("Refresh to check your access, saved progress and current food sources.")
+            recoveryMessage = SharedPlanningAccess.notice(for: error) ?? savedWeekText("Refresh to check your access, saved progress and current food sources.")
             if case ClientError.service(_, let code, _, _) = error {
                 if ["review_week_sources", "tracking_v2_required", "demand_review_required", "protected_meal"].contains(code) {
                     recoveryMessage = savedWeekText("Open the shared shop to review protected food, unlinked quantities or pack sizes. Then refresh this week.")
                 } else if code == "membership_inactive" {
                     recoveryMessage = savedWeekText("An active Household planning seat is required. Check membership and refresh the week.")
+                    denied()
                 }
             }
         }

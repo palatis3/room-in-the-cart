@@ -33,28 +33,47 @@ struct DinnerSharedPlanningEntry: View {
                 Section {
                     WorkingRecordHeading(projection.household.label, detail: projection.role == "shopper"
                         ? ht("You’re the assigned shopper. You decide which grocery changes to approve.")
-                        : ht("You can propose meal changes. The assigned shopper approves grocery changes."),
+                        : ht("With a planning seat, you can suggest changes. The shopper reviews them before changing the list."),
                         systemImage: "person.2")
                         .privacySensitive()
                         .accessibilityIdentifier("dinner.sharedRole")
-                    route(.dates, scope: scope, title: ht("Shared meal dates"), symbol: "calendar")
+                }
+                Section {
                     NavigationLink {
                         SharedMealIdeasView(household: household)
                     } label: {
-                        WorkingRouteLabel(ht("Shared meal ideas"), systemImage: "lightbulb")
+                        WorkingRouteLabel(ht("Shared meal ideas"),
+                            detail: ht("Draft a dinner and check ingredients before proposing it."), systemImage: "lightbulb")
+                            .accessibilityLabel(ht("Shared meal ideas"))
+                            .accessibilityHint(ht("Draft a dinner and check ingredients before proposing it."))
                     }
                     .accessibilityIdentifier("dinner.sharedIdeas")
+                    route(.dates, scope: scope, title: ht("Shared meal dates"),
+                          detail: projection.role == "shopper" ? ht("Review the week, date changes and who can plan.")
+                            : ht("See the week and suggest a different night."), symbol: "calendar")
                     route(.changes, scope: scope, title: ht("Guest, ingredient, and serving-group proposals"),
-                          symbol: "person.2")
+                          detail: projection.role == "shopper" ? ht("Review suggestions before updating the shop.")
+                            : ht("Suggest a change or check the shopper’s decision."), symbol: "person.2")
+                } header: {
+                    Text(ht("Plan together")).marketJournalTitle(.title2).textCase(nil)
                 }
-                if let shopModel = household.sharedShop {
-                    SharedWeekDeliveryLink(model: shopModel, household: household)
-                }
-                HouseholdPantryLink(household: household)
             } else {
                 Text(ht("Refresh the household and check meal planning access."))
             }
-            HouseholdTonightLink(household: household)
+            Section {
+                if let scope = household.sharedMealChangeScope {
+                    if let shopModel = household.sharedShop {
+                        SharedWeekDeliveryLink(model: shopModel, household: household, scope: scope)
+                    }
+                    HouseholdPantryLink(household: household)
+                }
+                HouseholdTonightLink(household: household)
+            }
+        }
+        .task(id: household.sharedMealChangeScope) {
+            // Keep the lookup attached to the list. Publishing the shop replaces
+            // the loading row before load() finishes restoring any saved retry.
+            if let scope = household.sharedMealChangeScope { await household.loadSharedWeekDelivery(scope) }
         }
         .navigationTitle(ht("Shared meal plan"))
         .navigationBarTitleDisplayMode(.inline)
@@ -87,13 +106,14 @@ struct DinnerSharedPlanningEntry: View {
     }
 
     private func route(_ destination: Destination, scope: SharedMealChangeScope,
-                       title: String, symbol: String) -> some View {
+                       title: String, detail: String, symbol: String) -> some View {
         Button {
             guard scope == household.sharedMealChangeScope else { return }
             returnTarget = destination
             presentation = Presentation(destination: destination, scope: scope)
         } label: {
-            WorkingRouteLabel(title, systemImage: symbol)
+            WorkingRouteLabel(title, detail: detail, systemImage: symbol)
+                .accessibilityLabel(title).accessibilityHint(detail)
         }
         .accessibilityFocused($focused, equals: destination)
     }
@@ -115,16 +135,37 @@ struct DinnerSharedPlanningEntry: View {
     }
 }
 
+enum SharedWeekDeliveryRoute: Equatable {
+    case unavailable, lookup, ready(String)
+}
+
 private struct SharedWeekDeliveryLink: View {
     @ObservedObject var model: HouseholdShopModel
     @ObservedObject var household: HouseholdModel
+    let scope: SharedMealChangeScope
 
     var body: some View {
-        if household.sharedShop === model, model.canReadDelivery, let shop = model.shop,
-           model.scope.shopId == shop.shopId, shop.placedRevision != nil, ["placed", "closed"].contains(shop.phase) {
-            NavigationLink(ht("What came home")) {
-                SharedDeliveryView(model: model, household: household, shopID: shop.shopId)
-            }.accessibilityIdentifier("week.sharedDelivery")
+        switch household.sharedWeekDeliveryRoute(scope) {
+        case .ready(let shopID):
+            NavigationLink {
+                if household.sharedShop === model, household.sharedWeekDeliveryRoute(scope) == .ready(shopID) {
+                    SharedDeliveryView(model: model, household: household, shopID: shopID)
+                }
+            } label: {
+                WorkingRouteLabel(ht("What came home"), systemImage: "bag")
+            }
+            .disabled(model.busy)
+            .accessibilityIdentifier("week.sharedDelivery")
+        case .lookup:
+            if model.busy || household.busy {
+                ProgressView(ht("Checking pickup details…"))
+            } else {
+                Button(ht("Retry loading pickup details")) {
+                    Task { await household.loadSharedWeekDelivery(scope) }
+                }.accessibilityIdentifier("week.retryDelivery")
+            }
+        case .unavailable:
+            EmptyView()
         }
     }
 }
@@ -132,6 +173,51 @@ private struct SharedWeekDeliveryLink: View {
 extension HouseholdModel {
     var canOpenSharedDinnerPlanning: Bool {
         sharedMealChangeScope != nil
+    }
+
+    // A meal grant alone cannot read the shopper's basket. Verify both the
+    // planning session and the shop model, which refresh independently.
+    private func selectedPlanningShop(_ scope: SharedMealChangeScope) -> HouseholdShopModel? {
+        guard sharedMealChangeScope == scope, let projection, projection.role == "shopper",
+              projection.capabilities.contains("shopper_commands"), projection.selectionRequired != true,
+              let model = sharedShop, model.canManage, model.scope.enrolled, model.scope.selectionRequired != true,
+              model.householdID == scope.householdID, model.memberID == scope.memberID,
+              model.scope.shopId == projection.shopId else { return nil }
+        return model
+    }
+
+    private func canLoadPlanningShop(_ model: HouseholdShopModel) -> Bool {
+        !Task.isCancelled && !busy && !model.busy && !model.editing && model.pending == nil &&
+            model.foodEditor == nil && model.trackingEditor == nil && model.review == nil
+    }
+
+    func sharedWeekDeliveryRoute(_ scope: SharedMealChangeScope) -> SharedWeekDeliveryRoute {
+        guard let model = selectedPlanningShop(scope), model.canReadDelivery,
+              projection?.capabilities.contains("delivery_evidence") == true else { return .unavailable }
+        guard let shop = model.shop else {
+            return model.editing || model.pending != nil ? .unavailable : .lookup
+        }
+        guard shop.shopId == model.scope.shopId, shop.placedRevision != nil,
+              ["placed", "closed"].contains(shop.phase) else { return .unavailable }
+        return .ready(shop.shopId)
+    }
+
+    func loadSharedWeekDelivery(_ scope: SharedMealChangeScope) async {
+        guard sharedWeekDeliveryRoute(scope) == .lookup, let model = selectedPlanningShop(scope),
+              canLoadPlanningShop(model) else { return }
+        await model.load()
+    }
+
+    func reviewableMealShop(_ scope: SharedMealChangeScope, shopID: UUID,
+                            revision: Int, authority: Int) async -> HouseholdShopModel? {
+        guard shopID == scope.shopID, let model = selectedPlanningShop(scope), canLoadPlanningShop(model) else { return nil }
+        if model.shop?.shopRevision != revision || model.shop?.authorityEpoch != authority {
+            await model.load()
+        }
+        guard selectedPlanningShop(scope) === model, canLoadPlanningShop(model),
+              let shop = model.shop, shop.shopId == model.scope.shopId, shop.phase == "draft",
+              shop.shopRevision == revision, shop.authorityEpoch == authority else { return nil }
+        return model
     }
 }
 

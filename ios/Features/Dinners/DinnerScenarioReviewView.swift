@@ -26,18 +26,21 @@ struct DinnerScenarioReviewView: View {
     var body: some View {
         JournalList {
             Section {
-                Text(dinnerText("These comparisons are read-only. Choosing, replacing or amending a dinner requires a separate reviewed action."))
-                    .font(.subheadline).foregroundStyle(Theme.onSelection).listRowBackground(Theme.selection)
+                WorkingRecordHeading(dinnerText("Compare the cost of dinner"),
+                    detail: dinnerText(model.paid
+                        ? "Check the current plan or compare alternatives. You’ll review any replacement separately before changing groceries."
+                        : "The Free preview leaves your list alone. To add a dinner, choose a recipe or enter it by hand below."),
+                    systemImage: "chart.bar")
                 Button(dinnerText("Price the current dinner plan")) {
                     do {
                         currentCost = try model.cost(of: current, cap: cap)
-                        pairing = nil; recovery = nil
+                        pairing = nil; recovery = nil; suggestedPair = nil
                     }
                     catch { currentCost = nil; model.report(error) }
                 }.accessibilityIdentifier("dinnerCurrentCost")
                 Button(model.paid ? dinnerText("Compare dinner pairings") : dinnerText("Explore pairings without applying")) {
                     do { pairing = try model.pair(current: current, alternatives: alternatives, selected: selectedAcceptedDinnerIDs, cap: cap, isolated: !model.paid); recovery = nil }
-                    catch { model.report(error) }
+                    catch { pairing = nil; suggestedPair = nil; model.report(error) }
                 }
                 .accessibilityIdentifier("dinnerComparePairings")
             }
@@ -46,7 +49,7 @@ struct DinnerScenarioReviewView: View {
             }
             if let pairing {
                 Section(dinnerText("Pairing review")) {
-                    Text(pairingStatus(pairing.status))
+                    Text(pairingStatus(pairing.status)).font(.headline)
                     if !excludedByRules.isEmpty { Text(dinnerFormat("Excluded by the reviewed food rules: %@",excludedByRules.joined(separator: ", "))) }
                     if pairing.untestedCount > 0 { Text(dinnerFormat("Untested alternatives: %d", pairing.untestedCount)) }
                     if !model.paid, let household, household.canOpenMembership, child?.presented != true {
@@ -92,12 +95,15 @@ struct DinnerScenarioReviewView: View {
             }
             if model.paid {
                 Section(dinnerText("Fallback options")) {
+                    Text(dinnerText("Compare accepted backup dinners against the budget and available time. This check leaves the current dinner in place."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     Toggle(dinnerText("I accept an extra trip for a fallback"), isOn: $acceptsExtraTrip)
+                        .toggleStyle(LabeledRowToggleStyle())
                         .onChange(of: acceptsExtraTrip) { _, _ in recovery = nil }
                     Button(dinnerText("Review accepted fallbacks")) {
                         do {
                             recovery = try model.recover(alternatives: alternatives, cap: cap, extraTripAccepted: acceptsExtraTrip)
-                            pairing = nil
+                            pairing = nil; suggestedPair = nil
                         } catch { recovery = nil; model.report(error) }
                     }
                 }
@@ -106,6 +112,10 @@ struct DinnerScenarioReviewView: View {
                 Section(dinnerText("Fallback review")) {
                     if recovery.needsExtraTripConfirmation { Text(dinnerText("The preferred fallback requires an extra trip. Review that choice explicitly.")) }
                     if recovery.unresolved { Text(dinnerText("A complete feasible fallback has not been confirmed.")) }
+                    if recovery.alternatives.isEmpty {
+                        Text(dinnerText("Every recipe in a backup plan must be accepted as a fallback. Check the recipes in your dinner library."))
+                            .foregroundStyle(Theme.secondary)
+                    }
                     ForEach(recovery.alternatives, id: \.scenarioID) { scenario($0) }
                 }
             }
@@ -116,7 +126,7 @@ struct DinnerScenarioReviewView: View {
                 NavigationLink(dinnerText("Add a manual dinner")) { DinnerTemplateEditor(model: model, purpose: .manual) }
             }
             DinnerFeedback(model: model)
-        }.navigationTitle(dinnerText("Dinner scenarios")).dinnerAccess(model, budget: true)
+        }.navigationTitle(dinnerText("Dinner scenarios")).dinnerAccess(model, budget: true, keepsOrigin: true)
             .toolbar {
                 if let closeDecision {
                     ToolbarItem(placement: .cancellationAction) {
@@ -125,6 +135,14 @@ struct DinnerScenarioReviewView: View {
                 }
             }
             .dinnerApplyPresentation(model, presented: $showReplacement)
+            .onChange(of: model.paid) { _, _ in
+                // A comparison made in Free stays read-only. A fresh comparison
+                // checks the current seat before offering a replacement.
+                pairing = nil
+                suggestedPair = nil
+                recovery = nil
+                acceptsExtraTrip = false
+            }
     }
     private func wordingPairings(_ library: DinnerLibraryPairings, pairing evidence: DinnerPairingResult) throws -> MealChoiceSource {
         guard model.paid, let owner = model.editorIdentity, let workspaceID = model.localIdeaWorkspaceID else {
@@ -156,6 +174,16 @@ struct DinnerScenarioReviewView: View {
             let source = ([current] + alternatives).first { $0.id == result.scenarioID }
             Text(result.scenarioID == current.id ? dinnerText("Current plan") : dinnerText("Candidate plan"))
                 .marketJournalTitle(.title2)
+            if model.paid, let recovery, !recovery.unresolved,
+               recovery.preferredScenarioIDs.contains(result.scenarioID) {
+                Label(dinnerText("Fewest packs to buy, then lowest checkout among the reviewed options that fit."),
+                      systemImage: "basket")
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Theme.action)
+            } else if model.paid, pairing?.preferredScenarioIDs.contains(result.scenarioID) == true {
+                Label(dinnerText("Fewest dinner changes, then lowest checkout among the priced options that fit."),
+                      systemImage: "fork.knife")
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Theme.action)
+            }
             if let total = result.checkout.total.exact {
                 Text(dinnerFormat("Checkout: %@", dinnerMoney(total))).font(.headline)
             } else if let upper = result.checkout.total.upperBound {
@@ -244,6 +272,7 @@ private struct DinnerScenarioChoicesView: View {
             Section {
                 Text(dinnerText("Choosing uses the accepted recipe's saved servings. It does not apply scenario portions, stock allocations, pack purchases or quoted costs."))
                 Text(dinnerText("Existing chosen dinners remain. Review a separate removal when replacing a dinner."))
+                if !model.paid { DinnerReuseExplanation(hasSeat: false) }
             }
             ForEach(model.state.acceptedDinners.filter { acceptedIDs.contains($0.id) }) { dinner in
                 Section(dinner.template.title) {
@@ -257,7 +286,7 @@ private struct DinnerScenarioChoicesView: View {
                 }
             }
             DinnerFeedback(model: model)
-        }.navigationTitle(dinnerText("Candidate dinners")).dinnerAccess(model)
+        }.navigationTitle(dinnerText("Candidate dinners")).dinnerAccess(model, keepsOrigin: true)
             .dinnerApplyPresentation(model, presented: $showPreview)
     }
 }

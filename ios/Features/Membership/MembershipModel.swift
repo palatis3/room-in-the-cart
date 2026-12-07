@@ -25,6 +25,11 @@ import SwiftUI
     enum CandidateStatus { case idle, loading, loaded, unavailable }
     @Published private(set) var candidateStatus: CandidateStatus = .idle
     private var candidateRequest = 0
+    private var candidateRevision: Int?
+    private let seatSession = UUID()
+    enum SeatUpdate: Equatable { case idle, saving, checking, unavailable, confirmed, notConfirmed, reviewRequired }
+    @Published private(set) var seatUpdate: SeatUpdate = .idle
+    private var pendingSeatChange: SeatChange?
     @Published private(set) var eligibleAdults: [MembershipSeat]
     private let service: any MembershipEntitlementService
     private let storefront: any MembershipStorefront
@@ -173,7 +178,12 @@ import SwiftUI
 
     deinit { updatesTask?.cancel() }
 
-    var hasPaidAccess: Bool { state.hasPaidAccess(context: context, now: clock()) }
+    var hasPaidAccess: Bool {
+        // An unanswered removal of this adult cannot authorize paid work on
+        // a previous lease. Another adult’s pending change has no such effect.
+        if let pendingSeatChange, pendingSeatChange.from?.id == context?.purchaserID { return false }
+        return state.hasPaidAccess(context: context, now: clock())
+    }
     var canManageSeats: Bool {
         guard !isStopped, let context, let snapshot = state.snapshot, snapshot.purchaserID == context.purchaserID,
               snapshot.householdID == context.householdID, snapshot.verifiedAt <= clock(), clock() < snapshot.validUntil else { return false }
@@ -354,6 +364,9 @@ import SwiftUI
         eligibleAdults = []
         candidateStatus = .idle
         candidateRequest += 1
+        candidateRevision = nil
+        pendingSeatChange = nil
+        seatUpdate = .idle
         notice = nil
         purchaseRejection = nil
         claimNeedsRefresh = false; cancellationToRetry = nil; currentPurchaseToken = nil
@@ -407,9 +420,13 @@ import SwiftUI
     /// A read of the signed-in household scope, shared by foreground, renewal and manual retry.
     /// This does not present Apple authentication or submit a purchase.
     func verifyMembership() async {
-        guard !isStopped, let context else { return }
+        // A seat write cannot begin during this task. Conversely, a read
+        // started before a seat write returns cannot settle that write.
+        guard !isStopped, let context, seatUpdate != .saving else { return }
         if let verificationTask { await verificationTask.value; return }
         let session = generation
+        let checkingSeat = pendingSeatChange != nil
+        if checkingSeat { seatUpdate = .checking }
         isVerifyingMembership = true
         let task = Task { @MainActor in
             defer {
@@ -420,46 +437,86 @@ import SwiftUI
             }
             guard session == generation, !Task.isCancelled else { return }
             do {
-                try await refreshSeatRoster(context: context, session: session)
-                guard session == generation else { return }
+                let fetched = try await refreshSeatRoster(context: context, session: session)
+                guard session == generation, self.context == context else { return }
                 verificationFailed = false
+                if let pendingSeatChange {
+                    if fetched == state.snapshot, fetched.purchaserID != context.purchaserID ||
+                        (fetched.status != .active && fetched.status != .grace) {
+                        self.pendingSeatChange = nil
+                        seatUpdate = .notConfirmed
+                        return
+                    }
+                    guard fetched == state.snapshot, canManageSeats, candidateStatus == .loaded,
+                          candidateRevision == fetched.revision else {
+                        seatUpdate = .unavailable
+                        return
+                    }
+                    self.pendingSeatChange = nil
+                    seatUpdate = pendingSeatChange.matches(fetched, seats: currentSeats) ? .confirmed : .notConfirmed
+                }
             } catch {
-                guard session == generation else { return }
+                guard session == generation, self.context == context else { return }
                 verificationFailed = true
                 let issue = failure(error)
-                state.fail(issue)
-                candidateRequest += 1
-                eligibleAdults = []
-                candidateStatus = .unavailable
+                state.fail(checkingSeat && issue == .deliveryPending ? .unavailable : issue)
+                invalidateCandidates()
+                if issue == .signInRequired || issue == .membershipInactive {
+                    pendingSeatChange = nil
+                    seatUpdate = .idle
+                } else if checkingSeat { seatUpdate = .unavailable }
             }
         }
         verificationTask = task
         await task.value
     }
 
-    private func refreshSeatRoster(context: MembershipContext, session: Int) async throws {
+    private func refreshSeatRoster(context: MembershipContext, session: Int) async throws -> MembershipSnapshot {
         if let requestID = cancellationToRetry {
             await cancelKnownCheckout(requestID, context: context, session: session)
         }
         let snapshot = try await service.fetch(context: context)
-        guard session == generation, self.context == context else { return }
+        guard session == generation, self.context == context else { throw CancellationError() }
         try state.accept(snapshot, context: context, now: clock())
         claimNeedsRefresh = cancellationToRetry != nil
         if notice == .failed(.checkoutPending), !checkoutBeingChecked { notice = nil }
         try await readSeatCandidates(context: context, session: session)
+        return snapshot
+    }
+
+    private func invalidateCandidates() {
+        candidateRequest += 1
+        candidateRevision = nil
+        eligibleAdults = []
+        candidateStatus = .unavailable
+    }
+
+    private func checkedAdults(_ candidates: [MembershipSeat]) throws -> [MembershipSeat] {
+        let adults = candidates.filter(\.isAdult)
+        guard Set(candidates.map(\.id)).count == candidates.count,
+              adults.allSatisfy({ !$0.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
+              !candidates.contains(where: { person in
+                  !person.isAdult && state.snapshot?.seats.contains(where: { $0.id == person.id }) == true
+              }) else { throw MembershipFailure.invalidSnapshot }
+        return adults
     }
 
     private func readSeatCandidates(context: MembershipContext, session: Int) async throws {
         candidateRequest += 1
         let request = candidateRequest
+        candidateRevision = nil
         eligibleAdults = []
-        guard canManageSeats else { candidateStatus = .idle; return }
+        guard showsPurchaserControls, canManageSeats, let revision = state.snapshot?.revision else {
+            candidateStatus = .idle
+            return
+        }
         candidateStatus = .loading
         do {
             let adults = try await service.seatCandidates(context: context)
             guard request == candidateRequest, session == generation, self.context == context else { return }
-            guard canManageSeats else { candidateStatus = .idle; return }
-            eligibleAdults = adults.filter { $0.isAdult }
+            guard canManageSeats, state.snapshot?.revision == revision else { candidateStatus = .unavailable; return }
+            eligibleAdults = try checkedAdults(adults)
+            candidateRevision = revision
             candidateStatus = .loaded
         } catch {
             guard request == candidateRequest, session == generation, self.context == context else { return }
@@ -645,38 +702,139 @@ import SwiftUI
         }
     }
 
-    /// Named seats are service mutations. They never grant the current-shop role or budget scope.
-    func replaceSeat(userID: String?, replacingUserID: String?, reviewedRevision: Int) async {
-        guard !isBusy, canManageSeats, let context, let snapshot = state.snapshot else { return }
-        guard reviewedRevision == snapshot.revision,
-              userID.map({ id in candidateStatus == .loaded && eligibleAdults.contains(where: { $0.userID == id }) }) ?? true else {
-            _ = reject(.refreshRequired)
-            return
+    struct SeatChange: Identifiable, Equatable {
+        let id = UUID()
+        let from: MembershipSeat?
+        let to: MembershipSeat?
+        let revision: Int
+        fileprivate let session: UUID
+        fileprivate let request: Int
+        fileprivate let roster: [MembershipSeat]
+        fileprivate let candidates: [MembershipSeat]
+
+        fileprivate func matches(_ snapshot: MembershipSnapshot, seats: [MembershipSeat]) -> Bool {
+            var expected = roster.filter { $0.id != from?.id }
+            if let to { expected.append(to) }
+            return snapshot.revision > revision && seats.count == expected.count && expected.allSatisfy(seats.contains)
         }
-        isBusy = true
+    }
+
+    /// Assigned seats can retain the alias from their original assignment.
+    /// Use today's adult name for the same authenticated member when available.
+    var currentSeats: [MembershipSeat] {
+        guard showsPurchaserControls, canManageSeats, let snapshot = state.snapshot else { return [] }
+        guard candidateStatus == .loaded, candidateRevision == snapshot.revision else { return snapshot.seats }
+        return snapshot.seats.map { seat in eligibleAdults.first { $0.id == seat.id } ?? seat }
+    }
+
+    func seatName(_ seat: MembershipSeat) -> String {
+        if seat.id == context?.purchaserID {
+            return seat.publicName.map { String(format: mtr("%@ (you)"), $0) } ?? mtr("You")
+        }
+        return seat.otherAdultName ?? mtr("Adult without a display name")
+    }
+
+    func isAmbiguousSeat(_ adult: MembershipSeat) -> Bool {
+        guard let viewer = context?.purchaserID, adult.isAdult else { return true }
+        if adult.id == viewer { return false } // The UI labels this authenticated adult “You”.
+        guard let name = adult.comparisonName else { return true }
+        return (currentSeats + eligibleAdults).contains {
+            $0.id != adult.id && $0.id != viewer && $0.comparisonName == name
+        }
+    }
+
+    var hasAmbiguousSeats: Bool { (currentSeats + eligibleAdults).contains(where: isAmbiguousSeat) }
+
+    var seatChangesAvailable: Bool {
+        !isBusy && !isVerifyingMembership && !verificationFailed && pendingSeatChange == nil &&
+            showsPurchaserControls && canManageSeats && candidateStatus == .loaded && candidateRevision == state.snapshot?.revision
+    }
+
+    private func validSeatPair(from: MembershipSeat?, to: MembershipSeat?) -> Bool {
+        let seats = currentSeats
+        guard from != nil || to != nil else { return false }
+        if let from {
+            guard seats.contains(from), !isAmbiguousSeat(from) else { return false }
+        } else if seats.count >= 2 { return false }
+        if let to {
+            guard eligibleAdults.contains(to), !seats.contains(where: { $0.id == to.id }), !isAmbiguousSeat(to) else { return false }
+        }
+        return true
+    }
+
+    func reviewSeatChange(from: MembershipSeat?, to: MembershipSeat?) -> SeatChange? {
+        guard seatChangesAvailable, let snapshot = state.snapshot, validSeatPair(from: from, to: to) else { return nil }
+        return SeatChange(from: from, to: to, revision: snapshot.revision, session: seatSession, request: candidateRequest,
+                          roster: currentSeats, candidates: eligibleAdults)
+    }
+
+    func canConfirmSeatChange(_ change: SeatChange) -> Bool {
+        seatChangesAvailable && change.session == seatSession && change.request == candidateRequest &&
+            change.revision == state.snapshot?.revision && change.roster == currentSeats &&
+            change.candidates == eligibleAdults && validSeatPair(from: change.from, to: change.to)
+    }
+
+    /// A revision protects the seat assignment. The separate eligible-adult
+    /// list can change without that revision, so check it again before writing.
+    func replaceSeat(_ change: SeatChange) async {
+        guard change.session == seatSession, !isStopped, !isBusy, pendingSeatChange == nil, let context else { return }
+        guard canConfirmSeatChange(change) else { seatUpdate = .reviewRequired; return }
         let session = generation
+        isBusy = true
+        if notice == .failed(.refreshRequired) { notice = nil }
+        seatUpdate = .saving
         defer { isBusy = false }
         do {
-            let updated = try await service.replaceSeat(userID: userID, replacingUserID: replacingUserID,
-                context: context, revision: snapshot.revision)
-            guard session == generation else { return }
-            try state.accept(updated, context: context, now: clock())
-            if notice == .failed(.refreshRequired) { notice = nil }
-        } catch MembershipFailure.refreshRequired {
-            guard session == generation else { return }
-            // Refresh what the purchaser can review. A conflict never retries the seat mutation.
-            eligibleAdults = []
-            do {
-                try await refreshSeatRoster(context: context, session: session)
-                guard session == generation else { return }
-                _ = reject(.refreshRequired)
-            } catch {
-                guard session == generation else { return }
-                _ = reject(failure(error))
-            }
+            try await readSeatCandidates(context: context, session: session)
         } catch {
-            guard session == generation else { return }
+            guard session == generation, self.context == context else { return }
             _ = reject(failure(error))
+            seatUpdate = .idle
+            return
+        }
+        guard session == generation, self.context == context else { return }
+        guard !Task.isCancelled, canManageSeats, showsPurchaserControls, !verificationFailed,
+              candidateRequest == change.request + 1, candidateStatus == .loaded,
+              state.snapshot?.revision == change.revision, currentSeats == change.roster,
+              eligibleAdults.sorted(by: { $0.id < $1.id }) == change.candidates.sorted(by: { $0.id < $1.id }),
+              validSeatPair(from: change.from, to: change.to) else {
+            seatUpdate = .reviewRequired
+            return
+        }
+
+        do {
+            let updated = try await service.replaceSeat(userID: change.to?.id, replacingUserID: change.from?.id,
+                context: context, revision: change.revision)
+            guard session == generation, self.context == context else { return }
+            try state.accept(updated, context: context, now: clock())
+            guard state.snapshot == updated, canManageSeats, change.matches(updated, seats: updated.seats)
+            else { throw MembershipFailure.invalidSnapshot }
+            candidateRevision = updated.revision
+            seatUpdate = .confirmed
+        } catch {
+            guard session == generation, self.context == context else { return }
+            let issue = failure(error)
+            invalidateCandidates()
+            switch issue {
+            case .signInRequired, .membershipInactive, .notPurchaser:
+                seatUpdate = .idle
+                _ = reject(issue)
+            case .refreshRequired:
+                seatUpdate = .reviewRequired
+                await verifyMembership()
+                guard session == generation, self.context == context else { return }
+                if verificationFailed {
+                    if let denial = state.issue, denial == .signInRequired || denial == .membershipInactive {
+                        _ = reject(denial)
+                    }
+                } else { _ = reject(.refreshRequired) }
+            default:
+                // The request may have committed. Only a *new* entitlement read
+                // and its candidate list can settle it. Never retry the write.
+                pendingSeatChange = change
+                seatUpdate = .checking
+                await verifyMembership()
+            }
         }
     }
 

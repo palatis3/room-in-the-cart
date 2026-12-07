@@ -61,6 +61,11 @@ struct BatchCookingWeekView: View {
         WorkingForm {
             if authorized {
                 if review == nil {
+                    if saved == nil {
+                        WorkingRecordHeading(dinnerText("Cook twice for the week"),
+                            detail: dinnerText("Choose two cooking days, then count dinners and lunches for each day. Check both batches before adding groceries."),
+                            systemImage: "frying.pan")
+                    }
                     DatePicker(dinnerText("Week starting"), selection: $start, displayedComponents: .date)
                         .environment(\.timeZone, model.shop.flatMap { TimeZone(identifier: $0.basis.timeZoneIdentifier) } ?? .current)
                 }
@@ -273,7 +278,11 @@ private struct BatchWeekResult: View {
             let status = unchanged.contains(false) ? nil : reconciliation(cooks)
             Section {
                 Text(dinnerText(saved ? "Saved cooking plan" : "Review cooking plan"))
-                    .font(.headline).accessibilityAddTraits(.isHeader)
+                    .marketJournalTitle(.title2).accessibilityAddTraits(.isHeader)
+                if !saved {
+                    Text(dinnerText("Confirming adds the two cooking sessions and their ingredient amounts. Record what you actually cooked later."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
                 if let shop = model.shop, shop.id == proposal.shopID {
                     JournalSourceLabel(kind: .shoppingList, title: shop.title)
                 }

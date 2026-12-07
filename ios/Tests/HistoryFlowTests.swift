@@ -59,6 +59,100 @@ import CoreDomain
         XCTAssertEqual(model.selectedPeriod, service.saved)
     }
 
+    func testPeriodAccessLossDuringPreparationCancelsOnlyThePaidWrite() async throws {
+        let (model, service, store, _) = try await setup()
+        model.beginPeriod()
+        model.periodDraft?.title = "Week at home"
+        model.periodDraft?.budget = "100"
+        model.reviewPeriod()
+        model.approved = true
+        XCTAssertTrue(model.canApply)
+        var checks = 0
+        await model.applyReviewed(permitsPeriod: {
+            checks += 1
+            return checks == 1
+        })
+        XCTAssertEqual(checks, 2)
+        XCTAssertNil(model.periodDraft)
+        XCTAssertNil(model.reviewed)
+        XCTAssertFalse(model.approved)
+        XCTAssertTrue(service.periodSends.isEmpty)
+        let state = await store.read()
+        XCTAssertTrue(state.pending.isEmpty)
+        await model.openPeriod(service.saved.periodId)
+        XCTAssertEqual(model.selectedPeriod, service.saved)
+        enterObservation(model)
+        model.approved = true
+        await model.applyReviewed(permitsPeriod: { false })
+        XCTAssertEqual(service.observationSends.count, 1)
+    }
+
+    func testSeatLossAfterStagingPeriodRequiresFreshAuthorityAndExplicitRetry() async throws {
+        let (model, service, store, _) = try await setup()
+        model.beginPeriod()
+        model.periodDraft?.title = "Week at home"
+        model.periodDraft?.budget = "100"
+        model.reviewPeriod()
+        model.approved = true
+        var checks = 0
+        await model.applyReviewed(permitsPeriod: {
+            checks += 1
+            return checks < 3
+        })
+        let staged = await store.read()
+        let original = try XCTUnwrap(staged.pending.first)
+        XCTAssertNil(model.pending)
+        XCTAssertNil(model.periodDraft)
+        XCTAssertTrue(model.hasUnresolvedWrite)
+        XCTAssertTrue(service.periodSends.isEmpty)
+        service.authorizationError = ClientError.service(status: 403, code: "membership_inactive", correlationID: nil, retryAfter: nil)
+        await model.load()
+        XCTAssertNil(model.pending)
+        await model.retry()
+        XCTAssertTrue(service.periodSends.isEmpty)
+        service.authorizationError = nil
+        await model.load()
+        XCTAssertEqual(model.pending, original)
+        XCTAssertTrue(service.periodSends.isEmpty)
+        await model.retry()
+        XCTAssertEqual(service.periodSends.count, 1)
+        XCTAssertFalse(model.hasUnresolvedWrite)
+    }
+
+    func testClosingPeriodDraftLeavesApprovedManualPriceIntact() async throws {
+        let (model, service, _, _) = try await setup()
+        model.beginPeriod()
+        model.periodDraft?.title = "Next week"
+        enterObservation(model)
+        model.approved = true
+        XCTAssertTrue(model.canApply)
+        model.discardPaidResults()
+        XCTAssertNil(model.periodDraft)
+        XCTAssertTrue(model.canApply)
+        await model.applyReviewed(permitsPeriod: { false })
+        XCTAssertEqual(service.observationSends.count, 1)
+        XCTAssertTrue(service.periodSends.isEmpty)
+    }
+
+    func testUnavailablePriceSearchClearsPaidFiltersAndKeepsSeparatelyOpenedRecords() async throws {
+        let (model, service, _, _) = try await setup()
+        let row = try service.observation()
+        service.pricePages[nilKey] = .init(observations: [row], nextCursor: row.id)
+        await model.openObservation(row.id)
+        await model.openPeriod(service.saved.periodId)
+        await model.loadPriceHistory()
+        model.filter.store = row.store
+        XCTAssertEqual(model.filteredObservations, [row])
+        service.priceError = ClientError.service(status: 503, code: "billing_unavailable", correlationID: nil, retryAfter: nil)
+        await model.loadPriceHistory()
+        XCTAssertTrue(model.authorized)
+        XCTAssertEqual(model.filter, HistoryPriceFilter())
+        XCTAssertTrue(model.observations.isEmpty)
+        XCTAssertNil(model.observationCursor)
+        XCTAssertEqual(model.selectedObservation?.id, row.id)
+        XCTAssertEqual(model.selectedPeriod, service.saved)
+    }
+
     func testSameBasketRoundsWholePacksAndKeepsMismatchedEvidenceUnpriced() throws {
         func row(_ store: String, grams: Int, cents: Int, currency: String) throws -> HistoryPriceObservation {
             try .init(shopId: shop, itemName: "Beans", packLabel: "Beans", usablePack: .init(amount: .init(numerator: grams, denominator: 1),

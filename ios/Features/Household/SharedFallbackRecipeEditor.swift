@@ -59,32 +59,59 @@ struct SharedFallbackRecipeEditor: View {
     var body: some View {
         WorkingForm {
             Section {
-                TextField(ht("Meal name"), text: $draft.title)
-                    .focused($input, equals: .title).accessibilityIdentifier("fallback.recipe.title")
-                TextField(ht("Portions"), text: $draft.portions).keyboardType(.numberPad)
-                    .focused($input, equals: .portions).accessibilityIdentifier("fallback.recipe.portions")
-                TextField(sharedRecoveryText("Preparation notes"), text: $draft.notes, axis: .vertical)
-                    .focused($input, equals: .notes)
-                TextField(fallbackText("Recipe source URL"), text: $draft.sourceURL).keyboardType(.URL)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled().focused($input, equals: .url)
-                TextField(fallbackText("Meal exclusions, one per line"), text: $draft.exclusions, axis: .vertical)
-                    .focused($input, equals: .restrictions)
+                WorkingField(ht("Meal name"), onTitleTap: { input = .title }) {
+                    TextField(ht("Meal name"), text: $draft.title, prompt: Text(""))
+                        .focused($input, equals: .title).accessibilityIdentifier("fallback.recipe.title")
+                        .frame(minHeight: 44)
+                }
+                WorkingField(ht("Portions"), onTitleTap: { input = .portions }) {
+                    TextField(ht("Portions"), text: $draft.portions, prompt: Text("")).keyboardType(.numberPad)
+                        .focused($input, equals: .portions).accessibilityIdentifier("fallback.recipe.portions")
+                        .frame(minHeight: 44)
+                }
+                WorkingField(sharedRecoveryText("Preparation notes"), onTitleTap: { input = .notes }) {
+                    TextField(sharedRecoveryText("Preparation notes"), text: $draft.notes, prompt: Text(""), axis: .vertical)
+                        .focused($input, equals: .notes)
+                        .frame(minHeight: 44)
+                }
+                WorkingField(fallbackText("Recipe source URL"), onTitleTap: { input = .url }) {
+                    TextField(fallbackText("Recipe source URL"), text: $draft.sourceURL, prompt: Text("")).keyboardType(.URL)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled().focused($input, equals: .url)
+                        .frame(minHeight: 44)
+                }
+                WorkingField(fallbackText("Meal exclusions, one per line"), onTitleTap: { input = .restrictions }) {
+                    TextField(fallbackText("Meal exclusions, one per line"), text: $draft.exclusions, prompt: Text(""), axis: .vertical)
+                        .focused($input, equals: .restrictions)
+                        .frame(minHeight: 44)
+                }
             }
             ForEach(draft.ingredients) { snapshot in
                 let row = dinnerDraftBinding(snapshot, in: $draft.ingredients)
                 let id = snapshot.id
                 Section(ht("Ingredient")) {
-                    TextField(ht("Ingredient"), text: row.name)
-                        .focused($input, equals: .ingredient(id)).accessibilityIdentifier("fallback.recipe.ingredient")
-                    TextField(ht("Ingredient quantity"), text: row.amount)
-                        .focused($input, equals: .quantity(id)).accessibilityIdentifier("fallback.recipe.quantity")
+                    WorkingField(ht("Ingredient"), onTitleTap: { input = .ingredient(id) }) {
+                        TextField(ht("Ingredient"), text: row.name, prompt: Text(""))
+                            .focused($input, equals: .ingredient(id)).accessibilityIdentifier("fallback.recipe.ingredient")
+                            .frame(minHeight: 44)
+                    }
+                    WorkingField(ht("Ingredient quantity"), onTitleTap: { input = .quantity(id) }) {
+                        TextField(ht("Ingredient quantity"), text: row.amount, prompt: Text(""))
+                            .focused($input, equals: .quantity(id)).accessibilityIdentifier("fallback.recipe.quantity")
+                            .frame(minHeight: 44)
+                    }
                     Picker(sharedRecoveryText("Unit"), selection: row.unit) {
                         ForEach(UnitOfMeasure.allCases, id: \.self) { unit in Text(dinnerUnit(unit)).tag(unit) }
                     }
-                    TextField(fallbackText("Ingredient exclusions, one per line"), text: row.exclusions, axis: .vertical)
-                        .focused($input, equals: .exclusions(id))
-                    TextField(sharedRecoveryText("Preparation notes"), text: row.notes, axis: .vertical)
-                        .focused($input, equals: .preparation(id))
+                    WorkingField(fallbackText("Ingredient exclusions, one per line"), onTitleTap: { input = .exclusions(id) }) {
+                        TextField(fallbackText("Ingredient exclusions, one per line"), text: row.exclusions, prompt: Text(""), axis: .vertical)
+                            .focused($input, equals: .exclusions(id))
+                            .frame(minHeight: 44)
+                    }
+                    WorkingField(sharedRecoveryText("Preparation notes"), onTitleTap: { input = .preparation(id) }) {
+                        TextField(sharedRecoveryText("Preparation notes"), text: row.notes, prompt: Text(""), axis: .vertical)
+                            .focused($input, equals: .preparation(id))
+                            .frame(minHeight: 44)
+                    }
                     if draft.ingredients.count > 1 {
                         Button(pTr("Remove"), role: .destructive) { draft.ingredients.removeAll { $0.id == id } }
                     }
@@ -92,10 +119,16 @@ struct SharedFallbackRecipeEditor: View {
             }
             Button(sharedRecoveryText("Add an ingredient")) { draft.ingredients.append(.init()) }
             Section {
-                TextField(fallbackText("Total preparation minutes"), text: $draft.elapsed).keyboardType(.numberPad)
-                    .focused($input, equals: .elapsed)
-                TextField(sharedRecoveryText("Required lead time in minutes"), text: $draft.lead).keyboardType(.numberPad)
-                    .focused($input, equals: .lead)
+                WorkingField(fallbackText("Total preparation minutes"), onTitleTap: { input = .elapsed }) {
+                    TextField(fallbackText("Total preparation minutes"), text: $draft.elapsed, prompt: Text("")).keyboardType(.numberPad)
+                        .focused($input, equals: .elapsed)
+                        .frame(minHeight: 44)
+                }
+                WorkingField(sharedRecoveryText("Required lead time in minutes"), onTitleTap: { input = .lead }) {
+                    TextField(sharedRecoveryText("Required lead time in minutes"), text: $draft.lead, prompt: Text("")).keyboardType(.numberPad)
+                        .focused($input, equals: .lead)
+                        .frame(minHeight: 44)
+                }
             } footer: { Text(sharedRecoveryText("Leave an unknown time blank.")) }
             if validationFailed { Text(fallbackText("Check the name, portions, ingredients, source and preparation times.")) }
             Button(fallbackText("Review recipe for this household")) {

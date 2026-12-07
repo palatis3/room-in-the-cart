@@ -54,6 +54,11 @@ final class FamilyDecisionTests: XCTestCase {
         XCTAssertNil(model.cursor)
         await model.open(shopID: shop, id: decision)
         XCTAssertEqual(model.record?.decision, "Keep the filling separate")
+        XCTAssertTrue(model.canReview(.observe(version: 1, text: "Worked well"), shopID: shop, recordID: decision, planning: false))
+        XCTAssertFalse(model.canReview(.promote(version: 1), shopID: shop, recordID: decision, planning: false))
+        XCTAssertTrue(model.canReview(.promote(version: 1), shopID: shop, recordID: decision, planning: true))
+        XCTAssertFalse(model.canReview(.promote(version: 2), shopID: shop, recordID: decision, planning: true))
+        XCTAssertFalse(model.canReview(.promote(version: 1), shopID: UUID(), recordID: decision, planning: true))
 
         // The adult session remains valid, but the server no longer assigns this pickup to them.
         let empty = try JSONEncoder().encode(HistoryOwnedShopPage(shops: [], nextCursor: nil))
@@ -63,6 +68,9 @@ final class FamilyDecisionTests: XCTestCase {
         }
         await model.load()
         XCTAssertTrue(model.shops.isEmpty)
+        XCTAssertFalse(model.hasAssignedShops)
+        XCTAssertFalse(model.canWrite)
+        XCTAssertFalse(model.canReview(.promote(version: 1), shopID: shop, recordID: decision, planning: true))
         XCTAssertNil(model.notice, "A valid refresh with no assigned pickups is not a network error")
         XCTAssertNil(model.record, "Refreshing access must conceal the previously opened decision")
         XCTAssertTrue(model.results.isEmpty, "Prior search snippets must not survive an access refresh")

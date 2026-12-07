@@ -73,17 +73,22 @@ struct SharedRecoveryDeskView: View {
                     }.accessibilityIdentifier("recovery.currentCoverage")
                 }
                 if selectedMealID == nil, model.scope.capabilities.contains("accepted_fallbacks") {
-                    Button(fallbackText("Household fallback recipes")) {
+                    Button {
                         applied = false
                         fallbackSession = FallbackSession(page: page)
+                    } label: {
+                        WorkingRouteLabel(fallbackText("Household fallback recipes"),
+                            detail: fallbackText("Read accepted recipes or compare them with a Household seat."), systemImage: "books.vertical")
                     }.accessibilityIdentifier("recovery.fallbackLibrary")
+                    if !meals.isEmpty {
+                        Text(sharedRecoveryText("Enter a replacement yourself"))
+                            .font(.system(.title3, design: .serif, weight: .semibold))
+                            .foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                    }
                 }
                 ForEach(meals) { meal in
                     Button { selection = Selection(meal: meal, page: page); applied = false } label: {
-                        VStack(alignment: .leading) {
-                            Text(verbatim: meal.title).font(.headline)
-                            Text(verbatim: sharedMealScheduleText(meal.day, locale: .current))
-                        }
+                        WorkingRouteLabel(meal.title, detail: sharedMealScheduleText(meal.day, locale: .current))
                     }
                     .disabled(!meal.needs.contains { $0.priority == "required" } || model.pending != nil)
                     .accessibilityIdentifier("recovery.meal." + meal.id.uuidString)
@@ -211,7 +216,9 @@ private struct SharedRecoveryEditor: View {
         WorkingForm {
             if allowed {
                 Section {
-                    Text(verbatim: target.title).font(.headline)
+                    WorkingRecordHeading(target.title,
+                        detail: sharedRecoveryText("Review the replacement before changing the shared meal. The placed order stays the same."),
+                        systemImage: "arrow.triangle.2.circlepath")
                     LabeledContent(sharedRecoveryText("Scheduled day"), value: sharedMealScheduleText(target.day, locale: .current))
                     LabeledContent(sharedRecoveryText("Scheduled time zone"), value: target.zone ?? ht("Unknown"))
                     LabeledContent(sharedRecoveryText("Meal deadline"), value: target.due.flatMap { SharedMealDeadline(at: $0, zone: target.zone ?? "UTC").display(locale: .current) } ?? ht("Unknown"))
@@ -234,10 +241,16 @@ private struct SharedRecoveryEditor: View {
                         }
                     }.accessibilityIdentifier("recovery.method")
                     if draft.repeatID == nil {
-                        TextField(sharedRecoveryText("Replacement meal"), text: $draft.title)
-                            .focused($input, equals: .title).accessibilityIdentifier("recovery.title")
-                        TextField(sharedRecoveryText("Preparation notes"), text: $draft.notes, axis: .vertical)
-                            .focused($input, equals: .notes)
+                        WorkingField(sharedRecoveryText("Replacement meal"), onTitleTap: { input = .title }) {
+                            TextField(sharedRecoveryText("Replacement meal"), text: $draft.title, prompt: Text(""))
+                                .focused($input, equals: .title).accessibilityIdentifier("recovery.title")
+                                .frame(minHeight: 44)
+                        }
+                        WorkingField(sharedRecoveryText("Preparation notes"), onTitleTap: { input = .notes }) {
+                            TextField(sharedRecoveryText("Preparation notes"), text: $draft.notes, prompt: Text(""), axis: .vertical)
+                                .focused($input, equals: .notes)
+                                .frame(minHeight: 44)
+                        }
                     } else { Text(verbatim: draft.title).font(.headline) }
                 }
                 ForEach(draft.ingredients) { row in
@@ -250,12 +263,18 @@ private struct SharedRecoveryEditor: View {
                     }.accessibilityIdentifier("recovery.addIngredient")
                 }
                 Section {
-                    TextField(sharedRecoveryText("Remaining preparation minutes"), text: $draft.remaining).keyboardType(.numberPad)
-                        .focused($input, equals: .remaining)
-                        .accessibilityIdentifier("recovery.remaining")
+                    WorkingField(sharedRecoveryText("Remaining preparation minutes"), onTitleTap: { input = .remaining }) {
+                        TextField(sharedRecoveryText("Remaining preparation minutes"), text: $draft.remaining, prompt: Text("")).keyboardType(.numberPad)
+                            .focused($input, equals: .remaining)
+                            .accessibilityIdentifier("recovery.remaining")
+                            .frame(minHeight: 44)
+                    }
                     if draft.repeatID == nil {
-                        TextField(sharedRecoveryText("Required lead time in minutes"), text: $draft.lead).keyboardType(.numberPad)
-                        .focused($input, equals: .lead)
+                        WorkingField(sharedRecoveryText("Required lead time in minutes"), onTitleTap: { input = .lead }) {
+                            TextField(sharedRecoveryText("Required lead time in minutes"), text: $draft.lead, prompt: Text("")).keyboardType(.numberPad)
+                                .focused($input, equals: .lead)
+                                .frame(minHeight: 44)
+                        }
                     } else {
                         LabeledContent(sharedRecoveryText("Required lead time in minutes"), value: draft.lead.isEmpty ? ht("Unknown") : draft.lead)
                     }
@@ -298,10 +317,16 @@ private struct SharedRecoveryEditor: View {
         let value = row.wrappedValue
         Section {
             if draft.repeatID == nil {
-                TextField(ht("Ingredient"), text: row.name)
-                    .focused($input, equals: .ingredient(value.id)).accessibilityIdentifier("recovery.ingredient")
-                TextField(ht("Ingredient quantity"), text: row.literal)
-                    .focused($input, equals: .quantity(value.id)).accessibilityIdentifier("recovery.quantity")
+                WorkingField(ht("Ingredient"), onTitleTap: { input = .ingredient(value.id) }) {
+                    TextField(ht("Ingredient"), text: row.name, prompt: Text(""))
+                        .focused($input, equals: .ingredient(value.id)).accessibilityIdentifier("recovery.ingredient")
+                        .frame(minHeight: 44)
+                }
+                WorkingField(ht("Ingredient quantity"), onTitleTap: { input = .quantity(value.id) }) {
+                    TextField(ht("Ingredient quantity"), text: row.literal, prompt: Text(""))
+                        .focused($input, equals: .quantity(value.id)).accessibilityIdentifier("recovery.quantity")
+                        .frame(minHeight: 44)
+                }
                 Picker(sharedRecoveryText("Unit"), selection: row.unit) {
                     ForEach(UnitOfMeasure.allCases, id: \.self) { unit in Text(dinnerUnit(unit)).tag(unit) }
                 }
@@ -319,6 +344,9 @@ private struct SharedRecoveryEditor: View {
             }.flatMap(\.exclusions) + value.exclusions
             if !restrictions.isEmpty {
                 LabeledContent(ht("Ingredient exclusions"), value: Array(Set(restrictions)).sorted().joined(separator: ", "))
+            }
+            if value.matched.isEmpty {
+                Text(sharedRecoveryText("No food matched yet. Select only food you’ve checked.")).font(.subheadline).foregroundStyle(Theme.secondary)
             }
             ForEach(page.sourceOptions, id: \.sourceId) { source in
                 Toggle(isOn: Binding(get: { row.wrappedValue.matched.contains(source.sourceId) }, set: { selected in

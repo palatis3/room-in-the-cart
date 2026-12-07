@@ -6,6 +6,7 @@ struct HouseholdSettingsView: View {
     @ObservedObject var model: HouseholdModel
     var continuesAfterWorkspaceLock = false
     var showsMembershipDiscovery = false
+    var adultSetupOnly = false
     @State private var visibleEntry: UUID?
     @State private var openedPantry: PantrySheet?
     #if DEBUG && CONTRIBUTOR_CAPTURE_UI_FIXTURE
@@ -129,10 +130,11 @@ struct HouseholdSettingsView: View {
         WorkingForm {
             if let scope = model.projection, !scope.enrolled {
                 Section { Text(ht("Access has ended. Choose an available workspace.")) }
-            } else if model.projection == nil, model.configured {
+            } else if model.projection == nil, model.configured, !model.locked {
                 Section {
-                    Text(ht("Your lists and meal plans stay on this iPhone when you join."))
-                        .foregroundStyle(Theme.secondary)
+                    WorkingRecordHeading(ht("Join or create a household"),
+                        detail: ht("Your lists and meal plans stay on this iPhone when you join."),
+                        systemImage: "person.2")
                 }
             }
             if !model.configured {
@@ -151,7 +153,13 @@ struct HouseholdSettingsView: View {
                 }
             } else if model.identity == nil {
                 Section(ht("Adult sign-in")) {
+                    Text(ht(model.emailOTPEnabled
+                        ? "Have an invitation? Sign in as an adult, then enter the code and check your role."
+                        : "Use an adult account saved on this iPhone. Enter your invitation code after you connect."))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("household.adultJoinGuide")
                     Button(ht("Resume saved account")) { Task { await model.unlock() } }
+                        .accessibilityIdentifier("household.resumeAccount")
                     if model.emailOTPEnabled {
                         Picker(ht("Account access"), selection: $model.creatingAdultAccount) {
                             Text(ht("Sign in")).tag(false)
@@ -187,6 +195,9 @@ struct HouseholdSettingsView: View {
                         }
                     } else {
                         Text(ht("Email sign-in is unavailable. You can still use your private shopping tools."))
+                        Text(ht("No saved account? Use a device where you can sign in, or get help below."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                            .accessibilityIdentifier("household.noSavedAccount")
                     }
                     if let notice = model.notice { Text(notice).accessibilityIdentifier("household.notice") }
                 }
@@ -341,8 +352,13 @@ struct HouseholdSettingsView: View {
                                     .accessibilityIdentifier("sharedShop.storeQuotes")
                             }
                         }
-                        if projection.capabilities.contains("meal_proposals") {
-                            NavigationLink(ht("Propose a meal move")) { SharedMealMovesView(household: model) }
+                        if model.canOpenSharedDinnerPlanning {
+                            NavigationLink {
+                                DinnerSharedPlanningEntry(household: model)
+                            } label: {
+                                WorkingRouteLabel(ht("Shared meal plan"),
+                                    detail: ht("Dinner ideas, dates and proposed changes"), systemImage: "calendar")
+                            }.accessibilityIdentifier("household.sharedMealPlan")
                         }
                     }
                     if let lifecycle = model.lifecycle {
@@ -389,7 +405,7 @@ struct HouseholdSettingsView: View {
                     }
                 }
             }
-            if model.projection?.grantId == nil {
+            if !adultSetupOnly, model.projection?.grantId == nil {
                 Section(GuardianCopy.text("Child sign-in")) {
                     GuardianChildEntryButton(household: model)
                 }

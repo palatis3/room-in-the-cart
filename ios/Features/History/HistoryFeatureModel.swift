@@ -35,7 +35,12 @@ enum HistoryReviewedWrite: Equatable {
 
 @MainActor final class HistoryFeatureModel: ObservableObject {
     @Published var observationDraft = HistoryObservationDraft() { didSet { cancelReview() } }
-    @Published var periodDraft: HistoryPeriodDraft? { didSet { cancelReview() } }
+    @Published var periodDraft: HistoryPeriodDraft? {
+        didSet {
+            // Expiring a period draft must not interrupt a separately reviewed manual price.
+            if case .period = reviewed { cancelReview() }
+        }
+    }
     @Published var approved = false
     @Published var filter = HistoryPriceFilter()
     @Published private(set) var ownedShops: [HistoryOwnedShop] = []
@@ -118,9 +123,12 @@ enum HistoryReviewedWrite: Equatable {
         return period.period.shopIds.allSatisfy { owned.contains($0.lowercased()) }
     }
     var canApply: Bool { canEdit && reviewed != nil && approved }
+    func matchesMembership(_ context: MembershipContext?) -> Bool {
+        guard authorized, let scope, let context else { return false }
+        return context.householdID == scope.householdID && context.purchaserID == scope.memberID
+    }
     func canReadPaidHistory(context: MembershipContext?, snapshot: MembershipSnapshot?, at now: Date) -> Bool {
-        guard authorized, let scope, let context, let snapshot, context.householdID == scope.householdID,
-              context.purchaserID == scope.memberID, snapshot.householdID == scope.householdID else { return false }
+        guard matchesMembership(context), let scope, let snapshot, snapshot.householdID == scope.householdID else { return false }
         return snapshot.hasPaidAccess(for: scope.memberID, now: now)
     }
     func discardPaidResults() {
@@ -132,6 +140,10 @@ enum HistoryReviewedWrite: Equatable {
         if periodAnalysis != nil {
             periodAnalysis = nil
             selectedPeriod = nil
+        }
+        if periodDraft != nil {
+            periodDraft = nil
+            notice = HistoryCopy.text("Planning access changed. Check your access before starting another draft.")
         }
     }
     var filteredObservations: [HistoryPriceObservation] { authorized ? observations.filter(filter.matches) : [] }
@@ -223,7 +235,7 @@ enum HistoryReviewedWrite: Equatable {
         do {
             let page = try await service.priceObservations(cursor: cursor)
             guard live(start) else { return }
-            guard permitsResults() else { discardPaidResults(); return }
+            guard permitsResults() else { planningUnavailable(); return }
             try validatePage(ids: page.observations.map(\.id), existing: more ? observations.map(\.id) : [], next: page.nextCursor, cursor: cursor, seen: seenPriceCursors)
             priceLoad = .loaded
             observations += page.observations; observationCursor = page.nextCursor; if let cursor { seenPriceCursors.insert(cursor) }; notice = nil
@@ -283,7 +295,9 @@ enum HistoryReviewedWrite: Equatable {
         do {
             if analyze {
                 let value = try await service.budgetPeriod(periodID: id)
-                guard live(start), permitsAnalysis() else { return }; periodAnalysis = value
+                guard live(start) else { return }
+                guard permitsAnalysis() else { planningUnavailable(); return }
+                periodAnalysis = value
                 analyzedPeriodID = id
                 let subtotal: HistoryPermittedSubtotal
                 switch value {
@@ -298,7 +312,8 @@ enum HistoryReviewedWrite: Equatable {
                 }
                 if let sourceID, let source = subtotal.shops.first(where: { $0.shopId == sourceID }) {
                     let record = try await service.historyFinancialRecord(shopID: sourceID)
-                    guard live(start), permitsAnalysis(), analyzedPeriodID == id else { return }
+                    guard live(start), analyzedPeriodID == id else { return }
+                    guard permitsAnalysis() else { planningUnavailable(); return }
                     guard record.shopID == UUID(uuidString: sourceID), record.version == source.sourceVersion,
                           record.currency == source.currency else {
                         periodAnalysis = nil; selectedPeriod = nil
@@ -384,8 +399,11 @@ enum HistoryReviewedWrite: Equatable {
         }
         catch { cancelReview(); notice = HistoryCopy.text("Check the period dates, time zone, budget, assigned shops and reservation evidence before reviewing.") }
     }
-    func applyReviewed() async {
+    func applyReviewed(permitsPeriod: () -> Bool = { true }) async {
         guard canApply, let action = reviewed, let epoch = storeEpoch else { return }
+        // A seat can expire during preparation. An ordinary price observation only
+        // needs its own shopper checks. Keep existing retries on their original path.
+        if case .period = action, !permitsPeriod() { planningUnavailable(); return }
         busy = true; defer { busy = false }; let start = generation; notice = nil
         do {
             let value: HistoryPendingWrite
@@ -394,8 +412,15 @@ enum HistoryReviewedWrite: Equatable {
             case .period(let period, let revision): value = .period(try await service.prepareBudgetPeriod(period, baseRevision: revision))
             }
             guard live(start), reviewed == action, approved else { return }
+            if case .period = action, !permitsPeriod() { planningUnavailable(); return }
             try await store.save(value, expectedEpoch: epoch)
             guard live(start) else { return }; pending = value; hasUnresolvedWrite = true; cancelReview()
+            if case .period = action, !permitsPeriod() {
+                // The original intent is durable. Reauthorize before revealing or retrying it.
+                pending = nil
+                planningUnavailable()
+                return
+            }
             await deliver(value, start: start, epoch: epoch)
         } catch { if live(start) { cancelReview(); await fail(error) } }
     }
@@ -468,6 +493,11 @@ enum HistoryReviewedWrite: Equatable {
     private func validatePage(ids: [String], existing: [String], next: String?, cursor: String?, seen: Set<String>) throws {
         guard Set(ids).count == ids.count, Set(ids).isDisjoint(with: existing), next == nil || (next != cursor && !seen.contains(next!) && ids.contains(next!)) else { throw ClientError.invalidResponse }
     }
+    private func planningUnavailable() {
+        discardPaidResults()
+        notice = HistoryCopy.text("Check your planning access for this household. Your authorized saved raw records remain available.")
+    }
+
     private func fail(_ error: Error) async {
         switch error as? ClientError {
         case .sessionNeeded, .accessEnded:
@@ -475,9 +505,8 @@ enum HistoryReviewedWrite: Equatable {
         case .cancelled: break
         case .service(let status, let code, _, _):
             if code == "membership_inactive" || code == "billing_unavailable" {
-                priceLoad = .idle
-                observations = []; observationCursor = nil; periodAnalysis = nil; selectedPeriod = nil; periodDraft = nil; pending = nil; cancelReview()
-                notice = HistoryCopy.text("History analysis and period planning need a current Household membership. Your authorized saved raw records remain available.")
+                if case .period = pending { pending = nil }
+                planningUnavailable()
             } else if status == 403 || status == 404 {
                 invalidate(); notice = HistoryCopy.text("This record is unavailable in your current access. Refresh your household before trying again.")
             } else if status == 409 {

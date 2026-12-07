@@ -6,11 +6,11 @@ import HouseholdClient
 enum HouseholdSettingsDestination: Hashable { case membership, adultSetup }
 
 enum MembershipOrigin {
-    case settings, household, help, priorStaples, rotations, dinners, example, comparison
+    case settings, household, help, priorStaples, rotations, dinners, example, comparison, basket
 
     var isDinnerPlanning: Bool {
         switch self {
-        case .dinners, .rotations, .comparison, .example: true
+        case .dinners, .rotations, .comparison, .example, .basket: true
         case .settings, .household, .help, .priorStaples: false
         }
     }
@@ -25,6 +25,7 @@ enum MembershipOrigin {
         case .dinners: mtr("Back to dinners")
         case .example: mtr("Back to the example")
         case .comparison: mtr("Return to dinner comparison")
+        case .basket: mtr("Back to three dinners")
         }
     }
 }
@@ -135,7 +136,8 @@ struct MembershipEntryView: View {
                             .task(id: catalogRevision) {
                                 let revision = catalogRevision
                                 guard scenePhase == .active else { return }
-                                guard let productID = MembershipConfiguration.fromBundle().productID else {
+                                let configuration = MembershipConfiguration.fromBundle()
+                                guard configuration.isReady, let productID = configuration.productID else {
                                     checkingCatalog = false
                                     return
                                 }
@@ -145,35 +147,14 @@ struct MembershipEntryView: View {
                                 checkingCatalog = false
                             }
                             .onChange(of: scenePhase) { _, _ in requestCatalogRefresh() }
-                    } else if origin.isDinnerPlanning {
-                        DinnerMembershipSummary {
-                            if membership.failure {
-                                Text(mtr("Annual offer unavailable"))
-                                    .accessibilityIdentifier("membership.storefrontGuidance")
-                            } else {
-                                ProgressView(mtr("Checking your household access…"))
-                            }
-                        }
-                        if !typeSize.isAccessibilitySize { freeButton.buttonStyle(MembershipReturnButtonStyle()) }
-                        if membership.failure { verificationRetry }
-                    } else if membership.failure {
-                        MembershipHeading(title: mtr("Membership needs verification"), symbol: "arrow.clockwise")
-                        verificationRetry
-                        freeButton.buttonStyle(MembershipReturnButtonStyle())
                     } else {
                         MembershipHeading(title: mtr("Your planning access"), symbol: "person.crop.circle")
-                        ProgressView(mtr("Checking your household access…"))
-                        freeButton.buttonStyle(MembershipReturnButtonStyle())
-                    }
-                    if household.membershipSession != nil {
-                        Divider()
-                        MembershipFreeTools()
-                        if origin.isDinnerPlanning {
-                            Text(mtr("Save a private dinner rotation and review the groceries it adds."))
+                        if membership.failure {
+                            MembershipNotice { verificationRetry }
                         } else {
-                            MembershipBenefits()
+                            ProgressView(mtr("Checking your household access…"))
                         }
-                        if origin != .example { MembershipSampleLink() }
+                        MembershipFreeTools()
                     }
                     if household.membershipSession == nil {
                         Divider()
@@ -183,15 +164,7 @@ struct MembershipEntryView: View {
                     MembershipLegalLinks(configuration: .fromBundle())
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if typeSize.isAccessibilitySize, household.membershipSession == nil || origin.isDinnerPlanning {
-                        freeButton
-                            .buttonStyle(MembershipReturnButtonStyle())
-                            .frame(maxWidth: 560)
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 8)
-                            .frame(maxWidth: .infinity)
-                            .background(.bar)
-                    }
+                    freeButton.membershipExit()
                 }
                 .navigationTitle(tr("Household membership"))
                 .navigationBarTitleDisplayMode(.inline)
@@ -207,97 +180,71 @@ struct MembershipEntryView: View {
             .buttonStyle(PrimaryAction()).disabled(household.busy)
     }
 
-    @ViewBuilder private var dinnerCatalog: some View {
-        DinnerMembershipSummary {
-            if scenePhase == .active, let catalogOffer, catalogOffer.canQuoteNewSubscription() {
-                Text(String(format: mtr("%@ per year"), catalogOffer.displayPrice))
-                    .monospacedDigit().accessibilityIdentifier("membership.catalogPrice")
-            } else if checkingCatalog {
-                ProgressView(mtr("Checking the App Store price…"))
-            } else if catalogOffer != nil {
-                Text(mtr("Annual offer unavailable"))
-                    .accessibilityIdentifier("membership.storefrontGuidance")
-            } else {
-                Text(mtr("App Store price unavailable"))
-                    .accessibilityIdentifier("membership.priceGuidance")
-            }
-        }
-        if !typeSize.isAccessibilitySize { freeButton.buttonStyle(MembershipReturnButtonStyle()) }
-        if !checkingCatalog {
-            if let catalogOffer, catalogOffer.canQuoteNewSubscription(), scenePhase == .active {
+    @ViewBuilder private var catalog: some View {
+        if scenePhase == .active, let offer = catalogOffer, offer.canQuoteNewSubscription() {
+            MembershipPlanPanel {
+                Text(String(format: mtr("%@ per year"), offer.displayPrice))
+                    .font(.title2.bold()).monospacedDigit()
+                    .accessibilityIdentifier("membership.catalogPrice")
                 Text(mtr("Open your household to check whether you can subscribe at this App Store price."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
-            } else if catalogOffer?.storefrontCountryCode == "MEX" {
-                Text(mtr("Free planning is available in Mexico. Open your household to check your planning access."))
-                    .font(.subheadline).foregroundStyle(Theme.secondary)
-            } else if catalogOffer == nil, MembershipConfiguration.fromBundle().productID != nil {
-                retryCatalogPrice
             }
-        }
-        Text(mtr("Save a private dinner rotation and review the groceries it adds."))
-        if origin != .example { MembershipSampleLink() }
-        MembershipAccessNotes()
-    }
-
-    @ViewBuilder private var standardCatalog: some View {
-        MembershipHeading(title: mtr("Plan dinners together"), symbol: "person.2")
-        MembershipPlanPanel {
-            if scenePhase == .active, let catalogOffer, catalogOffer.canQuoteNewSubscription() {
-                Text(String(format: mtr("Household · %@ per year for up to two named adult planners"), catalogOffer.displayPrice))
-                    .font(.headline).accessibilityIdentifier("membership.catalogPrice")
-                Text(mtr("Open your household to check whether you can subscribe at this App Store price."))
-                    .font(.subheadline).foregroundStyle(Theme.secondary)
-            } else {
-                Text(mtr("Household Annual includes up to two named adult planners."))
-                    .font(.headline).accessibilityIdentifier("membership.annualSeats")
-            }
-            MembershipPlanningJobs()
-            MembershipSampleLink()
-            if checkingCatalog {
-                ProgressView(mtr("Checking the App Store price…"))
-            } else if let catalogOffer, !catalogOffer.canQuoteNewSubscription() {
-                Text(catalogOffer.storefrontCountryCode == "MEX"
-                     ? mtr("Free planning is available in Mexico. Open your household to check your planning access.")
-                     : mtr("New annual subscriptions are unavailable on this storefront. You can keep planning for free."))
-                    .font(.subheadline).foregroundStyle(Theme.secondary)
-                    .accessibilityIdentifier("membership.storefrontGuidance")
-            } else if catalogOffer == nil {
-                Text(household.membershipEntryRoute.priceGuidance)
-                    .font(.subheadline).foregroundStyle(Theme.secondary)
-                    .accessibilityIdentifier("membership.priceGuidance")
-                if MembershipConfiguration.fromBundle().productID != nil {
-                    retryCatalogPrice
+        } else if checkingCatalog {
+            ProgressView(mtr("Checking the App Store price…"))
+        } else {
+            MembershipNotice {
+                if let offer = catalogOffer {
+                    Text(offer.storefrontCountryCode == "MEX"
+                         ? mtr("Free planning is available in Mexico. Open your household to check your planning access.")
+                         : mtr("New annual subscriptions are unavailable on this storefront. You can keep planning for free."))
+                        .accessibilityIdentifier("membership.storefrontGuidance")
+                } else {
+                    Text(household.membershipEntryRoute.priceGuidance)
+                        .accessibilityIdentifier("membership.priceGuidance")
+                    if MembershipConfiguration.fromBundle().isReady { retryCatalogPrice }
                 }
             }
-            MembershipAccessNotes()
         }
     }
 
     private var householdEntry: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if origin.isDinnerPlanning {
-                dinnerCatalog
-            } else {
-                standardCatalog
-            }
-            MembershipFreeTools()
-            if !origin.isDinnerPlanning, !typeSize.isAccessibilitySize {
-                freeButton.buttonStyle(MembershipReturnButtonStyle())
-            }
-            switch household.membershipEntryRoute {
-            case .signIn:
-                householdSetup(mtr("Sign in to check my offer")).buttonStyle(PrimaryAction())
-            case .chooseHousehold:
-                householdSetup(mtr("Choose a household")).buttonStyle(PrimaryAction())
-            case .savedAccountOnly:
-                householdSetup(mtr("Saved adult account options")).buttonStyle(MembershipReturnButtonStyle())
-            case .unavailable:
-                EmptyView()
-            }
+            MembershipIntro(origin: origin)
+            catalog
             if household.membershipEntryRoute != .unavailable {
-                Text(mtr("To restore a purchase, open the household with the adult account that bought the subscription."))
-                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                MembershipPlanPanel {
+                    accessLink(.invitation)
+                    Divider()
+                    accessLink(.restore)
+                }
+                adultSetup()
             }
+            if origin != .example { MembershipSampleLink().membershipCard() }
+            MembershipAccessNotes()
+            MembershipFreeTools()
+        }
+    }
+
+    private func accessLink(_ task: MembershipAccessTask) -> some View {
+        NavigationLink {
+            MembershipAccessGuide(household: household, task: task) { adultSetup(fromGuide: true) }
+        } label: {
+            MembershipRoute(title: task.title, detail: task.detail)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(task == .restore ? "membership.alreadyPaid" : "membership.adultInvitation")
+    }
+
+    @ViewBuilder private func adultSetup(fromGuide: Bool = false) -> some View {
+        switch household.membershipEntryRoute {
+        case .signIn:
+            householdSetup(mtr("Sign in to Household"), fromGuide: fromGuide).buttonStyle(PrimaryAction())
+        case .chooseHousehold:
+            householdSetup(mtr("Choose a household"), fromGuide: fromGuide).buttonStyle(PrimaryAction())
+        case .savedAccountOnly:
+            householdSetup(mtr("Saved adult account options"), fromGuide: fromGuide).buttonStyle(MembershipReturnButtonStyle())
+        case .unavailable:
+            EmptyView()
         }
     }
 
@@ -313,12 +260,13 @@ struct MembershipEntryView: View {
         catalogRevision = UUID()
     }
 
-    private func householdSetup(_ title: String) -> some View {
+    private func householdSetup(_ title: String, fromGuide: Bool) -> some View {
         Group {
-            if usesSettingsPath {
+            // Keep a view-based guide on the stack when the adult returns from setup.
+            if usesSettingsPath && !fromGuide {
                 NavigationLink(title, value: HouseholdSettingsDestination.adultSetup)
             } else {
-                NavigationLink(title) { HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true) }
+                NavigationLink(title) { HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true, adultSetupOnly: true) }
             }
         }.accessibilityIdentifier("membership.accountOptions")
     }

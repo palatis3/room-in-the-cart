@@ -270,6 +270,38 @@ func sharedWeekMeals(_ meals: [SharedMealOccurrence], starting date: Date) -> [S
     }
 }
 
+/// A grant is per pickup. A seat alone never names a meal planner.
+/// Always allow a shopper to remove the existing grant, even after placement
+/// when the service deliberately returns no roster.
+struct MealPlannerReview: Equatable {
+    let scope: SharedMealChangeScope
+    let target: UUID?
+    let label: String?
+    private let current: UUID?
+    private let revision, grant, authority: Int
+    private let phase: String?
+
+    init?(plan: SharedMealPlan, scope: SharedMealChangeScope, target: UUID?) {
+        guard plan.shopper, plan.shopId == scope.shopID, target != plan.plannerId,
+              plan.phase == nil || plan.phase == "draft" || (plan.phase == "placed" && target == nil) else { return nil }
+        if let target {
+            guard let adult = plan.adults.first(where: { $0.id == target }),
+                  Self.identifiable(adult, in: plan) else { return nil }
+            label = adult.label
+        } else { label = nil }
+        self.scope = scope; self.target = target; current = plan.plannerId
+        revision = plan.shopRevision; grant = plan.grantRevision; authority = plan.authorityEpoch; phase = plan.phase
+    }
+
+    static func identifiable(_ adult: SharedMealPlan.Adult, in plan: SharedMealPlan) -> Bool {
+        func key(_ label: String) -> String {
+            label.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").lowercased()
+        }
+        let name = key(adult.label)
+        return !name.isEmpty && !plan.adults.contains { $0.id != adult.id && key($0.label) == name }
+    }
+}
+
 struct SharedMealMovesView: View {
     @ObservedObject var household: HouseholdModel
     var onReviewOpened: () -> Void = {}
@@ -285,8 +317,12 @@ struct SharedMealMovesView: View {
     @State private var busy = false
     @State private var notice: String?
     @State private var showingChanges = false
-    @State private var confirmingAccess = false
+    @State private var accessReview: MealPlannerReview?
+    @State private var moveLookup: UUID?
     @State private var dismissingMove: SharedMealPlan.Move?
+    var weekAccess = SharedWeekAccess()
+    @State private var weekRefresh = UUID()
+    @State private var deniedSeat: SharedWeekSeat?
 
     private var context: HouseholdBootstrap? {
         guard !household.locked, let scope = household.projection, scope.grantId == nil,
@@ -296,11 +332,13 @@ struct SharedMealMovesView: View {
     private var bindingID: SharedMealChangeScope? { household.sharedMealChangeScope }
     var body: some View {
         WorkingForm {
-            NavigationLink(ht("Household dinner ideas")) { SharedMealIdeasView(household: household) }
-            Button(ht("Guest, ingredient, and serving-group proposals")) { showingChanges = true }
             if let plan, let bindingID, reviewedScope == bindingID,
                plan.shopId == context?.shopId.flatMap(UUID.init(uuidString:)), plan.shopper == (context?.role == "shopper") {
                 Section(dinnerText("This week")) {
+                    WorkingRecordHeading(ht("Shared meal dates"),
+                        detail: ht(plan.shopper ? "Open a dinner to check portions and decisions. Review proposed dates below."
+                            : "Open a dinner to see its details and decisions. Only the shopper can change the list."),
+                        systemImage: "calendar")
                     DatePicker(dinnerText("Week starting"), selection: $weekStart, displayedComponents: .date)
                         .environment(\.timeZone, mealCalendar().timeZone)
                     HStack {
@@ -330,28 +368,21 @@ struct SharedMealMovesView: View {
                         }
                     }
                 }
-                if plan.phase == "draft" {
-                    SavedWeekEntry(household: household, scope: bindingID, start: weekStart)
-                        .id(SharedWeekRepeatIdentity(scope: bindingID, week: sharedMealDay(weekStart),
-                            shopRevision: plan.shopRevision, grantRevision: plan.grantRevision))
-                }
                 if plan.phase == "draft" || plan.phase == "placed" {
-                    SharedWeekRepeatSection(household: household, plan: plan, scope: bindingID, start: weekStart) {
-                        dismiss(); onReviewOpened()
-                    }.id(SharedWeekRepeatIdentity(scope: bindingID, week: sharedMealDay(weekStart),
-                        shopRevision: plan.shopRevision, grantRevision: plan.grantRevision))
+                    weekTools(plan, scope: bindingID)
                 }
                 if plan.shopper && plan.phase == "placed" && plan.plannerId != nil {
                     Button(weekReviewText("Remove planning access"), role: .destructive) {
-                        selectedAdult = nil; confirmingAccess = true
+                        selectedAdult = nil
+                        accessReview = MealPlannerReview(plan: plan, scope: bindingID, target: nil)
                     }
                 }
                 if plan.phase == nil || plan.phase == "draft" {
                     if plan.shopper {
                         Section(ht("Meal planning access")) {
-                            Text(ht("Choose an adult who can use a named planning seat to see these meals and suggest a different day. Only the shopper can apply changes."))
+                            Text(ht("Choose who can see meals and suggest changes for this pickup. The purchaser assigns their planning seat separately."))
                             if let lifecycle = household.lifecycle, let scope = lifecycle.scope, scope == context,
-                               lifecycle.canAdminister, !plan.meals.isEmpty {
+                               lifecycle.canAdminister, lifecycle.canShare, !plan.meals.isEmpty {
                                 DisclosureGroup(ht("Invite an adult to this dinner")) {
                                     ForEach(plan.meals) { row in
                                         NavigationLink {
@@ -365,10 +396,18 @@ struct SharedMealMovesView: View {
                             }
                             Picker(ht("Planning adult"), selection: $selectedAdult) {
                                 Text(ht("No planning adult")).tag(nil as UUID?)
-                                ForEach(plan.adults) { Text($0.label).tag(Optional($0.id)) }
+                                ForEach(plan.adults) { adult in
+                                    Text(verbatim: adult.label).tag(Optional(adult.id))
+                                        .disabled(!MealPlannerReview.identifiable(adult, in: plan))
+                                }
                             }
-                            Button(ht("Review planning access")) { confirmingAccess = true }
-                                .disabled(selectedAdult == plan.plannerId)
+                            if plan.adults.contains(where: { !MealPlannerReview.identifiable($0, in: plan) }) {
+                                Text(ht("You can’t select adults with matching names. Ask the organizer for help, then refresh the meal plan."))
+                                    .foregroundStyle(Theme.secondary)
+                            }
+                            let review = MealPlannerReview(plan: plan, scope: bindingID, target: selectedAdult)
+                            Button(ht("Review planning access")) { accessReview = review }
+                                .disabled(review == nil)
                         }
                     } else {
                         Section(ht("Propose a meal move")) {
@@ -396,7 +435,9 @@ struct SharedMealMovesView: View {
                                 SharedMealFacts(meal: occurrence.meal)
                                 LabeledContent(ht("Proposed day"), value: sharedMealScheduleText(move.day, locale: locale))
                                 if plan.shopper {
-                                    Button(ht("Review move with shared packs")) { review(move, occurrence, plan) }
+                                    Button(ht("Review move with shared packs")) {
+                                        Task { await review(move, occurrence, plan) }
+                                    }
                                     Button(ht("Dismiss proposed move"), role: .destructive) { dismissingMove = move }
                                 }
                             }
@@ -404,14 +445,27 @@ struct SharedMealMovesView: View {
                     }
                 }
             }
-            if let notice { Text(notice) }
-            if busy { ProgressView() }
-            Button(ht("Refresh meal plan")) { Task { await run() } }
-        }.disabled(busy || context == nil)
+            if let notice { Text(notice).accessibilityIdentifier("household.mealDates.notice") }
+            if busy || moveLookup != nil { ProgressView() }
+            Button(ht("Refresh meal plan")) { Task { await refreshPlan() } }
+            if bindingID != nil {
+                Section {
+                    NavigationLink(ht("Household dinner ideas")) { SharedMealIdeasView(household: household) }
+                    Button(ht("Guest, ingredient, and serving-group proposals")) { showingChanges = true }
+                }
+            }
+        }.disabled(busy || moveLookup != nil || context == nil)
+        .onDisappear { moveLookup = nil }
         .navigationTitle(ht("Shared meal plan"))
         .sheet(isPresented: $showingChanges) { NavigationStack { SharedMealChangesView(household: household, onReviewOpened: { showingChanges = false; dismiss(); onReviewOpened() })
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ht("Close")) { showingChanges = false } } } } }
-        .task(id: bindingID) { plan = nil; notice = nil; await run() }
+        .task(id: weekAccess.deadline(in: household)) { await weekAccess.observeExpiry(in: household) }
+        .task(id: bindingID) {
+            deniedSeat = nil
+            accessReview = nil; dismissingMove = nil; showingChanges = false; moveLookup = nil
+            plan = nil; notice = nil; reviewedScope = nil
+            await run()
+        }
         .onChange(of: day) { _,_ in proposalID = UUID() }
         .onChange(of: occurrenceID) { _,id in
             proposalID = UUID()
@@ -423,14 +477,72 @@ struct SharedMealMovesView: View {
                 if let plan { Task { await run { try await $0.dismissMealMove(move, plan: plan) } } }
             }
         } message: { move in Text(verbatim: sharedMealScheduleText(move.day, locale: locale)) }
-        .confirmationDialog(ht("Change meal planning access?"), isPresented: $confirmingAccess, titleVisibility: .visible) {
-            Button(ht("Save planning access")) {
-                if let plan { Task { await run { try await $0.changeMealPlanner(selectedAdult, plan: plan) } } }
+        .confirmationDialog(ht("Change meal planning access?"), isPresented: Binding(
+            get: { accessReview != nil }, set: { if !$0 { accessReview = nil } }
+        ), titleVisibility: .visible, presenting: accessReview) { reviewed in
+            Button(ht("Save planning access"), role: reviewed.target == nil ? .destructive : nil) {
+                Task {
+                    guard let plan, let bindingID, selectedAdult == reviewed.target,
+                          MealPlannerReview(plan: plan, scope: bindingID, target: selectedAdult) == reviewed else { return }
+                    await run { try await $0.changeMealPlanner(reviewed.target, plan: plan) }
+                }
             }
-        } message: {
-            Text(selectedAdult.flatMap { id in plan?.adults.first(where: { $0.id == id })?.label } ?? ht("No planning adult"))
+        } message: { reviewed in
+            if let label = reviewed.label {
+                Text(verbatim: label + " · " + ht("Only this adult can plan this pickup with you. The purchaser manages seats separately."))
+            } else {
+                Text(ht("The other planner will lose meal access for this pickup. Their planning seat stays the same."))
+            }
         }
     }
+    @ViewBuilder private func weekTools(_ menu: SharedMealPlan, scope: SharedMealChangeScope) -> some View {
+        if let seat = weekAccess.seat(in: household), deniedSeat != seat {
+            let key = SharedWeekRepeatIdentity(scope: scope, week: sharedMealDay(weekStart),
+                shopRevision: menu.shopRevision, grantRevision: menu.grantRevision, seat: seat, refresh: weekRefresh)
+            if menu.phase == "draft" {
+                SavedWeekEntry(household: household, scope: scope, start: weekStart, denied: { denyWeekAccess(key) })
+                    .id(key)
+            }
+            SharedWeekRepeatSection(household: household, plan: menu, scope: scope, start: weekStart,
+                                    isCurrent: { weekIsCurrent(key) }, denied: { denyWeekAccess(key) }) {
+                dismiss(); onReviewOpened()
+            }.id(key)
+        } else {
+            Text(savedWeekText("A planning seat is needed to change or repeat a saved week. Check your seat, then refresh the meal plan."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+                .accessibilityIdentifier("savedWeek.seatNotice")
+        }
+    }
+
+    private func weekIsCurrent(_ key: SharedWeekRepeatIdentity) -> Bool {
+        key.scope == bindingID && key.refresh == weekRefresh && key.week == sharedMealDay(weekStart) &&
+            plan?.shopRevision == key.shopRevision && plan?.grantRevision == key.grantRevision &&
+            key.seat == weekAccess.seat(in: household) && deniedSeat != key.seat
+    }
+
+    private func denyWeekAccess(_ key: SharedWeekRepeatIdentity) {
+        guard weekIsCurrent(key) else { return }
+        // A denial on either endpoint invalidates both paid projections, never the shopper’s ordinary menu.
+        deniedSeat = key.seat
+        Task {
+            guard key.scope == bindingID, key.seat == deniedSeat else { return }
+            await weekAccess.verify(in: household)
+        }
+    }
+
+    @MainActor private func refreshPlan() async {
+        guard let current = bindingID, !busy else { return }
+        if deniedSeat != nil || weekAccess.seat(in: household) == nil {
+            await weekAccess.verify(in: household)
+        }
+        guard current == bindingID, !Task.isCancelled else { return }
+        await run()
+        guard current == bindingID, !Task.isCancelled else { return }
+        // Retry both lookups even when this pickup and its grant revision did not change.
+        weekRefresh = UUID()
+        deniedSeat = nil
+    }
+
     @MainActor private func run(_ action: ((HouseholdService) async throws -> Void)? = nil) async {
         guard let scope = context, let id = scope.shopId.flatMap(UUID.init(uuidString:)), let service = household.service,
               let binding = bindingID, action == nil || reviewedScope == binding else { return }
@@ -442,14 +554,19 @@ struct SharedMealMovesView: View {
             reviewedScope = binding; plan = fresh; selectedAdult = fresh.plannerId; notice = nil
         } catch {
             guard binding == bindingID else { return }
-            plan = nil; notice = ht("Meal planning access or the plan changed. Refresh to check your current access and proposals.")
+            plan = nil; accessReview = nil
+            notice = SharedPlanningAccess.notice(for: error) ?? ht("Meal planning access or the plan changed. Refresh to check your current access and proposals.")
         }
     }
-    private func review(_ move: SharedMealPlan.Move, _ occurrence: SharedMealOccurrence, _ plan: SharedMealPlan) {
-        guard let reviewedScope, reviewedScope == bindingID,
-              let model = household.sharedShop, model.canManage, model.pending == nil, !model.editing,
-              let shop = model.shop, UUID(uuidString: shop.shopId) == plan.shopId, shop.shopRevision == plan.shopRevision,
-              shop.authorityEpoch == plan.authorityEpoch else {
+    @MainActor private func review(_ move: SharedMealPlan.Move, _ occurrence: SharedMealOccurrence, _ plan: SharedMealPlan) async {
+        guard let reviewedScope, reviewedScope == bindingID, plan.shopper, !busy, moveLookup == nil else { return }
+        let lookup = UUID()
+        moveLookup = lookup
+        defer { if moveLookup == lookup { moveLookup = nil } }
+        let loaded = await household.reviewableMealShop(reviewedScope, shopID: plan.shopId,
+            revision: plan.shopRevision, authority: plan.authorityEpoch)
+        guard moveLookup == lookup, reviewedScope == bindingID else { return }
+        guard let model = loaded, model.shop?.meals?.contains(occurrence) == true else {
             notice = ht("Return to the shared shop and refresh or finish the current edit first."); return
         }
         model.beginEditing()
@@ -464,6 +581,8 @@ private struct SharedWeekRepeatIdentity: Hashable {
     let scope: SharedMealChangeScope
     let week: String
     let shopRevision, grantRevision: Int
+    let seat: SharedWeekSeat
+    let refresh: UUID
 }
 
 private struct SharedWeekRepeatSection: View {
@@ -471,6 +590,8 @@ private struct SharedWeekRepeatSection: View {
     let plan: SharedMealPlan
     let scope: SharedMealChangeScope
     let start: Date
+    let isCurrent: () -> Bool
+    let denied: () -> Void
     let openShop: () -> Void
     @State private var series: SharedRepeatSeries?
     @State private var receiptMenu: SharedMealPlan?
@@ -484,7 +605,7 @@ private struct SharedWeekRepeatSection: View {
     @State private var openReview = false
     @Environment(\.locale) private var locale
 
-    private var current: Bool { household.sharedMealChangeScope == scope && !Task.isCancelled }
+    private var current: Bool { isCurrent() && household.sharedMealChangeScope == scope && !Task.isCancelled }
     private var week: String { sharedMealDay(start) }
     private var candidates: [SharedMealOccurrence] {
         guard let previous = mealCalendar().date(byAdding: .day, value: -7, to: start) else { return [] }
@@ -616,13 +737,20 @@ private struct SharedWeekRepeatSection: View {
         do {
             let fresh = try await service.sharedRepeatWeek(shopID: scope.shopID, week: week)
             try await display(fresh, using: service)
-        } catch {
-            guard current else { return }
-            receiptMenu = nil; series = nil; loaded = false
-            if case ClientError.service(let status, _, _, _) = error, [403,404].contains(status) { failed = false }
-            else { failed = true }
-        }
+        } catch { handleFailure(error) }
     }
+
+    private func handleFailure(_ error: Error) {
+        guard current else { return }
+        receiptMenu = nil; series = nil; loaded = false; confirmStop = false
+        if case ClientError.service(403, "membership_inactive", _, _) = error {
+            selections = [:]; openReview = false
+            denied()
+        } else if case ClientError.service(let status, _, _, _) = error, [403, 404].contains(status) {
+            failed = false
+        } else { failed = true }
+    }
+
     @MainActor private func stage() async {
         guard current, let service = household.service, !working, !selections.isEmpty else { return }
         let choices = candidates.compactMap { source in
@@ -632,7 +760,7 @@ private struct SharedWeekRepeatSection: View {
         do {
             let fresh = try await service.stageRepeatWeek(id: requestID, week: week, plan: plan, selections: choices)
             try await display(fresh, using: service)
-        } catch { if current { failed = true; loaded = false } }
+        } catch { handleFailure(error) }
     }
     @MainActor private func stop() async {
         guard current, !working, let series, let service = household.service else { return }
@@ -640,9 +768,10 @@ private struct SharedWeekRepeatSection: View {
         do {
             let stopped = try await service.stopRepeatWeek(series, plan: plan)
             try await display(stopped, using: service)
-        } catch { if current { failed = true; loaded = false } }
+        } catch { handleFailure(error) }
     }
     @MainActor private func display(_ fresh: SharedRepeatSeries?, using service: HouseholdService) async throws {
+        guard current else { return }
         var menu: SharedMealPlan?
         if let fresh, !fresh.receipts.isEmpty {
             // Read the menu after the receipt so another adult's removal or later edit is visible.
@@ -678,17 +807,14 @@ private struct SharedWeekRepeatSection: View {
     }
 
     @MainActor private func reviewableShop(matching menu: SharedMealPlan) async -> HouseholdShopModel? {
-        guard current, menu.shopper, let model = household.sharedShop, model.canManage,
-              !model.editing, !model.busy, model.pending == nil else { return nil }
-        if model.shop?.shopRevision != menu.shopRevision { await model.load() }
-        guard current, household.sharedShop === model, model.canManage, !model.editing, !model.busy,
-              model.pending == nil, let shop = model.shop, shop.phase == "draft",
-              UUID(uuidString: shop.shopId) == scope.shopID, shop.shopRevision == menu.shopRevision,
-              shop.authorityEpoch == menu.authorityEpoch else { return nil }
-        return model
+        guard current, menu.shopper else { return nil }
+        let shop = await household.reviewableMealShop(scope, shopID: menu.shopId,
+            revision: menu.shopRevision, authority: menu.authorityEpoch)
+        return current ? shop : nil
     }
 
     @MainActor private func show(_ edit: SharedMealEdit, in model: HouseholdShopModel) {
+        guard current else { return }
         model.beginEditing()
         guard model.editing else { failed = true; return }
         model.draft.mealEdit = edit
@@ -701,7 +827,7 @@ private struct SharedWeekCostDetails: View {
     let mealScope: SharedMealChangeScope
     let planID: UUID
     @Environment(\.scenePhase) private var scene
-    @EnvironmentObject private var membership: MembershipCoordinator
+    var weekAccess = SharedWeekAccess()
     @State private var costs: SharedWeekCosts?
     @State private var loaded: StoreQuoteScope?
     @State private var failed = false
@@ -709,7 +835,7 @@ private struct SharedWeekCostDetails: View {
 
     private var scope: StoreQuoteScope? {
         guard scene == .active, household.sharedMealChangeScope == mealScope,
-              membership.model(for: household.membershipSession)?.hasPaidAccess == true else { return nil }
+              weekAccess.seat(in: household) != nil else { return nil }
         return household.storeQuoteScope
     }
     var body: some View {
@@ -734,6 +860,7 @@ private struct SharedWeekCostDetails: View {
             else { Text(ht("Shared week costs are unavailable.")) }
         }
         .navigationTitle(ht("Shared week costs")).privacySensitive()
+        .task(id: weekAccess.deadline(in: household)) { await weekAccess.observeExpiry(in: household) }
         .task(id: scope) { await load() }
         .refreshable { await load() }
     }
@@ -780,6 +907,12 @@ private struct SharedWeekCostDetails: View {
             let result = try await service.sharedWeekCosts(shopID: mealScope.shopID, planID: planID)
             guard !Task.isCancelled, token == request, expected == scope else { return }
             costs = result; loaded = expected
-        } catch { if token == request, !Task.isCancelled { failed = true } }
+        } catch {
+            guard token == request, !Task.isCancelled, expected == scope else { return }
+            failed = true
+            if case ClientError.service(403, "membership_inactive", _, _) = error {
+                await weekAccess.verify(in: household)
+            }
+        }
     }
 }

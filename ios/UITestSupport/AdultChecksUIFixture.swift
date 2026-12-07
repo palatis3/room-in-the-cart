@@ -188,6 +188,9 @@ private final class CheckFixtureServer: @unchecked Sendable {
                   let timestamp = body["answeredAt"] as? String, rows[index]["answeredAt"] as? String == timestamp
             else { throw ClientError.invalidResponse }
             rows[index]["reviewed"] = true
+        case "withdraw":
+            guard let index = rows.firstIndex(where: { $0["id"] as? String == id }) else { throw ClientError.invalidResponse }
+            rows.remove(at: index)
         default: throw ClientError.invalidResponse
         }
     }

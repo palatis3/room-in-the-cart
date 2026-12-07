@@ -167,6 +167,11 @@ private struct FamilyDecisionServiceView: View {
             PickupDecisionsLink(shopID: localShopID, fromFamily: true, reviewForHousehold: model.canWrite ? { input in
                 draft = input; editing = true
             } : nil)
+            Section {
+                WorkingRecordHeading(fd("Decisions for your shops"),
+                    detail: fd("Only the assigned shopper can open a decision, record one or update its outcome. Notes on this iPhone stay private unless you save a shared copy."),
+                    systemImage: "checklist")
+            }
             if editing && chosenShop == nil { Text(fd("Choose a shared shop, then review the copy before saving it.")) }
             if model.busy { ProgressView(fd("Checking decision records…")) }
             if let notice = model.notice { Text(notice) }
@@ -179,16 +184,26 @@ private struct FamilyDecisionServiceView: View {
                 }
             }
             Section(fd("Shared shop for this record")) {
-                Picker(fd("Shared shop"), selection: $chosenShop) {
-                    Text(fd("Choose a shop")).tag(nil as UUID?)
-                    ForEach(model.shops) { shop in
-                        let date = serviceDate(shop.createdAt)?.formatted(date: .abbreviated,time: .shortened) ?? shop.createdAt
-                        Text(verbatim: "\(date) · \(shop.id.suffix(8))").tag(UUID(uuidString: shop.id))
+                if model.hasAssignedShops {
+                    Picker(fd("Shared shop"), selection: $chosenShop) {
+                        Text(fd("Choose a shop")).tag(nil as UUID?)
+                        ForEach(model.shops) { shop in
+                            Text(verbatim: HistoryCopy.shop(shop)).tag(UUID(uuidString: shop.id))
+                        }
                     }
+                } else if !model.busy && model.notice == nil {
+                    Text(fd("No assigned shops in this selection. Choose another shop or open your private pickup decisions above."))
+                        .accessibilityIdentifier("history.noAssignedDecisions")
                 }
                 if model.shopCursor != nil { Button(fd("More shops")) { Task { await model.moreShops() } } }
                 NavigationLink(HistoryCopy.text("Choose shared shop")) { HouseholdShopSelector(household: household) }
-                Button(fd("Refresh decision access")) { Task { await model.load() } }
+                Button(fd("Refresh decision access")) {
+                    Task {
+                        if !permitsResults { await membership.model(for: household.membershipSession)?.verifyMembership() }
+                        await model.load()
+                    }
+                }
+                .frame(minHeight: 44)
             }
             if let shopID = chosenShop, model.shops.contains(where: { UUID(uuidString:$0.id) == shopID }) {
                 Section(fd("Free saved decisions")) {
@@ -218,41 +233,28 @@ private struct FamilyDecisionServiceView: View {
                     }.disabled(!model.canWrite || (try? draft.validate()) == nil)
                 }
             }
-            Section(fd("Search household decisions")) {
-                if let shop = model.searchShopID {
-                    LabeledContent(fd("Searching shared shop"), value: String(shop.uuidString.suffix(8)))
-                } else {
-                    Text(fd("Search covers the shops you can currently search. The shop for a saved reference does not filter these results."))
+            if model.hasAssignedShops, permitsResults {
+                decisionSearch
+            } else if model.hasAssignedShops {
+                Section(fd("Search household decisions")) {
+                    Text(fd("A planning seat lets you search your assigned shops and keep preferences for later. You can still open a saved decision by its ID."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
-                TextField(fd("Filter by dish"), text: $dish)
-                TextField(fd("Filter by product"), text: $product)
-                TextField(fd("Filter by occasion"), text: $occasion)
-                Button(fd("Search decisions")) { search() }.disabled(!permitsResults)
-                if !permitsResults {
-                    Text(HistoryCopy.text("History search and lasting preferences require an active adult planning seat. Saved decisions can still be opened."))
-                }
-                ForEach(permitsResults ? model.results : []) { result in
-                    Button { Task { await model.open(shopID: result.shopId, id: result.id) } } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(verbatim: result.decision).font(.headline).foregroundStyle(Theme.ink)
-                            if let context = result.dish ?? result.product ?? result.occasion {
-                                Text(verbatim: context).font(.subheadline).foregroundStyle(Theme.secondary)
-                            }
-                            Text(result.scope == .lasting ? fd("Retained for future review") : fd("Applies to this pickup"))
-                            if let date = serviceDate(result.recordedAt) {
-                                Text(verbatim: date.formatted(date: .abbreviated, time: .shortened))
-                            }
-                            LabeledContent(fd("Shared shop"), value: String(result.shopId.uuidString.suffix(8)))
-                        }
-                    }
-                }
-                if permitsResults && model.searched && model.results.isEmpty { Text(fd("No matching decisions.")) }
-                if permitsResults && model.cursor != nil { Button(fd("More decisions")) { search(more: true) } }
             }
             if let record = model.record { detail(record) }
         }
         .disabled(model.busy)
-        .onChange(of: permitsResults) { _, allowed in if !allowed { model.forgetSearch() } }
+        .onChange(of: permitsResults) { _, allowed in
+            if !allowed {
+                model.forgetSearch()
+                if case .promote = confirming?.action { confirming = nil }
+            }
+        }
+        .onChange(of: model.busy) { _, busy in
+            if !busy, let chosenShop, !model.shops.contains(where: { UUID(uuidString: $0.id) == chosenShop }) {
+                self.chosenShop = nil
+            }
+        }
         .onChange(of: [dish,product,occasion]) { _,_ in model.forgetSearch() }
         .onChange(of: chosenShop) { _,_ in
             retryToRemove = nil
@@ -275,7 +277,11 @@ private struct FamilyDecisionServiceView: View {
         .sheet(item: $confirming) { review in
             NavigationStack {
                 JournalList {
-                    LabeledContent(fd("Shared shop"), value: review.shopID.uuidString)
+                    if let shop = model.shops.first(where: { UUID(uuidString: $0.shopId) == review.shopID }) {
+                        LabeledContent(fd("Shared shop"), value: HistoryCopy.shop(shop))
+                    } else {
+                        LabeledContent(fd("Shared shop"), value: review.shopID.uuidString)
+                    }
                     switch review.action {
                     case .create(let input):
                         Text(decisionKind(input.kind))
@@ -291,15 +297,49 @@ private struct FamilyDecisionServiceView: View {
                     }
                     Button(fd("Confirm shared change")) {
                         confirming = nil
-                        Task { await model.save(shopID: review.shopID, recordID: review.recordID, action: review.action) }
+                        Task {
+                            await model.save(shopID: review.shopID, recordID: review.recordID, action: review.action,
+                                             permitsPlanning: { permitsResults })
+                        }
                     }
                     .buttonStyle(PrimaryAction())
-                    .disabled(!model.canWrite)
+                    .disabled(!model.canReview(review.action, shopID: review.shopID, recordID: review.recordID, planning: permitsResults))
                 }.navigationTitle(fd("Review shared change"))
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { confirming = nil } } }
             }
         }
     }
+    private var decisionSearch: some View {
+        Section(fd("Search household decisions")) {
+            if let shop = model.searchShopID {
+                LabeledContent(fd("Searching shared shop"), value: String(shop.uuidString.suffix(8)))
+            } else {
+                Text(fd("Search includes all shops assigned to you, regardless of the shop chosen for a saved decision."))
+            }
+            TextField(fd("Filter by dish"), text: $dish)
+            TextField(fd("Filter by product"), text: $product)
+            TextField(fd("Filter by occasion"), text: $occasion)
+            Button(fd("Search decisions")) { search() }.disabled(!permitsResults)
+            ForEach(model.results) { result in
+                Button { Task { await model.open(shopID: result.shopId, id: result.id) } } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: result.decision).font(.headline).foregroundStyle(Theme.ink)
+                        if let context = result.dish ?? result.product ?? result.occasion {
+                            Text(verbatim: context).font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
+                        Text(result.scope == .lasting ? fd("Retained for future review") : fd("Applies to this pickup"))
+                        if let date = serviceDate(result.recordedAt) {
+                            Text(verbatim: date.formatted(date: .abbreviated, time: .shortened))
+                        }
+                        LabeledContent(fd("Shared shop"), value: String(result.shopId.uuidString.suffix(8)))
+                    }
+                }
+            }
+            if permitsResults && model.searched && model.results.isEmpty { Text(fd("No matching decisions.")) }
+            if permitsResults && model.cursor != nil { Button(fd("More decisions")) { search(more: true) } }
+        }
+    }
+
     @ViewBuilder private func detail(_ record: FamilyDecisionRecord) -> some View {
         Section(fd("Decision details")) {
             Text(decisionKind(record.kind)).font(.headline)
@@ -320,17 +360,17 @@ private struct FamilyDecisionServiceView: View {
                     confirming = .init(shopID: record.shopId, recordID: record.id, action: .observe(version:record.version,text:observation))
                 }.disabled(!model.canWrite || cleanDecisionField(observation) == nil || observation.utf16.count > 500)
             }
-            if record.kind == .preference, household.mealPreferenceScope?.administer == true {
-                HouseholdMealPreferencesLink(household: household, source: record)
-            }
-            if record.kind == .preference && record.scope == .oneShop {
-                if !permitsResults {
-                    Text(fd("Keeping a preference for future pickups requires an active adult planning seat."))
-                        .font(.footnote).foregroundStyle(Theme.secondary)
+            if record.kind == .preference {
+                if household.mealPreferenceScope?.administer == true {
+                    // Ordinary household editing stays available independently of importing this decision.
+                    HouseholdMealPreferencesLink(household: household, source: permitsResults ? record : nil)
                 }
-                Button(fd("Review keeping this preference")) {
-                    confirming = .init(shopID: record.shopId, recordID: record.id, action: .promote(version:record.version))
-                }.disabled(!model.canWrite)
+                if record.scope == .oneShop, permitsResults {
+                    Button(fd("Review keeping this preference")) {
+                        confirming = .init(shopID: record.shopId, recordID: record.id, action: .promote(version:record.version))
+                    }
+                    .disabled(!model.canWrite).frame(minHeight: 44)
+                }
             }
         }
     }

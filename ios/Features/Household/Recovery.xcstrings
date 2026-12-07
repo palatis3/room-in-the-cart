@@ -1326,6 +1326,91 @@
           }
         }
       }
+    },
+    "Check each agreement to continue, or cancel to keep the current meal.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check each agreement to continue, or cancel to keep the current meal."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirma cada acuerdo para continuar o cancela para conservar la comida actual."
+          }
+        }
+      }
+    },
+    "Enter a replacement yourself": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a replacement yourself"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingresa un reemplazo por tu cuenta"
+          }
+        }
+      }
+    },
+    "No food matched yet. Select only food you’ve checked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No food matched yet. Select only food you’ve checked."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay alimentos vinculados. Elige solo los que hayas revisado."
+          }
+        }
+      }
+    },
+    "Review the replacement before changing the shared meal. The placed order stays the same.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review the replacement before changing the shared meal. The placed order stays the same."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa el reemplazo antes de cambiar la comida compartida. El pedido que hiciste queda igual."
+          }
+        }
+      }
+    },
+    "Saving changes the meal plan. It won’t place an order or send new cooking instructions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving changes the meal plan. It won’t place an order or send new cooking instructions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al guardar se actualiza el plan de comidas. No se hace un pedido ni se envían nuevas instrucciones de cocina."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

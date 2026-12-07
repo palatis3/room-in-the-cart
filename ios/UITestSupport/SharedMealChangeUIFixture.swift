@@ -482,6 +482,7 @@ private final class S17FixtureProtocol: URLProtocol {
 }
 struct S17SharedMealFixtureRoot: View {
     @StateObject private var state = S17FixtureState()
+    @StateObject private var membership = S17FixtureState.recoveryMembership()
     @State private var shopperMode = ProcessInfo.processInfo.arguments.contains("--shopper-meal-seed") || ProcessInfo.processInfo.arguments.contains("--shared-meal-deadline-fixture")
     @State private var directSeed = ProcessInfo.processInfo.arguments.contains("--shopper-meal-seed")
     @State private var directShopReview = ProcessInfo.processInfo.arguments.contains("--shared-meal-deadline-fixture")
@@ -516,7 +517,12 @@ struct S17SharedMealFixtureRoot: View {
                 }.id(shopperMode ? (directSeed ? "shopper-seed":"shopper") : "planner")
             } else if let failure = state.failure { Text(failure).accessibilityIdentifier("fixture.failure") }
             else { ProgressView("Opening isolated shared meal fixture") }
-        }.task { await state.start() }
+        }
+        .environmentObject(membership)
+        .task {
+            await state.start()
+            if let shopper = state.shopper { membership.bind(to: shopper) }
+        }
     }
 }
 

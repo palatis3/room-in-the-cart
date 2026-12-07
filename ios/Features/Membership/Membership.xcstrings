@@ -47,7 +47,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plan anual para que hasta dos adultos designados puedan planear"
+            "value": "Plan anual para hasta dos adultos designados"
           }
         }
       }
@@ -132,7 +132,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quienes planean proponen comidas. Solo la persona encargada de la compra aprueba cambios en la lista."
+            "value": "Quienes planean proponen cenas. Solo quien hace la compra aprueba cambios en la lista."
           }
         }
       }
@@ -154,6 +154,7 @@
       }
     },
     "Plan dinners by hand, save one dinner and compare two store quotes you enter.": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -164,7 +165,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Planea cenas manualmente, guarda una cena y compara dos cotizaciones de tiendas que ingreses."
+            "value": "Planea tus cenas, guarda una para repetirla y compara precios que anotaste en dos tiendas."
           }
         }
       }
@@ -1121,7 +1122,6 @@
       }
     },
     "You": {
-      "comment": "The signed-in adult shown beside their own account or verified household role when no display name is available.",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -1235,7 +1235,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Qué incluye la membresía Household"
+            "value": "Qué incluye la membresía del hogar"
           }
         }
       }
@@ -1439,7 +1439,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los alimentos se compran en tu tienda. Household paga las herramientas de planificación."
+            "value": "Los alimentos se compran en tu tienda. El plan del hogar cubre las herramientas de planificación."
           }
         }
       }
@@ -1473,7 +1473,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El acceso a Household está activo"
+            "value": "El acceso al plan del hogar está activo"
           }
         }
       }
@@ -1524,7 +1524,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suscripción Household"
+            "value": "Suscripción del hogar"
           }
         }
       }
@@ -1625,7 +1625,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No hay una suscripción Household verificada"
+            "value": "No hay una suscripción del hogar verificada"
           }
         }
       }
@@ -1761,7 +1761,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se puede comprar una suscripción a Household. Puedes seguir usando las herramientas de planeación gratuitas."
+            "value": "No se puede comprar una suscripción del hogar. Puedes seguir usando las herramientas de planeación gratuitas."
           }
         }
       }
@@ -1914,7 +1914,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suscribirse a Household"
+            "value": "Suscribirse al plan del hogar"
           }
         }
       }
@@ -2101,7 +2101,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se restauró tu membresía Household verificada."
+            "value": "Se restauró tu membresía del hogar verificada."
           }
         }
       }
@@ -2236,7 +2236,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El acceso Household está inactivo. Tu trabajo gratuito sigue disponible."
+            "value": "El acceso al plan del hogar está inactivo. Tu trabajo gratuito sigue disponible."
           }
         }
       }
@@ -2542,7 +2542,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ podrá usar las herramientas de planificación de Household."
+            "value": "%@ podrá usar las herramientas de planificación del hogar."
           }
         }
       }
@@ -2559,7 +2559,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ perderá el acceso a las herramientas de planificación de Household."
+            "value": "%@ perderá el acceso a las herramientas de planificación del hogar."
           }
         }
       }
@@ -2933,7 +2933,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ver Household para comparar cenas"
+            "value": "Ver el plan del hogar para comparar cenas"
           }
         }
       }
@@ -3256,7 +3256,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tu suscripción a Household está activa"
+            "value": "Tu suscripción del hogar está activa"
           }
         }
       }
@@ -3852,6 +3852,805 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volver a consultar el precio en App Store"
+          }
+        }
+      }
+    },
+    "Back to three dinners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to three dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a las tres cenas"
+          }
+        }
+      }
+    },
+    "Sign in to Household": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to Household"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar sesión en el hogar"
+          }
+        }
+      }
+    },
+    "Bring back your staples": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring back your staples"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recupera tus productos básicos"
+          }
+        }
+      }
+    },
+    "Keep a dinner rotation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep a dinner rotation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda un menú de cenas"
+          }
+        }
+      }
+    },
+    "Shop once for three dinners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shop once for three dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una compra para tres cenas"
+          }
+        }
+      }
+    },
+    "From dinners to groceries": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From dinners to groceries"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De las cenas a la lista"
+          }
+        }
+      }
+    },
+    "Household Annual": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Household Annual"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan anual del hogar"
+          }
+        }
+      }
+    },
+    "Review staples from an earlier trip and pick what to add. You can always add groceries by hand for free.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review staples from an earlier trip and pick what to add. You can always add groceries by hand for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa los productos básicos de una compra anterior y elige cuáles agregar. Siempre puedes anotarlos a mano gratis."
+          }
+        }
+      }
+    },
+    "Save a set of dinners and choose when to repeat them. You can reuse one dinner for free.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a set of dinners and choose when to repeat them. You can reuse one dinner for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda un grupo de cenas y elige cuándo repetirlas. Puedes volver a usar una cena gratis."
+          }
+        }
+      }
+    },
+    "See which groceries three dinners need together. You can plan individual dinners for free.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See which groceries three dinners need together. You can plan individual dinners for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta qué necesitas comprar para tres cenas. Puedes planear cada cena por separado gratis."
+          }
+        }
+      }
+    },
+    "Compare the groceries for different dinners before you change your plan.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare the groceries for different dinners before you change your plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compara lo que necesitas comprar para distintas cenas antes de cambiar tu plan."
+          }
+        }
+      }
+    },
+    "Save a dinner rotation or plan with another adult. You can keep planning by hand for free.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a dinner rotation or plan with another adult. You can keep planning by hand for free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda un menú para repetirlo o planea con otra persona. Hacer tu propio plan es gratis."
+          }
+        }
+      }
+    },
+    "I have an adult invitation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I have an adult invitation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tengo una invitación para adultos"
+          }
+        }
+      }
+    },
+    "I already paid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I already paid"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya pagué"
+          }
+        }
+      }
+    },
+    "How to join and check your role": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to join and check your role"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo unirte y revisar tu función"
+          }
+        }
+      }
+    },
+    "Find the account that bought the plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find the account that bought the plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identifica la cuenta con la que compraste el plan"
+          }
+        }
+      }
+    },
+    "Use an adult invitation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use an adult invitation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa tu invitación para adultos"
+          }
+        }
+      }
+    },
+    "Open your own adult account. In Household, enter the full invitation code. Check the household name and your role before joining.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open your own adult account. In Household, enter the full invitation code. Check the household name and your role before joining."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre tu propia cuenta de adulto. En Hogar, ingresa el código de invitación completo. Revisa el nombre del hogar y tu función antes de unirte."
+          }
+        }
+      }
+    },
+    "Joining is free. To plan a shared dinner, the payer assigns you a planning seat and the shopper grants access to that shop.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Joining is free. To plan a shared dinner, the payer assigns you a planning seat and the shopper grants access to that shop."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unirte es gratis. Para planear una cena en conjunto, quien paga te asigna un lugar de planificación y quien hace la compra te da acceso a esa compra."
+          }
+        }
+      }
+    },
+    "If the code expired, ask the organizer for a new invitation. Keep the code private.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the code expired, ask the organizer for a new invitation. Keep the code private."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si el código venció, pide otra invitación a quien organiza el hogar. Mantén el código en privado."
+          }
+        }
+      }
+    },
+    "Restore a purchase": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore a purchase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurar una compra"
+          }
+        }
+      }
+    },
+    "Open the adult account and household you used to buy the plan. Choose Restore Purchases in Membership with the same Apple Account.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the adult account and household you used to buy the plan. Choose Restore Purchases in Membership with the same Apple Account."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre la cuenta de adulto y el hogar con los que compraste el plan. En Membresía, elige Restaurar compras con la misma cuenta de Apple."
+          }
+        }
+      }
+    },
+    "If someone else paid, ask them to check your planning seat. Refresh your access in Membership. You don’t need to buy again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If someone else paid, ask them to check your planning seat. Refresh your access in Membership. You don’t need to buy again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si alguien más pagó, pídele que revise tu lugar de planificación. Actualiza tu acceso en Membresía. No necesitas volver a comprar el plan."
+          }
+        }
+      }
+    },
+    "No account saved on this iPhone?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No account saved on this iPhone?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿No tienes una cuenta guardada en este iPhone?"
+          }
+        }
+      }
+    },
+    "Email sign-in is unavailable here. Use a device with your saved adult account or get help signing in.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Email sign-in is unavailable here. Use a device with your saved adult account or get help signing in."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquí no se puede iniciar sesión por correo. Usa un dispositivo donde hayas guardado tu cuenta de adulto o pide ayuda para iniciar sesión."
+          }
+        }
+      }
+    },
+    "Back to membership": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to membership"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a la membresía"
+          }
+        }
+      }
+    },
+    "Try a sample dinner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try a sample dinner"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prueba una cena de ejemplo"
+          }
+        }
+      }
+    },
+    "Tacos or tortilla soup?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tacos or tortilla soup?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Tacos o sopa de tortilla?"
+          }
+        }
+      }
+    },
+    "See what changes on the grocery list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See what changes on the grocery list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ve qué cambia en la lista de compras."
+          }
+        }
+      }
+    },
+    "Send a copy of a list with at least one grocery. Later edits stay private.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send a copy of a list with at least one grocery. Later edits stay private."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envía una copia de una lista con al menos un producto. Los cambios posteriores son privados."
+          }
+        }
+      }
+    },
+    "%@ (you)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (you)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (tú)"
+          }
+        }
+      }
+    },
+    "Adult without a display name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adult without a display name"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Persona adulta sin nombre visible"
+          }
+        }
+      }
+    },
+    "Check planning seats again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check planning seats again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a consultar los lugares de planificación"
+          }
+        }
+      }
+    },
+    "Saving planning access…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving planning access…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardando el acceso para planear…"
+          }
+        }
+      }
+    },
+    "Checking who can plan…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking who can plan…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consultando quién puede planear…"
+          }
+        }
+      }
+    },
+    "Planning access updated.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planning access updated."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se actualizó el acceso para planear."
+          }
+        }
+      }
+    },
+    "We couldn’t confirm the change. Check who can plan before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We couldn’t confirm the change. Check who can plan before trying again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No pudimos confirmar el cambio. Revisa quién puede planear antes de volver a intentarlo."
+          }
+        }
+      }
+    },
+    "The current seats differ from your request. Review them before making another change.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current seats differ from your request. Review them before making another change."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los lugares actuales no coinciden con lo que pediste. Revísalos antes de hacer otro cambio."
+          }
+        }
+      }
+    },
+    "Some adults have matching or missing names. We can’t safely change their seats.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some adults have matching or missing names. We can’t safely change their seats."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltan nombres o hay nombres repetidos. Por seguridad, no podemos cambiar los lugares de esas personas."
+          }
+        }
+      }
+    },
+    "Open this week’s dinners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open this week’s dinners"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir las cenas de esta semana"
+          }
+        }
+      }
+    },
+    "You can still read this recipe": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can still read this recipe"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes seguir leyendo esta receta"
+          }
+        }
+      }
+    },
+    "You can plan by hand for free. For automatic grocery changes, use your free reusable dinner or check your Household planning access.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can plan by hand for free. For automatic grocery changes, use your free reusable dinner or check your Household planning access."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes planear gratis. Para calcular los cambios en la lista, usa la cena que guardaste en el plan gratis o revisa tu acceso al plan del hogar."
+          }
+        }
+      }
+    },
+    "Which nights need rice?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which nights need rice?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué noches hace falta arroz?"
+          }
+        }
+      }
+    },
+    "Wednesday needs 400 g. Tuesday and Thursday each add 300 g. This example leaves your plan alone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wednesday needs 400 g. Tuesday and Thursday each add 300 g. This example leaves your plan alone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se necesitan 400 g para el miércoles. El martes y el jueves suman 300 g cada uno. Este ejemplo no modifica tu plan."
+          }
+        }
+      }
+    },
+    "Check availability again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check availability again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a consultar la disponibilidad"
+          }
+        }
+      }
+    },
+    "Apple charges your Apple Account when you confirm.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple charges your Apple Account when you confirm."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple cobra la suscripción a tu cuenta de Apple cuando confirmas la compra."
+          }
+        }
+      }
+    },
+    "Renews automatically at %@ per year until canceled. Apple may charge in the 24 hours before renewal. Manage or cancel in Apple subscriptions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renews automatically at %@ per year until canceled. Apple may charge in the 24 hours before renewal. Manage or cancel in Apple subscriptions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se renueva automáticamente por %@ al año hasta que la canceles. Apple puede hacer el cobro en las 24 horas previas a la renovación. Administra o cancela el plan en Suscripciones de Apple."
           }
         }
       }

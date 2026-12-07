@@ -180,6 +180,36 @@ import XCTest
         XCTAssertTrue(contains("Respuesta revisada").exists)
     }
 
+    func testCannotCheckKeepsAmountUnknownAndWithdrawalRequiresConfirmation() {
+        launch(spanish: false)
+        openPage()
+        choose("Question", option: "Check one ingredient")
+        choose("Grocery", option: "Arroz integral")
+        tap(app.buttons["adultChecks.send"])
+        counts("1/0/1/0")
+        switchTo("dani")
+        openPage()
+        tap(app.buttons["Can’t check"])
+        XCTAssertTrue(contains("The shopper will know the amount is still unknown.").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields["Amount on hand (optional)"].exists)
+        tap(app.buttons["Send reply"])
+        counts("1/1/2/0")
+        switchTo("shopper")
+        openPage()
+        XCTAssertTrue(contains("The amount at home is still unknown.").waitForExistence(timeout: 5))
+        tap(app.buttons["adultChecks.withdraw"])
+        XCTAssertTrue(contains("This removes the question and any reply").waitForExistence(timeout: 5))
+        tap(app.buttons["Cancel"])
+        counts("1/1/2/0")
+        tap(app.buttons["adultChecks.withdraw"])
+        tap(app.buttons["Withdraw question"])
+        counts("0/0/3/0")
+        XCTAssertTrue(contains("No questions for this trip yet.").waitForExistence(timeout: 5))
+        switchTo("dani")
+        openPage()
+        XCTAssertFalse(contains("Arroz integral").exists)
+    }
+
     func testCookingStepOfferedAndAcceptedInSpanish() {
         app.launchArguments = ["--ui-testing", "--adult-checks-fixture", "--cook-handoff-fixture", "-AppleLanguages", "(es)", "-AppleLocale", "es_MX"]
         app.launch()

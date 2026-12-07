@@ -206,11 +206,13 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                     if model.budgetVisible {
                         Section(dinnerText("Grocery costs")) {
                             if model.basketPrepAccess(), model.localIdeaWorkspaceID != nil, model.phaseProvider(shop.id) == .draft {
-                                DinnerDecisionButton(model: model, title: dinnerPlanText("Three dinners, one basket"), identifier: "dinner.threeNightBasket", systemImage: "basket") {
+                                DinnerDecisionButton(model: model, title: dinnerPlanText("Three dinners, one basket"), identifier: "dinner.threeNightBasket", systemImage: "basket",
+                                    detail: dinnerText(model.paid ? "Pick open nights and review one grocery list." : "Plan one dinner or try a two-dinner example.")) {
                                     ThreeDinnerBasketView(model: model, shop: shop)
                                 }
                             }
-                            DinnerDecisionButton(model: model, title: dinnerText("Price a dinner plan or compare pairings"), identifier: "dinnerPairings", systemImage: "chart.bar") {
+                            DinnerDecisionButton(model: model, title: dinnerText("Price a dinner plan or compare pairings"), identifier: "dinnerPairings", systemImage: "chart.bar",
+                                detail: dinnerText("Compare whole packs with the portions you’ll use.")) {
                                 DinnerScenarioEditor(model: model, shop: shop)
                             }
                             NavigationLink { DinnerQuotesView(model: model) } label: {
@@ -484,7 +486,8 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
 
     private var planningTools: some View {
         Section(dinnerText("Dinner tools")) {
-            DinnerDecisionButton(model: model, title: dinnerText("Choose dinners from last week"), identifier: "dinner.repeatWeek", systemImage: "calendar.badge.clock") {
+            DinnerDecisionButton(model: model, title: dinnerText("Choose dinners from last week"), identifier: "dinner.repeatWeek", systemImage: "calendar.badge.clock",
+                                 detail: dinnerText(model.paid ? "Review dinners and past staples separately." : "Pick meals to repeat and review their groceries.")) {
                 DinnerRepeatWeekView(model: model, initialDate: weekStart)
             }
             if model.paid {
@@ -521,7 +524,9 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     }
 
     private var rotationsLabel: some View {
-        WorkingRouteLabel(dinnerText("Dinner rotations"), detail: dinnerText("Save a named set of dinners with a Household planning seat."),
+        WorkingRouteLabel(dinnerText("Dinner rotations"), detail: dinnerText(model.paid
+                          ? "Set up a repeating menu or plan two cooking sessions."
+                          : "Save a named set of dinners with a Household planning seat."),
                           systemImage: "arrow.triangle.2.circlepath")
     }
 

@@ -1360,7 +1360,7 @@ struct SettingsView: View {
     @ViewBuilder private func householdDestination(_ route: HouseholdSettingsDestination) -> some View {
         switch route {
         case .membership: MembershipEntryView(household: household, usesSettingsPath: true, origin: .settings)
-        case .adultSetup: HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true)
+        case .adultSetup: HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true, adultSetupOnly: true)
         }
     }
 }

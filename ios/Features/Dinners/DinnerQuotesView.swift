@@ -29,12 +29,19 @@ struct DinnerQuotesView: View {
             }
             if let pair, let result, model.budgetVisible {
                 Section(dinnerText("Reviewed trip comparison")) {
+                    WorkingRecordHeading(dinnerText("Compare two complete trips"),
+                        detail: dinnerText("Compare each store on its own. Saving the comparison keeps your current store. You can review a switch separately."),
+                        systemImage: "cart")
                     Text(dinnerText("These are entered observations, not live prices or stock."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     if model.paid {
                         if let coverage = pair.pairedItemCoverage {
                             LabeledContent(dinnerText("Items priced for the same quantity at both stores"),
                                            value: String(coverage.matched) + " / " + (coverage.total.map(String.init) ?? dinnerText("Unknown")))
                         } else { Text(dinnerText("Price coverage by item is unknown for an inclusive total.")).font(.footnote) }
+                    } else {
+                        Text(dinnerText("You can compare both trips for free. A planning seat also lets you check which quantities have prices at both stores."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
                     quoteResult(pair.first, result.first).accessibilityIdentifier("quoteFirstResult")
                     quoteResult(pair.second, result.second).accessibilityIdentifier("quoteSecondResult")
@@ -392,6 +399,11 @@ struct WeeklyCostReviewView: View {
 
     var body: some View {
         WorkingForm {
+            if model.paid {
+                WorkingRecordHeading(dinnerText("Estimate and actual purchases"),
+                    detail: dinnerText("Compare the week you repeated with confirmed private purchases. Missing prices leave the totals incomplete."),
+                    systemImage: "receipt")
+            }
             if receipts.count > 1, let receipt {
                 Picker(dinnerText("Accepted plan"), selection: Binding(get: { receipt.id }, set: { selected = $0 })) {
                     ForEach(receipts) { plan in Text(plan.appliedAt.formatted()).tag(plan.id) }
@@ -417,11 +429,17 @@ struct WeeklyCostReviewView: View {
                 purchaseSection(current, currency: baseline.currency)
                 plannedLines(baseline, current: current)
                 cookedSection(receipt)
-            } else { Text(dinnerText("No saved estimate for this shop.")) }
+            } else if model.paid {
+                Text(dinnerText("No saved estimate for this shop."))
+                Text(dinnerText("Return to Dinners and choose dinners from last week to review a new plan."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            } else {
+                Text(dinnerText("Weekly comparisons need a current planning seat. Your saved grocery receipts are still in History."))
+            }
         }
         .privacySensitive()
         .navigationTitle(dinnerText("Weekly costs and outcomes"))
-        .dinnerAccess(model, budget: true)
+        .dinnerAccess(model, budget: true, keepsOrigin: true)
         .task(id: key) { await load(key) }
     }
 

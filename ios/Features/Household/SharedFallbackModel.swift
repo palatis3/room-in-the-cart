@@ -53,8 +53,12 @@ final class SharedFallbackModel: ObservableObject {
 
     func expireSuggestions() {
         guard !canSuggest else { return }
+        endAssistance()
+    }
+
+    func endAssistance() {
         paidUntil = nil
-        ranking = nil
+        discardRanking()
     }
 
     func refreshAfterBlockingPublication() async {
@@ -130,6 +134,7 @@ final class SharedFallbackModel: ObservableObject {
         do {
             let intent = try await service.prepareFallback(edit, reviewed: reviewed, clientKey: UUID())
             guard current(token), library == reviewed else { throw ClientError.cancelled }
+            if case .accept = edit, !canSuggest { return false }
             try await store.save(intent, expectedEpoch: epoch)
             guard current(token) else { throw ClientError.cancelled }
             pending = intent
@@ -152,12 +157,15 @@ final class SharedFallbackModel: ObservableObject {
     }
 
     private func deliver(_ intent: PendingFallbackWrite, epoch: UUID, token: UUID) async throws {
-        _ = try await service.executeFallback(intent)
+        let receipt = try await service.executeFallback(intent)
         guard current(token) else { throw ClientError.cancelled }
         try await store.complete(intent, expectedEpoch: epoch)
         guard current(token) else { throw ClientError.cancelled }
         pending = nil
         try await refresh(token)
+        // A recovered receipt can predate a later change to this recipe.
+        guard current(token), let library, library.registryRevision == receipt.registryRevision else { return }
+        notice = receipt.accepted ? fallbackText("Recipe accepted for household suggestions.") : fallbackText("Household approval withdrawn.")
     }
 
     /// A failed or stale write remains available for exact retry until the shopper checks the current registry.
@@ -231,6 +239,11 @@ final class SharedFallbackModel: ObservableObject {
             switch failure {
             case .sessionNeeded, .accessEnded:
                 invalidate()
+            case .service(status: 403, code: "membership_inactive", correlationID: _, retryAfter: _):
+                // The library was fetched separately. Losing suggestions does not revoke that read.
+                endAssistance()
+                notice = fallbackText("Refresh to check your Household seat. You can still read or withdraw accepted recipes.")
+                return
             case let .service(status, _, _, _) where [401, 403, 404, 409].contains(status):
                 library = nil
                 paidUntil = nil

@@ -28,7 +28,12 @@ struct CookingStepHandoffLink: View {
                     CookingStepHandoffView(household: household, scope: scope, instruction: instruction, currentSource: currentSource)
                 }
             } label: {
-                Label(stepText(instruction == nil ? "Cooking step handoffs" : "Hand off this step"), systemImage: "person.2")
+                if instruction == nil {
+                    WorkingRouteLabel(stepText("Cooking step handoffs"),
+                        detail: stepText("See who’s taking a step or respond to an offer."), systemImage: "person.2")
+                } else {
+                    Label(stepText("Hand off this step"), systemImage: "person.2")
+                }
             }
             .accessibilityIdentifier(instruction == nil ? "cookHandoff.inbox" : "cookHandoff.currentStep")
         }
@@ -63,9 +68,15 @@ private struct CookingStepHandoffView: View {
                 if let peer = page.otherAdult {
                     if instruction != nil, currentSource(), !page.offers.contains(where: \.mine) {
                         Section(stepText("Review one step to share")) {
-                            LabeledContent(stepText("Only shared with"), value: peer.label)
-                            TextField(stepText("Instruction"), text: $wording, axis: .vertical)
-                                .accessibilityIdentifier("cookHandoff.wording")
+                            WorkingRecordHeading(peer.label,
+                                detail: stepText("Only this adult sees the step. You’re responsible until they accept."),
+                                systemImage: "person.2")
+                                .privacySensitive()
+                            WorkingField(stepText("Instruction")) {
+                                TextField(stepText("Instruction"), text: $wording, axis: .vertical)
+                                    .textFieldStyle(WorkingInputStyle())
+                                    .accessibilityIdentifier("cookHandoff.wording")
+                            }
                             DatePicker(stepText("Expires"), selection: $expiry,
                                        displayedComponents: [.date, .hourAndMinute])
                             Text(stepText("Share up to 240 characters for up to 24 hours."))
@@ -81,8 +92,15 @@ private struct CookingStepHandoffView: View {
                             .accessibilityIdentifier("cookHandoff.offer")
                         }
                     }
+                    if instruction != nil, !currentSource() {
+                        Text(stepText("This step changed. Return to cooking and open the current step."))
+                    }
                     Section(stepText("Current handoffs")) {
-                        if page.offers.isEmpty { Text(stepText("No current cooking step handoffs.")) }
+                        if page.offers.isEmpty, instruction == nil {
+                            WorkingRecordHeading(stepText("No current cooking step handoffs."),
+                                detail: stepText("Open a step while cooking to offer it to the other adult."),
+                                systemImage: "fork.knife")
+                        }
                         ForEach(page.offers) { offer in
                             if let until = offer.expiry, until > Date() { row(offer, peer: peer, until: until) }
                         }
@@ -123,8 +141,10 @@ private struct CookingStepHandoffView: View {
                 Text(stepText("Mark cooking progress separately."))
             case .declined: Text(stepText(offer.mine ? "This step is back with you." : "You passed this step back."))
             case nil:
-                Text(stepText("Waiting for a reply"))
-                if !offer.mine {
+                if offer.mine {
+                    Text(stepText("Waiting for a reply"))
+                } else {
+                    Text(stepText("Accept to take this step. Mark cooking progress separately."))
                     Button(stepText("Accept this step")) { respond(offer, .accepted) }.accessibilityIdentifier("cookHandoff.accept")
                     Button(stepText("Decline this step")) { respond(offer, .declined) }.accessibilityIdentifier("cookHandoff.decline")
                 }
@@ -143,7 +163,7 @@ private struct CookingStepHandoffView: View {
             if !offer.mine, let field = SharedMessageField(.cookStep, offer.id.uuidString, 1, .text, offer.instruction) {
                 SharedSafetyButton(channel: household.sharedSafetyChannel(afterBlock: { page = nil; await reload() }), fields: [field])
             }
-        }.disabled(working)
+        }.buttonStyle(.borderless).disabled(working)
     }
     private func respond(_ offer: CookingStepHandoff.Offer, _ answer: CookingStepHandoff.Answer) {
         Task { await perform { try await $0.answerCookingStep(in: $1, offer: offer, answer: answer) } }
@@ -167,7 +187,7 @@ private struct CookingStepHandoffView: View {
         } catch {
             guard start == lifetime else { return }
             page = nil
-            message = stepText("Couldn’t confirm the handoff. Refresh to see the current answer.")
+            message = AdultTaskAccess.notice(for: error) ?? stepText("Couldn’t confirm the handoff. Refresh to see the current answer.")
         }
     }
 }

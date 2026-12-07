@@ -43,6 +43,11 @@ import HouseholdClient
             StapleRecallUIFixture()
             #endif
         }
+        else if ProcessInfo.processInfo.arguments.contains("--membership-fixture") {
+            #if targetEnvironment(simulator)
+            MembershipUIFixtureRoot()
+            #endif
+        }
         else if ProcessInfo.processInfo.arguments.contains("--paid-pickup-recovery") {
             #if targetEnvironment(simulator)
             PaidPickupRecoveryFixtureRoot()

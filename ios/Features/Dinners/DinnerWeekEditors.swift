@@ -515,6 +515,13 @@ struct DinnerGuestsView: View {
             if groups.isEmpty {
                 Section { Text(dinnerText("This dinner has no named serving groups. Use manual quantity editing or choose a dinner with reviewed groups.")) }
             } else {
+                Section {
+                    WorkingRecordHeading(dinnerText("How many will eat?"),
+                        detail: dinnerText(model.paid
+                            ? "Save each group’s current amounts first. Then enter the new serving totals to review how much to buy."
+                            : "Explore new serving totals for free. To change groceries by hand, return to the dinner and choose Edit quantities manually."),
+                        systemImage: "person.2")
+                }
                 Section(dinnerText("Review the current ingredient portions")) {
                     Text(dinnerText("For every ingredient, enter the current amount assigned to each group. These amounts must total the current ingredient need. Enter zero explicitly when a group uses none."))
                     ForEach($bindings) { $binding in
@@ -560,7 +567,7 @@ struct DinnerGuestsView: View {
                 }
             }
             DinnerFeedback(model: model)
-        }.navigationTitle(dinnerText("Guests and protected portions")).dinnerAccess(model)
+        }.navigationTitle(dinnerText("Guests and protected portions")).dinnerAccess(model, keepsOrigin: true)
             .scrollDismissesKeyboard(.immediately)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in keyboardVisible = true }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in

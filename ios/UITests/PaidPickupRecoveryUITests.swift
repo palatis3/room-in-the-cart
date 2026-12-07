@@ -37,6 +37,9 @@ import XCTest
     func testNamedSeatCanApplyAcceptedRecipeAndExpiredSeatCanReadSavedCookCopy() throws {
         launch(fresh: true)
         tap(app.buttons["Repair a meal"])
+        let savedAccess = app.staticTexts["mealRecovery.savedAccess"]
+        show(savedAccess)
+        XCTAssertTrue(savedAccess.label.contains("Use an accepted dinner"), savedAccess.label)
         let accepted = app.buttons["Choose an accepted dinner for Wednesday quesadillas"]
         show(accepted)
         let target = String(accepted.identifier.dropFirst("mealRecovery.accepted.".count))
@@ -44,12 +47,21 @@ import XCTest
         tap(app.buttons["Accepted bean stew"])
         let prep = app.staticTexts["Required advance preparation (minutes): 20"]
         show(prep)
+        // Back out before review. The original dinner and its identity must be intact.
+        tap(app.navigationBars.buttons.firstMatch)
+        show(app.buttons["Accepted bean stew"])
+        tap(app.navigationBars.buttons.firstMatch)
+        show(accepted)
+        XCTAssertEqual(accepted.identifier, "mealRecovery.accepted." + target)
+        accepted.tap()
+        tap(app.buttons["Accepted bean stew"])
+        show(prep)
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reviewed matching food")).firstMatch)
         tap(app.buttons["Beans"])
         confirm("I reviewed every food identity, usable unit and inherited exclusion")
         tap(app.buttons["mealRecovery.preview"])
         let changed = app.descendants(matching: .any)["mealRecovery.previewMeal." + target]
-        show(changed, down: false)
+        show(changed)
         XCTAssertTrue(changed.label.contains("Accepted bean stew") && changed.label.contains("Still short: 0"), changed.label)
         let tuesday = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
             "mealRecovery.previewMeal.", "Tuesday tacos")).firstMatch
@@ -89,13 +101,16 @@ import XCTest
         app.terminate()
         launch(fresh: false, expired: true)
         tap(app.buttons["Repair a meal"])
+        let manualAccess = app.staticTexts["mealRecovery.manualAccess"]
+        show(manualAccess)
+        XCTAssertTrue(manualAccess.label.contains("Manual changes are free"), manualAccess.label)
         let manual = app.buttons["Replace Accepted bean stew"]
         show(manual)
         XCTAssertFalse(app.buttons["mealRecovery.accepted." + target].exists)
         tap(app.navigationBars.buttons.firstMatch)
         tap(app.buttons["Tell the cook"])
         tap(app.buttons["Review this saved copy"])
-        show(recipient, down: false)
+        show(recipient)
         recipient.tap()
         recipient.typeText("Ana\n")
         show(app.staticTexts["Acknowledgment unknown"])
@@ -108,6 +123,244 @@ import XCTest
         show(app.staticTexts["Copied. Mark the version sent only after sending it."])
         show(editor, down: false)
         XCTAssertEqual(try XCTUnwrap(editor.value as? String), copy)
+    }
+
+    func testAnnualQuoteAndPendingPurchaseDoNotGrantASeatOrOfferAnotherCharge() {
+        openMembership("pending", dinners: true)
+        let price = membershipElement("annualPrice")
+        revealMembership(price)
+        XCTAssertTrue(price.label.contains("$49.99") && price.label.contains("year"), price.label)
+        let subscribe = app.buttons["membership.subscribe"]
+        revealMembership(subscribe)
+        XCTAssertTrue(subscribe.isEnabled)
+        XCTAssertTrue(subscribe.label.contains("$49.99"), subscribe.label)
+        captureMembership("Annual charge before Apple confirmation")
+        subscribe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        revealMembership(membershipElement("status.purchase.pending"))
+        XCTAssertFalse(subscribe.exists)
+        XCTAssertFalse(membershipElement("seat.ready").exists)
+        XCTAssertTrue(app.buttons["membership.restore"].exists)
+        captureMembership("Pending purchase with Free access")
+        finishMembership("free", expecting: ["claims=1", "purchases=1", "contacts=0", "writes=0", "access=false"])
+    }
+
+    func testMexicanSpanishUnavailableRenewalKeepsRestoreAndFreeAtLargestText() {
+        openMembership("mx", spanish: true, largest: true)
+        revealMembership(membershipElement("renewal.unavailable"))
+        XCTAssertFalse(membershipElement("annualPrice").exists)
+        XCTAssertFalse(app.buttons["membership.subscribe"].exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "499.00")).firstMatch.exists)
+        let free = app.buttons["membership.free"]
+        XCTAssertTrue(free.isHittable && app.frame.contains(free.frame))
+        captureMembership("México sin oferta con el texto más grande")
+        membershipTap("restore")
+        revealMembership(membershipElement("status.notice.restored-free"))
+        XCTAssertFalse(app.buttons["membership.subscribe"].exists)
+        finishMembership("free", expecting: ["claims=0", "purchases=0", "syncs=1", "access=false"])
+    }
+
+    func testInterruptedRestoreCanRetryWithoutBuyingOrChangingPaidAccess() {
+        openMembership("restore")
+        membershipTap("restore")
+        let failure = membershipElement("status.notice.restore-unavailable")
+        revealMembership(failure)
+        captureMembership("Interrupted restore")
+        membershipTap("restore")
+        revealMembership(membershipElement("status.notice.restored-free"))
+        XCTAssertFalse(failure.exists)
+        finishMembership("free", expecting: ["syncs=2", "purchases=0", "claims=0", "access=false"])
+    }
+
+    func testNamedAdultRefreshReadsOnlyTheirSeatWithoutAppleOrPayerControls() {
+        openMembership("seat", spanish: true)
+        revealMembership(membershipElement("seat.ready"))
+        for id in ["subscribe", "restore", "manage", "seats.count", "annualPrice", "renewalNotice"] {
+            XCTAssertFalse(membershipElement(id).exists, id)
+        }
+        captureMembership("Acceso de una persona con lugar asignado")
+        membershipTap("seat.refresh")
+        revealMembership(membershipElement("status.notice.restored"))
+        finishMembership("continue", expecting: ["reads=2", "syncs=0", "contacts=0", "writes=0", "access=true", "manages=false"])
+    }
+
+    func testPayerGraceShowsDeadlineAndManageWithoutAnotherOffer() {
+        openMembership("grace")
+        let deadline = membershipElement("graceEnd")
+        revealMembership(deadline)
+        XCTAssertFalse(deadline.label.isEmpty)
+        XCTAssertTrue(membershipElement("seat.ready").exists)
+        XCTAssertFalse(app.buttons["membership.subscribe"].exists)
+        captureMembership("Verified billing grace deadline")
+        revealMembership(app.buttons["membership.manage"])
+        finishMembership("continue", expecting: ["purchases=0", "access=true", "manages=true"])
+    }
+
+    func testExpiredPlanPreservesRestoreAndDropsTheSeatRoster() {
+        openMembership("expired")
+        revealMembership(membershipElement("expired"))
+        XCTAssertFalse(membershipElement("seat.ready").exists)
+        XCTAssertFalse(membershipElement("seats.count").exists)
+        XCTAssertTrue(app.buttons["membership.restore"].exists)
+        captureMembership("Expired subscription with planning preserved")
+        finishMembership("free", expecting: ["access=false", "manages=false", "claims=0", "writes=0"])
+    }
+
+    func testDuplicateAdultNamesBlockAmbiguousTargetsButLeaveSelfIdentifiable() {
+        openMembership("duplicate")
+        revealMembership(membershipElement("seats.ambiguous"))
+        let other = app.buttons["membership.seats.manage.adult"]
+        XCTAssertTrue(other.exists && other.label.contains("Ana Sol"))
+        XCTAssertFalse(other.isEnabled, "An indistinguishable seat must not expose transfer or revoke.")
+        let mine = app.buttons["membership.seats.manage.self"]
+        revealMembership(mine)
+        XCTAssertTrue(mine.label.contains("Casey Lee") && mine.label.contains("you"), mine.label)
+        captureMembership("Matching adult names")
+        mine.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let safe = app.buttons["Transfer to Blair Chen"]
+        XCTAssertTrue(safe.waitForExistence(timeout: 5) && safe.isEnabled)
+        let ambiguous = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS[c] %@", "Transfer to", "Ana")).firstMatch
+        XCTAssertFalse(ambiguous.exists && ambiguous.isEnabled)
+        safe.tap()
+        membershipTap("seats.cancel")
+        XCTAssertTrue(app.buttons["membership.seats.confirm"].waitForNonExistence(timeout: 5))
+        finishMembership("continue", expecting: ["writes=0", "access=true", "manages=true"])
+    }
+
+    func testPayerReviewsAndTransfersOwnPlanningSeatWithoutMovingBilling() {
+        openMembership("transfer")
+        reviewOwnSeatTransfer()
+        membershipTap("seats.cancel")
+        XCTAssertTrue(app.buttons["membership.seats.confirm"].waitForNonExistence(timeout: 5))
+        reviewOwnSeatTransfer()
+        membershipTap("seats.confirm")
+        checkTransferredSeat()
+        finishMembership("free", expecting: ["writes=1", "access=false", "manages=true"])
+    }
+
+    func testDroppedSeatWriteAndUnavailableReadRequireExplicitRecheckWithoutResending() {
+        openMembership("dropped")
+        reviewOwnSeatTransfer()
+        membershipTap("seats.confirm")
+        let retry = app.buttons["membership.seats.retry"]
+        revealMembership(retry)
+        let mine = app.buttons["membership.seats.manage.self"]
+        XCTAssertFalse(mine.exists && mine.isEnabled)
+        XCTAssertFalse(app.buttons["membership.seats.confirm"].exists)
+        captureMembership("Seat change response lost and first read unavailable")
+        retry.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        checkTransferredSeat()
+        XCTAssertFalse(retry.exists)
+        finishMembership("free", expecting: ["writes=1", "postReads=2", "postRosters=1", "access=false", "manages=true"])
+    }
+
+    private func openMembership(_ scenario: String, spanish: Bool = false, largest: Bool = false, dinners: Bool = false) {
+        app.launchArguments = ["--ui-testing", "--membership-fixture", scenario,
+                               "-AppleLanguages", spanish ? "(es-MX)" : "(en)", "-AppleLocale", spanish ? "es_MX" : "en_US"]
+        if dinners { app.launchArguments.append("--membership-dinners") }
+        if largest { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
+        app.launch()
+        let ready = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["membership.free", "membership.continue"])).firstMatch
+        XCTAssertTrue(ready.waitForExistence(timeout: 20), "Missing signed-in membership for \(scenario)")
+    }
+
+    private func membershipElement(_ suffix: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "membership." + suffix).firstMatch
+    }
+
+    private func revealMembership(_ target: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        guard target.waitForExistence(timeout: 8) else {
+            return XCTFail("Missing membership control: \(target)", file: file, line: line)
+        }
+        // Hittability can include a sliver behind the pinned exit. Measure the
+        // navigation bar and both types of pinned action in one accessibility tree.
+        let exits: Set<String> = ["membership.free", "membership.continue", "membership.seats.cancel"]
+        let pinned = exits.contains(target.identifier)
+        for _ in 0..<24 {
+            guard let tree = try? app.snapshot() else {
+                return XCTFail("Could not measure the membership viewport", file: file, line: line)
+            }
+            let bounds = tree.frame
+            var top = bounds.minY, bottom = bounds.maxY
+            var elements = [tree]
+            while let element = elements.popLast() {
+                let frame = element.frame
+                if !frame.isEmpty && frame.intersects(bounds) {
+                    if element.elementType == .navigationBar { top = max(top, frame.maxY) }
+                    if !pinned && exits.contains(element.identifier) { bottom = min(bottom, frame.minY - 8) }
+                }
+                elements.append(contentsOf: element.children)
+            }
+            let area = CGRect(x: bounds.minX, y: top, width: bounds.width, height: max(0, bottom - top))
+            let frame = target.frame
+            guard area.height > 44, !frame.isEmpty else {
+                return XCTFail("Invalid membership geometry for \(target): \(frame) in \(area)", file: file, line: line)
+            }
+            // An AX5 explanation can be taller than the screen. In that case
+            // require its central line to be visible. Controls must fit in full.
+            let required = frame.height > area.height && target.elementType != .button
+                ? CGRect(x: frame.minX, y: frame.midY - 22, width: frame.width, height: 44) : frame
+            if area.contains(required), target.isHittable { return }
+            guard !pinned else {
+                return XCTFail("Pinned membership action obscured: \(frame) in \(area)", file: file, line: line)
+            }
+            let offset = frame.midY - area.midY
+            let distance = min(area.height * 0.60, max(32, abs(offset)))
+            let delta = offset > 0 ? distance / 2 : -distance / 2
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            let start = origin.withOffset(CGVector(dx: area.midX - bounds.minX, dy: area.midY + delta - bounds.minY))
+            let end = origin.withOffset(CGVector(dx: area.midX - bounds.minX, dy: area.midY - delta - bounds.minY))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.25)
+        }
+        XCTFail("Membership control outside the visible page: \(target) at \(target.frame)", file: file, line: line)
+    }
+
+    private func membershipTap(_ suffix: String) {
+        let button = app.buttons["membership." + suffix]
+        revealMembership(button)
+        XCTAssertTrue(button.isEnabled, suffix)
+        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
+    private func reviewOwnSeatTransfer() {
+        membershipTap("seats.manage.self")
+        let recipient = app.buttons["Transfer to Blair Chen"]
+        XCTAssertTrue(recipient.waitForExistence(timeout: 5))
+        recipient.tap()
+        revealMembership(app.buttons["membership.seats.confirm"])
+        for (person, effect) in [("Casey Lee", "lose access"), ("Blair Chen", "gain access")] {
+            let label = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", person, effect)
+            XCTAssertTrue(app.descendants(matching: .any).matching(label).firstMatch.exists, person)
+        }
+        captureMembership("Review both sides of a planning seat transfer")
+    }
+
+    private func checkTransferredSeat() {
+        let status = membershipElement("seats.reviewStatus")
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Planning access updated.", timeout: 8))
+        revealMembership(status)
+        XCTAssertFalse(app.buttons["membership.seats.manage.self"].exists)
+        XCTAssertFalse(app.buttons["membership.subscribe"].exists)
+        XCTAssertTrue(app.buttons["membership.manage"].exists)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Blair Chen")).firstMatch.exists)
+        captureMembership("Verified transfer with billing retained")
+    }
+
+    private func finishMembership(_ exit: String, expecting counters: [String]) {
+        membershipTap(exit)
+        let result = app.staticTexts["membership.fixture.result"]
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        let report = result.label
+        let values = Set(report.split(separator: " ").map(String.init))
+        for expected in ["unexpected=0"] + counters {
+            XCTAssertTrue(values.contains(expected), "Missing \(expected) in \(report)")
+        }
+    }
+
+    private func captureMembership(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     private func launch(fresh: Bool, expired: Bool = false) {

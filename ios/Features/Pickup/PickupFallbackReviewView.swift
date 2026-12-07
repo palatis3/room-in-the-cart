@@ -8,6 +8,7 @@ struct PickupFallbackReviewEntry: View {
     @EnvironmentObject private var access: WorkspaceAccess
     @EnvironmentObject private var household: HouseholdModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dismiss) private var dismiss
     let select: (PickupRepairDraft) -> Void
 
     private var permitted: Bool {
@@ -45,6 +46,8 @@ struct PickupFallbackReviewEntry: View {
                         WorkingRecordHeading(pTr("Accepted dinner options"),
                                              detail: dinnerText("This assisted tool requires paid access. Manual dinner editing remains available."),
                                              systemImage: "lock")
+                        Button(recoveryText("Return to manual repair")) { dismiss() }
+                            .buttonStyle(PrimaryAction())
                     } else {
                         Text(pTr("Reopen the private pickup to review dinner options."))
                     }
@@ -66,6 +69,12 @@ private struct PickupFallbackReviewView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var review = PickupFallbackReview()
     private var choices: [StockNeed] { PickupFallbackOptions.needs(journey) }
+    private var mealOptions: [(UUID?, String)] {
+        let resolved = Set(journey.recoveryCurrentUrgent.filter(\.resolved).map(\.id))
+        return [(nil, dinnerText("Choose a meal"))] + choices
+            .filter { $0.priority != .protected && !resolved.contains($0.id) }
+            .map { (Optional($0.id), $0.name) }
+    }
     private var foodNames: [UUID:String] {
         var names = Dictionary(uniqueKeysWithValues: (journey.pickup?.orderLines ?? []).map { ($0.id,$0.name) })
         if let canonical {
@@ -85,13 +94,11 @@ private struct PickupFallbackReviewView: View {
         let best = review.isReviewed ? rankedBest(at: now) : nil
         WorkingForm {
             Section {
-                Picker(dinnerText("Need to repair"), selection: $review.draft.target) {
-                    Text(dinnerText("Choose a meal")).tag(UUID?.none)
-                    ForEach(choices.filter { $0.priority != .protected && !journey.recoveryCurrentUrgent.filter(\.resolved).map(\.id).contains($0.id) }) { need in
-                        Text(need.name).tag(Optional(need.id))
-                    }
-                }
-                TextField(dinnerText("Required portions"), text: $review.draft.portions)
+                WorkingRecordHeading(recoveryText("Compare accepted dinners"),
+                    detail: recoveryText("Check food, timing and any extra trip. The option you choose goes into a draft for you to review."),
+                    systemImage: "fork.knife")
+                PickupChoiceRow(title: dinnerText("Need to repair"), selection: $review.draft.target, options: mealOptions)
+                fallbackField(dinnerText("Required portions"), text: $review.draft.portions)
                 Toggle(dinnerText("Meal deadline is known"), isOn: Binding(get: { review.draft.deadline != nil }, set: { review.draft.deadline = $0 ? Date() : nil }))
                 if let date = Binding($review.draft.deadline) { DatePicker(dinnerText("Meal deadline"), selection: date) }
                 if let canonical {
@@ -104,10 +111,10 @@ private struct PickupFallbackReviewView: View {
                     }
                 }
                 if let rule = journey.recoveryCurrentDetails.first(where: { $0.id == draft.target }), !rule.exclusions.isEmpty { Text(rule.exclusions.joined(separator: ", ")) }
-                TextField(dinnerText("Usual fallback minutes, optional"), text: $review.draft.usualMinutes)
-                TextField(dinnerFormat("Maximum available for a top-up, %@", journey.currency.rawValue), text: $review.draft.topUpBudget)
-                TextField(dinnerFormat("Top-up fees and tax, including zero, %@", journey.currency.rawValue), text: $review.draft.topUpCharges)
-                TextField(dinnerText("Round-trip minutes for a top-up"), text: $review.draft.tripMinutes)
+                fallbackField(dinnerText("Usual fallback minutes, optional"), text: $review.draft.usualMinutes)
+                fallbackField(dinnerFormat("Maximum available for a top-up, %@", journey.currency.rawValue), text: $review.draft.topUpBudget)
+                fallbackField(dinnerFormat("Top-up fees and tax, including zero, %@", journey.currency.rawValue), text: $review.draft.topUpCharges)
+                fallbackField(dinnerText("Round-trip minutes for a top-up"), text: $review.draft.tripMinutes)
                 Toggle(dinnerText("Include repeated dinners in the review"), isOn: $review.draft.permitsRepeat)
             } header: {
                 Text(pTr("Meal shortfall"))
@@ -122,6 +129,10 @@ private struct PickupFallbackReviewView: View {
                     NavigationLink(dinner.template.title) {
                         FallbackRecipeEditor(dinner: dinner, currency: journey.currency, foods: foodNames, authorized: authorized, review: Binding(get: { review.draft.reviews[dinner.id] ?? .init() }, set: { review.draft.reviews[dinner.id] = $0 }))
                     }
+                }
+                if draft.target == nil || draft.deadline == nil || draft.portions.isEmpty {
+                    Text(recoveryText("Choose a meal, enter portions and set a deadline to compare options."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 Button(dinnerText("Review feasible repairs")) { if authorized() { review.reviewDraft() } }
                     .disabled(draft.target == nil || draft.deadline == nil || draft.portions.isEmpty)
@@ -181,6 +192,14 @@ private struct FallbackRecipeEditor: View {
     let authorized: () -> Bool
     @Environment(\.scenePhase) private var scenePhase
     @Binding var review: FallbackRecipeReview
+    private func foodOptions(for ingredientID: UUID) -> [(UUID?, String)] {
+        var options: [(UUID?, String)] = [(nil, dinnerText("Select a food identity"))]
+        for id in foods.keys.sorted(by: { $0.uuidString < $1.uuidString }) {
+            if let name = foods[id] { options.append((id, name)) }
+        }
+        if foods[ingredientID] == nil { options.append((ingredientID, dinnerText("Top-up only for this ingredient"))) }
+        return options
+    }
     var body: some View {
         Group {
         if scenePhase == .active && authorized() {
@@ -192,26 +211,29 @@ private struct FallbackRecipeEditor: View {
                     Text(dinnerQuantity(ingredient.quantity))
                     let rules = dinner.template.exclusions + ingredient.exclusions
                     if !rules.isEmpty { Text(rules.joined(separator: ", ")) }
-                    Picker(dinnerText("Reviewed food identity"), selection: binding.foodID) {
-                        Text(dinnerText("Select a food identity")).tag(UUID?.none)
-                        ForEach(foods.keys.sorted(by: { $0.uuidString < $1.uuidString }), id: \.self) { id in Text(foods[id] ?? "").tag(Optional(id)) }
-                        if foods[ingredient.id] == nil { Text(dinnerText("Top-up only for this ingredient")).tag(Optional(ingredient.id)) }
-                    }
-                    TextField(dinnerText("Pack description"), text: binding.packLabel)
-                    TextField(dinnerText("Usable amount per pack"), text: binding.packYield)
+                    PickupChoiceRow(title: dinnerText("Reviewed food identity"), selection: binding.foodID,
+                        options: foodOptions(for: ingredient.id))
+                    fallbackField(dinnerText("Pack description"), text: binding.packLabel)
+                    fallbackField(dinnerText("Usable amount per pack"), text: binding.packYield)
                     DinnerUnitPicker(unit: binding.packUnit)
-                    TextField(dinnerFormat("Price per pack in %@", currency.rawValue), text: binding.packPrice)
-                    TextField(dinnerText("Confirmed packages available"), text: binding.availablePacks)
+                    fallbackField(dinnerFormat("Price per pack in %@", currency.rawValue), text: binding.packPrice)
+                    fallbackField(dinnerText("Confirmed packages available"), text: binding.availablePacks)
                 }
             }
             Section(dinnerText("Preparation timing")) {
                 if let lead = dinner.template.leadTimeMinutes { Text(dinnerFormat("Saved elapsed preparation: %d minutes",lead)) }
-                TextField(dinnerText("Reviewed remaining elapsed minutes"), text: $review.elapsedMinutes)
+                fallbackField(dinnerText("Reviewed remaining elapsed minutes"), text: $review.elapsedMinutes)
                 Toggle(dinnerText("I checked that the required advance steps are already complete"), isOn: $review.completedLeadReviewed)
                 Toggle(dinnerText("I checked these food identities, yields and exclusions for this meal"), isOn: $review.reviewedIdentityYieldAndExclusions)
             }
         }.navigationTitle(dinner.template.title)
         } else { Text(pantryText("Could not load a complete pantry. No partial availability is shown.")) }
         }
+    }
+}
+
+private func fallbackField(_ label: String, text: Binding<String>) -> some View {
+    WorkingField(label) {
+        TextField("", text: text).textFieldStyle(WorkingInputStyle())
     }
 }

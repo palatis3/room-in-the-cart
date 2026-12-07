@@ -22,20 +22,16 @@ struct HouseholdSetupSections: View {
                 Section(ht("Adult household setup")) {
                     TextField(ht("Your household alias"), text: $model.alias)
                         .accessibilityLabel(ht("Your household alias"))
+                    Text(ht("Leave your display name blank to keep your existing name in this household. If you are joining for the first time, we request “Household member” as your name."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     Toggle(ht("I confirm I am an adult"), isOn: $model.adultAttestation)
                     Text(ht("This is your declaration. It does not verify age or establish guardian consent.")).font(.caption)
                     Toggle(ht("Keep my lists and plans private when creating or joining a household"), isOn: $model.keepLocalPrivate)
                 }
-                Section(ht("Create a household")) {
-                    TextField(ht("Household name"), text: $model.householdLabel)
-                        .accessibilityLabel(ht("Household name"))
-                    Button(ht("Create household")) { Task { await model.createHousehold() } }.disabled(!canContinue)
-                }
                 Section(ht("Use an invitation")) {
-                    Text(ht("Leave your display name blank to keep your existing name in this household. If you are joining for the first time, we request “Household member” as your name.")).font(.caption)
+                    Text(ht("Paste the complete code and confirm you are an adult to see the household and your role."))
                     SecureField(ht("Household invitation code"), text: $model.invitationCode).privacySensitive().textInputAutocapitalization(.never).autocorrectionDisabled()
                         .accessibilityIdentifier("household.invite.code")
-                    Text(ht("Paste the complete code and confirm you are an adult to see the household and your role."))
                     invitationPreview
                     Button(ht("Join with invitation")) { Task { await model.redeemInvitation() } }
                         .buttonStyle(PrimaryAction())
@@ -48,6 +44,11 @@ struct HouseholdSetupSections: View {
                                 await model.previewInvitation()
                             }
                         }
+                }
+                Section(ht("Create a household")) {
+                    TextField(ht("Household name"), text: $model.householdLabel)
+                        .accessibilityLabel(ht("Household name"))
+                    Button(ht("Create household")) { Task { await model.createHousehold() } }.disabled(!canContinue)
                 }
             }
             lifecycleNotice(model)
@@ -114,8 +115,17 @@ struct HouseholdDinnerInvitationView: View {
         WorkingForm {
             if model.scope == scope, model.canAdminister, model.canShare {
                 Section {
-                    Text(verbatim: title).font(.headline).privacySensitive()
-                    Text(ht("The invitation shows the household and contributor role. The dinner opens on iPhone after the recipient joins, has a named planning seat, and receives meal access for this shop."))
+                    WorkingRecordHeading(title,
+                        detail: ht("They’ll see the household and the contributor role before they join. The dinner stays private until they have access."),
+                        systemImage: "envelope")
+                        .privacySensitive()
+                }
+                Section(ht("How they open this dinner")) {
+                    Label(ht("They join with the invitation code."), systemImage: "1.circle")
+                    Label(ht("The purchaser assigns them a planning seat."), systemImage: "2.circle")
+                    Label(ht("The shopper gives them meal access for this pickup."), systemImage: "3.circle")
+                }
+                Section {
                     expiryPicker(model)
                     if model.issuanceUncertain { uncertainCreation(model) }
                     else {
@@ -126,6 +136,8 @@ struct HouseholdDinnerInvitationView: View {
                 }
                 if model.issuedDinner == target { IssuedInvitationSection(model: model, helperOnly: false) }
                 lifecycleNotice(model)
+            } else {
+                Text(ht("Refresh the household and check meal planning access."))
             }
         }
         .navigationTitle(ht("Invite an adult to this dinner"))
@@ -153,11 +165,14 @@ struct InvitedDinnerLanding: View {
             if !household.accountAccess.allowsHousehold {
                 PrivatePlanningAccountOptions()
             } else if !household.locked, let scope = household.projection, scope.enrolled, scope.grantId == nil,
-               (scope.capabilities.contains("meal_proposals") || scope.canSelectShop == true), let lifecycle = household.lifecycle {
+               !household.guardianChildOnly,
+               (scope.capabilities.contains("meal_proposals") || household.canChooseSharedShop), let lifecycle = household.lifecycle {
                 HouseholdInvitedDinnerEntry(household: household, model: lifecycle, scope: scope, link: link)
             } else {
-                Text(ht("Open the household account that joined this invitation. Your shopper can check meal access and the purchaser can check your planning seat."))
-                NavigationLink(mtr("Open adult household setup")) { HouseholdSettingsView(model: household) }
+                WorkingRecordHeading(ht("Use the account that joined"),
+                    detail: ht("Join with the invitation code. Then ask the purchaser for a planning seat and the shopper for meal access to this pickup."),
+                    systemImage: "envelope")
+                NavigationLink(mtr("Open adult household setup")) { HouseholdSettingsView(model: household, adultSetupOnly: true) }
             }
         }.navigationTitle(ht("Invited dinner"))
     }
@@ -173,6 +188,7 @@ struct HouseholdInvitedDinnerEntry: View {
     @State private var checkedScope: HouseholdBootstrap?
     @State private var checkingShop = false
     @State private var shopUnavailable = false
+    @State private var accessIssue: String?
     @State private var retry = 0
     private enum Destination: String, Identifiable {
         case propose, decision
@@ -190,6 +206,7 @@ struct HouseholdInvitedDinnerEntry: View {
     }
     private var request: Request? {
         guard scene == .active, UIApplication.shared.isProtectedDataAvailable, scope == model.scope,
+              !household.locked, !household.guardianChildOnly, household.projection == scope,
               scope.enrolled, scope.grantId == nil, scope.capabilities.contains("meal_proposals"),
               let invite = link?.id ?? model.joinedDinnerInvite else { return nil }
         return Request(scope: scope, invite: invite, retry: retry)
@@ -200,43 +217,56 @@ struct HouseholdInvitedDinnerEntry: View {
         }
     }
 
+    private var visibleDinner: InvitedDinner? {
+        guard let request, let dinner, checkedScope == request.scope, dinner.inviteId == request.invite,
+              let displayUntil, displayUntil > Date(), let expiry = serviceDate(dinner.expiresAt), expiry > Date(),
+              household.sharedMealChangeScope?.shopID == dinner.shopId else { return nil }
+        return dinner
+    }
+
     private var invitationRow: some View {
         // A form section distributes modifiers across its changing rows. Keep the
         // authorization refresh and its editor sheet on one persistent view.
         VStack(alignment: .leading, spacing: 12) {
-            if let request, let dinner, checkedScope == request.scope,
-               dinner.inviteId == request.invite, let expiry = serviceDate(dinner.expiresAt), expiry > Date() {
+            if let dinner = visibleDinner {
                 SharedMealFacts(meal: dinner.occurrence.meal).privacySensitive()
                     .accessibilityIdentifier("household.invite.dinner")
-                if let current = household.sharedMealChangeScope, current.shopID == dinner.shopId {
-                    if hasPendingProposal {
-                        Label(ht("Pending shopper review."), systemImage: "clock")
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(ht("Pending shopper review."))
-                            .accessibilityIdentifier("household.invite.pending." + dinner.occurrence.id.uuidString.lowercased())
-                    } else {
-                        Button(ht("Suggest a change")) { destination = .propose }
-                            .buttonStyle(PrimaryAction()).accessibilityIdentifier("household.invite.propose")
-                    }
-                    if hasDecision {
-                        Button(dinnerDecisionTitle(day: dinner.occurrence.meal.day, locale: locale)) { destination = .decision }
-                            .accessibilityIdentifier("household.invite.decision")
-                    }
+                if hasPendingProposal {
+                    Label(ht("Pending shopper review."), systemImage: "clock")
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(ht("Pending shopper review."))
+                        .accessibilityIdentifier("household.invite.pending." + dinner.occurrence.id.uuidString.lowercased())
+                } else {
+                    Button(ht("Suggest a change")) { destination = .propose }
+                        .buttonStyle(PrimaryAction()).accessibilityIdentifier("household.invite.propose")
+                }
+                if hasDecision {
+                    Button(dinnerDecisionTitle(day: dinner.occurrence.meal.day, locale: locale)) { destination = .decision }
+                        .accessibilityIdentifier("household.invite.decision")
                 }
             } else {
-                Text(ht("Use your free grocery requests while the shopper checks this dinner invitation and your meal access."))
-                if scope.canSelectShop == true {
+                WorkingRecordHeading(ht("Check dinner access"),
+                    detail: ht("Ask the purchaser for a planning seat and the shopper for meal access to this pickup. You can still request groceries for free."),
+                    systemImage: "person.2")
+                    .accessibilityIdentifier("household.invite.accessGuide")
+                if let accessIssue { Text(accessIssue).accessibilityIdentifier("household.invite.accessIssue") }
+                if household.canChooseSharedShop {
                     Button(ht("Open the invited dinner’s shop")) { Task { await selectInvitedShop() } }
                         .disabled(checkingShop)
                     if shopUnavailable { Text(ht("The invited dinner is unavailable for this account.")) }
                 } else {
-                    Button(ht("Check the invited dinner")) { retry += 1 }.disabled(request == nil)
+                    Button(ht("Check the invited dinner")) {
+                        Task {
+                            if request == nil { await household.refresh() }
+                            retry += 1
+                        }
+                    }.disabled(household.busy)
                 }
             }
         }
         .buttonStyle(.borderless)
         .task(id: request) {
-            dinner = nil; checkedScope = nil
+            dinner = nil; checkedScope = nil; accessIssue = nil
             guard let original = request else { return }
             do {
                 while !Task.isCancelled {
@@ -255,7 +285,11 @@ struct HouseholdInvitedDinnerEntry: View {
                     try await Task.sleep(for: .seconds(min(10, max(0, expiry.timeIntervalSinceNow))))
                     if expiry <= Date() { dinner = nil; return }
                 }
-            } catch { if original == request, !Task.isCancelled { dinner = nil } }
+            } catch {
+                guard original == request, !Task.isCancelled else { return }
+                dinner = nil
+                accessIssue = SharedPlanningAccess.notice(for: error) ?? ht("The invited dinner is unavailable for this account.")
+            }
         }
         .task(id: displayUntil) {
             guard let deadline = displayUntil else { return }
@@ -264,9 +298,7 @@ struct HouseholdInvitedDinnerEntry: View {
         }
         .sheet(item: $destination) { route in
             NavigationStack {
-                if let request, let dinner, checkedScope == request.scope, dinner.inviteId == request.invite,
-                   let expiry = serviceDate(dinner.expiresAt), expiry > Date(),
-                   household.sharedMealChangeScope?.shopID == dinner.shopId {
+                if let dinner = visibleDinner {
                     SharedMealChangesView(household: household, selectedDinner: route == .propose ? .invitation(dinner) : .decisions(dinner.occurrence.id), onSubmitted: {
                         destination = nil; hasPendingProposal = true; retry += 1
                     })
@@ -295,8 +327,10 @@ struct HouseholdInvitedDinnerEntry: View {
             let target = try await service.shopForDinnerInvitation(invite, scope: scope)
             guard scene == .active, UIApplication.shared.isProtectedDataAvailable,
                   scope == household.projection, invite == (link?.id ?? model.joinedDinnerInvite) else { return }
-            if scope.shopId.flatMap(UUID.init(uuidString:)) == target { retry += 1 }
-            else if !(await household.selectShop(target)) { shopUnavailable = true }
+            if scope.shopId.flatMap(UUID.init(uuidString:)) == target {
+                if request == nil { await household.refresh() }
+                retry += 1
+            } else if !(await household.selectShop(target)) { shopUnavailable = true }
         } catch { if scope == household.projection { shopUnavailable = true } }
     }
 
@@ -329,7 +363,7 @@ struct HouseholdPeopleView: View {
                     Button(ht("Refresh people")) { Task { await model.loadMembers() } }
                 }
                 Section(ht("Invite an adult contributor")) {
-                    Text(ht("Invite an adult to request groceries. You’ll assign a shopper separately. Paid planning seats are managed separately."))
+                    Text(ht("They can request groceries for free. The purchaser assigns planning seats. You choose the shopper separately."))
                     expiryPicker(model)
                     if model.issuanceUncertain { uncertainCreation(model) }
                     else { Button(ht("Create adult invitation")) { Task { await model.createAdultInvitation() } }.buttonStyle(PrimaryAction()) }
