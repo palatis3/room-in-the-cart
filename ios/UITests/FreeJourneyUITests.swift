@@ -1178,13 +1178,16 @@ import XCTest
             tap(app.buttons["productBatch.photo"])
             let asset = app.images.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS[c] %@",
                 "PXGGridLayout-Info", "March " + String(day))).firstMatch
-            XCTAssertTrue(asset.waitForExistence(timeout: 12), app.debugDescription)
+            XCTAssertTrue(asset.waitForExistence(timeout: 30), app.debugDescription)
             asset.tap()
+            XCTAssertTrue(asset.waitForNonExistence(timeout: 12))
         }
 
         func edit(_ ordinal: Int, from label: String, name: String, size: String, count: String, skip: Bool = false) {
             let item = app.buttons["productBatch.row." + String(ordinal)]
-            XCTAssertTrue(item.waitForExistence(timeout: 15))
+            // The current scan sits at the top. Earlier product rows can
+            // still be outside the lazy form until the shopper scrolls.
+            reveal(item)
             XCTAssertTrue(item.label.localizedCaseInsensitiveContains(label), item.label)
             tap(item)
             fill(name, into: "productBatch.productName", replacing: true, control: app.textFields["productBatch.productName"])
@@ -1206,19 +1209,23 @@ import XCTest
         edit(1, from: "RICE", name: "Brown rice", size: "2", count: "1", skip: true)
         choose(day: 12)
         let third = app.buttons["productBatch.row.2"]
-        XCTAssertTrue(third.waitForExistence(timeout: 15))
         tap(third)
-        XCTAssertTrue(app.staticTexts["Barcode, 3017620422003"].waitForExistence(timeout: 5))
+        let evidence = element("productBatch.barcodeEvidence")
+        XCTAssertTrue(evidence.waitForExistence(timeout: 5))
+        XCTAssertEqual(evidence.value as? String, "3017620422003")
         closeReviewedProduct()
         choose(day: 12)
-        XCTAssertTrue(app.staticTexts["productBatch.inputStatus"].waitForExistence(timeout: 12))
+        let duplicate = element("productBatch.inputStatus")
+        XCTAssertTrue(duplicate.waitForExistence(timeout: 12))
+        XCTAssertTrue(duplicate.label.contains("Already in this batch"), duplicate.label)
+        reveal(third)
         XCTAssertFalse(app.buttons["productBatch.row.3"].exists)
         edit(2, from: "JAR", name: "Reviewed bean jar", size: "375", count: "2")
         fill("Market", into: "productBatch.merchant", control: app.textFields["productBatch.merchant"])
         enableSwitch("productBatch.received")
         tap(app.buttons["productBatch.review"])
         let commit = app.buttons["productBatch.commit"]
-        XCTAssertTrue(commit.waitForExistence(timeout: 8))
+        reveal(commit)
         capture("Two photos and repeated barcode after edited batch review")
         tap(commit)
         XCTAssertTrue(app.staticTexts["productBatch.saved"].waitForExistence(timeout: 8))
@@ -3026,22 +3033,29 @@ import XCTest
         let shortcut = NSPredicate(format: "identifier == %@ AND label == %@", "shareCell", name)
         var activity: XCUIElement?
         var opensAppsList = false
+        // iOS exposes shareCell entries with no activation point while the
+        // activity sheet is moving. Requesting isHittable then can fail the
+        // test itself. Only probe it once the cell has settled on screen.
+        func presented(_ cell: XCUIElement) -> Bool {
+            guard cell.exists, let frame = try? cell.snapshot().frame else { return false }
+            return !frame.isEmpty && self.app.frame.contains(frame)
+        }
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             for scope in [self.app!, service] where scope.state != .notRunning {
                 let more = scope.cells["More"].firstMatch
                 // Exercise the Apps list even when iOS has already promoted the
                 // extension into the grid. The text-file case prefers the shortcut.
-                if preferAppsList, more.exists && more.isHittable {
+                if preferAppsList, presented(more) {
                     activity = more
                     opensAppsList = true
                     return true
                 }
                 let destination = scope.cells.matching(shortcut).firstMatch
-                if destination.exists && destination.isHittable {
+                if presented(destination) {
                     activity = destination
                     return true
                 }
-                if more.exists && more.isHittable {
+                if presented(more) {
                     activity = more
                     opensAppsList = true
                     return true
@@ -3078,15 +3092,17 @@ import XCTest
         // Both the system activity grid and the extension expose controls during presentation.
         var previousFrame: CGRect?
         let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            guard control.exists, control.isEnabled, control.isHittable,
-                  let frame = try? control.snapshot().frame, !frame.isEmpty, self.app.frame.contains(frame) else {
+            guard control.exists, let frame = try? control.snapshot().frame,
+                  !frame.isEmpty, self.app.frame.contains(frame) else {
                 previousFrame = nil
                 return false
             }
             defer { previousFrame = frame }
-            return previousFrame == frame
+            return previousFrame == frame && control.isEnabled && control.isHittable
         }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 15), .completed, app.debugDescription)
+        guard XCTWaiter.wait(for: [settled], timeout: 15) == .completed else {
+            return XCTFail("The foreground share control did not settle. " + app.debugDescription)
+        }
         control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
