@@ -319,7 +319,19 @@ import XCTest
         type(code, "123456")
         tap("Verify code")
         XCTAssertTrue(app.buttons["Fixture family"].waitForExistence(timeout: 10))
+        assertHeadingBelowNavigation(element("household.restoreHeading"))
         XCTAssertFalse(app.buttons["Create household"].exists)
+        XCTAssertFalse(app.secureTextFields["household.invite.code"].exists)
+        capture("Recover the original household after verification")
+    }
+
+    private func assertHeadingBelowNavigation(_ heading: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let bar = app.navigationBars["Household"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 8), file: file, line: line)
+        XCTAssertTrue(heading.waitForExistence(timeout: 8), file: file, line: line)
+        XCTAssertFalse(heading.frame.isEmpty, file: file, line: line)
+        XCTAssertGreaterThanOrEqual(heading.frame.minY, bar.frame.maxY - 1,
+                                    "The title covers the first instruction after verification.", file: file, line: line)
     }
 
     func testMembershipListRetriesAfterVerifiedSignInWithoutAnotherCode() {
@@ -389,6 +401,7 @@ import XCTest
         XCTAssertEqual(app.switches["Keep my existing work private on this phone"].value as? String,"0")
         XCTAssertEqual(app.tabBars.count,0)
         XCTAssertFalse(app.buttons["settings"].exists)
+        assertHeadingBelowNavigation(app.staticTexts["Join or create a household"])
         capture("First sign-in continued to household with consent off")
         toggle("Keep my existing work private on this phone")
         XCTAssertTrue(family.isEnabled)

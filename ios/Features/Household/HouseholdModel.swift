@@ -148,8 +148,14 @@ private struct DeletionSessionVault: RefreshTokenVault {
     // Brief continuation through the existing shop picker. Never cache a title, stock facts, or review token.
     var tonightDestinationReturn: HouseholdTonightReturn?
     private(set) var generation = UUID()
-    // An explicit OTP from private Settings may continue on the protected root for this session.
-    @Published private var verifiedHouseholdSubject: String?
+    // An explicit sign-in can continue on the protected root for this session.
+    // Keep the reason with the identity so a new navigation stack doesn't
+    // turn a purchase recovery into a request to join or create a household.
+    private struct VerifiedHouseholdEntry {
+        let subject: String
+        let restoringMembership: Bool
+    }
+    @Published private var verifiedEntry: VerifiedHouseholdEntry?
     private(set) var contributorEnrollmentRevision = UUID()
     private var contributorDeviceID: String?
     private var contributorReplayWindow: (value: ReplayWindow, expiresAt: Date)?
@@ -253,10 +259,13 @@ private struct DeletionSessionVault: RefreshTokenVault {
         }
     }
     var showingVerifiedHousehold: Bool {
-        guard let verifiedHouseholdSubject else { return false }
-        return !locked && verifiedHouseholdSubject == identity?.subject
+        guard let verifiedEntry else { return false }
+        return !locked && verifiedEntry.subject == identity?.subject
     }
-    func dismissVerifiedHousehold() { verifiedHouseholdSubject = nil }
+    var restoringVerifiedMembership: Bool {
+        showingVerifiedHousehold && verifiedEntry?.restoringMembership == true
+    }
+    func dismissVerifiedHousehold() { verifiedEntry = nil }
 
     private func invalidateSessionActions() {
         tonightDestinationReturn = nil
@@ -276,7 +285,9 @@ private struct DeletionSessionVault: RefreshTokenVault {
         do {
             let access = try await auth.verifyEmailCode(email: signInAddress, code: code)
             guard start == generation else { return }
-            verifiedHouseholdSubject = identity == nil && continueInHousehold() ? access.identity.subject : nil
+            verifiedEntry = identity == nil && continueInHousehold()
+                ? VerifiedHouseholdEntry(subject: access.identity.subject, restoringMembership: existingAccountOnly)
+                : nil
             if identity?.subject != access.identity.subject { clearWorkspaceList() }
             identity = access.identity; code = ""; locked = false
             guard accountAccess.allowsHousehold else { return }
@@ -1025,7 +1036,7 @@ private struct DeletionSessionVault: RefreshTokenVault {
         onScopeChange?(); invalidateSessionActions(); locked = identity != nil
         clearProjection(preservePlacementEvidence: true); lifecycle?.clear(); lifecycle = nil; clearWorkspaceList(); code = ""; notice = nil
     }
-    func unlock(context: LAContext = LAContext()) async {
+    func unlock(context: LAContext = LAContext(), continueMembershipRecovery: () -> Bool = { false }) async {
         guard accountAccess.allowsHousehold, !guardianChildOnly, let auth, let service, !busy else { return }
         busy = true; defer { busy = false }; let start = generation
         var error: NSError?
@@ -1052,6 +1063,9 @@ private struct DeletionSessionVault: RefreshTokenVault {
                 guard start == generation else { return }
                 if checked != prior { suspendedReminderPersona = nil }
             }
+            verifiedEntry = identity == nil && continueMembershipRecovery()
+                ? VerifiedHouseholdEntry(subject: access.identity.subject, restoringMembership: true)
+                : nil
             identity = access.identity; workspaces = list.workspaces; workspaceListState = .loaded; locked = false; keepLocalPrivate = false
             configureLifecycle(access.identity)
         } catch { await show(error, start: start) }

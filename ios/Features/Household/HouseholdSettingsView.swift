@@ -137,6 +137,9 @@ struct HouseholdSettingsView: View {
                         WorkingRecordHeading(ht("Return to your household"),
                             detail: ht("Choose the household with your plan. If you’re still a member, you don’t need an invitation."),
                             systemImage: "arrow.clockwise")
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("household.restoreHeading")
                     } else {
                         WorkingRecordHeading(ht("Join or create a household"),
                             detail: ht("Your lists and meal plans stay on this iPhone when you join."),
@@ -173,8 +176,15 @@ struct HouseholdSettingsView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("household.adultJoinGuide")
                     }
-                    Button(ht("Resume saved account")) { Task { await model.unlock() } }
-                        .accessibilityIdentifier("household.resumeAccount")
+                    Button(ht("Resume saved account")) {
+                        let entry = visibleEntry
+                        Task {
+                            await model.unlock {
+                                restoringMembership && continuesAfterWorkspaceLock && entry != nil && entry == visibleEntry
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("household.resumeAccount")
                     if model.emailOTPEnabled {
                         if !restoringMembership {
                             Picker(ht("Account access"), selection: $model.creatingAdultAccount) {

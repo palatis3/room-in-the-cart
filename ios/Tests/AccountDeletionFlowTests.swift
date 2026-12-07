@@ -254,9 +254,14 @@ private final class DeletionProtocol: URLProtocol {
         XCTAssertNil(declarations.last ?? nil)
         XCTAssertTrue(account.codeSent)
         account.code = "123456"
-        await account.verifyCode(existingAccountOnly: true)
+        await account.verifyCode(existingAccountOnly: true) { true }
         XCTAssertEqual(verifiedCodes, 1)
         XCTAssertEqual(account.identity?.subject, "same-subject")
+        XCTAssertTrue(account.showingVerifiedHousehold)
+        XCTAssertTrue(account.restoringVerifiedMembership)
+        account.dismissVerifiedHousehold()
+        XCTAssertFalse(account.restoringVerifiedMembership)
+        XCTAssertFalse(account.showingVerifiedHousehold)
     }
 
     func testEmailCodeBelongsToTheAddressThatRequestedIt() async throws {
