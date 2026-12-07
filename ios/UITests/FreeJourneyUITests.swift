@@ -6333,7 +6333,16 @@ import XCTest
         launch(reset: true, spanish: spanish)
         tap(app.tabBars.buttons[tab]); tap(element("dinnerStartPickup"))
         fill(copy("Family grocery pickup", "Compra familiar"), into: "ledgerShopName")
-        tap(element("ledgerCreateShop")); tap(element("dinnerManual"))
+        let create = element("ledgerCreateShop")
+        tap(create)
+        XCTAssertTrue(create.waitForNonExistence(timeout: 10), "Finish creating the shopping list before planning.")
+        // The setup action lives near the footer. The new list preserves that
+        // scroll position, while Plan a dinner lives above it in the agenda.
+        let manual = element("dinnerManual")
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        reveal(manual, initiallyUpward: false, requiredHit: center)
+        tapVisibleFormRow(manual, marker: "WEEK_MANUAL_DINNER")
+        XCTAssertTrue(element("ledgerDinnerTitle").waitForExistence(timeout: 10), "Open the dinner editor before entering the title.")
         let ingredient = copy("Corn tortillas", "Tortillas")
         let ingredientField = copy("Ingredient name", "Nombre del ingrediente")
         let amountField = copy("Amount, optional", "Cantidad, opcional")
