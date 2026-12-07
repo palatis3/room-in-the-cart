@@ -834,19 +834,19 @@
         }
       }
     },
-    "Choose a place for each product you’re adding.": {
+    "Place for %@": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a place for each product you’re adding."
+            "value": "Place for %@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige un lugar para cada producto que vas a añadir."
+            "value": "Lugar para %@"
           }
         }
       }

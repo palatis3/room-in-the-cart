@@ -656,7 +656,8 @@ import XCTest
         XCTAssertFalse(review.exists, "Shopping lookup cannot start a pantry intake.")
     }
 
-    private func verifyCancelablePackReview(named name: String, attachment: String, file: StaticString = #filePath, line: UInt = #line) {
+    private func verifyCancelablePackReview(named name: String, attachment: String, expectedPlace: String? = nil,
+                                            file: StaticString = #filePath, line: UInt = #line) {
         let opener = app.buttons["productBatch.review"]
         let cancel = app.buttons["productBatch.cancelReview"]
         let commit = app.buttons["productBatch.commit"]
@@ -669,6 +670,11 @@ import XCTest
             app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: old.midX, dy: y)).tap()
         }
         XCTAssertFalse(app.staticTexts["productBatch.saved"].exists, file: file, line: line)
+        if let expectedPlace {
+            let item = element("productBatch.reviewItem.0")
+            XCTAssertTrue(item.waitForExistence(timeout: 5), file: file, line: line)
+            XCTAssertTrue(item.label.contains(name) && item.label.contains(expectedPlace), item.label, file: file, line: line)
+        }
         reveal(cancel)
         capture(attachment + " - confirmation and Cancel")
         func rect(_ frame: CGRect) -> [String: CGFloat] {
@@ -985,8 +991,25 @@ import XCTest
         tap(latest)
         enableSwitch("productBatch.oneUnknown")
         tap(app.buttons["productBatch.finishEditing"])
+        let place = app.buttons["productBatch.missingPlace.0"]
+        reveal(place)
+        XCTAssertEqual(place.label, "Lugar para Avena")
+        XCTAssertFalse(app.switches["productBatch.received"].exists)
+        XCTAssertFalse(app.buttons["productBatch.review"].isEnabled)
+        capture("Scanner review - es-MX AX5 - choose a place for the named package")
+        tap(place)
+        let shelf = app.buttons["pantry.place.shelf"]
+        XCTAssertTrue(shelf.waitForExistence(timeout: 5))
+        tap(app.navigationBars["Lugar de almacenamiento"].buttons["Cancelar"])
+        XCTAssertTrue(shelf.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(place.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.switches["productBatch.received"].exists)
+        tap(place)
+        tap(shelf)
+        XCTAssertTrue(shelf.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(place.waitForNonExistence(timeout: 5))
         enableSwitch("productBatch.received")
-        verifyCancelablePackReview(named: "Avena", attachment: "Scanner review - es-MX AX5")
+        verifyCancelablePackReview(named: "Avena", attachment: "Scanner review - es-MX AX5", expectedPlace: "Repisa")
         XCUIDevice.shared.press(.home)
         app.activate()
         XCTAssertFalse(app.buttons["productBatch.commit"].exists)
