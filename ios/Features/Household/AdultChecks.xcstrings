@@ -608,7 +608,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para preguntar, hace falta otra persona adulta con acceso activo al plan Hogar."
+            "value": "Para preguntar, se necesita otra persona adulta con un lugar de planificación vigente."
           }
         },
         "en": {
@@ -795,7 +795,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Necesitas un lugar activo en el plan Hogar y acceso a la compra seleccionada."
+            "value": "Necesitas un lugar de planificación vigente y acceso a la compra seleccionada."
           }
         },
         "en": {
@@ -1492,7 +1492,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se necesita otra persona adulta con un lugar asignado y acceso a esta compra."
+            "value": "Se necesita otra persona adulta con un lugar de planificación asignado y acceso a esta compra."
           }
         },
         "en": {

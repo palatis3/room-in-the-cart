@@ -1152,7 +1152,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para aprobar y comparar recetas necesitas un lugar asignado en el plan Hogar. Cierra esta pantalla para ingresar un reemplazo por tu cuenta."
+            "value": "Para aprobar y comparar recetas necesitas un lugar de planificación asignado. Cierra esta pantalla para ingresar un reemplazo por tu cuenta."
           }
         }
       }
@@ -1220,7 +1220,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Consulta las recetas aceptadas o compáralas si tienes un lugar en el plan Hogar."
+            "value": "Consulta las recetas aceptadas o compáralas si tienes un lugar para planear."
           }
         }
       }
@@ -1271,7 +1271,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Actualiza para verificar tu lugar en el plan Hogar. Aún puedes leer o retirar las recetas aceptadas."
+            "value": "Actualiza para verificar tu lugar de planificación. Aún puedes leer o retirar las recetas aceptadas."
           }
         }
       }

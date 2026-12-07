@@ -6294,7 +6294,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para consultar las sugerencias de productos habituales, necesitas una plaza de planificación activa para adultos. Puedes revisar los pendientes y agregar productos manualmente."
+            "value": "Para consultar sugerencias de productos habituales necesitas un lugar de planificación vigente. Puedes revisar los pendientes y agregar productos a mano."
           }
         }
       }
@@ -8830,7 +8830,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Con acceso para planear puedes buscar productos habituales por tienda o por uso. Tú eliges qué añadir. Siempre puedes añadir productos a mano si la lista se puede editar."
+            "value": "Con un lugar para planear puedes buscar productos habituales por tienda o por uso. Tú eliges qué añadir. Siempre puedes añadir productos a mano si la lista se puede editar."
           }
         }
       }

@@ -13,7 +13,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Membresía anual del hogar"
+            "value": "Plan anual del hogar"
           }
         }
       }
@@ -47,7 +47,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plan anual para hasta dos adultos designados"
+            "value": "Plan anual con hasta dos lugares para adultos"
           }
         }
       }
@@ -132,7 +132,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quienes planean proponen cenas. Solo quien hace la compra aprueba cambios en la lista."
+            "value": "Quienes tienen un lugar para planear proponen cenas. Solo quien hace la compra aprueba cambios en la lista."
           }
         }
       }
@@ -368,7 +368,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En un plan compartido, quien planea las cenas puede proponer un cambio. La persona encargada de las compras lo revisa."
+            "value": "En un plan compartido, quien tiene un lugar para planear puede proponer cambiar una cena. Quien hace la compra revisa el cambio."
           }
         }
       }
@@ -504,7 +504,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elegir a la segunda persona"
+            "value": "Elegir a la segunda persona para planear"
           }
         }
       }
@@ -572,7 +572,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hogar · Guarda un menú que puedas repetir y compara tus propios planes."
+            "value": "Plan anual del hogar · Guarda un menú para repetirlo y compara tus planes."
           }
         }
       }
@@ -589,7 +589,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tu lugar como adulto para planear cenas está listo."
+            "value": "Tu lugar para planear cenas está listo."
           }
         }
       }
@@ -640,7 +640,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ver la membresía del hogar"
+            "value": "Ver Membresía del hogar"
           }
         }
       }
@@ -776,7 +776,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quien paga puede asignar los dos lugares a otros adultos. El acceso a las compras y sus presupuestos se administra por separado."
+            "value": "Quien paga puede asignar los dos lugares de planificación a otros adultos. El acceso a las compras y sus presupuestos se administra por separado."
           }
         }
       }
@@ -793,7 +793,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La persona que paga puede asignar los dos lugares a otros adultos."
+            "value": "Quien paga puede asignar los dos lugares de planificación a otros adultos."
           }
         }
       }
@@ -810,7 +810,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Membresía del hogar para que hasta dos adultos puedan planear"
+            "value": "Membresía del hogar con hasta dos lugares para adultos"
           }
         }
       }
@@ -1235,7 +1235,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Qué incluye la membresía del hogar"
+            "value": "Qué incluye el plan anual del hogar"
           }
         }
       }
@@ -1269,7 +1269,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una plaza no da acceso a una compra, su presupuesto ni la función de aprobación de quien compra."
+            "value": "Un lugar para planear no da acceso a una compra ni a su presupuesto. Solo quien hace la compra puede aprobar cambios."
           }
         }
       }
@@ -1439,7 +1439,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los alimentos se compran en tu tienda. El plan del hogar cubre las herramientas de planificación."
+            "value": "Los alimentos se compran en tu tienda. El plan anual del hogar cubre las herramientas de planificación."
           }
         }
       }
@@ -1473,7 +1473,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El acceso al plan del hogar está activo"
+            "value": "El acceso al plan anual del hogar está activo"
           }
         }
       }
@@ -1591,7 +1591,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plazas de adultos identificados"
+            "value": "Lugares de planificación para adultos"
           }
         }
       }
@@ -1625,7 +1625,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No hay una suscripción del hogar verificada"
+            "value": "No se ha verificado una suscripción al plan anual del hogar"
           }
         }
       }
@@ -1761,7 +1761,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se puede comprar una suscripción del hogar. Puedes seguir usando las herramientas de planeación gratuitas."
+            "value": "El plan anual del hogar no está disponible para comprar. Puedes seguir planeando gratis."
           }
         }
       }
@@ -1863,7 +1863,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rotaciones, combinaciones de paquetes, escenarios con invitados e historial de planificación para hasta dos adultos identificados."
+            "value": "Rotaciones, combinaciones de paquetes, escenarios con invitados e historial de planificación para hasta dos adultos con un lugar asignado."
           }
         }
       }
@@ -1880,7 +1880,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los cambios de plazas requieren una cuenta autorizada del hogar. Restaurar la suscripción nunca añade una plaza adicional."
+            "value": "Para cambiar los lugares de planificación necesitas una cuenta autorizada del hogar. Restaurar la suscripción no añade otro lugar."
           }
         }
       }
@@ -1914,7 +1914,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suscribirse al plan del hogar"
+            "value": "Suscribirse al plan anual del hogar"
           }
         }
       }
@@ -2118,7 +2118,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Administrar plaza"
+            "value": "Administrar lugar"
           }
         }
       }
@@ -2135,7 +2135,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revocar plaza"
+            "value": "Quitar lugar"
           }
         }
       }
@@ -2169,7 +2169,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Asignar plaza a %@"
+            "value": "Asignar un lugar a %@"
           }
         }
       }
@@ -2185,7 +2185,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La membresía cambió. Revisa las plazas actuales antes de hacer otro cambio."
+            "value": "La membresía cambió. Revisa los lugares actuales antes de hacer otro cambio."
           }
         }
       }
@@ -2219,7 +2219,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo la persona adulta que compró la membresía de este hogar puede gestionar la suscripción y asignar plazas."
+            "value": "Solo la persona adulta que compró el plan anual del hogar puede administrar la suscripción y asignar lugares de planificación."
           }
         }
       }
@@ -2236,7 +2236,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El acceso al plan del hogar está inactivo. Tu trabajo gratuito sigue disponible."
+            "value": "El acceso al plan anual del hogar está inactivo. Lo que guardaste con el plan gratuito sigue disponible."
           }
         }
       }
@@ -2576,7 +2576,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plazas de planificación asignadas: %lld de 2"
+            "value": "Lugares de planificación asignados: %lld de 2"
           }
         }
       }
@@ -2627,7 +2627,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Asignar una plaza de planificación"
+            "value": "Asignar un lugar para planear"
           }
         }
       }
@@ -2678,7 +2678,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Confirmar el cambio de plaza"
+            "value": "Confirmar el cambio de lugar"
           }
         }
       }
@@ -2797,7 +2797,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Administrar la plaza de planificación de %@"
+            "value": "Administrar el lugar de planificación de %@"
           }
         }
       }
@@ -2814,7 +2814,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No hay otra persona adulta disponible que reúna los requisitos para ocupar una plaza."
+            "value": "No hay otra persona adulta que cumpla los requisitos para recibir un lugar."
           }
         }
       }
@@ -2933,7 +2933,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ver el plan del hogar para comparar cenas"
+            "value": "Ver el plan anual del hogar para comparar cenas"
           }
         }
       }
@@ -2950,7 +2950,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revisar el cambio de plaza"
+            "value": "Revisar el cambio de lugar"
           }
         }
       }
@@ -3052,7 +3052,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tienes una plaza de planificación a tu nombre. La persona adulta que pagó administra la facturación y las plazas."
+            "value": "Tienes un lugar de planificación a tu nombre. Quien compró el plan administra los cobros y asigna los lugares."
           }
         }
       }
@@ -3069,7 +3069,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Administras la suscripción. Tu cuenta no tiene una plaza de planificación asignada."
+            "value": "Administras la suscripción. No tienes un lugar de planificación asignado."
           }
         }
       }
@@ -3086,7 +3086,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tu cuenta tiene una plaza de planificación a tu nombre."
+            "value": "Tienes un lugar de planificación a tu nombre."
           }
         }
       }
@@ -3154,7 +3154,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se actualizó la plaza de planificación a tu nombre."
+            "value": "Se actualizó el lugar de planificación a tu nombre."
           }
         }
       }
@@ -3256,7 +3256,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tu suscripción del hogar está activa"
+            "value": "Tu suscripción al plan anual del hogar está activa"
           }
         }
       }
@@ -3341,7 +3341,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guarda rotaciones de cenas y compara lo que cada plan agrega a tu lista de compras. Hogar incluye hasta dos lugares de planificación para personas adultas."
+            "value": "Guarda rotaciones de cenas y compara lo que cada plan agrega a tu lista de compras. El plan anual del hogar incluye hasta dos lugares de planificación para adultos."
           }
         }
       }
@@ -3630,7 +3630,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hogar · %@ al año para hasta dos personas adultas con un lugar de planificación asignado"
+            "value": "Plan anual del hogar · %@ al año para hasta dos adultos con un lugar asignado"
           }
         }
       }
@@ -3647,7 +3647,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El plan anual Hogar incluye hasta dos lugares de planificación para personas adultas."
+            "value": "El plan anual del hogar incluye hasta dos lugares de planificación para adultos."
           }
         }
       }
@@ -4225,7 +4225,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre la cuenta de adulto y el hogar con los que compraste el plan. En Membresía, elige Restaurar compras con la misma cuenta de Apple."
+            "value": "Abre la cuenta de adulto y el hogar con los que compraste el plan. En Membresía del hogar, elige Restaurar compras con la misma cuenta de Apple."
           }
         }
       }
@@ -4242,7 +4242,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si alguien más pagó, pídele que revise tu lugar de planificación. Actualiza tu acceso en Membresía. No necesitas volver a comprar el plan."
+            "value": "Si alguien más pagó, pídele que revise tu lugar de planificación. Actualiza tu acceso en Membresía del hogar. No necesitas volver a comprar el plan."
           }
         }
       }
@@ -4565,7 +4565,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puedes planear gratis. Para calcular los cambios en la lista, usa la cena que guardaste en el plan gratis o revisa tu acceso al plan del hogar."
+            "value": "Puedes planear gratis. Para calcular los cambios en la lista, usa la cena que guardaste en el plan gratuito o revisa tu acceso al plan anual del hogar."
           }
         }
       }

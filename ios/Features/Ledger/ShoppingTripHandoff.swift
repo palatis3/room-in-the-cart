@@ -43,6 +43,32 @@ struct TripHandoffRow: Identifiable, Equatable {
     }
 }
 
+/// A list copy is a one-time selection. Keep the grocery name, empty space and
+/// checkmark on one target, with the value and action of a single native toggle.
+private struct TripCopySelectionStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 12) {
+                configuration.label
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle")
+                    .font(.title2)
+                    .foregroundStyle(configuration.isOn ? Theme.action : Theme.secondary)
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+                .toggleStyle(.switch)
+        }
+    }
+}
+
 struct TripHandoffEntry: View {
     private var dinnerPantry = ShoppingDinnerPantry()
     @ObservedObject var model: LedgerModel
@@ -105,7 +131,7 @@ struct TripHandoffEntry: View {
                             }
                         }
                     }
-                    .toggleStyle(LabeledRowToggleStyle())
+                    .toggleStyle(TripCopySelectionStyle())
                     Button(tripText("Preview message")) {
                         let content = rows.filter { selected.contains($0.id) }.map { $0.text(includePack: includePack.contains($0.id)) }
                         guard authorize(), !content.isEmpty, model.shop?.revisionID == shop.revisionID else { return }

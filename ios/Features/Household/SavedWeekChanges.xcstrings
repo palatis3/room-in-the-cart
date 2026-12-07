@@ -444,7 +444,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Necesitas un lugar activo de planificación en Household. Revisa la membresía y actualiza la semana."
+            "value": "Necesitas un lugar de planificación vigente. Revisa tu acceso en Membresía del hogar y actualiza la semana."
           }
         }
       }

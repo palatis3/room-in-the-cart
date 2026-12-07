@@ -846,7 +846,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revisa el reemplazo de toda una cena. La cesta comprada, los registros de llegada y los cargos se conservan tal como se guardaron. La recuperación de comidas compartidas no está disponible aquí."
+            "value": "Revisa el reemplazo de toda una cena. La canasta comprada, los registros de llegada y los cargos se conservan tal como se guardaron. La recuperación de comidas compartidas no está disponible aquí."
           }
         }
       }
@@ -2021,6 +2021,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "Revisa el nombre de la cena, los alimentos, las cantidades y las exclusiones."
+          }
+        }
+      }
+    },
+    "Choose a dinner to check its ingredients and portions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a dinner to check its ingredients and portions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una cena para revisar los ingredientes y las porciones."
+          }
+        }
+      }
+    },
+    "No deadline saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No deadline saved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin hora límite guardada"
+          }
+        }
+      }
+    },
+    "Prep time and notes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prep time and notes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiempo de preparación y notas"
+          }
+        }
+      }
+    },
+    "Saved on this iPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved on this iPhone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardado en este iPhone"
+          }
+        }
+      }
+    },
+    "Minutes left to prep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minutes left to prep"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minutos de preparación restantes"
           }
         }
       }

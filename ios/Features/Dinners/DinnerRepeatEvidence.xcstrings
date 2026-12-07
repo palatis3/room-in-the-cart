@@ -66,7 +66,7 @@
     "Save the selected dinners for both planners to review. The shopper confirms grocery changes one dinner at a time." : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Save the selected dinners for both planners to review. The shopper confirms grocery changes one dinner at a time." } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "Guarda las cenas elegidas para que ambas personas puedan revisarlas. Quien hace las compras confirma los cambios de una cena a la vez." } }
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Guarda las cenas elegidas para que las dos personas que planean puedan revisarlas. Quien hace la compra confirma los cambios de una cena a la vez." } }
       }
     },
     "Start a fresh review" : {

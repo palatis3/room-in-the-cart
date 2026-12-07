@@ -64,7 +64,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para conservar una preferencia para otras compras necesitas que te asignen acceso para planear."
+            "value": "Para conservar una preferencia para otras compras necesitas que te asignen un lugar para planear."
           }
         }
       }
@@ -1734,7 +1734,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El análisis del historial y la planificación por período requieren una membresía Household vigente. Tus registros guardados autorizados siguen disponibles sin cálculos."
+            "value": "Para analizar el historial y planear por periodo necesitas un lugar de planificación vigente. Puedes seguir consultando sin cálculos los registros que tienes permiso de ver."
           }
         }
       }
@@ -1766,7 +1766,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El historial requiere una membresía activa y acceso vigente. Los registros individuales guardados siguen disponibles con acceso Free."
+            "value": "Para consultar el historial necesitas un lugar de planificación vigente y permiso de acceso. Puedes abrir los registros individuales guardados con el plan gratuito."
           }
         }
       }
@@ -2182,7 +2182,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abrir un plan guardado sin cálculos sigue siendo Free si todas sus fuentes permanecen autorizadas. Crear planes y calcular los totales del período requiere una membresía Household."
+            "value": "Puedes abrir gratis un plan guardado sin cálculos si tienes permiso para ver todas sus fuentes. Para crear planes y calcular los totales del periodo necesitas un lugar de planificación."
           }
         }
       }
@@ -3990,7 +3990,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para buscar en el historial y conservar preferencias necesitas que te asignen acceso para planear. Puedes seguir abriendo tus decisiones guardadas."
+            "value": "Para buscar en el historial y conservar preferencias necesitas que te asignen un lugar para planear. Puedes seguir abriendo tus decisiones guardadas."
           }
         }
       }
@@ -4006,7 +4006,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conserva esta preferencia para futuras consultas. La persona que hace la compra aún debe aprobar los carritos futuros."
+            "value": "Conserva esta preferencia para futuras consultas. Quien hace la compra aún debe aprobar cada nueva canasta."
           }
         }
       }
@@ -5022,7 +5022,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Con acceso para planear puedes buscar y comparar precios de las compras que tienes permiso de ver. Arriba puedes abrir cada registro por separado."
+            "value": "Con un lugar para planear puedes buscar y comparar precios de las compras que tienes permiso de ver. Arriba puedes abrir cada registro por separado."
           }
         }
       }
@@ -5039,7 +5039,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Con acceso para planear puedes buscar en las compras que te asignaron y conservar preferencias para después. También puedes abrir una decisión guardada con su ID."
+            "value": "Con un lugar para planear puedes buscar en las compras que te asignaron y conservar preferencias para después. También puedes abrir una decisión guardada con su ID."
           }
         }
       }
@@ -5294,7 +5294,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puedes consultar el plan guardado si tienes acceso a todas sus compras. Para crear o editar planes y calcular totales necesitas que te asignen acceso para planear."
+            "value": "Puedes consultar el plan guardado si tienes acceso a todas sus compras. Para crear o editar planes y calcular totales necesitas que te asignen un lugar para planear."
           }
         }
       }

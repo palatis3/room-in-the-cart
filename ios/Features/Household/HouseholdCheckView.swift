@@ -279,9 +279,9 @@ private struct HouseholdCheckView: View {
                 }
             }.privacySensitive()
         }
-        .confirmationDialog(checkText("Withdraw this question?"), isPresented: Binding(
+        .alert(checkText("Withdraw this question?"), isPresented: Binding(
             get: { withdrawing != nil }, set: { if !$0 { withdrawing = nil } }
-        ), titleVisibility: .visible, presenting: withdrawing) { check in
+        ), presenting: withdrawing) { check in
             Button(checkText("Withdraw question"), role: .destructive) {
                 Task {
                     guard let page, let expiry = page.deadline, expiry > Date(),
@@ -414,8 +414,12 @@ private struct HouseholdCheckView: View {
                     }.buttonStyle(.bordered)
                 }
             } else { Text(checkText("Waiting for a reply")) }
-            Button(checkText("Withdraw question"), role: .destructive) { withdrawing = check }
-                .buttonStyle(.borderless).accessibilityIdentifier("adultChecks.withdraw")
+            Button(role: .destructive) { withdrawing = check } label: {
+                Text(checkText("Withdraw question"))
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless).accessibilityIdentifier("adultChecks.withdraw")
         }.disabled(loading)
     }
 

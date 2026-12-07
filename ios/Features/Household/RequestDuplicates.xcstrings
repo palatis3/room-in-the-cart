@@ -47,7 +47,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ya en esta cesta"
+            "value": "Ya en esta canasta"
           }
         }
       }
@@ -319,7 +319,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Marcar solo esta solicitud como atendida. La comida, las compras y las cantidades de la cesta se mantienen tal como se revisaron."
+            "value": "Marcar solo esta solicitud como atendida. La comida, las compras y las cantidades de la canasta se mantienen tal como se revisaron."
           }
         }
       }
@@ -812,7 +812,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usar este artículo de la cesta"
+            "value": "Usar este artículo de la canasta"
           }
         }
       }

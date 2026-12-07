@@ -2205,7 +2205,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elementos de la cesta"
+            "value": "Elementos de la canasta"
           }
         }
       }
@@ -2221,7 +2221,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cesta y presupuesto anteriores"
+            "value": "Canasta y presupuesto anteriores"
           }
         }
       }
@@ -2653,7 +2653,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Representa cada artículo de la cesta con una fuente explícita. Introduce los alimentos no relacionados por separado; el número de paquetes no determina la cantidad de alimento."
+            "value": "Representa cada artículo de la canasta con una fuente explícita. Introduce los alimentos no relacionados por separado; el número de paquetes no determina la cantidad de alimento."
           }
         }
       }
@@ -3044,7 +3044,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los artículos anteriores de la cesta se incluyen solo si este cambio se deshace y los restaura. Revise expresamente los datos de sus paquetes."
+            "value": "Los artículos anteriores de la canasta se incluyen solo si este cambio se deshace y los restaura. Revise expresamente los datos de sus paquetes."
           }
         }
       }

@@ -170,10 +170,19 @@ import XCTest
                 XCTAssertFalse(app.buttons["membership.restore"].exists)
                 XCTAssertFalse(app.secureTextFields["household.invite.code"].exists)
                 capture(purpose + (spanish ? " es" : " en"))
-                if purpose == "membership.adultInvitation" {
+                do {
                     reveal(account, requiredHit: CGVector(dx: 0.5, dy: 0.5))
                     account.tap()
                     XCTAssertTrue(leave.waitForNonExistence(timeout: 6))
+                    let restore = purpose == "membership.alreadyPaid"
+                    let joinGuide = element("household.adultJoinGuide")
+                    let restoreGuide = element("household.adultRestoreGuide")
+                    XCTAssertTrue((restore ? restoreGuide : joinGuide).waitForExistence(timeout: 6))
+                    XCTAssertFalse((restore ? joinGuide : restoreGuide).exists)
+                    if restore {
+                        XCTAssertTrue(restoreGuide.label.contains(spanish ? "cuenta de adulto" : "adult account"))
+                        capture("Return to original account " + (spanish ? "es" : "en"))
+                    }
                     XCTAssertFalse(app.buttons["household.childInvitation"].exists)
                     XCTAssertFalse(app.buttons["guardian.childAuthUnavailable"].exists)
                     let navigationBack = app.navigationBars.buttons.firstMatch

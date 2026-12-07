@@ -356,7 +356,10 @@ struct PickupCookView: View {
                 Button(pTr("Prepare complete dated instruction")) { prepare() }
                     .foregroundStyle(Theme.action)
                 WorkingField(pTr("Editable cook instruction")) {
-                    TextEditor(text: $text).frame(minHeight: text.isEmpty ? 96 : 220)
+                    // Let the form scroll through the whole note before Save at accessibility sizes.
+                    TextEditor(text: $text)
+                        .scrollDisabled(typeSize.isAccessibilitySize)
+                        .frame(minHeight: text.isEmpty ? 96 : 220)
                         .modifier(WorkingInputBorder(isFocused: editorFocused))
                         .focused($editorFocused)
                         .accessibilityLabel(pTr("Editable cook instruction"))
@@ -448,7 +451,8 @@ struct PickupCookView: View {
         let localeName = pTr(note.language.hasPrefix("es") ? "Español (EE. UU.)" : "English (US)")
         let version = pCook("Revision", language: note.language) + " " + String(note.revision)
         return VStack(alignment: .leading, spacing: 6) {
-            Text(note.createdAt.formatted()).font(.headline).foregroundStyle(Theme.ink)
+            Text(recoveryText("Saved on this iPhone") + " · " + note.createdAt.formatted())
+                .font(.headline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             Text(localeName + " · " + version).font(.subheadline).foregroundStyle(Theme.secondary)
             if let sent = note.sentTo { Text("\(pTr("Reported sent to")): \(sent)") }
             Button(pTr("Review this saved copy")) {

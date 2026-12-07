@@ -13,7 +13,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guardar una idea no cambia tu receta del plan Gratis, las fechas de tus cenas ni tu lista de compras."
+            "value": "Guardar una idea no cambia tu receta del plan gratuito, las fechas de tus cenas ni tu lista de compras."
           }
         }
       }
@@ -132,7 +132,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guarda la receta original en privado sin planear una cena ni ocupar el espacio de tu receta del plan Gratis."
+            "value": "Guarda la receta original en privado sin planear una cena ni ocupar el espacio de tu receta del plan gratuito."
           }
         }
       }
@@ -149,7 +149,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recetas originales en privado. No ocupan el espacio de tu receta del plan Gratis."
+            "value": "Recetas originales en privado. No ocupan el espacio de tu receta del plan gratuito."
           }
         }
       }

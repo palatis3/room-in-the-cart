@@ -316,7 +316,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compromisos exactos de la cesta compartida"
+            "value": "Compromisos exactos de la canasta compartida"
           }
         }
       }
@@ -380,7 +380,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dar acceso comparte el presupuesto de esta compra y permite comparaciones y propuestas privadas. No otorga planificación de comidas, administración del hogar, una plaza de pago ni autoridad para comprar."
+            "value": "Dar acceso comparte el presupuesto de esta compra y permite comparaciones y propuestas privadas. No asigna un lugar para planear ni da permiso para planear comidas, administrar el hogar o hacer la compra."
           }
         }
       }
@@ -476,7 +476,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo observaciones manuales. Ingresa dos planes completos, cada uno de una tienda, para la misma cesta compartida. No se contacta ninguna tienda, ruta, pedido ni ubicación."
+            "value": "Solo observaciones manuales. Ingresa dos planes completos, cada uno de una tienda, para la misma canasta compartida. No se contacta ninguna tienda, ruta, pedido ni ubicación."
           }
         }
       }
@@ -572,7 +572,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Propuesta enviada a la persona asignada para comprar. La cesta compartida no cambió."
+            "value": "Propuesta enviada a la persona asignada para comprar. La canasta compartida no cambió."
           }
         }
       }
@@ -796,7 +796,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guardar solo crea evidencia privada. La cesta compartida, los precios y la tienda no cambian."
+            "value": "Guardar solo crea evidencia privada. La canasta compartida, los precios y la tienda no cambian."
           }
         }
       }
@@ -860,7 +860,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enviar esta propuesta comparte la comparación con la persona asignada para comprar. No cambia la cesta."
+            "value": "Enviar esta propuesta comparte la comparación con la persona asignada para comprar. No cambia la canasta."
           }
         }
       }
@@ -892,7 +892,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La persona asignada debe revisar una cesta compartida antes de comparar tiendas."
+            "value": "La persona asignada debe revisar una canasta compartida antes de comparar tiendas."
           }
         }
       }
@@ -1386,7 +1386,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Como responsable de la compra, puedes comparar precios y aprobar una tienda para este borrador sin acceso para planear."
+            "value": "Como responsable de la compra, puedes comparar precios y aprobar una tienda para este borrador sin un lugar para planear."
           }
         }
       }
@@ -1539,7 +1539,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Con acceso para planear puedes estimar cuánto costaría dividir la compra entre dos tiendas. También puedes comparar la lista completa en cada tienda."
+            "value": "Con un lugar para planear puedes estimar cuánto costaría dividir la compra entre dos tiendas. También puedes comparar la lista completa en cada tienda."
           }
         }
       }

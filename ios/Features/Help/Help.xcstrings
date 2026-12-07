@@ -30,7 +30,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La persona adulta que compró el plan puede abrir la membresía del hogar para asignar accesos de planificación a otras personas adultas que cumplan los requisitos del hogar."
+            "value": "Quien compró el plan puede abrir Membresía del hogar para asignar lugares de planificación a los adultos del hogar que cumplan los requisitos."
           }
         }
       }
@@ -336,7 +336,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para las suscripciones anuales en México, la persona adulta que realiza la compra puede activar los avisos de renovación en la membresía del hogar. Resend, nuestro proveedor de correo, procesa su dirección verificada de inicio de sesión y el mensaje de renovación para entregarle el aviso. Las demás personas del hogar no pueden ver la dirección ni administrar los avisos. Administra o cancela la suscripción con Apple."
+            "value": "Para las suscripciones anuales en México, la persona adulta que realiza la compra puede activar los avisos de renovación en Membresía del hogar. Resend, nuestro proveedor de correo, procesa su dirección verificada de inicio de sesión y el mensaje de renovación para entregarle el aviso. Las demás personas del hogar no pueden ver la dirección ni administrar los avisos. Administra o cancela la suscripción con Apple."
           }
         }
       }
@@ -1770,7 +1770,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revisa la cesta y prepara una lista con fecha para la tienda en Compras. Copia o comparte esa lista revisada y luego realiza el pedido en tu tienda. Copiar o compartir no realiza un pedido."
+            "value": "Revisa la canasta y prepara una lista con fecha para la tienda en Compras. Copia o comparte esa lista revisada y luego realiza el pedido en tu tienda. Copiar o compartir no realiza un pedido."
           }
         }
       }
@@ -1855,7 +1855,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo la persona asignada para comprar puede confirmar un cambio en la cesta compartida. Otro adulto autorizado puede proponer un cambio para revisión. Una plaza de membresía no otorga autoridad de compra ni acceso al presupuesto."
+            "value": "Solo la persona encargada de la compra puede confirmar cambios en la canasta compartida. Otro adulto autorizado puede proponer cambios para revisión. Un lugar para planear no da autoridad para comprar ni acceso al presupuesto."
           }
         }
       }
@@ -1974,7 +1974,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El plan gratuito cubre una recogida habitual, la planificación manual, una cena reutilizable, los registros guardados y las exportaciones. Household agrega herramientas de planificación recurrente para hasta dos adultos designados. Los comestibles se compran en tu tienda."
+            "value": "El plan gratuito incluye una compra habitual, la planificación manual, una cena reutilizable, los registros guardados y las exportaciones. El plan anual del hogar permite repetir planes y ofrece hasta dos lugares de planificación para adultos. Los alimentos se compran en tu tienda."
           }
         }
       }

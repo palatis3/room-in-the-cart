@@ -1442,7 +1442,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puedes elegir una cena aquí. Para comparar dos a la vez necesitas un lugar asignado en el plan Hogar."
+            "value": "Puedes elegir una cena aquí. Para comparar dos a la vez necesitas un lugar de planificación asignado."
           }
         }
       }
@@ -1748,7 +1748,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puedes guardar las sobras sin reservarlas. Para reservar porciones para otra comida necesitas un lugar verificado en el plan Hogar."
+            "value": "Puedes guardar las sobras sin reservarlas. Para reservar porciones para otra comida necesitas un lugar de planificación verificado."
           }
         }
       }
@@ -1765,7 +1765,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puedes enviar las instrucciones completas. Para comparar cambios para esta persona necesitas un lugar asignado en el plan Hogar."
+            "value": "Puedes enviar las instrucciones completas. Para comparar cambios para esta persona necesitas un lugar de planificación asignado."
           }
         }
       }

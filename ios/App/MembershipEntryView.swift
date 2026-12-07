@@ -227,7 +227,7 @@ struct MembershipEntryView: View {
 
     private func accessLink(_ task: MembershipAccessTask) -> some View {
         NavigationLink {
-            MembershipAccessGuide(household: household, task: task) { adultSetup(fromGuide: true) }
+            MembershipAccessGuide(household: household, task: task) { adultSetup(from: task) }
         } label: {
             MembershipRoute(title: task.title, detail: task.detail)
         }
@@ -235,14 +235,14 @@ struct MembershipEntryView: View {
         .accessibilityIdentifier(task == .restore ? "membership.alreadyPaid" : "membership.adultInvitation")
     }
 
-    @ViewBuilder private func adultSetup(fromGuide: Bool = false) -> some View {
+    @ViewBuilder private func adultSetup(from guide: MembershipAccessTask? = nil) -> some View {
         switch household.membershipEntryRoute {
         case .signIn:
-            householdSetup(mtr("Sign in to Household"), fromGuide: fromGuide).buttonStyle(PrimaryAction())
+            householdSetup(mtr("Sign in to Household"), from: guide).buttonStyle(PrimaryAction())
         case .chooseHousehold:
-            householdSetup(mtr("Choose a household"), fromGuide: fromGuide).buttonStyle(PrimaryAction())
+            householdSetup(mtr("Choose a household"), from: guide).buttonStyle(PrimaryAction())
         case .savedAccountOnly:
-            householdSetup(mtr("Saved adult account options"), fromGuide: fromGuide).buttonStyle(MembershipReturnButtonStyle())
+            householdSetup(mtr("Saved adult account options"), from: guide).buttonStyle(MembershipReturnButtonStyle())
         case .unavailable:
             EmptyView()
         }
@@ -260,13 +260,16 @@ struct MembershipEntryView: View {
         catalogRevision = UUID()
     }
 
-    private func householdSetup(_ title: String, fromGuide: Bool) -> some View {
+    private func householdSetup(_ title: String, from guide: MembershipAccessTask?) -> some View {
         Group {
             // Keep a view-based guide on the stack when the adult returns from setup.
-            if usesSettingsPath && !fromGuide {
+            if usesSettingsPath && guide == nil {
                 NavigationLink(title, value: HouseholdSettingsDestination.adultSetup)
             } else {
-                NavigationLink(title) { HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true, adultSetupOnly: true) }
+                NavigationLink(title) {
+                    HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true,
+                                          adultSetupOnly: true, restoringMembership: guide == .restore)
+                }
             }
         }.accessibilityIdentifier("membership.accountOptions")
     }

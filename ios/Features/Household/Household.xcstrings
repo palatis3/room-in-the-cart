@@ -1308,7 +1308,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invita a una persona adulta a pedir productos. Tú eliges quién hará la compra. Los lugares de pago para planificar se administran por separado."
+            "value": "Invita a una persona adulta a pedir productos. Tú eliges quién hará la compra. Los lugares para planear con la suscripción se asignan por separado."
           }
         }
       }
@@ -3998,7 +3998,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un colaborador adulto puede enviar solicitudes. Esta invitación no asigna una plaza de pago ni autorización para realizar la compra."
+            "value": "Un colaborador adulto puede enviar solicitudes. Esta invitación no asigna un lugar para planear ni da autorización para hacer la compra."
           }
         }
       }
@@ -5207,7 +5207,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige a una persona adulta que pueda usar una plaza de planificación asignada para ver estas comidas y proponer un cambio de día. Solo la persona encargada de comprar puede aplicar los cambios."
+            "value": "Elige a una persona adulta con un lugar de planificación asignado para ver estas comidas y proponer un cambio de día. Solo quien hace la compra puede aplicar los cambios."
           }
         }
       }
@@ -20071,6 +20071,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volver a cargar los detalles del pedido"
+          }
+        }
+      }
+    },
+    "Return to your household": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to your household"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a tu hogar"
+          }
+        }
+      }
+    },
+    "Choose the household with your plan. If you’re still a member, you don’t need an invitation.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the household with your plan. If you’re still a member, you don’t need an invitation."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige el hogar de tu plan. Si aún eres miembro, no necesitas invitación."
+          }
+        }
+      }
+    },
+    "Sign in with the adult account you used for this plan. Creating a new account won’t restore it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in with the adult account you used for this plan. Creating a new account won’t restore it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia sesión con la cuenta de adulto que usaste para este plan. Crear otra cuenta no lo restablece."
+          }
+        }
+      }
+    },
+    "Resume the adult account saved on this iPhone for this plan.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume the adult account saved on this iPhone for this plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retoma la cuenta de adulto que guardaste en este iPhone para este plan."
           }
         }
       }

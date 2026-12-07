@@ -34,6 +34,27 @@ import XCTest
         XCTAssertTrue(app.navigationBars["Resultados de los pedidos en la tienda"].waitForExistence(timeout: 8))
     }
 
+    func testMatchedIngredientKeepsEveryRequiredExclusionVisibleAtLargestText() {
+        app.launchArguments = ["--ui-testing", "--paid-pickup-recovery", "--reset-test-workspace", "--seed-private-recovery",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Repair a meal"].waitForExistence(timeout: 20))
+        tap(app.buttons["Repair a meal"])
+        tap(app.buttons["Choose an accepted dinner for Wednesday quesadillas"])
+        tap(app.buttons["Accepted bean stew"])
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reviewed matching food")).firstMatch)
+        tap(app.buttons["Beans"])
+        let names = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "mealRecovery.requiredExclusions.")).firstMatch
+        show(names, within: app.frame.insetBy(dx: 0, dy: 92))
+        XCTAssertTrue(names.label.contains("garlic"), names.label)
+        XCTAssertTrue(names.label.contains("sesame"), names.label)
+        // AX can expose the entire string when the Form drew a single truncated line.
+        // Two lines at the largest Dynamic Type size need more than one 64-point line.
+        XCTAssertGreaterThan(names.frame.height, 80)
+        captureMembership("Required exclusions after matching beans at maximum text size")
+    }
+
     func testNamedSeatCanApplyAcceptedRecipeAndExpiredSeatCanReadSavedCookCopy() throws {
         launch(fresh: true)
         tap(app.buttons["Repair a meal"])
