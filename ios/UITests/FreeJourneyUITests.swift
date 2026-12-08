@@ -1088,7 +1088,10 @@ import XCTest
         tap(shelf)
         XCTAssertTrue(shelf.waitForNonExistence(timeout: 5))
         XCTAssertTrue(place.waitForNonExistence(timeout: 5))
-        enableSwitch("productBatch.received")
+        tap(app.buttons["productBatch.showConfirmation"])
+        let received = app.switches["productBatch.received"]
+        XCTAssertEqual(received.value as? String, "0", "Opening confirmation must leave the decision to the shopper.")
+        enableSwitch("productBatch.received", position: { self.reveal($0, requiredHit: CGVector(dx: 0.92, dy: 0.5)) })
         verifyCancelablePackReview(named: "Avena", attachment: "Scanner review - es-MX AX5", expectedPlace: "Repisa")
         XCUIDevice.shared.press(.home)
         app.activate()
@@ -7477,7 +7480,7 @@ import XCTest
                 }
                 if element.elementType == .tabBar { tabBarTop = min(tabBarTop, frame.minY) }
                 if element.elementType == .navigationBar { barBottom = max(barBottom, frame.maxY) }
-                if element.identifier == "productBatch.review" || element.identifier == "productBatch.reviewPending" {
+                if ["productBatch.showConfirmation", "productBatch.review", "productBatch.reviewPending"].contains(element.identifier) {
                     productReviewTop = min(productReviewTop, frame.minY)
                 }
             }
