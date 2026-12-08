@@ -134,6 +134,11 @@ struct ReceiptPrintedEvidence: Equatable, Codable {
         return suffix.isEmpty || suffix.wholeMatch(of: nutrientValue) != nil || isStandaloneSize(suffix)
     }
 
+    /// A decimal cell has no price meaning on its own. The document reader also checks its printed column.
+    static func unmarkedColumnAmount(_ text: String) -> String? {
+        text.trimmingCharacters(in: .whitespaces).wholeMatch(of: bareAmount).map { normalizedAmount($0.0) }
+    }
+
     static func standaloneAmount(_ text: String) -> String? {
         guard PrintedCurrencyEvidence(text) != .conflicting else { return nil }
         return text.trimmingCharacters(in: .whitespaces).wholeMatch(of: price).map { normalizedAmount($0.1) }
@@ -180,6 +185,10 @@ struct ReceiptPrintedEvidence: Equatable, Codable {
 
     static func isBareCountColumn(_ text: String) -> Bool {
         text.wholeMatch(of: #/[1-9][0-9]{0,2}/#) != nil
+    }
+
+    static func canSuggestUnmarkedColumnAmount(for wording: String) -> Bool {
+        canSuggestAmount(for: wording) && isPlainColumnItem(wording.replacing(measure, with: " "))
     }
 
     static func canSuggestAmount(for wording: String) -> Bool {
@@ -297,6 +306,12 @@ struct ReceiptPrintedEvidence: Equatable, Codable {
             if let total = note.wholeMatch(of: Self.price) {
                 amount = Self.normalizedAmount(total.1)
                 priceWording = String(total.0)
+            } else if row.linkedAmountLineID != nil, row.reviewedText == row.originalText,
+                      let place = row.documentLine, place.stage != .order,
+                      place.method == .imageOCR || place.method == .pdfOCR,
+                      let linked = Self.unmarkedColumnAmount(note) {
+                amount = linked
+                priceWording = note
             } else if note.wholeMatch(of: Self.bareAmount) == nil
                         || Self.normalizedAmount(note) != amount
                         || priceWording?.wholeMatch(of: Self.price) == nil {

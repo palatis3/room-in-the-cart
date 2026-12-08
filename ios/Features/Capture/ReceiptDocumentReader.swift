@@ -200,21 +200,44 @@ struct ExtractedReceiptDocument: Equatable, Codable, Sendable {
     var amountAssociations: [Selection: Selection] {
         var result = sizeColumnAssociations.amounts
         for page in pages where page.method == .imageOCR || page.method == .pdfOCR {
+            var currencyTotalBoxes: [CGRect] = []
+            var unmarkedItems: [(item: Selection, amount: Selection, box: CGRect)] = []
+            let hasCompleteLayout = page.lines.allSatisfy { $0.bounds?.isEmpty == false }
             for (first, second) in zip(page.lines, page.lines.dropFirst()) {
                 guard second.id == first.id + 1, !first.uncertain, !second.uncertain,
                       let firstBox = first.bounds, let secondBox = second.bounds else { continue }
                 let (item, amount, left, right) = firstBox.minX < secondBox.minX
                     ? (first, second, firstBox, secondBox) : (second, first, secondBox, firstBox)
-                guard left.maxX <= right.minX,
-                      Self.samePrintedRow(left, right),
-                      ReceiptPrintedEvidence.isStandaloneAmount(amount.text),
-                      ReceiptPrintedEvidence.canSuggestAmount(for: item.text),
+                guard left.maxX <= right.minX, Self.samePrintedRow(left, right),
                       !page.lines.contains(where: { other in
                           guard other.id != item.id, other.id != amount.id, let box = other.bounds else { return false }
                           return Self.samePrintedRow(left, box) || Self.samePrintedRow(right, box)
-                      })
-                else { continue }
-                result[.init(page: page.id, line: item.id)] = .init(page: page.id, line: amount.id)
+                      }) else { continue }
+                let itemID = Selection(page: page.id, line: item.id), amountID = Selection(page: page.id, line: amount.id)
+                let marked = ReceiptPrintedEvidence.isStandaloneAmount(amount.text)
+                if marked && ReceiptPrintedEvidence.canSuggestAmount(for: item.text) {
+                    result[itemID] = amountID
+                    continue
+                }
+                guard hasCompleteLayout, marked || ReceiptPrintedEvidence.unmarkedColumnAmount(amount.text) != nil,
+                      right.minX - left.maxX >= min(left.height, right.height),
+                      !page.lines.contains(where: { other in
+                          guard other.id != item.id, other.id != amount.id, let box = other.bounds else { return false }
+                          return min(max(left.maxY, right.maxY), box.maxY) > max(min(left.minY, right.minY), box.minY)
+                      }) else { continue }
+                // A decimal might be a weight or count. Use only the column of a printed
+                // monetary total, while preserving both original cells for the shopper to link.
+                if let total = item.text.wholeMatch(of: #/(?i)\s*(?:grand total|total pagado|importe total|total)(?:\s+(MXN|USD))?\s*:?\s*/#),
+                   marked || total.1 != nil {
+                    currencyTotalBoxes.append(right)
+                } else if !marked && ReceiptPrintedEvidence.canSuggestUnmarkedColumnAmount(for: item.text) {
+                    unmarkedItems.append((itemID, amountID, right))
+                }
+            }
+            guard currencyTotalBoxes.count == 1, let total = currencyTotalBoxes.first else { continue }
+            for candidate in unmarkedItems where candidate.box.minY > total.maxY
+                && abs(candidate.box.maxX - total.maxX) <= min(candidate.box.height, total.height) * 0.5 {
+                result[candidate.item] = candidate.amount
             }
         }
         return result
