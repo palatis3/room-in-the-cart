@@ -499,6 +499,64 @@ import CoreDomain
         XCTAssertFalse(model.canApply)
         let saved = await model.applyPreview(); XCTAssertFalse(saved); XCTAssertEqual(store.commits, 0)
     }
+    func testSavedDinnerProposalIsReadableAfterReopenWithoutChangingDinnerOrGroceries() async throws {
+        let (store, writer) = fixture()
+        let day = try MealDay(year: 2026, month: 12, day: 8, timeZoneIdentifier: "America/Mexico_City")
+        let template = try recipe()
+        XCTAssertTrue(writer.prepare([.choose(PlannedDinner(template: template, day: day))]))
+        let saved = await writer.savePreviewAsProposal()
+        XCTAssertTrue(saved)
+        let before = store.workspace
+        let reader = DinnerFeatureModel(store: store, access: writer.accessProvider, phase: writer.phaseProvider, clock: writer.clock)
+        let proposal = try XCTUnwrap(reader.savedProposals.first)
+        let lines = DinnerSavedProposalsView.lines(for: proposal, shop: reader.shop)
+        XCTAssertEqual(lines, [template.title, ledgerMealDay(day), dinnerFormat("Servings: %@", "2"),
+                               "Wraps · " + dinnerQuantity(template.ingredients[0].quantity)])
+        XCTAssertNil(reader.preview)
+        XCTAssertEqual(store.workspace, before)
+        XCTAssertEqual(store.commits, 1)
+        XCTAssertTrue(reader.shop?.mealOccurrences.isEmpty == true)
+        XCTAssertTrue(reader.shop?.contributions.isEmpty == true)
+    }
+
+    func testSavedDinnerProposalsRecheckActorScopeListBudgetAndExpiry() async throws {
+        let (store, _) = fixture()
+        let original = try XCTUnwrap(store.workspace.selectedShopID)
+        let other = ShoppingLedger(title: "Other list")
+        store.workspace.shops.append(other)
+        var actor = "planner", household = "A", budget = true, seated = true
+        var clock = now
+        let model = DinnerFeatureModel(store: store, access: { id in
+            DinnerAccessContext(scope: .household(id: household), actorID: actor, shopID: id,
+                assignedShopperID: "shopper", canPlan: true, canReadBudget: budget, hasPaidTools: seated,
+                roleRevision: 1, verifiedAt: self.now, validUntil: self.now.addingTimeInterval(30))
+        }, phase: { _ in .draft }, clock: { clock })
+        let dinner = try recipe()
+        let acceptedID = UUID()
+        let accepted = await model.accept(dinner, id: acceptedID, fallback: false)
+        XCTAssertTrue(accepted)
+        XCTAssertTrue(model.prepare([.choose(PlannedDinner(acceptedDinnerID: acceptedID, template: dinner))], tool: .pairing))
+        let saved = await model.savePreviewAsProposal()
+        XCTAssertTrue(saved)
+        model.cancelPreview()
+        XCTAssertEqual(model.savedProposals.count, 1)
+        budget = false
+        XCTAssertTrue(model.savedProposals.isEmpty)
+        budget = true; seated = false
+        XCTAssertTrue(model.savedProposals.isEmpty)
+        seated = true; actor = "other"
+        XCTAssertTrue(model.savedProposals.isEmpty)
+        actor = "planner"; household = "B"
+        XCTAssertTrue(model.savedProposals.isEmpty)
+        household = "A"; store.workspace.selectedShopID = other.id
+        XCTAssertTrue(model.savedProposals.isEmpty)
+        store.workspace.selectedShopID = original
+        XCTAssertEqual(model.savedProposals.count, 1)
+        clock = now.addingTimeInterval(31)
+        XCTAssertTrue(model.savedProposals.isEmpty)
+        XCTAssertEqual(store.commits, 2)
+    }
+
     func testSharedEvenAuthorizedFlagCannotApplyThroughLocalAdapter() async throws {
         let (store, _) = fixture()
         let model = DinnerFeatureModel(store: store, access: { id in

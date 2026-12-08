@@ -119,19 +119,25 @@ extension DinnerWorkspaceStore {
         return workspaceID
     }
     var canReviewPreview: Bool {
-        guard let preview, shop?.id == preview.proposal.shopID, let access = try? access(for: preview.proposal.shopID) else { return false }
+        guard let preview, let access = try? access(for: preview.proposal.shopID) else { return false }
+        return canRead(preview.proposal, access: access)
+    }
+    var savedProposals: [DinnerProposal] {
+        guard store.ready, !store.saving, !store.hasPendingSave,
+              let shop, let access = try? access(for: shop.id) else { return [] }
+        return state.proposals.reversed().filter { canRead($0, access: access) }
+    }
+    private func canRead(_ proposal: DinnerProposal, access: DinnerAccessContext) -> Bool {
+        guard shop?.id == proposal.shopID, access.shopID == proposal.shopID, proposal.authorID == access.actorID else { return false }
         let namespace: String
         switch access.scope { case .local(let id): namespace = "local:\(id.uuidString)"; case .household(let id): namespace = "household:\(id)" }
-        // A pending review may outlive a planning seat. Keep isolated Free
-        // explorations and the designated reusable dinner available, but never
-        // turn a paid review into a Free proposal when returning to this screen.
-        let proposal = preview.proposal
-        guard canUseDinnerTools(for: proposal, access: access, freeDinner: state.freeReusableDinnerID) else { return false }
-        if let repeated = preview.proposal.repeatWeek {
+        guard namespace == proposal.namespace,
+              canUseDinnerTools(for: proposal, access: access, freeDinner: state.freeReusableDinnerID),
+              proposal.preferenceRevision == state.preferences(for: access)?.revision else { return false }
+        if let repeated = proposal.repeatWeek {
             guard let identity = editorIdentity, canReadRepeatSources(repeated.sourceShopIDs, identity: identity) else { return false }
         }
-        return namespace == preview.proposal.namespace && access.actorID == preview.proposal.authorID &&
-            preview.proposal.preferenceRevision == state.preferences(for: access)?.revision
+        return true
     }
     private func canUseDinnerTools(for proposal: DinnerProposal, access: DinnerAccessContext, freeDinner: UUID?) -> Bool {
         if proposal.tool == .threeDinnerBasket {

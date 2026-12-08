@@ -129,6 +129,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         enum Destination {
             case tonight
             case firstDinner(DinnerFeatureModel.ChosenMealsOrigin, MealDay?)
+            case proposals(DinnerFeatureModel.ChosenMealsOrigin)
             case chosen(DinnerFeatureModel.ChosenMealsOrigin)
             case library(DinnerFeatureModel.ChosenMealsOrigin)
             case rotations(DinnerFeatureModel.ChosenMealsOrigin)
@@ -191,6 +192,13 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                                 DinnerPreviewView(model: model)
                             }
                         }
+                    }
+                    if !model.savedProposals.isEmpty {
+                        Button {
+                            if let origin = model.chosenMealsOrigin { plannerSheet = PlannerSheet(destination: .proposals(origin)) }
+                        } label: {
+                            WorkingRouteLabel(dinnerText("Saved dinner proposals"), systemImage: "doc.text")
+                        }.accessibilityIdentifier("dinner.savedProposals")
                     }
                     pantryIdeas
                     Section {
@@ -306,6 +314,10 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                     DinnerTemplateEditor(model: model, purpose: .manual, planForDay: true, initialDay: day, reviewPresentation: .inPlace)
                 }
                 .presentationDetents([.large])
+            case .proposals(let origin):
+                DinnerScopedPlannerSheet(model: model, origin: origin, close: { plannerSheet = nil }) {
+                    DinnerSavedProposalsView(model: model)
+                }
             case .chosen(let origin):
                 DinnerScopedPlannerSheet(model: model, origin: origin, close: { plannerSheet = nil }) {
                     DinnerAllMealsView(model: model)
@@ -766,6 +778,75 @@ struct DinnerScopedPlannerSheet<Content: View>: View {
         .onChange(of: access, initial: true) { _, current in
             if current == .close { close() }
         }
+    }
+}
+
+struct DinnerSavedProposalsView: View {
+    @ObservedObject var model: DinnerFeatureModel
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 15)) { _ in
+            List {
+                Text(dinnerText("Read-only copies you saved for this grocery list."))
+                ForEach(model.savedProposals) { proposal in
+                    Section {
+                        let lines = Self.lines(for: proposal, shop: model.shop)
+                        ForEach(lines.indices, id: \.self) { index in Text(verbatim: lines[index]) }
+                    } header: {
+                        Text(proposal.createdAt, format: .dateTime.year().month().day().hour().minute())
+                    }
+                }
+            }
+        }
+        .navigationTitle(dinnerText("Saved dinner proposals"))
+        .dinnerAccess(model, keepsOrigin: true)
+    }
+
+    // These are the saved author's choices. Never reconstruct a live, applicable preview.
+    static func lines(for proposal: DinnerProposal, shop: ShoppingLedger?) -> [String] {
+        func mealName(_ id: UUID) -> String {
+            shop?.mealOccurrences.first { $0.id == id }?.title ?? dinnerText("Dinner")
+        }
+        var lines: [String] = []
+        for change in proposal.changes {
+            switch change {
+            case .choose(let meal):
+                lines += [meal.template.title, meal.day.map(ledgerMealDay) ?? dinnerText("Unscheduled"),
+                          dinnerFormat("Servings: %@", (meal.plannedServings ?? meal.template.servings).description)]
+                let omitted = Set(meal.omittedIngredientIDs ?? [])
+                for ingredient in meal.template.ingredients where !omitted.contains(ingredient.id) {
+                    let amount = ingredient.checkedWithoutAmount == true ? dinnerText("No amount specified") : dinnerQuantity(ingredient.quantity)
+                    lines.append([ingredient.name, amount].joined(separator: " · "))
+                }
+            case .move(let id, let day):
+                lines += [mealName(id), day.map(ledgerMealDay) ?? dinnerText("Unscheduled")]
+            case .adjust(let edit):
+                lines += [mealName(edit.occurrenceID), dinnerFormat("Servings: %@", edit.servings.description)]
+                if let day = edit.scheduledDay { lines.append(ledgerMealDay(day)) }
+                for amount in edit.quantities {
+                    if let item = shop?.contributions.first(where: { $0.id == amount.contributionID }) {
+                        lines.append([item.productName, dinnerQuantity(amount.quantity)].joined(separator: " · "))
+                    }
+                }
+            case .remove(let id):
+                lines.append([ledgerText("Remove dinner"), mealName(id)].joined(separator: " · "))
+            case .reserve(let need):
+                lines += [ledgerFormat("Protected: %@", need.purpose), need.name, dinnerQuantity(need.quantity)]
+                if let day = need.day { lines.append(ledgerMealDay(day)) }
+            case .adoptBasis(let basis):
+                lines.append([ledgerText("Proposed pickup details"), basis.mode.ledgerLabel, basis.branch].joined(separator: " · "))
+            }
+        }
+        for staple in proposal.repeatWeek?.staples ?? [] {
+            let choice: String
+            switch staple.choice {
+            case .skip: choice = dinnerText("Skipped")
+            case .alreadyHandled: choice = dinnerText("Already handled")
+            case .needed: choice = dinnerQuantity(staple.quantity)
+            }
+            lines.append([staple.review.line.name, choice].joined(separator: " · "))
+        }
+        return lines
     }
 }
 
