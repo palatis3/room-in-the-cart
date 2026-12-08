@@ -37,6 +37,61 @@ final class PantryModelTests: XCTestCase {
         return try XCTUnwrap(model.snapshot?.lots.first { $0.id == model.savedLotID })
     }
 
+    func testRecountUsesExactMixedNumbersAndPreservesUncertainCounts() throws {
+        for literal in ["2.5", "2,5", "5/2", "2 1/2"] {
+            let cups = try XCTUnwrap(DinnerEntry.quantity(literal, unit: .cup))
+            XCTAssertEqual(cups.amount.description, "5/2")
+            XCTAssertEqual(cups.originalLiteral, literal)
+            XCTAssertEqual(pantryBatchCount(.exact(cups)), "2 1/2 " + pantryText("cups"))
+            XCTAssertEqual(try DinnerEntry.rational(pantryBatchAmount(cups.amount)), cups.amount)
+            XCTAssertEqual(pantryQuantity(cups), "5/2 " + pantryText("cups"))
+        }
+        for (numerator, denominator, wording, unit) in [(1, 2, "1/2", "cup"), (1, 1, "1", "cup"),
+            (0, 1, "0", "cups"), (7, 3, "2 1/3", "cups"), (8, 1, "8", "cups")] {
+            let amount = try Rational(Int64(numerator), Int64(denominator))
+            let quantity = Quantity(amount: amount, unit: .cup, originalLiteral: amount.description)
+            XCTAssertEqual(pantryBatchQuantity(quantity), wording + " " + pantryText(unit))
+            XCTAssertEqual(try DinnerEntry.rational(pantryBatchAmount(amount)), amount)
+        }
+        XCTAssertEqual(pantryBatchCount(.someLeft, estimate: "como media taza"), pantryFormat("%@ (estimate)", "como media taza"))
+        XCTAssertEqual(pantryBatchCount(.unknown), pantryText("Amount unknown"))
+        XCTAssertEqual(pantryBatchQuantity(nil), pantryText("Unknown"))
+    }
+
+    func testRepeatBatchOffersOnlyCorroboratedUnitsAndExactStorageForTheSelectedFood() throws {
+        let food = UUID(), otherFood = UUID(), origin = UUID()
+        let shelf = InventoryNamedPlace(storage: "Kitchen", drawer: "Top")
+        func batch(_ foodID: UUID, _ unit: UnitOfMeasure = .cup, _ location: InventoryLocation = .fridge,
+                   _ namedPlace: InventoryNamedPlace? = shelf, count: InventoryCount? = nil,
+                   source: InventorySource? = nil) throws -> InventoryLot {
+            let id = UUID()
+            let quantity = Quantity(amount: try Rational(3), unit: unit, originalLiteral: "3")
+            return InventoryLot(id: id, foodID: foodID, name: "Peas",
+                source: source ?? .manual(originID: origin, sourceID: id), revision: 1, location: location,
+                unit: unit, count: count ?? .exact(quantity), observationID: UUID(), confirmedAt: now, updatedAt: now, namedPlace: namedPlace)
+        }
+        func offer(_ lots: [InventoryLot], acquired: Set<UUID> = []) -> PantryRepeatBatchDetails? {
+            PantryRepeatBatchDetails(foodID: food, lots: lots, receiptAcquiredLots: acquired)
+        }
+        let first = try batch(food), unrelated = try batch(otherFood, .pound, .freezer, nil)
+        let result = try XCTUnwrap(offer([first, try batch(food), unrelated]))
+        XCTAssertEqual(result.unit, .cup)
+        XCTAssertEqual(result.place, PantryPlace(location: .fridge, namedPlace: shelf))
+        XCTAssertNil(offer([unrelated]))
+        XCTAssertNil(offer([first, try batch(food, .gram)]))
+        XCTAssertNil(offer([first, try batch(food, .cup, .freezer)]))
+        XCTAssertNil(offer([first, try batch(food, .cup, .fridge, nil)]))
+        XCTAssertNil(offer([first, try batch(food, .cup, .fridge, InventoryNamedPlace(storage: "Kitchen", drawer: "Bottom"))]))
+        for count in [InventoryCount.someLeft, .unknown, .haveEnough] {
+            XCTAssertNil(offer([first, try batch(food, count: count)]))
+        }
+        XCTAssertNil(offer([try batch(food, source: .manual(originID: origin, sourceID: UUID()))]))
+        let key = ReceiptKey(sourceEventID: "review", orderLineID: UUID(), branchID: "store", segmentID: "0")
+        let receipt = try batch(food, source: .receipt(originID: origin, key: key))
+        XCTAssertNil(offer([first, receipt]))
+        XCTAssertEqual(offer([first, receipt], acquired: [receipt.id]), result)
+    }
+
     func testCoveredDigestRemountRetainsOnlyThePreviouslyLoadedPantry() async throws {
         let (directory, store) = try await database()
         let cleanup = SQLiteFixtureDirectory(directory, test: self)

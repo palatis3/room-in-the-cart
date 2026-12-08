@@ -36,6 +36,23 @@ func pantryQuantity(_ quantity: Quantity?) -> String {
     // The exact fraction and original unit stay intact; no floating-point stock math.
     return "\(quantity.amount.description) \(pantryUnit(quantity.unit, amount: quantity.amount))"
 }
+/// Pantry counts use the same exact mixed-number notation that the recount field accepts.
+func pantryBatchAmount(_ amount: Rational) -> String {
+    let (whole, remainder) = amount.numerator.quotientAndRemainder(dividingBy: amount.denominator)
+    guard whole > 0, remainder > 0 else { return amount.description }
+    return "\(whole) \(remainder)/\(amount.denominator)"
+}
+
+func pantryBatchQuantity(_ quantity: Quantity?) -> String {
+    guard let quantity else { return pantryText("Unknown") }
+    return "\(pantryBatchAmount(quantity.amount)) \(pantryUnit(quantity.unit, amount: quantity.amount))"
+}
+
+func pantryBatchCount(_ count: InventoryCount, estimate: String? = nil) -> String {
+    guard case .exact(let quantity) = count else { return pantryCount(count, estimate: estimate) }
+    return pantryBatchQuantity(quantity)
+}
+
 /// A fractional cooking cup reads as “¾ de taza” in Spanish. Keep the
 /// original US unit and exact rational available in the ingredient review.
 func mealIngredientShortfall(_ quantity: Quantity, ingredient: String) -> String {

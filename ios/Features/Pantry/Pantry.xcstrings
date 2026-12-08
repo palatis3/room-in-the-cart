@@ -22482,6 +22482,23 @@
         }
       }
     },
+    "Use previous unit and place: %1$@ · %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use previous unit and place: %1$@ · %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar la unidad y el lugar anteriores: %1$@ · %2$@"
+          }
+        }
+      }
+    },
     "For “My delivery receipts”, choose “Add a receipt”.": {
       "extractionState": "manual",
       "localizations": {
