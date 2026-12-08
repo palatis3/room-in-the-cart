@@ -170,9 +170,9 @@ public enum GroceryDepartment: CaseIterable, Sendable {
             (.pantry, "rice|arroz|pasta|rigatoni|spaghetti|espagueti|flour|harina|sugar|azúcar|olive oil|aceite de oliva"),
             (.household, "foil|aluminum foil|papel aluminio|papel de aluminio|paper towels|toallas de papel|toilet paper|papel higiénico|dish soap|jabón para platos|jabón para trastes")
         ]
-        return Dictionary(uniqueKeysWithValues: names.flatMap { category, labels in
+        return Dictionary(names.flatMap { category, labels in
             labels.split(separator: "|").map { (normalizedProduct(String($0)), category) }
-        })
+        }, uniquingKeysWith: { first, _ in first })
     }()
 
     public static func suggested(for name: String) -> Self? {
