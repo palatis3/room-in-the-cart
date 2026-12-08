@@ -73,6 +73,9 @@ final class PantryModelTests: XCTestCase {
         func offer(_ lots: [InventoryLot], acquired: Set<UUID> = []) -> PantryRepeatBatchDetails? {
             PantryRepeatBatchDetails(foodID: food, lots: lots, receiptAcquiredLots: acquired)
         }
+        let cups = Quantity(amount: try Rational(5, 2), unit: .cup, originalLiteral: "2.5")
+        let measured = try batch(food, count: .exact(cups))
+        XCTAssertTrue(DinnerPantrySupply.lotDetail(measured).contains(pantryBatchCount(measured.count)))
         let first = try batch(food), unrelated = try batch(otherFood, .pound, .freezer, nil)
         let result = try XCTUnwrap(offer([first, try batch(food), unrelated]))
         XCTAssertEqual(result.unit, .cup)

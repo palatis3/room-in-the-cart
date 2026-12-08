@@ -288,6 +288,10 @@ extension DinnerShoppingCheckTests {
         try first.apply(to: &original, access: access(a), phase: .draft, at: now)
         original.selectedShopID = b.id
         let firstNeed = try XCTUnwrap(original.shops[0].contributions(forLineID: food).first?.id)
+        func blocked(_ workspace: LedgerWorkspace, in shop: ShoppingLedger, reserved: Set<UUID> = []) -> [UUID: String] {
+            workspace.shoppingListsBlockingDinnerMatches(for: [food], destinationShopID: shop.id, reservedFoods: reserved)
+        }
+        XCTAssertEqual(blocked(original, in: b), [food: a.title])
         XCTAssertThrowsError(try plan(original, in: b))
         var trashed = original
         try trashed.shops[0].trash(lineID: food)
@@ -298,6 +302,9 @@ extension DinnerShoppingCheckTests {
         try original.shops[0].removeMeal(occurrenceID: XCTUnwrap(first.occurrenceID))
         var reopened = try JSONDecoder().decode(LedgerWorkspace.self, from: JSONEncoder().encode(original))
         XCTAssertTrue(reopened.shops[0].contributions(forLineID: food).isEmpty)
+        XCTAssertEqual(blocked(reopened, in: b, reserved: [food]), [food: a.title])
+        XCTAssertEqual(blocked(reopened, in: a), [food: a.title])
+        XCTAssertTrue(blocked(reopened, in: b).isEmpty)
         XCTAssertThrowsError(try plan(reopened, in: b, reserved: [food]))
         reopened.selectedShopID = a.id
         XCTAssertThrowsError(try plan(reopened, in: a), "Historical grocery IDs must remain unique within their own list.")

@@ -2780,9 +2780,10 @@ import XCTest
         let store = app.textFields["receipt.document.store"]
         XCTAssertTrue(store.waitForExistence(timeout: 25))
         fill("Park Market", into: "receipt.document.store", control: store)
+        receiptTap(app.buttons["receipt.document.keyboardDone"])
         enableSwitch("receipt.document.line.1.1")
         let pause = app.buttons["receipt.draft.pause"]
-        receiptTap(pause)
+        tapReceiptFormCenter(pause)
         XCTAssertTrue(pause.waitForNonExistence(timeout: 8))
         let homeResume = app.buttons["pantry.receipt.resume"]
         reveal(homeResume)
@@ -3271,6 +3272,13 @@ import XCTest
     private func receiptTap(_ control: XCUIElement, initiallyUpward: Bool = true) {
         reveal(control, initiallyUpward: initiallyUpward)
         control.tap()
+    }
+
+    private func selectReceiptPlace(_ option: String, ordinal: Int = 0) {
+        receiptTap(app.buttons["receipt.storage.\(ordinal)"])
+        let choice = app.buttons["pantry.place." + option]
+        receiptTap(choice)
+        XCTAssertTrue(choice.waitForNonExistence(timeout: 5))
     }
 
     private func enterReceiptField(_ text: String, id: String, replacing: Bool = false) {
@@ -3946,7 +3954,10 @@ import XCTest
         receiptTap(replacement)
         replacement.typeText(" additional text")
         receiptTap(app.navigationBars["Edit source text"].buttons["Cancel"])
-        XCTAssertTrue(editSource.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Review printed lines"].waitForExistence(timeout: 5))
+        // iOS may restore focus to the edited quantity and scroll the lazy source row offscreen.
+        if app.keyboards.firstMatch.exists { receiptTap(app.buttons["scan.sourceDone"]) }
+        reveal(editSource, initiallyUpward: false)
         XCTAssertFalse(source.isEnabled)
         XCTAssertEqual(source.value as? String, lines)
         let paste = app.buttons["Paste receipt text"]
@@ -7223,13 +7234,6 @@ import XCTest
         tap(app.buttons["productBatch.location"])
         let choice = app.buttons["pantry.place." + option]
         tap(choice)
-        XCTAssertTrue(choice.waitForNonExistence(timeout: 5))
-    }
-
-    private func selectReceiptPlace(_ option: String, ordinal: Int = 0) {
-        receiptTap(app.buttons["receipt.storage.\(ordinal)"])
-        let choice = app.buttons["pantry.place." + option]
-        receiptTap(choice)
         XCTAssertTrue(choice.waitForNonExistence(timeout: 5))
     }
 

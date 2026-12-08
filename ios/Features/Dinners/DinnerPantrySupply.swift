@@ -16,7 +16,7 @@ enum DinnerPantrySupply {
 
     /// Private matching choices use the same current observation wording as the pantry shelf.
     static func lotDetail(_ lot: InventoryLot) -> String {
-        [pantryPlacePath(lot.location, lot.namedPlace), pantryCount(lot.count, estimate: lot.countWording),
+        [pantryPlacePath(lot.location, lot.namedPlace), pantryBatchCount(lot.count, estimate: lot.countWording),
          lot.confirmedAt.formatted(date: .abbreviated, time: .shortened)].joined(separator: " · ")
     }
 

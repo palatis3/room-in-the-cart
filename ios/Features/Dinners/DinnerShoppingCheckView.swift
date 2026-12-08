@@ -598,6 +598,8 @@ struct SavedDinnerProductPicker: View {
         WorkingForm {
             if let input, isCurrent(input) {
                 let review = try? matchedReview(input)
+                let blocked = input.workspace.shoppingListsBlockingDinnerMatches(for: Set(matches.values),
+                    destinationShopID: destinationShopID, reservedFoods: input.reservedFoods)
                 Text(dinnerText("Choose each pantry product you want to use. Only a separately confirmed allocation can remove a purchase."))
                 ForEach(recipe.ingredients.filter { !omitted.contains($0.id) && ($0.quantity?.amount ?? .zero) > .zero }) { row in
                     VStack(alignment: .leading, spacing: 6) {
@@ -607,7 +609,13 @@ struct SavedDinnerProductPicker: View {
                         }
                         Text(dinnerFormat("Needed: %@", row.reviewedAmountLabel)).font(.subheadline)
                         if let id = matches[row.id] {
-                            DinnerMatchFacts(input: input, foodID: id, row: review?.ingredients.first { $0.id == row.id })
+                            if let list = blocked[id] {
+                                Text(dinnerFormat("This product is already linked to %@. Choose another pantry product or leave this ingredient unmatched.", list))
+                                    .font(.subheadline)
+                                    .accessibilityIdentifier("dinner.handoff.pantryConflict." + row.id.uuidString)
+                            } else {
+                                DinnerMatchFacts(input: input, foodID: id, row: review?.ingredients.first { $0.id == row.id })
+                            }
                         }
                     }.padding(.vertical, 4)
                 }
@@ -620,7 +628,7 @@ struct SavedDinnerProductPicker: View {
                         choose(.init(reservedFoods: input.reservedFoods, match: match, basis: input.basis, generation: pickup.privatePantryGeneration))
                         dismiss()
                     } catch { failed = true }
-                }.disabled(matches.isEmpty)
+                }.disabled(matches.isEmpty || !blocked.isEmpty)
             } else if input != nil || !authorize() {
                 Text(dinnerText("Pantry details changed. Reopen to match your food again."))
             } else if !failed { ProgressView() }
