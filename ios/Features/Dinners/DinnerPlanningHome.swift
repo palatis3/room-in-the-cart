@@ -186,7 +186,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                         .listRowSeparator(.hidden)
                     if model.preview != nil {
                         Section {
-                            DinnerDecisionButton(model: model, title: dinnerText("Review pending dinner changes"),
+                            DinnerDecisionButton(model: model, title: dinnerText("Return to dinner preview"),
                                 identifier: "dinnerPending", preservePending: false, systemImage: "list.bullet.clipboard") {
                                 DinnerPreviewView(model: model)
                             }

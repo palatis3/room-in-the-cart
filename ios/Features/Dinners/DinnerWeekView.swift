@@ -104,7 +104,7 @@ struct DinnerWeekView<SaveStatus: View>: View {
             }
             if model.preview != nil {
                 Section {
-                    DinnerDecisionButton(model: model, title: dinnerText("Review pending dinner changes"),
+                    DinnerDecisionButton(model: model, title: dinnerText("Return to dinner preview"),
                                          identifier: "dinnerPending", preservePending: false) { DinnerPreviewView(model: model) }
                 }
             }

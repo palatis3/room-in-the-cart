@@ -433,10 +433,15 @@ struct DinnerPreviewView: View {
                     _ = await model.savePreviewAsProposal()
                 }
             }.disabled(!model.editable || preview.proposal.isIsolatedPreview)
-                .accessibilityHint(dinnerText("A proposal leaves dinners and groceries unchanged. Nothing is sent."))
+                .accessibilityHint(dinnerText("The preview closes when you quit the app. Save a proposal to keep a copy on this device without changing dinner or groceries."))
                 .accessibilityIdentifier("dinner.preview.saveProposal")
         } footer: {
-            Text(dinnerText("A proposal leaves dinners and groceries unchanged. Nothing is sent."))
+            if !preview.proposal.isIsolatedPreview && model.editable {
+                Text(dinnerText("The preview closes when you quit the app. Save a proposal to keep a copy on this device without changing dinner or groceries."))
+                    .accessibilityIdentifier("dinner.preview.keepCopy")
+            } else {
+                Text(dinnerText("A proposal leaves dinners and groceries unchanged. Nothing is sent."))
+            }
         }
     }
 
