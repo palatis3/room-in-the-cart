@@ -1105,6 +1105,8 @@ import XCTest
         let corn = "60FAD324-EDB2-472A-B387-829051D60103"
         let name = spanish ? "Ingredientes para Tazones de arroz con frijoles y maíz" : "Groceries for Rice bowls with beans and corn"
         tap(app.pantryTab)
+        // This journey checks private pantry matching as well as a newly staged grocery list.
+        app.completePantrySetupOnShelf()
         tap(app.buttons["pantry.discoverMeals"])
         let bookmark = app.buttons["dinner.bookmark." + bowl]
         tap(bookmark)
