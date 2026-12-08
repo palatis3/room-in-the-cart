@@ -15,6 +15,26 @@ final class QuickGroceryTests: XCTestCase {
         XCTAssertEqual(literal.lines.first?.name, "wggs")
     }
 
+    func testMexicanDishSoapNamesKeepTheOriginalWordingAndOptionalQuantity() throws {
+        for name in ["Jabón para trastes", "jabón para platos", "JABON PARA TRASTES"] {
+            var shop = ShoppingLedger()
+            XCTAssertEqual(QuickGrocery.plainName(name), name)
+            XCTAssertEqual(GroceryDepartment.suggested(for: name), .household)
+            let staged = try XCTUnwrap(QuickGrocery.stage(name, in: shop), name)
+            let line = try XCTUnwrap(staged.lines.first)
+            XCTAssertNil(line.unresolvedReason)
+            XCTAssertNil(line.quantity)
+            try shop.commitImport(staged)
+            XCTAssertEqual(shop.lines.first?.name, name)
+            XCTAssertNil(try shop.quantity(forLineID: line.proposedLineID))
+        }
+        for wording in ["Jabón para Ana", "Jabón para trastes para Ana", "Jabón para trastes o platos",
+                        "Dos o tres botellas de jabón para trastes"] {
+            XCTAssertNil(QuickGrocery.plainName(wording), wording)
+            XCTAssertNil(try QuickGrocery.stage(wording, in: ShoppingLedger()), wording)
+        }
+    }
+
     func testMoneyAndNumberLedNamesNeverBecomePhysicalCountsAcrossReopen() throws {
         let wording = ["30 pesos de tortillas", "30 MXN de tortillas", "MX$30 de tortillas",
                        "5 dollars of apples", "1 dólar de pan", "$5 worth of apples",

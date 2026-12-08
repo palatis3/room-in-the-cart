@@ -3310,7 +3310,11 @@ import XCTest
         let printed = app.buttons["Review printed lines"]
         XCTAssertTrue(printed.waitForExistence(timeout: 8))
         printed.tap()
-        checkReceiptSwitch("I checked the printed lines.")
+        let printedCheck = app.switches["I checked the printed lines."]
+        let labelSide = CGVector(dx: 0.25, dy: 0.5)
+        reveal(printedCheck, requiredHit: labelSide)
+        XCTAssertEqual(printedCheck.value as? String, "0")
+        printedCheck.coordinate(withNormalizedOffset: labelSide).tap()
         let reviewDetails = app.buttons["scan.receipt.review"]
         reveal(reviewDetails)
         XCTAssertEqual(reviewDetails.label, "Review receipt details")
