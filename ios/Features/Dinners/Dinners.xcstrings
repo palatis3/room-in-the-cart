@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Saved dinner proposals": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Saved dinner proposals"}}, "es": {"stringUnit": {"state": "translated", "value": "Propuestas de cena guardadas"}}}},
+    "Read-only copies you saved for this grocery list.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Read-only copies you saved for this grocery list."}}, "es": {"stringUnit": {"state": "translated", "value": "Copias de solo lectura que guardaste para esta lista de compras."}}}},
+    "The preview closes when you quit the app. Save a proposal to keep a copy on this device without changing dinner or groceries.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "The preview closes when you quit the app. Save a proposal to keep a copy on this device without changing dinner or groceries."}}, "es": {"stringUnit": {"state": "translated", "value": "La vista previa se cierra al salir de la app. Guarda la propuesta para conservar una copia en este dispositivo sin cambiar la cena ni la lista de compras."}}}},
     "Your planning seat is ready": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Your planning seat is ready"}}, "es": {"stringUnit": {"state": "translated", "value": "Tu lugar para planear está listo"}}}},
     "Choose three open nights and review the groceries before adding anything to your list.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Choose three open nights and review the groceries before adding anything to your list."}}, "es": {"stringUnit": {"state": "translated", "value": "Elige tres noches libres y revisa los ingredientes antes de agregar algo a tu lista."}}}},
     "Start planning three dinners": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Start planning three dinners"}}, "es": {"stringUnit": {"state": "translated", "value": "Empezar a planear tres cenas"}}}},
@@ -801,6 +804,7 @@
     "Select at least three different recipes below.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Select at least three different recipes below."}}, "es": {"stringUnit": {"state": "translated", "value": "Selecciona al menos tres recetas diferentes a continuación."}}}},
     "Separate recipe needs stay unpriced.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Separate recipe needs stay unpriced."}}, "es": {"stringUnit": {"state": "translated", "value": "Los ingredientes que se mantienen separados quedan sin precio."}}}},
     "Some batches still need a count.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Some batches still need a count."}}, "es": {"stringUnit": {"state": "translated", "value": "Aún falta contar algunos lotes."}}}},
+    "This product is already linked to %@. Choose another pantry product or leave this ingredient unmatched.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "This product is already linked to %@. Choose another pantry product or leave this ingredient unmatched."}}, "es": {"stringUnit": {"state": "translated", "value": "Este producto ya está vinculado a %@. Elige otro producto de tu despensa o deja este ingrediente sin vincular."}}}},
     "Some of this food is reserved.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Some of this food is reserved."}}, "es": {"stringUnit": {"state": "translated", "value": "Una parte de este alimento está reservada."}}}},
     "Still unpriced · %@": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Still unpriced · %@"}}, "es": {"stringUnit": {"state": "translated", "value": "Aún sin precio · %@"}}}},
     "Tacos": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tacos"}}, "es": {"stringUnit": {"state": "translated", "value": "Tacos"}}}},
@@ -2517,19 +2521,19 @@
         }
       }
     },
-    "After saving the dinner, you can review which linked ingredients to remove from the shopping list.": {
+    "Keep ingredients you have at home selected and match them to pantry products. After saving the dinner, confirm which covered purchases to remove.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "After saving the dinner, you can review which linked ingredients to remove from the shopping list."
+            "value": "Keep ingredients you have at home selected and match them to pantry products. After saving the dinner, confirm which covered purchases to remove."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Después de guardar la cena, puedes revisar qué ingredientes vinculados quitar de la lista de compras."
+            "value": "Deja seleccionados los ingredientes que tienes en casa y vincúlalos con productos de tu despensa. Después de guardar la cena, confirma cuáles puedes quitar de la lista de compras."
           }
         }
       }
@@ -11408,18 +11412,18 @@
         }
       }
     },
-    "Review pending dinner changes": {
+    "Return to dinner preview": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Review pending dinner changes"
+            "value": "Return to dinner preview"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revisar cambios pendientes de cenas"
+            "value": "Volver a la vista previa de la cena"
           }
         }
       }
@@ -15426,6 +15430,9 @@
         }
       }
     },
+    "Every ingredient is off. This dinner will have no ingredients to cook with.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Every ingredient is off. This dinner will have no ingredients to cook with."}}, "es": {"stringUnit": {"state": "translated", "value": "Desmarcaste todos los ingredientes. Esta cena se guardará sin ingredientes para cocinar."}}}},
+    "Include all recipe ingredients": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Include all recipe ingredients"}}, "es": {"stringUnit": {"state": "translated", "value": "Incluir todos los ingredientes de la receta"}}}},
+    "Plan dinner without ingredients": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Plan dinner without ingredients"}}, "es": {"stringUnit": {"state": "translated", "value": "Planificar la cena sin ingredientes"}}}},
     "Plan for this day": {
       "extractionState": "manual",
       "localizations": {
@@ -15800,19 +15807,19 @@
         }
       }
     },
-    "Choose ingredients for this dinner": {
+    "Change which ingredients go in this dinner": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose ingredients for this dinner"
+            "value": "Change which ingredients go in this dinner"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elegir ingredientes para esta cena"
+            "value": "Cambiar los ingredientes que lleva esta cena"
           }
         }
       }

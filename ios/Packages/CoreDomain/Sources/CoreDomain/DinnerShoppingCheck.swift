@@ -138,13 +138,9 @@ public struct DinnerPantryProducts: Codable, Equatable, Sendable {
     /// once within its list, including rows in that list's history.
     public func verifyNewLines(in workspace: LedgerWorkspace, destinationShopID: UUID?,
                                reservedFoods: Set<UUID> = []) throws {
-        let products = Set(matches.values)
-        for shop in workspace.shops {
-            for line in shop.lines where products.contains(line.id) {
-                guard shop.id != destinationShopID, !reservedFoods.contains(line.id),
-                      !shop.hasOutstandingPantryNeed(for: line) else { throw DinnerPlanningError.reviewRequired("pantryProduct") }
-            }
-        }
+        let conflicts = workspace.shoppingListsBlockingDinnerMatches(for: Set(matches.values),
+            destinationShopID: destinationShopID, reservedFoods: reservedFoods)
+        guard conflicts.isEmpty else { throw DinnerPlanningError.reviewRequired("pantryProduct") }
     }
 
     func lineIDs(for recipe: MealTemplate) -> [UUID] {
@@ -162,6 +158,21 @@ private extension ShoppingLedger {
 }
 
 extension LedgerWorkspace {
+    /// The picker and commit must agree on which product IDs can become new shopping lines.
+    public func shoppingListsBlockingDinnerMatches(for products: Set<UUID>, destinationShopID: UUID?,
+                                                   reservedFoods: Set<UUID>) -> [UUID: String] {
+        guard !products.isEmpty else { return [:] }
+        var conflicts: [UUID: String] = [:]
+        for shop in shops {
+            for line in shop.lines where products.contains(line.id) {
+                if shop.id == destinationShopID || reservedFoods.contains(line.id) || shop.hasOutstandingPantryNeed(for: line) {
+                    conflicts[line.id] = shop.title
+                }
+            }
+        }
+        return conflicts
+    }
+
     public func previouslyListedPantryProducts(in shopID: UUID, among products: Set<UUID>) -> Set<UUID> {
         guard !products.isEmpty else { return [] }
         return Set(shops.lazy.filter { $0.id != shopID }.flatMap { $0.lines.map(\.id) }).intersection(products)

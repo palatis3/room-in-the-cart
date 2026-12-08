@@ -301,6 +301,8 @@ struct MembershipView: View {
     @State private var retryingDelivery = false
     @State private var review: MembershipModel.SeatChange?
     @State private var closingSeatReview = false
+    @State private var restoreResult: MembershipModel.Notice?
+    @State private var showRestoreResult = false
     @State private var showSeatResult = false
     @AccessibilityFocusState private var seatResultFocused: Bool
 
@@ -309,6 +311,13 @@ struct MembershipView: View {
     var body: some View {
         ScrollViewReader { scroll in
             page
+                .onChange(of: showRestoreResult) { _, ready in
+                    guard ready else { return }
+                    showRestoreResult = false
+                    if currentRestoreMessage != nil {
+                        scroll.scrollTo("membership.restoreResult", anchor: .center)
+                    }
+                }
                 .onChange(of: showSeatResult && !closingSeatReview) { _, ready in
                     guard ready else { return }
                     showSeatResult = false
@@ -342,14 +351,20 @@ struct MembershipView: View {
                         }
                     }
                     MembershipPlanPanel {
+                        if let message = currentRestoreMessage {
+                            Text(messageText(message))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier(message.id)
+                                .id("membership.restoreResult")
+                        }
                         if isPurchaserContext {
-                            Button(mtr("Restore Purchases")) { Task { await model.restore() } }
+                            Button(mtr("Restore Purchases")) { Task { await restoreAccess() } }
                                 .disabled(model.isBusy).accessibilityIdentifier("membership.restore")
                             Divider()
                             Button(mtr("Manage Subscription")) { showingManage = true }
                                 .accessibilityIdentifier("membership.manage")
                         } else {
-                            Button(mtr("Refresh my planning access")) { Task { await model.restore() } }
+                            Button(mtr("Refresh my planning access")) { Task { await restoreAccess() } }
                                 .disabled(model.isBusy || model.isVerifyingMembership)
                                 .accessibilityIdentifier("membership.seat.refresh")
                         }
@@ -610,11 +625,25 @@ struct MembershipView: View {
         }.accessibilityElement(children: .combine)
     }
 
+    private var currentRestoreMessage: MembershipModel.StatusMessage? {
+        guard let restoreResult, restoreResult == model.notice else { return nil }
+        return .otherNotice(restoreResult)
+    }
+
+    @MainActor private func restoreAccess() async {
+        guard !model.isBusy, !model.isStopped else { return }
+        restoreResult = nil
+        await model.restore()
+        guard !model.isStopped else { return }
+        restoreResult = model.notice
+        showRestoreResult = restoreResult != nil
+    }
+
     @ViewBuilder private var operationUpdates: some View {
         if model.isBusy {
             ProgressView(isPurchaserContext ? mtr("Checking with Apple and your household…") : mtr("Checking your household access…"))
         }
-        ForEach(model.statusMessages) { message in
+        ForEach(model.statusMessages.filter { $0 != currentRestoreMessage }) { message in
             Text(messageText(message))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .membershipCard().accessibilityIdentifier(message.id)

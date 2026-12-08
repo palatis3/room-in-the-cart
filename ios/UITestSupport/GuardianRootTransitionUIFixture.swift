@@ -106,6 +106,8 @@ private final class GuardianRootFixtureProtocol: URLProtocol {
     @Published private(set) var ready = false
     @Published private(set) var preservation = "not checked"
     private let directory: URL
+    // Start the real workspace view with an already signed-in account and no chosen household.
+    let startsAtHouseholdChoice = ProcessInfo.processInfo.arguments.contains("--pantry-household-choice")
     private let reset: Bool
     private let identityVault: GuardianRootMemoryVault
     private let deviceVault: GuardianRootMemoryVault
@@ -174,6 +176,11 @@ private final class GuardianRootFixtureProtocol: URLProtocol {
                 try JSONEncoder().encode(baseline).write(to:directory.appendingPathComponent("fixture-baseline.json"),options:.atomic)
                 try await store.close()
             }
+            if startsAtHouseholdChoice {
+                household.email = "shopper@example.invalid"
+                household.code = "123456"
+                await household.verifyCode()
+            }
             if coordinator.presented { coordinator.enforcePrivacyBoundary(adult:household,access:access,surfaces:surfaces) }
             surfaces.bind(ledger:ledger,pickup:pickup,household:household,access:access)
             if coordinator.presented { await coordinator.resume() }
@@ -210,6 +217,14 @@ private final class GuardianRootFixtureProtocol: URLProtocol {
     @StateObject private var state = GuardianRootTransitionState()
     @Environment(\.scenePhase) private var phase
     var body: some View {
+        Group {
+            if state.startsAtHouseholdChoice && !state.ready { ProgressView() }
+            else { workspace }
+        }
+        .task { await state.start() }
+    }
+
+    private var workspace: some View {
         // Fixture state never forwards coordinator.objectWillChange. Production
         // RootView's subscribed GuardianBoundaryRoot owns every root transition.
         VStack(spacing:0) {
@@ -228,7 +243,6 @@ private final class GuardianRootFixtureProtocol: URLProtocol {
             }.font(.caption).padding(4).frame(maxWidth:.infinity).background(.regularMaterial)
         }
             .modifier(HouseholdWorkspaceProtection(household: state.household, access: state.access))
-            .task { await state.start() }
             .onChange(of:phase) { _, value in state.phaseChanged(value) }
     }
 }

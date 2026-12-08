@@ -479,10 +479,19 @@ struct AdultPantryTab: View {
                         .background(Theme.canvas).navigationTitle(quickGroceryText("Pantry"))
                 }
             } else {
-                Text(pantryText("Unlock the authorized private workspace to view pantry food."))
-                    .foregroundStyle(Theme.secondary).padding()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Theme.canvas).navigationTitle(quickGroceryText("Pantry"))
+                WorkingForm {
+                    Section {
+                        Text(pantryText("Your private pantry stays on this iPhone. Open Household to continue with your account."))
+                            .fixedSize(horizontal: false, vertical: true)
+                        NavigationLink {
+                            HouseholdSettingsView(model: household, continuesAfterWorkspaceLock: true)
+                        } label: {
+                            Label(ht("Household"), systemImage: "person.2")
+                        }
+                        .accessibilityIdentifier("pantry.openHousehold")
+                    }
+                }
+                .navigationTitle(quickGroceryText("Pantry"))
             }
         }
     }

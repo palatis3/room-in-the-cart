@@ -47,6 +47,8 @@ public enum QuickGrocery {
               name.unicodeScalars.allSatisfy(isNameScalar),
               words.allSatisfy({ word in
                   let token = String(word)
+                  // In a known name such as “jabón para trastes”, para belongs to the product.
+                  if token == "para", GroceryDepartment.suggested(for: name) != nil { return true }
                   var unit = [token][...]
                   return !reviewWords.contains(token) && !ListQuantityParser.needsUnitReview(token) &&
                       ListQuantityParser.takeUnit(from: &unit) == nil
@@ -166,16 +168,15 @@ public enum GroceryDepartment: CaseIterable, Sendable {
             (.meat, "ground beef|carne molida|chicken breast|pechuga de pollo|salmon|salmón"),
             (.frozen, "ice cream|helado|frozen peas|chícharos congelados|frozen pizza|pizza congelada"),
             (.pantry, "rice|arroz|pasta|rigatoni|spaghetti|espagueti|flour|harina|sugar|azúcar|olive oil|aceite de oliva"),
-            (.household, "foil|aluminum foil|papel aluminio|papel de aluminio|paper towels|toallas de papel|toilet paper|papel higiénico|dish soap|jabón para platos")
+            (.household, "foil|aluminum foil|papel aluminio|papel de aluminio|paper towels|toallas de papel|toilet paper|papel higiénico|dish soap|jabón para platos|jabón para trastes")
         ]
-        return Dictionary(uniqueKeysWithValues: names.flatMap { category, labels in
-            labels.split(separator: "|").map { (String($0), category) }
-        })
+        return Dictionary(names.flatMap { category, labels in
+            labels.split(separator: "|").map { (normalizedProduct(String($0)), category) }
+        }, uniquingKeysWith: { first, _ in first })
     }()
 
     public static func suggested(for name: String) -> Self? {
-        let key = name.lowercased(with: Locale(identifier: "en_US_POSIX")).split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return products[key]
+        products[normalizedProduct(name)]
     }
 
     public static let usesSpanish = Bundle.main.preferredLocalizations.first?.hasPrefix("es") == true

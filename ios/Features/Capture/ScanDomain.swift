@@ -107,10 +107,17 @@ struct SourceMediaRecord: Codable, Equatable, Identifiable, Sendable {
                   itemPlace.method == pricePlace.method, itemPlace.stage == pricePlace.stage, itemPlace.stage != .order,
                   itemPlace.page == pricePlace.page,
                   row.uncertainOCR != true, amount.uncertainOCR != true, row.reviewedText == row.originalText,
-                  ReceiptPrintedEvidence.canSuggestAmount(for: row.originalText)
-                    || (row.interveningPrintedSize == nil && ReceiptPrintedEvidence.isNutritionDetail(row.originalText)),
-                  ReceiptPrintedEvidence.isStandaloneAmount(amount.originalText), row.priceNote == amount.originalText
-            else { throw ScanFailure.invalidText }
+                  row.priceNote == amount.originalText else { throw ScanFailure.invalidText }
+            if ReceiptPrintedEvidence.isStandaloneAmount(amount.originalText) {
+                guard ReceiptPrintedEvidence.canSuggestAmount(for: row.originalText)
+                    || (row.interveningPrintedSize == nil && ReceiptPrintedEvidence.isNutritionDetail(row.originalText))
+                else { throw ScanFailure.invalidText }
+            } else {
+                guard row.interveningPrintedSize == nil,
+                      ReceiptPrintedEvidence.unmarkedColumnAmount(amount.originalText) != nil,
+                      ReceiptPrintedEvidence.canSuggestUnmarkedColumnAmount(for: row.originalText)
+                else { throw ScanFailure.invalidText }
+            }
             let distance = abs(pricePlace.line - itemPlace.line)
             if let size = row.interveningPrintedSize {
                 guard distance == 2, size.utf8.count <= 512, ReceiptPrintedEvidence.isStandaloneSize(size) else { throw ScanFailure.invalidText }

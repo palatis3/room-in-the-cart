@@ -1,6 +1,24 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Go to package confirmation": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Go to package confirmation"}}, "es": {"stringUnit": {"state": "translated", "value": "Ir a confirmar los paquetes"}}}},
+    "Your private pantry stays on this iPhone. Open Household to continue with your account.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your private pantry stays on this iPhone. Open Household to continue with your account."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu despensa privada se queda en este iPhone. Abre Hogar para continuar con tu cuenta."
+          }
+        }
+      }
+    },
     "Continue without retrying": {
       "extractionState": "manual",
       "localizations": {
@@ -22460,6 +22478,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Registra un uso desde un lote en Mi despensa. «Me lo comí» solo se guarda en el recibo."
+          }
+        }
+      }
+    },
+    "Use previous unit and place: %1$@ · %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use previous unit and place: %1$@ · %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar la unidad y el lugar anteriores: %1$@ · %2$@"
           }
         }
       }

@@ -697,6 +697,67 @@ import XCTest
         XCTAssertNil(document.amountAssociations[.init(page: 1, line: try XCTUnwrap(totalRows.first).id)])
     }
 
+    func testSeparateUnmarkedPricesRequireAReviewedLinkInThePrintedMoneyColumn() throws {
+        typealias Line = ReceiptDocumentPage.Line
+        typealias Position = ExtractedReceiptDocument.Selection
+        func cell(_ id: Int, _ text: String, _ rect: CGRect, uncertain: Bool = false) -> Line {
+            Line(id: id, text: text, uncertain: uncertain, bounds: rect)
+        }
+        // Rounded Vision rectangles from the Mexican ticket, including the 1 L milk package.
+        let item = CGRect(x: 0.077, y: 0.570, width: 0.380, height: 0.033)
+        let price = CGRect(x: 0.611, y: 0.568, width: 0.121, height: 0.034)
+        let footer = CGRect(x: 0.075, y: 0.319, width: 0.216, height: 0.028)
+        let total = CGRect(x: 0.591, y: 0.311, width: 0.144, height: 0.036)
+        let food = Position(page: 1, line: 1), amount = Position(page: 1, line: 2)
+        let target = CaptureTarget(workspaceID: UUID(), containerID: UUID(), objectID: UUID(), revision: 1, kind: .receiptEvidence)
+        func document(_ rows: [Line]) -> ExtractedReceiptDocument {
+            .init(digest: Data(repeating: 3, count: 32), pages: [.init(id: 1, method: .imageOCR, lines: rows)])
+        }
+        for (foodName, printed, footerLabel, footerPrice) in [
+            ("LECHE ENTERA 1 L", "27.50", "TOTAL MXN", "109.00"),
+            ("Milk 1 L", "27,50", "GRAND TOTAL", "$109.00")
+        ] {
+            let rows = [cell(1, foodName, item), cell(2, printed, price),
+                        cell(3, footerLabel, footer), cell(4, footerPrice, total)]
+            let doc = document(rows)
+            XCTAssertEqual(doc.amountAssociations, [food: amount])
+            let selected = try doc.source(target: target, merchant: "Market", stage: .receipt, selection: [food], at: Date())
+            XCTAssertNil(try ReceiptImportDraft(source: selected).lines.first?.printed?.amount)
+            let linked = try doc.source(target: target, merchant: "Market", stage: .receipt, selection: [food], linkedAmountItems: [food], at: Date())
+            let restored = try JSONDecoder().decode(SourceMediaRecord.self, from: JSONEncoder().encode(linked))
+            try restored.validate()
+            XCTAssertEqual(restored.receiptLines.map(\.originalText), [foodName, printed])
+            let line = try XCTUnwrap(ReceiptImportDraft(source: restored).lines.first)
+            XCTAssertEqual(line.printed?.amount, "27.50")
+            XCTAssertEqual(line.printed?.priceWording, printed)
+            XCTAssertEqual(line.printed?.currencyEvidence, .unspecified)
+            XCTAssertEqual(line.paid, "")
+            XCTAssertEqual(line.received, "")
+            // Old currency-marked nutrition links have a compatibility exception.
+            // A saved bare-number link must still originate on an eligible merchandise row.
+            let encoded = String(decoding: try JSONEncoder().encode(linked), as: UTF8.self)
+            for ineligible in ["SODIUM", "AHORRO", "SERVICE FEE"] {
+                let changed = encoded.replacingOccurrences(of: foodName, with: ineligible)
+                let invalid = try JSONDecoder().decode(SourceMediaRecord.self, from: Data(changed.utf8))
+                XCTAssertThrowsError(try invalid.validate())
+            }
+        }
+
+        let product = cell(1, "JITOMATE", item), value = cell(2, "18.50", price)
+        let subtotal = cell(3, "TOTAL MXN", footer), footerAmount = cell(4, "109.00", total)
+        for rows in [
+            [product, value],
+            [product, value, cell(3, "TOTAL KG", footer), footerAmount],
+            [product, value, subtotal, cell(4, "109.00", total.offsetBy(dx: -0.12, dy: 0))],
+            [product, value, subtotal, cell(4, "109.00", total, uncertain: true)],
+            [product, value, subtotal, footerAmount, cell(5, "2.00", price.offsetBy(dx: -0.14, dy: 0.02))],
+            [cell(1, "SERVICE FEE", item), value, subtotal, footerAmount],
+            [cell(1, "AHORRO", item), value, subtotal, footerAmount]
+        ] {
+            XCTAssertTrue(document(rows).amountAssociations.isEmpty, rows.map(\.text).joined(separator: " | "))
+        }
+    }
+
     func testAmountLinksRejectMultiplePricesRatesTotalsAndNonmatchingRows() throws {
         typealias Line = ReceiptDocumentPage.Line
         func box(_ x: Double, _ y: Double) -> CGRect { .init(x: x, y: y, width: 0.18, height: 0.05) }

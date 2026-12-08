@@ -495,8 +495,16 @@ struct PantryHomeView: View {
                     .id(lot.id)
                 }
             } header: {
-                Label(group.id.shortPath, systemImage: group.symbol).textCase(nil)
-                    .font(.headline).foregroundStyle(Theme.ink)
+                Label {
+                    Text(verbatim: group.id.shortPath)
+                } icon: {
+                    Image(systemName: group.symbol).accessibilityHidden(true)
+                }
+                .textCase(nil)
+                .font(.headline).foregroundStyle(Theme.ink)
+                .accessibilityRepresentation {
+                    Text(verbatim: group.id.shortPath).accessibilityAddTraits(.isHeader)
+                }
             }
         }
     }
@@ -1031,7 +1039,7 @@ private struct PantryShelfLotLabel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             if let quantity = lot.count.quantity {
-                let amount = Text(pantryQuantity(quantity)).monospacedDigit().foregroundStyle(Theme.ink)
+                let amount = Text(pantryBatchQuantity(quantity)).monospacedDigit().foregroundStyle(Theme.ink)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 16) {
                         name.fixedSize()
@@ -1047,7 +1055,7 @@ private struct PantryShelfLotLabel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let availability, availability.issues.isEmpty, let held = availability.held, held.amount > .zero {
-                Text(pantryFormat("%@ reserved · %@ available", pantryQuantity(held), pantryQuantity(availability.free)))
+                Text(pantryFormat("%@ reserved · %@ available", pantryBatchQuantity(held), pantryBatchQuantity(availability.free)))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
             } else if availability == nil || (availability?.issues.isEmpty == false && availability?.issues != [.countUnknown]) {
                 Text(pantryText("Availability needs review. Unknown food is not counted as free."))
@@ -1097,7 +1105,7 @@ struct PantryLotSummary: View {
                     Text(pantryText("Added as 1 package")).font(.headline)
                 }
                 Text(addedAsOnePackage && lot.count == .unknown
-                     ? pantryText("Usable amount unknown") : pantryCount(lot.count, estimate: lot.countWording))
+                     ? pantryText("Usable amount unknown") : pantryBatchCount(lot.count, estimate: lot.countWording))
                     .font(.title2.weight(.semibold)).monospacedDigit()
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1122,9 +1130,9 @@ struct PantryLotSummary: View {
     }
 
     @ViewBuilder private var allocation: some View {
-        allocationFact("Reserved", value: pantryQuantity(availability?.held))
+        allocationFact("Reserved", value: pantryBatchQuantity(availability?.held))
         allocationFact("Available for other meals", value: canRecountForMeals
-                       ? pantryText("Recount to check") : pantryQuantity(availabilityNeedsReview ? nil : availability?.free))
+                       ? pantryText("Recount to check") : pantryBatchQuantity(availabilityNeedsReview ? nil : availability?.free))
     }
 
     private func allocationFact(_ title: String, value: String) -> some View {
@@ -1351,8 +1359,11 @@ private struct PantryFoodEditor: View {
     @State private var existingFoodID: UUID?
     @State private var name = ""
     @State private var amount = ""
-    @State private var unit = UnitOfMeasure.count
-    @State private var place: PantryPlace?
+    @State private var chosenUnit: UnitOfMeasure?
+    @State private var chosenPlace: PantryPlace?
+    @State private var acceptedBatchDetails: PantryRepeatBatchDetails?
+    private var unit: UnitOfMeasure { chosenUnit ?? acceptedBatchDetails?.unit ?? .count }
+    private var place: PantryPlace? { chosenPlace ?? acceptedBatchDetails?.place }
     @State private var checkedAmount = false
     private enum Field { case name, amount }
     @FocusState private var editing: Field?
@@ -1371,9 +1382,9 @@ private struct PantryFoodEditor: View {
     private var placeSelection: Binding<PantryPlace?> {
         Binding(get: { place }, set: { choice in
             if purchase != nil, let lot, choice?.location == lot.location {
-                place = PantryPlace(location: lot.location, namedPlace: lot.namedPlace)
+                chosenPlace = PantryPlace(location: lot.location, namedPlace: lot.namedPlace)
             } else {
-                place = choice
+                chosenPlace = choice
             }
         })
     }
@@ -1403,9 +1414,21 @@ private struct PantryFoodEditor: View {
         pantryText(purchase != nil ? "Review recent purchase" : isRecount ? "Recount food" : "Add food")
     }
 
+    private func selectExistingFood(_ foodID: UUID?) {
+        if foodID != existingFoodID { acceptedBatchDetails = nil }
+        existingFoodID = foodID
+    }
+
+    private var repeatBatchOffer: PantryRepeatBatchDetails? {
+        guard let existingFoodID, sourceShelf == nil, name.isEmpty, amount.isEmpty,
+              chosenUnit == nil, chosenPlace == nil, acceptedBatchDetails == nil,
+              model.canEdit, let snapshot = model.snapshot else { return nil }
+        return PantryRepeatBatchDetails(foodID: existingFoodID, lots: snapshot.lots, receiptAcquiredLots: snapshot.receiptAcquiredLots)
+    }
+
     private var batchChoice: some View {
         NavigationLink {
-            PantryBatchFoodChoices(model: model, selection: $existingFoodID)
+            PantryBatchFoodChoices(model: model, selection: Binding(get: { existingFoodID }, set: selectExistingFood))
         } label: {
             if let existingFoodID {
                 WorkingRouteLabel(pantryText("Another batch of"),
@@ -1426,12 +1449,23 @@ private struct PantryFoodEditor: View {
         } else if let lot {
             Section {
                 PantryBatchHeading(lot: lot)
-                LabeledContent(pantryText("Previously recorded"), value: pantryCount(lot.count, estimate: lot.countWording))
+                LabeledContent(pantryText("Previously recorded"), value: pantryBatchCount(lot.count, estimate: lot.countWording))
             }
         } else if let reviewedFood {
             WorkingRecordHeading(reviewedFood.name, detail: pantryText("New batch"), systemImage: "shippingbox")
         } else if existingFoodID != nil {
             batchChoice
+            if let details = repeatBatchOffer {
+                Button {
+                    guard repeatBatchOffer == details else { return }
+                    acceptedBatchDetails = details
+                } label: {
+                    Text(verbatim: pantryFormat("Use previous unit and place: %1$@ · %2$@", pantryEntryUnit(details.unit), details.place.path))
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("pantry.usePreviousUnitAndPlace")
+            }
         } else {
             WorkingField(pantryText("Food name")) {
                 TextField("", text: $name, prompt: Text(pantryText("For example, apples")))
@@ -1498,7 +1532,7 @@ private struct PantryFoodEditor: View {
     @ViewBuilder private var alternatives: some View {
         if canChooseFood, let origin = model.snapshot?.state.workspaceID {
             if existingFoodID != nil {
-                Button(pantryText("Enter a new food")) { existingFoodID = nil }
+                Button(pantryText("Enter a new food")) { selectExistingFood(nil) }
                     .frame(minHeight: 44).accessibilityIdentifier("pantry.newFood")
             } else if !lots.isEmpty {
                 batchChoice
@@ -1545,11 +1579,11 @@ private struct PantryFoodEditor: View {
         guard !initialized else { return }
         initialized = true
         if let lot {
-            amount = lot.count.quantity?.amount.description ?? ""
-            unit = lot.unit
-            place = PantryPlace(location: lot.location, namedPlace: lot.namedPlace)
+            amount = lot.count.quantity.map { pantryBatchAmount($0.amount) } ?? ""
+            chosenUnit = lot.unit
+            chosenPlace = PantryPlace(location: lot.location, namedPlace: lot.namedPlace)
         } else if let sourceShelf, sourceShelf.isActive(in: .shared, access: shelfAccess, workspace: model.snapshot?.state.workspaceID) {
-            place = sourceShelf.defaultPlace
+            chosenPlace = sourceShelf.defaultPlace
         }
     }
 
@@ -1590,7 +1624,7 @@ private struct PantryFoodEditor: View {
         }
         .navigationDestination(isPresented: $choosingUnit) {
             if accessAllowed && model.phase == .ready {
-                PantryUnitChoices(selection: $unit)
+                PantryUnitChoices(selection: Binding(get: { unit }, set: { chosenUnit = $0 }))
             }
         }
         .navigationTitle(typeSize.isAccessibilitySize ? "" : editorTitle)
@@ -1801,7 +1835,7 @@ private struct PantryReviewView: View {
                         LabeledContent(pantryText("Opened"), value: opened.formatted(date: .abbreviated, time: .shortened))
                     }
                     if let before = review.before.lots.first(where: { $0.id == review.command.lotID }) {
-                        LabeledContent(pantryText("Previously recorded"), value: pantryCount(before.count))
+                        LabeledContent(pantryText("Previously recorded"), value: pantryBatchCount(before.count))
                         LabeledContent(pantryText("Previous location"), value: pantryPlacePath(before.location, before.namedPlace))
                     }
                 } header: {
@@ -1825,7 +1859,7 @@ private struct PantryReviewView: View {
                 if case let .reservation(edit) = review.command.change {
                     Section(pantryText("Reservation change")) {
                         PantryReservationSummary(edit: edit, claim: review.before.reservations.first { $0.id == edit.id })
-                        LabeledContent(pantryText("Previously available"), value: pantryQuantity(review.before.availability.lots.first {
+                        LabeledContent(pantryText("Previously available"), value: pantryBatchQuantity(review.before.availability.lots.first {
                             $0.id == review.command.lotID
                         }?.free))
                     }

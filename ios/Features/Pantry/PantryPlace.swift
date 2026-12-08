@@ -28,6 +28,29 @@ struct PantryPlace: Codable, Hashable {
     }
 }
 
+/// Only the unit and place can carry over to a separately reviewed batch.
+struct PantryRepeatBatchDetails: Equatable {
+    let unit: UnitOfMeasure
+    let place: PantryPlace
+
+    init?(foodID: UUID, lots: [InventoryLot], receiptAcquiredLots: Set<UUID>) {
+        let matches = lots.filter { $0.foodID == foodID }
+        guard let first = matches.first else { return nil }
+        let place = PantryPlace(location: first.location, namedPlace: first.namedPlace)
+        guard matches.allSatisfy({ lot in
+            guard lot.unit == first.unit, lot.count.quantity?.unit == lot.unit,
+                  place.matches(lot), lot.spreadsheetRow == nil else { return false }
+            // Legacy receipt and manual migrations can assign a fallback cupboard.
+            switch lot.source {
+            case .manual(_, let sourceID): return sourceID == lot.id
+            case .receipt: return receiptAcquiredLots.contains(lot.id)
+            }
+        }) else { return nil }
+        unit = first.unit
+        self.place = place
+    }
+}
+
 func pantryStorageTypeName(_ location: InventoryLocation) -> String {
     location == .cupboard ? pantryText("Room temperature") : pantryLocationName(location)
 }

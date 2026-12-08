@@ -419,8 +419,21 @@ struct HouseholdSettingsView: View {
                     if !model.workspaces.isEmpty {
                         Section(ht("Choose household")) {
                             Toggle(ht("Keep my existing work private on this phone"), isOn: $model.keepLocalPrivate)
+                            if !model.keepLocalPrivate {
+                                Text(ht("Turn on the privacy switch above, then tap your household name."))
+                                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                                    .accessibilityIdentifier("household.chooseInstructions")
+                            }
                             ForEach(model.workspaces) { workspace in
-                                Button(workspace.label) { Task { await model.join(workspace) } }.disabled(!model.keepLocalPrivate)
+                                Button(workspace.label) {
+                                    let entry = visibleEntry
+                                    Task {
+                                        await model.join(workspace, restoringMembership: restoringMembership) {
+                                            continuesAfterWorkspaceLock && entry != nil && entry == visibleEntry
+                                        }
+                                    }
+                                }
+                                .disabled(!model.keepLocalPrivate)
                             }
                         }
                     }

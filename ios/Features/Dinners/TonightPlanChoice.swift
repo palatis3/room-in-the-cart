@@ -110,6 +110,10 @@ import CoreDomain
 }
 
 extension SavedDinnerReview {
+    var omitsAllRecipeIngredients: Bool {
+        plansDinner && ingredients.isEmpty && !recipe.ingredients.isEmpty
+    }
+
     /// A change represents one ingredient. Its contribution may join an existing shopping row.
     func plannedGroceryEffect(creatingList: Bool) -> String {
         let count = receipt.changes.count
@@ -325,6 +329,9 @@ struct SavedDinnerHandoffView: View {
                     if let day = review.plannedDay, let count = review.plannedServings {
                         Text(planSummary(day, count))
                     }
+                    if review.omitsAllRecipeIngredients {
+                        Text(dinnerText("This dinner has no planned ingredients."))
+                    }
                     Text(countLabel(review, saved: true))
                     receiptRows(savedReceipt, saved: true)
                     if review.plansDinner {
@@ -409,37 +416,49 @@ struct SavedDinnerHandoffView: View {
                             .accessibilityIdentifier("dinner.handoff.startPickup")
                     }
                 } else if let review {
-                    Section(review.plansDinner ? dinnerFormat("Shopping list quantities for %@", review.destinationTitle) : dinnerText("Selected groceries")) {
-                        if review.plansDinner && privateProductAccess() && review.ingredients.contains(where: { ($0.quantity?.amount ?? .zero) > .zero }) {
-                            if needsRematch {
-                                Text(dinnerText("Pantry matches were cleared. Match food again to link it to this dinner."))
-                                    .foregroundStyle(Theme.secondary)
+                    if review.plansDinner && !recipe.ingredients.isEmpty {
+                        Section {
+                            if privateProductAccess() && recipe.ingredients.contains(where: { ($0.quantity?.amount ?? .zero) > .zero }) {
+                                if needsRematch {
+                                    Text(dinnerText("Pantry matches were cleared. Match food again to link it to this dinner."))
+                                        .foregroundStyle(Theme.secondary)
+                                }
+                                Button(dinnerText("Match food at home")) { choosingProducts = true }
+                                    .accessibilityIdentifier("dinner.handoff.matchPantry")
+                                    .disabled(!review.ingredients.contains(where: { ($0.quantity?.amount ?? .zero) > .zero }))
+                                if productChoice != nil {
+                                    Button(dinnerText("Clear product matches")) { productChoice = nil; prepare(.planTonight) }
+                                }
+                                Text(dinnerText("Keep ingredients you have at home selected and match them to pantry products. After saving the dinner, confirm which covered purchases to remove."))
+                                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                                    .accessibilityIdentifier("dinner.handoff.pantryGuidance")
                             }
-                            Button(dinnerText("Match food at home")) { choosingProducts = true }
-                                .accessibilityIdentifier("dinner.handoff.matchPantry")
-                                .disabled(busy || ledger.saving || ledger.hasPendingSave)
-                            if productChoice != nil {
-                                Button(dinnerText("Clear product matches")) { productChoice = nil; prepare(.planTonight) }
-                                    .disabled(busy || ledger.saving || ledger.hasPendingSave)
+                            ingredientChoices
+                        }.disabled(changesBlocked)
+                    }
+                    if !review.receipt.changes.isEmpty {
+                        Section(review.plansDinner ? dinnerFormat("Shopping list quantities for %@", review.destinationTitle) : dinnerText("Selected groceries")) {
+                            if shortfall != nil, let row = review.receipt.changes.first, let shop = destination {
+                                shortfallReview(row, shop: shop)
+                            } else {
+                                receiptRows(review.receipt)
                             }
-                            Text(dinnerText("After saving the dinner, you can review which linked ingredients to remove from the shopping list."))
-                                .font(.subheadline).foregroundStyle(Theme.secondary)
-                        }
-                        // Keep the choices above the quantities they change. Toggling an
-                        // ingredient must not add or remove a row above the active control.
-                        if review.plansDinner && !recipe.ingredients.isEmpty { ingredientChoices }
-                        if shortfall != nil, let row = review.receipt.changes.first, let shop = destination {
-                            shortfallReview(row, shop: shop)
-                        } else {
-                            receiptRows(review.receipt)
-                        }
-                    }.disabled(changesBlocked)
+                        }.disabled(changesBlocked)
+                    }
                     Section {
                         if let day = review.plannedDay, let count = review.plannedServings {
                             Text(planSummary(day, count)).font(.headline)
                             Text(review.plannedGroceryEffect(creatingList: newList != nil))
                                 .accessibilityIdentifier("dinner.handoff.effect")
-                            if !showIngredientChoices && review.receipt.changes.count < recipe.ingredients.count {
+                            if review.omitsAllRecipeIngredients {
+                                Text(dinnerText("Every ingredient is off. This dinner will have no ingredients to cook with."))
+                                    .foregroundStyle(Theme.warning)
+                                    .accessibilityIdentifier("dinner.handoff.emptyPlan")
+                                Button(dinnerText("Include all recipe ingredients")) {
+                                    omitted.removeAll()
+                                    prepare(.planTonight)
+                                }.accessibilityIdentifier("dinner.handoff.includeAll")
+                            } else if !showIngredientChoices && review.ingredients.count < recipe.ingredients.count {
                                 omissionExplanation
                             }
                         } else {
@@ -728,7 +747,7 @@ struct SavedDinnerHandoffView: View {
     }
 
     private var ingredientChoices: some View {
-        let title = dinnerText("Choose ingredients for this dinner")
+        let title = dinnerText("Change which ingredients go in this dinner")
         return DisclosureGroup(title, isExpanded: $showIngredientChoices) {
             omissionExplanation
             ForEach(recipe.ingredients) { ingredient in
@@ -760,6 +779,9 @@ struct SavedDinnerHandoffView: View {
     }
     private func confirmationLabel(_ review: SavedDinnerReview) -> String {
         guard review.plansDinner else { return countLabel(review) }
+        if review.omitsAllRecipeIngredients {
+            return dinnerText("Plan dinner without ingredients")
+        }
         let count = review.receipt.changes.count
         guard isCatalog, count > 0 else { return dinnerText(isTonight(review) ? "Plan for tonight" : "Plan for this day") }
         if count == 1 { return bookmarkText("Plan and add 1 ingredient") }

@@ -1,6 +1,39 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Confirm your lists and plans will stay private to enable Join.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm your lists and plans will stay private to enable Join."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para unirte, confirma que tus listas y planes seguirán siendo privados."
+          }
+        }
+      }
+    },
+    "Turn on the privacy switch above, then tap your household name.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on the privacy switch above, then tap your household name."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activa la opción de privacidad y luego toca el nombre de tu hogar."
+          }
+        }
+      }
+    },
     "Your current access doesn’t allow you to change the shared pickup.": {
       "extractionState": "manual",
       "localizations": {

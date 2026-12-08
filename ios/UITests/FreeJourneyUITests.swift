@@ -550,6 +550,12 @@ import XCTest
         XCTAssertEqual(keep.label, "Keep edits")
         tap(keep)
         XCTAssertTrue(product.label.contains("One package, contents unknown"), product.label)
+        let confirmPackages = app.buttons["productBatch.showConfirmation"]
+        XCTAssertTrue(confirmPackages.isHittable)
+        confirmPackages.tap()
+        let acknowledgement = app.switches["productBatch.received"]
+        XCTAssertTrue(acknowledgement.isHittable)
+        XCTAssertNotEqual(acknowledgement.value as? String, "1")
         enableSwitch("productBatch.received")
         tap(app.buttons["productBatch.review"])
         tap(app.buttons["productBatch.commit"])
@@ -1082,7 +1088,10 @@ import XCTest
         tap(shelf)
         XCTAssertTrue(shelf.waitForNonExistence(timeout: 5))
         XCTAssertTrue(place.waitForNonExistence(timeout: 5))
-        enableSwitch("productBatch.received")
+        tap(app.buttons["productBatch.showConfirmation"])
+        let received = app.switches["productBatch.received"]
+        XCTAssertEqual(received.value as? String, "0", "Opening confirmation must leave the decision to the shopper.")
+        enableSwitch("productBatch.received", position: { self.reveal($0, requiredHit: CGVector(dx: 0.92, dy: 0.5)) })
         verifyCancelablePackReview(named: "Avena", attachment: "Scanner review - es-MX AX5", expectedPlace: "Repisa")
         XCUIDevice.shared.press(.home)
         app.activate()
@@ -2775,8 +2784,19 @@ import XCTest
         XCTAssertTrue(store.waitForExistence(timeout: 25))
         fill("Park Market", into: "receipt.document.store", control: store)
         enableSwitch("receipt.document.line.1.1")
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists {
+            receiptTap(app.buttons["receipt.document.keyboardDone"])
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        }
         let pause = app.buttons["receipt.draft.pause"]
-        receiptTap(pause)
+        reveal(pause)
+        let form = app.collectionViews.containing(.button, identifier: "receipt.draft.pause").firstMatch
+        let center = pause.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        guard form.exists, form.frame.intersection(app.frame).contains(center.screenPoint) else {
+            return XCTFail("Pause must be visible in the foreground receipt form")
+        }
+        center.tap()
         XCTAssertTrue(pause.waitForNonExistence(timeout: 8))
         let homeResume = app.buttons["pantry.receipt.resume"]
         reveal(homeResume)
@@ -3267,6 +3287,13 @@ import XCTest
         control.tap()
     }
 
+    private func selectReceiptPlace(_ option: String, ordinal: Int = 0) {
+        receiptTap(app.buttons["receipt.storage.\(ordinal)"])
+        let choice = app.buttons["pantry.place." + option]
+        receiptTap(choice)
+        XCTAssertTrue(choice.waitForNonExistence(timeout: 5))
+    }
+
     private func enterReceiptField(_ text: String, id: String, replacing: Bool = false) {
         let field = editableElement(id)
         // iOS 17 exposes the field and its caption as one row. The editable value sits below the caption.
@@ -3304,7 +3331,11 @@ import XCTest
         let printed = app.buttons["Review printed lines"]
         XCTAssertTrue(printed.waitForExistence(timeout: 8))
         printed.tap()
-        checkReceiptSwitch("I checked the printed lines.")
+        let printedCheck = app.switches["I checked the printed lines."]
+        let labelSide = CGVector(dx: 0.25, dy: 0.5)
+        reveal(printedCheck, requiredHit: labelSide)
+        XCTAssertEqual(printedCheck.value as? String, "0")
+        printedCheck.coordinate(withNormalizedOffset: labelSide).tap()
         let reviewDetails = app.buttons["scan.receipt.review"]
         reveal(reviewDetails)
         XCTAssertEqual(reviewDetails.label, "Review receipt details")
@@ -3920,7 +3951,8 @@ import XCTest
 
         let source = app.textViews["scan.sourceEditor"]
         let lines = "2x Canned lentils 3.20\nPlain yogurt 2.40\nHot lunch 5.00\nService fee 0.45"
-        receiptTap(source, initiallyUpward: false)
+        tapReceiptFormCenter(source, initiallyUpward: false)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         source.typeText(lines)
         receiptTap(app.buttons["scan.sourceDone"])
         receiptTap(app.buttons["Review printed lines"])
@@ -3935,7 +3967,10 @@ import XCTest
         receiptTap(replacement)
         replacement.typeText(" additional text")
         receiptTap(app.navigationBars["Edit source text"].buttons["Cancel"])
-        XCTAssertTrue(editSource.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Review printed lines"].waitForExistence(timeout: 5))
+        // iOS may restore focus to the edited quantity and scroll the lazy source row offscreen.
+        if app.keyboards.firstMatch.exists { receiptTap(app.buttons["scan.sourceDone"]) }
+        reveal(editSource, initiallyUpward: false)
         XCTAssertFalse(source.isEnabled)
         XCTAssertEqual(source.value as? String, lines)
         let paste = app.buttons["Paste receipt text"]
@@ -7215,13 +7250,6 @@ import XCTest
         XCTAssertTrue(choice.waitForNonExistence(timeout: 5))
     }
 
-    private func selectReceiptPlace(_ option: String, ordinal: Int = 0) {
-        receiptTap(app.buttons["receipt.storage.\(ordinal)"])
-        let choice = app.buttons["pantry.place." + option]
-        receiptTap(choice)
-        XCTAssertTrue(choice.waitForNonExistence(timeout: 5))
-    }
-
     private func closeReviewedProduct() {
         let review = app.navigationBars["Review product"]
         let keep = review.buttons["productBatch.finishEditing"]
@@ -7452,7 +7480,7 @@ import XCTest
                 }
                 if element.elementType == .tabBar { tabBarTop = min(tabBarTop, frame.minY) }
                 if element.elementType == .navigationBar { barBottom = max(barBottom, frame.maxY) }
-                if element.identifier == "productBatch.review" || element.identifier == "productBatch.reviewPending" {
+                if ["productBatch.showConfirmation", "productBatch.review", "productBatch.reviewPending"].contains(element.identifier) {
                     productReviewTop = min(productReviewTop, frame.minY)
                 }
             }

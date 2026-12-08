@@ -175,7 +175,7 @@ import XCTest
         XCTAssertTrue(free.isHittable && app.frame.contains(free.frame))
         captureMembership("México sin oferta con el texto más grande")
         membershipTap("restore")
-        revealMembership(membershipElement("status.notice.restored-free"))
+        assertRestoreVisible(membershipElement("status.notice.restored-free"))
         XCTAssertFalse(app.buttons["membership.subscribe"].exists)
         finishMembership("free", expecting: ["claims=0", "purchases=0", "syncs=1", "access=false"])
     }
@@ -184,12 +184,12 @@ import XCTest
         openMembership("restore")
         membershipTap("restore")
         let failure = membershipElement("status.notice.restore-unavailable")
-        revealMembership(failure)
+        assertRestoreVisible(failure)
         XCTAssertFalse(app.buttons["membership.subscribe"].exists)
         XCTAssertFalse(membershipElement("annualPrice").exists)
         captureMembership("Interrupted restore")
         membershipTap("restore")
-        revealMembership(membershipElement("status.notice.restored-free"))
+        assertRestoreVisible(membershipElement("status.notice.restored-free"))
         XCTAssertFalse(failure.exists)
         finishMembership("free", expecting: ["syncs=2", "purchases=0", "claims=0", "access=false"])
     }
@@ -202,7 +202,7 @@ import XCTest
         }
         captureMembership("Acceso de una persona con lugar asignado")
         membershipTap("seat.refresh")
-        revealMembership(membershipElement("status.notice.restored"))
+        assertRestoreVisible(membershipElement("status.notice.restored"), footer: "continue")
         finishMembership("continue", expecting: ["reads=2", "syncs=0", "contacts=0", "writes=0", "access=true", "manages=false"])
     }
 
@@ -215,7 +215,9 @@ import XCTest
         XCTAssertFalse(app.buttons["membership.subscribe"].exists)
         captureMembership("Verified billing grace deadline")
         revealMembership(app.buttons["membership.manage"])
-        finishMembership("continue", expecting: ["purchases=0", "access=true", "manages=true"])
+        membershipTap("restore")
+        assertRestoreVisible(membershipElement("status.notice.restored"), footer: "continue")
+        finishMembership("continue", expecting: ["syncs=1", "purchases=0", "access=true", "manages=true"])
     }
 
     func testExpiredPlanPreservesRestoreAndDropsTheSeatRoster() {
@@ -335,6 +337,21 @@ import XCTest
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.25)
         }
         XCTFail("Membership control outside the visible page: \(target) at \(target.frame)", file: file, line: line)
+    }
+
+    private func assertRestoreVisible(_ result: XCUIElement, footer: String = "free",
+                                      file: StaticString = #filePath, line: UInt = #line) {
+        let visible = NSPredicate { _, _ in
+            guard result.exists, result.isHittable else { return false }
+            let top = self.app.navigationBars.firstMatch.frame.maxY
+            let action = self.app.buttons["membership." + footer]
+            guard action.exists else { return false }
+            let bottom = action.frame.minY
+            return result.frame.minY >= top && result.frame.maxY <= bottom
+        }
+        let appeared = XCTNSPredicateExpectation(predicate: visible, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [appeared], timeout: 8), .completed,
+                       "Restore feedback should be visible without scrolling", file: file, line: line)
     }
 
     private func membershipTap(_ suffix: String) {

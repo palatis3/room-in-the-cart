@@ -37,7 +37,7 @@ struct PantryProductBatchView: View {
     @State private var review: PantryReceiptReview?
     @State private var preparationID: UUID?
     @State private var restoreReviewFocus = false
-    private enum ReviewFocus: Hashable { case opener, product(Int) }
+    private enum ReviewFocus: Hashable { case opener, confirmation, product(Int) }
     @AccessibilityFocusState private var reviewFocus: ReviewFocus?
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -142,31 +142,36 @@ struct PantryProductBatchView: View {
     }
 
     private var batchForm: some View {
-        VStack(spacing: 0) {
-            if review != nil, canPresent {
-                // This stays outside the scrolling form and the reserved review
-                // footprint. The native toolbar reduces this target to 36 points.
-                Button(action: cancelReview) {
-                    Label(pantryText(typeSize.isAccessibilitySize ? "Cancel" : "Cancel review"), systemImage: "chevron.backward")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(minWidth: 44, minHeight: 48, alignment: .leading).contentShape(Rectangle())
+        ScrollViewReader { reader in
+            VStack(spacing: 0) {
+                if review != nil, canPresent {
+                    // This stays outside the scrolling form and the reserved review
+                    // footprint. The native toolbar reduces this target to 36 points.
+                    Button(action: cancelReview) {
+                        Label(pantryText(typeSize.isAccessibilitySize ? "Cancel" : "Cancel review"), systemImage: "chevron.backward")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(minWidth: 44, minHeight: 48, alignment: .leading).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(pantryText("Cancel review"))
+                    .accessibilityIdentifier("productBatch.cancelReview")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal).padding(.vertical, 4).background(Theme.surface)
+                    Divider()
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(pantryText("Cancel review"))
-                .accessibilityIdentifier("productBatch.cancelReview")
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal).padding(.vertical, 4).background(Theme.surface)
-                Divider()
-            }
-            ScrollViewReader { reader in
                 batchFields.onChange(of: inputFeedback?.id) { _, id in
                     guard let id, authorized else { return }
                     reader.scrollTo(id, anchor: .top)
                     if !liveCamera.presented { feedbackFocused = true }
                 }
+                if showsReviewFooter {
+                    reviewFooter {
+                        reader.scrollTo("packageConfirmation", anchor: .center)
+                        reviewFocus = .confirmation
+                    }
+                }
             }
-            if showsReviewFooter { reviewFooter }
         }
         .disabled(working || !authorized)
         .navigationTitle(review == nil ? pantryText("Scan products") : visibleReviewTitle)
@@ -436,6 +441,8 @@ struct PantryProductBatchView: View {
         if missing.isEmpty {
             Toggle(confirmationText, isOn: $confirmed)
                 .accessibilityIdentifier("productBatch.received")
+                .accessibilityFocused($reviewFocus, equals: .confirmation)
+                .id("packageConfirmation")
         } else {
             // Resolve the missing fact here. Reopening the full product editor
             // can hide both the explanation and the place picker at large type.
@@ -533,10 +540,19 @@ struct PantryProductBatchView: View {
             !batch.candidates.contains { $0.receiptLinkSaved && $0.existingReceipt != nil }
     }
 
-    private var reviewFooter: some View {
+    private var needsPackageConfirmation: Bool {
+        !confirmed && model.canEdit && batch.candidates.contains(where: \.included) && unplacedPackages.isEmpty
+            && (atHome || !merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    private func reviewFooter(showConfirmation: @escaping () -> Void) -> some View {
         VStack(spacing: 8) {
             Divider()
-            if review == nil {
+            if review == nil && needsPackageConfirmation {
+                Button(pantryText("Go to package confirmation"), action: showConfirmation)
+                    .buttonStyle(PrimaryAction())
+                    .accessibilityIdentifier("productBatch.showConfirmation")
+            } else if review == nil {
                 Button(visibleReviewTitle, action: prepare)
                     .buttonStyle(PrimaryAction())
                     .disabled(!confirmed || working || !model.canEdit || (!atHome && merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))

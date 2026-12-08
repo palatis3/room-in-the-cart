@@ -334,6 +334,27 @@ import XCTest
                                     "The title covers the first instruction after verification.", file: file, line: line)
     }
 
+    func testPantryOffersHouseholdChoiceWithoutRevealingPrivateFood() {
+        app.launchArguments = ["--ui-testing", "--guardian-enrollment-fixture", "--guardian-fixture-root",
+                               "--reset-guardian-root-fixture", "--household-first-sign-in", "--pantry-household-choice",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        tap("pantry.openHousehold")
+        let family = app.buttons["Fixture family"]
+        XCTAssertTrue(family.waitForExistence(timeout: 10))
+        XCTAssertFalse(family.isEnabled)
+        XCTAssertTrue(app.staticTexts["household.chooseInstructions"].exists)
+        XCTAssertFalse(app.staticTexts["Fictional adult private item"].exists)
+        toggle("Keep my existing work private on this phone")
+        XCTAssertTrue(family.isEnabled)
+        XCTAssertFalse(app.staticTexts["household.chooseInstructions"].exists)
+        tap("Fixture family")
+        XCTAssertTrue(app.buttons["Refresh household"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["Unlock private workspace"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Fictional adult private item"].exists)
+    }
+
     func testMembershipListRetriesAfterVerifiedSignInWithoutAnotherCode() {
         signInFromPrivateSettings(hasHousehold: true, loseFirstWorkspaceList: true)
         let retry = app.buttons["household.workspaces.retry"]
@@ -382,10 +403,14 @@ import XCTest
         reveal(join, hitTarget: false)
         XCTAssertFalse(join.isEnabled)
         XCTAssertFalse(app.buttons["Refresh household"].exists)
+        let privacyInstruction = element("household.invite.privacyInstruction")
+        XCTAssertTrue(privacyInstruction.exists)
+        XCTAssertEqual(app.switches.matching(NSPredicate(format: "label == %@", "Keep my lists and plans private when creating or joining a household")).count, 1)
         capture("Signed-in invitation before choosing Join")
         toggle("Keep my lists and plans private when creating or joining a household", searchTowardStart: true)
         reveal(join)
         XCTAssertTrue(join.isEnabled)
+        XCTAssertFalse(privacyInstruction.exists)
         join.tap()
         XCTAssertTrue(app.buttons["Refresh household"].waitForExistence(timeout: 10))
         XCTAssertFalse(join.exists)
