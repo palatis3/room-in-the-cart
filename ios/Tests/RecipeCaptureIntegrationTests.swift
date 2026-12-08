@@ -25,6 +25,31 @@ final class RecipeCaptureIntegrationTests: XCTestCase {
         XCTAssertEqual(spanish.instructionLines, ["Hierve los camotes."])
     }
 
+    func testPastedRecipeStepsHeadingsKeepNumberedDirectionsOutOfIngredients() throws {
+        let beans = ["1 cup black beans", "1 cup cooked rice"]
+        let frijoles = ["1 taza de frijoles negros", "1 taza de arroz cocido"]
+        for (title, ingredientsHeading, ingredients, heading, step) in [
+            ("Weeknight bean bowl", "Ingredients", beans, "Steps", "1. Warm the beans and rice together."),
+            ("Weeknight bean bowl", "Ingredients:", beans, "STEPS:", "1. Warm the beans and rice together."),
+            ("Tazón de frijoles", "Ingredientes", frijoles, "Pasos", "1. Calienta los frijoles y el arroz."),
+            ("Tazón de frijoles", "Ingredientes:", frijoles, "Modo de preparación:", "1. Calienta los frijoles y el arroz."),
+            ("Tazón de frijoles", "Ingredientes:", frijoles, "Procedimiento:", "1. Calienta los frijoles y el arroz.")
+        ] {
+            let lines = [title, ingredientsHeading] + ingredients + [heading, step]
+            let draft = try RecipeOCRParser.draft(lines.joined(separator: "\n"), familyNote: true)
+            XCTAssertEqual(draft.title, title)
+            XCTAssertEqual(draft.ingredientLines, ingredients)
+            XCTAssertEqual(draft.instructionLines, [step])
+            XCTAssertEqual(draft.familyLines.map(\.id), [2, 3, 5])
+            XCTAssertEqual(draft.familyLines.map(\.suggestedUse), [.ingredient, .ingredient, .step])
+        }
+
+        let product = "Steps Bakery breadcrumbs"
+        let draft = try RecipeOCRParser.draft("Bean bowl\nIngredients:\n" + product + "\nInstructions:\nWarm the beans.", familyNote: true)
+        XCTAssertEqual(draft.ingredientLines, [product])
+        XCTAssertEqual(draft.instructionLines, ["Warm the beans."])
+    }
+
     @MainActor func testPastedBreadShortfallKeepsItsReviewedSliceMeasure() throws {
         let source = try RecipeOCRParser.draft("Eggy bread\nServes 2\n2 slices bread\n2 eggs", familyNote: true)
         XCTAssertEqual(source.ingredientLines, ["2 slices bread", "2 eggs"])

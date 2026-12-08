@@ -117,7 +117,7 @@ enum RecipeOCRParser {
             let line = sourceLines[sourceIndex].trimmingCharacters(in: .whitespaces)
             let key = line.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ": "))
             if ["ingredients", "ingredientes"].contains(key) { section = 1; continue }
-            if ["instructions", "directions", "method", "preparation", "preparación", "preparacion", "elaboración", "elaboracion", "instrucciones"].contains(key) { section = 2; continue }
+            if instructionHeadings.contains(key) { section = 2; continue }
             if section == 0, let match = yieldHeading.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
                let range = Range(match.range(at: 1), in: line) {
                 let literal = String(line[range])
@@ -161,6 +161,12 @@ enum RecipeOCRParser {
         value.confirmed = false
         return value
     }
+    private static let instructionHeadings: Set<String> = [
+        "steps", "instructions", "directions", "method", "preparation",
+        "pasos", "paso a paso", "procedimiento", "instrucciones", "preparación", "preparacion",
+        "modo de preparación", "modo de preparacion", "pasos de preparación", "pasos de preparacion",
+        "elaboración", "elaboracion"
+    ]
     private static let cookingVerbs: Set<String> = ["roast", "mix", "stir", "bake", "boil", "simmer", "serve",
         "asa", "asar", "mezcla", "mezclar", "remueve", "hornea", "hornear", "hierve", "hervir", "sirve", "servir"]
     private static let prepTime = try! NSRegularExpression(
