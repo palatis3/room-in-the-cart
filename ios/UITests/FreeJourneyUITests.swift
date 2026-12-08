@@ -2780,8 +2780,12 @@ import XCTest
         let store = app.textFields["receipt.document.store"]
         XCTAssertTrue(store.waitForExistence(timeout: 25))
         fill("Park Market", into: "receipt.document.store", control: store)
-        receiptTap(app.buttons["receipt.document.keyboardDone"])
         enableSwitch("receipt.document.line.1.1")
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists {
+            receiptTap(app.buttons["receipt.document.keyboardDone"])
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        }
         let pause = app.buttons["receipt.draft.pause"]
         tapReceiptFormCenter(pause)
         XCTAssertTrue(pause.waitForNonExistence(timeout: 8))
