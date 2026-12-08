@@ -896,7 +896,7 @@ import XCTest
         tap(review)
         let summary = element("pantry.lotSummary")
         XCTAssertTrue(summary.waitForExistence(timeout: 8))
-        XCTAssertTrue(summary.label.contains("1/2 kilogram"), summary.label)
+        XCTAssertTrue(summary.label.contains("0.5 kilogram"), "New-batch review preserves the typed amount: " + summary.label)
         XCTAssertTrue(element("pantry.reviewLocation").label.contains("Fridge"))
         tap(app.buttons["pantry.cancelReview"])
         XCTAssertTrue(unit.waitForExistence(timeout: 8))

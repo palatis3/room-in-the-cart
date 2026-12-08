@@ -501,10 +501,10 @@ struct PantryHomeView: View {
                     Image(systemName: group.symbol).accessibilityHidden(true)
                 }
                 .textCase(nil)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: group.id.shortPath))
-                .accessibilityAddTraits(.isHeader)
-                    .font(.headline).foregroundStyle(Theme.ink)
+                .font(.headline).foregroundStyle(Theme.ink)
+                .accessibilityRepresentation {
+                    Text(verbatim: group.id.shortPath).accessibilityAddTraits(.isHeader)
+                }
             }
         }
     }
