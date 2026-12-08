@@ -2787,7 +2787,13 @@ import XCTest
             XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
         }
         let pause = app.buttons["receipt.draft.pause"]
-        tapReceiptFormCenter(pause)
+        reveal(pause)
+        let form = app.collectionViews.containing(.button, identifier: "receipt.draft.pause").firstMatch
+        let center = pause.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        guard form.exists, form.frame.intersection(app.frame).contains(center.screenPoint) else {
+            return XCTFail("Pause must be visible in the foreground receipt form")
+        }
+        center.tap()
         XCTAssertTrue(pause.waitForNonExistence(timeout: 8))
         let homeResume = app.buttons["pantry.receipt.resume"]
         reveal(homeResume)

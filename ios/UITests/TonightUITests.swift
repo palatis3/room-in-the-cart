@@ -1108,6 +1108,7 @@ import XCTest
         // This journey checks private pantry matching as well as a newly staged grocery list.
         app.completePantrySetupOnShelf()
         tap(app.buttons["pantry.discoverMeals"])
+        tap(app.buttons["pantryMeals.browseRecipes"])
         let bookmark = app.buttons["dinner.bookmark." + bowl]
         tap(bookmark)
         XCTAssertTrue(bookmark.wait(for: \.isSelected, toEqual: true, timeout: 8))
