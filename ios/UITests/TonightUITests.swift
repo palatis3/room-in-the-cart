@@ -908,11 +908,15 @@ import XCTest
         reveal(match)
         let choices = app.buttons["dinner.handoff.chooseIngredients"]
         reveal(choices)
+        XCTAssertLessThan(match.frame.maxY, choices.frame.midY)
+        let quantities = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Shopping list quantities for Groceries for Scrambled eggs")).firstMatch
+        reveal(quantities)
+        XCTAssertLessThan(choices.frame.midY, quantities.frame.midY)
         let amount = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinner.handoff.amount.")).firstMatch
-        XCTAssertTrue(amount.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertLessThan(match.frame.maxY, choices.frame.midY)
-        XCTAssertLessThan(choices.frame.midY, amount.frame.minY)
+        reveal(amount)
+        XCTAssertLessThan(quantities.frame.midY, amount.frame.midY)
+        XCTAssertTrue(amount.label.contains("Eggs"), amount.label)
         capture("Choose ingredients before reviewing updated groceries")
         tap(match)
         let picker = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinner.handoff.pantryProduct.")).firstMatch
@@ -926,8 +930,7 @@ import XCTest
         tap(app.navigationBars["Match food at home"].buttons["Cancel"])
         XCTAssertTrue(app.navigationBars["Match food at home"].waitForNonExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Clear product matches"].exists)
-        let quantities = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Shopping list quantities for Groceries for Scrambled eggs")).firstMatch
-        XCTAssertTrue(quantities.exists)
+        reveal(quantities)
         revealFollowingAction(confirm)
         XCTAssertEqual(confirm.label, "Plan for tonight")
         confirm.tap()
