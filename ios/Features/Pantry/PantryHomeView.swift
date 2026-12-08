@@ -495,7 +495,15 @@ struct PantryHomeView: View {
                     .id(lot.id)
                 }
             } header: {
-                Label(group.id.shortPath, systemImage: group.symbol).textCase(nil)
+                Label {
+                    Text(verbatim: group.id.shortPath)
+                } icon: {
+                    Image(systemName: group.symbol).accessibilityHidden(true)
+                }
+                .textCase(nil)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: group.id.shortPath))
+                .accessibilityAddTraits(.isHeader)
                     .font(.headline).foregroundStyle(Theme.ink)
             }
         }

@@ -550,6 +550,12 @@ import XCTest
         XCTAssertEqual(keep.label, "Keep edits")
         tap(keep)
         XCTAssertTrue(product.label.contains("One package, contents unknown"), product.label)
+        let confirmPackages = app.buttons["productBatch.showConfirmation"]
+        XCTAssertTrue(confirmPackages.isHittable)
+        confirmPackages.tap()
+        let acknowledgement = app.switches["productBatch.received"]
+        XCTAssertTrue(acknowledgement.isHittable)
+        XCTAssertNotEqual(acknowledgement.value as? String, "1")
         enableSwitch("productBatch.received")
         tap(app.buttons["productBatch.review"])
         tap(app.buttons["productBatch.commit"])
@@ -3920,7 +3926,8 @@ import XCTest
 
         let source = app.textViews["scan.sourceEditor"]
         let lines = "2x Canned lentils 3.20\nPlain yogurt 2.40\nHot lunch 5.00\nService fee 0.45"
-        receiptTap(source, initiallyUpward: false)
+        tapReceiptFormCenter(source, initiallyUpward: false)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         source.typeText(lines)
         receiptTap(app.buttons["scan.sourceDone"])
         receiptTap(app.buttons["Review printed lines"])

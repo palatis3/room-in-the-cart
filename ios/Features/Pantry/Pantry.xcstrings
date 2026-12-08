@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Go to package confirmation": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Go to package confirmation"}}, "es": {"stringUnit": {"state": "translated", "value": "Ir a confirmar los paquetes"}}}},
     "Your private pantry stays on this iPhone. Open Household to continue with your account.": {
       "extractionState": "manual",
       "localizations": {

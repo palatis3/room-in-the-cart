@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Confirm your lists and plans will stay private to enable Join.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm your lists and plans will stay private to enable Join."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para unirte, confirma que tus listas y planes seguirán siendo privados."
+          }
+        }
+      }
+    },
     "Turn on the privacy switch above, then tap your household name.": {
       "extractionState": "manual",
       "localizations": {

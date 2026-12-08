@@ -26,13 +26,21 @@ struct HouseholdSetupSections: View {
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                     Toggle(ht("I confirm I am an adult"), isOn: $model.adultAttestation)
                     Text(ht("This is your declaration. It does not verify age or establish guardian consent.")).font(.caption)
-                    Toggle(ht("Keep my lists and plans private when creating or joining a household"), isOn: $model.keepLocalPrivate)
+                    if !hasInvitationOffer { privacyChoice }
                 }
                 Section(ht("Use an invitation")) {
                     Text(ht("Paste the complete code and confirm you are an adult to see the household and your role."))
                     SecureField(ht("Household invitation code"), text: $model.invitationCode).privacySensitive().textInputAutocapitalization(.never).autocorrectionDisabled()
                         .accessibilityIdentifier("household.invite.code")
                     invitationPreview
+                    if hasInvitationOffer {
+                        privacyChoice
+                        if !model.keepLocalPrivate {
+                            Text(ht("Confirm your lists and plans will stay private to enable Join."))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                                .accessibilityIdentifier("household.invite.privacyInstruction")
+                        }
+                    }
                     Button(ht("Join with invitation")) { Task { await model.redeemInvitation() } }
                         .buttonStyle(PrimaryAction())
                         .disabled(!canJoin)
@@ -58,6 +66,14 @@ struct HouseholdSetupSections: View {
             Button(ht("I checked my households; clear retry"), role: .destructive) { Task { await model.clearPendingMembership() } }
         } message: { Text(ht("Clearing a retry does not undo a household or membership already created by the service.")) }
     }
+    private var hasInvitationOffer: Bool {
+        if case .ready = model.invitationPreview { return true }
+        return false
+    }
+    private var privacyChoice: some View {
+        Toggle(ht("Keep my lists and plans private when creating or joining a household"), isOn: $model.keepLocalPrivate)
+    }
+
     @ViewBuilder private var invitationPreview: some View {
         switch model.invitationPreview {
         case .idle: EmptyView()
