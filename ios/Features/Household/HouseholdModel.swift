@@ -331,7 +331,8 @@ private struct DeletionSessionVault: RefreshTokenVault {
         }
     }
     /// Explicit consent keeps local data private. There is deliberately no automatic local import.
-    func join(_ workspace: WorkspaceList.Workspace) async {
+    func join(_ workspace: WorkspaceList.Workspace, restoringMembership: Bool = false,
+              continueInHousehold: () -> Bool = { false }) async {
         guard accountAccess.allowsHousehold, !guardianChildOnly, keepLocalPrivate, let service, !busy, !locked else { return }
         onScopeChange?()
         clearProjection()
@@ -343,10 +344,14 @@ private struct DeletionSessionVault: RefreshTokenVault {
             guard start == generation else { return }
             let value = try await service.enroll(householdID: workspace.householdId)
             guard start == generation else { return }
-            try await finishEnrollment(value, start: start)
+            try await finishEnrollment(value, start: start) {
+                guard self.verifiedEntry == nil, let subject, self.identity?.subject == subject,
+                      value.enrolled, value.household.id == workspace.householdId, continueInHousehold() else { return }
+                self.verifiedEntry = VerifiedHouseholdEntry(subject: subject, restoringMembership: restoringMembership)
+            }
         } catch { await show(error, start: start) }
     }
-    private func finishEnrollment(_ value: HouseholdBootstrap, start: UUID) async throws {
+    private func finishEnrollment(_ value: HouseholdBootstrap, start: UUID, beforeProjection: () -> Void = {}) async throws {
         contributorEnrollmentRevision = UUID()
         contributorReplayWindow = nil
         try validateGuardianChildProjection(value)
@@ -355,6 +360,7 @@ private struct DeletionSessionVault: RefreshTokenVault {
             let device = try? await service.privateShoppingDeviceID(bootstrap: value)
             guard start == generation else { return }
             shoppingPlaceDeviceID = device
+            beforeProjection()
             projection = value
             try await reconcilePickingEnrollment(value, service: service)
             guard start == generation else { return }

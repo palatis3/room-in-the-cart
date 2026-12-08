@@ -334,6 +334,24 @@ import XCTest
                                     "The title covers the first instruction after verification.", file: file, line: line)
     }
 
+    func testPantryOffersHouseholdChoiceWithoutRevealingPrivateFood() {
+        app.launchArguments = ["--ui-testing", "--guardian-enrollment-fixture", "--guardian-fixture-root",
+                               "--reset-guardian-root-fixture", "--household-first-sign-in", "--pantry-household-choice",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        tap("pantry.openHousehold")
+        let family = app.buttons["Fixture family"]
+        XCTAssertTrue(family.waitForExistence(timeout: 10))
+        XCTAssertFalse(family.isEnabled)
+        XCTAssertTrue(app.staticTexts["household.chooseInstructions"].exists)
+        XCTAssertFalse(app.staticTexts["Fictional adult private item"].exists)
+        toggle("Keep my existing work private on this phone")
+        XCTAssertTrue(family.isEnabled)
+        XCTAssertFalse(app.staticTexts["household.chooseInstructions"].exists)
+        tap("Fixture family")
+        XCTAssertTrue(app.buttons["Refresh household"].waitForExistence(timeout: 10))
+    }
+
     func testMembershipListRetriesAfterVerifiedSignInWithoutAnotherCode() {
         signInFromPrivateSettings(hasHousehold: true, loseFirstWorkspaceList: true)
         let retry = app.buttons["household.workspaces.retry"]

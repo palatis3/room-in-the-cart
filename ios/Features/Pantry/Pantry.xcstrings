@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Your private pantry stays on this iPhone. Open Household to continue with your account.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your private pantry stays on this iPhone. Open Household to continue with your account."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu despensa privada se queda en este iPhone. Abre Hogar para continuar con tu cuenta."
+          }
+        }
+      }
+    },
     "Continue without retrying": {
       "extractionState": "manual",
       "localizations": {
