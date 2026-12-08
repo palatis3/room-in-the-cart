@@ -202,7 +202,7 @@ import XCTest
         }
         captureMembership("Acceso de una persona con lugar asignado")
         membershipTap("seat.refresh")
-        revealMembership(membershipElement("status.notice.restored"))
+        assertRestoreVisible(membershipElement("status.notice.restored"), footer: "continue")
         finishMembership("continue", expecting: ["reads=2", "syncs=0", "contacts=0", "writes=0", "access=true", "manages=false"])
     }
 
@@ -215,7 +215,9 @@ import XCTest
         XCTAssertFalse(app.buttons["membership.subscribe"].exists)
         captureMembership("Verified billing grace deadline")
         revealMembership(app.buttons["membership.manage"])
-        finishMembership("continue", expecting: ["purchases=0", "access=true", "manages=true"])
+        membershipTap("restore")
+        assertRestoreVisible(membershipElement("status.notice.restored"), footer: "continue")
+        finishMembership("continue", expecting: ["syncs=1", "purchases=0", "access=true", "manages=true"])
     }
 
     func testExpiredPlanPreservesRestoreAndDropsTheSeatRoster() {
@@ -337,11 +339,14 @@ import XCTest
         XCTFail("Membership control outside the visible page: \(target) at \(target.frame)", file: file, line: line)
     }
 
-    private func assertRestoreVisible(_ result: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    private func assertRestoreVisible(_ result: XCUIElement, footer: String = "free",
+                                      file: StaticString = #filePath, line: UInt = #line) {
         let visible = NSPredicate { _, _ in
             guard result.exists, result.isHittable else { return false }
             let top = self.app.navigationBars.firstMatch.frame.maxY
-            let bottom = self.app.buttons["membership.free"].frame.minY
+            let action = self.app.buttons["membership." + footer]
+            guard action.exists else { return false }
+            let bottom = action.frame.minY
             return result.frame.minY >= top && result.frame.maxY <= bottom
         }
         let appeared = XCTNSPredicateExpectation(predicate: visible, object: nil)

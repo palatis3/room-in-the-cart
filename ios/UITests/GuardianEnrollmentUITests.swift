@@ -350,6 +350,9 @@ import XCTest
         XCTAssertFalse(app.staticTexts["household.chooseInstructions"].exists)
         tap("Fixture family")
         XCTAssertTrue(app.buttons["Refresh household"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["Unlock private workspace"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Fictional adult private item"].exists)
     }
 
     func testMembershipListRetriesAfterVerifiedSignInWithoutAnotherCode() {
