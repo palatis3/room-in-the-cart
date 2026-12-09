@@ -167,7 +167,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     }
 
     private var dinnerList: some View {
-        JournalList {
+        JournalList(sectionSpacing: 16) {
             Group {
                 if !model.store.ready {
                     ProgressView()
@@ -264,7 +264,6 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         .navigationTitle(dinnerText("Dinners"))
         .navigationBarTitleDisplayMode(.inline)
         .listStyle(.insetGrouped)
-        .listSectionSpacing(16)
         .navigationDestination(item: $tonightSelection) { selection in
             if case .week = selection.action, selection.origin.shopID != model.shop?.id {
                 // Let the existing week show its list-changed explanation and native Back.

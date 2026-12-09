@@ -86,7 +86,7 @@ struct DinnerPreviewView: View {
     }
 
     var body: some View {
-        JournalList {
+        JournalList(sectionSpacing: 14) {
             Group {
                 if let saved {
                     if let meals = savedMeals, let shop = model.shop {
@@ -118,7 +118,6 @@ struct DinnerPreviewView: View {
         }
             // A receipt starts at its confirmation, even when the review was scrolled to Save.
             .id(saved?.reviewID)
-            .listSectionSpacing(14)
             .navigationTitle(dinnerText(savedMeals.map { $0.count == 1 ? "Dinner" : "Dinners" } ?? "Dinner preview"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -76,7 +76,7 @@ struct DinnerWeekView<SaveStatus: View>: View {
         let start = try? MealDay(date: weekStart, timeZoneIdentifier: shop.basis.timeZoneIdentifier)
         let week = start.flatMap { try? model.week(start: $0) }
         let wideGrid = showWeekGrid && !dynamicTypeSize.isAccessibilitySize && width >= 2 * minimumColumn + 80
-        return JournalList {
+        return JournalList(sectionSpacing: 14) {
             if let start, let zone = TimeZone(identifier: start.timeZoneIdentifier) {
                 weekHeader(shop, start: start, end: week?.days.last?.day, zone: zone, width: width)
             }
@@ -113,7 +113,6 @@ struct DinnerWeekView<SaveStatus: View>: View {
             Section { saveStatus() }
         }
         .listStyle(.insetGrouped)
-        .listSectionSpacing(14)
     }
 
     private func weekHeader(_ shop: ShoppingLedger, start: MealDay, end: MealDay?, zone: TimeZone, width: CGFloat) -> some View {

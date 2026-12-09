@@ -179,10 +179,12 @@ struct WorkingForm<Content: View>: View {
 /// Native list content keeps its own sections, row identities and editing actions.
 struct JournalList<Content: View>: View {
     @Environment(\.colorSchemeContrast) private var contrast
-    @ScaledMetric(relativeTo: .body) private var sectionSpacing: CGFloat = 20
+    @ScaledMetric(relativeTo: .body) private var defaultSectionSpacing: CGFloat = 20
+    private let sectionSpacing: CGFloat?
     private let content: Content
 
-    init(@ViewBuilder content: () -> Content) {
+    init(sectionSpacing: CGFloat? = nil, @ViewBuilder content: () -> Content) {
+        self.sectionSpacing = sectionSpacing
         self.content = content()
     }
 
@@ -192,7 +194,7 @@ struct JournalList<Content: View>: View {
                 .listRowBackground(Theme.surface)
                 .listRowSeparatorTint(contrast == .increased ? Theme.controlEdge : Theme.divider)
         }
-        .listSectionSpacing(sectionSpacing)
+        .listSectionSpacing(sectionSpacing ?? defaultSectionSpacing)
         .workingSurface()
     }
 }

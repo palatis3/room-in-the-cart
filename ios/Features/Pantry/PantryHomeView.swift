@@ -378,7 +378,7 @@ struct PantryHomeView: View {
     private func pantryList(checks: [PantryDigestDocument.HomeCheck]) -> some View {
         Group {
             if accessAllowed {
-                JournalList {
+                JournalList(sectionSpacing: 12) {
                     if let notice = model.notice {
                         Section {
                             PantryNoticeLabel(notice: notice, identifier: "pantry.status")
@@ -455,7 +455,7 @@ struct PantryHomeView: View {
                         }
                     }
                     if model.busy { ProgressView(pantryText("Working…")) }
-                }.listSectionSpacing(12)
+                }
             } else { Text(pantryText("Unlock the authorized private workspace to view pantry food.")) }
         }
     }
