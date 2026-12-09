@@ -413,20 +413,12 @@ struct WorkingInputBorder: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
+        let outline = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let width: CGFloat = isFocused || contrast == .increased ? 2 : 1
+        // Paint both layers on the input so its border cannot become a second accessibility element.
         content
-            .background {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Theme.surface)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(isFocused ? Theme.focus : Theme.controlEdge,
-                                  lineWidth: isFocused || contrast == .increased ? 2 : 1)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+            .background(Theme.surface, in: outline.inset(by: width))
+            .background(isFocused ? Theme.focus : Theme.controlEdge, in: outline)
     }
 }
 

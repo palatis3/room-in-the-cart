@@ -116,6 +116,8 @@ struct DinnerPreviewView: View {
                 if saved == nil { DinnerFeedback(model: model) }
             }.listRowBackground(Theme.surface)
         }
+            // A receipt starts at its confirmation, even when the review was scrolled to Save.
+            .id(saved?.reviewID)
             .listSectionSpacing(14)
             .navigationTitle(dinnerText(savedMeals.map { $0.count == 1 ? "Dinner" : "Dinners" } ?? "Dinner preview"))
             .navigationBarTitleDisplayMode(.inline)
