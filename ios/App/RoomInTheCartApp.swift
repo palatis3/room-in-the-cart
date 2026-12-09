@@ -512,9 +512,11 @@ struct ShopView: View {
     @State private var inStoreShop: InStoreSelection?
     @State private var shopWithListLink: UUID?
     private static let moreToolsID = "shop.moreTools"
+    private static let lastToolID = "deviceShortcuts"
     private static let householdSettingsID = "shop.familySharing"
     @State private var settingsEntry: SettingsEntry?
     @State private var showingMoreTools = false
+    @State private var expandedToolsHeight: CGFloat = 0
     @State private var showingSharedTextDrafts = false
     @State private var showingStandingList = false
     @State private var showingFirstList = false
@@ -531,18 +533,21 @@ struct ShopView: View {
         VStack(spacing: 0) {
             // Keep scrolled actions outside the native navigation bar’s accessibility bounds.
             Theme.canvas.frame(height: 1).accessibilityHidden(true)
-            ScrollViewReader { reader in
-                shopContent
-                    .onChange(of: showingMoreTools) { _, expanded in
-                        guard expanded else { return }
-                        if typeSize.isAccessibilitySize {
-                            reader.scrollTo(Self.householdSettingsID, anchor: .center)
-                        } else {
-                            reader.scrollTo(Self.moreToolsID, anchor: .top)
+            GeometryReader { viewport in
+                ScrollViewReader { reader in
+                    shopContent
+                        .onChange(of: expandedToolsHeight) { previous, height in
+                            guard previous == 0, height > 0 else { return }
+                            if typeSize.isAccessibilitySize {
+                                reader.scrollTo(Self.householdSettingsID, anchor: .center)
+                            } else if height > viewport.size.height {
+                                reader.scrollTo(Self.moreToolsID, anchor: .top)
+                            } else {
+                                reader.scrollTo(Self.lastToolID, anchor: .bottom)
+                            }
                         }
-                    }
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
             // Reserve space above bottom navigation while the scroll view
             // takes its size directly from the available navigation content.
@@ -774,11 +779,18 @@ struct ShopView: View {
             if ledger.shop != nil {
                 FirstListResumeButton(model: ledger, showingEditor: showingFirstList) { showingFirstList = true }
             }
-            DisclosureGroup(isExpanded: $showingMoreTools) { secondaryShopTools } label: {
-                Label(quickGroceryText("More shopping tools"), systemImage: "slider.horizontal.3")
-                    .font(.headline).foregroundStyle(Theme.ink)
+            VStack(alignment: .leading, spacing: 8) {
+                DisclosureGroup(isExpanded: $showingMoreTools) { secondaryShopTools } label: {
+                    Label(quickGroceryText("More shopping tools"), systemImage: "slider.horizontal.3")
+                        .font(.headline).foregroundStyle(Theme.ink)
+                }
+                .disclosureGroupStyle(LabeledFormDisclosureStyle(label: quickGroceryText("More shopping tools"), identifier: Self.moreToolsID))
             }
-            .disclosureGroupStyle(LabeledFormDisclosureStyle(label: quickGroceryText("More shopping tools"), identifier: Self.moreToolsID))
+            .onGeometryChange(for: CGFloat.self) { geometry in
+                showingMoreTools ? geometry.size.height : 0
+            } action: { height in
+                expandedToolsHeight = height
+            }
             .id(Self.moreToolsID)
         }
     }
@@ -826,7 +838,8 @@ struct ShopView: View {
             NavigationLink { DeviceSurfacesEntry(composition: surfaces) } label: {
                 ShopToolLabel(SurfaceCopy.text("Device shortcuts"), "iphone",
                               detail: shoppingText("Use widgets and shortcuts on this iPhone."))
-            }.accessibilityIdentifier("deviceShortcuts")
+            }.accessibilityIdentifier(Self.lastToolID)
+                .id(Self.lastToolID)
         }
         .padding(.horizontal, 12)
         .background { toolPanelBackground }

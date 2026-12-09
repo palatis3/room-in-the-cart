@@ -2455,6 +2455,19 @@ final class RoomInTheCartUITests: XCTestCase {
         verifyShopRepairShortcut(largeDark: true)
     }
 
+    func testExpandedShopToolsAreReadableInDarkMode() throws {
+        launch(largeDark: true, contentSize: .large)
+        let repair = app.shopToolButton("urgentRepairShortcut")
+        let lastTool = app.buttons["deviceShortcuts"]
+        XCTAssertTrue(lastTool.waitForExistence(timeout: 5))
+        let tools = app.buttons["shop.moreTools"].frame.union(lastTool.frame)
+        if tools.height <= shopViewport.height {
+            XCTAssertTrue(shopViewport.contains(lastTool.frame) && lastTool.isHittable)
+        }
+        revealFullyInShop(repair)
+        try auditAccessibility("Expanded Shop in dark mode", types: .contrast)
+    }
+
     private func verifyShopRepairShortcut(largeDark: Bool) {
         launch(largeDark: largeDark)
         let shortcut = app.shopToolButton("urgentRepairShortcut")
