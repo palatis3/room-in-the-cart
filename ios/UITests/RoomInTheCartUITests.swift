@@ -741,11 +741,10 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertLessThanOrEqual(name.frame.maxY, rowDone.frame.minY)
         XCTAssertLessThanOrEqual(rowDone.frame.maxY, app.keyboards.firstMatch.frame.minY + 1)
         app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: misspelling.count) + "scallions")
-        // A compact TextView can report the previous keystroke just after typeText returns.
-        let finishedTyping = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "scallions"), object: name)
-        XCTAssertEqual(XCTWaiter.wait(for: [finishedTyping], timeout: 5), .completed)
         tap(rowDone)
         XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "ledgerImport.lineKeyboardDone"))
+        // Read the committed edit once the system keyboard finishes composing it, before applying the row.
+        XCTAssertEqual(name.value as? String, "scallions")
         XCTAssertFalse(commit.exists && commit.isEnabled && commit.isHittable, "Dismissing the keyboard must keep the row editor in front of the list commit.")
         tap(editor.buttons["ledgerImportApplyLine"])
         XCTAssertTrue(commit.wait(for: \.isHittable, toEqual: true, timeout: 5))
@@ -3010,6 +3009,19 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: identifier))
     }
 
+    private func dismissBilingualKeyboardCardIfPresent() {
+        let title = app.staticTexts["Type español e inglés"]
+        guard title.exists else { return }
+        let detail = app.staticTexts["Type both languages on the same keyboard. Customize in Settings."]
+        let next = app.buttons["Continue"]
+        guard detail.exists, next.exists, next.isHittable else {
+            XCTFail("Expected the bilingual keyboard setup card and its Continue button.")
+            return
+        }
+        next.tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+    }
+
     private func type(_ fields: [(id: String, text: String)]) {
         var previousDone: String?
         for entry in fields {
@@ -3041,7 +3053,14 @@ final class RoomInTheCartUITests: XCTestCase {
                text.allSatisfy({ $0.isASCII && $0.isNumber }) {
                 for digit in text {
                     let key = keyboard.keys[String(digit)]
-                    XCTAssertTrue(key.waitForExistence(timeout: 5) && key.isHittable)
+                    if !key.waitForExistence(timeout: 5) || !key.isHittable {
+                        dismissBilingualKeyboardCardIfPresent()
+                        guard key.waitForExistence(timeout: 5),
+                              key.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
+                            XCTFail("The number pad must offer the requested digit after keyboard setup.")
+                            return
+                        }
+                    }
                     key.tap()
                 }
             } else if field.exists {

@@ -39,6 +39,8 @@ struct LedgerImportView: View {
     @State private var skippedRowToShow: UUID?
     @State private var showingReviewTotals = false
     @State private var reviewJump: UUID?
+    @State private var softwareKeyboardVisible = false
+    @State private var reviewAfterKeyboard: UUID?
     private struct EntryScope: Equatable {
         let actor: CapturePrivateIdentity
         let workspaceID: UUID
@@ -144,6 +146,19 @@ struct LedgerImportView: View {
         Group {
             if let openedScope, openedScope == currentScope {
                 reviewContent
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                        softwareKeyboardVisible = true
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+                        softwareKeyboardVisible = false
+                        let request = reviewAfterKeyboard
+                        reviewAfterKeyboard = nil
+                        if request == importID, inputFocus == nil { reviewList() }
+                    }
+                    .onDisappear {
+                        reviewAfterKeyboard = nil
+                        softwareKeyboardVisible = false
+                    }
             } else if openedScope == nil, let initial = currentScope {
                 ProgressView().onAppear { openedScope = initial }
             } else {
@@ -377,7 +392,7 @@ struct LedgerImportView: View {
                         .background(Theme.canvas)
                     }
                 }
-                .keyboardDoneAction(visible: inputFocus == .original, title: ledgerText("Done"), identifier: "ledgerImport.keyboardDone") { inputFocus = nil }
+                .keyboardDoneAction(visible: showsSourceKeyboardAction, title: ledgerText("Done"), identifier: "ledgerImport.keyboardDone") { inputFocus = nil }
                 .onChange(of: inputFocus) { _, field in
                     if let field { scroll.scrollTo(field, anchor: .center) }
                 }
@@ -476,7 +491,10 @@ struct LedgerImportView: View {
                 .onChange(of: liveCaptureBinding) { _, current in
                     if let binding = capturePresentation?.binding ?? captureBinding, current != binding { invalidateCapture() }
                 }
-                .onChange(of: scenePhase) { _, phase in if phase == .background { reminderPicker = nil; invalidateCapture() } }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase != .active { reviewAfterKeyboard = nil }
+                    if phase == .background { reminderPicker = nil; invalidateCapture() }
+                }
                 .task(id: skippedRowToShow) {
                     guard let id = skippedRowToShow else { return }
                     // Skipping can collapse this row and remove a repeat shortcut above it.
@@ -669,53 +687,69 @@ struct LedgerImportView: View {
         }
     }
 
+    private var showsSourceKeyboardAction: Bool {
+        inputFocus == .original || (displayedPreview == nil && softwareKeyboardVisible)
+    }
+
     private var reviewListButton: some View {
         Button(ledgerText("Review list")) {
-            guard let shop else { return }
-            inputFocus = nil
-            do {
-                if editingOriginal {
-                    let next = try firstContents.reviewingOriginal(in: shop)
-                    if next.importID != importID { repairedReviewID = next.importID }
-                    preview = next.preview
-                    importID = next.importID
-                    choices = next.choices
-                    invalidAmounts = next.invalidAmounts
-                    explicitSeparate = next.explicitSeparate
-                    sourceRepair = next.sourceRepair
-                    matchesAreCurrent = next.matchesAreCurrent
-                    editingOriginal = false
-                    focus = .preview
-                    model.error = nil
-                    return
-                }
-                let staged = try pantryFoodPrefill
-                    ? PantryRestockReview.stage(food: prefill, text: original, source: source, id: importID, shop: shop, suggestedAmount: pantrySuggestedAmount, productLink: pantryProductLink)
-                    : shop.stageImport(text: original, source: source, importID: importID, reviewPackageCounts: true)
-                invalidAmounts = [:]
-                preview = staged
-                if isManualReview(staged) {
-                    // A draft explicitly reopened as a new pickup has lost its old row mapping.
-                    let starting = LedgerImportReview.manualChoices(staged, priorRepair: sourceRepair)
-                    choices = starting.choices
-                    sourceRepair = starting.repair
-                } else {
-                    choices = LedgerImportReview.initialChoices(staged)
-                    sourceRepair = nil
-                }
-                explicitSeparate = []
-                matchesAreCurrent = true
-                inputLimit = nil
-                originalExpanded = false
-                focus = .preview
-            } catch let limit as ImportTextLimit {
-                inputLimit = limit
-                focus = .inputLimit
-            } catch {
-                model.error = ledgerText("Check the amounts, units and links. This change could not be applied; your saved pickup is unchanged.")
+            guard reviewAfterKeyboard == nil else { return }
+            if inputFocus == .original && softwareKeyboardVisible {
+                // Keep the editor mounted until UIKit finishes dismissing its keyboard.
+                reviewAfterKeyboard = importID
+                inputFocus = nil
+            } else {
+                inputFocus = nil
+                reviewList()
             }
         }.buttonStyle(PrimaryAction()).disabled(!original.unicodeScalars.contains { !CharacterSet.whitespacesAndNewlines.contains($0) })
             .accessibilityIdentifier("ledgerReviewImport")
+    }
+
+    private func reviewList() {
+        guard scenePhase == .active, authorizeEntry(), let openedScope, openedScope == currentScope,
+              displayedPreview == nil, let shop else { return }
+        do {
+            if editingOriginal {
+                let next = try firstContents.reviewingOriginal(in: shop)
+                if next.importID != importID { repairedReviewID = next.importID }
+                preview = next.preview
+                importID = next.importID
+                choices = next.choices
+                invalidAmounts = next.invalidAmounts
+                explicitSeparate = next.explicitSeparate
+                sourceRepair = next.sourceRepair
+                matchesAreCurrent = next.matchesAreCurrent
+                editingOriginal = false
+                focus = .preview
+                model.error = nil
+                return
+            }
+            let staged = try pantryFoodPrefill
+                ? PantryRestockReview.stage(food: prefill, text: original, source: source, id: importID, shop: shop, suggestedAmount: pantrySuggestedAmount, productLink: pantryProductLink)
+                : shop.stageImport(text: original, source: source, importID: importID, reviewPackageCounts: true)
+            invalidAmounts = [:]
+            preview = staged
+            if isManualReview(staged) {
+                // A draft explicitly reopened as a new pickup has lost its old row mapping.
+                let starting = LedgerImportReview.manualChoices(staged, priorRepair: sourceRepair)
+                choices = starting.choices
+                sourceRepair = starting.repair
+            } else {
+                choices = LedgerImportReview.initialChoices(staged)
+                sourceRepair = nil
+            }
+            explicitSeparate = []
+            matchesAreCurrent = true
+            inputLimit = nil
+            originalExpanded = false
+            focus = .preview
+        } catch let limit as ImportTextLimit {
+            inputLimit = limit
+            focus = .inputLimit
+        } catch {
+            model.error = ledgerText("Check the amounts, units and links. This change could not be applied; your saved pickup is unchanged.")
+        }
     }
 
     private func importConfirmation(_ preview: StagedListImport, review: LedgerImportReview, title: String? = nil) -> some View {
