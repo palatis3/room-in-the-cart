@@ -144,7 +144,8 @@ struct LedgerHomeView: View {
                 } else { controls(shop, count: count) }
                 ScrollViewReader { reader in
                     let groups = model.search.isEmpty ? fullGroups : layout.groups(shop: shop, search: model.search, excluding: excluded)
-                    JournalList {
+                    // Let the rows grow with Dynamic Type while keeping the first grocery near the entry field.
+                    JournalList(sectionSpacing: dynamicTypeSize.isAccessibilitySize ? 8 : nil) {
                         if dynamicTypeSize.isAccessibilitySize {
                             Section {
                                 namedListHeading(shop, count: count).buttonStyle(.borderless)
