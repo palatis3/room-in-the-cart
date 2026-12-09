@@ -476,7 +476,7 @@ struct ComparisonView: View {
                     .id(scope.owner + scope.origin.uuidString + prefix + model.draft.currency.rawValue)
             }
         } header: {
-            Text(tr(title)).font(.system(.title3, design: .serif, weight: .semibold))
+            Text(tr(title)).font(Theme.editorialFont(.title3))
                 .textCase(nil).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
         } footer: {
             if prefix == "a" {
@@ -506,7 +506,7 @@ struct ComparisonView: View {
 
     private func resultList(_ result: CoreDomain.ComparisonResult, inputs: ComparisonRequest) -> some View {
         let rates = ComparisonShelfRates(inputs: inputs, result: result, currency: model.draft.currency, locale: locale)
-        return List {
+        return JournalList {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(model.draft.item.isEmpty ? tr("One item") : model.draft.item).marketJournalTitle()
@@ -613,13 +613,11 @@ struct ComparisonView: View {
             }
             if let error = model.error {
                 Label(error, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(Color("error")).accessibilityFocused($resultFocused, equals: .error)
+                    .foregroundStyle(Theme.error).accessibilityFocused($resultFocused, equals: .error)
             }
         }
         .listStyle(.plain)
         .environment(\.defaultMinListRowHeight, 0)
-        .scrollContentBackground(.hidden)
-        .background(Theme.canvas)
         .accessibilityIdentifier("comparisonResultsScroll")
     }
 
@@ -634,13 +632,13 @@ struct ComparisonView: View {
             usesWarning = !result.offerA.isResolved || result.offerB?.isResolved != true ||
                 (result.offerA.itemHeadroom?.minorUnits ?? 0) < 0 && (result.offerB?.itemHeadroom?.minorUnits ?? 0) < 0
         }
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 6) {
             if case .neither = options {
                 comparisonLabel(tr("Both packs are set aside for this trip."), icon: "minus.circle",
-                                id: "comparisonPurchaseSummary").font(.headline)
+                                id: "comparisonPurchaseSummary").font(.title3.weight(.semibold))
             } else if result.offerA.packsToBuy == 0 {
                 comparisonLabel(tr("No packs needed for this item."), icon: "checkmark.circle", id: "comparisonPurchaseSummary")
-                    .font(.headline)
+                    .font(.title3.weight(.semibold))
                 if let cost = result.offerA.totalCost {
                     Text(message("Item cost to buy enough: %@", moneyText(cost, locale: locale)))
                         .font(.subheadline).accessibilityIdentifier("comparison.singleTotal")
@@ -648,22 +646,22 @@ struct ComparisonView: View {
             } else if case .one(let offer, let retained) = options, model.draft.setAsidePack != nil {
                 let name = packTitle(offer, fallback: tr(offer.id == inputs.offerA.id ? "Pack A" : "Pack B"))
                 comparisonLabel(message("Pack kept for this trip: %@", name), icon: "basket",
-                                id: "comparisonDecision").font(.headline)
+                                id: "comparisonDecision").font(.title3.weight(.semibold))
                 if let cost = retained.totalCost {
                     Text(message("Item cost to buy enough: %@", moneyText(cost, locale: locale)))
-                        .font(.headline).accessibilityIdentifier("comparison.singleTotal")
+                        .font(.subheadline.weight(.semibold)).accessibilityIdentifier("comparison.singleTotal")
                 } else {
-                    Text(tr("Cost unresolved")).font(.headline)
+                    Text(tr("Cost unresolved")).font(.title3.weight(.semibold))
                 }
                 purchaseDetails(retained, unit: result.unit)
             } else if let summary = result.purchaseSummary {
-                comparisonLabel(summary, icon: "equal.circle", id: "comparisonPurchaseSummary").font(.headline)
+                comparisonLabel(summary, icon: "equal.circle", id: "comparisonPurchaseSummary").font(.title3.weight(.semibold))
                 if let headroom = result.offerA.itemLimitText {
                     Text(headroom).font(.subheadline).accessibilityIdentifier("comparisonPurchaseHeadroom")
                 }
             } else if inputs.offerB == nil, let cost = result.offerA.totalCost {
                 comparisonLabel(message("Item cost to buy enough: %@", moneyText(cost, locale: locale)),
-                                icon: "basket", id: "comparison.singleTotal").font(.headline)
+                                icon: "basket", id: "comparison.singleTotal").font(.title3.weight(.semibold))
                 purchaseDetails(result.offerA, unit: result.unit)
             } else if let id = result.preferredOfferID, let second = inputs.offerB, let b = result.offerB,
                       let aCost = result.offerA.totalCost, let bCost = b.totalCost {
@@ -675,21 +673,21 @@ struct ComparisonView: View {
                 let fallback = tr(firstWins ? "Pack A" : "Pack B")
                 let name = offer.label.isEmpty ? packTitle(offer, fallback: fallback) : inputs.verdictName(for: offer)
                 comparisonLabel(packFormat("%1$@ today · %2$@", moneyText(cost, locale: locale), name),
-                                icon: "checkmark.circle", id: "comparisonDecision").font(.headline)
+                                icon: "checkmark.circle", id: "comparisonDecision").font(.title3.weight(.semibold))
                 if let difference = try? otherCost.subtracting(cost) {
                     Text(packFormat("%@ less than buying the other option.", moneyText(difference, locale: locale)))
                         .font(.subheadline).accessibilityIdentifier("comparisonCheckoutDifference")
                 }
                 purchaseDetails(choice, unit: result.unit)
             } else {
-                Label(tr("Cost unresolved"), systemImage: "questionmark.circle").font(.headline)
+                Label(tr("Cost unresolved"), systemImage: "questionmark.circle").font(.title3.weight(.semibold))
             }
         }
         .monospacedDigit()
         .foregroundStyle(usesWarning ? Theme.warning : Theme.onSelection)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(usesWarning ? Theme.warningSurface : Theme.selection, in: RoundedRectangle(cornerRadius: 10))
+        .background(usesWarning ? Theme.warningSurface : Theme.selection, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     @ViewBuilder private func purchaseDetails(_ choice: OfferResult, unit: UnitOfMeasure?) -> some View {
@@ -825,7 +823,7 @@ struct ComparisonView: View {
     }
 
     private func errorRow(_ text: String) -> some View {
-        Section { Label(text, systemImage: "exclamationmark.triangle").foregroundStyle(Color("error")).accessibilityFocused($resultFocused, equals: .error) }
+        Section { Label(text, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.error).accessibilityFocused($resultFocused, equals: .error) }
     }
 }
 

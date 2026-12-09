@@ -234,8 +234,7 @@ private struct HouseholdTonightView: View {
         }
         ForEach(page.recipes) { recipe in
             Section {
-                Text(verbatim: recipe.title).font(.system(.title2, design: .serif, weight: .semibold))
-                    .foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text(verbatim: recipe.title).marketJournalTitle(.title2)
                 if page.canReviewRecipes, let editable = recipe.editable {
                     Button(tonightText("Edit household recipe")) { Task { await openRecipe(page, original: editable) } }
                         .disabled(busy)

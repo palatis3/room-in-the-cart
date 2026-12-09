@@ -1987,7 +1987,7 @@ struct ReceiptTripDifferenceReview: View {
         }
     }
     var body: some View {
-        List {
+        JournalList {
             tripPicker
             if let trip = state.trip, trips.contains(trip) {
                 comparisonSections(for: trip)
@@ -1996,7 +1996,7 @@ struct ReceiptTripDifferenceReview: View {
                 Button(captureText("Clear comparison")) { state = .init() }
             }
         }
-        .workingSurface()
+
         .onAppear {
             if state.trip == nil, let source = draft.savedPickup, source.originID == draft.workspaceID,
                let trip = trips.first(where: { $0.id == source.id }) { state.trip = trip }

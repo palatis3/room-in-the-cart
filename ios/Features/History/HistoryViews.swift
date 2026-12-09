@@ -239,7 +239,7 @@ struct HistoryEntryView: View {
                         .disabled(model.busy).frame(minHeight: 44)
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        let name = Text(verbatim: observation.itemName).font(.headline).foregroundStyle(Theme.ink)
+                        let name = Text(verbatim: observation.itemName).font(Theme.editorialFont(.headline)).foregroundStyle(Theme.ink)
                         let amount = Text(verbatim: HistoryCopy.observedAmount(observation.price, currency: observation.currency))
                             .font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                         ViewThatFits(in: .horizontal) {
@@ -407,10 +407,10 @@ struct HistoryEntryView: View {
             ForEach(model.periods, id: \.periodId) { period in
                 VStack(alignment: .leading, spacing: 6) {
                     if let heading = period.heading {
-                        Text(verbatim: heading.title).font(.headline)
+                        Text(verbatim: heading.title).marketJournalTitle(.title3)
                         Text(HistoryCopy.periodDates(heading.startsAt, heading.endsAt, timeZoneID: heading.timeZoneId))
                     } else {
-                        Text(HistoryCopy.text("Saved period")).font(.headline)
+                        Text(HistoryCopy.text("Saved period")).marketJournalTitle(.title3)
                         LabeledContent(HistoryCopy.text("Last updated"), value: HistoryCopy.date(period.updatedAt))
                     }
                     Button(HistoryCopy.text("Open raw saved plan")) { Task { await model.openPeriod(period.periodId) } }.accessibilityIdentifier("history.openRawPeriod")
@@ -444,7 +444,7 @@ struct HistoryEntryView: View {
                 }
             case .complete(let value):
                 Section(HistoryCopy.text("Period plan and entered evidence")) {
-                    Text(verbatim: value.period.title).font(.headline)
+                    Text(verbatim: value.period.title).marketJournalTitle(.title3)
                     Text(HistoryCopy.periodDates(value.period.startsAt, value.period.endsAt, timeZoneID: value.period.timeZoneId))
                     postedNet(value.permitted)
                     LabeledContent(HistoryCopy.text("Future plans still reserved"), value: HistoryCopy.money(value.futureReservedMinor, currency: value.period.currency)).monospacedDigit()
@@ -690,7 +690,7 @@ private struct HistoryObservationDetails: View {
     let observation: HistoryPriceObservation
     var body: some View {
         Group {
-            Text(observation.itemName).font(.headline)
+            Text(observation.itemName).marketJournalTitle(.title3)
             Text(HistoryCopy.priceKind(observation.evidenceKind))
             if let variant = observation.variant { LabeledContent(pantryText("Brand or variant"), value: variant) }
             if let ref = observation.sourceRevision {
@@ -729,7 +729,7 @@ private struct HistoryPeriodDetails: View {
     let shopLabel: (String) -> String
     var body: some View {
         Group {
-            Text(period.title).font(.headline)
+            Text(period.title).marketJournalTitle(.title3)
             LabeledContent(HistoryCopy.text("Period starts"), value: HistoryCopy.date(period.startsAt, timeZoneID: period.timeZoneId))
             LabeledContent(HistoryCopy.text("Period ends"), value: HistoryCopy.date(period.endsAt, timeZoneID: period.timeZoneId))
             LabeledContent(HistoryCopy.text("Planning time zone"), value: period.timeZoneId)

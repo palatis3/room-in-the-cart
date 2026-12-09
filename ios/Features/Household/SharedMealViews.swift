@@ -236,16 +236,19 @@ private struct SharedMealDayPicker: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Text(verbatim: sharedMealScheduleText(sharedMealDay(selected), locale: locale))
-                    .font(.headline)
+                    .marketJournalTitle(.title2)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("sharedMeal.dayPreview")
                 dateControl
                 Button(ht("Use this day")) { save(sharedMealDay(selected)) }
-                    .buttonStyle(.borderedProminent)
-                    .frame(minHeight: 44)
+                    .buttonStyle(PrimaryAction())
                     .accessibilityIdentifier("sharedMeal.useDay")
-            }.padding()
+            }
+            .padding(20)
+            .frame(maxWidth: 560, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
+        .workingSurface()
         .navigationTitle(ht("Meal day"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

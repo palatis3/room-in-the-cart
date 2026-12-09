@@ -632,7 +632,7 @@ struct InStoreShoppingView: View {
         if searching {
             HStack {
                 TextField(shelfText("Search this stop"), text: $query)
-                    .textFieldStyle(.roundedBorder).focused($editingSearch).submitLabel(.search)
+                    .textFieldStyle(WorkingInputStyle()).focused($editingSearch).submitLabel(.search)
                     .onSubmit { editingSearch = false }
                     .accessibilityIdentifier("inStoreSearchQuery")
                     .onAppear { editingSearch = true }
@@ -735,7 +735,7 @@ struct InStoreShoppingView: View {
         case .checklist:
             checklist.toolbar { closeSheet }
         case .options:
-            List {
+            JournalList {
                 Section(tripText("Basket tools")) {
                     NavigationLink { checklist } label: {
                         Label(shoppingText("Checklist in list order"), systemImage: "checklist")
@@ -756,7 +756,7 @@ struct InStoreShoppingView: View {
                     FamilyPermissionGuideLink(title: GuardianCopy.text("Child permissions")) { destination = nil }
                 }
                 InStoreDisplayToggle(owner: displayOwner)
-            }.workingSurface().navigationTitle(ledgerText("List options")).toolbar { closeSheet }
+            }.navigationTitle(ledgerText("List options")).toolbar { closeSheet }
         }
     }
 

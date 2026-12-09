@@ -273,9 +273,9 @@ struct LargePrintList: View {
     var body: some View {
         let covered = ledger.flatMap { $0.shop == shop ? dinnerPantry.covered(in: shop, ledger: $0) : nil } ?? []
         let groups = layout.groups(shop: shop, excluding: covered)
-        List {
+        JournalList {
             Section {
-                Text(shop.title).font(.largeTitle.bold())
+                Text(shop.title).marketJournalTitle(.largeTitle)
                 if !shop.currentStop.name.isEmpty { Text(shop.currentStop.name).font(.title2) }
                 Text(ledgerText("Prints active items in list order, with quantities and checkboxes."))
                 Button(ledgerText("Print shopping list")) { printList(groups) }
@@ -298,7 +298,6 @@ struct LargePrintList: View {
             }
         }.navigationTitle(ledgerText("Large-print list"))
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(ledgerText("Done")) { dismiss() } } }
-        .workingSurface()
         .alert(ledgerText("Printing is unavailable"), isPresented: $printSession.showError) { Button(ledgerText("Done")) {} }
         .onChange(of: covered) { _, _ in printSession.dismiss() }
         .onChange(of: shop) { _, _ in printSession.dismiss() }

@@ -263,18 +263,18 @@ struct LedgerLineEditor: View {
             Section {
                 WorkingField(ledgerText("Item name")) {
                     TextField(ledgerText("Item name"), text: $name, prompt: Text(verbatim: ""))
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(WorkingInputStyle())
                         .focused($nameFocused)
                         .submitLabel(.done).onSubmit { nameFocused = false }
                         .accessibilityIdentifier("ledgerEditItemName")
                 }
                 WorkingField(ledgerText("Visible notes")) {
                     TextField(ledgerText("Visible notes"), text: $notes, prompt: Text(verbatim: ""), axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(WorkingInputStyle())
                 }
                 WorkingField(quickGroceryText("Department")) {
                     TextField(quickGroceryText("Department"), text: $aisle, prompt: Text(verbatim: ""), axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(WorkingInputStyle())
                 }
                 if !shop.currentStop.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Picker(ledgerText("Department assignment"), selection: $remember) {
@@ -446,7 +446,7 @@ struct LedgerContributionEditor: View {
                     .accessibilityIdentifier("ledgerContributionUnit")
                 WorkingField(ledgerText("Contribution notes")) {
                     TextField(ledgerText("Contribution notes"), text: $notes, prompt: Text(verbatim: ""), axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(WorkingInputStyle())
                         .focused($focusedField, equals: "notes")
                         .accessibilityIdentifier("ledgerContributionNotes")
                 }
@@ -683,7 +683,7 @@ private struct LedgerTrashView: View {
     }
 
     var body: some View {
-        List {
+        JournalList {
             if model.sourceWorkspaceID == reviewedWorkspace, reviewedWorkspace != nil,
                let live = model.shop, live.id == shop.id, live.revisionID == reviewedRevision {
                 reviewSections
@@ -692,7 +692,7 @@ private struct LedgerTrashView: View {
             } else {
                 Text(ledgerText("This pickup changed. Close these edits and reopen the current pickup details."))
             }
-        }.scrollDismissesKeyboard(.interactively).workingSurface().navigationTitle(ledgerText("Review item removal"))
+        }.scrollDismissesKeyboard(.interactively).navigationTitle(ledgerText("Review item removal"))
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Cancel")) { dismiss() }.disabled(model.saving) } }
             .interactiveDismissDisabled(model.saving)
     }

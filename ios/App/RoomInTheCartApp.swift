@@ -499,6 +499,7 @@ struct AdultPantryTab: View {
 
 struct ShopView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.guardianChildCoordinator) private var child
     @Environment(\.privatePantryRetry) private var retryPrivatePantry
     @EnvironmentObject private var household: HouseholdModel
@@ -659,7 +660,7 @@ struct ShopView: View {
                 }
                 if !model.records.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(tr("Pick up where you left off")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        Text(tr("Pick up where you left off")).marketJournalTitle(.title2)
                         ForEach(model.records.prefix(5), id: \.id) { record in
                             SavedRow(record: record)
                             Divider()
@@ -766,7 +767,7 @@ struct ShopView: View {
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 12)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background { toolPanelBackground }
             if ledger.shop != nil {
                 FirstListResumeButton(model: ledger, showingEditor: showingFirstList) { showingFirstList = true }
             }
@@ -825,8 +826,16 @@ struct ShopView: View {
             }.accessibilityIdentifier("deviceShortcuts")
         }
         .padding(.horizontal, 12)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background { toolPanelBackground }
         .buttonStyle(.plain)
+    }
+
+    private var toolPanelBackground: some View {
+        let outline = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return outline.fill(Theme.surface)
+            .overlay { outline.strokeBorder(contrast == .increased ? Theme.controlEdge : Theme.divider) }
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
     }
 
     @ViewBuilder private var pantryShortcut: some View {
@@ -895,7 +904,7 @@ struct SavedRow: View {
         RestorableSavedComparisonLink(record: record) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(record.title.isEmpty ? tr("One item") : record.title)
-                    .marketJournalTitle(.headline).foregroundStyle(Theme.ink)
+                    .marketJournalTitle(.headline)
                 Text(record.savedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
                     .font(.subheadline).foregroundStyle(Theme.secondary)
                 if showsDeviceLabel {
@@ -933,9 +942,7 @@ struct SavedComparisonsFinder: View {
                     SavedRow(record: record, showsDeviceLabel: false)
                 }
             } header: {
-                Text(recordsText("Comparisons on this iPhone"))
-                    .font(.subheadline.weight(.semibold))
-                    .textCase(nil)
+                Text(recordsText("Comparisons on this iPhone")).marketJournalTitle(.title3)
             }
             if !model.unavailableRecords.isEmpty {
                 Text(recordsText("Some comparisons could not be read. You can review them in History."))
@@ -1005,9 +1012,8 @@ struct RecordsView: View {
 
     private func heading(_ text: String) -> some View {
         Text(verbatim: text)
-            .font(.title3.bold()).foregroundStyle(Theme.ink)
-            .textCase(nil).fixedSize(horizontal: false, vertical: true)
-            .accessibilityAddTraits(.isHeader)
+            .marketJournalTitle(.title3)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var purchases: some View {
@@ -1029,13 +1035,8 @@ struct RecordsView: View {
             comparisonRoute
         } header: {
             VStack(alignment: .leading, spacing: 16) {
-                Label(recordsText("On this iPhone"), systemImage: "lock")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.onSelection)
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Theme.selection, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                BrandScopeLabel(recordsText("On this iPhone"), systemImage: "lock")
                     .textCase(nil)
-                    .fixedSize(horizontal: false, vertical: true)
                 heading(recordsText("Receipts and prices"))
             }
         }
@@ -1047,7 +1048,6 @@ struct RecordsView: View {
                             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
                         Text(recent.title.isEmpty ? tr("One item") : recent.title)
                             .marketJournalTitle(.title2)
-                            .foregroundStyle(Theme.ink)
                         Text(recent.savedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
                             .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
@@ -1058,7 +1058,7 @@ struct RecordsView: View {
                 }
                 .accessibilityIdentifier("savedComparison")
                 .privacySensitive()
-                .listRowBackground(Theme.canvas)
+                .listRowBackground(Theme.selection)
             }
         }
         if !model.unavailableRecords.isEmpty {
@@ -1269,20 +1269,22 @@ struct SettingsView: View {
                     NavigationLink(SurfaceCopy.text("Device shortcuts")) { DeviceSurfacesEntry(composition: surfaces) }
                 }
             } header: {
-                Text(tr("On this iPhone")).marketJournalTitle(.title2).textCase(nil)
+                Text(tr("On this iPhone")).marketJournalTitle(.title2)
             } footer: {
                 Text(tr("Changing the app language keeps saved prices in their original currency."))
             }
             HelpSettingsSection()
             if entry == .device { householdSection }
-            Section(tr("Your data")) {
+            Section {
                 if surfaces.privateAuthorized {
                     RecordsRecoveryLink(accessibilityID: "settings.recovery")
                     CorrectionSettingsLink()
                 }
                 Text(tr("Private comparisons and planning stay on this iPhone. Joining a household does not upload existing work."))
+            } header: {
+                Text(tr("Your data")).marketJournalTitle(.title2)
             }
-            Section(tr("Feedback")) {
+            Section {
                 Toggle(pTr("Offer optional feedback after a pickup"), isOn: Binding(
                     get: { feedbackConsent.enabled(for: pickup.sourceWorkspaceID) },
                     set: { feedbackConsent.setEnabled($0, for: pickup.sourceWorkspaceID) }
@@ -1293,6 +1295,8 @@ struct SettingsView: View {
                 if household.identity != nil, household.projection?.grantId == nil, !household.locked {
                     NavigationLink(pTr("Optional household measurement")) { MeasurementSettingsView(household: household) }
                 }
+            } header: {
+                Text(tr("Feedback")).marketJournalTitle(.title2)
             }
             #if DEBUG
             Section(tr("Development")) { NavigationLink(tr("Component gallery")) { ComponentGallery() } }
@@ -1362,7 +1366,7 @@ struct SettingsView: View {
             HouseholdPantryLink(household: household)
         } header: {
             Text(tr("Household"))
-                .marketJournalTitle(.title2).textCase(nil)
+                .marketJournalTitle(.title2)
         }
     }
 
@@ -1379,16 +1383,16 @@ struct ComponentGallery: View {
     @State private var rtl = false
     @State private var large = false
     var body: some View {
-        Form {
+        WorkingForm {
             Toggle("RTL layout stress", isOn: $rtl)
             Toggle("Largest Dynamic Type", isOn: $large)
             Section("Decision") {
-                Text(tr("Item-only comparison")).font(.title.bold())
+                Text(tr("Item-only comparison")).marketJournalTitle()
                 Text("$6.00 USD").font(.largeTitle).monospacedDigit()
                 Label(tr("Cost unresolved"), systemImage: "questionmark.circle").foregroundStyle(Theme.warning)
                 Button(tr("Save comparison")) {}.buttonStyle(PrimaryAction())
             }
-        }.workingSurface().navigationTitle(tr("Component gallery"))
+        }.navigationTitle(tr("Component gallery"))
             .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
             .dynamicTypeSize(large ? .accessibility5 : .large)
     }

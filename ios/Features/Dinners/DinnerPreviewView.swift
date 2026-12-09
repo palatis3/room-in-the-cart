@@ -86,7 +86,7 @@ struct DinnerPreviewView: View {
     }
 
     var body: some View {
-        List {
+        JournalList {
             Group {
                 if let saved {
                     if let meals = savedMeals, let shop = model.shop {
@@ -115,7 +115,7 @@ struct DinnerPreviewView: View {
                 }
                 if saved == nil { DinnerFeedback(model: model) }
             }.listRowBackground(Theme.surface)
-        }.workingSurface()
+        }
             .listSectionSpacing(14)
             .navigationTitle(dinnerText(savedMeals.map { $0.count == 1 ? "Dinner" : "Dinners" } ?? "Dinner preview"))
             .navigationBarTitleDisplayMode(.inline)

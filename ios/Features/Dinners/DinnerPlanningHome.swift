@@ -167,7 +167,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     }
 
     private var dinnerList: some View {
-        List {
+        JournalList {
             Group {
                 if !model.store.ready {
                     ProgressView()
@@ -182,8 +182,8 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 } else if let shop = model.shop {
                     DinnerHomeTonight(model: model, shop: shop, open: openDinner)
                         .id(Anchor.tonight)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 6, trailing: 0))
-                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
+                        .listRowBackground(Theme.surface)
                         .listRowSeparator(.hidden)
                     if model.preview != nil {
                         Section {
@@ -261,7 +261,6 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 Section { saveStatus() }
             }.listRowBackground(Theme.surface)
         }
-        .workingSurface()
         .navigationTitle(dinnerText("Dinners"))
         .navigationBarTitleDisplayMode(.inline)
         .listStyle(.insetGrouped)
@@ -389,8 +388,8 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                     Button(dinnerText("Plan this dinner")) { handoff = first }
                         .buttonStyle(PrimaryAction()).accessibilityIdentifier("dinner.planSaved")
                 }
-                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 5, trailing: 0))
-                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
+                .listRowBackground(Theme.surface)
             }
             pantryIdeas
             Section(dinnerText("My recipes")) {
@@ -413,8 +412,8 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                         .foregroundStyle(Theme.secondary)
                     firstDinnerButton
                 }
-                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 5, trailing: 0))
-                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
+                .listRowBackground(Theme.surface)
             }
             pantryIdeas
             Section(dinnerText("Recipes")) {
@@ -584,7 +583,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 Label(dinnerText("Edit saved recipe"), systemImage: "pencil")
                     .accessibilityLabel(dinnerFormat("Edit saved recipe, %@", recipe.title))
             } else {
-                Text(verbatim: recipe.title).font(.system(.title3, design: .serif, weight: .semibold))
+                Text(verbatim: recipe.title).font(Theme.editorialFont(.title3))
             }
         }.accessibilityIdentifier("dinner.savedRecipe." + recipe.id.uuidString)
     }
@@ -786,7 +785,7 @@ struct DinnerSavedProposalsView: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 15)) { _ in
-            List {
+            JournalList {
                 Text(dinnerText("Read-only copies you saved for this grocery list."))
                 ForEach(model.savedProposals) { proposal in
                     Section {
@@ -865,7 +864,7 @@ struct DinnerAllMealsView: View {
 
     private var currentMeals: Result<DinnerCurrentMeals, Error> { Result { try model.currentMeals(pickup: pickup) } }
     var body: some View {
-        List {
+        JournalList {
             Group {
                 Section {
                     Text(currentDinnerText("Chosen dinners show their current meal and date. Original purchases and earlier reusable templates remain preserved."))
@@ -900,7 +899,7 @@ struct DinnerAllMealsView: View {
                         .accessibilityIdentifier("dinner.currentMealsUnavailable")
                 }
             }.listRowBackground(Theme.surface)
-        }.workingSurface()
+        }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: dinnerText("Find by dinner name or date"))
             .navigationTitle(dinnerText("All chosen dinners")).dinnerAccess(model)

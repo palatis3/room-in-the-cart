@@ -264,7 +264,7 @@ struct DinnerTemplateEditor: View {
                 Section {
                     HStack(alignment: .center, spacing: 14) {
                         VStack(alignment: .leading, spacing: 8) {
-                            if let reviewed { Text(verbatim: reviewed.title).font(.system(.title2, design: .serif, weight: .semibold)) }
+                            if let reviewed { Text(verbatim: reviewed.title).font(Theme.editorialFont(.title2)) }
                             Text(dinnerText(savedAsDraft ? "Idea draft saved. You can edit it again in Dinner ideas." :
                                 "Dinner saved. Choose it separately to add grocery needs."))
                                 .accessibilityFocused($savedResultFocused)
@@ -287,7 +287,7 @@ struct DinnerTemplateEditor: View {
                 }
             } else if let reviewed {
                 Section(dinnerText("Review dinner")) {
-                    Text(reviewed.title).font(.system(.title2, design: .serif, weight: .semibold))
+                    Text(reviewed.title).font(Theme.editorialFont(.title2))
                     LabeledContent(ledgerText("Servings")) {
                         Text(verbatim: reviewed.servings.description).font(.headline).monospacedDigit()
                     }
@@ -445,7 +445,7 @@ struct DinnerTemplateEditor: View {
                     .accessibilityIdentifier("dinner.manual.saved")
                     .accessibilityFocused($savedResultFocused)
                     .onAppear { savedResultFocused = true }
-                Text(verbatim: occurrence.title).font(.system(.title2, design: .serif, weight: .semibold))
+                Text(verbatim: occurrence.title).font(Theme.editorialFont(.title2))
                 let groceries = review.ingredients.filter { !review.atHomeLines.contains($0.lineID) }
                 if let shop = model.shop {
                     let list = dinnerDestinationLabel(shop, in: model.workspace)
@@ -831,7 +831,7 @@ struct DinnerLibraryView: View {
 
     @State private var showPreview = false
     var body: some View {
-        List {
+        JournalList {
             Group {
                 Section {
                     if model.localIdeaWorkspaceID != nil {
@@ -850,7 +850,7 @@ struct DinnerLibraryView: View {
                         }
                         ForEach(earlier) { template in
                             NavigationLink { DinnerTemplateEditor(model: model, purpose: .reusable, initial: template) } label: {
-                                Text(verbatim: template.title).font(.system(.title2, design: .serif, weight: .semibold))
+                                Text(verbatim: template.title).font(Theme.editorialFont(.title2))
                             }
                             if identity != nil {
                                 DinnerServingNote(template: template)
@@ -880,7 +880,7 @@ struct DinnerLibraryView: View {
                         ForEach(accepted) { dinner in
                             let isFreeReusable = model.state.freeReusableDinnerID == dinner.id
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(dinner.template.title).font(.system(.title2, design: .serif, weight: .semibold))
+                                Text(dinner.template.title).font(Theme.editorialFont(.title2))
                                 DinnerServingNote(template: dinner.template)
                                 if dinner.acceptedFallback { Text(dinnerText("Accepted fallback")) }
                                 if isFreeReusable {
@@ -955,7 +955,7 @@ struct DinnerLibraryView: View {
                 if filtering { libraryTools }
                 DinnerFeedback(model: model)
             }.listRowBackground(Theme.surface)
-        }.workingSurface().navigationTitle(dinnerText("Dinner library")).dinnerAccess(model, keepsOrigin: true).disabled(!model.editable)
+        }.navigationTitle(dinnerText("Dinner library")).dinnerAccess(model, keepsOrigin: true).disabled(!model.editable)
             .onChange(of: model.paid) { _, paid in
                 if !paid && planning?.id != model.state.freeReusableDinnerID { planning = nil }
             }
@@ -1032,7 +1032,7 @@ struct DinnerIdeasView: View {
     @State private var generated: DinnerIdeaDraft?
     @FocusState private var enteringExclusions: Bool
     var body: some View {
-        List {
+        JournalList {
             Group {
                 Section {
                     WorkingRecordHeading(dinnerText("Start with a dinner idea"),
@@ -1065,7 +1065,7 @@ struct DinnerIdeasView: View {
                         .disabled(!patterns.indices.contains(patternIndex))
                         if let generated {
                             Text(verbatim: generated.template.title)
-                                .font(.system(.title2, design: .serif, weight: .semibold))
+                                .font(Theme.editorialFont(.title2))
                             NavigationLink(dinnerText("Review prepared idea")) { DinnerTemplateEditor(model: model, purpose: .idea, idea: generated) }
                         }
                     }
@@ -1078,7 +1078,7 @@ struct DinnerIdeasView: View {
                 }
                 DinnerFeedback(model: model)
             }.listRowBackground(Theme.surface)
-        }.workingSurface().navigationTitle(dinnerText("Dinner ideas"))
+        }.navigationTitle(dinnerText("Dinner ideas"))
             .keyboardDoneAction(visible: enteringExclusions, title: dinnerText("Done"), identifier: "dinner.idea.exclusionsDone") {
                 enteringExclusions = false
             }

@@ -25,7 +25,7 @@ struct UrgentRepairView: View {
                                  systemImage: "fork.knife")
             WorkingField(pTr("Ingredient")) {
                 TextField("", text: $food)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(WorkingInputStyle())
                     .focused($field, equals: .food)
                     .autocorrectionDisabled()
                     .submitLabel(.next)
@@ -33,7 +33,7 @@ struct UrgentRepairView: View {
             }
             WorkingField(pTr("Meal or purpose")) {
                 TextField("", text: $meal)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(WorkingInputStyle())
                     .focused($field, equals: .meal)
                     .autocorrectionDisabled()
                     .submitLabel(.next)
@@ -41,7 +41,7 @@ struct UrgentRepairView: View {
             }
             WorkingField(pTr("Amount the meal needs")) {
                 TextField("", text: $required)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(WorkingInputStyle())
                     .focused($field, equals: .required)
                     .keyboardType(.numbersAndPunctuation)
                     .submitLabel(.next)
@@ -49,7 +49,7 @@ struct UrgentRepairView: View {
             }
             WorkingField(pTr("Amount you can use now")) {
                 TextField("", text: $available)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(WorkingInputStyle())
                     .focused($field, equals: .available)
                     .keyboardType(.numbersAndPunctuation)
                     .submitLabel(.done)

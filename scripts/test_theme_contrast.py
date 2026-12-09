@@ -34,6 +34,14 @@ class ThemeContrastTests(unittest.TestCase):
                     self.check_pair(mode, colors, text, background, 4.5)
                 for edge in ("focus", "control_edge"):
                     self.check_pair(mode, colors, edge, background, 3)
+            # Warnings and errors can appear inline in a form or in a tinted notice
+            # alongside ordinary descriptions and recovery actions.
+            for background in ("canvas", "surface"):
+                for text in ("warning", "error"):
+                    self.check_pair(mode, colors, text, background, 4.5)
+            for background in ("warning_surface", "error_surface"):
+                for text in ("ink", "secondary", "accent"):
+                    self.check_pair(mode, colors, text, background, 4.5)
             for text, background in (("on_accent", "accent"), ("on_selection", "selection"),
                                      ("warning", "warning_surface"),
                                      ("error", "error_surface")):

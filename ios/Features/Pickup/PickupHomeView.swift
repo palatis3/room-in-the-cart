@@ -90,8 +90,12 @@ struct PickupHomeView: View {
                     }
                 }
                 Section(pTr("Meals")) {
-                    NavigationLink(pTr("Repair a meal")) { PickupRepairView(model: model) }
-                    NavigationLink(pTr("Tell the cook")) { PickupCookView(model: model) }
+                    NavigationLink { PickupRepairView(model: model) } label: {
+                        WorkingRouteLabel(pTr("Repair a meal"), systemImage: "fork.knife")
+                    }.accessibilityLabel(pTr("Repair a meal"))
+                    NavigationLink { PickupCookView(model: model) } label: {
+                        WorkingRouteLabel(pTr("Tell the cook"), systemImage: "text.bubble")
+                    }.accessibilityLabel(pTr("Tell the cook"))
                     if value.basket == nil, !value.urgent.isEmpty, value.closedAt == nil {
                         Button(pTr("Close this meal plan")) {
                             Task { await model.change { current in
@@ -110,10 +114,14 @@ struct PickupHomeView: View {
                 Text(pTr("Review your shopping list to begin checkout. You can also repair a meal without an order."))
             }
             Section(pTr("Food at home")) {
-                NavigationLink(pTr("Confirm pantry or freezer food")) {
+                NavigationLink {
                     PickupStockEntryView(model: model, title: pTr("Confirm pantry or freezer food"))
-                }
-                NavigationLink(UrgentRepairView.entryTitle) { UrgentRepairView(model: model) }
+                } label: {
+                    WorkingRouteLabel(pTr("Confirm pantry or freezer food"), systemImage: "shippingbox")
+                }.accessibilityLabel(pTr("Confirm pantry or freezer food"))
+                NavigationLink { UrgentRepairView(model: model) } label: {
+                    WorkingRouteLabel(UrgentRepairView.entryTitle, systemImage: "clock")
+                }.accessibilityLabel(UrgentRepairView.entryTitle)
             }
         }
         .listStyle(.insetGrouped)
@@ -212,7 +220,7 @@ struct PickupEvidenceField<Field: Hashable>: View {
 
     private var input: some View {
         TextField("", text: $amount)
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(WorkingInputStyle())
             .controlSize(.large)
             .keyboardType(.decimalPad)
             .focused(focus, equals: field)
@@ -262,7 +270,7 @@ struct PickupResultView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(pickupResultText(result)).font(.title.bold()).monospacedDigit().accessibilityAddTraits(.isHeader)
+            Text(pickupResultText(result)).marketJournalTitle(.title).monospacedDigit()
             switch result.cap {
             case .notProvided: Text(pTr("No spending cap supplied"))
             case .scopeMismatch: Text(pTr("Cap and checkout cover different commitments")).foregroundStyle(Theme.warning)
@@ -348,23 +356,23 @@ struct PickupCheckoutView: View {
             Section(pTr("Retailer preview · source and time")) {
                 WorkingField(pTr("Store")) {
                     TextField("", text: $draft.store)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(WorkingInputStyle())
                         .focused($field, equals: .store)
                 }
                 WorkingField(pTr("Branch")) {
                     TextField("", text: $draft.branch)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(WorkingInputStyle())
                         .focused($field, equals: .branch)
                 }
                 WorkingField(pTr("Pickup or delivery slot")) {
                     TextField("", text: $draft.slot)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(WorkingInputStyle())
                         .focused($field, equals: .slot)
                 }
                 if !draft.termsNeedFreshPricing {
                     WorkingField(pTr("Source of these prices")) {
                         TextField("", text: $draft.source)
-                            .textFieldStyle(.roundedBorder)
+                            .textFieldStyle(WorkingInputStyle())
                             .focused($field, equals: .source)
                     }
                     DatePicker(pTr("Observed"), selection: $draft.observed)
@@ -983,7 +991,7 @@ struct PickupHandoffView: View {
         Button(pTr("I placed this order")) { Task {
             guard access.unlocked else { return }
             await model.reportPlaced(reviewing: snapshot, by: access.localActorID)
-        } }.buttonStyle(.borderedProminent)
+        } }.buttonStyle(PrimaryAction())
             .disabled(!model.hasCurrentBasketStockBasis)
         if !model.hasCurrentBasketStockBasis {
             Text(ledgerText("The frozen order keeps its original quantities. Reporting an order you already placed does not confirm that the changed food supply covers every meal."))

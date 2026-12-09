@@ -291,7 +291,7 @@ struct PickupOfferForecastResults: View {
     }
     private func results(_ result: PickupOfferEvaluationResult) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(pTr("Combined-cost forecast")).font(.headline)
+            Text(pTr("Combined-cost forecast")).marketJournalTitle(.title3)
             VStack(alignment: .leading, spacing: 6) {
                 if !result.isCurrent {
                     Text(pTr("This forecast is stale. Review current offers, meal needs, and checkout evidence before using it."))

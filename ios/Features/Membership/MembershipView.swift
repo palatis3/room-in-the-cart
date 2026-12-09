@@ -33,10 +33,14 @@ struct MembershipHeading: View {
             if typeSize.isAccessibilitySize {
                 heading
             } else {
-                Label { heading } icon: {
+                HStack(alignment: .center, spacing: 12) {
                     Image(systemName: symbol)
-                        .font(.headline).foregroundStyle(Theme.action)
+                        .font(.headline)
+                        .foregroundStyle(Theme.onSelection)
+                        .frame(width: 36, height: 36)
+                        .background(Theme.selection, in: Circle())
                         .accessibilityHidden(true)
+                    heading
                 }
             }
         }
@@ -53,19 +57,14 @@ struct MembershipPlanPanel<Content: View>: View {
         VStack(alignment: .leading, spacing: 9) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(typeSize.isAccessibilitySize ? 12 : 16)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
-            .overlay {
-                RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.divider)
-                    .allowsHitTesting(false).accessibilityHidden(true)
-            }
+            .membershipCard(padding: typeSize.isAccessibilitySize ? 12 : 16)
     }
 }
 
 struct MembershipFreeTools: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(mtr("Included with Free")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            Text(mtr("Included with Free")).marketJournalTitle(.title2)
                 .accessibilityIdentifier("membership.freeInclusions")
             Text(mtr("Send a copy of a list with at least one grocery. Later edits stay private."))
             Text(mtr("Plan dinners by hand, save one dinner and compare two store quotes you enter."))
@@ -696,7 +695,7 @@ struct MembershipView: View {
                                                   hasShop: scope.shopId != nil,
                                                   snapshot: model.verificationIsStale || model.verificationFailed ? nil : model.state.snapshot) {
             Divider()
-            Text(mtr("Household and pickup roles")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            Text(mtr("Household and pickup roles")).marketJournalTitle(.title2)
             if let organizer = roles.organizer {
                 LabeledContent(mtr("Household organizer"), value: organizer)
                 if let lifecycle = household.lifecycle, lifecycle.canAdminister {
@@ -772,7 +771,7 @@ struct MembershipView: View {
             !seats.contains(where: { $0.id == adult.id }) && !model.isAmbiguousSeat(adult)
         }
         return VStack(alignment: .leading, spacing: 12) {
-            Text(mtr("Named adult seats")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            Text(mtr("Named adult seats")).marketJournalTitle(.title2)
             Text(String(format: mtr("%lld of 2 planning seats assigned"), Int64(snapshot.seats.count)))
                 .monospacedDigit().font(.headline)
                 .accessibilityIdentifier("membership.seats.count")

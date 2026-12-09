@@ -121,7 +121,7 @@ struct PickupMealRecoveryEntry: View {
                     Text(recoveryText("Private pickup"))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                     Text(firstShortage(meals) ?? recoveryText("Check the food for each dinner"))
-                        .font(.system(.title2, design: .serif, weight: .semibold))
+                        .font(Theme.editorialFont(.title2))
                         .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     Text(recoveryText(paid
@@ -409,7 +409,7 @@ private struct PickupMealRecoveryEditor: View {
                 Section {
                     let current = try? model.recoveryDefinitions().first(where: { $0.meal.id == original.meal.id })
                     if let current {
-                        Text(current.meal.title).font(.system(.title2, design: .serif, weight: .semibold)).foregroundStyle(Theme.ink)
+                        Text(current.meal.title).font(Theme.editorialFont(.title2)).foregroundStyle(Theme.ink)
                     }
                     Text(recoveryText("Dinner replacement saved. The original purchase is unchanged."))
                         .accessibilityFocused($resultFocused).accessibilityIdentifier("mealRecovery.saved")
@@ -424,7 +424,7 @@ private struct PickupMealRecoveryEditor: View {
                     Text(failure.message)
                         .foregroundStyle(Theme.error)
                         .fixedSize(horizontal: false, vertical: true)
-                        .listRowBackground(Color("error_surface"))
+                        .listRowBackground(Theme.errorSurface)
                         .accessibilityIdentifier("mealRecovery.error")
                         .accessibilityFocused($failureFocus, equals: failure.id)
                         .id(failure.id)
@@ -575,7 +575,7 @@ private struct PickupMealRecoveryEditor: View {
     @ViewBuilder private func reviewSections(_ value: PickupMealRecoveryReview) -> some View {
         Section(recoveryText("Review every current meal")) {
             Text(String.localizedStringWithFormat(recoveryText("Replace %@ with %@"), original.meal.title, value.definition.meal.title))
-                .font(.system(.title2, design: .serif, weight: .semibold))
+                .font(Theme.editorialFont(.title2))
                 .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(recoveryText(value.domain.feasible ? "Confirmed food and entered preparation fit this deadline" : "Conditional replacement · unresolved food or timing stays open"))

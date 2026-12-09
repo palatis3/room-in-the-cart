@@ -168,7 +168,7 @@ struct PickupSettlementView: View {
                             guard value.id == current.id, value.closedAt == nil else { throw CocoaError(.validationMissingMandatoryProperty) }
                             value.closedAt = Date()
                         } }
-                    }.buttonStyle(.borderedProminent)
+                    }.buttonStyle(PrimaryAction())
                 }
                 if let closed = model.journey?.closedAt { Text("\(pTr("Closed")): \(closed.formatted())") }
                 Button(pTr("Review next shop")) { nextShopRequested = true }.accessibilityFocused($nextShopFocused)
@@ -375,7 +375,7 @@ private struct PickupNextShopSelection: View {
                     let closing = choices.filter { $0.value == .handled || $0.value == .dismissed }
                     _ = await model.startNextShop(accept: accepted, closing: closing, sourceID: source.id, sourceRevision: source.revision, reviewedMeals: remaining)
                 }
-            }.buttonStyle(.borderedProminent).disabled(remaining == nil || model.saving || model.hasPendingSave)
+            }.buttonStyle(PrimaryAction()).disabled(remaining == nil || model.saving || model.hasPendingSave)
         }
         .navigationTitle(pTr("Next shop"))
         .onChange(of: model.selectedID) { _, newID in

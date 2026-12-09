@@ -408,7 +408,7 @@ struct LedgerHomeView: View {
         Button { showingShopPicker = true } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(verbatim: shop.title)
-                    .font(.system(dynamicTypeSize.isAccessibilitySize ? .headline : .title2, design: .serif, weight: .semibold))
+                    .font(Theme.editorialFont(dynamicTypeSize.isAccessibilitySize ? .headline : .title2))
                     .foregroundStyle(Theme.ink)
                 Image(systemName: "chevron.down")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.action)

@@ -21,13 +21,13 @@ struct HelpSettingsSection: View {
     var body: some View {
         Section(helpText("Help and privacy")) {
             NavigationLink { HelpCenterView() } label: {
-                Label(helpText("Search offline help"), systemImage: "magnifyingglass")
+                WorkingRouteLabel(helpText("Search offline help"), systemImage: "magnifyingglass")
             }.accessibilityIdentifier("settings.help")
             NavigationLink { HelpPrivacyView() } label: {
-                Label(helpText("Privacy and data"), systemImage: "lock")
+                WorkingRouteLabel(helpText("Privacy and data"), systemImage: "lock")
             }.accessibilityIdentifier("settings.privacy")
             NavigationLink { HelpSupportView() } label: {
-                Label(helpText("Contact support"), systemImage: "lifepreserver")
+                WorkingRouteLabel(helpText("Contact support"), systemImage: "lifepreserver")
             }.accessibilityIdentifier("settings.support")
         }
     }
@@ -64,7 +64,9 @@ struct HelpCenterView: View {
                         .accessibilityIdentifier("help.search.clear")
                     }
                 }
+                .padding(.horizontal, 12)
                 .frame(minHeight: 44)
+                .modifier(WorkingInputBorder(isFocused: editingSearch))
             }
             if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Section {
@@ -593,8 +595,7 @@ private struct AboutRoomInTheCartView: View {
                     .frame(width: 144, height: 144)
                     .accessibilityHidden(true)
                 Text(verbatim: "Room in the Cart")
-                    .font(.system(.largeTitle, design: .serif).weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
+                    .marketJournalTitle(.largeTitle)
                 if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
                     Text(helpText("Version") + " " + version)
                         .foregroundStyle(Theme.secondary)

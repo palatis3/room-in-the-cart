@@ -68,7 +68,7 @@ struct DeviceSurfacesEntry: View {
                             NavigationLink {
                                 SurfaceReminderList(composition: composition)
                             } label: {
-                                Label(SurfaceCopy.text("Local reminders"), systemImage: "bell")
+                                WorkingRouteLabel(SurfaceCopy.text("Local reminders"), systemImage: "bell")
                             }
                         }
                         Button(SurfaceCopy.text("Refresh shared text")) { Task { await composition.sourceDidChange() } }
@@ -242,12 +242,9 @@ private struct SurfaceReminderList: View {
         WorkingForm {
             let targets = composition.reminderTargets
             if targets.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(SurfaceCopy.text("No items to remind you about"), systemImage: "bell")
-                        .marketJournalTitle(.headline)
-                    Text(SurfaceCopy.text("Items deferred to your next shop and store offers awaiting a decision appear here."))
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                }.padding(.vertical, 4)
+                WorkingRecordHeading(SurfaceCopy.text("No items to remind you about"),
+                    detail: SurfaceCopy.text("Items deferred to your next shop and store offers awaiting a decision appear here."),
+                    systemImage: "bell")
             } else {
                 Text(SurfaceCopy.text("Choose a reminder for this item. The notification contains no grocery or budget details."))
                     .foregroundStyle(Theme.secondary)

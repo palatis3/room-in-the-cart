@@ -1372,14 +1372,14 @@ private struct LedgerImportFields: View {
                 TextField(ledgerText("Item name"), text: $line.name, prompt: Text(""), axis: .vertical)
                     .focused(inputFocus, equals: .name(line.id))
                     .accessibilityIdentifier("ledgerImportName-\(number)")
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(WorkingInputStyle())
                     .id(LedgerImportField.name(line.id))
             }
             WorkingField(shoppingText("Quantity (optional)"), onTitleTap: { inputFocus.wrappedValue = .amount(line.id) }) {
                 TextField(shoppingText("Quantity (optional)"), text: $amount, prompt: Text(""))
                     .keyboardType(.numbersAndPunctuation)
                     .focused(inputFocus, equals: .amount(line.id))
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(WorkingInputStyle())
                     .accessibilityIdentifier("ledgerImportAmount-\(number)")
                     .id(LedgerImportField.amount(line.id))
             }

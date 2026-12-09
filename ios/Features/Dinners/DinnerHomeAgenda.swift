@@ -189,7 +189,7 @@ struct DinnerHomeTonight: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text(verbatim: meal.title)
-                        .font(.system(single ? .largeTitle : .title2, design: .serif, weight: .semibold))
+                        .font(Theme.editorialFont(single ? .largeTitle : .title2))
                         .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     if !single { Spacer(); arrow }
                 }

@@ -343,29 +343,30 @@ struct PantryHomeView: View {
                 selectedDigest = DigestSelection(model: model, access: access, selectedLotID: item.lot.id, filter: shelfFilter)
             } label: {
                 HStack(spacing: 12) {
-                    Capsule().fill(Theme.action).frame(width: 4).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(pantryText("Use soon")).marketJournalTitle(.headline)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(pantryText("Use soon"))
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onSelection)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Theme.selection, in: Capsule())
+                            .accessibilityAddTraits(.isHeader)
                         Text(verbatim: item.lot.name).marketJournalTitle(.title2)
                         Text(verbatim: [pantryCount(item.lot.count, estimate: item.lot.countWording), item.location].joined(separator: " · "))
                             .font(.subheadline)
                         Text(verbatim: item.caption).font(.subheadline).foregroundStyle(Theme.secondary)
                     }
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 8)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.action).accessibilityHidden(true)
                 }
-                .padding(.trailing, 12)
-                .background(Theme.selection.opacity(0.20), in: RoundedRectangle(cornerRadius: 10))
+                .padding(.horizontal, 16).padding(.vertical, 10)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityFocused($checkFocused)
             .accessibilityIdentifier("pantry.digest")
             .listRowInsets(EdgeInsets())
-            .listRowBackground(Theme.canvas)
+            .listRowBackground(Theme.surface)
         }
     }
 
@@ -754,7 +755,8 @@ struct PantryLotEntryView: View {
             .safeAreaInset(edge: .bottom) {
                 if accessAllowed, model.pending != nil {
                     Button(pantryText("Review pending save")) { sheet = .review }
-                        .frame(minHeight: 44).buttonStyle(.borderedProminent)
+                        .buttonStyle(PrimaryAction())
+                        .padding(.horizontal)
                 } else if accessAllowed, model.phase != .ready, model.phase != .accessDenied {
                     Button(pantryText("Refresh pantry")) { Task { await model.load() } }
                         .frame(minHeight: 44).disabled(model.busy)
@@ -1070,7 +1072,7 @@ private struct PantryShelfLotLabel: View {
     }
 
     private var name: some View {
-        Text(verbatim: lot.name).font(.system(.headline, design: .serif, weight: .semibold)).foregroundStyle(Theme.ink)
+        Text(verbatim: lot.name).font(Theme.editorialFont(.headline)).foregroundStyle(Theme.ink)
     }
 
 }

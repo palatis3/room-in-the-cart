@@ -881,8 +881,8 @@ private struct DinnerPurchaseChoices: View {
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.action, in: RoundedRectangle(cornerRadius: 12))
-        .foregroundStyle(Theme.onAction)
+        .background(Theme.selection, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .foregroundStyle(Theme.onSelection)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(dinnerPlanFormat("%lld to buy now, %lld after confirming.", Int64(before), Int64(after)))
         .accessibilityIdentifier("dinner.allocation.counts")
@@ -890,7 +890,7 @@ private struct DinnerPurchaseChoices: View {
 
     private func countLabel(_ label: String, _ count: Int) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: String(count)).font(.system(.title, design: .serif))
+            Text(verbatim: String(count)).font(Theme.editorialFont(.title)).monospacedDigit()
             Text(verbatim: label).font(.subheadline)
         }
     }

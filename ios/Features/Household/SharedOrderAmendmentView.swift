@@ -208,19 +208,19 @@ private struct SharedAmendmentLineEditor: View {
                 if choice.line == nil {
                     WorkingField(OrderAmendmentCopy.text("Item name")) {
                         TextField("", text: $name)
-                            .textFieldStyle(.roundedBorder)
+                            .textFieldStyle(WorkingInputStyle())
                             .focused($focus, equals: .name)
                     }
                 } else { Text(name) }
                 WorkingField(OrderAmendmentCopy.text("Confirmed packs")) {
                     TextField("", text: $packs)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(WorkingInputStyle())
                         .keyboardType(.numberPad)
                         .focused($focus, equals: .packs).accessibilityIdentifier("sharedOrder.packs")
                 }
                 WorkingField(String(format: OrderAmendmentCopy.text("Confirmed price per pack (%@), if provided"), currency)) {
                     TextField("", text: $price)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(WorkingInputStyle())
                         .keyboardType(.decimalPad).focused($focus, equals: .price)
                 }
                 Button(OrderAmendmentCopy.text("Keep line for review")) {

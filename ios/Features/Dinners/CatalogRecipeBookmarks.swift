@@ -132,7 +132,7 @@ private struct SavedCatalogRecipesView: View {
         Group {
             if access.scope == origin {
                 let rows = access.ledger.workspace.catalogRecipeBookmarks.filter { $0.owner == origin.adult.mealFeedbackOwner }
-                List {
+                JournalList {
                     if rows.isEmpty {
                         Section {
                             Text(bookmarkText("Bookmark an idea to keep the original ingredients and steps here."))
@@ -170,7 +170,7 @@ private struct SavedCatalogRecipesView: View {
                     if access.ledger.hasPendingSave || access.ledger.error != nil {
                         LedgerSaveStatus(model: access.ledger, showsLastSave: false)
                     }
-                }.workingSurface()
+                }
                     .confirmationDialog(bookmarkText("Remove this bookmark?"), isPresented: Binding(
                         get: { removeUnavailable != nil }, set: { if !$0 { removeUnavailable = nil } }
                     ), titleVisibility: .visible, presenting: removeUnavailable) { reference in
@@ -220,7 +220,7 @@ struct SavedCatalogRecipeDetail: View {
 
     var body: some View {
         let preferences = MealEligibilityPolicy.evaluate(profile: ledger.workspace.dinnerPlanning.privateMealPreferences, template: recipe)
-        List {
+        JournalList {
             Section {
                 Text(verbatim: recipe.title).marketJournalTitle(.title).accessibilityAddTraits(.isHeader)
                 if pantryMealHasPhoto(recipe, bundled: currentEdition) {
@@ -264,7 +264,7 @@ struct SavedCatalogRecipeDetail: View {
                     Text(bookmarkText("You can read this edition. Open the latest version in What can I make? to plan it."))
                 }
             }
-        }.workingSurface().navigationTitle(bookmarkText("Bookmarked ideas"))
+        }.navigationTitle(bookmarkText("Bookmarked ideas"))
             .sheet(isPresented: $planning) { NavigationStack { SavedDinnerHandoffView(recipe: recipe, isCatalog: true) } }
     }
 }

@@ -11,9 +11,14 @@ extension View {
             .background(.bar)
     }
 
-    func membershipCard() -> some View {
-        padding(16)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    func membershipCard(padding inset: CGFloat = 16) -> some View {
+        let outline = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return padding(inset)
+            .background(Theme.surface, in: outline)
+            .overlay {
+                outline.strokeBorder(Theme.divider)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
     }
 }
 

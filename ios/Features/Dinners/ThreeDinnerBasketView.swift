@@ -527,7 +527,7 @@ struct ThreeDinnerBasketView: View {
             TextField(label, text: text, prompt: Text(verbatim: ""))
                 .focused($field, equals: (rowID?.uuidString ?? "") + label)
                 .keyboardType(keyboard)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(WorkingInputStyle())
         }
     }
 

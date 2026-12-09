@@ -159,6 +159,7 @@ struct HouseholdSettingsView: View {
             } else if model.locked {
                 Section(ht("Protected account")) {
                     Button(ht("Unlock household access")) { Task { await model.unlock() } }
+                        .buttonStyle(PrimaryAction())
                     Button(ht("Sign out")) { Task { await model.signOut() } }
                 }
             } else if model.identity == nil {
@@ -359,8 +360,12 @@ struct HouseholdSettingsView: View {
                         }
                         HouseholdMealPreferencesLink(household: model)
                         if model.membershipSession != nil {
-                            NavigationLink(tr("Household membership")) { MembershipEntryView(household: model, origin: .household) }
-                                .accessibilityIdentifier("household.membership")
+                            NavigationLink {
+                                MembershipEntryView(household: model, origin: .household)
+                            } label: {
+                                WorkingRouteLabel(tr("Household membership"), systemImage: "person.2")
+                            }
+                            .accessibilityIdentifier("household.membership")
                         }
                         if projection.canSetRequestQueue == true {
                             Button(ht(projection.requestQueueEnabled ? "Turn off and clear unsent offline requests" : "Allow offline requests on this iPhone for up to 24 hours")) {
@@ -368,7 +373,13 @@ struct HouseholdSettingsView: View {
                             }.disabled(model.busy).accessibilityIdentifier("household.request.queuePermission")
                         }
                         Button(ht("Refresh household")) { Task { await model.refresh() } }
-                        if model.sharedShop != nil { NavigationLink(ht("Open shared household shop")) { HouseholdShopView(model: model) } }
+                        if model.sharedShop != nil {
+                            NavigationLink {
+                                HouseholdShopView(model: model)
+                            } label: {
+                                WorkingRouteLabel(ht("Open shared household shop"), systemImage: "cart")
+                            }
+                        }
                         if let scope = model.storeQuoteScope {
                             if #available(iOS 18, *) {
                                 NavigationLink(StoreQuoteCopy.text("Two entered store quotes")) { SharedStoreQuotesView(household: model) }

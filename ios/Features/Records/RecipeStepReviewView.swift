@@ -70,7 +70,7 @@ private struct RecipeStepDetail: View {
 
     var body: some View {
         WorkingForm {
-            Text(verbatim: step.instruction).font(.title3).textSelection(.enabled)
+            Text(verbatim: step.instruction).marketJournalTitle(.title3).textSelection(.enabled)
             if let save {
                 Section(recordsText("Choose ingredients for this step")) {
                     ForEach(ingredients.indices, id: \.self) { index in

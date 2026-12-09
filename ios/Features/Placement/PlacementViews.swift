@@ -9,9 +9,9 @@ struct PlacementEntryView: View {
     var body: some View {
         WorkingForm {
             Section {
-                Text(PlacementCopy.text("Report what happened outside this app")).marketJournalTitle(.title2)
-                Text(PlacementCopy.text("Saving a snapshot, sharing a list, or opening a retailer does not place an order. Only report placement after you have checked what happened with the retailer."))
-                    .font(.footnote)
+                WorkingRecordHeading(PlacementCopy.text("Report what happened outside this app"),
+                    detail: PlacementCopy.text("Saving a snapshot, sharing a list, or opening a retailer does not place an order. Only report placement after you have checked what happened with the retailer."),
+                    systemImage: "bag")
                 Text(PlacementCopy.text("This app records a person's report. It does not verify an order, charge, payment or cancellation with the retailer."))
                     .font(.footnote)
             }
@@ -38,7 +38,6 @@ struct PlacementEntryView: View {
                 }
             }
         }
-        .workingSurface()
         .navigationTitle(PlacementCopy.text("Store order outcomes"))
         .accessibilityIdentifier("placement.home")
         .task { await model.load() }
@@ -291,7 +290,7 @@ struct PlacementEntryView: View {
             }
             Toggle(PlacementCopy.text("I reviewed this snapshot, time and action"), isOn: $model.approved).disabled(model.busy)
             Button(PlacementCopy.text("Confirm reviewed action")) { Task { await model.applyReviewed() } }
-                .disabled(!model.canApply).frame(minHeight: 44).accessibilityIdentifier("placement.applyReviewed")
+                .buttonStyle(PrimaryAction()).disabled(!model.canApply).accessibilityIdentifier("placement.applyReviewed")
             Button(PlacementCopy.text("Return without applying")) { model.cancelReview() }
                 .disabled(model.busy).frame(minHeight: 44)
         }
