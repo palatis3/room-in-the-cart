@@ -529,6 +529,8 @@ struct ShopView: View {
     @EnvironmentObject private var pickup: PickupModel
     var body: some View {
         VStack(spacing: 0) {
+            // Keep scrolled actions outside the native navigation bar’s accessibility bounds.
+            Theme.canvas.frame(height: 1).accessibilityHidden(true)
             ScrollViewReader { reader in
                 shopContent
                     .onChange(of: showingMoreTools) { _, expanded in
@@ -669,7 +671,8 @@ struct ShopView: View {
                 }
             }.frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, 20).padding(.vertical, 16)
+                .padding(.horizontal, 20).padding(.top, 16)
+                .padding(.bottom, showingMoreTools ? 44 : 16)
         }.accessibilityIdentifier("shopContentScroll")
     }
 

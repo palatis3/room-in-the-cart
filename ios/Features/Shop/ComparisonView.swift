@@ -506,7 +506,7 @@ struct ComparisonView: View {
 
     private func resultList(_ result: CoreDomain.ComparisonResult, inputs: ComparisonRequest) -> some View {
         let rates = ComparisonShelfRates(inputs: inputs, result: result, currency: model.draft.currency, locale: locale)
-        return JournalList {
+        return List {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(model.draft.item.isEmpty ? tr("One item") : model.draft.item).marketJournalTitle()
@@ -577,6 +577,7 @@ struct ComparisonView: View {
                     ComparisonMetric(tr("Other groceries, fees and taxes are not included. This does not establish whether the whole pickup fits your budget."),
                                      id: "comparison.scopeExplanation")
                 }
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
                 let stock = inputs.confirmedAtHome
                 let stockText = stock.map { pQuantity($0.originalLiteral, unit: $0.unit, singular: $0.amount == .one, language: nil) }
                 ComparisonMetric(ledgerFormat("Confirmed at home for this need: %@", stockText ?? recordsText("Not entered")),
@@ -617,6 +618,7 @@ struct ComparisonView: View {
             }
         }
         .listStyle(.plain)
+        .workingSurface()
         .environment(\.defaultMinListRowHeight, 0)
         .accessibilityIdentifier("comparisonResultsScroll")
     }
