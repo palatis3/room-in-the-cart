@@ -9,7 +9,10 @@ import shutil
 
 from ci_mac_slots import with_macos_slots, with_bitrise_slots
 from plan_ios_fixture_tests import UI_SOURCES, fixture_job_estimates, matrix as fixture_matrix, source_inventory
-from plan_ios_tests import ACCESSIBILITY_AUDIT, DURATIONS_PATH, FULL_UI_SHARDS, make_plan, selector, write_plan
+from plan_ios_tests import (
+    ACCESSIBILITY_AUDIT, CORE_MAC_COUNT, DURATIONS_PATH, FULL_UI_SHARDS,
+    UI_JOB_OVERHEAD_SECONDS, make_plan, selector, write_plan,
+)
 
 DINNER = (
     'RoomInTheCartUITests/FreeJourneyUITests/testFirstPickupCanStartFromDinnersAndReviewAnEditablePattern',
@@ -48,6 +51,33 @@ def fixture_lane_seconds(a3_enabled):
         lane = (row["provider"].removeprefix("bitrise-"), row["pool_slot"])
         totals[lane] += weights[row["shard"]]
     return totals
+
+
+def route_paired_consumers(rows, shards, a3_enabled):
+    """Submit one ordinary job per planned Mac, the isolated audit, then its peers."""
+    by_mac = [[] for _ in range(CORE_MAC_COUNT)]
+    for row in rows:
+        by_mac[shards[row["shard"]]["planning_lane"]].append(row)
+
+    def duration(row):
+        return shards[row["shard"]]["typical_seconds"] + UI_JOB_OVERHEAD_SECONDS
+
+    def order(row):
+        return (-duration(row), row["shard"])
+
+    routes = with_bitrise_slots(
+        [{"mac": str(i)} for i in range(CORE_MAC_COUNT)], ("mac",),
+        [sum(map(duration, group)) for group in by_mac], first_pool="A2", a3_enabled=a3_enabled)
+    audit_name = f"ui-{FULL_UI_SHARDS + 1:02}"
+    first, audits, second = [], [], []
+    for group, route in zip(by_mac, routes):
+        routed = [{**row, "provider": route["provider"], "pool_slot": route["pool_slot"]} for row in group]
+        audits.extend(row for row in routed if row["shard"] == audit_name)
+        longer, shorter = sorted((row for row in routed if row["shard"] != audit_name), key=order)
+        first.append(longer)
+        second.append(shorter)
+    # Pool labels express eligibility. Start order and physical Macs remain the runner's choice.
+    return sorted(first, key=order) + audits + sorted(second, key=order)
 
 
 def route_consumers(rows, seconds, a3_enabled, fixture_load=None):
@@ -105,7 +135,12 @@ def main():
         fixture_load = None
         if provider == 'github' and scope == 'full' and os.environ.get('SCHEDULE_WITH_FIXTURES') == 'true':
             fixture_load = fixture_lane_seconds(a3_enabled)
-        consumers = route_consumers(consumers, seconds, a3_enabled, fixture_load)
+        paired = all('planning_lane' in selected['shards'][row['shard']] for row in consumers)
+        if (paired and provider == 'github' and scope == 'full' and not fixture_load
+                and os.environ.get('RUNNER_ENVIRONMENT') == 'self-hosted'):
+            consumers = route_paired_consumers(consumers, selected['shards'], a3_enabled)
+        else:
+            consumers = route_consumers(consumers, seconds, a3_enabled, fixture_load)
         if provider == 'circleci':
             delegated = {'ui-01', 'ui-02', 'ui-03'}
             expected = {f'ui-{i:02}' for i in range(1, FULL_UI_SHARDS + 2)}

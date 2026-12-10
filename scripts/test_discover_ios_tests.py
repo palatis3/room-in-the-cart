@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from discover_ios_tests import discover
+from plan_ios_tests import FULL_UI_SHARDS
 
 
 SIMULATOR = "8C9F4118-331E-4250-B1FC-194972BA6726"
@@ -25,7 +26,7 @@ ERROR = (
 
 
 def encoded(errors=(), model=True, disabled=()):
-    enabled = [f"RoomInTheCartUITests/Journey/testCase{i}()" for i in range(11)]
+    enabled = [f"RoomInTheCartUITests/Journey/testCase{i}()" for i in range(FULL_UI_SHARDS)]
     if model:
         enabled.append("RoomInTheCartTests/Models/testCase()")
     return json.dumps({"errors": list(errors), "values": [{
@@ -103,7 +104,7 @@ class DiscoverTests(unittest.TestCase):
         self.assertEqual((self.diagnostics / "attempt-1.json").read_bytes(), failed)
         self.assertEqual((self.diagnostics / "attempt-2.json").read_bytes(), encoded())
         self.assertEqual((self.plan / "test-enumeration.json").read_bytes(), encoded())
-        self.assertEqual(len(json.loads((self.plan / "manifest.json").read_bytes())["include"]), 12)
+        self.assertEqual(len(json.loads((self.plan / "manifest.json").read_bytes())["include"]), FULL_UI_SHARDS + 1)
 
     def test_other_errors_and_bad_inventories_never_trigger_recovery(self):
         for inventory in (

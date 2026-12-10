@@ -9,7 +9,7 @@ import unittest
 
 from check_ci_workflows import parse_workflow
 from plan_ios_tests import ACCESSIBILITY_AUDIT, DURATIONS_PATH, make_plan, selector, write_plan
-from select_ios_core_work import DINNER, select_work
+from select_ios_core_work import DINNER, fixture_lane_seconds, route_consumers, select_work
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ['RoomInTheCartTests/ModelTests/testOne()', 'RoomInTheCartTests/ModelTests/testTwo()']
@@ -25,7 +25,7 @@ class SelectCoreWorkTests(unittest.TestCase):
         original = copy.deepcopy(INVENTORY)
         full, selected = select_work(INVENTORY, DURATIONS, 'workflow_dispatch', 'dinner')
         self.assertEqual(INVENTORY, original)
-        self.assertEqual(full, make_plan(INVENTORY, DURATIONS, 11))
+        self.assertEqual(full, make_plan(INVENTORY, DURATIONS))
         self.assertEqual(selected['shards']['models'], full['shards']['models'])
         self.assertEqual(selected['shards']['ui-01']['test_identifiers'], sorted(DINNER))
         self.assertEqual(selected['include'], [
@@ -63,7 +63,7 @@ class SelectCoreWorkTests(unittest.TestCase):
     def test_actual_cli_preserves_full_evidence_and_writes_exact_selection_once(self):
         with tempfile.TemporaryDirectory() as folder:
             plan_dir, output = Path(folder) / 'plan', Path(folder) / 'output'
-            full = make_plan(INVENTORY, DURATIONS, 11)
+            full = make_plan(INVENTORY, DURATIONS)
             write_plan(full, plan_dir)
             (plan_dir / 'test-enumeration.json').write_text(json.dumps(INVENTORY))
             command = [sys.executable, str(ROOT / 'scripts/select_ios_core_work.py'),
@@ -106,20 +106,21 @@ class SelectCoreWorkTests(unittest.TestCase):
     def test_full_cli_keeps_compiled_plan_and_only_reassigns_reviewed_consumers(self):
         with tempfile.TemporaryDirectory() as folder:
             plan_dir, output = Path(folder) / 'plan', Path(folder) / 'output'
-            full = make_plan(INVENTORY, DURATIONS, 11)
+            full = make_plan(INVENTORY, DURATIONS)
             write_plan(full, plan_dir)
             (plan_dir / 'test-enumeration.json').write_text(json.dumps(INVENTORY))
             original = {p.name: p.read_bytes() for p in plan_dir.iterdir()}
             result = subprocess.run([sys.executable, str(ROOT / 'scripts/select_ios_core_work.py'),
                                      '--plan-dir', str(plan_dir), '--github-output', str(output)],
                                     env={**os.environ, 'GITHUB_EVENT_NAME': 'pull_request',
-                                         'REQUESTED_IOS_SCOPE': 'full', 'RITC_BITRISE_A3_ENABLED': ''}, capture_output=True, text=True)
+                                         'REQUESTED_IOS_SCOPE': 'full', 'RUNNER_ENVIRONMENT': 'github-hosted',
+                                         'SCHEDULE_WITH_FIXTURES': '', 'RITC_BITRISE_A3_ENABLED': ''}, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             outputs = dict(line.split('=', 1) for line in output.read_text().splitlines())
             self.assertEqual(outputs['model_count'], str(len(MODELS)))
             consumers = json.loads(outputs['matrix'])['include']
-            self.assertEqual(full['shards']['ui-12']['test_identifiers'], [ACCESSIBILITY_AUDIT])
-            self.assertEqual([r['expected_count'] for r in consumers if r['shard'] == 'ui-12'], [1])
+            self.assertEqual(full['shards']['ui-13']['test_identifiers'], [ACCESSIBILITY_AUDIT])
+            self.assertEqual([r['expected_count'] for r in consumers if r['shard'] == 'ui-13'], [1])
             original_ui = [row for row in full['include'] if row['shard'] != 'models']
             original_ui.sort(key=lambda row: (-full['shards'][row['shard']]['estimated_seconds'], row['shard']))
             def test_selection(row):
@@ -145,13 +146,71 @@ class SelectCoreWorkTests(unittest.TestCase):
             enabled = subprocess.run([sys.executable, str(ROOT / 'scripts/select_ios_core_work.py'),
                                       '--plan-dir', str(plan_dir), '--github-output', str(output)],
                                      env={**os.environ, 'GITHUB_EVENT_NAME': 'pull_request', 'REQUESTED_IOS_SCOPE': 'full',
-                                          'RITC_BITRISE_A3_ENABLED': 'true'}, capture_output=True, text=True)
+                                          'RITC_BITRISE_A3_ENABLED': 'true', 'RUNNER_ENVIRONMENT': 'github-hosted',
+                                          'SCHEDULE_WITH_FIXTURES': ''}, capture_output=True, text=True)
             self.assertEqual(enabled.returncode, 0, enabled.stderr)
             outputs = dict(line.split('=', 1) for line in output.read_text().splitlines())
             a3_consumers = json.loads(outputs['matrix'])['include']
             self.assertEqual([test_selection(row) for row in a3_consumers], [test_selection(row) for row in consumers])
-            self.assertEqual(sum(row['provider'] == 'bitrise-A3' for row in a3_consumers), 6)
+            self.assertEqual({r['pool_slot'] for r in a3_consumers if r['provider'] == 'bitrise-A3'}, set(range(6)))
             self.assertEqual({p.name: p.read_bytes() for p in plan_dir.iterdir()}, original)
+
+    def test_self_hosted_full_cli_pairs_macs_and_adapts_to_loaded_fixture_pools(self):
+        full = make_plan(INVENTORY, DURATIONS)
+        shards = full['shards']
+        rows = full['include'][1:]
+        with tempfile.TemporaryDirectory() as folder:
+            plan_dir, output = Path(folder) / 'plan', Path(folder) / 'output'
+            write_plan(full, plan_dir)
+            (plan_dir / 'test-enumeration.json').write_text(json.dumps(INVENTORY))
+            for fixtures in (False, True):
+                for a3 in (False, True):
+                    with self.subTest(fixtures=fixtures, a3=a3):
+                        result = subprocess.run(
+                            [sys.executable, str(ROOT / 'scripts/select_ios_core_work.py'),
+                             '--plan-dir', str(plan_dir), '--github-output', str(output)],
+                            env={**os.environ, 'GITHUB_EVENT_NAME': 'pull_request', 'IOS_PROVIDER': 'github',
+                                 'REQUESTED_IOS_SCOPE': 'full', 'RUNNER_ENVIRONMENT': 'self-hosted',
+                                 'RITC_BITRISE_A3_ENABLED': str(a3).lower(),
+                                 'SCHEDULE_WITH_FIXTURES': str(fixtures).lower()}, text=True, capture_output=True)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        outputs = dict(line.split('=', 1) for line in output.read_text().splitlines())
+                        actual = json.loads(outputs['matrix'])['include']
+                        self.assertCountEqual([{k: r[k] for k in rows[0]} for r in actual], rows)
+                        if fixtures:
+                            seconds = [shards[row['shard']]['estimated_seconds'] for row in rows]
+                            expected = route_consumers(rows, seconds, a3, fixture_lane_seconds(a3))
+                            self.assertEqual(actual, expected)
+                            continue
+                        self.assertEqual(actual[6]['shard'], 'ui-13')
+                        self.assertEqual({shards[r['shard']]['planning_lane'] for r in actual[:6]}, set(range(6)))
+                        self.assertEqual({shards[r['shard']]['planning_lane'] for r in actual[7:]}, set(range(6)))
+                        self.assertEqual(len({(r['provider'], r['pool_slot']) for r in actual}), 6)
+                        for mac in range(6):
+                            group = [r for r in actual if shards[r['shard']]['planning_lane'] == mac]
+                            self.assertEqual(len({(r['provider'], r['pool_slot']) for r in group}), 1)
+                        self.assertEqual(any(r['provider'] == 'bitrise-A3' for r in actual), a3)
+
+    def test_small_compiled_inventory_falls_back_and_keeps_the_dedicated_audit(self):
+        inventory = copy.deepcopy(INVENTORY)
+        inventory['values'][0]['enabledTests'].remove({'identifier': OTHER_UI[0]})
+        full = make_plan(inventory, DURATIONS)
+        with tempfile.TemporaryDirectory() as folder:
+            plan_dir, output = Path(folder) / 'plan', Path(folder) / 'output'
+            write_plan(full, plan_dir)
+            (plan_dir / 'test-enumeration.json').write_text(json.dumps(inventory))
+            result = subprocess.run(
+                [sys.executable, str(ROOT / 'scripts/select_ios_core_work.py'),
+                 '--plan-dir', str(plan_dir), '--github-output', str(output)],
+                env={**os.environ, 'GITHUB_EVENT_NAME': 'push', 'IOS_PROVIDER': 'github',
+                     'REQUESTED_IOS_SCOPE': 'full', 'RUNNER_ENVIRONMENT': 'self-hosted',
+                     'SCHEDULE_WITH_FIXTURES': ''}, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            outputs = dict(line.split('=', 1) for line in output.read_text().splitlines())
+            actual = json.loads(outputs['matrix'])['include']
+            self.assertEqual(full['shards']['ui-13']['test_identifiers'], [ACCESSIBILITY_AUDIT])
+            self.assertFalse(any('planning_lane' in s for s in full['shards'].values()))
+            self.assertCountEqual([row['shard'] for row in actual], [r['shard'] for r in full['include'][1:]])
 
     def test_circleci_consumer_checks_full_shard_membership_before_running_its_selection(self):
         shell = (ROOT / 'scripts/circle_ios_test.sh').read_text()
