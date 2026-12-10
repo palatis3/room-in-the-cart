@@ -6922,9 +6922,10 @@ import XCTest
             let target = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
             revealScrollableContent(target, initiallyUpward: initiallyUpward)
         }
-        func tapDinnerControl(_ target: XCUIElement, initiallyUpward: Bool = true) {
-            revealScrollableContent(target, initiallyUpward: initiallyUpward)
-            target.tap()
+        let editReview = app.navigationBars[copy("Dinner idea", "Idea para cenar")].buttons["dinnerReviewEdit"]
+        func openReview() {
+            tapVisibleFormRow(app.buttons["ledgerReviewDinner"], marker: "DINNER_REVIEW_TAP")
+            XCTAssertTrue(editReview.waitForExistence(timeout: 8), "Review should open with an Edit action.")
         }
         launch(reset: true, spanish: spanish)
         tap(app.tabBars.buttons[copy("Dinners", "Cenas")])
@@ -6951,7 +6952,7 @@ import XCTest
         // An unknown ingredient quantity is reviewable, but the domain forbids acceptance.
         fill(" ", into: amountID, replacing: true, requireDone: true, useVisibleCenter: true, expectedPriorValue: originalAmount,
              focusedDoneEvidence: (copy("Dinner idea", "Idea para cenar"), copy("Done", "Listo"), "Dinner-idea-Done-cleared-amount", copy("Dinner ideas", "Ideas para cenar"), .center))
-        tapDinnerControl(element("ledgerReviewDinner"))
+        openReview()
         let unknownQuantity = copy("Review unknown ingredient quantities", "Revisa las cantidades de ingredientes desconocidas")
         assertReviewedText(unknownQuantity, initiallyUpward: false)
         let accept = element("dinnerAcceptIdea")
@@ -6971,7 +6972,6 @@ import XCTest
         XCTAssertFalse(app.staticTexts[copy("Dinner saved. Choose it separately to add grocery needs.", "Cena guardada. Elígela por separado para agregar sus necesidades de compra.")].exists)
         assertReviewedText(unknownQuantity, initiallyUpward: false)
         // Long reviews keep the same editing action available in the navigation bar.
-        let editReview = app.navigationBars[copy("Dinner idea", "Idea para cenar")].buttons["dinnerReviewEdit"]
         XCTAssertTrue(editReview.exists && editReview.isHittable)
         XCTAssertEqual(editReview.label, copy("Edit", "Editar"))
         XCTAssertEqual(editReview.elementType, .button)
@@ -6980,7 +6980,7 @@ import XCTest
         XCTAssertFalse(editReview.exists)
         fill(originalAmount, into: amountID, replacing: true, requireDone: true, useVisibleCenter: true, initiallyUpward: false, expectedPriorValue: " ",
              focusedDoneEvidence: (copy("Dinner idea", "Idea para cenar"), copy("Done", "Listo"), "Dinner-idea-Done-restored-amount", copy("Dinner ideas", "Ideas para cenar"), .top))
-        tapDinnerControl(element("ledgerReviewDinner"))
+        openReview()
         // Check the upper review facts before descending to the acceptance row.
         assertReviewedText(copy("Bean and cabbage wraps", "Tortillas rellenas de frijoles y repollo"), initiallyUpward: false)
         assertReviewedText(copy("Shredded cabbage", "Repollo rallado"))
