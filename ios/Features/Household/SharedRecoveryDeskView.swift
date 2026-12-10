@@ -82,8 +82,7 @@ struct SharedRecoveryDeskView: View {
                     }.accessibilityIdentifier("recovery.fallbackLibrary")
                     if !meals.isEmpty {
                         Text(sharedRecoveryText("Enter a replacement yourself"))
-                            .font(.system(.title3, design: .serif, weight: .semibold))
-                            .foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                            .marketJournalTitle(.title3)
                     }
                 }
                 ForEach(meals) { meal in

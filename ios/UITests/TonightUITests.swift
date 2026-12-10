@@ -1286,7 +1286,14 @@ import XCTest
         let saved = app.descendants(matching: .any).matching(identifier: "dinner.schedule.saved")
             .matching(NSPredicate(format: "label == %@", "Dinner changes saved.")).firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 6))
-        XCTAssertTrue(app.navigationBars["Dinner"].waitForExistence(timeout: 6))
+        let dinnerBar = app.navigationBars["Dinner"]
+        XCTAssertTrue(dinnerBar.waitForExistence(timeout: 6))
+        if maximumText {
+            XCTAssertGreaterThanOrEqual(saved.frame.minY, dinnerBar.frame.maxY - 1,
+                                        "The saved confirmation should open below the navigation bar.")
+            XCTAssertLessThanOrEqual(saved.frame.maxY, app.windows.firstMatch.frame.maxY,
+                                     "The full confirmation should be visible before scrolling the receipt.")
+        }
         let closeReceipt = app.buttons["dinner.schedule.closeReceipt"]
         XCTAssertTrue(closeReceipt.waitForExistence(timeout: 6))
         XCTAssertEqual(closeReceipt.label, "Done")

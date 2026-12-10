@@ -283,7 +283,7 @@ struct PutawayHistoryDetail: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        List {
+        JournalList {
             if model.canEdit, let state = model.snapshot?.state {
                 ReviewedReceiptHeading(header: header).listRowBackground(Theme.surface)
                 if !isReadOnly, pageState == state, model.permitsReceiptCopy(header), !rows.isEmpty {
@@ -320,7 +320,7 @@ struct PutawayHistoryDetail: View {
                 }
             }
         }
-        .workingSurface().privacySensitive()
+        .privacySensitive()
         .navigationTitle(putawayText("Receipt decisions"))
         .sheet(item: $copyScope) { scope in
             NavigationStack {

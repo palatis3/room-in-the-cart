@@ -197,7 +197,7 @@ struct CheckOneChangeView: View {
     private func changeField(_ title: String, _ value: Binding<String>, id: String, money: Bool = false) -> some View {
         WorkingField(title, onTitleTap: { field = id }) {
             TextField("", text: value)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(WorkingInputStyle())
                 .keyboardType(money ? .decimalPad : .default)
                 .focused($field, equals: id)
                 .accessibilityIdentifier("oneChange." + id)

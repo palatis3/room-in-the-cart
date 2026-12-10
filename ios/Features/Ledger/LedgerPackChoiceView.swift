@@ -296,7 +296,7 @@ struct LedgerAtHomePlanView: View {
 
     var body: some View {
         let notice = reviewNotice
-        List {
+        JournalList {
             PickupSaveStatus(model: model)
             Section {
                 Text(ledgerText(notice == nil
@@ -325,6 +325,6 @@ struct LedgerAtHomePlanView: View {
             if let ledger {
                 NavigationLink(ledgerText("Review ingredient and purchase needs")) { LedgerHomeView(model: ledger) }
             }
-        }.workingSurface().navigationTitle(ledgerText("Use-at-home plan"))
+        }.navigationTitle(ledgerText("Use-at-home plan"))
     }
 }

@@ -282,7 +282,8 @@ private struct ShareComposerView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     if let saved = model.completion {
                         Text(saved.title)
-                            .font(.title.bold()).accessibilityAddTraits(.isHeader)
+                            .font(.system(.title, design: .serif, weight: .semibold))
+                            .accessibilityAddTraits(.isHeader)
                             .accessibilityFocused($completionFocused)
                             .accessibilityIdentifier("share.review.ready")
                         if let name = saved.displayName {
@@ -306,14 +307,21 @@ private struct ShareComposerView: View {
                         alternateActions
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
+                .frame(maxWidth: 560, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if pinsSave {
-                    primaryAction.padding(.horizontal, 20).padding(.vertical, 8)
+                    primaryAction
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: 560)
                         .frame(maxWidth: .infinity)
                         .background(Color("surface"))
+                        .overlay(alignment: .top) {
+                            Rectangle().fill(Color("divider")).frame(height: 1).accessibilityHidden(true)
+                        }
                 }
             }
             .scrollDismissesKeyboard(.interactively)
@@ -363,7 +371,7 @@ private struct ShareComposerView: View {
                 .privacySensitive()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
-                .background(Color("canvas"), in: RoundedRectangle(cornerRadius: 6))
+                .background(Color("canvas"), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             Text(SurfaceCopy.text("Open Import a recipe link in Room in the Cart to review this link within seven days."))
         } else {
             Text(SurfaceCopy.text("Open Shop, then Shared grocery drafts, within seven days. Choose a shopping list and review the text before adding groceries."))
@@ -372,16 +380,17 @@ private struct ShareComposerView: View {
 
     private var textReview: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(SurfaceCopy.text("Review text")).font(.headline)
+            Text(SurfaceCopy.text("Review text")).font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color("secondary"))
                 .accessibilityHidden(true)
             TextEditor(text: $model.edited)
                 .focused($editing)
                 .scrollContentBackground(.hidden)
                 .padding(6)
                 .frame(minHeight: 120)
-                .background(Color("canvas"), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color("surface"), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .strokeBorder(Color(editing ? "focus" : "control_edge"), lineWidth: editing ? 2 : 1)
                         .allowsHitTesting(false)
                 }

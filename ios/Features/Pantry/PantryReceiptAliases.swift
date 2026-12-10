@@ -85,7 +85,7 @@ struct PantryReceiptAliasList: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        List {
+        JournalList {
             Section {
                 Text(pantryText("Saved spellings are private to your profile on this device and are excluded from pantry recovery copies."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -113,7 +113,7 @@ struct PantryReceiptAliasList: View {
                 }.listRowBackground(Theme.surface)
             }
         }
-        .workingSurface()
+
         .privacySensitive()
         .navigationTitle(pantryText("Saved receipt spellings"))
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(pantryText("Done")) { dismiss() }.disabled(saving) } }

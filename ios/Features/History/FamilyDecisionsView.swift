@@ -221,11 +221,18 @@ private struct FamilyDecisionServiceView: View {
                     Picker(fd("Decision type"), selection: $draft.kind) {
                         ForEach(FamilyDecisionKind.allCases, id: \.self) { Text(decisionKind($0)).tag($0) }
                     }
-                    TextField(fd("Dish"), text: input(\.dish))
-                    TextField(fd("Product"), text: input(\.product))
-                    TextField(fd("Occasion"), text: input(\.occasion))
-                    TextField(fd("What was decided?"), text: $draft.decision, axis: .vertical)
-                    TextField(fd("Observed outcome, if known"), text: input(\.outcome), axis: .vertical)
+                    Group {
+                        WorkingField(fd("Dish")) { TextField("", text: input(\.dish)) }
+                        WorkingField(fd("Product")) { TextField("", text: input(\.product)) }
+                        WorkingField(fd("Occasion")) { TextField("", text: input(\.occasion)) }
+                        WorkingField(fd("What was decided?")) {
+                            TextField("", text: $draft.decision, axis: .vertical)
+                        }
+                        WorkingField(fd("Observed outcome, if known")) {
+                            TextField("", text: input(\.outcome), axis: .vertical)
+                        }
+                    }
+                    .textFieldStyle(WorkingInputStyle())
                     Text(fd("Leave the outcome blank until someone observes what happened."))
                     Text(fd("Enter at least one dish, product or occasion. Each label allows 120 characters. Decision and outcome allow 500 each.")).font(.footnote)
                     Button(fd("Review shared decision")) {

@@ -151,7 +151,7 @@ struct PickupArrivalView: View {
                 } else {
                     WorkingField(pTr("Actual item name")) {
                         TextField("", text: $entry.item)
-                            .textFieldStyle(.roundedBorder)
+                            .textFieldStyle(WorkingInputStyle())
                             .focused($focused, equals: .item)
                     }
                     quantityField(pTr("Physical amount received"), text: $entry.received, field: .received)
@@ -238,7 +238,7 @@ struct PickupArrivalView: View {
                 .font(.subheadline)
                 .accessibilityHidden(true)
             TextField(title, text: text, prompt: Text(verbatim: ""))
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(WorkingInputStyle())
                 .keyboardType(.numbersAndPunctuation)
                 .accessibilityLabel(Text(verbatim: title))
                 .focused($focused, equals: field)

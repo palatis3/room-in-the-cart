@@ -4968,9 +4968,10 @@ import XCTest
                 let screen = try app.snapshot()
                 let field = reviewedField(named: name, in: screen)
                 let area = scrollableArea(from: screen)
+                let viewport = area.insetBy(dx: 0, dy: 12)
                 let frame = field?.frame ?? .zero
                 let center = CGPoint(x: frame.midX, y: frame.midY)
-                if let field, !frame.isEmpty, area.insetBy(dx: 0, dy: 12).contains(center) {
+                if let field, !frame.isEmpty, viewport.contains(center) {
                     let identity = field.identifier.isEmpty ? name : field.identifier
                     if app.textFields.matching(identifier: identity).firstMatch.isHittable {
                         // Resolve the native field once. Element-relative taps and typing
@@ -4981,8 +4982,12 @@ import XCTest
                     }
                 }
                 if attempt < 24 {
+                    // A fling can carry a located field from behind the keyboard
+                    // to behind the navigation bar. Release a measured drag at rest.
+                    let distance = !frame.isEmpty && !viewport.contains(center)
+                        ? abs(center.y - area.midY) : nil
                     scrollContent(upward: frame.isEmpty ? attempt < 12 : center.y > area.midY,
-                                  area: area, bounds: screen.frame)
+                                  area: area, bounds: screen.frame, positioningDistance: distance)
                 }
             }
             XCTFail("No visible center for reviewed field: \(name)")

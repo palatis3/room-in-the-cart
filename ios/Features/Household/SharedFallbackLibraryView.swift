@@ -5,8 +5,7 @@ struct SharedFallbackRecipeFacts: View {
     let recipe: SharedFallbackRecipe
     var body: some View {
         Section {
-            Text(verbatim: recipe.title).font(.system(.title2, design: .serif, weight: .semibold))
-                .foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            Text(verbatim: recipe.title).marketJournalTitle(.title2)
             LabeledContent(ht("Portions"), value: String(recipe.portions))
             LabeledContent(fallbackText("Total preparation minutes"), value: recipe.elapsedMinutes.map(String.init) ?? ht("Unknown"))
             LabeledContent(sharedRecoveryText("Required lead time in minutes"), value: recipe.requiredLeadMinutes.map(String.init) ?? ht("Unknown"))

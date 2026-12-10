@@ -389,7 +389,7 @@ struct TonightEntry: View {
     }
 
     private var pantrySetupContent: some View {
-        List {
+        JournalList {
             if pantryDiscovery {
                 discoveryList(catalogOnly: true)
             } else {
@@ -405,7 +405,7 @@ struct TonightEntry: View {
                     }.listRowBackground(Theme.surface)
                 }
             }
-        }.workingSurface()
+        }
     }
 
     private var scrollableRecipeContent: some View {
@@ -463,7 +463,7 @@ struct TonightEntry: View {
                             if rows.isEmpty { Text(dinnerText("No dinner planned")).font(.title2.weight(.semibold)) }
                             ForEach(rows) { meal in
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(verbatim: meal.title).font(.system(.title2, design: .serif, weight: .semibold))
+                                    Text(verbatim: meal.title).font(Theme.editorialFont(.title2))
                                     Text(verbatim: meal.pickup).font(.body).foregroundStyle(Theme.secondary)
                                 }.accessibilityElement(children: .combine)
                             }
@@ -477,7 +477,7 @@ struct TonightEntry: View {
     }
 
     private var content: some View {
-        List {
+        JournalList {
             Group {
                 if let message {
                     Section {
@@ -520,7 +520,7 @@ struct TonightEntry: View {
                 }
                 Section { LedgerSaveStatus(model: ledger) }
             }.listRowBackground(Theme.surface)
-        }.listStyle(.insetGrouped).workingSurface()
+        }.listStyle(.insetGrouped)
     }
 
     @ViewBuilder private var recipeBrowser: some View {
@@ -550,7 +550,7 @@ struct TonightEntry: View {
             Section {
                 RecordsRecoveryLink(accessibilityID: "tonight.records")
                 NavigationLink(tonightText("About pantry matches")) {
-                    List {
+                    JournalList {
                         preferencesLink
                         mealHelp
                         privacyFacts
@@ -947,7 +947,7 @@ struct TonightEntry: View {
     @ViewBuilder private var dinnerChoice: some View {
         if let preview {
             Section(tonightText("Review dinner choice")) {
-                Text(preview.recipe.title).font(.system(.title2, design: .serif, weight: .semibold))
+                Text(preview.recipe.title).font(Theme.editorialFont(.title2))
                     .id(ChoiceSection.review)
                     .accessibilityFocused($focusedSection, equals: .review)
                 Text(verbatim: ledger.workspace.shops.first { $0.id == preview.preview.proposal.shopID }
@@ -986,7 +986,7 @@ struct TonightEntry: View {
             }
         } else if let choosing {
             Section(tonightText("Choose a destination")) {
-                Text(choosing.title).font(.system(.title2, design: .serif, weight: .semibold))
+                Text(choosing.title).font(Theme.editorialFont(.title2))
                     .id(ChoiceSection.destination)
                     .accessibilityFocused($focusedSection, equals: .destination)
                 Picker(tonightText("Pickup"), selection: $destination) {
@@ -1243,7 +1243,7 @@ struct TonightEntry: View {
             }
         } label: {
             VStack(alignment: .leading, spacing: 5) {
-                Text(review.recipe.title).font(.system(.title3, design: .serif, weight: .semibold))
+                Text(review.recipe.title).font(Theme.editorialFont(.title3))
                 if let lot = model.selectedLot, let use = review.projectedUse(from: lot) {
                     Text(String(format: tonightText("Would use %1$@ of %2$@ available"), locale: Locale.current,
                                 amountText(use.used.amount), mealBatchQuantity(lot.usable)))

@@ -137,7 +137,7 @@ private struct ReceiptRestockEditor: View {
     private var target: ShoppingLedger? { choices.first { $0.id == destination } }
 
     var body: some View {
-        Form {
+        WorkingForm {
             if authorized(), let savedTo {
                 Section {
                     Label(String(format: restockText("Added to %@"), listLabel(savedTo)), systemImage: "checkmark.circle")
@@ -202,7 +202,7 @@ private struct ReceiptRestockEditor: View {
             }
             if savedTo != nil, authorized(), let problem { Text(problem).foregroundStyle(Theme.warning) }
         }
-        .privacySensitive().workingSurface().navigationTitle(restockText("Shop again"))
+        .privacySensitive().navigationTitle(restockText("Shop again"))
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(pantryText(savedTo == nil && preview?.additions.isEmpty != true ? "Cancel" : "Done")) { dismiss() }.disabled(applying) } }
         .interactiveDismissDisabled(applying)
         .task { await load() }

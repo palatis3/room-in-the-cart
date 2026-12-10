@@ -58,14 +58,18 @@ import SwiftUI
                 WorkingForm {
                     Section {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text(verbatim: title).marketJournalTitle()
-                                .fixedSize(horizontal: false, vertical: true)
-                            if !yieldText.isEmpty { Text(verbatim: yieldText).foregroundStyle(Theme.secondary) }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(verbatim: title).marketJournalTitle()
+                                    .fixedSize(horizontal: false, vertical: true)
+                                if !yieldText.isEmpty {
+                                    Text(verbatim: yieldText).font(.subheadline).foregroundStyle(Theme.secondary)
+                                }
+                            }
                             if let step {
                                 stepHeader
                                 ProgressView(value: Double(index + 1), total: Double(steps.count))
                                     .tint(Theme.action).accessibilityHidden(true)
-                                Text(verbatim: step.instruction).font(.title2).textSelection(.enabled)
+                                Text(verbatim: step.instruction).font(.title2).lineSpacing(3).textSelection(.enabled)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .accessibilityFocused($instructionFocused)
                                     .accessibilityIdentifier("cooking.instruction")
@@ -276,17 +280,17 @@ import SwiftUI
                             if position == index { Image(systemName: "arrow.forward.circle.fill").accessibilityHidden(true) }
                             Text(String(format: recordsText("Step %lld"), Int64(position + 1)))
                         }
-                        .font(.headline)
+                        .font(.subheadline.weight(.semibold)).monospacedDigit()
                         .foregroundStyle(position == index ? Theme.onSelection : Theme.action)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(position == index ? Theme.selection : Color.clear, in: RoundedRectangle(cornerRadius: 7))
-                        Text(verbatim: steps[position].instruction).foregroundStyle(Theme.ink)
+                        Text(verbatim: steps[position].instruction)
+                            .foregroundStyle(position == index ? Theme.onSelection : Theme.ink)
                     }
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
+                .listRowBackground(position == index ? Theme.selection : Theme.surface)
                 .accessibilityAddTraits(position == index ? .isSelected : [])
                 .accessibilityIdentifier("cooking.step.\(position)")
             }
@@ -306,7 +310,7 @@ import SwiftUI
                                                  : AnyLayout(HStackLayout())
         return layout {
             Text(String(format: recordsText("Step %lld of %lld"), Int64(index + 1), Int64(steps.count)))
-                .font(.headline).monospacedDigit()
+                .font(.subheadline.weight(.semibold)).monospacedDigit()
                 .foregroundStyle(Theme.onSelection)
                 .padding(.horizontal, 9).padding(.vertical, 5)
                 .background(Theme.selection, in: RoundedRectangle(cornerRadius: 7))

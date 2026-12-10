@@ -21,10 +21,10 @@ struct LedgerMealsView: View {
         (model.shop?.mealOccurrences ?? []).filter { $0.removedAt == nil && (showHidden || !$0.isHidden) }
     }
     var body: some View {
-        List {
+        JournalList {
             Section {
                 Text(ledgerText("Choose dinner now. Pick a night when you're ready."))
-                    .font(.title2.bold())
+                    .marketJournalTitle(.title2)
                 if let shop = model.shop {
                     Text(ledgerFormat("For pickup: %@", shop.title)).foregroundStyle(Theme.secondary)
                     Button(ledgerText("Add a dinner for this pickup")) { sheet = .manual }
@@ -68,7 +68,7 @@ struct LedgerMealsView: View {
                 Section { Toggle(ledgerText("Show hidden dinners"), isOn: $showHidden) }
             }
             Section { LedgerSaveStatus(model: model) }
-        }.listStyle(.insetGrouped).workingSurface()
+        }.listStyle(.insetGrouped)
             .task { await model.open() }
             .sheet(item: $sheet) { destination in
                 NavigationStack {
@@ -291,10 +291,10 @@ private struct LedgerOccurrenceView: View {
     private var shop: ShoppingLedger? { model.workspace.shops.first { $0.id == shopID } }
     private var meal: MealOccurrence? { shop?.mealOccurrences.first { $0.id == occurrenceID } }
     var body: some View {
-        List {
+        JournalList {
             if let shop, let meal {
                 Section {
-                    Text(meal.title).font(.title2.bold())
+                    Text(meal.title).marketJournalTitle(.title2)
                     Text(ledgerFormat("Servings: %@", amountText(meal.servings)))
                     Text(meal.scheduledDay.map(ledgerMealDay) ?? ledgerText("Unscheduled"))
                     if !meal.notes.isEmpty { Text(meal.notes) }
@@ -343,7 +343,7 @@ private struct LedgerOccurrenceView: View {
                 if meal.removedAt != nil { Text(ledgerText("This dinner was removed. Other dinners and protected needs remain saved.")) }
             }
             LedgerSaveStatus(model: model)
-        }.scrollDismissesKeyboard(.interactively).workingSurface().navigationTitle(ledgerText("Dinner details"))
+        }.scrollDismissesKeyboard(.interactively).navigationTitle(ledgerText("Dinner details"))
             .sheet(isPresented: $editingDate) {
                 if let shop, let meal { NavigationStack { LedgerMealDateView(model: model, shop: shop, meal: meal) } }
             }

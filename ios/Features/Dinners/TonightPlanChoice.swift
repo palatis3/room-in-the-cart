@@ -325,7 +325,7 @@ struct SavedDinnerHandoffView: View {
                 Section {
                     Label(review.plansDinner ? dinnerText(isTonight(review) ? "Dinner planned for tonight" : "Dinner planned") : dinnerText("Groceries added"), systemImage: "checkmark.circle.fill")
                         .foregroundStyle(Theme.onSelection).font(.headline).accessibilityIdentifier("dinner.handoff.saved")
-                    Text(verbatim: recipe.title).font(.system(.title2, design: .serif, weight: .semibold))
+                    Text(verbatim: recipe.title).font(Theme.editorialFont(.title2))
                     if let day = review.plannedDay, let count = review.plannedServings {
                         Text(planSummary(day, count))
                     }
@@ -379,7 +379,7 @@ struct SavedDinnerHandoffView: View {
                 Text(dinnerText("This grocery detail is unavailable."))
             } else {
                 Section {
-                    Text(verbatim: recipe.title).font(.system(.title2, design: .serif, weight: .semibold))
+                    Text(verbatim: recipe.title).font(Theme.editorialFont(.title2))
                     if selectingGroceries {
                         Text(dinnerFormat(pausedPlan == nil ? "Servings: %@" : "Original recipe servings: %@", amountText(recipe.servings)))
                         if let pausedPlan { backToPlan(pausedPlan) }
@@ -850,7 +850,7 @@ struct SavedDinnerHandoffView: View {
             Section {
                 Label(groceryReceiptText(status == .withdrawn ? "Addition undone" : "Saved addition"), systemImage: "checkmark.circle")
                     .font(.headline).accessibilityIdentifier("dinner.handoff.saved")
-                Text(verbatim: recipe.title).font(.system(.title2, design: .serif, weight: .semibold))
+                Text(verbatim: recipe.title).font(Theme.editorialFont(.title2))
                 Text(groceryReceiptText("Added %1$@ of %2$@ to %3$@", groceryReceiptAmount(amount, named: row.name), row.name, shop.title))
                     .accessibilityIdentifier("dinner.handoff.amount." + row.id.uuidString)
                 if savedReceipt == nil && status != .withdrawn {

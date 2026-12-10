@@ -127,7 +127,7 @@ struct TonightRecipeReview: View {
                                 .accessibilityFocused($savedHeadingFocused)
                                 .accessibilityIdentifier("tonight.recipe.saved")
                                 .id("savedHeading")
-                            Text(verbatim: savedRecipe.title).font(.system(.title, design: .serif, weight: .bold))
+                            Text(verbatim: savedRecipe.title).font(Theme.editorialFont(.title, weight: .bold))
                             fact(ledgerText("Servings"), amountText(savedRecipe.servings))
                             if let notes = retainedNotes(savedRecipe) { recipeNotes(notes) }
                             if let matchSavedRecipe {
@@ -148,7 +148,7 @@ struct TonightRecipeReview: View {
                     } else if let candidate {
                         Section {
                             editableFact(ledgerText("Dinner title"), value: candidate.title, field: "title") {
-                                Text(verbatim: candidate.title).font(.system(.title, design: .serif, weight: .bold))
+                                Text(verbatim: candidate.title).font(Theme.editorialFont(.title, weight: .bold))
                             }
                             if let template, original?.mealTemplates.contains(template) != true {
                                 Text(tonightText("This saves a reviewed Free copy. The accepted recipe and previously chosen dinners keep their original facts."))
@@ -212,8 +212,7 @@ struct TonightRecipeReview: View {
                                 .focused($focusedInput, equals: "pastedSource")
                                 .frame(minHeight: 144)
                                 .padding(8)
-                                .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 10))
-                                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.controlEdge).allowsHitTesting(false) }
+                                .modifier(WorkingInputBorder(isFocused: focusedInput == "pastedSource"))
                                 .accessibilityLabel(dinnerText("Recipe text"))
                                 .accessibilityIdentifier("dinner.recipe.sourceText")
                             if focusedInput != "pastedSource" { reviewPasteButton(scroll) }

@@ -162,16 +162,17 @@ struct PantryMealStatusView: View {
         }
         VStack(alignment: .leading, spacing: 6) {
             Label(pantryMealStatus(idea), systemImage: symbol)
-                .font(.headline)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ready ? Theme.onSelection : Theme.ink)
+                .padding(.horizontal, 9).padding(.vertical, 5)
+                .background(ready ? Theme.selection : Theme.canvas, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             if let idea {
                 ForEach(Array(pantryCardEvidence(idea).enumerated()), id: \.offset) { _, line in
-                    Text(verbatim: line).font(.subheadline)
+                    Text(verbatim: line).font(.subheadline).foregroundStyle(Theme.secondary)
                 }
             }
         }
-        .foregroundStyle(ready ? Theme.onSelection : Theme.ink)
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(ready ? Theme.selection : Theme.canvas, in: RoundedRectangle(cornerRadius: 12))
+        .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }
@@ -198,10 +199,10 @@ struct PantryMealIdeaRow: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(verbatim: recipe.title).font(.system(.title3, design: .serif, weight: .semibold))
+                    Text(verbatim: recipe.title).font(Theme.editorialFont(.title3))
                         .foregroundStyle(Theme.ink).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.action).accessibilityHidden(true)
                 }
                 MealFacts(recipe: recipe)
@@ -261,7 +262,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
     var body: some View {
         let current = idea
         ScrollViewReader { scroll in
-            List {
+            JournalList {
                 Group {
                     if catalogOnly || current != nil {
                         Section {
@@ -361,7 +362,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                         Text(tonightText("Refresh before reviewing this match."))
                     }
                 }.listRowBackground(Theme.surface)
-            }.listStyle(.insetGrouped).workingSurface()
+            }.listStyle(.insetGrouped)
             // Preserve the List and its scroll anchor across the paired-store read.
             // Hide all previous claims and actions, including from accessibility.
             .opacity(refreshing ? 0 : 1)
@@ -954,7 +955,7 @@ private struct MealPortionEditor: View {
                             Text(verbatim: label).font(.headline)
                             TextField(pantryMealText("Enter a number or fraction"), text: $text)
                                 .focused($focused).submitLabel(.done).onSubmit { focused = false }
-                                .keyboardType(.numbersAndPunctuation).textFieldStyle(.roundedBorder)
+                                .keyboardType(.numbersAndPunctuation).textFieldStyle(WorkingInputStyle())
                                 .accessibilityLabel(Text(verbatim: label)).accessibilityIdentifier("pantryMeals.portionAmount")
                             if !text.isEmpty, measured == nil {
                                 Text(pantryMealText("Enter an amount greater than zero.")).foregroundStyle(Theme.error)

@@ -33,19 +33,37 @@ import XCTest
         return app.descendants(matching:.any).matching(identifier:id).firstMatch
     }
     private func viewport(in scrollView: XCUIElement? = nil) -> CGRect {
-        let container = scrollView ?? app.collectionViews.firstMatch
-        let bounds = container.exists ? container.frame.intersection(app.frame) : app.frame
-        let nav = (scrollView == nil ? nil : app.navigationBars.allElementsBoundByIndex.last) ?? app.navigationBars.firstMatch
-        let keyboard = app.keyboards.firstMatch
+        // The keyboard toolbar can disappear between separate existence and frame queries.
+        guard let screen = try? app.snapshot() else {
+            XCTFail("Could not measure the Guardian viewport from the accessibility tree")
+            return .zero
+        }
+        var elements: [any XCUIElementSnapshot] = []
+        var pending = [screen]
+        while let node = pending.popLast() {
+            elements.append(node)
+            pending.append(contentsOf: node.children.reversed())
+        }
+        let containerFrame: CGRect?
+        if let scrollView {
+            containerFrame = scrollView.exists ? scrollView.frame : nil
+        } else {
+            containerFrame = elements.first { $0.elementType == .collectionView }?.frame
+        }
+        let bounds = containerFrame?.intersection(screen.frame) ?? screen.frame
+        let navBars = elements.filter { $0.elementType == .navigationBar }
+        let nav = scrollView == nil ? navBars.first : navBars.last
+        let keyboard = elements.first { $0.elementType == .keyboard }
         var top = bounds.minY, bottom = bounds.maxY
-        if nav.exists, nav.frame.intersects(bounds) { top = max(top,nav.frame.maxY) }
-        if keyboard.exists { bottom = min(bottom,keyboard.frame.minY) }
+        if let nav, nav.frame.intersects(bounds) { top = max(top,nav.frame.maxY) }
+        if let keyboard { bottom = min(bottom,keyboard.frame.minY) }
         if scrollView == nil {
-            for toolbar in app.toolbars.allElementsBoundByIndex where toolbar.exists && toolbar.frame.minY > top {
+            for toolbar in elements where toolbar.elementType == .toolbar && toolbar.frame.minY > top {
                 bottom = min(bottom,toolbar.frame.minY)
             }
-            let evidence = app.staticTexts.matching(identifier:"guardian.fixture.rootReady").firstMatch
-            if evidence.exists { bottom = min(bottom,evidence.frame.minY) }
+            if let evidence = elements.first(where: { $0.elementType == .staticText && $0.identifier == "guardian.fixture.rootReady" }) {
+                bottom = min(bottom,evidence.frame.minY)
+            }
         }
         return CGRect(x:bounds.minX+8,y:top+4,width:max(1,bounds.width-16),height:max(1,bottom-top-8))
     }

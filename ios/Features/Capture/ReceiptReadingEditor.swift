@@ -90,7 +90,7 @@ struct ReceiptReadingEditor: View {
             }
             WorkingField(captureText("Reviewed line wording")) {
                 TextField(captureText("Reviewed line wording"), text: $draft)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(WorkingInputStyle())
                     .submitLabel(.done)
                     .accessibilityIdentifier("receipt.reading.edit")
             }

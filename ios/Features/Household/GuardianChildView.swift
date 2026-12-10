@@ -37,12 +37,15 @@ struct GuardianChildView: View {
                     if model.coveredAuthentication {
                         Text(GuardianCopy.text("Your guardian's invitation is approved for this sign-in. Continue to show the pairing code on this device."))
                     } else {
-                    SecureField(GuardianCopy.text("Child invitation code"), text: $model.invitationToken)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
-                        .accessibilityIdentifier("guardian.childToken")
+                        WorkingField(GuardianCopy.text("Child invitation code")) {
+                            SecureField(GuardianCopy.text("Child invitation code"), text: $model.invitationToken)
+                                .textFieldStyle(WorkingInputStyle())
+                                .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+                                .accessibilityIdentifier("guardian.childToken")
+                        }
                     }
                     Button(GuardianCopy.text("Use this invitation")) { Task { await model.claimInvitation() } }
-                        .disabled(!model.canClaim).accessibilityIdentifier("guardian.childClaim")
+                        .buttonStyle(PrimaryAction()).disabled(!model.canClaim).accessibilityIdentifier("guardian.childClaim")
                 }
             }
             if let status = model.status {

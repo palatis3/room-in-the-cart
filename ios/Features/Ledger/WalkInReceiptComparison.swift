@@ -93,7 +93,7 @@ private struct WalkInReceiptReview: View {
     @State private var comparisons: [UUID: UUID] = [:]
 
     var body: some View {
-        List {
+        JournalList {
             if authorize() {
                 Section {
                     Text(verbatim: basis.stop.name.isEmpty ? title : title + " · " + basis.stop.name).font(.headline)
@@ -160,7 +160,7 @@ private struct WalkInReceiptReview: View {
                 if failed { Text(putawayText("Could not load receipt decisions.")) }
             }
         }
-        .workingSurface().privacySensitive().navigationTitle(receiptJourneyText("Compare this shop"))
+        .privacySensitive().navigationTitle(receiptJourneyText("Compare this shop"))
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(pantryText("Done")) { dismiss() } } }
         .task {
             await model.loadForReceiptComparison()

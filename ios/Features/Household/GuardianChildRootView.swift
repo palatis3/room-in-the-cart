@@ -35,7 +35,8 @@ struct GuardianChildRootView: View {
                     }
                 case .unavailable, .blocked:
                     WorkingForm {
-                        Label(GuardianCopy.text("Child access is unavailable"), systemImage: "lock.shield").font(.headline)
+                        Label(GuardianCopy.text("Child access is unavailable"), systemImage: "lock.shield")
+                            .marketJournalTitle(.title2)
                         if let message = coordinator.message { Text(message).accessibilityIdentifier("guardian.childRootResult") }
                         Button(GuardianCopy.text("Check child access again")) { Task { await coordinator.resume() } }
                         GuardianChildDeletionHelp()

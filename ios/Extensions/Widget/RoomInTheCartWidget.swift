@@ -125,6 +125,7 @@ private struct AdultSummaryWidgetView: View {
     let entry: FoodEntry
     @Environment(\.widgetRenderingMode) private var renderingMode
     @Environment(\.redactionReasons) private var redaction
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -132,14 +133,18 @@ private struct AdultSummaryWidgetView: View {
             !redaction.contains(.privacy) && value.isFresh(at: Date(), zone: .current) ? value : nil
         }
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(spacing: 7) {
                 Image(systemName: kind == .useSoon ? "calendar" : "fork.knife")
-                    .foregroundStyle(renderingMode == .fullColor ? Color("accent") : Color.primary)
-                    .widgetAccentable()
+                    .foregroundStyle(renderingMode == .fullColor ? Color("on_selection") : Color.primary)
                     .accessibilityHidden(true)
                 Text(title).accessibilityAddTraits(.isHeader)
             }
             .font(.subheadline.weight(.semibold))
+            .padding(.horizontal, typeSize.isAccessibilitySize ? 0 : 9)
+            .padding(.vertical, typeSize.isAccessibilitySize ? 0 : 3)
+            .foregroundStyle(renderingMode == .fullColor ? Color("on_selection") : Color.primary)
+            .background(renderingMode == .fullColor && !typeSize.isAccessibilitySize ? Color("selection") : Color.clear, in: Capsule())
+            .widgetAccentable()
             if let summary {
                 VStack(alignment: .leading, spacing: 2) {
                     if let meal = summary.reviewedTitle {

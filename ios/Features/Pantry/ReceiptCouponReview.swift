@@ -135,7 +135,7 @@ private struct ReceiptCouponList: View {
     private func authorized() -> Bool { receiptAuthorized() && privateAuthorized() }
 
     var body: some View {
-        List {
+        JournalList {
             if authorized() {
                 switch source {
                 case .draftTerms:
@@ -169,7 +169,6 @@ private struct ReceiptCouponList: View {
                 }
             }
         }
-        .workingSurface()
         .navigationTitle(shelfText("Pinned coupon terms"))
         .task { await load() }
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(ledgerText("Done")) { dismiss() } } }

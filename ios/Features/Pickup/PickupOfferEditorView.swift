@@ -157,17 +157,17 @@ struct PickupOfferEditorView: View {
             }.accessibilityIdentifier("pickup.offer.line").disabled(original != nil)
             WorkingField(pTr("Replacement and offered pack")) {
                 TextField("", text: $draft.replacement)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(WorkingInputStyle())
                     .accessibilityIdentifier("pickup.offer.replacement")
             }
             WorkingField(pTr("Required usable amount")) {
                 TextField("", text: $draft.required)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(WorkingInputStyle())
                     .accessibilityIdentifier("pickup.offer.required")
             }
             WorkingField(pTr("Original amount still expected")) {
                 TextField("", text: $draft.remaining)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(WorkingInputStyle())
                     .accessibilityIdentifier("pickup.offer.remaining")
             }
             if let line = journey.pickup?.orderLines.first(where: { $0.id == draft.lineID }) {

@@ -274,19 +274,14 @@ struct RecordsToolsView: View {
         let title = recordsText("File tools")
         return Section {
             Button { choosingTool = true } label: {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(title).font(.headline)
-                        Spacer(minLength: 6)
-                        Image(systemName: "chevron.down").font(.subheadline.bold()).accessibilityHidden(true)
-                    }
-                    .foregroundStyle(Theme.action)
-                    Text(pantry == nil
-                         ? recordsText("Save a copy or review a file before restoring it.")
-                         : recordsText("Save a copy, review a file or back up Pantry separately."))
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                HStack(spacing: 8) {
+                    WorkingRouteLabel(title, detail: pantry == nil
+                        ? recordsText("Save a copy or review a file before restoring it.")
+                        : recordsText("Save a copy, review a file or back up Pantry separately."),
+                        systemImage: "folder")
+                    Image(systemName: "chevron.down").font(.subheadline.bold())
+                        .foregroundStyle(Theme.action).accessibilityHidden(true)
                 }
-                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }

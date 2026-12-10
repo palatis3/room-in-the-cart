@@ -206,13 +206,13 @@ private struct AmendmentLineEditor: View {
                 if selection.line == nil {
                     WorkingField(pTr("Item name")) {
                         TextField("", text: $name)
-                            .textFieldStyle(.roundedBorder)
+                            .textFieldStyle(WorkingInputStyle())
                             .focused($focused, equals: .name)
                     }
                 } else { Text(name) }
                 WorkingField(pTr("Confirmed ordered amount")) {
                     TextField("", text: $amount)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(WorkingInputStyle())
                         .focused($focused, equals: .amount).accessibilityIdentifier("pickup.amendment.amount")
                 }
                 Picker(pTr("Unit"), selection: $unit) {
@@ -221,7 +221,7 @@ private struct AmendmentLineEditor: View {
                 }
                 WorkingField(String(format: pTr("Confirmed line total (%@), if provided"), currency.rawValue)) {
                     TextField("", text: $price)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(WorkingInputStyle())
                         .keyboardType(.decimalPad).focused($focused, equals: .price)
                 }
                 if invalid { Text(pTr("Enter an item, a positive exact amount and a valid line total if provided.")) }

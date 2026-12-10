@@ -32,6 +32,19 @@ struct HouseholdSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var workspace: WorkspaceAccess
     @Environment(\.scenePhase) private var scenePhase
+    private enum SignInField { case email, code }
+    @FocusState private var signInField: SignInField?
+    @State private var signInKeyboardVisible = false
+    @State private var pendingVerification: VerificationOrigin?
+    private struct VerificationOrigin: Equatable {
+        let entry: UUID
+        let account: ObjectIdentifier
+        let generation: UUID
+        let workspace: UUID
+        let restoringMembership: Bool
+        let creatingAdultAccount: Bool
+        let adultDeclaration: Bool
+    }
     @FocusState private var lastCallItemFocused: Bool
     @AccessibilityFocusState private var resultFocused: Bool
     @State private var requestReview: RequestReviewPresentation?
@@ -122,7 +135,10 @@ struct HouseholdSettingsView: View {
         .onChange(of: model.guardianRuntimeScope) { _, scope in
             if let guardianSheet, guardianSheet.scope != scope { self.guardianSheet = nil }
         }
-        .onChange(of: scenePhase) { _, value in if value == .background { model.lock() } }
+        .onChange(of: scenePhase) { _, value in
+            if value != .active { pendingVerification = nil }
+            if value == .background { model.lock() }
+        }
     }
 
     private var showsAdultSignIn: Bool { model.configured && !model.locked && model.identity == nil }
@@ -159,6 +175,7 @@ struct HouseholdSettingsView: View {
             } else if model.locked {
                 Section(ht("Protected account")) {
                     Button(ht("Unlock household access")) { Task { await model.unlock() } }
+                        .buttonStyle(PrimaryAction())
                     Button(ht("Sign out")) { Task { await model.signOut() } }
                 }
             } else if model.identity == nil {
@@ -194,6 +211,7 @@ struct HouseholdSettingsView: View {
                         }
                         WorkingField(ht("Email")) {
                             TextField(ht("Email"), text: $model.email)
+                                .focused($signInField, equals: .email)
                                 .textFieldStyle(WorkingInputStyle())
                                 .textContentType(.emailAddress).keyboardType(.emailAddress)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
@@ -207,18 +225,16 @@ struct HouseholdSettingsView: View {
                             .disabled(!model.canRequestAdultCode || model.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         if model.codeSent && (!restoringMembership || !model.creatingAdultAccount) {
                             WorkingField(ht("Email sign-in code")) {
-                                SecureField(ht("Email sign-in code"), text: $model.code)
+                                SecureField(ht("Email sign-in code"), text: Binding(get: { model.code }, set: { value in
+                                    if model.code != value { pendingVerification = nil }
+                                    model.code = value
+                                }))
+                                    .focused($signInField, equals: .code)
                                     .textFieldStyle(WorkingInputStyle())
                                     .textContentType(.oneTimeCode).keyboardType(.numberPad).privacySensitive()
                             }
-                            Button(ht("Verify code")) {
-                                let entry = visibleEntry
-                                Task {
-                                    await model.verifyCode(existingAccountOnly: restoringMembership) {
-                                        continuesAfterWorkspaceLock && entry != nil && entry == visibleEntry
-                                    }
-                                }
-                            }.disabled(model.code.isEmpty)
+                            Button(ht("Verify code"), action: requestVerification)
+                                .disabled(model.code.isEmpty || pendingVerification != nil)
                         }
                     } else {
                         Text(ht("Email sign-in is unavailable. You can still use your private shopping tools."))
@@ -359,8 +375,12 @@ struct HouseholdSettingsView: View {
                         }
                         HouseholdMealPreferencesLink(household: model)
                         if model.membershipSession != nil {
-                            NavigationLink(tr("Household membership")) { MembershipEntryView(household: model, origin: .household) }
-                                .accessibilityIdentifier("household.membership")
+                            NavigationLink {
+                                MembershipEntryView(household: model, origin: .household)
+                            } label: {
+                                WorkingRouteLabel(tr("Household membership"), systemImage: "person.2")
+                            }
+                            .accessibilityIdentifier("household.membership")
                         }
                         if projection.canSetRequestQueue == true {
                             Button(ht(projection.requestQueueEnabled ? "Turn off and clear unsent offline requests" : "Allow offline requests on this iPhone for up to 24 hours")) {
@@ -368,7 +388,13 @@ struct HouseholdSettingsView: View {
                             }.disabled(model.busy).accessibilityIdentifier("household.request.queuePermission")
                         }
                         Button(ht("Refresh household")) { Task { await model.refresh() } }
-                        if model.sharedShop != nil { NavigationLink(ht("Open shared household shop")) { HouseholdShopView(model: model) } }
+                        if model.sharedShop != nil {
+                            NavigationLink {
+                                HouseholdShopView(model: model)
+                            } label: {
+                                WorkingRouteLabel(ht("Open shared household shop"), systemImage: "cart")
+                            }
+                        }
                         if let scope = model.storeQuoteScope {
                             if #available(iOS 18, *) {
                                 NavigationLink(StoreQuoteCopy.text("Two entered store quotes")) { SharedStoreQuotesView(household: model) }
@@ -480,8 +506,20 @@ struct HouseholdSettingsView: View {
             visibleEntry = UUID()
             if restoringMembership { model.prepareMembershipRecovery() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            if showsAdultSignIn { signInKeyboardVisible = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            signInKeyboardVisible = false
+            if let pendingVerification { verify(pendingVerification) }
+        }
+        .onChange(of: verificationOrigin) { _, origin in
+            if pendingVerification != origin { pendingVerification = nil }
+        }
         .onDisappear {
             visibleEntry = nil
+            pendingVerification = nil
+            signInKeyboardVisible = false
             model.lifecycle?.invalidateInvitationPreview()
         }
         .disabled(model.busy)
@@ -491,6 +529,36 @@ struct HouseholdSettingsView: View {
             resultBeforeReview = nil
         }) { selected in
             NavigationStack { ContributorRequestCaptureView(household: model, scope: selected.scope, capture: selected.capture) }
+        }
+    }
+
+    private var verificationOrigin: VerificationOrigin? {
+        guard let visibleEntry, scenePhase == .active, showsAdultSignIn, model.emailOTPEnabled,
+              !model.busy, model.codeSent, !model.code.isEmpty,
+              !restoringMembership || !model.creatingAdultAccount else { return nil }
+        return VerificationOrigin(entry: visibleEntry, account: ObjectIdentifier(model), generation: model.generation,
+                                  workspace: workspace.generation, restoringMembership: restoringMembership,
+                                  creatingAdultAccount: model.creatingAdultAccount, adultDeclaration: model.adultSignInConfirmed)
+    }
+
+    private func requestVerification() {
+        guard pendingVerification == nil, let origin = verificationOrigin else { return }
+        pendingVerification = origin
+        // First sign-in can replace this navigation stack. Keep the secure field
+        // mounted while UIKit finishes dismissing its software keyboard.
+        let waitForKeyboard = signInField != nil && signInKeyboardVisible
+        signInField = nil
+        if !waitForKeyboard { verify(origin) }
+    }
+
+    private func verify(_ origin: VerificationOrigin) {
+        Task { @MainActor in
+            guard pendingVerification == origin else { return }
+            pendingVerification = nil
+            guard verificationOrigin == origin else { return }
+            await model.verifyCode(existingAccountOnly: origin.restoringMembership) {
+                continuesAfterWorkspaceLock && origin.entry == visibleEntry
+            }
         }
     }
 

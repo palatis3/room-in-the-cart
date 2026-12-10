@@ -16,6 +16,10 @@ enum Theme {
     static let errorSurface = Color("error_surface")
     static let warning = Color("warning")
     static let warningSurface = Color("warning_surface")
+
+    static func editorialFont(_ style: Font.TextStyle, weight: Font.Weight = .semibold) -> Font {
+        .system(style, design: .serif, weight: weight)
+    }
 }
 
 /// The mark is supplementary. The localized source text remains the only accessibility element.
@@ -155,7 +159,7 @@ struct BrandCartMark: View {
 struct WorkingForm<Content: View>: View {
     private let content: Content
     @Environment(\.colorSchemeContrast) private var contrast
-    @ScaledMetric(relativeTo: .body) private var sectionSpacing: CGFloat = 18
+    @ScaledMetric(relativeTo: .body) private var sectionSpacing: CGFloat = 20
 
     init(@ViewBuilder content: () -> Content) {
         self.content = content()
@@ -175,9 +179,12 @@ struct WorkingForm<Content: View>: View {
 /// Native list content keeps its own sections, row identities and editing actions.
 struct JournalList<Content: View>: View {
     @Environment(\.colorSchemeContrast) private var contrast
+    @ScaledMetric(relativeTo: .body) private var defaultSectionSpacing: CGFloat = 20
+    private let sectionSpacing: CGFloat?
     private let content: Content
 
-    init(@ViewBuilder content: () -> Content) {
+    init(sectionSpacing: CGFloat? = nil, @ViewBuilder content: () -> Content) {
+        self.sectionSpacing = sectionSpacing
         self.content = content()
     }
 
@@ -187,6 +194,7 @@ struct JournalList<Content: View>: View {
                 .listRowBackground(Theme.surface)
                 .listRowSeparatorTint(contrast == .increased ? Theme.controlEdge : Theme.divider)
         }
+        .listSectionSpacing(sectionSpacing ?? defaultSectionSpacing)
         .workingSurface()
     }
 }
@@ -208,14 +216,15 @@ struct JournalActionLabel: View {
         } icon: {
             Image(systemName: systemImage).accessibilityHidden(true)
         }
-        .font(.body.weight(.medium))
+        .font(.body.weight(.semibold))
         .foregroundStyle(Theme.action)
         .multilineTextAlignment(.leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(Theme.controlEdge, lineWidth: contrast == .increased ? 2 : 1)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -231,6 +240,7 @@ struct WorkingRouteLabel: View {
     let detail: String?
     let systemImage: String?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var symbolWidth: CGFloat = 26
 
     init(_ title: String, detail: String? = nil, systemImage: String? = nil) {
         self.title = title
@@ -239,16 +249,15 @@ struct WorkingRouteLabel: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             if let systemImage, !typeSize.isAccessibilitySize {
                 Image(systemName: systemImage)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.onSelection)
-                    .frame(width: 36, height: 36)
-                    .background(Theme.selection, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Theme.action)
+                    .frame(width: symbolWidth)
                     .accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: title).font(.headline).foregroundStyle(Theme.ink)
                 if let detail {
                     Text(verbatim: detail).font(.subheadline).foregroundStyle(Theme.secondary)
@@ -340,7 +349,7 @@ struct WorkingRecordHeading: View {
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(.title2, design: .serif, weight: .semibold)).foregroundStyle(Theme.ink)
+                Text(title).marketJournalTitle(.title2)
                 Text(detail).font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -406,20 +415,12 @@ struct WorkingInputBorder: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
+        let outline = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let width: CGFloat = isFocused || contrast == .increased ? 2 : 1
+        // Paint both layers on the input so its border cannot become a second accessibility element.
         content
-            .background {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Theme.surface)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(isFocused ? Theme.focus : Theme.controlEdge,
-                                  lineWidth: isFocused || contrast == .increased ? 2 : 1)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+            .background(Theme.surface, in: outline.inset(by: width))
+            .background(isFocused ? Theme.focus : Theme.controlEdge, in: outline)
     }
 }
 
@@ -438,11 +439,11 @@ struct PrimaryActionLabel<Label: View>: View {
     @Environment(\.isFocused) private var isFocused
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        label.font(.headline)
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        label.font(.body.weight(.semibold))
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 12).padding(.vertical, 6)
+            .padding(.horizontal, 16).padding(.vertical, 10)
             .frame(minWidth: 44, maxWidth: .infinity, minHeight: 48)
             .foregroundStyle(isEnabled ? Theme.onAction : Theme.ink)
             // Normalize label rendering only; the enclosing control keeps its disabled state.
@@ -500,7 +501,8 @@ struct PrimaryAction: ButtonStyle {
 extension View {
     /// Use on editorial headings. Food quantities, prices and form controls use native body styles.
     func marketJournalTitle(_ style: Font.TextStyle = .title) -> some View {
-        font(.system(style, design: .serif, weight: .semibold))
+        font(Theme.editorialFont(style))
+            .textCase(nil)
             .foregroundStyle(Theme.ink)
             .accessibilityAddTraits(.isHeader)
     }

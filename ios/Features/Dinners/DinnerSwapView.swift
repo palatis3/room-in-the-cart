@@ -54,7 +54,7 @@ struct DinnerSwapView: View {
                                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                                     Image(systemName: selected == option.id ? "checkmark.circle.fill" : "circle")
                                         .accessibilityHidden(true)
-                                    Text(verbatim: option.title).font(.system(.title3, design: .serif, weight: .medium))
+                                    Text(verbatim: option.title).font(Theme.editorialFont(.title3, weight: .medium))
                                         .fixedSize(horizontal: false, vertical: true)
                                         .multilineTextAlignment(.leading)
                                 }

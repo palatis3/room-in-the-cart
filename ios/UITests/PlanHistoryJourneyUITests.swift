@@ -122,7 +122,7 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         tap(app.buttons["dinner.manual.done"])
         let planned = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dinner.tonight.meal.'")).firstMatch
         reveal(planned, towardTop: true)
-        XCTAssertTrue(planned.label.contains(meal))
+        XCTAssertEqual(planned.label, meal + (spanish ? ", Porciones: 2" : ", Servings: 2"))
         XCTAssertFalse(app.staticTexts[emptyTitle].exists)
         try assertRendered(meal, in: planned, spanish: spanish)
         tap(app.buttons["dinner.earlier"])
@@ -151,11 +151,19 @@ final class PlanHistoryJourneyUITests: XCTestCase {
         attachment.name = title
         attachment.lifetime = .keepAlways
         add(attachment)
-        let text = VNRecognizeTextRequest()
-        text.recognitionLanguages = [spanish ? "es-ES" : "en-US"]
-        try VNImageRequestHandler(cgImage: rendered).perform([text])
-        let visible = (text.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-        XCTAssertTrue(visible.localizedCaseInsensitiveContains(title), "Visible text: \(visible)", file: file, line: line)
+        // Vision's accurate model can misread a fully visible serif capital T at AX5.
+        // Retry with the fast model on the same pixels, keeping the complete wording as the requirement.
+        var readings: [String] = []
+        for mode in [VNRequestTextRecognitionLevel.accurate, .fast] {
+            let text = VNRecognizeTextRequest()
+            text.recognitionLevel = mode
+            text.recognitionLanguages = [spanish ? "es-ES" : "en-US"]
+            try VNImageRequestHandler(cgImage: rendered).perform([text])
+            let visible = (text.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+            if visible.localizedCaseInsensitiveContains(title) { return }
+            readings.append(visible)
+        }
+        XCTFail("Visible text: " + readings.joined(separator: " / "), file: file, line: line)
     }
 
     private func exerciseFreeBasket(spanish: Bool, accessibilitySize: Bool) {

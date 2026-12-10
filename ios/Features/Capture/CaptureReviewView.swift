@@ -133,11 +133,15 @@ func captureText(_ key: String) -> String { String(localized: String.Localizatio
                     }
             } else {
             Section {
-                Text(captureText(requestMode ? "Capture is optional. You can always type your request." : "Capture is optional. You can always type your list."))
-                Text(captureText(requestMode ? "Speech and photo text recognition run on this iPhone. Review the request before sending." :
-                    "Speech and photo text recognition run on this iPhone. Nothing is added until you review the list."))
-                    .font(.footnote).foregroundStyle(Theme.secondary)
-                Text(captureText("Actual destination") + ": " + destination).font(.headline)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(captureText("Actual destination") + ": " + destination)
+                        .marketJournalTitle(.title3)
+                    Text(captureText(requestMode ? "Capture is optional. You can always type your request." : "Capture is optional. You can always type your list."))
+                    Text(captureText(requestMode ? "Speech and photo text recognition run on this iPhone. Review the request before sending." :
+                        "Speech and photo text recognition run on this iPhone. Nothing is added until you review the list."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+                .padding(.vertical, 4)
             }
             if let candidate = model.candidate {
                 Section(captureText("Captured wording — check before using")) {
@@ -365,13 +369,7 @@ extension TextEditor {
     func captureDraftEditor(focused: Bool) -> some View {
         scrollContentBackground(.hidden)
             .padding(4)
-            .background(Theme.surface)
-            .overlay {
-                RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(focused ? Theme.focus : Theme.controlEdge, lineWidth: focused ? 2 : 1)
-                    .accessibilityHidden(true)
-                    .allowsHitTesting(false)
-            }
+            .modifier(WorkingInputBorder(isFocused: focused))
     }
 }
 
@@ -389,7 +387,7 @@ private struct SpeechRepairEditor: View {
                     .frame(minHeight: 44)
             }
             TextField(captureText("Type a replacement"), text: $correction)
-                .textFieldStyle(.roundedBorder).onSubmit { replace(correction) }
+                .textFieldStyle(WorkingInputStyle()).onSubmit { replace(correction) }
             Button(captureText("Replace this word")) { replace(correction) }
                 .disabled(correction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button(captureText("Keep the original word")) { replace(repair.word) }
