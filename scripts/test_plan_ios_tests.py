@@ -3,7 +3,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from plan_ios_tests import ACCESSIBILITY_AUDIT, MODEL_TARGET, UI_TARGET, make_plan, selector, write_plan
+from plan_ios_tests import (
+    ACCESSIBILITY_AUDIT, MODEL_TARGET, UI_TARGET, UI_JOB_OVERHEAD_SECONDS, make_plan, selector, write_plan,
+)
 
 
 MODEL = f"{MODEL_TARGET}/ModelTests/testModel()"
@@ -69,6 +71,37 @@ class PlanIOSTests(unittest.TestCase):
             plan["shards"]["ui-02"]["test_identifiers"], [UI_TESTS[1], UI_TESTS[2], UI_TESTS[4]]
         )
         self.assertEqual(plan["shards"]["ui-02"]["estimated_seconds"], 140)
+
+    def test_full_plan_balances_six_macs_preserves_risk_budgets_and_isolates_audit(self):
+        audit = ACCESSIBILITY_AUDIT + "()"
+        for size in (12, 150):
+            with self.subTest(size=size):
+                regular = [f"{UI_TARGET}/Suite/testCase{i:03}()" for i in range(size)]
+                enabled = [MODEL, audit, *regular]
+                floors = {selector(case): 720 for case in regular[:3]}
+                durations = {**DURATIONS, "hosted_seconds": {ACCESSIBILITY_AUDIT: 141},
+                             "scheduling_floor_seconds": floors}
+                plan = make_plan(enumeration(enabled), durations)
+                self.assertEqual(plan, make_plan(enumeration(reversed(enabled)), durations))
+                shards = plan["shards"]
+                self.assertEqual(shards["ui-13"]["test_identifiers"], [audit])
+                self.assertEqual(shards["ui-13"]["planning_lane"], 0)
+                self.assertCountEqual([case for shard in shards.values() for case in shard["test_identifiers"]], enabled)
+                runtime = [0] * 6
+                risk_macs = []
+                for index in range(1, 14):
+                    shard = shards[f"ui-{index:02}"]
+                    cases = shard["test_identifiers"]
+                    self.assertTrue(cases)
+                    lane = shard["planning_lane"]
+                    self.assertEqual(lane, (index - 1) % 6)
+                    risk = sum(selector(c) in floors for c in cases)
+                    risk_macs.extend([lane] * risk)
+                    self.assertEqual(shard["estimated_seconds"], shard["typical_seconds"] + risk * (720 - 30))
+                    runtime[lane] += shard["typical_seconds"] + UI_JOB_OVERHEAD_SECONDS
+                self.assertEqual(len(set(risk_macs)), 3)
+                if size == 150:
+                    self.assertLessEqual(max(runtime) - min(runtime), durations["default_seconds"])
 
     def test_scheduling_floors_reserve_space_and_preserve_larger_measurements(self):
         durations = {**DURATIONS, "scheduling_floor_seconds": {

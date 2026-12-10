@@ -1,0 +1,34 @@
+# Comparing CI run times
+
+Pair full-suite runs by repository, workflow, event, and comparable test scope. Keep PR and main-push comparisons in separate reports. Use run IDs in the same order on both sides. Include slow, failed, cancelled, and retried runs in the selected window. Verify each pair’s scope against its test inventories and runner configuration.
+
+From the repository root, this example compares two historical PR runs. Substitute the baseline and pilot runs for your evaluation.
+
+```sh
+python3 scripts/compare_ci_run_times.py --repo palatis3/room-in-the-cart \
+  --event pull_request --before 48421604817 --after 48455841154 > pr-times.json
+```
+
+The command reads GitHub Actions metadata through an authenticated `gh`. Each JSON pair includes the head SHAs, links, status, conclusions, and retry count. For a main comparison use `--event push` and main-push run IDs.
+
+- **First attempt** measures minutes from workflow creation to the first terminal result, including failures and cancellations. Check the first-attempt conclusions when interpreting shorter times.
+- **Time to green** measures from the same creation timestamp to the first successful attempt, including time waiting for reruns. It is null until an attempt succeeds.
+- **Runner minutes** sum observed occupied job intervals across all attempts, counting inherited jobs once. Incomplete observations are flagged. This metric measures occupied time across parallel runners and does not estimate a bill.
+- **P50 and p90** use linear interpolation across runs. Each metric uses only pairs with measurements on both sides. The runner-minute summary also requires complete occupancy on both sides. Compare `matched_pairs` with `total_pairs` and inspect missing or failed runs before drawing conclusions. Negative percentage change means a shorter time. One pair describes a single observation.
+
+## Evaluating a scheduling change
+
+Record test counts and compare like-for-like runs on the same runner labels. Use the first hosted run to catch missing coverage or a badly loaded group. For a sustained speed claim, start with ten comparable runs per event and show the p50, p90, number of failed first attempts, and occupied runner-minutes alongside the coverage. For this pilot the target is a p50 reduction greater than 10% with stable tail time and first-attempt reliability. An incomplete pair or a single fast run cannot establish that result.
+
+The website uses the same command with `--repo palatis3/room-in-the-cart-website`. Its browser checks run on Linux and should be evaluated separately from the native jobs.
+
+## Repeated journey failures
+
+Open the hosted result and identify the failing XCTest selector, locale, runtime, and first failing step. On the matching checkout, run `python3 scripts/run_local_ios_journeys.py --list`. For an ordinary iOS journey, use the same test selector and repeat the command on the same simulator. Each invocation saves its own log, selection, and result bundle under `.build/local-journeys/results/`.
+
+```sh
+python3 scripts/run_local_ios_journeys.py --device "$SIMULATOR_UUID" \
+  RoomInTheCartUITests/FreeJourneyUITests/testSpanishDinnerIdeaReviewsPacksAndLeavesListEmptyAfterApproval
+```
+
+For fixture-only failures, use the matching fixture build and selectors from the hosted job. Compare screenshots, accessibility state, and the executed selector list between attempts. Record local passes and failures alongside the original hosted result.

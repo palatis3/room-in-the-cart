@@ -12,7 +12,10 @@ from ci_mac_slots import with_macos_slots
 MODEL_TARGET = "RoomInTheCartTests"
 UI_TARGET = "RoomInTheCartUITests"
 TARGETS = {MODEL_TARGET, UI_TARGET}
-FULL_UI_SHARDS = 11
+CORE_MAC_COUNT = 6
+FULL_UI_SHARDS = 2 * CORE_MAC_COUNT
+# Mean job time outside XCTest cases was 87s on main run 48478561949.
+UI_JOB_OVERHEAD_SECONDS = 87
 ACCESSIBILITY_AUDIT = f"{UI_TARGET}/RoomInTheCartUITests/testAutomatedAccessibilityAuditOnShopAndKnownResults"
 DURATIONS_PATH = Path(__file__).with_name("ios_test_durations.json")
 TEST_SELECTOR = re.compile(r"[^/\s]+/[^/\s]+/[^/\s]+")
@@ -42,7 +45,7 @@ def read_identifiers(configuration, key, seen):
     return sorted(identifiers)
 
 
-def estimated_test_seconds(identifiers, durations):
+def estimated_test_seconds(identifiers, durations, *, include_floors=True):
     hosted = durations["hosted_seconds"]
     local = durations["local_seconds"]
     multiplier = durations["local_multiplier"]
@@ -60,9 +63,39 @@ def estimated_test_seconds(identifiers, durations):
             seconds = local[test_selector] * multiplier
         else:
             seconds = default
-        estimates[identifier] = max(seconds, floors.get(test_selector, 0))
+        estimates[identifier] = max(seconds, floors.get(test_selector, 0)) if include_floors else seconds
 
     return estimates
+
+
+def six_mac_groups(identifiers, typical, budget, audit):
+    """Give each Mac two independent test jobs. The first also runs the isolated audit."""
+    groups = [[] for _ in range(FULL_UI_SHARDS)]
+    group_seconds = [0] * FULL_UI_SHARDS
+    mac_seconds = [0] * CORE_MAC_COUNT
+    reserved = [0] * CORE_MAC_COUNT
+    # Every Mac pays for two ordinary jobs. Only the isolated audit adds a third startup.
+    mac_seconds[0] = typical[audit] + UI_JOB_OVERHEAD_SECONDS
+    regular = sorted((case for case in identifiers if case != audit),
+                     key=lambda case: (-budget[case], -typical[case], case))
+    for index, case in enumerate(regular):
+        extra = budget[case] - typical[case]
+        empty = [i for i, group in enumerate(groups) if not group]
+        # Keep every named job nonempty even for a small or unusually skewed inventory.
+        available = empty if len(regular) - index == len(empty) else range(FULL_UI_SHARDS)
+
+        def priority(group):
+            mac = group % CORE_MAC_COUNT
+            # Spread known timeout risks between Macs, then balance their usual passing work.
+            return (reserved[mac] if extra else 0, mac_seconds[mac], mac, group_seconds[group], group)
+
+        group = min(available, key=priority)
+        mac = group % CORE_MAC_COUNT
+        groups[group].append(case)
+        group_seconds[group] += typical[case]
+        mac_seconds[mac] += typical[case]
+        reserved[mac] += extra
+    return [*groups, [audit]]
 
 
 def make_plan(enumeration, durations, ui_shards=FULL_UI_SHARDS):
@@ -96,26 +129,31 @@ def make_plan(enumeration, durations, ui_shards=FULL_UI_SHARDS):
 
     estimates = estimated_test_seconds(ui_tests, durations)
 
-    # Long cases go first. Break ties by name and shard index for stable plans.
-    lanes = [[] for _ in range(ui_shards)]
-    totals = [0] * ui_shards
-    for identifier in sorted(ui_tests, key=lambda name: (-estimates[name], name)):
-        index = min(range(ui_shards), key=totals.__getitem__)
-        lanes[index].append(identifier)
-        totals[index] += estimates[identifier]
-
-    # Split the five-viewport audit after balancing so unrelated cases keep
-    # their previous simulator groups. A previously solo audit leaves a
-    # vacancy: move one short case from the largest group if one can spare it.
     audit = next((case for case in ui_tests if selector(case) == ACCESSIBILITY_AUDIT), None)
-    if audit is not None:
-        previous = next(lane for lane in lanes if audit in lane)
-        previous.remove(audit)
-        if not previous:
-            largest = max(lanes, key=len)
-            if len(largest) > 1:
-                previous.append(largest.pop())
-        lanes.append([audit])
+    paired = ui_shards == FULL_UI_SHARDS and audit is not None and len(ui_tests) > ui_shards
+    if paired:
+        typical = estimated_test_seconds(ui_tests, durations, include_floors=False)
+        lanes = six_mac_groups(ui_tests, typical, estimates, audit)
+    else:
+        # Long cases go first. Break ties by name and shard index for stable plans.
+        lanes = [[] for _ in range(ui_shards)]
+        totals = [0] * ui_shards
+        for identifier in sorted(ui_tests, key=lambda name: (-estimates[name], name)):
+            index = min(range(ui_shards), key=totals.__getitem__)
+            lanes[index].append(identifier)
+            totals[index] += estimates[identifier]
+
+        # Split the five-viewport audit after balancing so unrelated cases keep
+        # their previous simulator groups. A previously solo audit leaves a
+        # vacancy: move one short case from the largest group if one can spare it.
+        if audit is not None:
+            previous = next(lane for lane in lanes if audit in lane)
+            previous.remove(audit)
+            if not previous:
+                largest = max(lanes, key=len)
+                if len(largest) > 1:
+                    previous.append(largest.pop())
+            lanes.append([audit])
 
     shards = {"models": {"selector_file": "models.txt", "test_identifiers": models}}
     for index, identifiers in enumerate(lanes, start=1):
@@ -127,6 +165,9 @@ def make_plan(enumeration, durations, ui_shards=FULL_UI_SHARDS):
             "test_identifiers": sorted(identifiers),
             "estimated_seconds": sum(estimates[case] for case in identifiers),
         }
+        if paired:
+            shards[name]["planning_lane"] = (index - 1) % CORE_MAC_COUNT
+            shards[name]["typical_seconds"] = sum(typical[case] for case in identifiers)
 
     return {
         "include": with_macos_slots([
