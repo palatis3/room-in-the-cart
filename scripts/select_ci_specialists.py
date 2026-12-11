@@ -9,6 +9,13 @@ import subprocess
 
 RULES = Path(__file__).with_name("ci_specialist_paths.json")
 FAMILIES = ("deep", "fixtures")
+# These files drive the ordinary test matrix or local replays. The specialist
+# fixture build and its consumers do not read them. All other scripts still qualify.
+CORE_ONLY_SCRIPTS = {
+    "scripts/run_local_ios_journeys.py", "scripts/test_run_local_ios_journeys.py",
+    "scripts/select_ios_core_work.py", "scripts/test_select_ios_core_work.py",
+    "scripts/test_ci_joint_schedule.py",
+}
 
 
 def load_rules(path=RULES):
@@ -33,7 +40,8 @@ def selected_workflows(paths, rules):
     paths = tuple(paths)
     return {
         family: any(path.startswith(pattern[:-2]) if pattern.endswith("/**") else path == pattern
-                    for pattern in patterns for path in paths)
+                    for pattern in patterns for path in paths
+                    if family != "fixtures" or path not in CORE_ONLY_SCRIPTS)
         for family, patterns in rules.items()
     }
 

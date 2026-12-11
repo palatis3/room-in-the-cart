@@ -36,8 +36,9 @@ jq -e --arg revision "$CIRCLE_SHA1" '.revision == $revision' .build/test-plan/pr
 EXPECTED_TEST_COUNT=$(jq -er --arg shard "$TEST_SHARD" \
     '.include
      | select(map(.shard) | sort == ["models", "ui-01", "ui-02", "ui-03", "ui-04", "ui-05",
-                                      "ui-06", "ui-07", "ui-08", "ui-09", "ui-10", "ui-11", "ui-12", "ui-13"])
+                                      "ui-06", "ui-07", "ui-08", "ui-09", "ui-10", "ui-11", "ui-12", "ui-13", "ui-14"])
      | select(any(.[]; .shard == "ui-13" and .expected_count == 1))
+     | select(any(.[]; .shard == "ui-14" and .expected_count == 2))
      | map(select(.shard == $shard)) | .[0].expected_count | select(type == "number" and . > 0)' .build/test-plan/manifest.json)
 export EXPECTED_TEST_COUNT
 cp ".build/test-plan/$TEST_SHARD.txt" "$evidence/"

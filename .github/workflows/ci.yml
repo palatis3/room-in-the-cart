@@ -756,6 +756,7 @@ jobs:
         if: needs.source-checks.outputs.core_scope == 'full'
         shell: bash
         env:
+          FIXTURE_POOL_TRIAL: ${{ vars.RITC_FIXTURE_POOL_TRIAL != 'false' }}
           SCHEDULE_WITH_FIXTURES: ${{ needs.source-checks.outputs.pr_fixtures == 'true' && runner.environment == 'self-hosted' }}
           IOS_PROVIDER: ${{ needs.source-checks.outputs.ios_provider }}
           RITC_BITRISE_A3_ENABLED: ${{ vars.RITC_BITRISE_A3_ENABLED }}
@@ -880,7 +881,7 @@ jobs:
     strategy:
       fail-fast: false
       # The six-Mac plan submits one long group per lane, then the isolated
-      # audit and the remaining groups. Eligible free runners determine actual starts.
+      # audit, focused recovery job and the remaining groups. Eligible free runners determine actual starts.
       matrix: ${{ fromJSON(needs.ios-build.outputs.test_matrix) }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
@@ -927,7 +928,7 @@ jobs:
       - name: Select an iPhone simulator
         timeout-minutes: 8
         run: |
-          if [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted || "$TEST_SHARD" == ui-01 || "$TEST_SHARD" == ui-05 || "$TEST_SHARD" == ui-13 ]]; then
+          if [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted || "$TEST_SHARD" == ui-01 || "$TEST_SHARD" == ui-05 || "$TEST_SHARD" == ui-13 || "$TEST_SHARD" == ui-14 ]]; then
             xcrun simctl list devices available -j | python3 scripts/select_ci_iphone.py \
               --create-owned .build/test-simulator-ownership.json
           else

@@ -1,7 +1,7 @@
 from collections import Counter
 import unittest
 
-from select_ios_core_work import fixture_lane_seconds, route_consumers
+from select_ios_core_work import fixture_lane_seconds, route_consumers, trial_fixture_pool_route
 
 
 class JointScheduleTests(unittest.TestCase):
@@ -18,6 +18,26 @@ class JointScheduleTests(unittest.TestCase):
         self.assertCountEqual([{key: r[key] for key in rows[0]} for r in combined], rows)
         self.assertEqual([r["shard"] for r in separate], ["long", "short"])
         self.assertCountEqual([{key: r[key] for key in rows[0]} for r in separate], rows)
+
+    def test_trial_moves_one_ordinary_shard_and_preserves_order_and_inventory(self):
+        rows = [{"shard": shard, "provider": "bitrise-A3", "pool_slot": 3, "expected_count": 2}
+                for shard in ("ui-13", "ui-14", "ui-01", "ui-02")]
+        seconds = dict.fromkeys((r["shard"] for r in rows), 500)
+        moved = trial_fixture_pool_route(rows, seconds, {("A1", 0): 70, ("A1", 1): 60})
+        expected = [*rows]
+        expected[2] = {**rows[2], "provider": "bitrise-A1", "pool_slot": 1}
+        self.assertEqual(moved, expected)
+
+    def test_trial_keeps_baseline_when_only_equal_capacity_would_benefit(self):
+        rows = [{"shard": "ui-02", "provider": "bitrise-A3", "pool_slot": 0}]
+        self.assertEqual(trial_fixture_pool_route(rows, {"ui-02": 100},
+                                                 {("A3", 0): 390, ("A1", 0): 300}), rows)
+
+    def test_trial_is_inactive_without_fixtures_or_third_pool(self):
+        rows = [{"shard": "ui-01"}]
+        for enabled, fixtures in ((True, {}), (False, {("A1", 0): 40})):
+            self.assertEqual(route_consumers(rows, [50], enabled, fixtures, trial=True),
+                             route_consumers(rows, [50], enabled, fixtures))
 
     def test_real_fixture_estimates_respect_enabled_pools_and_keep_all_shards(self):
         for a3 in (False, True):

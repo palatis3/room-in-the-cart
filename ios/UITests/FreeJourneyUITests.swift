@@ -5006,13 +5006,20 @@ import XCTest
                     XCTFail("Done must be reachable from \(name)")
                     return
                 }
-                if doneIdentifier == "ledger.pack.keyboardDone" {
+                if doneIdentifier == "ledger.pack.keyboardDone" || doneIdentifier == "pickup.settlement.doneTyping" {
                     guard app.waitForDoneAboveKeyboard(identifier: doneIdentifier) else {
-                        XCTFail("The pack editor's Done button did not settle above the keyboard for \(name)")
+                        XCTFail("The Done button did not settle above the keyboard for \(name)")
                         return
                     }
+                    // These controls disappear as soon as the field resigns focus. Tap the
+                    // verified visible center so XCTest needn't resolve a disappearing button.
+                    let bounds = app.frame
+                    let frame = done.frame
+                    let point = CGVector(dx: frame.midX - bounds.minX, dy: frame.midY - bounds.minY)
+                    app.coordinate(withNormalizedOffset: .zero).withOffset(point).tap()
+                } else {
+                    done.tap()
                 }
-                done.tap()
                 let ready = app.waitForKeyboardDismissal(doneIdentifier: doneIdentifier, timeout: 10) { screen in
                     reviewedField(named: identity, in: screen)?.value as? String == value
                 }

@@ -17,6 +17,11 @@ FULL_UI_SHARDS = 2 * CORE_MAC_COUNT
 # Mean job time outside XCTest cases was 87s on main run 48478561949.
 UI_JOB_OVERHEAD_SECONDS = 87
 ACCESSIBILITY_AUDIT = f"{UI_TARGET}/RoomInTheCartUITests/testAutomatedAccessibilityAuditOnShopAndKnownResults"
+RECOVERY_SHARD = f"ui-{FULL_UI_SHARDS + 2:02}"
+RECOVERY_SELECTORS = {
+    f"{UI_TARGET}/RoomInTheCartUITests/testCompactReviewRetainsBothSkipsAndInStoreDetailsDoesNotPick",
+    f"{UI_TARGET}/FreeJourneyUITests/testFreeDinnerProtectedLunchShortFillRepairSettlementAndNextShop",
+}
 DURATIONS_PATH = Path(__file__).with_name("ios_test_durations.json")
 TEST_SELECTOR = re.compile(r"[^/\s]+/[^/\s]+/[^/\s]+")
 
@@ -68,14 +73,17 @@ def estimated_test_seconds(identifiers, durations, *, include_floors=True):
     return estimates
 
 
-def six_mac_groups(identifiers, typical, budget, audit):
-    """Give each Mac two independent test jobs. The first also runs the isolated audit."""
+def six_mac_groups(identifiers, typical, budget, audit, recovery):
+    """Balance two ordinary jobs per Mac around the dedicated audit and recovery jobs."""
     groups = [[] for _ in range(FULL_UI_SHARDS)]
     group_seconds = [0] * FULL_UI_SHARDS
     mac_seconds = [0] * CORE_MAC_COUNT
     reserved = [0] * CORE_MAC_COUNT
-    # Every Mac pays for two ordinary jobs. Only the isolated audit adds a third startup.
+    # Reserve the extra jobs on separate Macs before balancing the two ordinary waves.
     mac_seconds[0] = typical[audit] + UI_JOB_OVERHEAD_SECONDS
+    if recovery:
+        mac_seconds[1] = sum(typical[case] for case in recovery) + UI_JOB_OVERHEAD_SECONDS
+        reserved[1] = sum(budget[case] - typical[case] for case in recovery)
     regular = sorted((case for case in identifiers if case != audit),
                      key=lambda case: (-budget[case], -typical[case], case))
     for index, case in enumerate(regular):
@@ -130,10 +138,16 @@ def make_plan(enumeration, durations, ui_shards=FULL_UI_SHARDS):
     estimates = estimated_test_seconds(ui_tests, durations)
 
     audit = next((case for case in ui_tests if selector(case) == ACCESSIBILITY_AUDIT), None)
+    recovery = []
+    if ui_shards == FULL_UI_SHARDS and audit:
+        candidates = [case for case in ui_tests if selector(case) in RECOVERY_SELECTORS]
+        if len(candidates) == len(RECOVERY_SELECTORS) and len(ui_tests) - len(candidates) >= ui_shards:
+            recovery = candidates
+            ui_tests = [case for case in ui_tests if case not in recovery]
     paired = ui_shards == FULL_UI_SHARDS and audit is not None and len(ui_tests) > ui_shards
     if paired:
-        typical = estimated_test_seconds(ui_tests, durations, include_floors=False)
-        lanes = six_mac_groups(ui_tests, typical, estimates, audit)
+        typical = estimated_test_seconds(ui_tests + recovery, durations, include_floors=False)
+        lanes = six_mac_groups(ui_tests, typical, estimates, audit, recovery)
     else:
         # Long cases go first. Break ties by name and shard index for stable plans.
         lanes = [[] for _ in range(ui_shards)]
@@ -154,6 +168,9 @@ def make_plan(enumeration, durations, ui_shards=FULL_UI_SHARDS):
                 if len(largest) > 1:
                     previous.append(largest.pop())
             lanes.append([audit])
+
+    if recovery:
+        lanes.append(recovery)
 
     shards = {"models": {"selector_file": "models.txt", "test_identifiers": models}}
     for index, identifiers in enumerate(lanes, start=1):

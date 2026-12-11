@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from plan_ios_tests import (
-    ACCESSIBILITY_AUDIT, MODEL_TARGET, UI_TARGET, UI_JOB_OVERHEAD_SECONDS, make_plan, selector, write_plan,
+    ACCESSIBILITY_AUDIT, RECOVERY_SELECTORS, RECOVERY_SHARD, MODEL_TARGET, UI_TARGET, UI_JOB_OVERHEAD_SECONDS, make_plan, selector, write_plan,
 )
 
 
@@ -102,6 +102,17 @@ class PlanIOSTests(unittest.TestCase):
                 self.assertEqual(len(set(risk_macs)), 3)
                 if size == 150:
                     self.assertLessEqual(max(runtime) - min(runtime), durations["default_seconds"])
+
+    def test_recovery_and_accessibility_jobs_are_independent_and_cover_each_case_once(self):
+        cases = [MODEL, ACCESSIBILITY_AUDIT + "()", *(name + "()" for name in sorted(RECOVERY_SELECTORS)),
+                 *(f"{UI_TARGET}/Suite/testCase{i}()" for i in range(30))]
+        plan = make_plan(enumeration(cases), DURATIONS)
+        shards = plan["shards"]
+        self.assertCountEqual([name for group in shards.values() for name in group["test_identifiers"]], cases)
+        self.assertEqual({selector(case) for case in shards[RECOVERY_SHARD]["test_identifiers"]}, RECOVERY_SELECTORS)
+        self.assertEqual(shards["ui-13"]["test_identifiers"], [ACCESSIBILITY_AUDIT + "()"])
+        self.assertNotEqual(shards["ui-13"]["planning_lane"], shards[RECOVERY_SHARD]["planning_lane"])
+        self.assertEqual(make_plan(enumeration(reversed(cases)), DURATIONS), plan)
 
     def test_scheduling_floors_reserve_space_and_preserve_larger_measurements(self):
         durations = {**DURATIONS, "scheduling_floor_seconds": {

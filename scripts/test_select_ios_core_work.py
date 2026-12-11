@@ -8,14 +8,14 @@ import tempfile
 import unittest
 
 from check_ci_workflows import parse_workflow
-from plan_ios_tests import ACCESSIBILITY_AUDIT, DURATIONS_PATH, make_plan, selector, write_plan
+from plan_ios_tests import ACCESSIBILITY_AUDIT, DURATIONS_PATH, RECOVERY_SELECTORS, RECOVERY_SHARD, make_plan, selector, write_plan
 from select_ios_core_work import DINNER, fixture_lane_seconds, route_consumers, select_work
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ['RoomInTheCartTests/ModelTests/testOne()', 'RoomInTheCartTests/ModelTests/testTwo()']
 OTHER_UI = [f'RoomInTheCartUITests/OtherTests/test{i}()' for i in range(10)]
 INVENTORY = {'errors': [], 'values': [{'testPlan': 'RoomInTheCart',
-    'enabledTests': [{'identifier': identifier} for identifier in [*MODELS, *OTHER_UI, ACCESSIBILITY_AUDIT, *DINNER]],
+    'enabledTests': [{'identifier': identifier} for identifier in [*MODELS, *OTHER_UI, ACCESSIBILITY_AUDIT, *sorted(RECOVERY_SELECTORS), *DINNER]],
     'disabledTests': [{'identifier': 'RoomInTheCartTests/StoreKitScenarioTests/testOffer()'}]}]}
 DURATIONS = json.loads(DURATIONS_PATH.read_text())
 
@@ -56,6 +56,10 @@ class SelectCoreWorkTests(unittest.TestCase):
             missing_audit['values'][0]['enabledTests'].remove({'identifier': ACCESSIBILITY_AUDIT})
             with self.subTest(scope=scope), self.assertRaisesRegex(ValueError, 'accessibility audit'):
                 select_work(missing_audit, DURATIONS, 'workflow_dispatch', scope)
+        missing_recovery = copy.deepcopy(INVENTORY)
+        missing_recovery['values'][0]['enabledTests'].remove({'identifier': sorted(RECOVERY_SELECTORS)[0]})
+        with self.assertRaisesRegex(ValueError, 'both focused recovery journeys'):
+            select_work(missing_recovery, DURATIONS, 'push', 'full')
         for inventory in bad:
             with self.subTest(inventory=inventory), self.assertRaises(ValueError):
                 select_work(inventory, DURATIONS, 'workflow_dispatch', 'dinner')
@@ -182,9 +186,9 @@ class SelectCoreWorkTests(unittest.TestCase):
                             expected = route_consumers(rows, seconds, a3, fixture_lane_seconds(a3))
                             self.assertEqual(actual, expected)
                             continue
-                        self.assertEqual(actual[6]['shard'], 'ui-13')
+                        self.assertEqual([row['shard'] for row in actual[6:8]], ['ui-13', RECOVERY_SHARD])
                         self.assertEqual({shards[r['shard']]['planning_lane'] for r in actual[:6]}, set(range(6)))
-                        self.assertEqual({shards[r['shard']]['planning_lane'] for r in actual[7:]}, set(range(6)))
+                        self.assertEqual({shards[r['shard']]['planning_lane'] for r in actual[8:]}, set(range(6)))
                         self.assertEqual(len({(r['provider'], r['pool_slot']) for r in actual}), 6)
                         for mac in range(6):
                             group = [r for r in actual if shards[r['shard']]['planning_lane'] == mac]
@@ -218,10 +222,13 @@ class SelectCoreWorkTests(unittest.TestCase):
         command = shell[start:shell.index('export EXPECTED_TEST_COUNT', start)] + 'echo "$EXPECTED_TEST_COUNT"'
         full, _ = select_work(INVENTORY, DURATIONS, 'pull_request', 'full')
         malformed = []
-        for field, value in (('shard', 'ui-07'), ('shard', 'unexpected'), ('expected_count', 2)):
+        for field, value in (('shard', 'ui-07'), ('shard', 'unexpected'), ('expected_count', 1)):
             changed = copy.deepcopy(full)
             changed['include'][-1][field] = value
             malformed.append(changed)
+        wrong_audit = copy.deepcopy(full)
+        next(row for row in wrong_audit['include'] if row['shard'] == 'ui-13')['expected_count'] = 2
+        malformed.append(wrong_audit)
         malformed.append({**full, 'include': full['include'][:-1]})
         with tempfile.TemporaryDirectory() as folder:
             manifest = Path(folder) / '.build/test-plan/manifest.json'

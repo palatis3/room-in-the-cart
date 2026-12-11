@@ -1201,8 +1201,21 @@ import XCTest
         // Emptying the dinner is a composition change even when the shopper only wanted to avoid buying food.
         XCTAssertEqual(confirm.label, spanish ? "Planificar la cena sin ingredientes" : "Plan dinner without ingredients")
         let matchFood = app.buttons["dinner.handoff.matchPantry"]
-        reveal(guidance)
-        XCTAssertTrue(matchFood.exists)
+        // The disabled button is above the confirmation. A lazy list may remove
+        // it from the accessibility tree even while the neighboring text is visible.
+        let viewport = app.frame
+        func matchIsOnScreen() -> Bool {
+            guard matchFood.exists else { return false }
+            let row = matchFood.frame
+            return !row.isEmpty && viewport.contains(CGPoint(x: row.midX, y: row.midY))
+        }
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.38))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.63))
+        for _ in 0..<8 {
+            if matchIsOnScreen() { break }
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.25)
+        }
+        XCTAssertTrue(matchIsOnScreen(), "The pantry matching action must remain visible when every ingredient is off")
         XCTAssertFalse(matchFood.isEnabled)
         let warning = app.staticTexts["dinner.handoff.emptyPlan"]
         reveal(warning)
