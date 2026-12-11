@@ -19,6 +19,17 @@ class SpecialistSelectionTests(unittest.TestCase):
         self.assertEqual(selected_workflows(["docs/ios/Packages/example.md"], load_rules()),
                          {"deep": False, "fixtures": False})
 
+    def test_core_only_tools_do_not_start_fixtures_but_a_mixed_change_does(self):
+        core_files = ["scripts/run_local_ios_journeys.py", "scripts/test_run_local_ios_journeys.py",
+                      "scripts/select_ios_core_work.py", "scripts/test_select_ios_core_work.py",
+                      "scripts/test_ci_joint_schedule.py"]
+        rules = load_rules()
+        self.assertFalse(selected_workflows(core_files, rules)["fixtures"])
+        for shared in ["scripts/unknown_tool.py", "scripts/select_ci_iphone.py",
+                       "scripts/plan_ios_fixture_tests.py", "ios/UITests/FutureJourney.swift"]:
+            self.assertTrue(selected_workflows([*core_files, shared], rules)["fixtures"])
+        self.assertTrue(selected_workflows(["scripts/select_ci_specialists.py"], rules)["fixtures"])
+
     def test_reviewed_recipes_for_classifying_the_classifier_and_its_caller(self):
         for path in (".github/workflows/ci.yml", "scripts/ci_specialist_paths.json", "scripts/select_ci_specialists.py"):
             with self.subTest(path=path):

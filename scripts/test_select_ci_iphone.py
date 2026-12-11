@@ -269,7 +269,7 @@ class OwnedSimulatorWorkflowTests(unittest.TestCase):
     def test_shell_isolation_selects_only_exact_shards_without_fallback(self):
         from check_ci_workflows import parse_workflow
         root = Path(__file__).resolve().parents[1]
-        isolated = [('ci.yml', 'ios-tests', ('ui-01', 'ui-05', 'ui-13')),
+        isolated = [('ci.yml', 'ios-tests', ('ui-01', 'ui-05', 'ui-13', 'ui-14')),
                     ('ios-fixtures.yml', 'contributor-tests', ('contributor-balanced-01', 'SharedFallbackUITests')),
                     ('ci.yml', 'ios-build', ()),
                     ('ios-fixtures.yml', 'build-contributor', ()),

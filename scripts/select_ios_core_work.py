@@ -11,7 +11,7 @@ from ci_mac_slots import with_macos_slots, with_bitrise_slots
 from plan_ios_fixture_tests import UI_SOURCES, fixture_job_estimates, matrix as fixture_matrix, source_inventory
 from plan_ios_tests import (
     ACCESSIBILITY_AUDIT, CORE_MAC_COUNT, DURATIONS_PATH, FULL_UI_SHARDS,
-    UI_JOB_OVERHEAD_SECONDS, make_plan, selector, write_plan,
+    RECOVERY_SELECTORS, RECOVERY_SHARD, UI_JOB_OVERHEAD_SECONDS, make_plan, selector, write_plan,
 )
 
 DINNER = (
@@ -26,6 +26,9 @@ def select_work(inventory, durations, event, scope):
     audit = full['shards'].get(f'ui-{FULL_UI_SHARDS + 1:02}', {})
     if [selector(case) for case in audit.get('test_identifiers', [])] != [ACCESSIBILITY_AUDIT]:
         raise ValueError(f'The compiled inventory must include the ordinary accessibility audit: {ACCESSIBILITY_AUDIT}')
+    recovery = full['shards'].get(RECOVERY_SHARD, {})
+    if {selector(case) for case in recovery.get('test_identifiers', [])} != RECOVERY_SELECTORS:
+        raise ValueError('The compiled inventory must include both focused recovery journeys')
     if scope == 'full':
         return full, full
     if scope != 'dinner' or event != 'workflow_dispatch':
@@ -54,7 +57,7 @@ def fixture_lane_seconds(a3_enabled):
 
 
 def route_paired_consumers(rows, shards, a3_enabled):
-    """Submit one ordinary job per planned Mac, the isolated audit, then its peers."""
+    """Submit one ordinary job per planned Mac, the two focused jobs, then the second wave."""
     by_mac = [[] for _ in range(CORE_MAC_COUNT)]
     for row in rows:
         by_mac[shards[row["shard"]]["planning_lane"]].append(row)
@@ -69,18 +72,50 @@ def route_paired_consumers(rows, shards, a3_enabled):
         [{"mac": str(i)} for i in range(CORE_MAC_COUNT)], ("mac",),
         [sum(map(duration, group)) for group in by_mac], first_pool="A2", a3_enabled=a3_enabled)
     audit_name = f"ui-{FULL_UI_SHARDS + 1:02}"
-    first, audits, second = [], [], []
+    short_jobs = {audit_name, RECOVERY_SHARD}
+    first, focused, second = [], [], []
     for group, route in zip(by_mac, routes):
         routed = [{**row, "provider": route["provider"], "pool_slot": route["pool_slot"]} for row in group]
-        audits.extend(row for row in routed if row["shard"] == audit_name)
-        longer, shorter = sorted((row for row in routed if row["shard"] != audit_name), key=order)
+        focused.extend(row for row in routed if row["shard"] in short_jobs)
+        longer, shorter = sorted((row for row in routed if row["shard"] not in short_jobs), key=order)
         first.append(longer)
         second.append(shorter)
     # Pool labels express eligibility. Start order and physical Macs remain the runner's choice.
-    return sorted(first, key=order) + audits + sorted(second, key=order)
+    return sorted(first, key=order) + focused + sorted(second, key=order)
 
 
-def route_consumers(rows, seconds, a3_enabled, fixture_load=None):
+def trial_fixture_pool_route(rows, weights, fixture_load):
+    """Move at most one ordinary job. Compare pool loads under two observed/plausible capacity mixes."""
+    lanes = Counter(fixture_load)
+    for row in rows:
+        lanes[(row["provider"].removeprefix("bitrise-"), row["pool_slot"])] += weights[row["shard"]]
+    totals = Counter()
+    for (pool, _), seconds in lanes.items():
+        totals[pool] += seconds
+    target_slot = min((slot for pool, slot in lanes if pool == "A1"),
+                      key=lambda slot: (lanes["A1", slot], slot), default=0)
+
+    # Equal capacity and the simultaneous A1/A2/A3 peaks observed on #168.
+    # Neither scenario promises available machines at dispatch.
+    def peak(load, capacities):
+        return max(load.get(pool, 0) / slots for pool, slots in zip(("A1", "A2", "A3"), capacities))
+
+    mixes = ((1, 1, 1), (4, 3, 5))
+    before = [peak(totals, capacities) for capacities in mixes]
+    # rows are longest-first; keep both dedicated jobs on their original routes.
+    for index, row in enumerate(rows):
+        if row["provider"] != "bitrise-A3" or row["shard"] in (f"ui-{FULL_UI_SHARDS + 1:02}", RECOVERY_SHARD):
+            continue
+        seconds = weights[row["shard"]]
+        after = {**totals, "A1": totals["A1"] + seconds, "A3": totals["A3"] - seconds}
+        if all(peak(after, capacities) < old for capacities, old in zip(mixes, before)):
+            print(f'Fixture routing trial: {row["shard"]} from A3 to A1 slot {target_slot}.')
+            return [*rows[:index], {**row, "provider": "bitrise-A1", "pool_slot": target_slot}, *rows[index + 1:]]
+    print("Fixture routing trial: retaining the existing pool assignments.")
+    return rows
+
+
+def route_consumers(rows, seconds, a3_enabled, fixture_load=None, *, trial=False):
     def route(queued=None):
         return with_bitrise_slots(rows, ("shard",), seconds, first_pool="A2",
                                   a3_enabled=a3_enabled, queued_seconds=queued)
@@ -100,8 +135,12 @@ def route_consumers(rows, seconds, a3_enabled, fixture_load=None):
             chosen = joint
         print(f"Longest modeled lane including fixtures: {before}s independently, {min(before, after)}s selected.")
     # Main has no PR fixture load, but still competes for Macs. Submit long
-    # jobs early on both paths. Every job keeps its assigned tests and pool.
-    return [row for _, row in sorted(zip(seconds, chosen), key=lambda pair: (-pair[0], pair[1]["shard"]))]
+    # jobs early on both paths. Routing never changes the selected tests.
+    ordered = [row for _, row in sorted(zip(seconds, chosen), key=lambda pair: (-pair[0], pair[1]["shard"]))]
+    if trial and fixture_load and a3_enabled:
+        weights = {row["shard"]: duration for row, duration in zip(rows, seconds)}
+        return trial_fixture_pool_route(ordered, weights, fixture_load)
+    return ordered
 
 
 def main():
@@ -140,12 +179,15 @@ def main():
                 and os.environ.get('RUNNER_ENVIRONMENT') == 'self-hosted'):
             consumers = route_paired_consumers(consumers, selected['shards'], a3_enabled)
         else:
-            consumers = route_consumers(consumers, seconds, a3_enabled, fixture_load)
+            trial = (os.environ.get('FIXTURE_POOL_TRIAL') == 'true'
+                     and os.environ.get('GITHUB_EVENT_NAME') == 'pull_request'
+                     and os.environ.get('RUNNER_NAME', '').startswith('vm-pool-g2-mac-m6-'))
+            consumers = route_consumers(consumers, seconds, a3_enabled, fixture_load, trial=trial)
         if provider == 'circleci':
             delegated = {'ui-01', 'ui-02', 'ui-03'}
-            expected = {f'ui-{i:02}' for i in range(1, FULL_UI_SHARDS + 2)}
+            expected = {f'ui-{i:02}' for i in range(1, FULL_UI_SHARDS + 3)}
             if scope != 'full' or {row['shard'] for row in consumers} != expected:
-                raise ValueError('CircleCI requires the complete ordinary UI plan and its dedicated accessibility shard')
+                raise ValueError('CircleCI requires the complete ordinary UI plan and its dedicated accessibility and recovery shards')
             consumers = [row for row in consumers if row['shard'] not in delegated]
             print('CircleCI runs ' + ', '.join(sorted(delegated)) + ' from the same full plan.')
         elif provider != 'github':

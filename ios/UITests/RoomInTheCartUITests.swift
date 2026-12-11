@@ -1036,23 +1036,31 @@ final class RoomInTheCartUITests: XCTestCase {
             let append = element("ledgerImportAppendText")
             tap(append)
             append.typeText(words[8])
-            tap(app.buttons["ledgerImportAppendConfirm"])
-            let change = app.buttons["ledgerImportEdit-4"]
-            revealReviewAction(change, above: commit)
-            change.tap()
-            let name = element("ledgerImportName-4")
-            XCTAssertTrue(name.wait(for: \.isHittable, toEqual: true, timeout: 8))
-            name.tap()
-            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-            XCTAssertEqual(name.value as? String, words[3])
-            // Tap past the short name inside the input to place the caret at its end.
-            name.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.8)).tap()
-            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: words[3].count))
-            XCTAssertEqual(name.value as? String, "")
+            let confirmAppend = app.buttons["ledgerImportAppendConfirm"]
+            XCTContext.runActivity(named: "Return from append to grocery review (\(language))") { _ in
+                tap(confirmAppend)
+                XCTAssertTrue(confirmAppend.waitForNonExistence(timeout: 8), "Append sheet did not close")
+                XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8), "Append keyboard stayed open")
+                XCTAssertTrue(commit.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            }
             let corrected = spanish ? "Leche entera" : "Whole milk"
-            name.typeText(corrected)
-            XCTAssertEqual(name.value as? String, corrected)
-            tap(app.buttons["ledgerImportApplyLine"])
+            XCTContext.runActivity(named: "Edit the fourth grocery using the keyboard (\(language))") { _ in
+                let change = app.buttons["ledgerImportEdit-4"]
+                revealReviewAction(change, above: commit)
+                change.tap()
+                XCTAssertTrue(element("ledgerImportOriginal-4").waitForExistence(timeout: 8))
+                let name = element("ledgerImportName-4")
+                XCTAssertTrue(name.wait(for: \.isHittable, toEqual: true, timeout: 8))
+                XCTAssertEqual(name.value as? String, words[3])
+                // One tap past the short name places the caret without tapping again during keyboard presentation.
+                name.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+                app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: words[3].count))
+                XCTAssertEqual(name.value as? String, "")
+                app.typeText(corrected)
+                XCTAssertEqual(name.value as? String, corrected)
+                tap(app.buttons["ledgerImportApplyLine"])
+            }
             let summary = app.buttons["ledgerImportSummary"]
             XCTAssertTrue(summary.waitForExistence(timeout: 8))
             XCTAssertTrue((summary.value as? String)?.contains(spanish ? "Incluidos: 7 · Omitidos: 2" : "Selected: 7 · Skipped: 2") == true)
@@ -2798,7 +2806,7 @@ final class RoomInTheCartUITests: XCTestCase {
         if largeDark { app.launchArguments += ["-UIUserInterfaceStyle", "Dark"] }
         app.launch()
         let shop = tabButton(language == "es" ? "Compras" : "Shop", symbol: "cart")
-        XCTAssertTrue(shop.waitForExistence(timeout: 15))
+        XCTAssertTrue(shop.exists || shop.waitForExistence(timeout: 15))
         if reset { tap(shop) }
     }
 

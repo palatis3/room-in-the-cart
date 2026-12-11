@@ -32,3 +32,9 @@ python3 scripts/run_local_ios_journeys.py --device "$SIMULATOR_UUID" \
 ```
 
 For fixture-only failures, use the matching fixture build and selectors from the hosted job. Compare screenshots, accessibility state, and the executed selector list between attempts. Record local passes and failures alongside the original hosted result.
+
+Keep a PR in draft while iterating on a local reproduction. Use the existing `ci:smoke` label when a draft needs a hosted checkpoint. Mark the PR ready when the candidate is stable so the full suite qualifies the intended revision.
+
+In the full suite, `ui-14` groups the compact grocery editor and the dinner/lunch settlement journey. A retry of this job runs both journeys from the same build. Once you have diagnosed the failure, retry its specific Actions job with `gh run rerun RUN_ID --job JOB_ID`. Compare the persisted outcomes and the failing locale between attempts.
+
+Full PRs on the Bitrise M6 pools can move one regular simulator job from A3 to A1 while fixtures are running. The planner requires a lower modeled completion time under two capacity assumptions. The Actions variable `RITC_FIXTURE_POOL_TRIAL=false` disables the trial. Compare hosted queue delay and occupied minutes as well as time to green.
