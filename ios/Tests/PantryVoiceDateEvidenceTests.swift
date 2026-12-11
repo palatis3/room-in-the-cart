@@ -197,16 +197,20 @@ final class PantryVoiceDateEvidenceTests: XCTestCase {
 
     func testBarcodeShortcutThenScanAndEditKeepsFieldsConsistent() {
         var input = PackLookupFields(code: "96385074", kind: "EAN-8", retailer: "Store")
-        input.edit("12345678")
+        XCTAssertFalse(input.edit("96385074"))
+        XCTAssertEqual(input.kind, "EAN-8")
+        XCTAssertEqual(input.retailer, "Store")
+        XCTAssertTrue(input.edit("12345678"))
         XCTAssertEqual(input.kind, "manual")
         XCTAssertTrue(input.retailer.isEmpty)
         let scan = CapturedBarcode(symbology: "EAN-13", value: "4006381333931")
         input.accept(scan)
+        XCTAssertFalse(input.edit(scan.displayValue))
         XCTAssertEqual(input.code, scan.displayValue)
         XCTAssertEqual(input.scan, scan)
         XCTAssertEqual(input.kind, "manual")
         XCTAssertTrue(input.retailer.isEmpty)
-        input.edit("96385074")
+        XCTAssertTrue(input.edit("96385074"))
         XCTAssertNil(input.scan)
         XCTAssertEqual(input.code, "96385074")
     }

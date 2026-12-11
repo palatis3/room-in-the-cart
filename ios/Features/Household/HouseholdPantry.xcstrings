@@ -18,6 +18,22 @@
         }
       }
     },
+    "The shopper can correct delivery amounts in What came home for that order.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The shopper can correct delivery amounts in What came home for that order."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La persona encargada de la compra puede corregir las cantidades entregadas en «Lo que llegó» de ese pedido."
+          }
+        }
+      }
+    },
     "To help prevent counting a receipt twice, the app also sends a code based on all the lines it read, in order, including skipped lines.": {
       "localizations": {
         "en": {
@@ -114,18 +130,18 @@
         }
       }
     },
-    "Adults with pantry access can see the store, date, any receipt reference you enter and the selected food lines, including original wording, quantities, storage location and any prices you enter. The original file stays on this device.": {
+    "Adults with pantry access can see the store, date, receipt reference and selected lines, including quantities, storage and prices you enter. Printed prices in the original wording are visible even if you leave the paid total blank. The file stays on this device.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adults with pantry access can see the store, date, any receipt reference you enter and the selected food lines, including original wording, quantities, storage location and any prices you enter. The original file stays on this device."
+            "value": "Adults with pantry access can see the store, date, receipt reference and selected lines, including quantities, storage and prices you enter. Printed prices in the original wording are visible even if you leave the paid total blank. The file stays on this device."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los adultos con acceso a la despensa pueden ver la tienda, la fecha, la referencia del recibo que ingreses y los renglones de alimentos seleccionados, con el texto original, las cantidades, el lugar de almacenamiento y los precios que ingreses. El archivo original se queda en este dispositivo."
+            "value": "Los adultos con acceso a la despensa pueden ver la tienda, la fecha, la referencia y los renglones seleccionados, con cantidades, ubicación y precios que ingreses. Los precios impresos en el texto original se ven aunque dejes el total pagado en blanco. El archivo se queda en este dispositivo."
           }
         }
       }
@@ -1101,7 +1117,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Despensa de destino"
+            "value": "Destino en la despensa compartida"
           }
         }
       }

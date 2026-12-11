@@ -808,7 +808,8 @@ struct PantryReceiptEntry: View {
                                displayed: ReceiptImportDraft, grouped: Bool) -> some View {
         PantryReceiptLineEditor(line: captureDraftBinding(line, in: value.lines), lots: model.snapshot?.lots ?? [], purchases: model.recentPurchases, aliases: aliases.filter {
             InventoryReceiptAlias.key($0.merchant) == InventoryReceiptAlias.key(displayed.merchant) && $0.language == displayed.language && ReceiptImportDraft.containsWording($0.wording, in: line.original)
-        }, receiptLanguage: displayed.language, currency: displayed.currency, matchesCurrent: {
+        }, receiptLanguage: displayed.language, destinationTitle: putawayText("Destination in My Pantry"),
+           currency: displayed.currency, matchesCurrent: {
             model.permitsReceiptSource && draft?.draftID == displayed.draftID &&
                 draft?.merchant == displayed.merchant && draft?.language == displayed.language && draft?.currency == displayed.currency &&
                 draft?.lines.first(where: { $0.id == line.id }) == line
@@ -1357,6 +1358,8 @@ struct PantryReceiptLineEditor: View {
     let purchases: [PantryRecentPurchase]
     let aliases: [InventoryReceiptAlias]
     let receiptLanguage: String
+    let destinationTitle: String
+    var locationTitle: (InventoryLocation) -> String = pantryLocationName
     var currency: Currency = .usd
     var supportsPaidPrice = true
     let matchesCurrent: @MainActor () -> Bool
@@ -1647,16 +1650,15 @@ struct PantryReceiptLineEditor: View {
             Picker(pantryText("Unit"), selection: $line.unit) { ForEach(UnitOfMeasure.allCases, id: \.self) { Text(pantryUnit($0)).tag($0) } }
             if !line.selectedIntact, line.treatment == .add || line.treatment == .keptSome {
                 if let storage = line.printed?.storage {
-                    LabeledContent(pantryText("Suggested storage to check"), value: pantryLocationName(storage))
+                    LabeledContent(pantryText("Suggested storage to check"), value: locationTitle(storage))
                 } else if line.treatment == .keptSome { Text(putawayText("Choose where you stored the portion you kept.")).font(.caption) }
-                let destination = putawayText("Destination in My Pantry")
                 if allowsNamedPlaces {
-                    PantryPlacePicker(selection: $line.place, lots: lots, id: "receipt.storage.\(line.ordinal)", title: destination)
+                    PantryPlacePicker(selection: $line.place, lots: lots, id: "receipt.storage.\(line.ordinal)", title: destinationTitle)
                         .id("receipt.place.\(line.ordinal)")
                 } else {
-                    journalStackedMenu(destination, value: pantryLocationName(line.location), id: "receipt.storage.\(line.ordinal)") {
-                        Picker(destination, selection: $line.location) {
-                            ForEach(InventoryLocation.allCases, id: \.self) { Text(pantryLocationName($0)).tag($0) }
+                    journalStackedMenu(destinationTitle, value: locationTitle(line.location), id: "receipt.storage.\(line.ordinal)") {
+                        Picker(destinationTitle, selection: $line.location) {
+                            ForEach(InventoryLocation.allCases, id: \.self) { Text(locationTitle($0)).tag($0) }
                         }
                         .pickerStyle(.inline)
                     }

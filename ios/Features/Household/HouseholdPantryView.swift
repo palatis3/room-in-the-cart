@@ -36,9 +36,9 @@ struct HouseholdPantryView: View {
     var body: some View {
         Group {
             if household.householdPantryScope == model.scope {
-                JournalList {
+                JournalList(sectionSpacing: 12) {
                     if let notice = model.notice {
-                        Text(notice).foregroundStyle(Theme.warning).accessibilityIdentifier("householdPantry.notice")
+                        Text(notice).foregroundStyle(Theme.ink).accessibilityIdentifier("householdPantry.notice")
                     }
                     if let page = model.page {
                         Section {
@@ -59,12 +59,6 @@ struct HouseholdPantryView: View {
                                 WorkingRouteLabel(householdPantryText("Staple reminders"), systemImage: "bell")
                             }
                             .accessibilityIdentifier("householdPantry.staples")
-                            if model.scope.managesGrants {
-                                Button { sheet = .grants } label: {
-                                    WorkingRouteLabel(householdPantryText("Manage pantry access"), systemImage: "person.badge.key")
-                                }
-                                .accessibilityIdentifier("householdPantry.manage")
-                            }
                         }
                         if let pending = model.pending {
                             Section {
@@ -97,11 +91,18 @@ struct HouseholdPantryView: View {
                         Section {
                             if model.lots.isEmpty { HouseholdEmptyStock() }
                             ForEach(model.lots) { lot in
-                                HouseholdPantryBatch(lot: lot)
-                                if model.pending == nil, lot.origin == .manual, lot.observation != nil {
-                                    Button(householdPantryText("Correct count"), systemImage: "pencil") { sheet = .correction(page, lot) }
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HouseholdPantryBatch(lot: lot)
+                                    if model.pending == nil, lot.origin == .manual, lot.observation != nil {
+                                        Button { sheet = .correction(page, lot) } label: {
+                                            Label(householdPantryText("Correct count"), systemImage: "pencil")
+                                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                                .contentShape(Rectangle())
+                                        }
+                                        .buttonStyle(.borderless)
                                         .accessibilityLabel(Text(householdPantryText("Correct count")) + Text(verbatim: " · " + lot.foodName))
                                         .accessibilityIdentifier("householdPantry.correct." + lot.id.uuidString)
+                                    }
                                 }
                             }
                             if page.nextCursor != nil {
@@ -110,6 +111,11 @@ struct HouseholdPantryView: View {
                             }
                         } header: {
                             Text(householdPantryText("Stored food")).marketJournalTitle(.title2)
+                        } footer: {
+                            if model.lots.contains(where: { $0.origin == .delivery }) {
+                                Text(householdPantryText("The shopper can correct delivery amounts in What came home for that order."))
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                         if household.projection?.capabilities.contains("my_feedback_withdrawal") == true, let service = household.service {
                             NavigationLink {
@@ -126,6 +132,18 @@ struct HouseholdPantryView: View {
             } else { ContentUnavailableView(ht("Household access changed"), systemImage: "lock") }
         }
         .navigationTitle(householdPantryText("Household pantry"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if household.householdPantryScope == model.scope, model.scope.managesGrants, model.page != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { sheet = .grants } label: {
+                        Label(householdPantryText("Manage pantry access"), systemImage: "person.badge.key")
+                    }
+                    .disabled(model.busy)
+                    .accessibilityIdentifier("householdPantry.manage")
+                }
+            }
+        }
         .task { await model.load() }
         .onDisappear { model.dismiss() }
         .onChange(of: household.householdPantryScope) { _, updated in

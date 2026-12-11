@@ -14,14 +14,16 @@ struct PackLookupFields {
         self = Self(code: barcode.displayValue, scan: barcode)
     }
 
-    mutating func edit(_ text: String) {
-        if scan != nil || code != text {
-            kind = "manual"
-            retailer = ""
-        }
+    /// Committing a text field can write its current value a second time.
+    /// Only a different code invalidates the scan and its lookup result.
+    mutating func edit(_ text: String) -> Bool {
+        guard code != text else { return false }
+        kind = "manual"
+        retailer = ""
         code = text
         scan = nil
         submitShortcut = false
+        return true
     }
 }
 
@@ -90,8 +92,7 @@ private struct PackLookupInput<Results: View>: View {
             }
             .listRowSeparator(.hidden, edges: .bottom)
             TextField(pantryText("Barcode"), text: Binding(get: { input.code }, set: { text in
-                input.edit(text)
-                clearResult()
+                if input.edit(text) { clearResult() }
             }))
                 .textFieldStyle(WorkingInputStyle()).monospacedDigit()
                 .focused($field, equals: .barcode)
@@ -111,6 +112,7 @@ private struct PackLookupInput<Results: View>: View {
             }
             if let candidate = lastScan ?? typed, candidate.lookupScope == .retailer {
                 TextField(pantryText("Retailer for this code"), text: Binding(get: { input.retailer }, set: { text in
+                    guard input.retailer != text else { return }
                     input.retailer = text
                     clearResult()
                 }))
@@ -122,8 +124,11 @@ private struct PackLookupInput<Results: View>: View {
             if (lastScan ?? typed) != nil {
                 Button(action: submitBarcode) {
                     Label(pantryText("Find barcode"), systemImage: "magnifyingglass")
+                        .font(.body.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(PrimaryAction()).accessibilityIdentifier("pack.find.resolve")
+                .accessibilityIdentifier("pack.find.resolve")
             }
             if let status, selected == nil, !hasRecordedBatch {
                 Text(status)

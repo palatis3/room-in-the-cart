@@ -109,7 +109,7 @@ struct PantrySetupView: View {
                                     }
                                     .buttonStyle(PrimaryAction()).accessibilityIdentifier("pantry.setup.firstFood")
                                 }
-                                .listRowInsets(EdgeInsets())
+                                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 12, trailing: 0))
                                 .listRowBackground(Theme.canvas)
                             }
                         }

@@ -49,6 +49,7 @@ struct PantryHomeView: View {
     var openShelfLot: ((UUID) -> Void)? = nil
     @State private var sheet: PantrySheet?
     @State private var shelfFilter = PantryShelfFilter.all
+    private enum ShelfAnchor { case introduction }
     @State private var query = ""
     @FocusState private var searching: Bool
     @State private var revealedLot: UUID?
@@ -117,6 +118,11 @@ struct PantryHomeView: View {
                         toolResult = nil
                         revealLot(id, reader: reader)
                     }
+                }
+                .onChange(of: showingSearch) { _, active in
+                    // The smaller search header replaces the illustrated shelf. Clear
+                    // any offset left by revealing a newly saved batch once, on entry.
+                    if active { reader.scrollTo(ShelfAnchor.introduction, anchor: .top) }
                 }
                 .navigationDestination(item: $barcodeRoute) { opened in
                     if opened.scope == toolsScope, allowsPackageReview, recoveredHistoryAccess == nil {
@@ -226,8 +232,6 @@ struct PantryHomeView: View {
                     }
                 }
             }
-            .toolbarBackground(Theme.canvas, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
             .onChange(of: model.canEdit, initial: true) { _, ready in
                 if ready, accessAllowed, let openTools, openTools.wrappedValue {
                     openTools.wrappedValue = false
@@ -459,6 +463,7 @@ struct PantryHomeView: View {
                 if !showsActionBar && !searching { addFood }
                 if !searching { receiptEntry }
             }
+            .id(ShelfAnchor.introduction)
             .padding(.bottom, 3)
             .listRowInsets(EdgeInsets())
             .listRowBackground(Theme.canvas)
