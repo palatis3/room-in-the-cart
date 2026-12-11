@@ -1028,6 +1028,23 @@ extension XCUIApplication {
         return XCTWaiter.wait(for: [settled], timeout: 8) == .completed
     }
 
+    /// Typing can move the app's Done button as the software keyboard settles.
+    /// Match its identifier and stable position before tapping it exactly once.
+    func finishKeyboardEntry(_ field: XCUIElement, expected: String, doneID: String,
+                             file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(field.value as? String, expected, "The focused field must contain the edit.", file: file, line: line)
+        guard waitForDoneAboveKeyboard(identifier: doneID) else {
+            XCTFail("The app's Done button did not settle above the keyboard: " + doneID, file: file, line: line)
+            return
+        }
+        buttons[doneID].tap()
+        guard waitForKeyboardDismissal(doneIdentifier: doneID) else {
+            XCTFail("The keyboard and its Done button did not dismiss: " + doneID, file: file, line: line)
+            return
+        }
+        XCTAssertEqual(field.value as? String, expected, "Dismissing the keyboard must keep the edit.", file: file, line: line)
+    }
+
     /// UIKit may retain a dismissed keyboard below the viewport. Measure one
     /// snapshot instead of waiting for that offscreen accessibility node to vanish.
     func waitForKeyboardDismissal(doneIdentifier: String, timeout: TimeInterval = 5,

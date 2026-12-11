@@ -100,12 +100,9 @@ import XCTest
     }
 
     func testSavedOfferRequestsDeadlineReminderFromThatOfferAndCancelKeepsDecisionPending() throws {
-        launch(reset: true)
-        tap(element("openPickupList"))
-        tap(element("ledgerImport")); fill("2 wraps", into: app.textViews["ledgerImportText"])
-        tap(app.buttons["ledgerReviewImport"]); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"]); tap(app.buttons["Apply reviewed checkout copy"])
+        launch(reset: true, preparedCheckout: true)
+        tap(app.shopToolButton("Review checkout"))
+        tap(app.buttons["Open saved checkout"])
         tap(app.buttons["Review whole checkout"])
         enterCheckoutFields()
         enableSwitch("Retailer total already includes all charges")
@@ -214,7 +211,7 @@ import XCTest
         return target
     }
 
-    private func launch(reset: Bool) {
+    private func launch(reset: Bool, preparedCheckout: Bool = false) {
         // Xcode's newer snapshot instrumentation floods iOS 17 unified logging
         // and crashes inside its logging-quarantine callback. Preserve XCTest
         // action/assertion logs while suppressing this app-process log transport.
@@ -223,6 +220,7 @@ import XCTest
         }
         app.launchArguments = ["--ui-testing", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if reset { app.launchArguments.append("--reset-test-workspace") }
+        if preparedCheckout { app.launchArguments.append("--seed-reminder-checkout") }
         app.launch()
         if reset {
             let shop = app.tabBars.buttons["Shop"]

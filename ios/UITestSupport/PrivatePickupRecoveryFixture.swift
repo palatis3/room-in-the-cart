@@ -7,9 +7,11 @@ import Foundation
     enum Phase { case idle, preparing, ready, failed }
     private enum SetupError: Error { case invalid }
     private let arguments = Set(ProcessInfo.processInfo.arguments)
+    private var scenarios: Set<String> {
+        arguments.intersection(["--seed-private-recovery", "--seed-source-removal", "--seed-reminder-checkout"])
+    }
     var requested: Bool {
-        Set(["--ui-testing", "--reset-test-workspace"]).isSubset(of: arguments) &&
-            (!arguments.isDisjoint(with: ["--seed-private-recovery", "--seed-source-removal"]))
+        Set(["--ui-testing", "--reset-test-workspace"]).isSubset(of: arguments) && !scenarios.isEmpty
     }
     @Published private(set) var phase = Phase.idle
 
@@ -17,12 +19,30 @@ import Foundation
         guard requested, phase == .idle, ledger.ready, pickup.ready else { return }
         phase = .preparing
         do {
-            guard ledger.workspace.shops.isEmpty, pickup.journeys.isEmpty,
-                  !(arguments.contains("--seed-private-recovery") && arguments.contains("--seed-source-removal"))
-            else { throw SetupError.invalid }
-            try await seed(ledger: ledger, pickup: pickup)
+            guard ledger.workspace.shops.isEmpty, pickup.journeys.isEmpty, scenarios.count == 1 else { throw SetupError.invalid }
+            if scenarios.contains("--seed-reminder-checkout") {
+                try await seedReminderCheckout(ledger: ledger, pickup: pickup)
+            } else {
+                try await seed(ledger: ledger, pickup: pickup)
+            }
             phase = .ready
         } catch { phase = .failed }
+    }
+
+    /// The saved-offer test starts at an ordinary reviewed checkout. Pricing,
+    /// placement, the offer, notification permissions and cancellation stay interactive.
+    private func seedReminderCheckout(ledger: LedgerModel, pickup: PickupModel) async throws {
+        var shop = ShoppingLedger(title: ledgerText("Shopping list"))
+        let groceries = try shop.stageImport(text: "2 wraps", reviewPackageCounts: true)
+        try shop.commitImport(groceries)
+        guard await ledger.change(key: "seed-reminder-checkout", { workspace in
+            workspace.shops = [shop]
+            workspace.selectedShopID = shop.id
+        }) else { throw SetupError.invalid }
+        let review = try LedgerCheckoutAdapter.review(shop: shop, workspaceRevision: ledger.revision, previous: nil,
+            workspaceID: ledger.sourceWorkspaceID, pickupWorkspaceID: pickup.sourceWorkspaceID,
+            pantryIsActive: pickup.pantryIsActive)
+        guard try await LedgerCheckoutAdapter.apply(review, ledger: ledger, pickup: pickup) else { throw SetupError.invalid }
     }
 
     private func seed(ledger: LedgerModel, pickup: PickupModel) async throws {
