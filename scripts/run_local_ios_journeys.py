@@ -55,6 +55,8 @@ def main():
                "-destination", f"platform=iOS Simulator,id={str(args.device).upper()}",
                "-derivedDataPath", str(args.derived_data.resolve()), "-resultBundlePath", str(bundle),
                "-parallel-testing-enabled", "NO", "-jobs", "1", "-collect-test-diagnostics", "never",
+               "-test-timeouts-enabled", "YES", "-default-test-execution-time-allowance", "720",
+               "-maximum-test-execution-time-allowance", "900",
                "ONLY_ACTIVE_ARCH=YES", "COMPILER_INDEX_STORE_ENABLE=NO",
                *["-only-testing:" + s for s in selected]]
     log = run / "Tests.log"

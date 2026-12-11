@@ -26,6 +26,10 @@ class LocalJourneyTests(unittest.TestCase):
                 self.assertEqual(runner.main(), 1)
             calls = [call.args[0] for call in native.call_args_list]
             self.assertIn("platform=iOS Simulator,id=12345678-1234-1234-1234-123456789ABC", calls[0])
+            hosted = (Path(__file__).parent / "run_ios_test_shard.sh").read_text()
+            for flag in ("-test-timeouts-enabled", "-default-test-execution-time-allowance",
+                         "-maximum-test-execution-time-allowance"):
+                self.assertIn(f"{flag} {calls[0][calls[0].index(flag) + 1]}", hosted)
             self.assertEqual([s for s in calls[0] if s.startswith("-only-testing:")],
                              ["-only-testing:" + second, "-only-testing:" + first])
             self.assertIn("scripts/check_ios_test_results.py", calls[-1])
