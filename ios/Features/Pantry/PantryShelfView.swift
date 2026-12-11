@@ -69,6 +69,13 @@ struct PantryShelfView: View {
     @Environment(\.pantryDigestAccess) private var currentAccess
     @ObservedObject private var store = PantryDigestStore.shared
     @State private var filter = PantryShelfFilter.storage(.cupboard)
+    private var locationIcon: String {
+        switch filter {
+        case .all: "cabinet"
+        case .storage(let location): location.batchSymbol
+        case .place(let place): place.location.batchSymbol
+        }
+    }
     @State private var choosingPlace = false
     @State private var name = ""
     @State private var sheet: PantrySheet?
@@ -84,6 +91,7 @@ struct PantryShelfView: View {
     @State private var retrying = false
     @State private var error = false
     @State private var selected = Set<UUID>()
+    @FocusState private var editingName: Bool
 
     private var access: PantryDigestAccess? {
         guard let currentAccess, currentAccess.scope == scope, currentAccess.authorized(),
@@ -114,6 +122,8 @@ struct PantryShelfView: View {
                     let remaining = shelf.filter { session.answer(for: $0) == nil }
                     let answered = shelf.filter { session.answer(for: $0) != nil }
                     Section {
+                        shelfProgress(session, reviewed: answered.count, total: shelf.count)
+                            .listRowSeparator(.hidden)
                         if let lot = remaining.first {
                             shelfLot(lot, session: session, snapshot: snapshot, access: access)
                         }
@@ -138,19 +148,17 @@ struct PantryShelfView: View {
                         if session.isFull {
                             Text(pantryText("This count has 128 batches. Finish it before adding more food."))
                         } else {
-                            Button(pantryText("Add a found item")) { editingSession = session; adding = true; editingLot = nil; sheet = .found(session) }
-                        }
-                    } header: {
-                        if !session.name.isEmpty { Text(verbatim: session.name) }
-                        if let place = session.exactPlace {
-                            Text(verbatim: place.path)
-                        } else if session.name.isEmpty {
-                            Text(pantryStorageTypeName(session.location))
+                            Button {
+                                editingSession = session; adding = true; editingLot = nil; sheet = .found(session)
+                            } label: {
+                                Label(pantryText("Add a found item"), systemImage: "plus.circle")
+                                    .frame(minHeight: 44)
+                            }
                         }
                     } footer: {
                         Text(pantryText("Leave this screen to resume your count later."))
                     }
-                    Button(pantryText("Finish shelf count")) {
+                    Button {
                         do {
                             try store.updateShelf(session, next: nil, access: access)
                             selected.removeAll()
@@ -158,14 +166,24 @@ struct PantryShelfView: View {
                             name = ""
                             error = false
                         } catch { self.error = true }
+                    } label: {
+                        if !answered.isEmpty && remaining.isEmpty {
+                            PrimaryActionLabel(label: Text(pantryText("Finish shelf count")))
+                        } else {
+                            Text(pantryText("Finish shelf count")).foregroundStyle(Theme.action)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
                     }
+                    .buttonStyle(.borderless)
                 } else {
                     countSetup(snapshot)
                 }
-                if error { Text(pantryText("Food or reservations changed. Refresh and review again before saving.")) }
+                if error { Text(pantryText("Food or reservations changed. Refresh and review again before saving.")).foregroundStyle(Theme.warning) }
             } else { Text(pantryText("Unlock the authorized private workspace to view pantry food.")) }
         }
         .navigationTitle(pantryText("Count one shelf"))
+        .scrollDismissesKeyboard(.interactively)
         .privacySensitive()
         .onChange(of: filter) { _, _ in
             selected.removeAll()
@@ -250,6 +268,28 @@ struct PantryShelfView: View {
         .disabled(retrying)
     }
 
+    private func shelfProgress(_ session: PantryShelfCount, reviewed: Int, total: Int) -> some View {
+        let place = session.exactPlace?.path ?? pantryStorageTypeName(session.location)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: session.name.isEmpty ? place : session.name).marketJournalTitle(.title2)
+            if !session.name.isEmpty {
+                Text(verbatim: place).font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            if total > 0 {
+                Text(pantryFormat("%1$lld of %2$lld reviewed", Int64(reviewed), Int64(total)))
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                ProgressView(value: Double(reviewed), total: Double(total))
+                    .tint(Theme.action).accessibilityHidden(true)
+            } else {
+                Text(pantryText("Add food as you find it on this shelf."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .pantryPaper()
+    }
+
     @ViewBuilder private func countSetup(_ snapshot: PantryRepository.Snapshot) -> some View {
         let options = PantryShelfCountOptions(filter: filter, lots: snapshot.lots, origin: scope.origin)
         let candidates = options.candidates
@@ -257,7 +297,7 @@ struct PantryShelfView: View {
         Section {
             Button { choosingPlace = true } label: {
                 HStack {
-                    WorkingRouteLabel(pantryText("Filter by location"), detail: filter.title)
+                    PantryRouteLabel(pantryText("Filter by location"), detail: filter.title, systemImage: locationIcon)
                     Image(systemName: "chevron.up.chevron.down").foregroundStyle(Theme.action)
                         .accessibilityHidden(true)
                 }.contentShape(Rectangle())
@@ -271,20 +311,29 @@ struct PantryShelfView: View {
                     PantryShelfSelection(selected: $filter, lots: choices.available, allowsAllLocations: false)
                 }
             }
-            TextField(pantryText("Shelf name (optional)"), text: $name)
+            WorkingField(pantryText("Shelf name (optional)"), onTitleTap: { editingName = true }) {
+                TextField(pantryText("Shelf name (optional)"), text: $name, prompt: Text(""))
+                    .focused($editingName).submitLabel(.done).textFieldStyle(WorkingInputStyle())
+            }
+            if name.utf8.count > 128 {
+                Text(pantryText("Choose a shorter shelf name.")).foregroundStyle(Theme.warning)
+            }
         } footer: {
             Text(pantryText("The shelf name is only for this count. It won’t change where food is stored."))
         }
-        Section(pantryText("Choose batches to check")) {
+        Section {
             if candidates.isEmpty {
-                Text(pantryText("No batches to check here."))
+                Text(pantryText(options.placeUnavailable ? "No batches to check here." : "Start an empty count and add food as you find it."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
             }
             ForEach(candidates) { lot in
                 Toggle(isOn: Binding(get: { selected.contains(lot.id) }, set: { on in
                     if on { selected.insert(lot.id) } else { selected.remove(lot.id) }
                 })) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: lot.name)
+                        Text(verbatim: lot.name).font(.headline)
+                        Text(verbatim: pantryBatchCount(lot.count, estimate: lot.countWording))
+                            .monospacedDigit().font(.subheadline.weight(.medium))
                         Text(verbatim: pantryPlacePath(lot.location, lot.namedPlace))
                             .font(.subheadline).foregroundStyle(Theme.secondary)
                         if names[lot.name.lowercased(), default: []].count > 1 {
@@ -292,11 +341,28 @@ struct PantryShelfView: View {
                                 .font(.footnote).foregroundStyle(Theme.secondary)
                         }
                     }.fixedSize(horizontal: false, vertical: true)
-                }.accessibilityIdentifier("pantry.shelf.batch." + lot.id.uuidString)
+                }
+                .disabled(selected.count >= PantryShelfCount.capacity && !selected.contains(lot.id))
+                .accessibilityIdentifier("pantry.shelf.batch." + lot.id.uuidString)
+            }
+        } header: {
+            Text(pantryText("Choose batches to check")).marketJournalTitle(.title3)
+        } footer: {
+            if !candidates.isEmpty {
+                if selected.isEmpty {
+                    Text(pantryText("Start an empty count and add food as you find it."))
+                } else {
+                    Text(selected.count == 1 ? pantryText("1 batch selected") : pantryFormat("%lld batches selected", Int64(selected.count)))
+                        .monospacedDigit()
+                }
+                if selected.count >= PantryShelfCount.capacity {
+                    Text(pantryText("This count has 128 batches. Finish it before adding more food."))
+                }
             }
         }
         .onChange(of: candidates.map(\.id)) { _, ids in selected.formIntersection(ids) }
         Button(pantryText("Start shelf count")) {
+            editingName = false
             guard let access, model.snapshot?.state == snapshot.state else { error = true; return }
             do {
                 let count = try options.start(name: name, selected: selected)
@@ -311,11 +377,13 @@ struct PantryShelfView: View {
 
     private func shelfLot(_ lot: InventoryLot, session: PantryShelfCount, snapshot: PantryRepository.Snapshot, access: PantryDigestAccess) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(lot.name).font(.title3.weight(.semibold))
+            Text(verbatim: lot.name).marketJournalTitle(.title3)
             Text(verbatim: pantryPlacePath(lot.location, lot.namedPlace))
                 .font(.subheadline).foregroundStyle(Theme.secondary)
-            Text(pantryCount(lot.count, estimate: lot.countWording)).monospacedDigit()
-            LabeledContent(pantryText("Reserved"), value: pantryQuantity(snapshot.availability.lots.first { $0.id == lot.id }?.held))
+            Text(pantryBatchCount(lot.count, estimate: lot.countWording))
+                .font(.title2.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.action)
+            LabeledContent(pantryText("Reserved"), value: pantryBatchQuantity(snapshot.availability.lots.first { $0.id == lot.id }?.held))
+                .monospacedDigit()
             Text(pantryFormat("Batch %@", String(lot.id.uuidString.suffix(8)))).font(.footnote).foregroundStyle(Theme.secondary)
             if let answer = session.answer(for: lot) {
                 Label(pantryText(answer == .skipped ? "Skipped" : answer == .present ? "Still here" : "Recounted"),
@@ -333,7 +401,9 @@ struct PantryShelfView: View {
                     VStack(alignment: .leading, spacing: 2) { shelfActions(lot, session: session, access: access) }
                 }
             }
-        }.buttonStyle(.borderless).padding(.vertical, 4)
+        }
+        .buttonStyle(.borderless).padding(.vertical, 4)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private func shelfActions(_ lot: InventoryLot, session: PantryShelfCount, access: PantryDigestAccess) -> some View {

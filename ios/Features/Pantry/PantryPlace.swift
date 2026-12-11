@@ -106,7 +106,8 @@ struct PantryPlacePicker: View {
                 .contentShape(Rectangle())
             } else {
                 HStack(spacing: 12) {
-                    WorkingRouteLabel(title, detail: selection?.path ?? pantryText("Choose a place"))
+                    PantryRouteLabel(title, detail: selection?.path ?? pantryText("Choose a place"),
+                                     systemImage: selection?.location.batchSymbol ?? "mappin")
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Theme.secondary)
                         .accessibilityHidden(true)
@@ -137,6 +138,7 @@ struct PantryPlacePicker: View {
 }
 
 private struct PantryPlaceChoices: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let selected: PantryPlace?
     let saved: [PantryPlace]
     let physicalOnly: Bool
@@ -211,6 +213,9 @@ private struct PantryPlaceChoices: View {
         let active = selected == place
         return Button { choose(place) } label: {
             HStack(spacing: 12) {
+                if !typeSize.isAccessibilitySize {
+                    PantrySectionIcon(id == "counter" ? "table.furniture" : id == "saved" ? "tag" : place.location.batchSymbol)
+                }
                 Text(verbatim: title).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if active {

@@ -16,10 +16,9 @@ struct PantryDinnerLabel: View {
     var evidence: String? = nil
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(spacing: 12) {
             if !typeSize.isAccessibilitySize {
-                Image(systemName: "fork.knife")
-                    .font(.headline).foregroundStyle(Theme.action).accessibilityHidden(true)
+                PantrySectionIcon("fork.knife")
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(pantryText("What can I make?"))

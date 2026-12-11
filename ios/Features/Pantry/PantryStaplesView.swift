@@ -9,6 +9,7 @@ struct PantryStaplesView: View {
     @EnvironmentObject private var access: WorkspaceAccess
     @EnvironmentObject private var household: HouseholdModel
     @Environment(\.scenePhase) private var scene
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.guardianChildCoordinator) private var child
     @State private var review: PantryModel.StapleReview?
     @State private var shown: Input?
@@ -46,38 +47,56 @@ struct PantryStaplesView: View {
     var body: some View {
         JournalList {
             if let input, input == shown, let review {
-                Toggle(pantryText("Ask about regularly purchased staples"), isOn: Binding(
-                    get: { review.preferences.enabled },
-                    set: { enabled in Task { await update(input) { try await model.setStaplePrompts(enabled, review: review) } } }
-                )).disabled(working)
-                if review.preferences.enabled {
-                    if review.prompts.isEmpty {
-                        Text(pantryText("No staples are due for a check. A suggestion needs at least three comparable purchase days."))
+                Section {
+                    Toggle(pantryText("Ask about regularly purchased staples"), isOn: Binding(
+                        get: { review.preferences.enabled },
+                        set: { enabled in Task { await update(input) { try await model.setStaplePrompts(enabled, review: review) } } }
+                    ))
+                    .font(.headline).disabled(working)
+                    if !review.preferences.enabled || review.prompts.isEmpty {
+                        HStack(spacing: 12) {
+                            if !typeSize.isAccessibilitySize { PantryPear(pose: .searching, size: 66) }
+                            Text(pantryText(review.preferences.enabled
+                                ? "No staples are due for a check. A suggestion needs at least three comparable purchase days."
+                                : "Use confirmed purchases on this device to suggest when to check a staple. You decide what to buy."))
+                                .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .pantryPaper()
                     }
+                }
+                if review.preferences.enabled {
                     ForEach(review.prompts) { prompt in
-                        Section(pantryFormat("Need %@ this week?", prompt.name)) {
+                        Section {
                             if prompt.reason == .confirmedEmpty {
                                 Text(pantryText("Your confirmed counts show none left in the recorded batches."))
+                                    .font(.headline)
                             }
                             Text(pantryFormat("Usually purchased about every %@ days.", prompt.intervalDays.formatted()))
+                                .font(.subheadline).foregroundStyle(Theme.secondary).monospacedDigit()
                             if let lot = model.snapshot?.lots.first(where: { $0.foodID == prompt.id && $0.name == prompt.name }) {
                                 PantryRestockActions(model: model, lot: lot, sourceCurrent: {
                                     self.input == input && shown == input && self.review?.prompts.contains(prompt) == true
                                 }, showCheckDates: false)
                             }
-                            Button(pantryText("Still have it")) { answer(.stillHave, prompt: prompt, review: review, input: input) }
-                            Button(pantryText("Snooze one week")) {
+                            Button { answer(.stillHave, prompt: prompt, review: review, input: input) } label: {
+                                Label(pantryText("Still have it"), systemImage: "checkmark.circle")
+                            }
+                            Button {
                                 if let next = Calendar.current.date(byAdding: .day, value: 7, to: input.today) {
                                     answer(.snooze(until: next), prompt: prompt, review: review, input: input)
                                 }
+                            } label: {
+                                Label(pantryText("Snooze one week"), systemImage: "clock")
                             }
                             Button(pantryText("Dismiss this suggestion")) { answer(.dismiss, prompt: prompt, review: review, input: input) }
+                        } header: {
+                            Text(pantryFormat("Need %@ this week?", prompt.name)).marketJournalTitle(.title3)
                         }.disabled(working)
                     }
-                } else {
-                    Text(pantryText("Use confirmed purchases on this device to suggest when to check a staple. You decide what to buy."))
                 }
-                NavigationLink(pantryText("Open shopping list")) { LedgerHomeView(model: ledger) }
+                NavigationLink { LedgerHomeView(model: ledger) } label: {
+                    PantryRouteLabel(pantryText("Open shopping list"), systemImage: "basket")
+                }
             } else if input == nil {
                 Text(pantryText("Unlock the authorized private workspace to view pantry food."))
             } else if !failed {

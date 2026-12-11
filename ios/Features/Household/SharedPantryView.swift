@@ -18,38 +18,51 @@ struct SharedPantryView: View {
             if let delivery, let pantry = model.pantryRecord, pantry.shopId == shopID,
                pantry.shopRevision == delivery.shopRevision && pantry.supplyRevision == delivery.supplyRevision &&
                pantry.placedRevision == delivery.placedRevision && pantry.authorityEpoch == delivery.authorityEpoch {
-                if !pantry.lots.isEmpty {
+                Section {
+                    BrandScopeLabel(householdPantryText("Household pantry"), systemImage: "person.2")
+                    if model.shop?.phase == "placed" && model.pending == nil {
+                        Button { registering = true } label: {
+                            Label(ht("Add food to storage"), systemImage: "plus")
+                        }
+                        .buttonStyle(PrimaryAction())
+                        .accessibilityIdentifier("pantry.create")
+                    }
+                    if delivery.meals?.isEmpty == false {
+                        NavigationLink {
+                            if (delivery.recoveryRevision ?? 0) > 0 {
+                                SharedRecoveryCoverageView(model: model, household: household, delivery: delivery)
+                            } else {
+                                SharedFoodCoverageView(model: model, household: household, page: delivery)
+                            }
+                        } label: {
+                            PantryRouteLabel(ht("Available food by meal"), systemImage: "fork.knife")
+                        }
+                        .accessibilityIdentifier("pantry.coverage")
+                    }
+                }
+                Section {
+                    if pantry.lots.isEmpty {
+                        HouseholdEmptyStock()
+                    }
                     ForEach(pantry.lots) { lot in
                         NavigationLink {
                             SharedPantryLotView(model: model, shopID: shopID, lotID: lot.lotId)
                         } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(lot.foodName).font(.headline)
-                                Text(pantryLocation(lot.location) + " · " + deliveryQuantityText(lot.observation?.quantity))
-                                if lot.selected { Text(ht("Selected for this shop")).font(.footnote) }
-                            }
-                        }.accessibilityIdentifier("pantry.lot." + lot.id.uuidString)
-                    }
-                } else { Text(ht("No household batches recorded.")) }
-                if model.shop?.phase == "placed" && model.pending == nil {
-                    Button(ht("Add food to storage")) { registering = true }
-                        .accessibilityIdentifier("pantry.create")
-                }
-                if delivery.meals?.isEmpty == false {
-                    NavigationLink(ht("Available food by meal")) {
-                        if (delivery.recoveryRevision ?? 0) > 0 {
-                            SharedRecoveryCoverageView(model: model, household: household, delivery: delivery)
-                        } else {
-                            SharedFoodCoverageView(model: model, household: household, page: delivery)
+                            HouseholdBatchHeading(name: lot.foodName, location: lot.location,
+                                                  quantity: lot.observation?.quantity, selected: lot.selected)
+                                .accessibilityElement(children: .combine)
                         }
+                        .accessibilityIdentifier("pantry.lot." + lot.id.uuidString)
                     }
-                        .accessibilityIdentifier("pantry.coverage")
+                } header: {
+                    Text(householdPantryText("Stored food")).marketJournalTitle(.title2)
                 }
-            } else if model.busy { ProgressView() }
-            else { Text(ht("Refresh deliveries and review the current record.")) }
+            } else if model.busy { ProgressView(ht("Checking service…")) }
+            else { Text(ht("Refresh deliveries and review the current record.")).foregroundStyle(Theme.secondary) }
             if model.canReadPantry {
-                Button(ht("Refresh")) { Task { await refresh() } }.disabled(model.busy)
-                if let notice = model.notice { Text(notice) }
+                if let notice = model.notice { Text(notice).foregroundStyle(Theme.warning) }
+                Button(ht("Refresh"), systemImage: "arrow.clockwise") { Task { await refresh() } }
+                    .disabled(model.busy)
             }
         }
         .navigationTitle(ht("Pantry and freezer"))
@@ -77,6 +90,144 @@ func pantryLocation(_ location: String) -> String {
     }
 }
 
+func householdPantrySymbol(_ location: String) -> String {
+    switch location {
+    case "pantry": "cabinet"
+    case "fridge": "refrigerator"
+    case "freezer": "snowflake"
+    default: "shippingbox"
+    }
+}
+
+/// Both pantry surfaces describe the same physical batch. Keep counts exact and let
+/// long names or units move the count below the name instead of truncating either.
+struct HouseholdBatchHeading: View {
+    let name: String
+    let location: String
+    let quantity: SharedMealQuantity?
+    var selected = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let food = Text(verbatim: name).font(Theme.editorialFont(.title3)).foregroundStyle(Theme.ink)
+        let amount = deliveryQuantityText(quantity)
+        let count = Text(amount)
+            .accessibilityLabel(quantity == nil ? amount : pantryFormat("Usable %@", amount))
+            .font(.headline).monospacedDigit()
+            .foregroundStyle(quantity == nil ? Theme.secondary : Theme.ink)
+        HStack(alignment: .top, spacing: 12) {
+            if !typeSize.isAccessibilitySize {
+                PantrySectionIcon(householdPantrySymbol(location))
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        food.fixedSize()
+                        Spacer(minLength: 0)
+                        count.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        food
+                        count
+                    }
+                }
+                Text(pantryLocation(location)).font(.subheadline).foregroundStyle(Theme.secondary)
+                if selected {
+                    BrandScopeLabel(ht("Selected for this shop"), systemImage: "checkmark.circle.fill", showsSelection: true)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 5)
+        .privacySensitive()
+    }
+}
+
+struct HouseholdEmptyStock: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            PantrySectionIcon("cabinet")
+            Text(ht("No household batches recorded."))
+                .foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 8)
+    }
+}
+
+enum HouseholdStockField: Hashable { case name, exclusions, quantity }
+
+struct HouseholdStockName: View {
+    @Binding var name: String
+    let identifier: String
+    @FocusState.Binding var focus: HouseholdStockField?
+
+    var body: some View {
+        WorkingField(ht("Food name"), onTitleTap: { focus = .name }) {
+            TextField(ht("Food name"), text: $name, prompt: Text(""))
+                .textFieldStyle(WorkingInputStyle())
+                .focused($focus, equals: .name)
+                .accessibilityIdentifier(identifier)
+        }
+    }
+}
+
+struct HouseholdStockExclusions: View {
+    @Binding var exclusions: String
+    @FocusState.Binding var focus: HouseholdStockField?
+
+    var body: some View {
+        WorkingField(ht("Food exclusions, one per line"), onTitleTap: { focus = .exclusions }) {
+            TextField(ht("Food exclusions, one per line"), text: $exclusions, prompt: Text(""), axis: .vertical)
+                .textFieldStyle(WorkingInputStyle())
+                .focused($focus, equals: .exclusions)
+                .lineLimit(1...5)
+        }
+    }
+}
+
+struct HouseholdStockQuantity: View {
+    let title: String
+    let identifier: String
+    @Binding var literal: String
+    @Binding var unit: UnitOfMeasure
+    @FocusState.Binding var focus: HouseholdStockField?
+
+    var body: some View {
+        Section {
+            WorkingField(title, onTitleTap: { focus = .quantity }) {
+                TextField(title, text: $literal, prompt: Text(""))
+                    .textFieldStyle(WorkingInputStyle())
+                    .monospacedDigit()
+                    .keyboardType(.numbersAndPunctuation)
+                    .autocorrectionDisabled()
+                    .focused($focus, equals: .quantity)
+                    .accessibilityIdentifier(identifier)
+            }
+            Picker(ht("Unit"), selection: $unit) {
+                ForEach(UnitOfMeasure.allCases, id: \.self) { Text(dinnerUnit($0)).tag($0) }
+            }
+        } footer: {
+            Text(ht("Leave the quantity blank if it is unknown. Enter 0 for a confirmed zero."))
+        }
+    }
+}
+
+struct HouseholdStockDates: View {
+    @Binding var knownStored: Bool
+    @Binding var storedAt: Date
+    @Binding var knownUseFirst: Bool
+    @Binding var useFirstAt: Date
+
+    var body: some View {
+        Toggle(ht("Storage date known"), isOn: $knownStored)
+        if knownStored { DatePicker(ht("Stored at"), selection: $storedAt, in: ...Date.now) }
+        Toggle(ht("Use-first date known"), isOn: $knownUseFirst)
+        if knownUseFirst { DatePicker(ht("Use first by"), selection: $useFirstAt) }
+    }
+}
+
 private struct SharedPantryRegistration: View {
     @ObservedObject var model: HouseholdShopModel
     @State private var delivery: SharedDeliveryPage
@@ -91,8 +242,7 @@ private struct SharedPantryRegistration: View {
     @State private var knowUseFirst = false
     @State private var useFirstAt = Date()
     @State private var error: String?
-    private enum Field: Hashable { case name, exclusions }
-    @FocusState private var editingField: Field?
+    @FocusState private var editingField: HouseholdStockField?
 
     init(model: HouseholdShopModel, delivery: SharedDeliveryPage, pantry: SharedPantryPage) {
         self.model = model
@@ -111,24 +261,29 @@ private struct SharedPantryRegistration: View {
                         }
                     }
                     if source == nil {
-                        TextField(ht("Food name"), text: $name).focused($editingField, equals: .name)
-                            .accessibilityIdentifier("pantry.name")
-                        TextField(ht("Food exclusions, one per line"), text: $exclusions, axis: .vertical)
-                            .focused($editingField, equals: .exclusions).lineLimit(1...5)
+                        HouseholdStockName(name: $name, identifier: "pantry.name", focus: $editingField)
                     }
-                } footer: { Text(ht("Choose the recorded delivery when storing food from this order. It keeps one physical count.")) }
-                Section {
                     Picker(ht("Storage location"), selection: $location) {
                         Text(ht("Pantry")).tag("pantry")
                         Text(ht("Freezer")).tag("freezer")
                     }.accessibilityIdentifier("pantry.location")
-                    Toggle(ht("Storage date known"), isOn: $knowStored)
-                    if knowStored { DatePicker(ht("Stored at"), selection: $storedAt, in: ...Date.now) }
-                    Toggle(ht("Use-first date known"), isOn: $knowUseFirst)
-                    if knowUseFirst { DatePicker(ht("Use first by"), selection: $useFirstAt) }
+                } header: {
+                    BrandScopeLabel(householdPantryText("Household pantry"), systemImage: "person.2").textCase(nil)
+                } footer: {
+                    Text(ht("Choose the recorded delivery when storing food from this order. It keeps one physical count."))
                 }
-                if let error { Text(error) }
+                Section {
+                    HouseholdStockDates(knownStored: $knowStored, storedAt: $storedAt,
+                                        knownUseFirst: $knowUseFirst, useFirstAt: $useFirstAt)
+                    if source == nil {
+                        HouseholdStockExclusions(exclusions: $exclusions, focus: $editingField)
+                    }
+                } header: {
+                    Text(pantryText("Storage details")).marketJournalTitle(.title3)
+                }
+                if let error { Text(error).foregroundStyle(Theme.error) }
             }
+            .keyboardDoneAction(visible: editingField != nil, title: tr("Done")) { editingField = nil }
             .navigationTitle(ht("Add food to storage"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(ht("Cancel")) { dismiss() }.disabled(model.busy) }

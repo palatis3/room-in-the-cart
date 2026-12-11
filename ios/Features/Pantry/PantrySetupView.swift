@@ -100,16 +100,19 @@ struct PantrySetupView: View {
                             }
                             if startsEmpty && destination == .home {
                                 VStack(alignment: .leading, spacing: 12) {
-                                    PantryJournalHeading(title: pantryText("Food at home"), isEmpty: true)
+                                    PantryJournalHeading(title: pantryText("Food at home"), isEmpty: true,
+                                                         privacy: pantryText("Private · On this iPhone"))
                                     Text(pantryText("Add food where you keep it. Dinner ideas update as your pantry changes."))
                                         .foregroundStyle(Theme.secondary)
                                     Button(pantryText("Add my first food")) {
                                         Task { await perform(.apply, opening: .add) }
                                     }
                                     .buttonStyle(PrimaryAction()).accessibilityIdentifier("pantry.setup.firstFood")
-                                    BrandScopeLabel(pantryText("Private · On this iPhone"), systemImage: "lock")
                                 }
-                                .padding(.vertical, 6)
+                                .padding(.bottom, 8)
+                                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 6, trailing: 0))
+                                .listRowBackground(Theme.canvas)
+                                .listRowSeparator(.hidden)
                                 firstVisitAction("Add a receipt", systemImage: pantryReceiptSymbol, opening: .receipt)
                                     .accessibilityIdentifier("pantry.setup.receipt")
                                 firstVisitAction("Other pantry options", systemImage: "square.grid.2x2")
@@ -187,7 +190,11 @@ struct PantrySetupView: View {
             openTools = sheet == nil
             Task { await perform(.apply, opening: sheet) }
         } label: {
-            JournalActionLabel(pantryText(key), systemImage: systemImage)
+            HStack(spacing: 8) {
+                PantryRouteLabel(pantryText(key), systemImage: systemImage)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            }.contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

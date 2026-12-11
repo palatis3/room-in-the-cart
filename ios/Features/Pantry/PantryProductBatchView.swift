@@ -175,7 +175,7 @@ struct PantryProductBatchView: View {
         }
         .disabled(working || !authorized)
         .navigationTitle(review == nil ? pantryText("Scan products") : visibleReviewTitle)
-        .navigationBarTitleDisplayMode(review != nil || typeSize.isAccessibilitySize ? .inline : .automatic)
+        .navigationBarTitleDisplayMode(.inline)
         .privacySensitive().scrollDismissesKeyboard(.interactively)
         .keyboardDoneAction(visible: focus != nil, title: pantryText("Done"), identifier: "productBatch.keyboardDone") { focus = nil }
         .toolbar {
@@ -247,9 +247,19 @@ struct PantryProductBatchView: View {
                     Text(pantryText("Unfinished scans stay on this device for seven days."))
                 }
             } else if saved {
-                Text(pantryText("Product batch saved.")).accessibilityIdentifier("productBatch.saved")
-                LabeledContent(pantryText("New pantry batches"), value: createdLotIDs.count.formatted())
-                    .accessibilityIdentifier("productBatch.newLotCount")
+                HStack(spacing: 12) {
+                    if !typeSize.isAccessibilitySize {
+                        PantryPear(pose: .saved, size: 56).accessibilityHidden(true)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(pantryText("Product batch saved.")).marketJournalTitle(.title2)
+                            .accessibilityIdentifier("productBatch.saved")
+                        LabeledContent(pantryText("New pantry batches"), value: createdLotIDs.count.formatted())
+                            .font(.subheadline.weight(.medium)).monospacedDigit()
+                            .accessibilityIdentifier("productBatch.newLotCount")
+                    }
+                }
+                .pantryPaper()
                 if !restoredRows.isEmpty {
                     ForEach(restoredRows) { row in
                         savedRow(id: row.lotID, code: row.barcode, dateWording: row.reviewedDateWording,
@@ -266,34 +276,40 @@ struct PantryProductBatchView: View {
                 if restoredRows.isEmpty { savedReceiptLinks }
                 Button(pantryText("Done")) {
                     finish(with: savedLotID)
-                }.accessibilityIdentifier("productBatch.done")
+                }.buttonStyle(PrimaryAction()).accessibilityIdentifier("productBatch.done")
             } else if let review {
                 Section {
                     if atHome {
                         ForEach(batch.candidates.filter(\.included)) { row in
-                            VStack(alignment: .leading) {
-                                Text(row.name).font(.headline)
-                                Text(row.reviewEvidenceLine)
+                            VStack(alignment: .leading, spacing: 7) {
+                                Text(row.name).marketJournalTitle(.title2)
+                                Text(row.reviewEvidenceLine).font(.subheadline).foregroundStyle(Theme.secondary)
                                 barcodeLookupNote(row.barcode)
                                 if !row.onePackageUnknown {
                                     Text(pantryText("Amount usable") + " · " + pantryPrintedQuantity(row.usable.isEmpty ? row.total?.description ?? "" : row.usable, unit: row.unit))
+                                        .font(.headline).monospacedDigit()
                                 } else if let wording = row.reviewedDateWording {
                                     LabeledContent(pantryText("Printed wording to review"), value: wording)
                                 }
-                                Text(verbatim: pantryPlacePath(row.location, row.namedPlace))
-                            }.accessibilityElement(children: .combine)
-                                .accessibilityIdentifier("productBatch.reviewItem." + String(row.ordinal))
-                                .accessibilityFocused($reviewFocus, equals: .product(row.ordinal))
+                                Label(pantryPlacePath(row.location, row.namedPlace), systemImage: "mappin")
+                                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                            }
+                            .pantryPaper()
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("productBatch.reviewItem." + String(row.ordinal))
+                            .accessibilityFocused($reviewFocus, equals: .product(row.ordinal))
                         }
                     }
                     ForEach(review.facts) { row in
                         let candidate = batch.candidates.first { $0.ordinal == row.ordinal }
-                        VStack(alignment: .leading) {
-                            Text(row.name).font(.headline)
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(row.name).marketJournalTitle(.title2)
                             Text(verbatim: candidate?.reviewEvidenceLine ?? row.originalLine)
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
                             barcodeLookupNote(candidate?.barcode)
                             Text(pantryFormat("Received %@", pantryQuantity(row.received)))
                             Text(pantryFormat("Usable %@", pantryQuantity(row.usable)))
+                                .font(.headline).monospacedDigit()
                             switch row.stock {
                             case .added(let location):
                                 Text(pantryText("Add a separate physical batch"))
@@ -304,8 +320,10 @@ struct PantryProductBatchView: View {
                                     Text(PantryReceiptDelivery.label(for: delivery.lot, purchase: delivery.purchase))
                                 }
                             }
-                        }.accessibilityElement(children: .combine)
-                            .accessibilityFocused($reviewFocus, equals: .product(row.ordinal))
+                        }
+                        .pantryPaper()
+                        .accessibilityElement(children: .combine)
+                        .accessibilityFocused($reviewFocus, equals: .product(row.ordinal))
                     }
                     if !atHome {
                         Text(review.facts.first?.merchant ?? "")
@@ -334,63 +352,10 @@ struct PantryProductBatchView: View {
                 } footer: {
                     Text(pantryText("Choose Counted at home for food you already have."))
                 }
-                Section(pantryText(inputFeedback == nil ? "Add a product" : "Latest product")) {
-                    if let inputFeedback { feedbackCard(inputFeedback).id(inputFeedback.id) }
-                    LivePackageButton(session: liveCamera, workspaceID: batch.workspaceID,
-                        authorized: { canCapture },
-                        acceptsTypedLabel: true, scanNext: !batch.candidates.isEmpty,
-                        typeBarcode: { focus = "code" })
-                }
-                Section(pantryText("Enter package details")) {
-                    TextField(pantryText("Barcode, if available"), text: $code).focused($focus, equals: "code")
-                        .autocorrectionDisabled().textInputAutocapitalization(.never).accessibilityIdentifier("productBatch.code")
-                    if code.count == 8 && code.allSatisfy(\.isNumber) {
-                        Picker(pantryText("Barcode format"), selection: $typedKind) {
-                            Text(pantryText("Unknown")).tag("manual")
-                            Text(verbatim: "UPC-E").tag("UPC-E")
-                            Text(verbatim: "EAN-8").tag("EAN-8")
-                        }
-                    }
-                    VStack(alignment: .leading) {
-                        let title = pantryText("Product name or label text")
-                        Text(title).font(.caption).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-                        TextEditor(text: $name)
-                            .frame(minHeight: 58)
-                            .focused($focus, equals: "name")
-                            .accessibilityLabel(title)
-                            .accessibilityIdentifier("productBatch.label")
-                    }
-                    Button(pantryText("Add typed product")) {
-                        do {
-                            let start = batch.candidates.count
-                            let kind = code.count == 8 ? typedKind : "manual"
-                            let raw = code.trimmingCharacters(in: .whitespacesAndNewlines)
-                            _ = try batch.addManual(name: name, code: raw, symbology: kind)
-                            showIntake(start: start, barcode: raw.isEmpty ? nil : CapturedBarcode(symbology: kind, value: raw))
-                            code = ""; name = ""; focus = nil
-                        } catch { showIntakeError() }
-                    }.disabled(name.isEmpty && code.isEmpty).accessibilityIdentifier("productBatch.add")
-                    if let access, access.scope.origin == batch.workspaceID, access.authorized(),
-                       let recent = try? memory.recent(access.scope), !recent.isEmpty {
-                        DisclosureGroup(pantryText("Recent confirmed packs")) {
-                            ForEach(recent.prefix(20), id: \.key) { pack in
-                                Button(pack.label) {
-                                    let code = pack.barcode.gs1.map { CapturedBarcode(symbology: "manual", value: $0.gtin) } ?? pack.barcode
-                                    retailer = pack.retailer
-                                    scanned(code)
-                                }
-                            }
-                        }
-                    }
-                    PantryProductPhotoInput(workspaceID: batch.workspaceID, consent: $photoConsent,
-                        authorized: { authorized && review == nil && !saved }, add: { source in
-                        let start = batch.candidates.count
-                        _ = try batch.addPhoto(source)
-                        showIntake(start: start, barcode: source.barcodes.count == 1 ? source.barcodes.first : nil)
-                    }, revoke: { batch.revokePhotos(); inputFeedback = nil; confirmed = false })
-                }
+                intakeFields
                 if !batch.candidates.isEmpty {
                     Section(pantryText("Products to review")) {
+                        draftProgress
                         ForEach(batch.candidates) { row in
                             productRow(row)
                                 .accessibilityIdentifier("productBatch.row." + String(row.ordinal))
@@ -412,15 +377,17 @@ struct PantryProductBatchView: View {
                         savedReceiptLinks
                         Button(pantryText("Done")) { finish(with: existing.lotID) }.buttonStyle(PrimaryAction())
                     } else {
-                    Section(pantryText("Record these packages")) {
-                        if !atHome {
-                        TextField(pantryText("Store or branch"), text: $merchant).focused($focus, equals: "merchant")
-                            .accessibilityIdentifier("productBatch.merchant")
-                        ReceiptDatePicker(title: pantryText("Purchase date"), identifier: "productBatch.purchaseDate", date: $date)
-                            .environment(\.timeZone, purchaseTimeZone)
+                        Section(pantryText("Record these packages")) {
+                            if !atHome {
+                                TextField(pantryText("Store or branch"), text: $merchant)
+                                    .focused($focus, equals: "merchant")
+                                    .textFieldStyle(WorkingInputStyle())
+                                    .accessibilityIdentifier("productBatch.merchant")
+                                ReceiptDatePicker(title: pantryText("Purchase date"), identifier: "productBatch.purchaseDate", date: $date)
+                                    .environment(\.timeZone, purchaseTimeZone)
+                            }
+                            packageConfirmation
                         }
-                        packageConfirmation
-                    }
                     }
                 }
             }
@@ -429,6 +396,143 @@ struct PantryProductBatchView: View {
                 Button(pantryText("Retry")) { persistDraft() }
             }
             if authorized, let result { Text(result).accessibilityIdentifier("productBatch.status") }
+        }
+    }
+
+    @ViewBuilder private var intakeFields: some View {
+        Section {
+            if let inputFeedback {
+                feedbackCard(inputFeedback).id(inputFeedback.id)
+            } else if batch.candidates.isEmpty && !typeSize.isAccessibilitySize {
+                HStack(spacing: 12) {
+                    PantrySectionIcon("shippingbox")
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(pantryText("Add a product")).marketJournalTitle(.title2)
+                        Text(pantryText("Name and count your packages before saving."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .listRowSeparator(.hidden, edges: .bottom)
+            }
+            LivePackageButton(session: liveCamera, workspaceID: batch.workspaceID,
+                authorized: { canCapture },
+                acceptsTypedLabel: true, scanNext: !batch.candidates.isEmpty,
+                typeBarcode: { focus = "code" })
+        } header: {
+            if inputFeedback != nil {
+                Text(pantryText("Latest product"))
+            } else if typeSize.isAccessibilitySize || !batch.candidates.isEmpty {
+                Text(pantryText("Add a product"))
+            }
+        }
+        Section {
+            TextField(pantryText("Barcode, if available"), text: $code).focused($focus, equals: "code")
+                .textFieldStyle(WorkingInputStyle()).monospacedDigit()
+                .autocorrectionDisabled().textInputAutocapitalization(.never).accessibilityIdentifier("productBatch.code")
+                .submitLabel(.next).onSubmit { focus = "name" }
+                .listRowSeparator(.hidden, edges: .bottom)
+            if code.count == 8 && code.allSatisfy(\.isNumber) {
+                Picker(pantryText("Barcode format"), selection: $typedKind) {
+                    Text(pantryText("Unknown")).tag("manual")
+                    Text(verbatim: "UPC-E").tag("UPC-E")
+                    Text(verbatim: "EAN-8").tag("EAN-8")
+                }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                let title = pantryText("Product name or label text")
+                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
+                TextEditor(text: $name)
+                    .scrollContentBackground(.hidden)
+                    .foregroundStyle(Theme.ink)
+                    .frame(minHeight: 64)
+                    .focused($focus, equals: "name")
+                    .accessibilityLabel(title)
+                    .accessibilityIdentifier("productBatch.label")
+            }
+            .pantryPaper()
+            .overlay {
+                if focus == "name" {
+                    RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.focus, lineWidth: 2)
+                        .accessibilityHidden(true).allowsHitTesting(false)
+                }
+            }
+            .listRowSeparator(.hidden, edges: .bottom)
+            Button {
+                do {
+                    let start = batch.candidates.count
+                    let kind = code.count == 8 ? typedKind : "manual"
+                    let raw = code.trimmingCharacters(in: .whitespacesAndNewlines)
+                    _ = try batch.addManual(name: name, code: raw, symbology: kind)
+                    showIntake(start: start, barcode: raw.isEmpty ? nil : CapturedBarcode(symbology: kind, value: raw))
+                    code = ""; name = ""; focus = nil
+                } catch { showIntakeError() }
+            } label: {
+                Label(pantryText("Add typed product"), systemImage: "plus.circle")
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .accessibilityIdentifier("productBatch.add")
+        } header: {
+            Text(pantryText("Enter package details")).marketJournalTitle(.headline)
+        }
+        Section {
+            if let access, access.scope.origin == batch.workspaceID, access.authorized(),
+               let recent = try? memory.recent(access.scope), !recent.isEmpty {
+                DisclosureGroup(pantryText("Recent confirmed packs")) {
+                    ForEach(recent.prefix(20), id: \.key) { pack in
+                        Button(pack.label) {
+                            let code = pack.barcode.gs1.map { CapturedBarcode(symbology: "manual", value: $0.gtin) } ?? pack.barcode
+                            retailer = pack.retailer
+                            scanned(code)
+                        }
+                    }
+                }
+            }
+            PantryProductPhotoInput(workspaceID: batch.workspaceID, consent: $photoConsent,
+                authorized: { authorized && review == nil && !saved }, add: { source in
+                let start = batch.candidates.count
+                _ = try batch.addPhoto(source)
+                showIntake(start: start, barcode: source.barcodes.count == 1 ? source.barcodes.first : nil)
+            }, revoke: { batch.revokePhotos(); inputFeedback = nil; confirmed = false })
+        }
+    }
+
+    // A navigation aid only. The model still validates the original draft at review and save.
+    @ViewBuilder private var draftProgress: some View {
+        let included = batch.candidates.filter(\.included)
+        let deliveries = atHome ? [] : model.productDeliveries
+        let unfinished = included.filter { row in
+            if row.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+            if atHome { return row.place == nil || (try? row.homeCount()) == nil }
+            guard let treatment = try? row.treatment(deliveries: deliveries, workspaceID: batch.workspaceID),
+                  (try? row.usableQuantity()) != nil else { return true }
+            return treatment == .add && row.place == nil
+        }
+        if included.count > 1 {
+            let ready = included.count - unfinished.count
+            VStack(alignment: .leading, spacing: 8) {
+                Text(pantryFormat("%1$@ of %2$@ products ready", ready.formatted(), included.count.formatted()))
+                    .font(.headline).monospacedDigit()
+                ProgressView(value: Double(ready), total: Double(included.count))
+                    .tint(Theme.action)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: ready)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 4)
+            if let next = unfinished.first {
+                Button {
+                    editFeedbackRow(next.id, count: false)
+                } label: {
+                    let detail = [(next.ordinal + 1).formatted(), next.name].filter { !$0.isEmpty }.joined(separator: " · ")
+                    Label(pantryFormat("Check product %@", detail), systemImage: "pencil")
+                        .frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("productBatch.nextIncomplete")
+            }
         }
     }
 
@@ -633,27 +737,48 @@ struct PantryProductBatchView: View {
         }
     }
 
+    private func draftAmount(_ row: PantryProductBatch.Candidate) -> String? {
+        guard let total = row.total else { return nil }
+        guard let usable = try? row.usableQuantity() else { return pantryText("Confirm amount") }
+        if usable.amount != total || row.requiresExplicitUsable {
+            return pantryFormat("Usable %@", pantryBatchQuantity(usable))
+        }
+        return pantryPrintedQuantity(total.description, unit: row.unit)
+    }
+
     @ViewBuilder private func productRow(_ row: PantryProductBatch.Candidate) -> some View {
-        let label = VStack(alignment: .leading) {
+        let label = VStack(alignment: .leading, spacing: 5) {
+            if batch.candidates.count > 1 {
+                Text(pantryFormat("Product %@", (row.ordinal + 1).formatted()))
+                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.secondary)
+            }
             if row.name.isEmpty, row.barcode?.catalogGTIN != nil {
                 Label(pantryText("Find the package name and size"), systemImage: "barcode.viewfinder")
                 if let code = row.barcode { Text(verbatim: code.displayValue).font(.caption) }
             } else {
                 Text(row.name.isEmpty ? (row.barcode?.value ?? pantryText("Product photo")) : row.name)
+                    .font(.headline).foregroundStyle(Theme.ink)
             }
             if row.existingReceipt != nil { Text(pantryText(row.receiptLinkSaved ? "Linked to a recorded purchase" : "Existing purchase selected · excluded from new stock")).font(.caption) }
             else if !row.included { Text(pantryText("Skipped")).font(.caption) }
             else if row.onePackageUnknown { Text(pantryText("One package, contents unknown")).font(.caption) }
-            else if let total = row.total { Text(pantryPrintedQuantity(total.description, unit: row.unit)).font(.caption) }
+            else if let amount = draftAmount(row) {
+                Text(verbatim: amount)
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+            }
             else if atHome {
                 Text(pantryText("Enter an amount or leave the contents unknown.")).font(.caption)
                     .fixedSize(horizontal: false, vertical: true)
             } else { Text(pantryText("Choose a package size and count.")).font(.caption) }
-            if row.included, row.linkedDelivery == nil, let place = row.place {
-                Text(verbatim: place.path).font(.caption).foregroundStyle(Theme.secondary)
+            if row.included, row.linkedDelivery == nil {
+                Label(row.place?.path ?? pantryText("Choose a place"), systemImage: "mappin")
+                    .font(.subheadline)
+                    .foregroundStyle(row.place == nil ? Theme.action : Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .padding(.vertical, 4)
         if #available(iOS 18, *) {
             NavigationLink {
                 candidateEditor(row, current: { authorized })
@@ -725,6 +850,20 @@ struct PantryProductBatchView: View {
             } else if row.name.isEmpty, row.barcode?.catalogGTIN != nil {
                 details.append(pantryText("Check the package for its name and size."))
             }
+            if !row.included {
+                details.append(pantryText(row.receiptLinkSaved ? "Linked to a recorded purchase" : "Skipped"))
+            } else if !row.name.isEmpty {
+                if row.onePackageUnknown {
+                    details.append(pantryText("One package, contents unknown"))
+                } else if let amount = draftAmount(row) {
+                    details.append(amount)
+                } else {
+                    details.append(pantryText(atHome ? "Enter an amount or leave the contents unknown." : "Choose a package size and count."))
+                }
+                if (row.onePackageUnknown || row.total != nil) && row.linkedDelivery == nil {
+                    details.append(row.place?.path ?? pantryText("Choose a place"))
+                }
+            }
             let title = row.name.isEmpty ? pantryText("Package to review") : row.name
             return LivePackageResult(title: title, details: details,
                 review: .init(label: pantryText("Review package details"), run: { editFeedbackRow(id, count: false) }))
@@ -749,7 +888,9 @@ struct PantryProductBatchView: View {
             }
             let countText = packageCountLabel(count)
             let revision = model.snapshot?.state.revision
-            let controls = LivePackageResult.CountControls(count: countText, canIncrement: !countedHere && count < 10_000,
+            let alternateCount = countedHere ? count - 1 : min(count + 1, 10_000)
+            let controls = LivePackageResult.CountControls(count: countText, alternateCount: packageCountLabel(alternateCount),
+                canIncrement: !countedHere && count < 10_000,
                 canUndo: countedHere, update: { undo in
                     guard canCapture, inputFeedback?.id == feedback.id, revision == model.snapshot?.state.revision,
                           batch.candidates.first(where: { $0.id == id }) == row else { return nil }
@@ -820,9 +961,10 @@ struct PantryProductBatchView: View {
                 switch feedback.result {
                 case .added:
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(summary.title).font(.headline)
+                        Text(summary.title).marketJournalTitle(.title2)
                         ForEach(summary.details.indices, id: \.self) { index in
-                            Text(verbatim: summary.details[index]).font(.subheadline)
+                            Text(verbatim: summary.details[index])
+                                .font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -832,15 +974,16 @@ struct PantryProductBatchView: View {
                         feedbackAction(action.label, id: "productBatch.latestReview", action: action.run)
                     }
                 case .repeated:
-                    Text(summary.title).font(.headline)
+                    Text(summary.title).marketJournalTitle(.title2)
                     Text(verbatim: summary.details.joined(separator: "\n"))
+                        .monospacedDigit()
                         .accessibilityFocused($feedbackFocused).accessibilityIdentifier("productBatch.inputStatus")
                     if let counting = summary.counting { PackageCountActions(controls: counting, inCamera: false) { _ in } }
                     if let action = summary.review {
                         feedbackAction(action.label, id: "productBatch.editRepeated", action: action.run)
                     }
                     if let separate = summary.separate {
-                        feedbackAction(separate.label, id: "productBatch.separateRepeated", action: separate.run)
+                        feedbackAction(separate.label, id: "productBatch.separateRepeated", systemImage: "square.split.2x1", action: separate.run)
                     }
                 case .message:
                     Text(summary.title).accessibilityFocused($feedbackFocused).accessibilityIdentifier("productBatch.inputStatus")
@@ -851,9 +994,14 @@ struct PantryProductBatchView: View {
         }
     }
 
-    private func feedbackAction(_ title: String, id: String, action: @escaping () -> Void) -> some View {
+    private func feedbackAction(_ title: String, id: String, systemImage: String = "pencil",
+                                action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+            Label(title, systemImage: systemImage)
+                .font(.body.weight(.semibold))
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
         }.accessibilityIdentifier(id)
     }
 
@@ -1179,20 +1327,27 @@ private struct PantryProductCandidateEditor: View {
     }
 
     @ViewBuilder private var measuredPackageFields: some View {
-        TextField(pantryText("Amount in each package"), text: $row.perPack).focused($field, equals: "size")
-            .accessibilityIdentifier("productBatch.packSize")
+        let sizeTitle = pantryText("Amount in each package")
+        WorkingField(sizeTitle, onTitleTap: { field = "size" }) {
+            TextField(sizeTitle, text: $row.perPack, prompt: Text(verbatim: "—"))
+                .textFieldStyle(WorkingInputStyle()).monospacedDigit()
+                .focused($field, equals: "size")
+                .submitLabel(.next).onSubmit { field = "count" }
+                .accessibilityIdentifier("productBatch.packSize")
+        }
         Picker(pantryText("Unit"), selection: $row.unit) {
             ForEach(UnitOfMeasure.allCases, id: \.self) { Text(pantryUnit($0)).tag($0) }
         }
         let countTitle = pantryText(atHome ? "Packages counted" : "Packages received")
         let countField = TextField(text: $row.packages, prompt: Text(verbatim: "—")) { Text(countTitle) }
             .keyboardType(.numberPad)
+            .textFieldStyle(WorkingInputStyle()).monospacedDigit()
             .focused($field, equals: "count")
             .accessibilityLabel(countTitle)
             .accessibilityIdentifier("productBatch.packCount")
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 4) {
-                Text(countTitle).font(.subheadline).foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(countTitle).font(.subheadline).foregroundStyle(Theme.secondary).accessibilityHidden(true)
                 countField.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
             .contentShape(Rectangle())
@@ -1203,6 +1358,7 @@ private struct PantryProductCandidateEditor: View {
         if let total = row.total {
             LabeledContent(pantryText("Amount usable")) {
                 TextField(row.requiresExplicitUsable ? pantryText("Confirm amount") : total.description, text: $row.usable)
+                    .textFieldStyle(WorkingInputStyle()).monospacedDigit()
                     .multilineTextAlignment(.trailing).focused($field, equals: "usable")
                     .accessibilityIdentifier("productBatch.usable")
                 Text(pantryUnit(row.unit, singular: (try? row.usableQuantity())?.amount == .one))
@@ -1232,7 +1388,12 @@ private struct PantryProductCandidateEditor: View {
                                 .font(.subheadline).accessibilityIdentifier("productBatch.codeNeedsReview")
                         }
                     }
-                    if !row.original.isEmpty { Text(verbatim: row.original) }
+                    if !row.original.isEmpty {
+                        Text(verbatim: row.original)
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .pantryPaper()
+                    }
                 }
                 if row.included {
                     if let code = row.barcode, code.catalogGTIN != nil {
@@ -1261,8 +1422,12 @@ private struct PantryProductCandidateEditor: View {
                         }
                     }
                     Section(pantryText("Check the package")) {
-                        TextField(pantryText("Food name"), text: $row.name).focused($field, equals: "name")
-                            .accessibilityIdentifier("productBatch.productName")
+                        let title = pantryText("Food name")
+                        WorkingField(title, onTitleTap: { field = "name" }) {
+                            TextField(title, text: $row.name, prompt: Text(verbatim: "—"))
+                                .textFieldStyle(WorkingInputStyle()).focused($field, equals: "name")
+                                .accessibilityIdentifier("productBatch.productName")
+                        }
                         if atHome && row.allowsOnePackageUnknown {
                             Toggle(pantryText("One package, contents unknown"), isOn: $row.onePackageUnknown)
                                 .accessibilityIdentifier("productBatch.oneUnknown")
@@ -1318,7 +1483,7 @@ private struct PantryProductCandidateEditor: View {
                 }
             }
         }
-        .navigationTitle(pantryText("Review product")).privacySensitive()
+        .navigationTitle(pantryText("Review product")).navigationBarTitleDisplayMode(.inline).privacySensitive()
         .toolbar {
             if let cancelLookup {
                 ToolbarItem(placement: .cancellationAction) {
@@ -1376,8 +1541,11 @@ private struct PantryProductCandidateEditor: View {
                     .accessibilityIdentifier("productBatch.useCatalog")
             }
         } else {
-            Button(pantryText("Enter package details")) { field = "name" }
-                .frame(minHeight: 44).accessibilityIdentifier("productBatch.enterPackageDetails")
+            Button { field = "name" } label: {
+                Label(pantryText("Enter package details"), systemImage: "pencil")
+                    .font(.body.weight(.semibold)).frame(minHeight: 44)
+            }
+            .accessibilityIdentifier("productBatch.enterPackageDetails")
             lookupConsent(code)
         }
         if let message { Text(message).accessibilityIdentifier("productBatch.lookupStatus") }
@@ -1451,6 +1619,7 @@ private struct ManualBarcodeCorrectionView: View {
             WorkingForm {
                 Section(pantryText("Barcode")) {
                     TextField(pantryText("Barcode"), text: $code)
+                        .textFieldStyle(WorkingInputStyle()).monospacedDigit()
                         .autocorrectionDisabled().textInputAutocapitalization(.never)
                         .accessibilityIdentifier("productBatch.correctedBarcode")
                     if let validationMessage { Text(validationMessage).accessibilityIdentifier("productBatch.correctionError") }
@@ -1516,14 +1685,19 @@ struct PantryProductPhotoInput: View {
             .onDisappear { if !camera { invalidate() } }
         if consent {
             PhotosPicker(selection: $selection, matching: .images, preferredItemEncoding: .current) {
-                Text(pantryText("Choose a product photo"))
+                Label(pantryText("Choose a product photo"), systemImage: "photo")
+                    .frame(minHeight: 44)
             }.disabled(busy).accessibilityIdentifier("productBatch.photo")
-            Button(pantryText("Photograph a package")) {
+            Button {
                 run {
                     try await CameraCapturePermission.request(presenting: permissionPrompt?.presenter(for: workspaceID))
                     return nil
                 } then: { _ in camera = true }
-            }.disabled(busy)
+            } label: {
+                Label(pantryText("Photograph a package"), systemImage: "camera")
+                    .frame(minHeight: 44)
+            }
+            .disabled(busy)
             if busy { ProgressView(pantryText("Reading product photo…")) }
         }
         if let message { Text(message) }

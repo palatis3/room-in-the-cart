@@ -10,6 +10,23 @@ final class PantryShelfIndexTests: XCTestCase {
             observationID: UUID(), confirmedAt: .distantPast, updatedAt: .distantPast, namedPlace: label)
     }
 
+    func testSearchCombinesFoodAndPlaceWithoutCrossingFiltersOrLosingBatchIdentity() {
+        let name = InventoryNamedPlace(storage: "Blue bin", drawer: "Cajón alto")
+        let first = lot("Café molido", .freezer, name)
+        let second = lot("café molido", .freezer, name)
+        let other = lot("Café molido", .cupboard, name)
+        let plain = lot("Peas", .freezer)
+        let lots = [plain, first, second, other]
+        let filter = PantryShelfFilter.storage(.freezer)
+        let results = filter.groups(in: lots, matching: "  CAjON   cafe  ")
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(Set(results.flatMap(\.lots).map(\.id)), [first.id, second.id])
+        XCTAssertEqual(results.first?.repeatedNames, ["café molido"])
+        XCTAssertEqual(PantryShelfFilter.all.groups(in: lots, matching: "Blue").flatMap(\.lots).count, 3)
+        XCTAssertTrue(filter.groups(in: lots, matching: "peas alto").isEmpty)
+        XCTAssertEqual(filter.groups(in: lots, matching: "   ").flatMap(\.lots), filter.groups(in: lots).flatMap(\.lots))
+    }
+
     func testPhysicalFilterContainsSubplacesAndExactFilterNeverCrossesStorageOrDrawer() throws {
         let name = InventoryNamedPlace(storage: "Repisa", drawer: "Cajón A")
         let other = InventoryNamedPlace(storage: "Repisa", drawer: "Cajón B")
