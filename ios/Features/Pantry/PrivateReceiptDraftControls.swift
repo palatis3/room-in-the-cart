@@ -327,10 +327,11 @@ struct ReceiptAddButton: View {
         let title = pantryText("Add a receipt")
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         Button(action: open) {
-            ViewThatFits(in: .horizontal) {
-                Label(title, systemImage: pantryReceiptSymbol).fixedSize()
+            HStack(spacing: 8) {
+                Image(systemName: pantryReceiptSymbol).accessibilityHidden(true)
                 Text(verbatim: title).fixedSize(horizontal: false, vertical: true)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .font(.body.weight(.semibold))
             .foregroundStyle(Theme.action)
             .multilineTextAlignment(.center)

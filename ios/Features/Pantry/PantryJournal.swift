@@ -29,34 +29,33 @@ struct PantryPear: View {
     }
 }
 
-/// A faint margin and rules distinguish writing space from read-only facts.
+/// Keep the binding and stationery details in the margin. Text can wrap
+/// or reflow at any size without a horizontal rule running through a glyph.
 private struct PantryPaper: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
-    @ScaledMetric(relativeTo: .body) private var ruling: CGFloat = 28
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     func body(content: Content) -> some View {
-        content.padding(14)
+        let binding = contrast == .standard && !typeSize.isAccessibilitySize
+        content.padding(.vertical, 14).padding(.trailing, 14).padding(.leading, binding ? 23 : 14)
             .background {
-                let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-                shape.fill(Theme.canvas)
-                    .overlay {
-                        if contrast != .increased {
+                let shape = RoundedRectangle(cornerRadius: 23, style: .continuous)
+                shape.fill(Theme.surface)
+                    .overlay { shape.fill(Theme.selection.opacity(0.12)) }
+                    .overlay(alignment: .leading) {
+                        if binding {
                             Canvas { context, size in
-                                var rules = Path()
-                                for y in stride(from: ruling, to: size.height, by: ruling) {
-                                    rules.move(to: CGPoint(x: 0, y: y))
-                                    rules.addLine(to: CGPoint(x: size.width, y: y))
+                                let margin = CGRect(x: 15, y: 0, width: 0.75, height: size.height)
+                                context.fill(Path(margin), with: .color(Theme.action.opacity(0.22)))
+                                for y in stride(from: CGFloat(24), through: size.height - 20, by: 24) {
+                                    let hole = CGRect(x: 6, y: y, width: 4, height: 4)
+                                    context.fill(Path(ellipseIn: hole), with: .color(Theme.action.opacity(0.25)))
                                 }
-                                context.stroke(rules, with: .color(Theme.action.opacity(0.09)), lineWidth: 0.75)
-                                var margin = Path()
-                                margin.move(to: CGPoint(x: 7, y: 0))
-                                margin.addLine(to: CGPoint(x: 7, y: size.height))
-                                context.stroke(margin, with: .color(Theme.action.opacity(0.26)), lineWidth: 1)
-                            }.clipShape(shape)
+                            }.frame(width: 16)
                         }
                     }
-                    .overlay { shape.strokeBorder(contrast == .increased ? Theme.controlEdge : Theme.divider) }
-                    .allowsHitTesting(false).accessibilityHidden(true)
+                    .clipShape(shape)
+                    .accessibilityHidden(true).allowsHitTesting(false)
             }
     }
 }

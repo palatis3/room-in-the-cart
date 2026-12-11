@@ -1437,8 +1437,15 @@ import XCTest
         capture("Pantry first visit")
         for (index, item) in ["Green beans", "Brown rice"].enumerated() {
             tap(index == 0 ? first : app.buttons["pantry.add"])
-            fill(item, into: "pantry.foodName")
-            fill("2", into: "pantry.amount")
+            let food = app.textFields["pantry.foodName"]
+            XCTAssertTrue(food.wait(for: \.isHittable, toEqual: true, timeout: 12))
+            fill(item, into: "pantry.foodName", control: food)
+            if index == 0 {
+                let addOne = app.buttons["pantry.addOne"]
+                tap(addOne)
+                tap(addOne)
+                XCTAssertEqual(app.textFields["pantry.amount"].value as? String, "2")
+            }
             app.choosePantryPlace(index == 0 ? "fridge" : "cupboard")
             if index == 0 { capture("Pantry food entry") }
             tap(app.buttons["pantry.review"])
@@ -1468,6 +1475,7 @@ import XCTest
         XCTAssertTrue(rice.waitForExistence(timeout: 8))
         XCTAssertEqual(lots.count, 1)
         XCTAssertEqual(count.label, "1 batch")
+        XCTAssertTrue(rice.label.localizedCaseInsensitiveContains("amount unknown"))
         capture("Pantry search result")
         tap(rice)
         let detail = app.navigationBars["Brown rice"]

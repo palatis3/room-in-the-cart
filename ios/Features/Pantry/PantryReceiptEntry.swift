@@ -9,12 +9,18 @@ struct ReceiptSelectionSummary: View {
     let total: Int
     let detail: String
     let identifier: String
+    var forPutaway = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(pantryFormat("Lines selected · %@ of %@", selected.formatted(), total.formatted()))
+            Text(pantryFormat(forPutaway ? "On receipt · %@ of %@" : "Lines selected · %@ of %@",
+                              selected.formatted(), total.formatted()))
                 .marketJournalTitle(.title3).monospacedDigit()
                 .accessibilityIdentifier(identifier)
+            if forPutaway && selected > ReceiptImportDraft.selectionLimit {
+                Text(pantryText("Select up to 50 lines. Skip other lines before previewing."))
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
+            }
             Text(verbatim: detail).font(.subheadline).foregroundStyle(Theme.secondary)
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -78,6 +84,8 @@ struct PantryReceiptEntry: View {
     @State private var expandedLines = Set<UUID>()
     @State private var discardDraft = false
     @State private var missingPlace: Int?
+    @State private var missingPack: Int?
+    @AccessibilityFocusState private var focusedPack: Int?
     @State private var amountCorrection: ReceiptAmountCorrection?
     @State private var correctionRequest: UUID?
     @State private var storeFocusRequest: UUID?
@@ -487,6 +495,16 @@ struct PantryReceiptEntry: View {
                     .padding(.horizontal).padding(.vertical, 6).background(Theme.canvas)
             }
         }
+        .task(id: missingPack) {
+            guard let ordinal = missingPack else { return }
+            defer { if missingPack == ordinal { missingPack = nil } }
+            await Task.yield()
+            guard !Task.isCancelled, model.permitsReceiptSource, draft?.firstUncheckedPack?.ordinal == ordinal else { return }
+            proxy.scrollTo("receipt.packCheck.\(ordinal)", anchor: .center)
+            await Task.yield()
+            guard !Task.isCancelled, model.permitsReceiptSource, draft?.firstUncheckedPack?.ordinal == ordinal else { return }
+            focusedPack = ordinal
+        }
         .onChange(of: missingPlace) { _, ordinal in
             guard let ordinal else { return }
             proxy.scrollTo("receipt.place.\(ordinal)", anchor: .center)
@@ -633,7 +651,7 @@ struct PantryReceiptEntry: View {
             ? captureText("Select food to put away. Use each line’s options to keep it only on the receipt or leave it out.")
             : pantryText("Select only food you received. Leave fees, discounts, nonfood and unreadable lines skipped.")
         return ReceiptSelectionSummary(selected: displayed.selectedLines.count, total: displayed.lines.count,
-                                       detail: detail, identifier: "receipt.selectedCount")
+                                       detail: detail, identifier: "receipt.selectedCount", forPutaway: displayed.tracksPutaway)
     }
 
     @ViewBuilder private var captureOptions: some View {
@@ -802,7 +820,7 @@ struct PantryReceiptEntry: View {
                 assistance = AssistanceReview(id: displayed.draftID, state: state, line: line)
             }
         }, allowsNamedPlaces: true, permitsPutaway: displayed.tracksPutaway, grouped: grouped,
-           correction: amountCorrection?.lineID == line.id ? amountCorrection : nil,
+           packFocus: $focusedPack, correction: amountCorrection?.lineID == line.id ? amountCorrection : nil,
            correctionRequest: correctionRequest, correctionViewport: receiptViewport, focusCorrection: { request in
             guard correctionRequest == request, let issue = amountCorrection, issue.lineID == line.id,
                   field == nil, draft?.draftID == displayed.draftID, model.permitsReceiptSource else { return }
@@ -937,6 +955,16 @@ struct PantryReceiptEntry: View {
         var proposed = input
         guard !working else { return }
         field = nil
+        if input.selectedLines.count > ReceiptImportDraft.selectionLimit {
+            message = pantryText("Select up to 50 lines. Skip other lines before previewing.")
+            previewFailureRequest = UUID()
+            return
+        }
+        if input.firstAmountCorrection == nil, let row = input.firstUncheckedPack {
+            expandedLines.insert(row.id)
+            missingPack = row.ordinal
+            return
+        }
         if input.firstAmountCorrection == nil,
            let row = input.stockLines.first(where: { ($0.treatment == .add || $0.treatment == .keptSome) && $0.place == nil }) {
             expandedLines.insert(row.id)
@@ -1338,6 +1366,8 @@ struct PantryReceiptLineEditor: View {
     var allowsNamedPlaces = false
     var permitsPutaway = false
     var grouped = false
+    var packFocus: AccessibilityFocusState<Int?>.Binding? = nil
+    @AccessibilityFocusState private var localPackFocus: Int?
     var correction: ReceiptAmountCorrection? = nil
     var correctionRequest: UUID? = nil
     var correctionViewport: CGRect = .null
@@ -1641,7 +1671,17 @@ struct PantryReceiptLineEditor: View {
                 .accessibilityIdentifier("receipt.allReceivedUsable.\(line.ordinal)")
             }
             if permitsPutaway && line.needsPackReview {
-                Toggle(putawayText("I checked the number of packs and the unit for these amounts."), isOn: $line.checkedPack)
+                if !line.checkedPack {
+                    Text(pantryText("Check the pack count and unit before previewing."))
+                        .font(.subheadline).foregroundStyle(Theme.warning)
+                }
+                let title = putawayText("I checked the number of packs and the unit for these amounts.")
+                let position = line.documentLine.map(receiptProvenance) ?? pantryFormat("Row %lld", Int64(line.ordinal + 1))
+                Toggle(title, isOn: $line.checkedPack)
+                    .accessibilityLabel(Text(verbatim: [position, line.name, title].filter { !$0.isEmpty }.joined(separator: ", ")))
+                    .accessibilityIdentifier("receipt.packCheck.\(line.ordinal)")
+                    .accessibilityFocused(packFocus ?? $localPackFocus, equals: line.ordinal)
+                    .id("receipt.packCheck.\(line.ordinal)")
                     .onChange(of: line.received) { _, _ in line.checkedPack = false }
                     .onChange(of: line.unit) { _, _ in line.checkedPack = false }
                     .onChange(of: line.usable) { _, _ in line.checkedPack = false }

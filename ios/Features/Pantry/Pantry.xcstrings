@@ -1,6 +1,74 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "On receipt · %@ of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On receipt · %@ of %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el recibo · %@ de %@"
+          }
+        }
+      }
+    },
+    "Select up to 50 lines. Skip other lines before previewing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select up to 50 lines. Skip other lines before previewing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecciona hasta 50 líneas. Omite las demás antes de ver la vista previa."
+          }
+        }
+      }
+    },
+    "Check the pack count and unit before previewing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the pack count and unit before previewing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifica el número de paquetes y la unidad antes de ver la vista previa."
+          }
+        }
+      }
+    },
+    "Searches all locations": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searches all locations"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca en todos los lugares"
+          }
+        }
+      }
+    },
     "Find by food name": {
       "extractionState": "manual",
       "localizations": {
@@ -7901,13 +7969,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Edit your words"
+            "value": "Edit original text"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Editar lo que dijiste"
+            "value": "Editar el texto original"
           }
         }
       }

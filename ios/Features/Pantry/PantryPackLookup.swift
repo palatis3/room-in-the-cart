@@ -1,6 +1,30 @@
 import CoreDomain
 import SwiftUI
 
+/// Keep the entered code, its interpretation and the scanner result together
+/// when a temporary snapshot refresh removes and recreates the input rows.
+struct PackLookupFields {
+    var code = ""
+    var kind = "manual"
+    var retailer = ""
+    var scan: CapturedBarcode?
+    var submitShortcut = false
+
+    mutating func accept(_ barcode: CapturedBarcode) {
+        self = Self(code: barcode.displayValue, scan: barcode)
+    }
+
+    mutating func edit(_ text: String) {
+        if scan != nil || code != text {
+            kind = "manual"
+            retailer = ""
+        }
+        code = text
+        scan = nil
+        submitShortcut = false
+    }
+}
+
 /// The caller decides whether a local miss can open an intake review. Lookup itself only reads.
 private struct PackLookupInput<Results: View>: View {
     let workspaceID: UUID?
@@ -15,15 +39,15 @@ private struct PackLookupInput<Results: View>: View {
     @AccessibilityFocusState private var reviewFocused: Bool
     var reviewUnmatched: ((CapturedBarcode, String, Bool, PantryDigestAccess) throws -> Void)? = nil
     var inPantry = false
+    @Binding var input: PackLookupFields
     @ViewBuilder let results: () -> Results
     @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject private var memory = PantryDigestStore.shared.packMemory
-    @State private var code = ""
-    @State private var kind = "manual"
-    @State private var retailer = ""
+    private var code: String { input.code }
+    private var retailer: String { input.retailer }
     @State private var consent = false
     @State private var status: String?
-    @State private var lastScan: CapturedBarcode?
+    private var lastScan: CapturedBarcode? { input.scan }
     @StateObject private var liveCamera = LivePackageSession()
     private enum Field { case product, barcode, retailer }
     @FocusState private var field: Field?
@@ -65,26 +89,35 @@ private struct PackLookupInput<Results: View>: View {
                 }
             }
             .listRowSeparator(.hidden, edges: .bottom)
-            TextField(pantryText("Barcode"), text: $code)
+            TextField(pantryText("Barcode"), text: Binding(get: { input.code }, set: { text in
+                input.edit(text)
+                clearResult()
+            }))
                 .textFieldStyle(WorkingInputStyle()).monospacedDigit()
                 .focused($field, equals: .barcode)
                 .accessibilityIdentifier("pack.find.code").autocorrectionDisabled().textInputAutocapitalization(.never)
                 .submitLabel(.search).onSubmit(submitBarcode)
-                .onChange(of: code) { _, _ in lastScan = nil; clearResult() }
-            if code.count == 8 && code.allSatisfy(\.isNumber) {
-                Picker(pantryText("Barcode format"), selection: $kind) {
+                .onChange(of: input.submitShortcut, initial: true) { _, requested in
+                    guard requested, inPantry, authorized(), access?.authorized() == true else { return }
+                    input.submitShortcut = false
+                    submitBarcode()
+                }
+            if lastScan == nil && code.count == 8 && code.allSatisfy(\.isNumber) {
+                Picker(pantryText("Barcode format"), selection: $input.kind) {
                     Text(pantryText("Unknown")).tag("manual")
                     Text(verbatim: "UPC-E").tag("UPC-E")
                     Text(verbatim: "EAN-8").tag("EAN-8")
-                }.onChange(of: kind) { _, _ in lastScan = nil; clearResult() }
+                }.onChange(of: input.kind) { _, _ in clearResult() }
             }
             if let candidate = lastScan ?? typed, candidate.lookupScope == .retailer {
-                TextField(pantryText("Retailer for this code"), text: $retailer)
+                TextField(pantryText("Retailer for this code"), text: Binding(get: { input.retailer }, set: { text in
+                    input.retailer = text
+                    clearResult()
+                }))
                     .textFieldStyle(WorkingInputStyle())
                     .focused($field, equals: .retailer)
                     .accessibilityIdentifier("pack.find.retailer")
                     .submitLabel(.search).onSubmit(submitBarcode)
-                    .onChange(of: retailer) { _, _ in clearResult() }
             }
             if (lastScan ?? typed) != nil {
                 Button(action: submitBarcode) {
@@ -126,14 +159,14 @@ private struct PackLookupInput<Results: View>: View {
                               typeBarcode: typeBarcode)
             PantryProductPhotoInput(workspaceID: workspaceID, consent: $consent, authorized: authorized, add: { source in
                 guard source.barcodes.count == 1, let code = source.barcodes.first else {
-                    lastScan = nil; clearResult()
+                    input = PackLookupFields(); clearResult()
                     status = pantryText("Choose a photo of one barcode or type the code."); return
                 }
-                lastScan = code; resolve(code)
-            }, revoke: { lastScan = nil; clearResult() })
+                input.accept(code); resolve(code)
+            }, revoke: { input = PackLookupFields(); clearResult() })
         }
         .modifier(LivePackagePresentation(session: liveCamera, authorized: authorized, typeBarcode: typeBarcode,
-            destination: .lookup { code in lastScan = code; resolve(code) }))
+            destination: .lookup { code in input.accept(code); resolve(code) }))
         .onChange(of: memory.generation) { _, _ in
             if let unmatched { resolve(unmatched) }
         }
@@ -145,6 +178,7 @@ private struct PackLookupInput<Results: View>: View {
                         Button {
                             guard authorized(), access.authorized() else { return }
                             field = nil
+                            input = PackLookupFields()
                             clearResult()
                             selected = pack
                         } label: {
@@ -157,10 +191,10 @@ private struct PackLookupInput<Results: View>: View {
             }
         }
     }
-    private func typeBarcode() { lastScan = nil; clearResult(); field = .barcode }
+    private func typeBarcode() { input = PackLookupFields(); clearResult(); field = .barcode }
     private var typed: CapturedBarcode? {
         let raw = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        return raw.isEmpty ? nil : .init(symbology: raw.count == 8 ? kind : "manual", value: raw)
+        return raw.isEmpty ? nil : .init(symbology: raw.count == 8 ? input.kind : "manual", value: raw)
     }
     private func openReview(_ barcode: CapturedBarcode, access: PantryDigestAccess) {
         guard let reviewUnmatched, authorized(), workspaceID == access.scope.origin else { return }
@@ -213,6 +247,8 @@ struct PantryPackFind: View {
     @ObservedObject var model: PantryModel
     let origin: UUID
     let allowsPackageReview: Bool
+    var initialBarcode = ""
+    @State private var seededBarcode = false
     var recoveredAccess: (@MainActor () -> Bool)? = nil
     private struct PackageReview: Identifiable {
         let batch: PantryProductBatch
@@ -221,6 +257,7 @@ struct PantryPackFind: View {
     }
     @Environment(\.pantryDigestAccess) private var access
     @Environment(\.scenePhase) private var scene
+    @State private var barcodeFields = PackLookupFields()
     @State private var query = ""
     @State private var selected: ConfirmedPantryPack?
     @State private var unmatched: CapturedBarcode?
@@ -271,7 +308,7 @@ struct PantryPackFind: View {
                 let recorded = recordedBarcodeBatches
                 PackLookupInput(workspaceID: origin, access: scoped, authorized: { authorized && scene == .active },
                     query: $query, selected: $selected, unmatched: $unmatched, onRead: { readCode = $0 }, hasRecordedBatch: !recorded.isEmpty, returnToReview: returnToReview,
-                    reviewUnmatched: canReview ? startReview : nil, inPantry: true) {
+                    reviewUnmatched: canReview ? startReview : nil, inPantry: true, input: $barcodeFields) {
                         matchingBatches(recorded: recorded)
                     }
                     .id(presentationScope?.owner)
@@ -294,7 +331,14 @@ struct PantryPackFind: View {
             // During an authorized save the private snapshot briefly refreshes. Keep the
             // query so Back returns to the same scan, with the newly verified amounts.
             if newScope == nil, model.busy, let prior = lookupScope, prior.awaitingSnapshot() { return }
-            if newScope != lookupScope?.scope { selected = nil; unmatched = nil; readCode = nil; query = "" }
+            if newScope != lookupScope?.scope {
+                selected = nil; unmatched = nil; readCode = nil; query = ""
+                barcodeFields = PackLookupFields()
+            }
+            if !seededBarcode, let newScope, newScope.origin == origin, scoped != nil {
+                barcodeFields = PackLookupFields(code: initialBarcode, submitShortcut: !initialBarcode.isEmpty)
+                seededBarcode = true
+            }
             lookupScope = scoped
             if review?.access.scope != newScope { review = nil }
         }
@@ -523,6 +567,7 @@ struct ShopPackLookupEntry: View {
     @EnvironmentObject private var pickup: PickupModel
     @Environment(\.shoppingListAuthorization) private var authorize
     @Environment(\.pantryDigestAccess) private var access
+    @State private var barcodeFields = PackLookupFields()
     @State private var query = ""
     @State private var selected: ConfirmedPantryPack?
     @State private var count = ""
@@ -589,7 +634,7 @@ struct ShopPackLookupEntry: View {
                     }
                 } else {
                     PackLookupInput(workspaceID: presentationScope?.origin, access: scoped, authorized: { authorize() },
-                        query: $query, selected: $selected, unmatched: .constant(nil)) { EmptyView() }
+                        query: $query, selected: $selected, unmatched: .constant(nil), input: $barcodeFields) { EmptyView() }
                     if !name.isEmpty, current() {
                         Section(selected?.label ?? name) {
                             let lines = shop.lines.filter { !$0.isTrashed && !$0.isHandled && $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame && PackRebuyDraft.match($0, pack: selected, shop: shop) != .different }
@@ -618,7 +663,10 @@ struct ShopPackLookupEntry: View {
             }
         }.privacySensitive().navigationTitle(pantryText("Buy this pack again"))
         .onChange(of: target) { _, _ in confirmedUnlinked = false }
-        .onChange(of: presentationScope) { _, _ in selected = nil; query = ""; preview = nil; target = nil; status = nil }
+        .onChange(of: presentationScope) { _, _ in
+            barcodeFields = PackLookupFields()
+            selected = nil; query = ""; preview = nil; target = nil; status = nil
+        }
     }
     private func prepare(_ shop: ShoppingLedger) {
         guard current(), let number = Int64(count), (1...10_000).contains(number) else { return }

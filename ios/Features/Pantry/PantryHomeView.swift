@@ -87,6 +87,11 @@ struct PantryHomeView: View {
               recoveredHistoryAccess?() ?? true else { return nil }
         return ToolsScope(origin: origin, model: ObjectIdentifier(model), generation: model.generation)
     }
+    private struct BarcodeRoute: Hashable {
+        let scope: ToolsScope
+        let code: String
+    }
+    @State private var barcodeRoute: BarcodeRoute?
     @State private var openToolsScope: ToolsScope?
     @State private var toolResult: UUID?
     @State private var choosingLocation = false
@@ -111,6 +116,12 @@ struct PantryHomeView: View {
                     if let id = toolResult {
                         toolResult = nil
                         revealLot(id, reader: reader)
+                    }
+                }
+                .navigationDestination(item: $barcodeRoute) { opened in
+                    if opened.scope == toolsScope, allowsPackageReview, recoveredHistoryAccess == nil {
+                        PantryPackFind(model: model, origin: opened.scope.origin, allowsPackageReview: true,
+                                       initialBarcode: opened.code)
                     }
                 }
                 .navigationDestination(item: $openToolsScope) { opened in
@@ -171,6 +182,7 @@ struct PantryHomeView: View {
                 choosingLocation = false
                 selectedDigest = nil
                 if openToolsScope != scope { openToolsScope = nil }
+                if barcodeRoute?.scope != scope { barcodeRoute = nil }
                 toolResult = nil
                 resetSearch()
                 revealedLot = nil
@@ -244,7 +256,8 @@ struct PantryHomeView: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(Theme.secondary).accessibilityHidden(true)
-            TextField(pantryText("Search food or places"), text: $query)
+            let prompt = pantryText("Search food or places")
+            TextField(prompt, text: $query, prompt: Text(verbatim: prompt).foregroundStyle(Theme.secondary))
                 .focused($searching)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -446,6 +459,7 @@ struct PantryHomeView: View {
                 if !showsActionBar && !searching { addFood }
                 if !searching { receiptEntry }
             }
+            .padding(.bottom, 3)
             .listRowInsets(EdgeInsets())
             .listRowBackground(Theme.canvas)
         }
@@ -469,15 +483,19 @@ struct PantryHomeView: View {
                         }
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityIdentifier("pantry.discoverMeals")
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
             }
             if !snapshot.lots.isEmpty, let household {
                 NavigationLink {
                     PantryVoiceView(model: model, household: household, origin: snapshot.state.workspaceID)
                 } label: {
-                    PantryRouteLabel(pantryText("Record food I used"), systemImage: "waveform")
+                    PantryRouteLabel(pantryText("Record food I used"),
+                                     detail: shelfFilter == .all ? nil : pantryText("Searches all locations"),
+                                     systemImage: "waveform")
                 }
                 .disabled(!model.canEdit)
                 .accessibilityIdentifier("pantry.recordFoodUse")
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
             }
         }
     }
@@ -485,8 +503,8 @@ struct PantryHomeView: View {
     private func pantryList(checks: [PantryDigestDocument.HomeCheck]) -> some View {
         Group {
             if accessAllowed {
-                JournalList(sectionSpacing: 12) {
-                    if let notice = model.notice {
+                JournalList(sectionSpacing: 9) {
+                    if let notice = model.notice, notice != .saved || !showingSearch {
                         Section {
                             PantryNoticeLabel(notice: notice, identifier: "pantry.status")
                                 .foregroundStyle(notice.isSaved ? Theme.ink : Theme.warning)
@@ -518,6 +536,7 @@ struct PantryHomeView: View {
                     }
                     if model.busy { ProgressView(pantryText("Working…")) }
                 }
+                .contentMargins(.top, 10, for: .scrollContent)
             } else { Text(pantryText("Unlock the authorized private workspace to view pantry food.")) }
         }
     }
@@ -536,9 +555,25 @@ struct PantryHomeView: View {
                     Text(pantryText(hasQuery ? "No matching food here." : "No food recorded here."))
                         .font(.headline).fixedSize(horizontal: false, vertical: true)
                 }
+                let digits = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                if allowsPackageReview, recoveredHistoryAccess == nil, (8...14).contains(digits.count),
+                   digits.allSatisfy(\.isNumber), let digestAccess, digestAccess.authorized(),
+                   digestAccess.scope.origin == snapshot.state.workspaceID {
+                    Button {
+                        guard let scope = toolsScope, scope.origin == snapshot.state.workspaceID,
+                              digestAccess.authorized(), query.trimmingCharacters(in: .whitespacesAndNewlines) == digits else { return }
+                        searching = false
+                        barcodeRoute = BarcodeRoute(scope: scope, code: digits)
+                    } label: {
+                        PantryRouteLabel(pantryText("Find barcode"), detail: digits, systemImage: "barcode")
+                    }
+                    .accessibilityIdentifier("pantry.search.barcode")
+                }
                 if hasQuery && shelfFilter != .all && !PantryShelfFilter.all.groups(in: snapshot.lots, matching: query).isEmpty {
-                    Button(pantryText("Search all locations")) { searching = false; shelfFilter = .all }
-                        .frame(minHeight: 44).accessibilityIdentifier("pantry.search.allLocations")
+                    Button { searching = false; shelfFilter = .all } label: {
+                        PantryRouteLabel(pantryText("Search all locations"), systemImage: "magnifyingglass")
+                    }
+                    .accessibilityIdentifier("pantry.search.allLocations")
                 } else {
                     Button(pantryText("Show all food")) { resetSearch(); shelfFilter = .all }
                         .frame(minHeight: 44).accessibilityIdentifier("pantry.clearFilter")
@@ -567,6 +602,7 @@ struct PantryHomeView: View {
                             } label: { label }
                         }
                     }
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                     .listRowBackground(revealedLot == lot.id ? Theme.selection : Theme.surface)
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: revealedLot)
                     .accessibilityIdentifier("pantry.lot.\(lot.id)")
@@ -1630,7 +1666,7 @@ private struct PantryFoodEditor: View {
             amount = String(increment ? count + 1 : count - 1)
         } label: {
             Image(systemName: increment ? "plus" : "minus")
-                .font(.headline)
+                .font(.system(size: 19, weight: .semibold))
                 .frame(width: 44, height: 44)
                 .foregroundStyle(enabled ? Theme.onSelection : Theme.secondary)
                 .background(enabled ? Theme.selection : Theme.surface, in: Circle())
@@ -1796,9 +1832,9 @@ private struct PantryFoodEditor: View {
                 }
                 entryFields
                 unitAndPlace
-                if let notice = model.notice {
+                if let notice = model.notice, !notice.isSaved {
                     PantryNoticeLabel(notice: notice, identifier: "pantry.entryNotice")
-                        .foregroundStyle(notice.isSaved ? Theme.ink : Theme.warning)
+                        .foregroundStyle(Theme.warning)
                 }
                 if canChooseFood {
                     Section { alternatives }
@@ -1834,6 +1870,8 @@ private struct PantryFoodEditor: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(pantryText("Review"), action: prepare)
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.action)
                     .disabled(!canReview)
                     .accessibilityIdentifier("pantry.review")
             }

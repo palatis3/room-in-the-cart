@@ -13,7 +13,7 @@ final class PantryVoiceBatchMatcherTests: XCTestCase {
     func testStorageQualifiersNarrowExactLotsWithoutChoosingBetweenPhysicalBatches() {
         let cupboard = lot("Ajonjolí", location: .cupboard), fridge = lot("Ajonjolí", location: .fridge)
         let otherFridge = lot("Ajonjolí", location: .fridge)
-        for qualified in ["ajonjolí del refrigerador", "ajonjolí from the fridge"] {
+        for qualified in ["ajonjolí del refrigerador", "ajonjolí del refri", "ajonjolí en el refri", "ajonjolí from the fridge"] {
             XCTAssertEqual(PantryVoiceBatchMatcher.uniqueExact(for: qualified, in: [cupboard, fridge]), fridge)
             XCTAssertEqual(PantryVoiceBatchMatcher.suggestions(for: qualified, in: [cupboard, fridge, otherFridge]), [fridge, otherFridge])
             XCTAssertNil(PantryVoiceBatchMatcher.uniqueExact(for: qualified, in: [cupboard, fridge, otherFridge]))
