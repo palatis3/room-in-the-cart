@@ -580,7 +580,7 @@ import UIKit
         fill("2.40", into: "Known fees (USD, unknown if blank)", doneID: "ledgerFactsKeyboardDone")
         enableSwitch("Record a retailer preview")
         fill("37.20", into: "Retailer total (USD, unknown if blank)", doneID: "ledgerFactsKeyboardDone")
-        fill("West retailer page", into: "Source of the retailer preview", fieldType: .any, doneID: "ledgerFactsKeyboardDone")
+        fill("West retailer page", into: "ledgerRetailerPreviewSource", fieldType: .any, doneID: "ledgerFactsKeyboardDone")
         tap(element("ledgerReviewFacts"))
         assertText("Retailer preview: $37.20")
         saveFacts()

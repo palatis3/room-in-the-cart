@@ -1705,6 +1705,7 @@ struct LedgerFactsView: View {
                         TextField(ledgerFormat("Retailer total (%@, unknown if blank)", basis.currency.rawValue), text: $retailerTotal).keyboardType(.decimalPad)
                             .focused($inputFocus, equals: .retailerTotal)
                         TextField(ledgerText("Source of the retailer preview"), text: $retailerSource, axis: .vertical)
+                            .accessibilityIdentifier("ledgerRetailerPreviewSource")
                             .focused($inputFocus, equals: .retailerSource)
                         DatePicker(ledgerText("When this preview was shown"), selection: $retailerDate)
                             .environment(\.timeZone, TimeZone(identifier: basis.timeZoneIdentifier) ?? .current)
