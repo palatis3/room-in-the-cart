@@ -419,26 +419,41 @@ struct PantryProductBatchView: View {
         }
     }
 
+    private var scanButton: some View {
+        LivePackageButton(session: liveCamera, workspaceID: batch.workspaceID,
+            authorized: { canCapture },
+            acceptsTypedLabel: true, scanNext: !batch.candidates.isEmpty,
+            typeBarcode: { focus = "code" })
+    }
+
     @ViewBuilder private var intakeFields: some View {
         Section {
             if let inputFeedback {
-                feedbackCard(inputFeedback).id(inputFeedback.id)
-            } else if batch.candidates.isEmpty && !typeSize.isAccessibilitySize {
-                HStack(spacing: 12) {
-                    PantrySectionIcon("shippingbox")
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(pantryText("Add a product")).marketJournalTitle(.title2)
-                        Text(pantryText("Name and count your packages before saving."))
-                            .font(.subheadline).foregroundStyle(Theme.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                // Keep both next steps in the same row when large text pushes
+                // the scan action below the viewport.
+                VStack(alignment: .leading, spacing: 12) {
+                    feedbackCard(inputFeedback)
+                    Divider()
+                    scanButton
                 }
-                .listRowSeparator(.hidden, edges: .bottom)
+                .buttonStyle(.borderless)
+                .fixedSize(horizontal: false, vertical: true)
+                .id(inputFeedback.id)
+            } else {
+                if batch.candidates.isEmpty && !typeSize.isAccessibilitySize {
+                    HStack(spacing: 12) {
+                        PantrySectionIcon("shippingbox")
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(pantryText("Add a product")).marketJournalTitle(.title2)
+                            Text(pantryText("Name and count your packages before saving."))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .listRowSeparator(.hidden, edges: .bottom)
+                }
+                scanButton
             }
-            LivePackageButton(session: liveCamera, workspaceID: batch.workspaceID,
-                authorized: { canCapture },
-                acceptsTypedLabel: true, scanNext: !batch.candidates.isEmpty,
-                typeBarcode: { focus = "code" })
         } header: {
             if inputFeedback != nil {
                 Text(pantryText("Latest product"))

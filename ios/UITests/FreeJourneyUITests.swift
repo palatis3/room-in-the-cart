@@ -1066,8 +1066,12 @@ import XCTest
         reveal(latest)
         XCTAssertEqual(latest.label, "Revisar los datos del paquete")
         XCTAssertGreaterThanOrEqual(latest.frame.height, 44)
-        XCTAssertEqual(app.buttons["productBatch.live"].label, "Escanear el siguiente código")
+        let scanNext = app.buttons["productBatch.live"]
+        XCTAssertEqual(scanNext.label, "Escanear el siguiente código")
         capture("Scanner intake - es-MX AX5 - latest product")
+        reveal(scanNext, requiredHit: CGVector(dx: 0.5, dy: 0.5))
+        XCTAssertTrue(scanNext.isHittable)
+        XCTAssertGreaterThanOrEqual(scanNext.frame.height, 44)
         tap(latest)
         enableSwitch("productBatch.oneUnknown")
         tap(app.buttons["productBatch.finishEditing"])
