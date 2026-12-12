@@ -2881,8 +2881,12 @@ final class RoomInTheCartUITests: XCTestCase {
         // Cover both the initial viewport and the lower results after scrolling.
         screenshot("Initial-result-before-audit")
         captureComparisonFrames("Initial-result-before-audit")
+        let purchaseCount = element("comparisonPurchaseCount")
         let purchaseHeadroom = element("comparisonPurchaseHeadroom")
+        XCTAssertTrue(purchaseCount.isHittable && comparisonViewport.contains(purchaseCount.frame))
+        XCTAssertTrue(purchaseCount.label.contains("12 items"))
         XCTAssertTrue(purchaseHeadroom.isHittable && comparisonViewport.contains(purchaseHeadroom.frame))
+        XCTAssertTrue(purchaseHeadroom.label.contains("$26.00"))
         // Keep audit failures separate from persistence so every functional
         // restart check still runs. No issue categories/elements are filtered.
         XCTAssertNoThrow(try auditAccessibility("Initial comparison results contrast", types: .contrast))

@@ -738,6 +738,7 @@ struct ComparisonView: View {
             usesWarning = !result.offerA.isResolved || result.offerB?.isResolved != true ||
                 (result.offerA.itemHeadroom?.minorUnits ?? 0) < 0 && (result.offerB?.itemHeadroom?.minorUnits ?? 0) < 0
         }
+        let summaryInk = usesWarning ? Theme.warning : Theme.onSelection
         return VStack(alignment: .leading, spacing: 6) {
             if case .neither = options {
                 comparisonLabel(shopText("Neither pack is selected for this trip."), icon: "minus.circle",
@@ -772,7 +773,7 @@ struct ComparisonView: View {
                         .font(.subheadline).monospacedDigit()
                         .accessibilityIdentifier("comparison.keptDifference")
                 }
-                purchaseDetails(retained, unit: result.unit)
+                purchaseDetails(retained, unit: result.unit, color: summaryInk)
             } else if let summary = result.purchaseSummary {
                 comparisonLabel(summary, icon: "equal.circle", id: "comparisonPurchaseSummary").font(.title3.weight(.semibold))
                 if let cost = result.offerA.totalCost {
@@ -780,12 +781,13 @@ struct ComparisonView: View {
                         .font(.headline)
                 }
                 if let headroom = result.offerA.itemLimitText {
-                    Text(headroom).font(.subheadline).accessibilityIdentifier("comparisonPurchaseHeadroom")
+                    ComparisonMetric(headroom, style: .subheadline, id: "comparisonPurchaseHeadroom",
+                                     color: summaryInk, tabular: true)
                 }
             } else if inputs.offerB == nil, let cost = result.offerA.totalCost {
                 comparisonLabel(message("Item cost to buy enough: %@", moneyText(cost, locale: locale)),
                                 icon: "basket", id: "comparison.singleTotal").font(.title2.bold())
-                purchaseDetails(result.offerA, unit: result.unit)
+                purchaseDetails(result.offerA, unit: result.unit, color: summaryInk)
             } else if let id = result.preferredOfferID, let second = inputs.offerB, let b = result.offerB,
                       let aCost = result.offerA.totalCost, let bCost = b.totalCost {
                 let firstWins = id == inputs.offerA.id
@@ -801,7 +803,7 @@ struct ComparisonView: View {
                     Text(packFormat("%@ less than buying the other option.", moneyText(difference, locale: locale)))
                         .font(.subheadline).accessibilityIdentifier("comparisonCheckoutDifference")
                 }
-                purchaseDetails(choice, unit: result.unit)
+                purchaseDetails(choice, unit: result.unit, color: summaryInk)
             } else {
                 Label(tr("Cost unresolved"), systemImage: "questionmark.circle").font(.title3.weight(.semibold))
                 if inputs.needed == nil {
@@ -814,19 +816,24 @@ struct ComparisonView: View {
             }
         }
         .monospacedDigit()
-        .foregroundStyle(usesWarning ? Theme.warning : Theme.onSelection)
+        .foregroundStyle(summaryInk)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(usesWarning ? Theme.warningSurface : Theme.selection, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    @ViewBuilder private func purchaseDetails(_ choice: OfferResult, unit: UnitOfMeasure?) -> some View {
+    // Use the same native, wrapping labels as the detailed breakdown. Each
+    // figure keeps its own spoken label and follows the scroll view's clipping
+    // when the verdict moves past the top of the visible content.
+    @ViewBuilder private func purchaseDetails(_ choice: OfferResult, unit: UnitOfMeasure?, color: Color) -> some View {
         if let count = choice.wholePacksText, let amount = choice.purchasedAmount, let unit {
-            Text(count + " · " + comparisonAmountText(amount, locale: locale) + " " + unit.comparisonLabel(for: amount))
-                .font(.subheadline).accessibilityIdentifier("comparisonPurchaseCount")
+            let quantity = comparisonAmountText(amount, locale: locale) + " " + unit.comparisonLabel(for: amount)
+            ComparisonMetric(count + " · " + quantity, style: .subheadline, id: "comparisonPurchaseCount",
+                             color: color, tabular: true)
         }
         if let headroom = choice.itemLimitText {
-            Text(headroom).font(.subheadline).accessibilityIdentifier("comparisonPurchaseHeadroom")
+            ComparisonMetric(headroom, style: .subheadline, id: "comparisonPurchaseHeadroom",
+                             color: color, tabular: true)
         }
     }
 
@@ -1326,15 +1333,17 @@ private struct ComparisonMetric: UIViewRepresentable {
     let id: String?
     let heading: Bool
     let color: Color
+    let tabular: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
     init(_ text: String, style: UIFont.TextStyle = .body, id: String? = nil, heading: Bool = false,
-         color: Color = Theme.ink) {
+         color: Color = Theme.ink, tabular: Bool = false) {
         self.text = text
         self.style = style
         self.id = id
         self.heading = heading
         self.color = color
+        self.tabular = tabular
     }
 
     func makeUIView(context: Context) -> UILabel {
@@ -1352,7 +1361,15 @@ private struct ComparisonMetric: UIViewRepresentable {
         label.text = text
         label.textColor = UIColor(color)
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))
-        label.font = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
+        let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
+        if tabular {
+            let features: [[UIFontDescriptor.FeatureKey: Int]] = [
+                [.type: kNumberSpacingType, .selector: kMonospacedNumbersSelector]
+            ]
+            label.font = UIFont(descriptor: font.fontDescriptor.addingAttributes([.featureSettings: features]), size: 0)
+        } else {
+            label.font = font
+        }
         label.accessibilityIdentifier = id
         label.accessibilityTraits = heading ? [.header, .staticText] : .staticText
     }
