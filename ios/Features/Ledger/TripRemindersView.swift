@@ -178,6 +178,22 @@ struct TripDepartureLink: View {
     }
 }
 
+extension ShoppingDinnerPantry.Status {
+    /// The exit sheet is another route into picking. It must agree with the aisle.
+    func dinnerRowsBeforeLeaving(in shop: ShoppingLedger) -> [(dinner: AisleDinner, rows: [ShoppingLine])] {
+        let excluded = excludedFromBuying.union(shop.handCheckedOnlyLineIDs)
+        return AisleDinner.choices(in: shop).compactMap { dinner in
+            let lines = dinner.stillOnList(in: shop, excluding: excluded)
+            return lines.isEmpty ? nil : (dinner, lines)
+        }
+    }
+
+    func mainReasonBeforeLeaving(in shop: ShoppingLedger) -> ShoppingLine? {
+        guard let line = shop.outstandingMainTripReason, !excludedFromBuying.contains(line.id) else { return nil }
+        return line
+    }
+}
+
 struct TripFinishButton: View {
     private var dinnerPantry = ShoppingDinnerPantry()
     @ObservedObject var model: LedgerModel
@@ -199,14 +215,15 @@ struct TripFinishButton: View {
         self.finish = finish
     }
 
-    private func dinnerRows(_ shop: ShoppingLedger) -> [(dinner: AisleDinner, rows: [ShoppingLine])] {
-        let excluded = dinnerPantry.status(in: shop, ledger: model).covered.union(shop.handCheckedOnlyLineIDs)
-        return AisleDinner.choices(in: shop).compactMap { dinner in
-            let lines = dinner.stillOnList(in: shop, excluding: excluded)
-            return lines.isEmpty ? nil : (dinner, lines)
-        }
+    private func status(_ shop: ShoppingLedger) -> ShoppingDinnerPantry.Status {
+        dinnerPantry.status(in: shop, ledger: model)
     }
 
+    private func mayClearReason(_ shop: ShoppingLedger) -> Bool {
+        guard let id = shop.mainTripReasonID else { return false }
+        // A pending review has not resolved the original reason to shop.
+        return !status(shop).pendingIDs.contains(id)
+    }
 
     var body: some View {
         Button(ledgerText("Done")) {
@@ -215,17 +232,21 @@ struct TripFinishButton: View {
             guard !model.saving, !model.hasPendingSave, model.error == nil,
                   let shop = model.shop, shop.id == shopID, authorize()
             else { finish(); return }
-            if let workspace = model.sourceWorkspaceID, !dinnerRows(shop).isEmpty {
+            if let workspace = model.sourceWorkspaceID, !status(shop).dinnerRowsBeforeLeaving(in: shop).isEmpty {
                 dinnerReview = DinnerReview(id: shop.revisionID, workspace: workspace)
-            } else if shop.outstandingMainTripReason != nil { review = shop }
-            else if shop.mainTripReasonID != nil { finishReviewed(shop) }
+            } else if status(shop).mainReasonBeforeLeaving(in: shop) != nil { review = shop }
+            else if mayClearReason(shop) { finishReviewed(shop) }
             else { finish() }
         }
         .accessibilityIdentifier("tripReminders.finish")
         .sheet(item: $dinnerReview, onDismiss: {
             defer { inspectAfterDismiss = nil }
             if let target = inspectAfterDismiss, authorize(), model.sourceWorkspaceID == target.workspace,
-               let shop = model.shop, shop.id == shopID, shop.lines.contains(where: { $0.id == target.line && !$0.isTrashed && !$0.isHandled }) { inspect(target.line) }
+               let shop = model.shop, shop.id == shopID,
+               !status(shop).excludedFromBuying.contains(target.line),
+               shop.lines.contains(where: { $0.id == target.line && !$0.isTrashed && !$0.isHandled && !$0.isChecked }) {
+                inspect(target.line)
+            }
         }) { target in
             NavigationStack {
                 Group {
@@ -242,17 +263,17 @@ struct TripFinishButton: View {
                                         .font(.subheadline).foregroundStyle(Theme.secondary)
                                 }
                             }
-                            if let reason = shop.outstandingMainTripReason {
+                            if let reason = status(shop).mainReasonBeforeLeaving(in: shop) {
                                 Section(tripReminderText("Main reason for this trip")) { reviewButton(reason, shop: shop) }
                             }
-                            ForEach(dinnerRows(shop), id: \.dinner.id) { entry in
+                            ForEach(status(shop).dinnerRowsBeforeLeaving(in: shop), id: \.dinner.id) { entry in
                                 Section {
                                     ForEach(entry.rows) { reviewButton($0, shop: shop) }
                                 } header: {
                                     Text(verbatim: entry.dinner.title).textCase(nil)
                                 }
                             }
-                            if shop.mainTripReasonID != nil {
+                            if mayClearReason(shop) {
                                 Text(shopText("Finishing clears the main reason for this trip."))
                                     .font(.subheadline).foregroundStyle(Theme.secondary)
                             }
@@ -260,7 +281,7 @@ struct TripFinishButton: View {
                                 guard authorize(), model.sourceWorkspaceID == target.workspace,
                                       model.shop?.id == shopID, model.shop?.revisionID == target.id else { return }
                                 dinnerReview = nil
-                                if shop.mainTripReasonID != nil { finishReviewed(shop) }
+                                if mayClearReason(shop) { finishReviewed(shop) }
                                 else { finish() }
                             }
                             .buttonStyle(PrimaryAction())
@@ -278,23 +299,25 @@ struct TripFinishButton: View {
         }
         .alert(tripReminderText("Main reason for this trip"), isPresented: Binding(
             get: { review != nil }, set: { if !$0 { review = nil } }), presenting: review) { shop in
-                if let line = shop.outstandingMainTripReason {
+                if let line = status(shop).mainReasonBeforeLeaving(in: shop) {
                     Button(tripReminderText("Review item")) {
-                        guard authorize(), model.shop?.id == shopID, model.shop?.revisionID == shop.revisionID, model.shop?.mainTripReasonID == line.id else { return }
+                        guard authorize(), let current = model.shop, current.id == shopID, current.revisionID == shop.revisionID,
+                              status(current).mainReasonBeforeLeaving(in: current)?.id == line.id else { return }
                         inspect(line.id)
                     }
                     Button(tripReminderText("Keep on list and finish")) { finishReviewed(shop) }
                     Button(tripReminderText("Keep shopping"), role: .cancel) {}
                 }
             } message: { shop in
-                if let line = shop.outstandingMainTripReason { Text(tripReminderFormat("%@ is still on your list.", line.name)) }
+                if let line = status(shop).mainReasonBeforeLeaving(in: shop) { Text(tripReminderFormat("%@ is still on your list.", line.name)) }
             }
     }
 
     private func reviewButton(_ line: ShoppingLine, shop: ShoppingLedger) -> some View {
         Button {
             guard authorize(), let target = dinnerReview, model.sourceWorkspaceID == target.workspace,
-                  model.shop?.id == shopID, model.shop?.revisionID == target.id else { return }
+                  model.shop?.id == shopID, model.shop?.revisionID == target.id,
+                  !status(shop).excludedFromBuying.contains(line.id) else { return }
             inspectAfterDismiss = (line.id, target.workspace)
             dinnerReview = nil
         } label: {
@@ -308,6 +331,7 @@ struct TripFinishButton: View {
         Task {
             let saved = await model.editShop(key: "finish-trip-reason-\(shopID)", shopID: shopID,
                 authorize: { authorize() && model.shop?.id == shopID }) { current in
+                guard mayClearReason(current) else { throw LedgerError.stalePreview }
                 try current.setMainTripReason(nil, replacing: shop.mainTripReasonID, expectedRevision: shop.revisionID)
             }
             if saved && authorize() && model.shop?.id == shopID { finish() }

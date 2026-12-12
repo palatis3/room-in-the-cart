@@ -124,14 +124,14 @@ import XCTest
         show(save)
         captureSearchEvidence("Shop - Review the picked price")
         save.tap()
-        waitForSubtotal("$4.25 for 1 picked item")
+        waitForSubtotal("$4.25 · 1 price included")
         let secondCheck = app.buttons[checks.firstMatch.identifier]
         let originalRowY = secondCheck.frame.midY
         secondCheck.tap()
-        waitForSubtotal("$4.25 for 1 of 2 picked items")
+        waitForSubtotal("$4.25 · 1 of 2 prices included")
         captureSearchEvidence("Shop - One of two prices known")
         app.buttons["inStoreUndo"].tap()
-        waitForSubtotal("$4.25 for 1 picked item")
+        waitForSubtotal("$4.25 · 1 price included")
         XCTAssertTrue(secondCheck.isHittable)
         XCTAssertEqual(secondCheck.frame.midY, originalRowY, accuracy: secondCheck.frame.height / 2,
                        "Undo should keep a grocery that was already in view near the shopper's thumb.")
@@ -140,9 +140,9 @@ import XCTest
         launch(fresh: false)
         show(inStore)
         inStore.tap()
-        waitForSubtotal("$4.25 for 1 picked item")
+        waitForSubtotal("$4.25 · 1 price included")
         checks.firstMatch.tap()
-        waitForSubtotal("$4.25 for 1 of 2 picked items")
+        waitForSubtotal("$4.25 · 1 of 2 prices included")
         let firstPrice = app.buttons["inStorePrice-" + firstLineID]
         XCTAssertTrue((firstPrice.value as? String)?.contains("Saved price · $4.25") == true)
         firstPrice.tap()
@@ -184,20 +184,21 @@ import XCTest
         app.buttons["inStoreAmountDone"].tap()
         show(app.buttons["Save price"])
         app.buttons["Save price"].tap()
-        waitForBudgetSubtotal("$4.13 for 1 picked item")
+        waitForBudgetSubtotal("$4.13 · 1 price included")
+        XCTAssertEqual(app.buttons["inStoreLastPrice"].label, "Edit price for Apples")
 
         aisleCheckbox("Coffee").tap()
-        waitForBudgetSubtotal("$4.13 for 1 of 2")
+        waitForBudgetSubtotal("$4.13 · 1 of 2 prices included")
         let bread = aisleCheckbox("Bread")
         let breadID = String(bread.identifier.dropFirst("inStoreCheck-".count))
         bread.tap()
-        waitForBudgetSubtotal("$4.13 for 1 of 3")
+        waitForBudgetSubtotal("$4.13 · 1 of 3 prices included")
         app.buttons["inStoreLastPrice"].tap()
         enter("4.50", in: app.textFields["inStoreAmount"])
         app.buttons["inStoreAmountDone"].tap()
         show(app.buttons["Save price"])
         app.buttons["Save price"].tap()
-        waitForBudgetSubtotal("$8.63 for 2 of 3")
+        waitForBudgetSubtotal("$8.63 · 2 of 3 prices included")
 
         let inspect = app.cells.containing(.button, identifier: "inStorePrice-" + breadID).buttons["Details for Bread"]
         show(inspect)
@@ -218,7 +219,7 @@ import XCTest
         leave.tap()
         XCTAssertTrue(app.navigationBars["Item details"].waitForExistence(timeout: 8))
         app.navigationBars["Item details"].buttons["Done"].tap()
-        waitForBudgetSubtotal("$4.13 for 1 of 2")
+        waitForBudgetSubtotal("$4.13 · 1 of 2 prices included")
     }
 
     func testSkipStorePreviewRequiresExplicitStopsAndReturnsWithoutStartingOne() {
@@ -964,11 +965,14 @@ import XCTest
         let amount = app.textFields["inStoreAmount"]
         XCTAssertTrue(amount.waitForExistence(timeout: 8))
         XCTAssertTrue(amount.label.contains("MXN"))
-        app.buttons["inStorePrice.otherCurrency"].tap()
+        let otherCurrency = app.buttons["inStorePrice.otherCurrency"]
+        show(otherCurrency)
+        otherCurrency.tap()
         let alternate = app.staticTexts["ledger.fixedCurrency"]
         XCTAssertTrue(alternate.waitForExistence(timeout: 8))
         XCTAssertTrue(alternate.label.contains("USD"))
         app.navigationBars["Create shopping list"].buttons["Cancel"].tap()
+        show(amount)
         amount.tap()
         let save = app.buttons["inStoreSaveLineTotal"]
         XCTAssertFalse(save.exists)
@@ -1001,6 +1005,7 @@ import XCTest
         app.buttons["inStoreAmountDone"].tap()
 
         let otherCurrency = app.buttons["inStorePrice.otherCurrency"]
+        show(otherCurrency)
         otherCurrency.tap()
         let name = app.descendants(matching: .any)["ledgerShopName"]
         XCTAssertTrue(name.waitForExistence(timeout: 8))
@@ -1009,6 +1014,7 @@ import XCTest
         app.navigationBars["Create shopping list"].buttons["Cancel"].tap()
         XCTAssertTrue(amount.waitForExistence(timeout: 8))
         XCTAssertEqual(amount.value as? String, "28")
+        show(otherCurrency)
         otherCurrency.tap()
         enter("Mercado", in: name)
         app.buttons["ledger.shopName.done"].tap()

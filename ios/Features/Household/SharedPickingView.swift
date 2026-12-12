@@ -20,13 +20,31 @@ struct SharedPickingLink: View {
     }
 }
 
+/// A draft only includes an adult and groceries the shopper actually selected.
+/// A refresh can remove choices, but must never add them back on its own.
+struct SharedPickingSelection: Equatable {
+    var recipient: UUID?
+    var rowIDs = Set<UUID>()
+
+    func available(on page: SharedPickingPage) -> Self {
+        guard page.managed else { return Self() }
+        return Self(recipient: page.members.contains(where: { $0.id == recipient }) ? recipient : nil,
+                    rowIDs: rowIDs.intersection(page.availableRows.map(\.id)))
+    }
+
+    func canShare(on page: SharedPickingPage, until expiry: Date, now: Date = Date()) -> Bool {
+        guard recipient != nil, !rowIDs.isEmpty, self == available(on: page),
+              page.expiry.map({ $0 > now }) ?? true else { return false }
+        return expiry > now && expiry.timeIntervalSince(now) <= 86_400
+    }
+}
+
 private struct SharedPickingView: View {
     @ObservedObject var household: HouseholdModel
     let shopID: UUID
     @StateObject private var model: SharedPickingModel
     @State private var editing = false
-    @State private var recipient: UUID?
-    @State private var selected = Set<UUID>()
+    @State private var choice = SharedPickingSelection()
     @State private var expiry = Date()
     @State private var confirmEnd = false
     @State private var selectionChanged = false
@@ -59,9 +77,8 @@ private struct SharedPickingView: View {
                             }
                             Button {
                                 selectionChanged = false
-                                recipient = page.recipientId
-                                selected = Set(page.rows.map(\.id))
-                                reconcileSelection(with: page)
+                                choice = SharedPickingSelection(recipient: page.recipientId, rowIDs: Set(page.rows.map(\.id)))
+                                    .available(on: page)
                                 expiry = page.expiry ?? Date().addingTimeInterval(4 * 3600)
                                 editing = true
                             } label: {
@@ -138,32 +155,20 @@ private struct SharedPickingView: View {
             guard let current, current.permissionId == previous?.permissionId,
                   current.authorityEpoch == previous?.authorityEpoch else {
                 editing = false
-                selected = []
-                recipient = nil
+                choice = SharedPickingSelection()
                 department = nil
                 return
             }
             // The roster and groceries can change before a permission exists.
             if editing {
-                let before = selected
-                let adult = recipient
-                reconcileSelection(with: current)
-                if before != selected || adult != recipient { selectionChanged = true }
+                let available = choice.available(on: current)
+                if available != choice {
+                    choice = available
+                    selectionChanged = true
+                }
             }
         }
         .onDisappear { model.close() }
-    }
-
-    private func reconcileSelection(with page: SharedPickingPage) {
-        selected.formIntersection(page.availableRows.map(\.id))
-        if !page.members.contains(where: { $0.id == recipient }) { recipient = nil }
-    }
-
-    private func canShare(_ page: SharedPickingPage, now: Date = Date()) -> Bool {
-        guard page.managed, let recipient, page.members.contains(where: { $0.id == recipient }),
-              !selected.isEmpty, selected.isSubset(of: Set(page.availableRows.map(\.id))),
-              page.expiry.map({ $0 > now }) ?? true else { return false }
-        return expiry > now && expiry.timeIntervalSince(now) <= 86_400
     }
 
     @ViewBuilder private var pickupName: some View {
@@ -182,8 +187,8 @@ private struct SharedPickingView: View {
                 .font(.subheadline).foregroundStyle(Theme.secondary)
         }
         .fixedSize(horizontal: false, vertical: true)
-        let person = page.members.first(where: { $0.id == recipient })
-        Picker(householdTripText("Adult picking with me"), selection: Binding(get: { person?.id }, set: { recipient = $0 })) {
+        let person = page.members.first(where: { $0.id == choice.recipient })
+        Picker(householdTripText("Adult picking with me"), selection: Binding(get: { person?.id }, set: { choice.recipient = $0 })) {
             Text(householdTripText("Choose an adult")).tag(UUID?.none)
             ForEach(page.members) { Text(verbatim: $0.label).tag(Optional($0.id)) }
         }
@@ -194,8 +199,8 @@ private struct SharedPickingView: View {
             Text(shopText("There are no groceries to share in this shop.")).foregroundStyle(Theme.secondary)
         }
         ForEach(page.availableRows) { row in
-            Toggle(isOn: Binding(get: { selected.contains(row.id) }, set: { on in
-                if on { selected.insert(row.id) } else { selected.remove(row.id) }
+            Toggle(isOn: Binding(get: { choice.rowIDs.contains(row.id) }, set: { on in
+                if on { choice.rowIDs.insert(row.id) } else { choice.rowIDs.remove(row.id) }
             })) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: row.label).font(.headline)
@@ -210,7 +215,7 @@ private struct SharedPickingView: View {
             if let person {
                 LabeledContent(householdTripText("Picking with"), value: person.label)
             }
-            let count = page.availableRows.filter { selected.contains($0.id) }.count
+            let count = page.availableRows.filter { choice.rowIDs.contains($0.id) }.count
             LabeledContent(shopText("Selected groceries"), value: String(format: householdTripText("%lld of %lld"),
                 locale: .current, Int64(count), Int64(page.availableRows.count)))
                 .font(.headline).monospacedDigit()
@@ -226,11 +231,11 @@ private struct SharedPickingView: View {
         Button(householdTripText("Share selected rows")) {
             Task { @MainActor in
                 guard editing, let current = model.page, current == page,
-                      canShare(current), let recipient else { return }
-                await model.setPermission(recipient: recipient, rowIDs: selected, until: expiry)
+                      choice.canShare(on: current, until: expiry), let recipient = choice.recipient else { return }
+                await model.setPermission(recipient: recipient, rowIDs: choice.rowIDs, until: expiry)
             }
         }
-        .buttonStyle(PrimaryAction()).disabled(!canShare(page))
+        .buttonStyle(PrimaryAction()).disabled(!choice.canShare(on: page, until: expiry))
         .accessibilityIdentifier("household.picking.share")
         Button(ht("Cancel")) { editing = false }
     }

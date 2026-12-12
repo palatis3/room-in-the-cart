@@ -12,9 +12,9 @@ func shoppingFormat(_ key: String, _ values: CVarArg...) -> String {
 func pickedSubtotalText(_ subtotal: PickedCartSubtotal) -> String {
     if subtotal.picked == 0 { return shoppingFormat("%@ · No items picked", moneyText(subtotal.total)) }
     if subtotal.priced == 0 { return shelfText("Picked subtotal unknown") }
-    if subtotal.picked == 1 { return shoppingFormat("%@ for 1 picked item", moneyText(subtotal.total)) }
-    return shoppingFormat("%@ for %lld of %lld picked items", moneyText(subtotal.total),
-                          Int64(subtotal.priced), Int64(subtotal.picked))
+    if subtotal.picked == 1 { return shopFormat("%@ · 1 price included", moneyText(subtotal.total)) }
+    return shopFormat("%@ · %lld of %lld prices included", moneyText(subtotal.total),
+                      Int64(subtotal.priced), Int64(subtotal.picked))
 }
 
 func pickedPriceLabels(_ price: PickedLinePrice) -> [String] {
@@ -119,6 +119,7 @@ struct InStoreShoppingView: View {
     // scroll with the groceries in these layouts, but Undo stays within reach.
     private var inlineSubtotal: Bool { typeSize.isAccessibilitySize || heightClass == .compact }
     @State private var cue: GroceryCheckCue?
+    @State private var pickCount = 0
     @State private var feedbackVisit = UUID()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scene
@@ -186,7 +187,7 @@ struct InStoreShoppingView: View {
     @State private var newList: NewList?
     private typealias Focus = InStoreFocus
     private enum Destination: Hashable, Identifiable {
-        case details(UUID), savedDetails(UUID, UUID), options, find, nextStore, checklist
+        case details(UUID), partial(UUID, UUID), savedDetails(UUID, UUID), options, find, nextStore, checklist
         case searchEntry(StoreSearchAddIntent, String)
         var id: Self { self }
     }
@@ -204,6 +205,7 @@ struct InStoreShoppingView: View {
     @State private var searchPosition: AislePosition?
     @State private var returnPosition: AislePosition?
     @State private var aisleHeight: CGFloat = 0
+    @State private var pickedRowInView: UUID?
     @State private var viewportAnchor: Focus?
     @FocusState private var editingSearch: Bool
     @State private var separateGrocery = false
@@ -412,7 +414,9 @@ struct InStoreShoppingView: View {
                                 packages: packages[line.id] ?? [], hit: matches?[line.id], dinnerAmounts: combinedAmounts[line.id])
                         }
                     } header: {
-                        aisleHeading(group.aisle.isEmpty ? shoppingText("To pick") : group.aisle, count: group.lines.count)
+                        aisleHeading(group.aisle.isEmpty ? shoppingText("To pick") : group.aisle, count: group.lines.count,
+                                     explainsPicking: group.aisle == aisleRows.first?.aisle &&
+                                        group.lines.contains { !$0.hasPartialTripPick })
                     }
                 }
                 if filtering && dinnerFilterID != nil && visible.isEmpty && outstanding.isEmpty && picked.isEmpty && pendingMatches.isEmpty {
@@ -490,6 +494,13 @@ struct InStoreShoppingView: View {
                 Task { @MainActor in await Task.yield(); trackingAisle = true }
             }
             .onPreferenceChange(TripVisibleRows.self) { rows in
+                // A jump has no useful destination when that picked grocery is already visible.
+                if let first = picked.first, let frame = rows[.picked(first.id)], !inlineSubtotal,
+                   frame.minY >= 44, frame.maxY <= aisleHeight - 16 {
+                    if pickedRowInView != first.id { pickedRowInView = first.id }
+                } else if pickedRowInView != nil {
+                    pickedRowInView = nil
+                }
                 guard trackingAisle, !searching, scene == .active, authorize(),
                       let top = rows.filter({ $0.value.maxY > 0 }).min(by: { $0.value.minY < $1.value.minY })
                 else { return }
@@ -546,7 +557,7 @@ struct InStoreShoppingView: View {
         }
     }
 
-    private func aisleHeading(_ title: String, count: Int, symbol: String? = nil) -> some View {
+    private func aisleHeading(_ title: String, count: Int, symbol: String? = nil, explainsPicking: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if let symbol, !typeSize.isAccessibilitySize {
                 Image(systemName: symbol).foregroundStyle(Theme.action).accessibilityHidden(true)
@@ -554,9 +565,17 @@ struct InStoreShoppingView: View {
             Text(verbatim: title).font(.headline).foregroundStyle(Theme.ink)
                 .lineLimit(2).truncationMode(.middle)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 4)
+            if !explainsPicking { Spacer(minLength: 4) }
             Text(count, format: .number).font(.subheadline.weight(.semibold)).monospacedDigit()
                 .foregroundStyle(Theme.secondary).fixedSize()
+            if explainsPicking && !typeSize.isAccessibilitySize {
+                Spacer(minLength: 0)
+                ViewThatFits(in: .horizontal) {
+                    Text(shopText("Tap a row to pick")).font(.footnote).fixedSize()
+                    EmptyView()
+                }
+                .foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            }
         }
         .textCase(nil)
         .accessibilityElement(children: .combine)
@@ -753,6 +772,8 @@ struct InStoreShoppingView: View {
         switch value {
         case let .details(id):
             itemDetails(id)
+        case let .partial(id, revision):
+            itemDetails(id, partialRevision: revision)
         case let .savedDetails(id, revision):
             if let slot = placeSlot, slot.revision == revision, let place = slot.place, place.line == id,
                resolvedPlace(place) != nil {
@@ -825,9 +846,9 @@ struct InStoreShoppingView: View {
         }
     }
 
-    private func itemDetails(_ id: UUID) -> some View {
+    private func itemDetails(_ id: UUID, partialRevision: UUID? = nil) -> some View {
         TripItemDetail(model: model, shopID: shopID, lineID: id, onSaved: { completedDetailRow = $0 },
-                       placeActions: placeActions(for: id)) { shop, line in
+                       placeActions: placeActions(for: id), partialRevision: partialRevision) { shop, line in
             if authorize() {
                 let hit = searching ? searchMatches(in: shop)?[line.id] : nil
                 nameSource(hit)
@@ -976,7 +997,7 @@ struct InStoreShoppingView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 if !inlineSubtotal {
-                    ShopPear(pose: finished ? .checked : .basket, size: 66)
+                    ShopPear(pose: finished ? .checked : .basket, size: 66, acknowledgement: pickCount)
                 }
             }
             .padding(.vertical, 4)
@@ -1072,6 +1093,8 @@ struct InStoreShoppingView: View {
                                 packages: [BasketPackage], hit: CurrentStopSearchHit?, dinnerAmounts: [String]?) -> some View {
         let measure = TripMeasure(shop, line: line, packages: packages)
         let amount = shop.tripAmountLabel(line, measure: measure)
+        let rowAmount = shop.groceryRowAmount(line, measure: measure)
+        let quickPart = rowAmount != nil && canPickPart(of: line, in: shop, measure: measure)
         let dinnerCaption = dinnerAmounts.map { currentStopSourceText("From this dinner") + " · " + $0.formatted(.list(type: .and)) }
         let spokenAmount = [amount, dinnerCaption].compactMap { $0 }.joined(separator: ", ")
         let department = model.workspace.listLayout.department(for: line, in: shop)
@@ -1080,7 +1103,10 @@ struct InStoreShoppingView: View {
         let noteCaption: CurrentStopSourceCaption = hit?.noteCaption ?? .note
         let source = rowSourceValue(line, department: showDepartment ? department : "",
                                     amount: spokenAmount.isEmpty ? nil : spokenAmount, exclusions: exclusions, photo: photo, hit: hit)
-        return HStack(alignment: .top, spacing: 6) {
+        let layout = typeSize.isAccessibilitySize && quickPart
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 6))
+        return layout {
             Button {
                 let next: UUID? = visible.firstIndex(where: { $0.id == line.id }).flatMap { index in
                     if index + 1 < visible.count { return visible[index + 1].id }
@@ -1089,12 +1115,12 @@ struct InStoreShoppingView: View {
                 changePick(line, in: shop, checked: true, next: next)
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Image(systemName: line.hasPartialTripPick ? "circle.lefthalf.filled" : "square")
+                    Image(systemName: line.hasPartialTripPick ? "circle.lefthalf.filled" : "circle")
                         .font(.title3).foregroundStyle(line.hasPartialTripPick ? Theme.action : Theme.controlEdge)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
                         nameSource(hit)
-                        GroceryNameAndAmount(name: line.name, amount: shop.groceryRowAmount(line, measure: measure))
+                        GroceryNameAndAmount(name: line.name, amount: quickPart ? nil : rowAmount)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel([line.name, amount].compactMap { $0 }.joined(separator: ", "))
                         if let dinnerCaption {
@@ -1126,17 +1152,50 @@ struct InStoreShoppingView: View {
             .accessibilityValue(source)
             .accessibilityFocused($focus, equals: .line(line.id))
             .accessibilityIdentifier("inStoreCheck-\(line.id)")
-            Button { destination = .details(line.id) } label: {
-                Image(systemName: "info.circle").font(.title3)
-                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            HStack(spacing: 6) {
+                if quickPart, let rowAmount {
+                    partButton(line: line, amount: rowAmount, spoken: amount, revision: shop.revisionID)
+                }
+                Button { destination = .details(line.id) } label: {
+                    Image(systemName: "info.circle").font(.title3)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(ledgerFormat("Details for %@", line.name))
+                .accessibilityValue(source)
+                .accessibilityHint(tripText("Shows dinner, pick part and store options."))
+                .accessibilityIdentifier("tripDetails-\(line.id)")
             }
-            .accessibilityLabel(ledgerFormat("Details for %@", line.name))
-            .accessibilityValue(source)
-            .accessibilityHint(tripText("Shows dinner, pick part and store options."))
-            .accessibilityIdentifier("tripDetails-\(line.id)")
         }.buttonStyle(.borderless).disabled(model.saving || model.hasPendingSave)
         .background(TripRowPosition(row: .line(line.id)))
         .id(Focus.line(line.id))
+    }
+
+
+    private func canPickPart(of line: ShoppingLine, in shop: ShoppingLedger, measure: TripMeasure?) -> Bool {
+        guard !line.hasPartialTripPick, shop.outcomeAtCurrentStop(line) == nil else { return false }
+        if let measure {
+            if let size = measure.perPack { return measure.need.amount > size }
+            return measure.need.unit != .count || measure.need.amount > .one
+        }
+        return (GroceryPackageCount(reviewedSources: shop.contributions(forLineID: line.id))?.count ?? 0) > 1
+    }
+
+    private func partButton(line: ShoppingLine, amount: String, spoken: String?, revision: UUID) -> some View {
+        Button { destination = .partial(line.id, revision) } label: {
+            HStack(spacing: 6) {
+                Text(verbatim: amount).monospacedDigit()
+                Image(systemName: "circle.lefthalf.filled").accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 9).padding(.vertical, 6)
+            .background(Theme.action.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .frame(minWidth: 48, minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(shopFormat("Pick part of %@", line.name))
+        .accessibilityValue(spoken ?? amount)
+        .accessibilityIdentifier("tripPartShortcut-\(line.id)")
     }
 
     private func remember(_ id: UUID) {
@@ -1239,7 +1298,8 @@ struct InStoreShoppingView: View {
                 (try? picked.converted(to: measure.need.unit)).map { measure.display($0) }
             } ?? ledgerQuantity(picked)
         }
-        let price = shop.priceForCurrentPick(lineID: line.id).map { pickedPriceLabels($0).joined(separator: " · ") }
+        let saved = shop.priceForCurrentPick(lineID: line.id)
+        let price = saved.map { pickedPriceLabels($0).joined(separator: " · ") }
             ?? shoppingText("Price unknown · enter total")
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .top, spacing: 6) {
@@ -1248,7 +1308,7 @@ struct InStoreShoppingView: View {
                     else { changePick(line, in: shop, checked: false, next: line.id) }
                 } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Image(systemName: line.hasPartialTripPick ? "circle.lefthalf.filled" : "checkmark.square.fill")
+                        Image(systemName: line.hasPartialTripPick ? "circle.lefthalf.filled" : "checkmark.circle.fill")
                             .font(.title3).foregroundStyle(Theme.action).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
                             nameSource(hit)
@@ -1291,7 +1351,7 @@ struct InStoreShoppingView: View {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
             }
-            .accessibilityLabel(shoppingFormat("Enter price for %@", line.name))
+            .accessibilityLabel(saved?.total == nil ? shoppingFormat("Enter price for %@", line.name) : shopFormat("Edit price for %@", line.name))
             .accessibilityValue(pickedValue(line, amount: amount, price: price))
             .accessibilityHint(shoppingText("Edit the price for the entire picked amount."))
             .accessibilityIdentifier("inStorePrice-\(line.id)")
@@ -1324,7 +1384,7 @@ struct InStoreShoppingView: View {
                         .accessibilityFocused($focus, equals: .subtotal)
                         .accessibilityIdentifier("inStoreSubtotal")
                 }
-                if let last = picks.first, !inlineSubtotal {
+                if let last = picks.first, !inlineSubtotal, pickedRowInView != last.id {
                     Spacer(minLength: 0)
                     Button {
                         let target = Focus.picked(last.id)
@@ -1332,12 +1392,14 @@ struct InStoreShoppingView: View {
                         if UIAccessibility.isVoiceOverRunning { focus = target }
                     } label: {
                         HStack(spacing: 3) {
-                            Image(systemName: "basket").font(.title3)
-                            Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+                            Text(shopText("Jump to picked"))
+                                .font(.caption.weight(.semibold)).multilineTextAlignment(.trailing)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Image(systemName: "arrow.down.to.line").font(.footnote.weight(.semibold))
                         }
                         .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     }
-                    .accessibilityLabel(shopText("Show picked items"))
+                    .accessibilityLabel(shopText("Jump to picked items"))
                     .accessibilityIdentifier("inStore.jumpToBasket")
                 }
             }
@@ -1378,7 +1440,7 @@ struct InStoreShoppingView: View {
             .background(Theme.selection, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .contentShape(Rectangle())
         }
-        .accessibilityLabel(shoppingFormat("Enter price for %@", line.name))
+        .accessibilityLabel(saved?.total == nil ? shoppingFormat("Enter price for %@", line.name) : shopFormat("Edit price for %@", line.name))
         .accessibilityValue(pickedValue(line, price: price))
         .accessibilityHint(shoppingText("Edit the price for the entire picked amount."))
         .accessibilityIdentifier("inStoreLastPrice")
@@ -1481,6 +1543,7 @@ struct InStoreShoppingView: View {
             }) else { return }
             guard visit == feedbackVisit, scene == .active, authorize(), model.shop?.id == shopID else { return }
             cue = checked && !reduceMotion ? GroceryCheckCue(lineID: line.id) : nil
+            if cue != nil { pickCount += 1 }
             guard updateAisleFocus, originQuery == (searching ? query : nil) else { return }
             pendingFocus = next.map(Focus.line) ?? (searching && checked ? .picked(line.id) : .subtotal)
         }
@@ -1517,7 +1580,7 @@ private struct StoreOrderChecklist: View {
                         let measure = TripMeasure(shop, line: line, packages: packages[line.id] ?? [])
                         Button { toggle(line, shop) } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                Image(systemName: line.hasPartialTripPick ? "pencil.circle" : (line.isChecked ? "checkmark.square.fill" : "square"))
+                                Image(systemName: line.hasPartialTripPick ? "pencil.circle" : (line.isChecked ? "checkmark.circle.fill" : "circle"))
                                     .font(.title3).foregroundStyle(line.isChecked ? Theme.action : Theme.controlEdge)
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 4) {

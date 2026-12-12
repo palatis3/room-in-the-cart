@@ -158,7 +158,6 @@ struct InStorePriceEditor: View {
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                currencyButton
                 Picker(shelfText("Price basis"), selection: $mode) {
                     ForEach(PickPriceMode.allCases, id: \.self) { Text($0.label).tag($0) }
                 }.accessibilityIdentifier("inStorePriceBasis")
@@ -214,6 +213,7 @@ struct InStorePriceEditor: View {
             Button(saveTitle(draft), action: savePrice)
                 .buttonStyle(PrimaryAction())
                 .disabled(draft == nil || model.hasPendingSave || model.saving)
+            Section { currencyButton }
         }
         .privacySensitive()
         .navigationTitle(shoppingText("Picked item price")).navigationBarTitleDisplayMode(.inline)

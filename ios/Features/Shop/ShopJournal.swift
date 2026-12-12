@@ -19,7 +19,9 @@ func shopFormat(_ key: String, _ arguments: CVarArg...) -> String {
 }
 
 extension View {
-    func shopPaper() -> some View { modifier(MarketJournalPaper()) }
+    func shopPaper(verticalInset: CGFloat = 14) -> some View {
+        modifier(MarketJournalPaper(verticalInset: verticalInset))
+    }
 }
 
 /// Original Room in the Cart illustrations. Status and controls always stand on their own.
@@ -36,12 +38,26 @@ struct ShopPear: View {
 
     let pose: Pose
     let size: CGFloat
+    var acknowledgement: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Image(decorative: pose.rawValue).resizable().scaledToFit()
+        let image = Image(decorative: pose.rawValue).resizable().scaledToFit()
             .frame(width: size, height: size)
             .accessibilityHidden(true)
             .allowsHitTesting(false)
+        // Only a confirmed action advances the counter. Opening a screen, scrolling
+        // or returning from the background leaves the illustration still.
+        if let acknowledgement, !reduceMotion {
+            image.phaseAnimator([false, true], trigger: acknowledgement) { pear, up in
+                pear.rotationEffect(.degrees(up ? -7 : 0), anchor: .bottom)
+                    .offset(x: up ? -min(4, size * 0.05) : 0, y: up ? -min(5, size * 0.07) : 0)
+            } animation: { up in
+                .easeInOut(duration: up ? 0.14 : 0.21)
+            }
+        } else {
+            image
+        }
     }
 }
 
@@ -95,10 +111,12 @@ struct ShopActionLabel: View {
     var body: some View {
         HStack(spacing: 12) {
             if !typeSize.isAccessibilitySize {
+                let highlight = ["scalemass", "basket", "cart", "list.star"].contains(systemImage)
                 Image(systemName: systemImage)
-                    .font(.body.weight(.semibold)).foregroundStyle(Theme.action)
+                    .font(.body.weight(.semibold)).foregroundStyle(highlight ? Theme.onSelection : Theme.action)
                     .frame(width: 34, height: 34)
-                    .background(Theme.action.opacity(0.09), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .background(highlight ? Theme.selection : Theme.action.opacity(0.09),
+                                in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 3) {

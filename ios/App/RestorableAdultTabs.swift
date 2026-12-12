@@ -80,8 +80,8 @@ private struct ListCheckoutDestination: View {
     @Environment(\.guardianChildCoordinator) private var child
     @Environment(\.dismiss) private var dismiss
 
-    private var authorized: Bool {
-        presented === session && navigation.selection == .shop && navigation.shopPath.last == session.source.route &&
+    private var matchesCurrentList: Bool {
+        navigation.selection == .shop && navigation.shopPath.last == session.source.route &&
             ListCheckoutSource.current(ledger: ledger, access: access, household: household,
                                        childPresented: child?.presented == true) == session.source
     }
@@ -99,7 +99,9 @@ private struct ListCheckoutDestination: View {
 
     var body: some View {
         Group {
-            if authorized {
+            // Dismissal clears the presentation binding before the sheet has left
+            // the screen. Keep its last valid route visible but inert during that transition.
+            if matchesCurrentList && (presented == nil || presented === session) {
                 NavigationStack {
                     LedgerCheckoutEntry(ledger: ledger, pickup: pickup, originatingShopID: session.originatingShopID)
                         .navigationDestination(for: RestorableDestination.self) { RestoredDestinationView(destination: $0) }
@@ -112,6 +114,8 @@ private struct ListCheckoutDestination: View {
                         }
                 }
                 .environment(\.checkoutListSelection, followSelection)
+                .allowsHitTesting(presented === session)
+                .accessibilityHidden(presented !== session)
             } else {
                 VStack {
                     ContentUnavailableView(tr("Shopping list unavailable"), systemImage: "cart",
@@ -120,7 +124,7 @@ private struct ListCheckoutDestination: View {
                 }
             }
         }
-        .onChange(of: authorized) { _, allowed in if !allowed, presented === session { dismiss() } }
+        .onChange(of: matchesCurrentList) { _, allowed in if !allowed, presented === session { dismiss() } }
         .interactiveDismissDisabled(ledger.saving || pickup.saving)
         .privacySensitive()
     }

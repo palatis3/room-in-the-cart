@@ -116,6 +116,55 @@ struct StopObservationReview: View {
     }
 }
 
+/// The inline preview, keyboard shortcut and full form all validate the same draft.
+private struct PartialPickDraft {
+    enum Selection {
+        case amount(Rational)
+        case packages(GroceryPackageCount)
+    }
+
+    let unit: String
+    let maximum: String
+    let wholePackages: Bool
+    let keyboard: UIKeyboardType
+    let selection: Selection?
+    let pickLabel: String?
+    let preview: String?
+
+    init?(shop: ShoppingLedger, line: ShoppingLine, measure: TripMeasure?, input: String) {
+        guard !line.isChecked, shop.outcomeAtCurrentStop(line) == nil else { return nil }
+        if let measure, let remaining = try? shop.outstandingQuantity(forLineID: line.id) {
+            unit = measure.unit
+            maximum = measure.display(remaining.amount)
+            wholePackages = measure.perPack != nil
+            keyboard = .numbersAndPunctuation
+            let value = measure.physicalAmount(input).flatMap { $0 <= remaining.amount ? $0 : nil }
+            selection = value.map(Selection.amount)
+            pickLabel = value.map { shopFormat("Pick %@", measure.display($0)) }
+            preview = value.flatMap { try? remaining.amount.subtracting($0) }.map {
+                $0 == .zero ? shopText("This completes the pick.") : shopFormat("Still needed after this pick · %@", measure.display($0))
+            }
+        } else if let need = GroceryPackageCount(reviewedSources: shop.contributions(forLineID: line.id)),
+                  let remaining = need.remaining(after: line.packagePick) {
+            unit = need.kind.label()
+            maximum = remaining.shoppingLabel
+            wholePackages = true
+            keyboard = .numberPad
+            let value = Int64(input.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap {
+                $0 > 0 && $0 <= remaining.count ? GroceryPackageCount(count: $0, kind: need.kind) : nil
+            }
+            selection = value.map(Selection.packages)
+            pickLabel = value.map { shopFormat("Pick %@", $0.shoppingLabel) }
+            preview = value.map { pick in
+                let rest = GroceryPackageCount(count: remaining.count - pick.count, kind: need.kind)
+                return rest.count == 0 ? shopText("This completes the pick.") : shopFormat("Still needed after this pick · %@", rest.shoppingLabel)
+            }
+        } else {
+            return nil
+        }
+    }
+}
+
 struct TripItemDetail<SourceContent: View>: View {
     private var dinnerPantry = ShoppingDinnerPantry()
     @ObservedObject var model: LedgerModel
@@ -133,16 +182,20 @@ struct TripItemDetail<SourceContent: View>: View {
     @FocusState private var editing: Bool
     @State private var amount = ""
     @State private var editingPart = false
+    @State private var submittingPart = false
     @State private var editingSource: LedgerContribution?
     @State private var reviewedRevision: UUID?
 
     init(model: LedgerModel, shopID: UUID, lineID: UUID, onSaved: @escaping (UUID) -> Void,
-         placeActions: InStorePlaceActions? = nil, @ViewBuilder sourceContent: @escaping (ShoppingLedger, ShoppingLine) -> SourceContent) {
+         placeActions: InStorePlaceActions? = nil, partialRevision: UUID? = nil,
+         @ViewBuilder sourceContent: @escaping (ShoppingLedger, ShoppingLine) -> SourceContent) {
         self.model = model
         self.shopID = shopID
         self.lineID = lineID
         self.onSaved = onSaved
         self.placeActions = placeActions
+        _editingPart = State(initialValue: partialRevision != nil)
+        _reviewedRevision = State(initialValue: partialRevision)
         self.sourceContent = sourceContent
     }
 
@@ -168,7 +221,14 @@ struct TripItemDetail<SourceContent: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                     sourceContent(shop, line)
                 }
-                pickControls(in: shop, line: line, measure: measure)
+                let pantry = dinnerPantry.status(in: shop, ledger: model)
+                if pantry.pendingIDs.contains(line.id) {
+                    DinnerPantryReviewSection(shopID: shopID, reviews: pantry.pending, matching: [line.id])
+                } else if pantry.covered.contains(line.id) {
+                    Text(dinnerText(pantry.used.contains(line.id) ? "Used for dinner" : "Using food at home"))
+                } else {
+                    pickControls(in: shop, line: line, measure: measure)
+                }
                 if authorize(), let workspaceID = model.sourceWorkspaceID {
                     Section {
                         NavigationLink {
@@ -213,6 +273,9 @@ struct TripItemDetail<SourceContent: View>: View {
                     InStoreBudgetItemLink(model: model, shop: shop, line: line)
                 }
                 placeActions
+            } else if let shop = model.shop, shop.id == shopID,
+                      let line = shop.lines.first(where: { $0.id == lineID && $0.isTrashed }) {
+                GroceryInTrash(model: model, shop: shop, line: line)
             }
             if model.hasPendingSave || model.error != nil {
                 LedgerSaveStatus(model: model, showsLastSave: false, onRetried: finish)
@@ -228,7 +291,36 @@ struct TripItemDetail<SourceContent: View>: View {
                 }
             }
         }
-        .keyboardDoneAction(visible: editing, title: quickGroceryText("Dismiss keyboard"), identifier: "tripPartKeyboardDone") { editing = false }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if editing && editingPart { partialKeyboardActions }
+        }
+    }
+
+    private var partialKeyboardActions: some View {
+        HStack {
+            if let shop = model.shop, shop.id == shopID, shop.revisionID == reviewedRevision,
+               !dinnerPantry.status(in: shop, ledger: model).excludedFromBuying.contains(lineID),
+               let line = shop.lines.first(where: { $0.id == lineID && !$0.isTrashed && !$0.isHandled }),
+               let draft = PartialPickDraft(shop: shop, line: line,
+                                            measure: TripMeasure(shop, line: line, packages: shop.itemPackages[lineID] ?? []),
+                                            input: amount),
+               let label = draft.pickLabel {
+                Button { savePart(draft, in: shop) } label: {
+                    Text(verbatim: label).fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("tripSavePartAboveKeyboard")
+                .disabled(submittingPart || model.saving || model.hasPendingSave)
+            }
+            Spacer(minLength: 6)
+            Button { editing = false } label: {
+                Image(systemName: "keyboard.chevron.compact.down")
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel(quickGroceryText("Dismiss keyboard"))
+            .accessibilityIdentifier("tripPartKeyboardDone")
+        }
+        .font(.body.weight(.semibold)).padding(.horizontal).background(.bar)
     }
 
     private func pickControls(in shop: ShoppingLedger, line: ShoppingLine, measure: TripMeasure?) -> some View {
@@ -239,30 +331,8 @@ struct TripItemDetail<SourceContent: View>: View {
                         .buttonStyle(PrimaryAction())
                         .accessibilityIdentifier("trip.pickRemaining")
                 }
-                if let measure, let remaining = try? shop.outstandingQuantity(forLineID: lineID) {
-                    let value = measure.physicalAmount(amount).flatMap { $0 <= remaining.amount ? $0 : nil }
-                    let balance = value.flatMap { try? remaining.amount.subtracting($0) }.map {
-                        $0 == .zero ? shopText("This completes the pick.") : shopFormat("Still needed after this pick · %@", measure.display($0))
-                    }
-                    partialPick(unit: measure.unit, additional: line.hasPartialTripPick,
-                                maximum: measure.display(remaining.amount), wholePackages: measure.perPack != nil,
-                                keyboard: .numbersAndPunctuation, value: value, preview: balance, revision: shop.revisionID) { value, revision in
-                        save(shop) { try $0.pickPart(lineID: lineID, amount: value, expectedRevision: revision) }
-                    }
-                } else if let need = GroceryPackageCount(reviewedSources: shop.contributions(forLineID: lineID)),
-                          let remaining = need.remaining(after: line.packagePick) {
-                    let value = Int64(amount.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap {
-                        $0 > 0 && $0 <= remaining.count ? GroceryPackageCount(count: $0, kind: need.kind) : nil
-                    }
-                    let balance = value.map { pick in
-                        let rest = GroceryPackageCount(count: remaining.count - pick.count, kind: need.kind)
-                        return rest.count == 0 ? shopText("This completes the pick.") : shopFormat("Still needed after this pick · %@", rest.shoppingLabel)
-                    }
-                    partialPick(unit: need.kind.label(), additional: line.hasPartialTripPick,
-                                maximum: remaining.shoppingLabel, wholePackages: true,
-                                keyboard: .numberPad, value: value, preview: balance, revision: shop.revisionID) { value, revision in
-                        save(shop) { try $0.pickPackages(lineID: lineID, packages: value, expectedRevision: revision) }
-                    }
+                if let draft = PartialPickDraft(shop: shop, line: line, measure: measure, input: amount) {
+                    partialPick(draft, in: shop, additional: line.hasPartialTripPick)
                 }
                 if !editingPart {
                     Button {
@@ -292,35 +362,33 @@ struct TripItemDetail<SourceContent: View>: View {
         .disabled(model.saving || model.hasPendingSave)
     }
 
-    @ViewBuilder private func partialPick<Value>(unit: String, additional: Bool, maximum: String, wholePackages: Bool, keyboard: UIKeyboardType,
-                                                value: Value?, preview: String?, revision: UUID,
-                                                onSave: @escaping (Value, UUID) -> Void) -> some View {
+    @ViewBuilder private func partialPick(_ draft: PartialPickDraft, in shop: ShoppingLedger, additional: Bool) -> some View {
         if editingPart {
-            let title = additional ? shopFormat("Additional amount picked (%@)", unit) : tripFormat("Amount picked (%@)", unit)
+            let title = additional ? shopFormat("Additional amount picked (%@)", draft.unit) : tripFormat("Amount picked (%@)", draft.unit)
             WorkingField(title, onTitleTap: { editing = true }) {
                 TextField(title, text: $amount, prompt: Text(verbatim: ""))
                     .textFieldStyle(WorkingInputStyle())
-                    .keyboardType(keyboard).focused($editing)
+                    .keyboardType(draft.keyboard).focused($editing)
+                    .onAppear { editing = true }
                     .accessibilityIdentifier("tripPartialAmount")
             }
-            if reviewedRevision != revision {
+            if reviewedRevision != shop.revisionID && !submittingPart && !model.saving && !model.hasPendingSave {
                 Text(tripText("The list changed. Reopen this item to check the amount."))
                     .font(.footnote).foregroundStyle(Theme.warning)
-            } else if let preview {
+            } else if let preview = draft.preview {
                 Text(verbatim: preview).font(.subheadline.weight(.semibold)).monospacedDigit()
                     .accessibilityIdentifier("tripPartialPreview")
             } else {
-                Text(wholePackages
-                    ? tripFormat("Enter a whole number from 1 up to %@.", maximum)
-                    : tripFormat("Enter an amount greater than zero, up to %@.", maximum))
+                Text(draft.wholePackages
+                    ? tripFormat("Enter a whole number from 1 up to %@.", draft.maximum)
+                    : tripFormat("Enter an amount greater than zero, up to %@.", draft.maximum))
                     .font(.footnote).foregroundStyle(Theme.secondary)
                     .accessibilityIdentifier("tripPartialAmountGuidance")
             }
             Button(tripText("Save picked amount")) {
-                guard let value, let reviewedRevision, revision == reviewedRevision else { return }
-                onSave(value, reviewedRevision)
+                savePart(draft, in: shop)
             }.buttonStyle(PrimaryAction()).accessibilityIdentifier("tripSavePart")
-            .disabled(value == nil || reviewedRevision != revision)
+            .disabled(draft.selection == nil || reviewedRevision != shop.revisionID || submittingPart)
             Button(ledgerText("Cancel")) {
                 editing = false
                 editingPart = false
@@ -329,12 +397,34 @@ struct TripItemDetail<SourceContent: View>: View {
             }.frame(minHeight: 44).accessibilityIdentifier("trip.cancelPartial")
         } else {
             Button {
-                reviewedRevision = revision
+                reviewedRevision = shop.revisionID
                 editingPart = true
                 editing = true
             } label: {
                 ShopActionLabel(tripText("Pick part"), systemImage: "circle.lefthalf.filled")
             }.accessibilityIdentifier("tripPickPart")
+        }
+    }
+
+    private func savePart(_ draft: PartialPickDraft, in shop: ShoppingLedger) {
+        guard !submittingPart, !model.saving, !model.hasPendingSave, authorize(),
+              let selection = draft.selection, let reviewedRevision, reviewedRevision == shop.revisionID else { return }
+        submittingPart = true
+        editing = false
+        Task {
+            let saved = await model.editShop(key: "trip-row-\(lineID)", shopID: shopID,
+                authorize: { authorize() && model.shop?.id == shopID }) { current in
+                guard current.revisionID == reviewedRevision, current.id == shopID,
+                      !dinnerPantry.status(in: current, ledger: model).excludedFromBuying.contains(lineID)
+                else { throw LedgerError.stalePreview }
+                switch selection {
+                case let .amount(value):
+                    try current.pickPart(lineID: lineID, amount: value, expectedRevision: reviewedRevision)
+                case let .packages(value):
+                    try current.pickPackages(lineID: lineID, packages: value, expectedRevision: reviewedRevision)
+                }
+            }
+            if saved { finish() } else { submittingPart = false }
         }
     }
 
@@ -359,11 +449,20 @@ struct TripItemDetail<SourceContent: View>: View {
         guard !model.hasPendingSave, !model.saving, authorize() else { return }
         Task {
             if await model.editShop(key: "trip-row-\(lineID)", shopID: shopID,
-                authorize: { authorize() && model.shop?.id == shopID }, edit) { finish() }
+                authorize: { authorize() && model.shop?.id == shopID }, { current in
+                    guard current.revisionID == shop.revisionID,
+                          !dinnerPantry.status(in: current, ledger: model).excludedFromBuying.contains(lineID)
+                    else { throw LedgerError.stalePreview }
+                    try edit(&current)
+                }) { finish() }
         }
     }
 
-    private func finish() { onSaved(lineID); dismiss() }
+    private func finish() {
+        editingPart = false
+        onSaved(lineID)
+        dismiss()
+    }
 }
 
 /// Resolve source contributions inside the selected shop, including merged groceries.

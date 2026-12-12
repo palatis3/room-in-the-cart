@@ -666,7 +666,7 @@ struct ShopView: View {
                         Text(recordsText("Comparisons on this iPhone")).marketJournalTitle(.title2)
                         VStack(spacing: 0) {
                             ForEach(model.records.prefix(5), id: \.id) { record in
-                                SavedRow(record: record, showsDeviceLabel: false)
+                                SavedRow(record: record, showsDeviceLabel: false, showsPack: true)
                                     .padding(.vertical, 6)
                                 if record.id != model.records.prefix(5).last?.id { Divider() }
                             }
@@ -682,12 +682,11 @@ struct ShopView: View {
         }.accessibilityIdentifier("shopContentScroll")
     }
 
-    /// Once something is in the basket, keep receipt entry beside pack prices.
-    /// No checkmark creates financial evidence or enables inventory.
+    /// A draft or an in-store pick makes receipt entry useful. Neither is proof of purchase.
     private var showReceiptsWithPrices: Bool {
-        pickup.pantryRouteAvailable && ledger.shop?.lines.contains {
-            !$0.isHandled && !$0.isTrashed && $0.inStorePickedAt != nil
-        } == true
+        guard pickup.pantryRouteAvailable, let shop = ledger.shop else { return false }
+        return shop.lines.contains { !$0.isHandled && !$0.isTrashed && $0.inStorePickedAt != nil } ||
+            pickup.journeys.contains { $0.id == shop.id && $0.basket != nil }
     }
 
     private var shopTools: some View {
@@ -973,11 +972,18 @@ import LocalStore
 struct SavedRow: View {
     let record: SavedComparison
     var showsDeviceLabel = true
+    var showsPack = false
+    @State private var packSummary: (revision: Int64, text: String)?
     var body: some View {
         RestorableSavedComparisonLink(record: record) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(record.title.isEmpty ? tr("One item") : record.title)
                     .marketJournalTitle(.headline)
+                if showsPack, let packSummary, packSummary.revision == record.revision {
+                    Text(verbatim: packSummary.text)
+                        .font(.subheadline.weight(.medium)).monospacedDigit()
+                        .foregroundStyle(Theme.action)
+                }
                 Text(record.savedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
                     .font(.subheadline).foregroundStyle(Theme.secondary)
                 if showsDeviceLabel {
@@ -989,6 +995,10 @@ struct SavedRow: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, 4)
         }.accessibilityIdentifier("savedComparison")
+            .task(id: record.revision) {
+                guard showsPack else { return }
+                packSummary = AppModel.savedPackSummary(record).map { (record.revision, $0) }
+            }
     }
 }
 

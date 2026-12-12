@@ -89,9 +89,13 @@ struct PickupHomeView: View {
                 }
                 if value.pickup != nil {
                     Section(pTr("Offers and arrival")) {
-                        NavigationLink { PickupOfferView(model: model) } label: {
-                            WorkingRouteLabel(pTr("Review a store offer"), systemImage: "tag")
-                        }.accessibilityLabel(pTr("Review a store offer"))
+                        if value.retailerOrderLines.isEmpty && value.offers.isEmpty {
+                            Text(pTr("All ordered items were cancelled.")).foregroundStyle(Theme.secondary)
+                        } else {
+                            NavigationLink { PickupOfferView(model: model) } label: {
+                                WorkingRouteLabel(pTr("Review a store offer"), systemImage: "tag")
+                            }.accessibilityLabel(pTr("Review a store offer"))
+                        }
                         NavigationLink { PickupArrivalView(model: model) } label: {
                             WorkingRouteLabel(pTr("Record what came home"), systemImage: "shippingbox")
                         }.accessibilityLabel(pTr("Record what came home"))

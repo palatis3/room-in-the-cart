@@ -201,13 +201,18 @@ struct LedgerQuickGroceryEntry: View {
     private var dinnerPantry = ShoppingDinnerPantry()
     @ObservedObject var model: LedgerModel
     let prominent: Bool
+    let compactList: Bool
     let openBatch: (() -> Void)?
+    let onReuse: (() -> Void)?
     let openInStore: ((UUID) -> Void)?
 
-    init(model: LedgerModel, prominent: Bool = false, openBatch: (() -> Void)? = nil, openInStore: ((UUID) -> Void)? = nil) {
+    init(model: LedgerModel, prominent: Bool = false, compactList: Bool = false,
+         openBatch: (() -> Void)? = nil, onReuse: (() -> Void)? = nil, openInStore: ((UUID) -> Void)? = nil) {
         self.model = model
         self.prominent = prominent
+        self.compactList = compactList
         self.openBatch = openBatch
+        self.onReuse = onReuse
         self.openInStore = openInStore
     }
 
@@ -235,7 +240,8 @@ struct LedgerQuickGroceryEntry: View {
                     model.workspace.listLayout.groups(shop: $0, excluding: dinner?.excludedFromBuying ?? []).flatMap(\.lines)
                 } ?? []
                 QuickGroceryField(model: model, workspaceID: workspaceID, owner: owner, prominent: prominent,
-                    openBatch: openBatch, openInStore: openInStore, available: available,
+                    compactList: compactList, openBatch: openBatch, onReuse: onReuse, openInStore: openInStore,
+                    available: available,
                     householdMember: household.projection != nil, dinner: dinner, activeRows: activeRows,
                     progress: shop.map { ShopPickingProgress(remaining: activeRows.count, picked: $0.inStorePickedLines) },
                     authorize: {
@@ -264,7 +270,9 @@ private struct QuickGroceryField: View {
     let workspaceID: UUID
     let owner: Data
     let prominent: Bool
+    let compactList: Bool
     let openBatch: (() -> Void)?
+    let onReuse: (() -> Void)?
     let openInStore: ((UUID) -> Void)?
     let available: Bool
     let householdMember: Bool
@@ -276,7 +284,6 @@ private struct QuickGroceryField: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(QuickGroceryKeyboard.self) private var keyboard: QuickGroceryKeyboard?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var feedbackTick = 0
     @State private var keyboardFieldID = UUID()
     @State private var draft: QuickGroceryDraft?
@@ -367,6 +374,8 @@ private struct QuickGroceryField: View {
         prominent && !typeSize.isAccessibilitySize && model.shop != nil && !editing
     }
 
+    private var compactEntry: Bool { compactList && !typeSize.isAccessibilitySize }
+
     private var entryLabel: String {
         quickGroceryText(currentDraft?.isRestored == true ? "Add a grocery · Restored draft" : "Add a grocery")
     }
@@ -386,12 +395,16 @@ private struct QuickGroceryField: View {
                 Text(listTitle)
                     .font(.headline).accessibilityAddTraits(.isHeader)
             }
-            if prominent {
-                VStack(alignment: .leading, spacing: 5) {
+            if prominent || compactEntry {
+                VStack(alignment: .leading, spacing: compactEntry ? 0 : 5) {
                     groceryEntry
-                    if !editing || typeSize.isAccessibilitySize { entryOptions }
+                    if compactEntry {
+                        compactOptions
+                    } else if !editing || typeSize.isAccessibilitySize {
+                        entryOptions
+                    }
                 }
-                .shopPaper()
+                .shopPaper(verticalInset: compactEntry ? 6 : 14)
             } else {
                 groceryEntry
             }
@@ -461,7 +474,7 @@ private struct QuickGroceryField: View {
                 // add receipt. While shopping, keep it below the preview's tap targets.
                 if !editing { addReceipt }
             }
-            if !prominent { dictateButton }
+            if !prominent && !compactEntry { dictateButton }
         }
         .task(id: DraftQuery(shopID: model.shop?.id, store: available ? model.firstListStore.map(ObjectIdentifier.init) : nil, attempt: loadAttempt)) {
             await restoreDraft()
@@ -514,6 +527,41 @@ private struct QuickGroceryField: View {
         }
     }
 
+    private var compactOptions: some View {
+        HStack(spacing: 8) {
+            if openBatch != nil {
+                Button(action: prepareBatch) {
+                    Label(shopText("Paste"), systemImage: "text.badge.plus")
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(ledgerText("Type or paste a list"))
+                .accessibilityHint(ledgerText("Review several groceries before adding them."))
+                .accessibilityIdentifier("ledgerImport")
+                .disabled(currentDraft == nil || busy)
+                Spacer(minLength: 0)
+            }
+            dictateButton
+            if let onReuse {
+                Spacer(minLength: 0)
+                Button {
+                    guard authorize(), !busy else { return }
+                    editing = false
+                    onReuse()
+                } label: {
+                    Label(shopText("Reuse"), systemImage: "list.bullet.rectangle")
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(ledgerText("Reuse a list"))
+                .accessibilityHint(ledgerText("Choose from saved kits, standing items or past trips."))
+                .accessibilityIdentifier("ledger.reuseList")
+                .disabled(busy)
+            }
+        }
+        .font(.subheadline.weight(.medium))
+        .multilineTextAlignment(.leading)
+        .buttonStyle(.borderless)
+    }
+
     private var entryOptions: some View {
         let stacked = typeSize >= .xxLarge
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
@@ -543,7 +591,7 @@ private struct QuickGroceryField: View {
                     version: draft.version, startsDictation: true)
             }
         } label: {
-            Label(prominent && typeSize < .xxLarge ? shopText("Dictate") : captureText("Dictate on this iPhone"), systemImage: "mic")
+            Label((prominent && typeSize < .xxLarge) || compactEntry ? shopText("Dictate") : captureText("Dictate on this iPhone"), systemImage: "mic")
                 .frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.borderless).disabled(busy || currentDraft == nil)
@@ -553,17 +601,19 @@ private struct QuickGroceryField: View {
 
     private var groceryEntry: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(verbatim: entryLabel)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                // The native editor below provides the spoken name and restored-draft status.
-                .accessibilityRepresentation { EmptyView() }
+            if !compactEntry || currentDraft?.isRestored == true {
+                Text(verbatim: entryLabel)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    // The native editor below provides the spoken name and restored-draft status.
+                    .accessibilityRepresentation { EmptyView() }
+            }
             let stackEntry = typeSize >= .accessibility3 || (typeSize.isAccessibilitySize && model.shop == nil)
             let layout = stackEntry ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
                 TextField(quickGroceryText("Grocery name"), text: groceryInput,
-                          prompt: Text(quickGroceryText("Grocery")).foregroundStyle(Theme.secondary), axis: .vertical)
+                          prompt: Text(quickGroceryText(compactEntry ? "Add a grocery" : "Grocery")).foregroundStyle(Theme.secondary), axis: .vertical)
                     .textFieldStyle(.plain).font(.body)
                     .autocorrectionDisabled()
                     .lineLimit(1...3)
@@ -590,12 +640,18 @@ private struct QuickGroceryField: View {
                             .onTapGesture { editing = true }
                             .accessibilityRepresentation { EmptyView() }
                     }
-                Button(quickGroceryText("Add")) { submit() }
-                    .buttonStyle(PrimaryAction()).fixedSize(horizontal: true, vertical: false)
-                    .accessibilityLabel(quickGroceryText("Add grocery"))
-                    .accessibilityHint(quickGroceryFormat("For the list “%@”.", model.shop.map { privateListLabel($0, among: model.workspace.shops) } ?? ledgerText("Shopping list")))
-                    .accessibilityIdentifier("quickGrocery.add")
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
+                HStack(spacing: 8) {
+                    Button(quickGroceryText("Add")) { submit() }
+                        .buttonStyle(PrimaryAction(journal: true)).fixedSize(horizontal: true, vertical: false)
+                        .accessibilityLabel(quickGroceryText("Add grocery"))
+                        .accessibilityHint(quickGroceryFormat("For the list “%@”.", model.shop.map { privateListLabel($0, among: model.workspace.shops) } ?? ledgerText("Shopping list")))
+                        .accessibilityIdentifier("quickGrocery.add")
+                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
+                    if stackEntry && prominent {
+                        Spacer(minLength: 0)
+                        ShopPear(pose: pearPose, size: 50, acknowledgement: feedbackTick)
+                    }
+                }
             }
         }
     }
@@ -612,14 +668,7 @@ private struct QuickGroceryField: View {
         // Remain mounted when the first add converts the title into a list link.
         .overlay(alignment: .trailing) {
             if !typeSize.isAccessibilitySize {
-                ShopPear(pose: pearPose, size: pearSize)
-                    .phaseAnimator([false, true], trigger: feedbackTick) { image, up in
-                        let lift = up && !reduceMotion
-                        image.rotationEffect(.degrees(lift ? -7 : 0), anchor: .bottom)
-                            .offset(x: lift ? -4 : 0, y: lift ? -5 : 0)
-                    } animation: { up in
-                        reduceMotion ? nil : .easeInOut(duration: up ? 0.14 : 0.21)
-                    }
+                ShopPear(pose: pearPose, size: pearSize, acknowledgement: feedbackTick)
                     .padding(.trailing, showsBrandedLink ? 34 : 10)
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
@@ -647,11 +696,12 @@ private struct QuickGroceryField: View {
         let compact = editing || typeSize.isAccessibilitySize
         return HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 4) {
-                if showsBrandedLink {
+                let genericList = showsBrandedLink && listTitle == ledgerText("Shopping list")
+                if showsBrandedLink && !genericList {
                     Text(ledgerText("Open shopping list"))
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
                 }
-                Text(verbatim: listTitle)
+                Text(verbatim: genericList ? ledgerText("Open shopping list") : listTitle)
                     .marketJournalTitle(model.shop == nil && !compact ? .largeTitle : .title2)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("quickGrocery.destinationTitle")
@@ -757,7 +807,9 @@ private struct QuickGroceryField: View {
 
     @ViewBuilder private var addReceipt: some View {
         if let receipt, let shop = model.shop, let batch = confirmedBatch {
-            VStack(alignment: .leading, spacing: 0) {
+            let compact = !typeSize.isAccessibilitySize && (!prominent || showsBrandedLink)
+            let layout = compact ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            layout {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
                     Text(verbatim: addedMessage(batch.originalText, to: shop))
@@ -766,6 +818,7 @@ private struct QuickGroceryField: View {
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.onSelection)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 let actions = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 16))
                 actions {
                     Button {
@@ -795,8 +848,8 @@ private struct QuickGroceryField: View {
                     }
                 }
             }
-            .padding(.horizontal, 12).padding(.vertical, 2)
-            .background(Theme.selection, in: RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal, 12).padding(.vertical, compact ? 5 : 3)
+            .background(Theme.selection, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 
@@ -872,6 +925,7 @@ struct LedgerDepartmentPicker: View {
     let shop: ShoppingLedger
     let line: ShoppingLine
     let labels: [String]
+    var compact = false
     var authorize: @MainActor () -> Bool = { true }
     @State private var showingDepartments = false
     private var department: String { model.workspace.listLayout.department(for: line, in: shop) }
@@ -879,10 +933,16 @@ struct LedgerDepartmentPicker: View {
 
     var body: some View {
         Button { showingDepartments = true } label: {
-            Label(department.isEmpty ? quickGroceryText("Set department") : department, systemImage: "chevron.up.chevron.down")
-                .font(.footnote)
-                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
+            if compact {
+                Image(systemName: department.isEmpty ? "square.grid.2x2" : "square.grid.2x2.fill")
+                    .font(.body).foregroundStyle(Theme.action)
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            } else {
+                Label(department.isEmpty ? quickGroceryText("Set department") : department, systemImage: "chevron.up.chevron.down")
+                    .font(.footnote)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(title)

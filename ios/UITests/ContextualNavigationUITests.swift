@@ -610,8 +610,8 @@ import UIKit
         shopRoot(); tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
-        let apply = app.buttons["Apply reviewed checkout copy"]
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["checkoutReview.prepare"])
+        let apply = app.buttons["checkoutReview.save"]
         revealContent(apply)
         apply.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let checkout = app.buttons["Review whole checkout"]
@@ -673,8 +673,8 @@ import UIKit
         shopRoot(); tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
-        tap(app.buttons["Apply reviewed checkout copy"]); tap(app.buttons["Review whole checkout"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["checkoutReview.prepare"])
+        tap(app.buttons["checkoutReview.save"]); tap(app.buttons["Review whole checkout"])
         let done = app.buttons["Done"]
         enterCheckoutTerms([("Store", "Market"), ("Branch", "West branch"),
                             ("Pickup or delivery slot", "Tuesday 5 PM")], above: done)
@@ -739,8 +739,8 @@ import UIKit
         shopRoot(); tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("1 apples\n1 rice", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
-        tap(app.buttons["Apply reviewed checkout copy"]); tap(app.buttons["Review whole checkout"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["checkoutReview.prepare"])
+        tap(app.buttons["checkoutReview.save"]); tap(app.buttons["Review whole checkout"])
         let done = app.buttons["Done"]
         let terms = [("Store", "Family market"), ("Branch", "Main branch"),
                      ("Pickup or delivery slot", "Tuesday 5 PM"), ("Source of these prices", "Retailer quote"),
@@ -846,7 +846,7 @@ import UIKit
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
         shopRoot(); tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"]); tap(app.buttons["Apply reviewed checkout copy"])
+        tap(app.buttons["checkoutReview.prepare"]); tap(app.buttons["checkoutReview.save"])
         tap(app.buttons["Review whole checkout"])
         tap(element("checkout.twoStoreQuotes"))
         XCTAssertTrue(app.navigationBars["Two store trips"].waitForExistence(timeout: 8))
@@ -913,7 +913,7 @@ import UIKit
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
         shopRoot(); tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"]); tap(app.buttons["Apply reviewed checkout copy"])
+        tap(app.buttons["checkoutReview.prepare"]); tap(app.buttons["checkoutReview.save"])
         tap(app.buttons["Review whole checkout"]); tap(element("checkout.twoStoreQuotes"))
 
         enterQuoteFields([("Commitment name", "Dinner and protected lunch"), ("Required portions", "3")])

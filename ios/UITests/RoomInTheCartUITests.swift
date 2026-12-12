@@ -81,6 +81,106 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertEqual(edit.value as? String, "Bananas, 6 items")
     }
 
+    func testShopBreakfastListShowsTheGroceriesAndKeepsTheVisibleNoteThroughUndo() {
+        launch()
+        tap(app.buttons["shop.addFirstList"])
+        let editor = app.textViews["ledgerImportText"]
+        tap(editor)
+        editor.typeText("Pears\n6 Eggs\nToast")
+        screenshot("Shop - Type three groceries")
+        tap(app.buttons["ledgerReviewImport"])
+        let confirm = app.buttons["ledgerCommitImport"]
+        XCTAssertTrue(confirm.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        screenshot("Shop - Review three groceries")
+        tap(confirm)
+        XCTAssertTrue(app.staticTexts["ledger.outstandingCount"].wait(for: \.label, toEqual: "3 to buy", timeout: 10))
+        let pears = app.fullListGrocery(labeled: "Inspect Pears")
+        let eggs = app.fullListGrocery(labeled: "Inspect Eggs")
+        if app.frame.height >= 812 && app.frame.width >= 375 {
+            let tabs = app.tabBars.firstMatch
+            for row in [pears, eggs] {
+                XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 8))
+                XCTAssertLessThanOrEqual(row.frame.maxY, tabs.frame.minY, "Show the first two groceries above the tabs.")
+            }
+        }
+        screenshot("Shop - Breakfast list before scrolling")
+        reveal(eggs)
+        let id = String(eggs.identifier.dropFirst("ledgerInspect-".count))
+        let amount = app.buttons["ledgerEditAmount-" + id]
+        XCTAssertEqual(amount.value as? String, "Eggs, 6 items")
+        tap(amount)
+        let quantity = app.navigationBars["Quantity and notes"]
+        XCTAssertTrue(quantity.waitForExistence(timeout: 8))
+        tap(app.buttons["Remove this item from the list"])
+        let message = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "moves the item to Trash")).firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Remove Eggs from your shopping list?"].exists)
+        let cancel = app.alerts.firstMatch.buttons["Cancel"]
+        XCTAssertTrue(cancel.isHittable)
+        screenshot("Shop - What removing the only entry would do")
+        cancel.tap()
+        XCTAssertTrue(message.waitForNonExistence(timeout: 5))
+        tap(quantity.buttons["Cancel"])
+        XCTAssertTrue(quantity.waitForNonExistence(timeout: 8))
+        tap(eggs)
+        let item = app.navigationBars["Item details"]
+        XCTAssertTrue(item.waitForExistence(timeout: 8))
+        XCTAssertEqual(app.buttons["ledgerEditQuantityAndNotes"].label, "Edit quantity")
+        screenshot("Shop - Choose which note to edit")
+        tap(app.buttons["ledgerEditItemDetails"])
+        let notes = element("ledger.visibleNotes")
+        XCTAssertTrue(notes.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertEqual(notes.label, "Visible notes")
+        notes.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: "ledgerEditItemDone"))
+        notes.typeText("Free range")
+        let save = app.buttons["Save item"]
+        XCTAssertTrue(save.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        screenshot("Shop - Grocery note above the keyboard")
+        tap(save)
+        XCTAssertTrue(item.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Free range"].exists)
+        tap(item.buttons.firstMatch)
+        XCTAssertTrue(eggs.waitForExistence(timeout: 8))
+        XCTAssertTrue((eggs.value as? String)?.contains("Free range") == true)
+        tap(app.buttons["ledgerUndoImport"])
+        let warning = app.alerts.firstMatch
+        XCTAssertTrue(warning.waitForExistence(timeout: 5))
+        XCTAssertTrue(warning.staticTexts["Undo last import · 3 entries"].exists)
+        XCTAssertTrue(warning.buttons["Remove imported entries"].exists)
+        screenshot("Shop - Protect later changes to the import")
+        warning.buttons["Keep entries"].tap()
+        XCTAssertTrue(warning.waitForNonExistence(timeout: 5))
+        XCTAssertTrue((eggs.value as? String)?.contains("Free range") == true)
+        tap(app.navigationBars["Shopping list"].buttons.firstMatch)
+        let preview = app.buttons["shop.inspect-" + id]
+        XCTAssertTrue(preview.waitForExistence(timeout: 8))
+        for checked in [false, true] {
+            XCTAssertTrue((preview.value as? String)?.contains("Free range") == true)
+            XCTAssertTrue((preview.value as? String)?.contains("6 items") == true)
+            reveal(preview)
+            screenshot(checked ? "Shop - Checked eggs keep their note" : "Shop - Eggs with a visible note")
+            if checked { tap(app.buttons["shop.undoCheck"]) }
+            else { tap(app.buttons["shop.check-" + id]) }
+        }
+        XCTAssertTrue(app.buttons["Check Eggs"].waitForExistence(timeout: 8))
+        XCTAssertTrue((preview.value as? String)?.contains("Free range") == true)
+        tap(app.buttons["shop.editAmount-" + id])
+        tap(app.buttons["Remove this item from the list"])
+        tap(app.alerts.firstMatch.buttons["Move item to Trash"])
+        let restore = app.buttons["ledger.restoreRemoved"]
+        XCTAssertTrue(restore.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertEqual(restore.label, "Restore Eggs")
+        XCTAssertFalse(preview.exists)
+        screenshot("Shop - Restore Eggs from the list preview")
+        restore.tap()
+        XCTAssertTrue(preview.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertFalse(restore.exists)
+        XCTAssertTrue((preview.value as? String)?.contains("Free range") == true)
+        XCTAssertTrue((preview.value as? String)?.contains("6 items") == true)
+        screenshot("Shop - Restored eggs with quantity and note")
+    }
+
     func testBatchShortcutPreservesUnsentGroceryAcrossFirstSaveAndPopulatedReturn() {
         launch()
         let field = element("quickGrocery.name")
@@ -571,7 +671,7 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(detail.waitForExistence(timeout: 8))
         let edit = app.buttons["ledgerEditQuantityAndNotes"]
         XCTAssertTrue(edit.waitForExistence(timeout: 5) && edit.isHittable, "Quantity editing must be reachable without scrolling to the source")
-        XCTAssertEqual(edit.label, "Editar cantidad y notas")
+        XCTAssertEqual(edit.label, "Editar cantidad")
         XCTAssertGreaterThanOrEqual(edit.frame.height + 1e-9, 44)
         let packs = app.buttons["ledgerPackChoice"]
         if packs.exists && !packs.frame.isEmpty { XCTAssertLessThanOrEqual(edit.frame.maxY, packs.frame.minY) }
@@ -838,7 +938,7 @@ final class RoomInTheCartUITests: XCTestCase {
         let both = language == "en" ? "Shopping list · Selected: 2 · Skipped: 0" : "Lista de compras · Incluidos: 2 · Omitidos: 0"
         let onlyOne = language == "en" ? "Shopping list · Selected: 1 · Skipped: 1" : "Lista de compras · Incluidos: 1 · Omitidos: 1"
         XCTAssertTrue(summary.waitForExistence(timeout: 10))
-        XCTAssertEqual(confirm.label, language == "en" ? "Add and open list" : "Añadir y abrir lista")
+        XCTAssertEqual(confirm.label, language == "en" ? "Add and open list" : "Agregar y abrir lista")
         assertSummary(both)
         let jump = app.buttons["ledgerReviewRepeat"]
         tap(jump)
@@ -1917,6 +2017,68 @@ final class RoomInTheCartUITests: XCTestCase {
         assertContains("Item-only comparison")
     }
 
+    func testShopNextWalksThePackFieldsAndKeepingAConfirmsTheSameSavingsAfterReopening() {
+        launch()
+        openEmptyComparison()
+        let name = comparisonInput("itemName")
+        tap(name)
+        name.typeText("Tortillas")
+        for (id, literal) in [("needed", "12"), ("aQuantity", "6"), ("aPrice", "2"), ("bQuantity", "10"), ("bPrice", "2.60")] {
+            let next = app.buttons["comparison.next." + id]
+            XCTAssertTrue(next.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            next.tap()
+            XCTAssertTrue(app.buttons["comparison.done." + id].waitForExistence(timeout: 8))
+            let field = comparisonInput(id)
+            XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            let keyboard = app.keyboards.firstMatch
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+            for character in literal {
+                let key = keyboard.keys[String(character)]
+                XCTAssertTrue(key.wait(for: \.isHittable, toEqual: true, timeout: 5), "The next field should display a numeric keypad.")
+                key.tap()
+            }
+            XCTAssertEqual(field.value as? String, literal)
+        }
+        screenshot("Shop - Pack total over the keyboard")
+        tap(app.buttons["comparison.compareWhileEditing"])
+        let summary = element("comparisonDecision")
+        XCTAssertTrue(summary.waitForExistence(timeout: 8))
+        XCTAssertTrue(summary.label.contains("$4.00"))
+        XCTAssertTrue(element("comparisonUnitDecision").label.contains("Pack B"))
+        XCTAssertTrue(element("comparisonCheckoutDifference").label.contains("$1.20"))
+        screenshot("Shop - Two six-packs cost less today")
+        let keepA = app.buttons["comparison.keep.a"]
+        XCTAssertEqual(keepA.label, "Keep Pack A")
+        tap(keepA)
+        let difference = element("comparison.keptDifference")
+        XCTAssertTrue(difference.wait(for: \.label, toEqual: "$1.20 less than Pack B", timeout: 8))
+        XCTAssertTrue(summary.label.contains("Pack A"))
+        XCTAssertEqual(keepA.label, "Undo keeping Pack A")
+        screenshot("Shop - Keep A directly")
+        let choices = app.buttons["comparison.setAsidePack"]
+        revealFullyInComparison(choices)
+        XCTAssertEqual(choices.value as? String, "Pack A")
+        tap(app.buttons["comparison.toolbarSave"])
+        XCTAssertTrue(element("comparison.toolbarSaved").waitForExistence(timeout: 10))
+        app.terminate()
+        launch(reset: false)
+        let saved = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@",
+                                                     "savedComparison", "Tortillas")).firstMatch
+        reveal(saved)
+        XCTAssertTrue(saved.label.contains("2 × 6 items"))
+        XCTAssertTrue(saved.label.contains("$4.00"))
+        screenshot("Shop - Saved pack on the list screen")
+        saved.tap()
+        XCTAssertTrue(difference.wait(for: \.label, toEqual: "$1.20 less than Pack B", timeout: 8))
+        XCTAssertEqual(keepA.label, "Undo keeping Pack A")
+        screenshot("Shop - Reopened tortilla savings")
+        tap(app.buttons["comparison.keep.b"])
+        XCTAssertTrue(difference.wait(for: \.label, toEqual: "$1.20 more than Pack A", timeout: 8))
+        tap(app.buttons["comparison.keep.b"])
+        XCTAssertTrue(element("comparisonUnitDecision").waitForExistence(timeout: 8))
+        XCTAssertTrue(element("comparisonCheckoutDifference").label.contains("$1.20"))
+    }
+
     func testKnownComparisonSavesAndReopensWithItemOnlyLimit() throws {
         launch()
         XCTAssertEqual(app.buttons["newComparison"].label, "Compare pack prices")
@@ -2036,7 +2198,7 @@ final class RoomInTheCartUITests: XCTestCase {
         let choices = app.buttons["comparison.setAsidePack"]
         revealFullyInComparison(choices)
         choices.tap()
-        app.buttons["Paquete A"].tap()
+        app.buttons["Paquete B"].tap()
         revealFullyInComparison(checkout)
         XCTAssertTrue(checkout.label.contains("Paquete B"), checkout.label)
         let keptCost = element("comparison.singleTotal")
@@ -2044,6 +2206,7 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(keptCost.label.contains("48.00"), keptCost.label)
         XCTAssertFalse(element("comparisonCheckoutDifference").exists)
         XCTAssertFalse(unitPrice.exists)
+        XCTAssertTrue(element("comparison.keptDifference").label.contains("Paquete A"))
 
     }
 
@@ -2294,7 +2457,7 @@ final class RoomInTheCartUITests: XCTestCase {
 
         let menu = app.buttons["comparison.setAsidePack"]
         let keep = app.buttons["Conservar ambas opciones"]
-        let packB = app.buttons["Paquete B"]
+        let keepA = app.buttons["Paquete A"]
         func isChecked(_ choice: XCUIElement) -> Bool {
             choice.isSelected || choice.value as? String == "1"
         }
@@ -2302,7 +2465,7 @@ final class RoomInTheCartUITests: XCTestCase {
         let repairB = app.buttons["bAddPrice"]
         revealFullyInComparison(repairB)
         revealFullyInComparison(menu)
-        XCTAssertEqual(menu.label, "Paquetes que quieres descartar")
+        XCTAssertEqual(menu.label, "Paquetes para esta compra")
         XCTAssertEqual(menu.value as? String, "Conservar ambas opciones")
         let largest = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
         let titleLine = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: largest).lineHeight
@@ -2312,9 +2475,9 @@ final class RoomInTheCartUITests: XCTestCase {
         menu.tap()
         XCTAssertTrue(keep.waitForExistence(timeout: 5))
         XCTAssertTrue(isChecked(keep))
-        packB.tap()
+        keepA.tap()
 
-        XCTAssertTrue(packB.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(keepA.waitForNonExistence(timeout: 5))
         revealFullyInComparison(app.buttons["aAddPrice"])
         XCTAssertFalse(repairB.exists)
         editComparisonResult()
@@ -2322,10 +2485,10 @@ final class RoomInTheCartUITests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(element("comparisonResultsScroll").waitForExistence(timeout: 5))
         revealFullyInComparison(menu)
-        XCTAssertEqual(menu.value as? String, "Paquete B")
+        XCTAssertEqual(menu.value as? String, "Paquete A")
         menu.tap()
-        XCTAssertTrue(packB.waitForExistence(timeout: 5))
-        XCTAssertTrue(isChecked(packB))
+        XCTAssertTrue(keepA.waitForExistence(timeout: 5))
+        XCTAssertTrue(isChecked(keepA))
         XCTAssertFalse(isChecked(keep))
         keep.tap()
 
@@ -2976,7 +3139,8 @@ final class RoomInTheCartUITests: XCTestCase {
     private func comparisonInputViewport() -> CGRect {
         let form = app.collectionViews.firstMatch
         var area = visibleFormArea(in: form.exists ? form.frame : app.frame)
-        let compareAboveKeyboard = app.buttons["comparison.compareWhileEditing"]
+        let compareAboveKeyboard = app.buttons.matching(NSPredicate(
+            format: "identifier == %@ OR identifier BEGINSWITH %@", "comparison.compareWhileEditing", "comparison.next.")).firstMatch
         if compareAboveKeyboard.exists, compareAboveKeyboard.isHittable {
             area.size.height = max(0, min(area.maxY, compareAboveKeyboard.frame.minY) - area.minY)
         }

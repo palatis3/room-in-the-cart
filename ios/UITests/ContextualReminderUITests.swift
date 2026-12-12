@@ -18,7 +18,7 @@ import XCTest
         tap(element("ledgerImport")); fill("1 coffee\n2 wraps", into: app.textViews["ledgerImportText"])
         tap(app.buttons["ledgerReviewImport"]); tap(element("ledgerCommitImport"))
         shopRoot(); tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"]); tap(app.buttons["Apply reviewed checkout copy"])
+        tap(app.buttons["checkoutReview.prepare"]); tap(app.buttons["checkoutReview.save"])
         tap(app.buttons["Review whole checkout"])
         enterCheckoutFields(additional: [
             ("Price for coffee", "4.00"), ("Price for wraps", "3.00"),
@@ -105,7 +105,7 @@ import XCTest
         tap(element("ledgerImport")); fill("2 wraps", into: app.textViews["ledgerImportText"])
         tap(app.buttons["ledgerReviewImport"]); tap(element("ledgerCommitImport"))
         shopRoot(); tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"]); tap(app.buttons["Apply reviewed checkout copy"])
+        tap(app.buttons["checkoutReview.prepare"]); tap(app.buttons["checkoutReview.save"])
         tap(app.buttons["Review whole checkout"])
         enterCheckoutFields()
         enableSwitch("Retailer total already includes all charges")

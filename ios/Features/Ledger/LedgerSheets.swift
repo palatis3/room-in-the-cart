@@ -633,7 +633,7 @@ struct LedgerImportView: View {
                         UIAccessibility.post(notification: .announcement, argument: review.selectionTotals(for: preview, destination: destination).summary)
                     }
                 }
-                .buttonStyle(PrimaryAction())
+                .buttonStyle(PrimaryAction(journal: true))
                 .accessibilityIdentifier("ledgerImportIncludeGroup")
             } header: {
                 Text(ledgerFormat("Ready to include in %@", destination))
@@ -785,7 +785,7 @@ struct LedgerImportView: View {
                 inputFocus = nil
                 reviewList()
             }
-        }.buttonStyle(PrimaryAction()).disabled(!original.unicodeScalars.contains { !CharacterSet.whitespacesAndNewlines.contains($0) })
+        }.buttonStyle(PrimaryAction(journal: true)).disabled(!original.unicodeScalars.contains { !CharacterSet.whitespacesAndNewlines.contains($0) })
             .accessibilityIdentifier("ledgerReviewImport")
     }
 
@@ -878,7 +878,7 @@ struct LedgerImportView: View {
                     dismiss()
                 } else { focus = .status }
             }
-        }.buttonStyle(PrimaryAction()).disabled(model.saving || model.hasPendingSave || !matchesAreCurrent || !review.isComplete || needsAmountCorrection || (firstDraft != nil && !review.choices.values.contains(where: { $0 != .skip })))
+        }.buttonStyle(PrimaryAction(journal: true)).disabled(model.saving || model.hasPendingSave || !matchesAreCurrent || !review.isComplete || needsAmountCorrection || (firstDraft != nil && !review.choices.values.contains(where: { $0 != .skip })))
             .accessibilityLabel(actionLabel)
             .accessibilityIdentifier("ledgerCommitImport")
     }
@@ -1798,7 +1798,7 @@ struct LedgerFactsView: View {
                             guard status == .editing else { throw LedgerError.stalePreview }
                             try factsReview.apply(basis, evidenceFor: evidenceTerms, to: &$0)
                         }) { dismissIfSaved() } }
-                    }.buttonStyle(PrimaryAction()).disabled(model.saving || model.hasPendingSave)
+                    }.buttonStyle(PrimaryAction(journal: true)).disabled(model.saving || model.hasPendingSave)
                         .accessibilityIdentifier("ledgerCommitFacts")
                     Button(ledgerText("Keep editing")) { reviewing = false }.disabled(model.saving || model.hasPendingSave)
                 }
@@ -1876,7 +1876,7 @@ struct LedgerFactsView: View {
                 Section {
                     if let validation { Text(validation).foregroundStyle(Theme.warning) }
                     Button(ledgerText("Review pickup details")) { review() }
-                        .buttonStyle(PrimaryAction()).disabled(model.saving || model.hasPendingSave)
+                        .buttonStyle(PrimaryAction(journal: true)).disabled(model.saving || model.hasPendingSave)
                         .accessibilityIdentifier("ledgerReviewFacts")
                 }
             }

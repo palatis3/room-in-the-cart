@@ -40,6 +40,17 @@ struct LedgerCheckoutReview {
     let proposal: BasketProposal?
     let needsApplication: Bool
 
+    /// The general save banner can also resolve a pending change from another screen.
+    /// Only follow it into the exact draft this review was going to save.
+    func matchesSavedDraft(_ journey: PickupJourney?) -> Bool {
+        guard let journey, journey.id == source.id, journey.basket?.phase == .draft,
+              journey.ledgerSourceRevisionID == source.revisionID,
+              journey.ledgerBasis == source.basis, journey.context == context,
+              journey.basket?.current.lines == lines, journey.cap == cap else { return false }
+        return journey.plannedNeeds == needs && journey.needDetails == details &&
+            journey.ledgerPackSelections == packSelections
+    }
+
     func assertCurrent(shop: ShoppingLedger?, workspaceRevision: Int64, journey: PickupJourney?) throws {
         guard shop == source, self.workspaceRevision == workspaceRevision else { throw LedgerCheckoutError.staleSource }
         guard journey?.id == (previousJourneyRevision == nil ? nil : source.id),
@@ -399,7 +410,11 @@ struct LedgerCheckoutEntry: View {
     @State private var opened = false
     @State private var error: String?
     @State private var review: LedgerCheckoutReview?
+    @State private var processingReview = false
     @State private var editingFacts = false
+    @State private var correcting: LedgerContribution?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var missingLineID: UUID?
     private var sourceIsCurrent: Bool {
         guard let originatingShopID else { return true }
@@ -416,38 +431,51 @@ struct LedgerCheckoutEntry: View {
                                        description: Text(tr("Return to Shop and choose a list on this iPhone.")))
             } else if let shop = ledger.shop {
                 WorkingForm {
-                    checkoutSource(shop)
-                    if let proof = shop.initialCheckoutChange {
-                        NavigationLink(SavedCheckoutChangeView.title) {
-                            SavedCheckoutChangeView(proof: proof, shopID: shop.id)
-                        }.accessibilityIdentifier("oneChange.savedReview")
+                    // Keep a failed save and its recovery actions together, even when
+                    // the shopper used the fixed action at the top of a long review.
+                    if let error, error != pickup.error { Text(error).foregroundStyle(Theme.error) }
+                    PickupSaveStatus(model: pickup) {
+                        guard let review else { return }
+                        self.review = nil
+                        error = nil
+                        if sourceIsCurrent, ledger.shop == review.source,
+                           ledger.revision == review.workspaceRevision, review.matchesSavedDraft(pickup.journey) {
+                            opened = true
+                        }
                     }
-                    editableLines(shop)
                     if let review {
                         reviewSections(review)
                     } else {
-                        Button(pTr("Continue to checkout review")) { Task { await prepare() } }.buttonStyle(PrimaryAction())
+                        checkoutList(shop)
                     }
-                    if let missingLineID,
-                       let line = shop.lines.first(where: { $0.id == missingLineID && !$0.isTrashed && !$0.isHandled }) {
-                        Section {
-                            NavigationLink {
-                                LedgerIngredientView(model: ledger, shopID: shop.id, lineID: line.id)
-                            } label: {
-                                ShopActionLabel(shopFormat("Check the quantity for %@", line.name),
-                                    detail: shopText("Add an amount, then return to review checkout."), systemImage: "number")
-                            }
-                            .accessibilityIdentifier("checkoutReview.correctQuantity")
-                        }
-                    }
-                    if let error { Text(error).foregroundStyle(Theme.error) }
-                    PickupSaveStatus(model: pickup)
                 }
-                .disabled(pickup.saving || ledger.saving)
+                .id(review != nil)
+                .id(error ?? pickup.error)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if let review, pinNewDraft(review) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(shopText("No order will be placed."))
+                                .font(.footnote.weight(.medium)).foregroundStyle(Theme.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            applyButton(review, saved: false)
+                        }
+                        .padding(.horizontal).padding(.vertical, 10)
+                        .background(Theme.surface)
+                        .overlay(alignment: .top) { Divider() }
+                    }
+                }
+                .disabled(processingReview || pickup.saving || ledger.saving)
                 .sheet(isPresented: $editingFacts) { NavigationStack { LedgerFactsView(model: ledger, shop: shop) } }
+                .sheet(item: $correcting) { source in
+                    NavigationStack {
+                        LedgerContributionEditor(model: ledger, shopID: shop.id, contribution: source, forCheckout: true,
+                            authorize: { sourceIsCurrent && ledger.shop?.id == shop.id && pickup.canEditPrivateShoppingList(shop.id) })
+                    }
+                }
                 .onChange(of: ledger.revision) { _, revision in
                     // Returning from edits must not leave the old quantities beside a new list.
                     missingLineID = nil
+                    if review == nil { error = nil }
                     guard let review, review.workspaceRevision != revision else { return }
                     self.review = nil
                     error = pTr("The shopping list or its store, budget or purposes changed after this review. Review the current source again.")
@@ -457,20 +485,59 @@ struct LedgerCheckoutEntry: View {
             .environment(\.pickupLedger, ledger)
     }
 
+    @ViewBuilder private func checkoutList(_ shop: ShoppingLedger) -> some View {
+        checkoutSource(shop)
+        if let proof = shop.initialCheckoutChange {
+            NavigationLink(SavedCheckoutChangeView.title) {
+                SavedCheckoutChangeView(proof: proof, shopID: shop.id)
+            }.accessibilityIdentifier("oneChange.savedReview")
+        }
+        editableLines(shop)
+        Button(shopText("Preview checkout")) { Task { await prepare() } }
+            .buttonStyle(PrimaryAction()).accessibilityIdentifier("checkoutReview.prepare")
+        if let missingLineID,
+           let line = shop.lines.first(where: { $0.id == missingLineID && !$0.isTrashed && !$0.isHandled }) {
+            Section {
+                NavigationLink {
+                    LedgerIngredientView(model: ledger, shopID: shop.id, lineID: line.id)
+                } label: {
+                    ShopActionLabel(shopFormat("Check the quantity for %@", line.name),
+                        detail: shopText("Add an amount, then return to review checkout."), systemImage: "number")
+                }
+                .accessibilityIdentifier("checkoutReview.correctQuantity")
+            }
+        }
+    }
+
+    /// Never replace a merged, measured, checked, allocated or package-only request with one number.
+    private func editableAmount(_ line: ShoppingLine, shop: ShoppingLedger) -> LedgerContribution? {
+        guard sourceIsCurrent, !ledger.isRecoveredCopy, !ledger.hasPendingSave,
+              pickup.canEditPrivateShoppingList(shop.id), shop.belongsInCurrentBasket(line),
+              let source = shop.ordinaryQuantitySource(for: line, contributions: shop.contributions(forLineID: line.id),
+                                                       typedItemBatches: shop.directEntryBatchIDs),
+              source.quantity == nil, source.reviewedPackages == nil else { return nil }
+        return source
+    }
+
     @ViewBuilder private func checkoutSource(_ shop: ShoppingLedger) -> some View {
         let basis = shop.basis
         let branch = basis.branch.isEmpty ? ledgerText("Store not set") : basis.branch
         let saved = pickup.journeys.first(where: { $0.id == shop.id })
+        let firstMissing = shop.purchaseReviewLines.first { editableAmount($0, shop: shop) != nil }
+        let cue = firstMissing.map { shopFormat("%@ needs an amount. Tap Set amount to update the list.", $0.name) }
         Section {
-            ShopHeading(privateListLabel(shop, among: ledger.workspace.shops), detail: basis.mode.ledgerLabel + " · " + branch, pose: .list)
+            ShopHeading(privateListLabel(shop, among: ledger.workspace.shops),
+                        detail: cue ?? shopText("Check the amounts below. Previewing won’t save a draft or place an order."), pose: .list)
                 .privacySensitive()
             Button { editingFacts = true } label: {
                 ShopActionLabel(pTr("Review store, slot and budget"),
-                                detail: basis.slot.map { ledgerDate($0, zone: basis.timeZoneIdentifier) },
+                                detail: [basis.mode.ledgerLabel, branch, basis.slot.map { ledgerDate($0, zone: basis.timeZoneIdentifier) }]
+                                    .compactMap { $0 }.joined(separator: " · "),
                                 systemImage: "calendar")
             }
             .accessibilityLabel(pTr("Review store, slot and budget"))
-            .accessibilityValue(basis.slot.map { ledgerDate($0, zone: basis.timeZoneIdentifier) } ?? "")
+            .accessibilityValue([basis.mode.ledgerLabel, branch, basis.slot.map { ledgerDate($0, zone: basis.timeZoneIdentifier) }]
+                .compactMap { $0 }.joined(separator: ", "))
             if let saved {
                 Button {
                     guard sourceIsCurrent, ledger.shop?.id == shop.id else { return }
@@ -486,8 +553,8 @@ struct LedgerCheckoutEntry: View {
         } footer: {
             if saved != nil {
                 Text(pTr("An earlier checkout copy exists. Placed orders retain their original terms."))
-            } else if shop.lines.contains(where: { !$0.isTrashed && !$0.isHandled }) {
-                Text(shopText("Tap an item to check its quantity. You’ll review the checkout copy before saving."))
+            } else if firstMissing != nil {
+                Text(shopText("Check the amounts below. Previewing won’t save a draft or place an order."))
             }
         }
     }
@@ -497,50 +564,110 @@ struct LedgerCheckoutEntry: View {
         let handChecked = shop.handCheckedOnlyLineIDs
         let lines = shop.lines.filter { !$0.isTrashed && !$0.isHandled }
         if !lines.isEmpty {
-            Section(pTr("Shopping list")) {
+            Section(shopText("List quantities")) {
                 ForEach(lines) { line in
-                    NavigationLink { LedgerIngredientView(model: ledger, shopID: shop.id, lineID: line.id) } label: {
-                        let requested = try? shop.quantity(forLineID: line.id)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(verbatim: line.name).font(.headline).foregroundStyle(Theme.ink)
-                            if review?.deferredLineIDs.contains(line.id) == true {
-                                Text(ledgerText("Deferred to a later shop")).fontWeight(.medium)
-                            }
-                            if let exclusion = restrictions[line.id] { Text(verbatim: exclusion) }
-                            if handChecked.contains(line.id) {
-                                Text(tonightText("Checked by hand · unmeasured"))
-                                if let pick = line.tripPick {
-                                    Text(shelfFormat("Picked · %@", pQuantity(pick.amount)))
-                                }
-                            } else if let summary = shop.packagePickSummary(line) {
-                                Text(summary)
-                                Text(pTr("Quantity unresolved")).foregroundStyle(Theme.warning)
-                            } else if let requested, let pick = line.tripPick,
-                                      (try? pick.amount.converted(to: requested.unit)) != requested.amount {
-                                Text(shelfFormat("Requested · %@", pQuantity(requested)))
-                                Text(shelfFormat("Picked · %@", pQuantity(pick.amount))).fontWeight(.semibold)
-                            } else if let requested {
-                                Text(pQuantity(requested))
-                            } else {
-                                Text(pTr("Quantity unresolved")).foregroundStyle(Theme.warning)
+                    if let source = editableAmount(line, shop: shop) {
+                        let restriction = restrictions[line.id]
+                        Button { correcting = source } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                ShopActionLabel(line.name, detail: quickGroceryText("Set amount"), systemImage: "number")
+                                checkoutExclusion(restriction)
                             }
                         }
-                        .font(.subheadline).foregroundStyle(Theme.secondary).monospacedDigit()
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }.accessibilityIdentifier("checkoutReview.line.\(line.id)")
+                        .accessibilityLabel(shopFormat("Set amount for %@", line.name))
+                        .accessibilityValue([restriction, shopText("Saving updates this grocery on your shopping list.")]
+                            .compactMap { $0 }.joined(separator: ". "))
+                        .accessibilityIdentifier("checkoutReview.amount." + line.id.uuidString)
+                    } else {
+                        NavigationLink { LedgerIngredientView(model: ledger, shopID: shop.id, lineID: line.id) } label: {
+                            let requested = try? shop.quantity(forLineID: line.id)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(verbatim: line.name).font(.headline).foregroundStyle(Theme.ink)
+                                if let exclusion = restrictions[line.id] { Text(verbatim: exclusion) }
+                                if handChecked.contains(line.id) {
+                                    Text(tonightText("Checked by hand · unmeasured"))
+                                    if let pick = line.tripPick {
+                                        Text(shelfFormat("Picked · %@", pQuantity(pick.amount)))
+                                    }
+                                } else if let summary = shop.packagePickSummary(line) {
+                                    Text(summary)
+                                    Text(pTr("Quantity unresolved")).foregroundStyle(Theme.warning)
+                                } else if let requested, let pick = line.tripPick,
+                                          (try? pick.amount.converted(to: requested.unit)) != requested.amount {
+                                    Text(shelfFormat("Requested · %@", pQuantity(requested)))
+                                    Text(shelfFormat("Picked · %@", pQuantity(pick.amount))).fontWeight(.semibold)
+                                } else if let requested {
+                                    Text(pQuantity(requested))
+                                } else {
+                                    Text(pTr("Quantity unresolved")).foregroundStyle(Theme.warning)
+                                }
+                            }
+                            .font(.subheadline).foregroundStyle(Theme.secondary).monospacedDigit()
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }.accessibilityIdentifier("checkoutReview.line.\(line.id)")
+                    }
                 }
             }
         }
     }
 
+    @ViewBuilder private func checkoutExclusion(_ restriction: String?) -> some View {
+        if let restriction {
+            Text(verbatim: restriction)
+                .font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     @ViewBuilder private func reviewSections(_ review: LedgerCheckoutReview) -> some View {
+        let restrictions = review.source.listExclusions
         let saved = pickup.journeys.first(where: { $0.id == review.source.id })
         let names = Dictionary(review.source.lines.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let isDraft = !review.lines.isEmpty
+        let missingDetails = review.source.basis.branch.isEmpty || review.source.basis.slot == nil
+        if isDraft {
+            Section {
+                ShopHeading(shopText("Your private draft"),
+                            detail: missingDetails
+                                ? shopText("You can add the store and time later, before checking the total.")
+                                : shopText("Check the quantities before saving. No order will be placed."),
+                            pose: .basket)
+            }.listRowInsets(EdgeInsets())
+        }
+        if !review.deferredLineIDs.isEmpty {
+            Section(ledgerText("Deferred to a later shop")) {
+                ForEach(review.source.lines.filter { review.deferredLineIDs.contains($0.id) }) { line in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: line.name)
+                        checkoutExclusion(restrictions[line.id])
+                    }
+                }
+            }
+        }
         if let previous = saved?.ledgerBasis {
             Section(pTr("Previously reviewed basis")) { basisSummary(previous) }
         }
-        Section(pTr("Reviewed checkout basis")) { basisSummary(review.source.basis) }
+        Section(shopText("Store and budget")) {
+            let basis = review.source.basis
+            if saved == nil && basis.branch.isEmpty && basis.slot == nil && basis.cap == nil &&
+                basis.knownFees == nil && basis.fixedReserve == nil && basis.retailerPreview == nil {
+                DisclosureGroup {
+                    basisSummary(basis)
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(shopFormat("%@ · Store and time not set", basis.mode.ledgerLabel)).font(.headline)
+                        Text(shopText("No spending cap · Fees unknown"))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("checkoutReview.optionalDetails")
+            } else {
+                basisSummary(basis)
+            }
+        }
         if !review.unreviewedPackLineIDs.isEmpty {
             Section {
                 Text(ledgerText("Earlier pack choices need a new review. Their purchased quantities and prices have not been reused."))
@@ -564,6 +691,7 @@ struct LedgerCheckoutEntry: View {
                             Text(verbatim: name).font(.headline)
                         }
                         needSummary(need)
+                        checkoutExclusion(restrictions[need.orderLineID])
                     }
                 }
             }
@@ -587,6 +715,11 @@ struct LedgerCheckoutEntry: View {
                     VStack(alignment: .leading, spacing: 5) {
                         LabeledContent(line.name, value: pQuantity(line.quantity))
                             .font(.headline).monospacedDigit()
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(Text(verbatim: line.name))
+                            .accessibilityValue(Text(verbatim: pQuantity(line.quantity)))
+                            .accessibilityIdentifier("checkoutReview.purchase." + line.id.uuidString)
+                        checkoutExclusion(restrictions[line.id])
                         if needs.count == 1, let only = needs.first, only.name == line.name,
                            only.amount == line.quantity, only.priority == .required {
                             Text(pTr("Required")).font(.subheadline).foregroundStyle(Theme.secondary)
@@ -606,17 +739,34 @@ struct LedgerCheckoutEntry: View {
                 Text(ledgerText("All list needs are covered by confirmed food at home. Save the plan, then review instructions for the cook."))
                 Button(ledgerText("Save use-at-home plan")) { Task { await apply(review) } }
                     .buttonStyle(PrimaryAction()).accessibilityIdentifier("ledgerSaveAtHomePlan")
-            } else {
+            } else if !pinNewDraft(review) {
                 if review.lines.isEmpty {
                     Text(ledgerText("Your list has no items to buy. Apply this review to clear the checkout copy."))
                 } else {
                     Text(shopText("Save a private copy, then check retailer prices. You place the order with the store."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
-                Button(pTr("Apply reviewed checkout copy")) { Task { await apply(review) } }.buttonStyle(PrimaryAction())
+                applyButton(review, saved: saved != nil)
             }
             Button(pTr("Cancel preview")) { self.review = nil }.frame(minHeight: 44)
         }
+    }
+
+    /// Keep warnings next to the action for changes to an existing checkout, an empty
+    /// basket, or an earlier pack choice that requires review.
+    private func pinNewDraft(_ review: LedgerCheckoutReview) -> Bool {
+        verticalSizeClass != .compact && typeSize < .accessibility3 && review.previousJourneyRevision == nil &&
+        !review.lines.isEmpty && review.unreviewedPackLineIDs.isEmpty &&
+        !pickup.journeys.contains(where: { $0.id == review.source.id })
+    }
+
+    private func applyButton(_ review: LedgerCheckoutReview, saved: Bool) -> some View {
+        let title = review.lines.isEmpty ? shopText("Clear checkout copy") :
+            (saved ? shopText("Update checkout copy") : shopText("Save private draft"))
+        return Button(title) { Task { await apply(review) } }
+            .buttonStyle(PrimaryAction(journal: true))
+            .disabled(pickup.hasPendingSave || ledger.hasPendingSave)
+            .accessibilityIdentifier("checkoutReview.save")
     }
 
     private func needSummary(_ need: AllocationNeed) -> some View {
@@ -649,20 +799,23 @@ struct LedgerCheckoutEntry: View {
 
     private func basisSummary(_ basis: ShopBasis) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(basis.branch.isEmpty ? pTr("Branch unknown · enter before evaluating checkout") : basis.branch)
+            Text(basis.branch.isEmpty ? ledgerText("Store not set") : basis.branch)
                 .font(.headline)
             Text(basis.mode.ledgerLabel)
             if let slot = basis.slot {
                 Text(ledgerDate(slot, zone: basis.timeZoneIdentifier))
             } else {
-                Text(pTr("Slot unknown · enter before evaluating checkout"))
-                LabeledContent(pTr("Time zone"), value: basis.timeZoneIdentifier)
+                Text(shopText("Time not set"))
+                let zone = TimeZone(identifier: basis.timeZoneIdentifier)
+                LabeledContent(pTr("Time zone"), value: zone?.localizedName(for: .generic, locale: .current) ?? basis.timeZoneIdentifier)
             }
             Divider()
             LabeledContent(pTr("Spending cap"), value: basis.cap.map(pMoney) ?? pTr("Not provided"))
                 .fontWeight(.semibold)
-            Text(basis.capScope.ledgerLabel + " · " + pTr(basis.capFirmness == .firm ? "Firm limit" : "Flexible limit"))
-                .foregroundStyle(Theme.secondary)
+            if basis.cap != nil {
+                Text(basis.capScope.ledgerLabel + " · " + pTr(basis.capFirmness == .firm ? "Firm limit" : "Flexible limit"))
+                    .foregroundStyle(Theme.secondary)
+            }
             LabeledContent(pTr("Known fees from the list"), value: basis.knownFees.map(pMoney) ?? pTr("Unresolved"))
             LabeledContent(pTr("Fixed reserve from the list"), value: basis.fixedReserve.map(pMoney) ?? pTr("Not provided"))
             if let preview = basis.retailerPreview {
@@ -680,6 +833,9 @@ struct LedgerCheckoutEntry: View {
     }
 
     @MainActor private func prepare() async {
+        guard !processingReview else { return }
+        processingReview = true
+        defer { processingReview = false }
         await pickup.load()
         guard sourceIsCurrent, let shop = ledger.shop else { return }
         missingLineID = nil
@@ -709,6 +865,13 @@ struct LedgerCheckoutEntry: View {
                 shop.belongsInCurrentBasket(line) && !unmeasured.contains(line.id) &&
                     (try? shop.quantity(forLineID: line.id)) == nil
             }?.id
+            if let missingLineID, let line = shop.lines.first(where: { $0.id == missingLineID }),
+               let source = editableAmount(line, shop: shop) {
+                correcting = source
+                self.missingLineID = nil
+                error = nil
+                return
+            }
             error = missingLineID == nil
                 ? pTr("Review quantities, units and named portions. Unknown or overallocated amounts have not been replaced with zero.")
                 : nil
@@ -717,13 +880,19 @@ struct LedgerCheckoutEntry: View {
         } catch { self.error = pTr("Review quantities, units and named portions. Unknown or overallocated amounts have not been replaced with zero.") }
     }
     @MainActor private func apply(_ review: LedgerCheckoutReview) async {
-        guard sourceIsCurrent else { return }
+        guard !processingReview, sourceIsCurrent else { return }
+        processingReview = true
+        defer { processingReview = false }
         do {
             if try await LedgerCheckoutAdapter.apply(review, ledger: ledger, pickup: pickup), sourceIsCurrent {
                 self.review = nil
                 opened = true
                 error = nil
-            } else { error = pickup.error }
+            } else {
+                // PickupSaveStatus owns retry and discard. Do not leave its error
+                // copied in local state after either action.
+                error = pickup.error == nil ? pTr("Check the amounts and units. Your saved pickup has not changed.") : nil
+            }
         } catch LedgerCheckoutError.staleSource {
             self.review = nil; self.error = pTr("The shopping list or its store, budget or purposes changed after this review. Review the current source again.")
         } catch {

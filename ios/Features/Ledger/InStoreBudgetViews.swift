@@ -4,11 +4,13 @@ import SwiftUI
 struct InStoreBudgetSummary: View {
     let shop: ShoppingLedger
     let subtotal: PickedCartSubtotal
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if subtotal.picked > subtotal.priced {
-                Text(shelfFormat("Unpriced picks · %lld", Int64(subtotal.picked - subtotal.priced)))
+                Text(verbatim: missingTotals)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     .fontWeight(.semibold).foregroundStyle(Theme.warning)
             }
             if let cap = shop.basis.cap {
@@ -23,6 +25,19 @@ struct InStoreBudgetSummary: View {
         }
         .font(.footnote).monospacedDigit().foregroundStyle(Theme.secondary)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var missingTotals: String {
+        let count = subtotal.picked - subtotal.priced
+        if count == 1, let grocery = shop.inStorePickedLines.first(where: {
+            shop.priceForCurrentPick(lineID: $0.id)?.includedTotal == nil
+        }) {
+            if shop.priceForCurrentPick(lineID: grocery.id)?.total != nil {
+                return shopFormat("Confirm total · %@", grocery.name)
+            }
+            return shopFormat("Missing total · %@", grocery.name)
+        }
+        return shopFormat("Excluded from subtotal · %lld", Int64(count))
     }
 
     private var knownFees: Money? {

@@ -19,8 +19,8 @@ import XCTest
         tap(app.buttons["ledgerReviewImport"]); tap(app.buttons["ledgerCommitImport"])
         shopRoot()
         tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"])
-        let apply = app.buttons["Apply reviewed checkout copy"]
+        tap(app.buttons["checkoutReview.prepare"])
+        let apply = app.buttons["checkoutReview.save"]
         reveal(apply)
         // XCTest can report a partly clipped row as hittable and tap its edge.
         // Scroll the action's center above the bottom tab bar before applying.
@@ -355,6 +355,36 @@ import XCTest
         assertText("5 units")
         assertText("Market confirmation ABC-51")
         XCTAssertFalse(app.buttons["pickup.amendment.open"].exists)
+    }
+
+    func testCancellationOfLastOrderLineAllowsUndoAndLeavesNoEmptyOfferRoute() {
+        freezeReviewedPickup()
+        tap(app.buttons["I placed this order"])
+        tap(app.buttons["pickup.amendment.open"])
+        let edit = app.buttons["Edit wraps"]
+        let remove = app.buttons["Remove from the amended order"]
+        tap(edit)
+        tap(remove)
+        let undo = app.buttons["pickup.amendment.undoRemoval"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 8))
+        XCTAssertEqual(undo.label, "Undo removal of wraps")
+        capture("Shop - Undo removing the last ordered item")
+        tap(undo)
+        XCTAssertTrue(edit.waitForExistence(timeout: 8))
+        XCTAssertFalse(undo.exists)
+        tap(edit)
+        tap(remove)
+        fill("Market cancellation DEF-52", into: "pickup.amendment.reference")
+        tap(app.buttons["pickup.amendment.preview"])
+        let confirm = app.buttons["pickup.amendment.confirm"]
+        tap(confirm)
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 10))
+        back(to: "Record what came home")
+        assertText("All ordered items were cancelled.")
+        XCTAssertFalse(app.buttons["Review a store offer"].exists)
+        XCTAssertFalse(app.buttons["pickup.offer.new"].exists)
+        XCTAssertTrue(app.buttons["Close the pickup"].exists)
+        capture("Shop - Order cancelled without a new offer")
     }
 
     func testSavedOfferReopensAndUpdatesResponseAfterRestart() throws {
