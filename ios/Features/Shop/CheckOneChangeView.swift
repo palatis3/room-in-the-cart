@@ -269,11 +269,22 @@ struct SavedCheckoutChangeView: View {
 private struct OneChangeEvidence: View {
     let proof: LedgerCheckoutChange
     let comparison: CheckoutComparison
+    @Environment(\.locale) private var locale
+
     var body: some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 Text(verbatim: proof.name).marketJournalTitle(.title2)
-                Text(verbatim: proof.basis.branch).font(.headline)
+                let branch = Text(verbatim: proof.basis.branch).font(.headline)
+                if let evidence = proof.basis.retailerPreview {
+                    let source = Text(verbatim: evidence.source).font(.subheadline).foregroundStyle(Theme.secondary)
+                    ShopValuePair {
+                        branch
+                        source
+                    }
+                } else {
+                    branch
+                }
                 Divider()
                 if let delta = comparison.change {
                     VStack(alignment: .leading, spacing: 3) {
@@ -297,22 +308,38 @@ private struct OneChangeEvidence: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .shopPaper().listRowInsets(EdgeInsets())
+        }
+        Section {
+            // Show both totals and their relationship to the same cap together.
+            observation(changeText("Before this change"), proof.before, result: comparison.before)
+            observation(changeText("After this change"), proof.after, result: comparison.after)
+        }
+        Section {
             VStack(alignment: .leading, spacing: 5) {
                 if let evidence = proof.basis.retailerPreview {
-                    Text(verbatim: evidence.source).fontWeight(.semibold)
-                    LabeledContent(pTr("Observed"), value: ledgerDate(evidence.capturedAt, zone: proof.basis.timeZoneIdentifier))
+                    LabeledContent(pTr("Observed"), value: previewDate(evidence.capturedAt))
                 }
-                Text(proof.basis.slot.map { ledgerDate($0, zone: proof.basis.timeZoneIdentifier) }
-                     ?? changeText("Same pickup slot, time unrecorded"))
+                if let slot = proof.basis.slot {
+                    LabeledContent(pTr("Pickup or delivery slot"), value: previewDate(slot))
+                } else {
+                    Text(changeText("Same pickup slot, time unrecorded"))
+                }
             }
             .font(.subheadline).foregroundStyle(Theme.secondary)
         }
-        observation(changeText("Before this change"), proof.before, result: comparison.before)
-        observation(changeText("After this change"), proof.after, result: comparison.after)
+    }
+
+    private func previewDate(_ date: Date) -> String {
+        let identifier = proof.basis.timeZoneIdentifier
+        guard let zone = TimeZone(identifier: identifier) else { return ledgerDate(date, zone: identifier) }
+        let style = Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, timeZone: zone)
+        let name = zone.localizedName(for: zone.isDaylightSavingTime(for: date) ? .daylightSaving : .standard, locale: locale)
+        return style.format(date) + " · " + (name ?? identifier)
     }
 
     private func observation(_ title: String, _ observation: LedgerCheckoutChange.Observation, result: CheckoutResult) -> some View {
-        Section {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).marketJournalTitle(.title3).accessibilityAddTraits(.isHeader)
             if observation.confirmedTotal != nil {
                 PickupResultView(result: result)
             } else {
@@ -329,8 +356,7 @@ private struct OneChangeEvidence: View {
             Text(observation.includesAllCharges ? changeText("All items, fees, discounts, tax and deposits")
                  : changeText("Included charges have not been confirmed."))
                 .font(.footnote).foregroundStyle(observation.includesAllCharges ? Theme.secondary : Theme.warning)
-        } header: {
-            Text(title).marketJournalTitle(.title3)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

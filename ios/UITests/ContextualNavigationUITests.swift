@@ -90,15 +90,22 @@ import UIKit
         func verifyComparison() {
             assertText("North Market West")
             assertText("Retailer app")
+            let delta = element("oneChange.difference")
+            reveal(delta)
+            XCTAssertTrue(delta.label.contains("-$4.60") || (delta.value as? String)?.contains("-$4.60") == true, delta.debugDescription)
+            if app.frame.height >= 850 && app.frame.width >= 390 {
+                for total in ["$40.90", "$36.30"] {
+                    let value = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", total)).firstMatch
+                    XCTAssertTrue(value.exists && value.isHittable, "Both estimates should fit alongside the difference.")
+                }
+            }
             assertText("$40.90")
             assertText("$2.90")
             assertText("$36.30")
             assertText("$1.70")
-            let delta = element("oneChange.difference")
-            reveal(delta)
-            XCTAssertTrue(delta.label.contains("-$4.60") || (delta.value as? String)?.contains("-$4.60") == true, delta.debugDescription)
         }
         verifyComparison()
+        capture("Shop - See both retailer previews")
         tap(app.buttons["Cancel preview"])
         tap(element("oneChange.review"))
         tap(element("oneChange.save"))
@@ -110,6 +117,7 @@ import UIKit
         tap(shortcut)
         XCTAssertTrue(app.buttons["oneChange.savedReview"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["checkoutReview.prepare"].exists)
+        capture("Shop - Saved comparison before the first grocery")
         tap(element("oneChange.savedReview"))
         verifyComparison()
         capture("S01-reopened-private-change-evidence")

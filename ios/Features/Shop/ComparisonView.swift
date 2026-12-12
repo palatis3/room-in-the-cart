@@ -596,9 +596,9 @@ struct ComparisonView: View {
                         let limit = Text(message("Item spending limit: %@", moneyText(cap, locale: locale)))
                             .font(.subheadline).monospacedDigit()
                             .accessibilityIdentifier("comparisonItemLimit")
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 12) { currency; limit }.fixedSize()
-                            VStack(alignment: .leading, spacing: 4) { currency; limit }
+                        ShopValuePair(spread: false) {
+                            currency
+                            limit
                         }
                     } else {
                         currency
@@ -708,9 +708,9 @@ struct ComparisonView: View {
         return VStack(alignment: .leading, spacing: 4) {
             if let need = inputs.needed {
                 let total = Text(message("Total need: %@ %@", need.originalLiteral, need.unit.comparisonLabel(for: need.amount)))
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) { total.fixedSize(); Spacer(minLength: 0); scope.fixedSize() }
-                    VStack(alignment: .leading, spacing: 4) { total; scope }
+                ShopValuePair {
+                    total
+                    scope
                 }
                 if let stock = inputs.confirmedAtHome, stock.amount > .zero, let remaining = result.offerA.amountToBuy {
                     Text(shopFormat("Needed beyond what’s at home · %@", remainingQuantity(remaining)))
@@ -884,16 +884,9 @@ struct ComparisonView: View {
             .foregroundStyle(excluded ? Theme.secondary : result.totalCost == nil ? Theme.warning : Theme.ink)
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(verbatim: title).fontWeight(.medium).fixedSize()
-                        Spacer(minLength: 4)
-                        total.fixedSize()
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: title).fontWeight(.medium)
-                        total
-                    }
+                ShopValuePair {
+                    Text(verbatim: title).fontWeight(.medium)
+                    total
                 }
                 if excluded {
                     Label(shopText("Skipped for this trip"), systemImage: "minus.circle")
@@ -950,13 +943,9 @@ struct ComparisonView: View {
             let calculation = WholePackCalculation(count: packs, price: price)
             if let surplus {
                 let remainder = Text(surplus).font(.subheadline).monospacedDigit()
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        calculation.fixedSize()
-                        Spacer(minLength: 0)
-                        remainder.fixedSize()
-                    }
-                    VStack(alignment: .leading, spacing: 4) { calculation; remainder }
+                ShopValuePair {
+                    calculation
+                    remainder
                 }
             } else {
                 calculation
@@ -1029,7 +1018,9 @@ struct ComparisonView: View {
             if let purchased = result.purchasedText(in: model.draft.unit) { ComparisonMetric(purchased) }
             if let shortage = result.shortageText(in: model.draft.unit) { ComparisonMetric(shortage, style: .headline) }
             if let leftover = result.leftoverText(in: model.draft.unit) { ComparisonMetric(leftover) }
-            if let limitText = result.itemLimitText { ComparisonMetric(limitText, style: .headline) }
+            if let limitText = result.itemLimitText {
+                ComparisonMetric(limitText, style: .headline, id: result.offerID + "ItemLimit")
+            }
             if let ceiling = result.unitCeilingText { ComparisonMetric(ceiling) }
             ForEach(result.issues, id: \.self) { issue in
                 Label(issue.explanation, systemImage: "questionmark.circle")

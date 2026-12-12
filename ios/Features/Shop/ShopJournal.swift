@@ -176,6 +176,35 @@ struct ShopActionLabel: View {
     }
 }
 
+/// Keep the same two labels and their accessibility identities as the text
+/// grows. Stack the values when either would have to wrap to fit beside the other.
+struct ShopValuePair: Layout {
+    var spread = true
+
+    private func arrangement(for width: CGFloat?, subviews: Subviews) -> AnyLayout {
+        let gap: CGFloat = 12
+        let natural = subviews.reduce(CGFloat.zero) { $0 + $1.sizeThatFits(.unspecified).width }
+        let available = width ?? .infinity
+        if natural + gap > available {
+            return AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+        }
+        let spacing = spread && available.isFinite ? max(gap, available - natural) : gap
+        return AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: spacing))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let layout = arrangement(for: proposal.width, subviews: subviews)
+        var measurements = layout.makeCache(subviews: subviews)
+        return layout.sizeThatFits(proposal: proposal, subviews: subviews, cache: &measurements)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let layout = arrangement(for: bounds.width, subviews: subviews)
+        var measurements = layout.makeCache(subviews: subviews)
+        layout.placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &measurements)
+    }
+}
+
 /// An item may be partly in the cart and still have an outstanding amount.
 /// Only fully checked rows advance the progress rule. Both kinds resume a trip.
 struct ShopPickingProgress {

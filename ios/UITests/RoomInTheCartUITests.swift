@@ -2866,7 +2866,8 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertNoThrow(try auditAccessibility("Complete pack choice contrast", types: .contrast))
         XCTAssertNoThrow(try auditAccessibility("Complete pack choice remaining checks", types: .all.subtracting(.contrast)))
         assertKnownTotals()
-        let headroom = app.staticTexts["Room within the item limit: $26.00"]
+        let headroom = app.staticTexts["bItemLimit"]
+        XCTAssertEqual(headroom.label, "Room within the item limit: $26.00")
         reveal(headroom)
         positionPackBForAudit(headroom: headroom)
         screenshot("Scrolled-result-before-audit")
@@ -3007,7 +3008,7 @@ final class RoomInTheCartUITests: XCTestCase {
         let list = element("comparisonResultsScroll")
         XCTAssertTrue(list.exists, file: file, line: line)
         // A native swipe can carry the preceding pack facts under the navigation bar.
-        // When the lazy rows exist, position their measured group directly.
+        // Position the whole group using its measured bounds.
         if context == nil || !target.exists { reveal(target, file: file, line: line) }
         for _ in 0..<20 {
             let viewport = comparisonViewport
@@ -3019,19 +3020,9 @@ final class RoomInTheCartUITests: XCTestCase {
             if target.isHittable && context?.isHittable != false &&
                 viewport.insetBy(dx: -tolerance, dy: -tolerance).contains(frame) { return }
             guard frame.height <= viewport.height, frame.width <= viewport.width else { break }
-            // Keep the pack facts in view while bringing the choice into reach.
-            // Other rows can use the center of the results area.
-            let offset: CGFloat
-            // A ten-point drag can fall entirely within UIKit's pan threshold.
-            // Give a clipped pack room to clear the bar while retaining both rows.
-            let margin = min(28, (viewport.height - frame.height) / 2)
-            if context != nil && frame.maxY > viewport.maxY {
-                offset = viewport.maxY - frame.maxY - margin
-            } else if context != nil && frame.minY < viewport.minY {
-                offset = viewport.minY - frame.minY + margin
-            } else {
-                offset = viewport.midY - frame.midY
-            }
+            // Center both pack cards and the disclosure as one unit, including
+            // the price scope beneath it, clear of both bars.
+            let offset = viewport.midY - frame.midY
             let limit = viewport.height * 0.3
             let correction = min(limit, max(-limit, offset))
             guard correction != 0 else { break }

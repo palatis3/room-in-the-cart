@@ -648,6 +648,11 @@ struct ShopView: View {
                     ShopTripAction(shop: ledger.shop, progress: nil, openInStore: openInStore)
                 }
                 FamilyInboxContextLink()
+                // On the empty list, separate writing and dictation from the
+                // tools below. Populated lists already have a preview here.
+                if ledger.shop == nil && !typeSize.isAccessibilitySize {
+                    Divider().padding(.vertical, 6)
+                }
                 shopTools
                 if let saved = [ledger.savedAt, pickup.journeys.first?.savedAt, model.records.first?.savedAt].compactMap({ $0 }).max() {
                     Text(tr("Last local save") + " · " + saved.formatted(date: .abbreviated, time: .shortened))
