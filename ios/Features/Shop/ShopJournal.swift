@@ -22,6 +22,39 @@ extension View {
     func shopPaper(verticalInset: CGFloat = 14) -> some View {
         modifier(MarketJournalPaper(verticalInset: verticalInset))
     }
+
+    /// Keep the next grocery under the shopper's thumb while a write completes.
+    /// Show progress for slower saves without adding a row above the checklist.
+    func shoppingSaveProgress(_ saving: Bool) -> some View {
+        overlay(alignment: .top) {
+            if saving { ShoppingSaveProgress().allowsHitTesting(false) }
+        }
+    }
+}
+
+private struct ShoppingSaveProgress: View {
+    @State private var visible = false
+
+    var body: some View {
+        ProgressView()
+            .controlSize(.small)
+            .tint(Theme.action)
+            .padding(9)
+            .background(Theme.surface, in: Circle())
+            .overlay { Circle().strokeBorder(Theme.divider) }
+            .accessibilityLabel(ledgerText("Saving…"))
+            .accessibilityHidden(!visible)
+            .opacity(visible ? 1 : 0)
+            .task {
+                do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+                visible = true
+            }
+    }
+}
+
+extension LedgerModel {
+    /// A write has a pending snapshot during its normal success path, too.
+    var needsListSaveRecovery: Bool { error != nil || (hasPendingSave && !saving) }
 }
 
 /// Original Room in the Cart illustrations. Status and controls always stand on their own.

@@ -256,7 +256,7 @@ struct LedgerQuickGroceryEntry: View {
                     .allowsHitTesting(available)
             }
             if prominent, scene == .active, model.shop == nil || model.firstListStore == nil || model.sourceWorkspaceID == nil,
-               model.hasPendingSave || model.error != nil || model.saving {
+               model.needsListSaveRecovery {
                 LedgerSaveStatus(model: model)
             }
         }
@@ -290,8 +290,12 @@ private struct QuickGroceryField: View {
     @State private var loadFailed = false
     @State private var loadAttempt = 0
     private var currentDraft: QuickGroceryDraft? {
-        guard let draft, draft.shopID == model.shop?.id, draft.store === model.firstListStore else { return nil }
-        return draft
+        if let draft, draft.shopID == model.shop?.id, draft.store === model.firstListStore { return draft }
+        // Publishing the first grocery also publishes the new list ID. Never
+        // disable a focused text field for the frame between those two updates.
+        guard let next = submitted?.newListDraft, next.shopID == model.shop?.id,
+              next.store === model.firstListStore else { return nil }
+        return next
     }
     private var text: String { currentDraft?.text ?? "" }
     private struct DraftQuery: Hashable {
@@ -307,6 +311,7 @@ private struct QuickGroceryField: View {
         let wording: String
         let draft: QuickGroceryDraft
         let version: FirstListDraftVersion?
+        let newListDraft: QuickGroceryDraft?
     }
     @State private var submitted: Submission?
     @State private var receipt: Receipt?
@@ -891,7 +896,14 @@ private struct QuickGroceryField: View {
                     return
                 }
             }
-            submitted = Submission(preview: preview, wording: original, draft: draft, version: version)
+            let next: QuickGroceryDraft?
+            if selectedID == nil {
+                let key = LedgerStore.quickGroceryDraftOwner(persona: owner, shopID: preview.shopID)
+                next = try? QuickGroceryDraft(shopID: preview.shopID, store: draft.store, owner: key, record: nil)
+            } else {
+                next = nil
+            }
+            submitted = Submission(preview: preview, wording: original, draft: draft, version: version, newListDraft: next)
             if await model.addQuickGrocery(preview, selectedShopID: selectedID, workspaceID: workspaceID, quickDraft: version,
                 authorize: { authorize() && model.shop?.id == selectedID }) { finishCommittedEntry() }
         }
@@ -900,14 +912,9 @@ private struct QuickGroceryField: View {
     private func finishCommittedEntry(announce: Bool = true) {
         guard authorize(), let submission = submitted, let shop = model.shop, shop.id == submission.preview.shopID,
               shop.importBatches.contains(where: { $0.id == submission.preview.id && $0.undoneAt == nil }) else { return }
+        if let next = submission.newListDraft, currentDraft === next { draft = next }
         submitted = nil
         let preview = submission.preview
-        // A first add creates a new, previously unaddressable list. Keep Return
-        // focused on its empty field while SwiftUI switches the selected shop.
-        if submission.draft.shopID == nil, currentDraft == nil {
-            let key = LedgerStore.quickGroceryDraftOwner(persona: owner, shopID: shop.id)
-            draft = try? QuickGroceryDraft(shopID: shop.id, store: submission.draft.store, owner: key, record: nil)
-        }
         if submission.draft.version == submission.version && submission.draft.text == submission.wording {
             receipt = Receipt(batchID: preview.id, revisionID: shop.revisionID)
         }

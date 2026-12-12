@@ -228,6 +228,7 @@ struct InStoreShoppingView: View {
 
     var body: some View {
         currentShopContent
+            .shoppingSaveProgress(model.saving && model.error == nil)
             .onChange(of: scene) { _, phase in
                 if phase != .active { retirePickFeedback() }
             }
@@ -380,7 +381,7 @@ struct InStoreShoppingView: View {
         let packages = shop.itemPackages
         return ScrollViewReader { reader in
             JournalList(sectionSpacing: 10) {
-                if model.error != nil || model.hasPendingSave { LedgerSaveStatus(model: model) }
+                if model.needsListSaveRecovery { LedgerSaveStatus(model: model) }
                 if !filtering {
                     listAndStop(shop, remaining: visible.count, elsewhere: active.count - visible.count - outstanding.count,
                                 finished: active.isEmpty && pendingMatches.isEmpty && !basket.isEmpty)
@@ -1571,7 +1572,7 @@ private struct StoreOrderChecklist: View {
                     !$0.isTrashed && !$0.isHandled && !covered.contains($0.id) &&
                         ($0.isChecked || (shop.outcomeAtCurrentStop($0) == nil && $0.eligibleForStop(named: shop.currentStop.name)))
                 }.sorted { $0.originalOrder < $1.originalOrder }
-                if model.error != nil || model.hasPendingSave { LedgerSaveStatus(model: model) }
+                if model.needsListSaveRecovery { LedgerSaveStatus(model: model) }
                 if lines.isEmpty {
                     Text(shoppingText("No items left to pick."))
                 } else {
@@ -1606,6 +1607,7 @@ private struct StoreOrderChecklist: View {
             }
         }
         .listStyle(.plain)
+        .shoppingSaveProgress(model.saving && model.error == nil)
         .navigationTitle(shoppingText("Checklist in list order"))
         .navigationBarTitleDisplayMode(.inline)
     }

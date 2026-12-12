@@ -234,7 +234,7 @@ struct LedgerHomeView: View {
                                 namedListHeading(shop, count: count).buttonStyle(.borderless)
                             }
                         }
-                        if model.error != nil || model.hasPendingSave {
+                        if model.needsListSaveRecovery {
                             Section { LedgerSaveStatus(model: model).accessibilityFocused($focus, equals: .error) }
                         }
                         Section {
@@ -275,7 +275,7 @@ struct LedgerHomeView: View {
                                 ShopActionLabel(ledgerText("Recently checked, Handled and Trash"), systemImage: "clock.arrow.circlepath")
                             }.accessibilityIdentifier("ledgerHistory")
                         }
-                        if model.error == nil && !model.hasPendingSave {
+                        if !model.needsListSaveRecovery {
                             Section { LedgerSaveStatus(model: model).accessibilityFocused($focus, equals: .result) }
                         }
                     }.listStyle(.plain)
@@ -1153,7 +1153,7 @@ struct ShopGroceryPreview: View {
         let packages = shop.itemPackages
         let typedItemBatches = shop.directEntryBatchIDs
         VStack(alignment: .leading, spacing: 0) {
-            if model.error != nil || model.hasPendingSave {
+            if model.needsListSaveRecovery {
                 LedgerSaveStatus(model: model, showsLastSave: false)
             }
             if let recentRemoval, recentRemoval.item(in: model) != nil {

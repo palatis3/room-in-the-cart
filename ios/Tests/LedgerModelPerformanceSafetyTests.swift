@@ -275,6 +275,34 @@ import LocalStore
         XCTAssertEqual(review.status(for: model.shop, in: workspaceID), .stale)
     }
 
+    func testSaveRecoveryDoesNotInsertAListRowDuringANormalCheck() async throws {
+        let root = try directory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = LedgerModel(databaseURL: root.appendingPathComponent("ledger.sqlite"))
+        await model.open()
+        var list = ShoppingLedger(title: "Market")
+        let id = try list.addManualLine(name: "Pears", quantity: nil)
+        let original = list
+        let seeded = await model.change(key: "seed") {
+            $0.shops = [original]
+            $0.selectedShopID = original.id
+        }
+        XCTAssertTrue(seeded)
+        var checkedPendingSnapshot = false
+        let saved = await model.editShop(key: "check", shopID: original.id, authorize: {
+            if model.hasPendingSave {
+                checkedPendingSnapshot = true
+                XCTAssertTrue(model.saving)
+                XCTAssertFalse(model.needsListSaveRecovery)
+            }
+            return true
+        }) { try $0.setChecked(lineID: id, checked: true) }
+        XCTAssertTrue(saved)
+        XCTAssertTrue(checkedPendingSnapshot)
+        XCTAssertFalse(model.needsListSaveRecovery)
+        XCTAssertTrue(model.shop?.lines.first?.isChecked == true)
+    }
+
     func testPickupDetailsForeignSaveKeepsDraftPendingUntilExplicitReview() async throws {
         let directory = try directory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -302,10 +330,12 @@ import LocalStore
         }
         XCTAssertFalse(saved)
         XCTAssertTrue(model.hasPendingSave)
+        XCTAssertTrue(model.needsListSaveRecovery)
         XCTAssertEqual(review.status(for: model.shop, in: workspaceID), .editing)
         let retry = await model.retrySave()
         XCTAssertFalse(retry)
         XCTAssertTrue(model.hasPendingSave)
+        XCTAssertTrue(model.needsListSaveRecovery)
         await model.discardPendingSave()
         var latest = try XCTUnwrap(model.shop)
         XCTAssertEqual(review.status(for: latest, in: workspaceID), .stale)
@@ -319,6 +349,7 @@ import LocalStore
             try review.apply(draft, evidenceFor: draft.retailerTerms, to: &shop)
         }
         XCTAssertTrue(accepted)
+        XCTAssertFalse(model.needsListSaveRecovery)
         XCTAssertEqual(review.status(for: model.shop, in: workspaceID), .saved)
         XCTAssertEqual(model.shop?.basis.branch, "Lago")
         XCTAssertEqual(model.shop?.lines.map(\.name), ["Peppers"])

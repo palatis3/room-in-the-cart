@@ -680,6 +680,7 @@ struct ShopView: View {
                 .padding(.horizontal, 20).padding(.top, 16)
                 .padding(.bottom, showingMoreTools ? 44 : 16)
         }.accessibilityIdentifier("shopContentScroll")
+            .shoppingSaveProgress(ledger.saving && ledger.error == nil)
     }
 
     /// A draft or an in-store pick makes receipt entry useful. Neither is proof of purchase.
