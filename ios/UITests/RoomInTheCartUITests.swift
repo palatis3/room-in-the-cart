@@ -3293,11 +3293,12 @@ final class RoomInTheCartUITests: XCTestCase {
             let viewport = comparisonInputViewport()
             guard viewport.height > 44 else { break }
             let frame = field.exists ? field.frame : .zero
-            // AX5 can expose a whole Form row as one text-field element. For
-            // a center tap, keep a complete 44-point target on screen; tests
-            // tapping the edge of a price box still require its entire frame.
-            let tapArea = forCenteredTap ? frame.insetBy(dx: max(0, (frame.width - 44) / 2),
-                                                         dy: max(0, (frame.height - 44) / 2)) : frame
+            // At AX5 the field can include a multi-line caption. Reveal that
+            // whole row when it fits. Even a taller row needs 44 points of
+            // usable space around the actual tap above both pinned actions.
+            let centerOnly = forCenteredTap && frame.height > viewport.height
+            let tapArea = centerOnly ? frame.insetBy(dx: max(0, (frame.width - 44) / 2),
+                                                      dy: max(0, (frame.height - 44) / 2)) : frame
             if !frame.isEmpty, field.isHittable, viewport.contains(tapArea) { return }
             var dragArea = viewport.insetBy(dx: 12, dy: 4)
             if !frame.isEmpty {
@@ -3315,9 +3316,12 @@ final class RoomInTheCartUITests: XCTestCase {
     private func comparisonInputViewport() -> CGRect {
         let form = app.collectionViews.firstMatch
         var area = visibleFormArea(in: form.exists ? form.frame : app.frame)
-        let action = app.buttons.matching(NSPredicate(
-            format: "identifier IN %@ OR identifier BEGINSWITH %@", ["compare", "comparison.compareWhileEditing"], "comparison.next.")).firstMatch
-        if action.exists, action.isHittable {
+        // Review A only stacks above Compare at larger text sizes. A tap in
+        // that area submits a one-pack review instead of activating Pack B.
+        let identifiers = ["compare", "comparison.singlePack", "comparison.compareWhileEditing"]
+        let actions = app.buttons.matching(NSPredicate(
+            format: "identifier IN %@ OR identifier BEGINSWITH %@", identifiers, "comparison.next."))
+        for action in actions.allElementsBoundByIndex where action.isHittable {
             area.size.height = max(0, min(area.maxY, action.frame.minY) - area.minY)
         }
         return area

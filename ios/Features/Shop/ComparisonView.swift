@@ -252,11 +252,13 @@ struct ComparisonView: View {
             }
             .font(.headline)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .padding(.horizontal, 16).padding(.vertical, 6)
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.horizontal, 12)
+            .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }.buttonStyle(.plain).foregroundStyle(Theme.action)
             .accessibilityIdentifier("editComparison")
+            .padding(.horizontal, 16).padding(.vertical, 6)
     }
 
     private func revealEditorField(_ field: String?, with scroll: ScrollViewProxy) {
@@ -294,7 +296,7 @@ struct ComparisonView: View {
 
     private var editorActions: some View {
         let actions = typeSize >= .xxLarge
-            ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
+            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         // Removing a row above Pack B on the first keystroke can scroll its
         // focused field offscreen. Keep the choice outside the scrolling form.
         return actions {
@@ -640,9 +642,11 @@ struct ComparisonView: View {
                 }
                 resultDetails(result, inputs: inputs)
             }
-            .frame(maxWidth: 640, alignment: .leading)
+            // Keep the visible column within the scroll view even if a
+            // large-text label rounds its measured width up to the next pixel.
+            .frame(minWidth: 0, maxWidth: 640, alignment: .leading)
             .background(Theme.surface)
-            .frame(maxWidth: .infinity)
+            .frame(minWidth: 0, maxWidth: .infinity)
         }
         .workingSurface()
         .accessibilityIdentifier("comparisonResultsScroll")
