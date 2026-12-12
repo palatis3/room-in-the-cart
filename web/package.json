@@ -15,10 +15,10 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "fake-indexeddb": "6.2.8",
+    "fake-indexeddb": "6.2.9",
     "jsdom": "31.0.1",
-    "playwright-core": "1.65.1",
+    "playwright-core": "1.65.2",
     "typescript": "7.0.2",
-    "vite": "8.4.0"
+    "vite": "8.4.2"
   }
 }
