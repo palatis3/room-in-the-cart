@@ -266,6 +266,12 @@ struct ComparisonView: View {
                 .onChange(of: limitExpanded) { _, expanded in
                     if expanded { scroll.scrollTo("comparisonLimitEntry") }
                 }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                    guard scene == .active, let field = inputFocused else { return }
+                    // A price box near the lower edge can be partly behind Next
+                    // after UIKit makes room for just the keyboard.
+                    scroll.scrollTo(field == "itemCap" ? "comparisonLimitEntry" : "packField." + field, anchor: .center)
+                }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if let field = inputFocused {
                         editingBar(field: field, scroll: scroll)
@@ -294,11 +300,16 @@ struct ComparisonView: View {
                     model.draft.singlePack = true
                     updateResult()
                 } label: {
-                    Text(shopText("Pack A only"))
+                    Text(shopText("Review A only"))
                         .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.action)
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                        .padding(.horizontal, 12).padding(.vertical, 4)
+                        .frame(minWidth: 44, maxWidth: typeSize >= .xxLarge ? .infinity : nil, minHeight: 48)
+                        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.controlEdge) }
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel(shopText("Review Pack A only"))
                 .accessibilityIdentifier("comparison.singlePack")
             }
@@ -321,7 +332,7 @@ struct ComparisonView: View {
                         .textFieldStyle(WorkingInputStyle())
                         .focused($inputFocused, equals: "itemName").accessibilityIdentifier("itemName")
                         .frame(minHeight: 44)
-                }
+                }.id("packField.itemName")
                 entry(tr("Total amount needed"), text: $model.draft.needed, id: "needed")
                 unitPicker("Needed unit", selection: $model.draft.unit, id: "neededUnit")
                 GroceryCurrencyPicker(selection: $model.draft.currency)
@@ -499,6 +510,7 @@ struct ComparisonView: View {
                     .frame(minHeight: 44)
             } label: { Text(nameTitle) }
             .disclosureGroupStyle(LabeledFormDisclosureStyle(label: nameTitle, identifier: prefix + "PackName"))
+            .id("packField." + prefix + "Label")
             if let identity = priceIdentity {
                 let scope = PantryDigestScope(origin: priceAccess?.scope.origin ?? identity.actorID, identity: identity)
                 PackPaidPriceEditor(product: model.draft.item, currency: model.draft.currency, packLabel: label.wrappedValue, quantity: quantity,
@@ -711,11 +723,14 @@ struct ComparisonView: View {
                 }
             } else if case .one(let offer, let retained) = options, model.draft.setAsidePack != nil {
                 let name = packTitle(offer, fallback: tr(offer.id == inputs.offerA.id ? "Pack A" : "Pack B"))
-                comparisonLabel(message("Pack kept for this trip: %@", name), icon: "basket",
-                                id: "comparisonDecision").font(.title3.weight(.semibold))
+                comparisonLabel(shopFormat("You chose %@", name), icon: "checkmark.circle.fill",
+                                id: "comparisonDecision").font(.headline)
                 if let cost = retained.totalCost {
-                    Text(message("Item cost to buy enough: %@", moneyText(cost, locale: locale)))
-                        .font(.subheadline.weight(.semibold)).accessibilityIdentifier("comparison.singleTotal")
+                    let price = moneyText(cost, locale: locale)
+                    Text(verbatim: shopFormat("%@ today", price))
+                        .font(.title2.bold()).monospacedDigit()
+                        .accessibilityLabel(message("Item cost to buy enough: %@", price))
+                        .accessibilityIdentifier("comparison.singleTotal")
                 } else {
                     Text(tr("Cost unresolved")).font(.title3.weight(.semibold))
                 }

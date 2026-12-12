@@ -1060,14 +1060,16 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(firstGrocery.exists && firstGrocery.isHittable && buyingArea.contains(firstGrocery.frame),
                       "The first grocery must fit on screen within one ordinary scroll.")
         XCTAssertTrue(firstGrocery.label.localizedCaseInsensitiveContains(language == "en" ? "apple" : "manzana"))
+        if compact { screenshot("Shop - First Spanish grocery and department after one scroll") }
         let undo = app.buttons["ledgerUndoImport"]
         tapVisibleImportUndo(undo, expectedLabel: language == "en" ? "Undo last import · 2 entries" : "Deshacer la última importación · 2 entradas")
         XCTAssertTrue(undo.waitForNonExistence(timeout: 10))
         let shopTab = tabButton(language == "en" ? "Shop" : "Compras", symbol: "cart")
         XCTAssertTrue(shopTab.isSelected)
         let empty = app.staticTexts[language == "en" ? "Add your first grocery." : "Añade tu primer producto."]
-        reveal(empty)
-        XCTAssertTrue(empty.isHittable)
+        XCTAssertTrue(empty.wait(for: \.isHittable, toEqual: true, timeout: 8),
+                      "Undo should return to the empty list without scrolling past pickup settings.")
+        screenshot("Shop - Undo returns to the empty list")
         app.terminate()
         launch(language: language, region: region, reset: false, largeDark: language == "es")
         XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10))
@@ -1098,6 +1100,7 @@ final class RoomInTheCartUITests: XCTestCase {
             "ledgerUndoImport", "Undo last import · 2 entries")).firstMatch
         tapVisibleImportUndo(undo)
         XCTAssertTrue(undo.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(app.fullListGrocery(labeled: "Inspect Oats").wait(for: \.isHittable, toEqual: true, timeout: 8))
         XCTAssertTrue(tabButton("Shop", symbol: "cart").isSelected)
         app.terminate()
         launch(reset: false)
@@ -2047,13 +2050,13 @@ final class RoomInTheCartUITests: XCTestCase {
         assertContains("Item-only comparison")
     }
 
-    func testShopNextWalksThePackFieldsAndKeepingAConfirmsTheSameSavingsAfterReopening() {
-        launch()
-        openEmptyComparison()
+    private func enterTwoPacksWithNext(item: String, first: (String, String), second: (String, String)) {
         let name = comparisonInput("itemName")
         tap(name)
-        name.typeText("Tortillas")
-        for (id, literal) in [("needed", "12"), ("aQuantity", "6"), ("aPrice", "2"), ("bQuantity", "10"), ("bPrice", "2.60")] {
+        name.typeText(item)
+        XCTAssertEqual(name.value as? String, item)
+        for (id, literal) in [("needed", "12"), ("aQuantity", first.0), ("aPrice", first.1),
+                              ("bQuantity", second.0), ("bPrice", second.1)] {
             let next = app.buttons["comparison.next." + id]
             XCTAssertTrue(next.wait(for: \.isHittable, toEqual: true, timeout: 8))
             next.tap()
@@ -2069,6 +2072,12 @@ final class RoomInTheCartUITests: XCTestCase {
             }
             XCTAssertEqual(field.value as? String, literal)
         }
+    }
+
+    func testShopNextWalksThePackFieldsAndKeepingAConfirmsTheSameSavingsAfterReopening() {
+        launch()
+        openEmptyComparison()
+        enterTwoPacksWithNext(item: "Tortillas", first: ("6", "2"), second: ("10", "2.60"))
         screenshot("Shop - Pack total over the keyboard")
         tap(app.buttons["comparison.compareWhileEditing"])
         let summary = element("comparisonDecision")
@@ -2239,6 +2248,11 @@ final class RoomInTheCartUITests: XCTestCase {
         revealFullyInComparison(choices)
         choices.tap()
         app.buttons["Paquete B"].tap()
+        // The decision is above the picker, several screens away at AX5.
+        let results = element("comparisonResultsScroll")
+        for _ in 0..<12 where !checkout.exists || !checkout.isHittable {
+            results.swipeDown(velocity: .slow)
+        }
         revealFullyInComparison(checkout)
         XCTAssertTrue(checkout.label.contains("Paquete B"), checkout.label)
         let keptCost = element("comparison.singleTotal")
@@ -2247,6 +2261,7 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertFalse(element("comparisonCheckoutDifference").exists)
         XCTAssertFalse(unitPrice.exists)
         XCTAssertTrue(element("comparison.keptDifference").label.contains("Paquete A"))
+        screenshot("Shop - Spanish total for the chosen twelve pack")
 
     }
 
@@ -2773,7 +2788,11 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertNoThrow(try auditAccessibility("Complete repair shortcut contrast", types: .contrast))
         XCTAssertNoThrow(try auditAccessibility("Complete repair shortcut remaining checks", types: .all.subtracting(.contrast)))
         openEmptyComparison()
-        enterComparison(item: "Audit wraps", firstQuantity: "8", cap: "30", groupPackFields: true)
+        // Follow the visible Next actions instead of cycling the keyboard between each field.
+        enterTwoPacksWithNext(item: "Audit wraps", first: ("8", "3"), second: ("6", "2"))
+        dismissComparisonKeyboard("comparison.done.bPrice")
+        tap(app.buttons["comparisonItemLimitDisclosure"])
+        type([("itemCap", "30")])
         compare()
         // Cover both the initial viewport and the lower results after scrolling.
         screenshot("Initial-result-before-audit")
@@ -3043,15 +3062,14 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(value.isEmpty || value == "Item name" || value == "Nombre del artículo", "Fresh form must not contain seeded food: \(value)")
     }
 
-    private func enterComparison(item: String, firstQuantity: String?, cap: String? = nil, groupPackFields: Bool = false, omitPriceFor: String? = nil) {
+    private func enterComparison(item: String, firstQuantity: String?, cap: String? = nil, omitPriceFor: String? = nil) {
         type([("itemName", item)])
         type([("needed", "12")])
         for (prefix, quantity, price) in [("a", firstQuantity, "3"), ("b", "6", "2")] {
             var fields: [(id: String, text: String)] = []
             if let quantity { fields.append((prefix + "Quantity", quantity)) }
             if prefix != omitPriceFor { fields.append((prefix + "Price", price)) }
-            if groupPackFields { type(fields) }
-            else { for field in fields { type([field]) } }
+            for field in fields { type([field]) }
         }
         if let cap {
             tap(app.buttons["comparisonItemLimitDisclosure"])

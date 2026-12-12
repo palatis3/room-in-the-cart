@@ -82,7 +82,7 @@ struct LedgerHomeView: View {
     @State private var showingListOptions = false
     @State private var showingReuseOptions = false
     @State private var stapleRecallShopID: UUID?
-    private enum Focus: Hashable { case result, error, undo, line(UUID), amount(UUID) }
+    private enum Focus: Hashable { case result, error, undo, empty, line(UUID), amount(UUID) }
     @State private var editedAmountID: UUID?
     @State private var recentRemoval: RemovedGrocery?
     private enum SearchAnchor { case empty }
@@ -91,6 +91,7 @@ struct LedgerHomeView: View {
     @State private var submittedSearch = false
     @State private var quickReceiptBatch: UUID?
     @State private var undoReview: GroceryImportUndo?
+    @State private var undoneImportID: UUID?
     @State private var addedLine: UUID?
     @State private var returnToLine: UUID?
     @State private var checkCue: GroceryCheckCue?
@@ -282,6 +283,20 @@ struct LedgerHomeView: View {
                     .onChange(of: recentRemoval?.key) { _, key in
                         if let key { reader.scrollTo(key, anchor: .center) }
                     }
+                    .onChange(of: undoneImportID) { _, batch in
+                        guard let batch, model.search.isEmpty, scene == .active,
+                              shop.importBatches.contains(where: { $0.id == batch && $0.undoneAt != nil })
+                        else { return }
+                        // Removing rows above Undo can leave the shopper several screens
+                        // into pickup settings. Show the actual result of the change.
+                        if let first = groups.first(where: { !$0.lines.isEmpty })?.lines.first {
+                            reader.scrollTo(first.id, anchor: .center)
+                            if UIAccessibility.isVoiceOverRunning { focus = .line(first.id) }
+                        } else {
+                            reader.scrollTo(SearchAnchor.empty, anchor: .center)
+                            if UIAccessibility.isVoiceOverRunning { focus = .empty }
+                        }
+                    }
                     .onChange(of: submittedSearch) { _, _ in
                         guard !model.search.isEmpty else { return }
                         if let first = groups.first(where: { !$0.lines.isEmpty })?.lines.first {
@@ -397,11 +412,14 @@ struct LedgerHomeView: View {
 
     private func undoImport(_ request: GroceryImportUndo) {
         Task {
-            _ = await model.editShop(key: "undo-\(request.batchID)", shopID: request.shopID) { current in
+            let saved = await model.editShop(key: "undo-\(request.batchID)", shopID: request.shopID) { current in
                 guard model.workspace.selectedShopID == request.shopID else { throw LedgerError.stalePreview }
                 try request.apply(to: &current, workspaceID: model.sourceWorkspaceID, workspaceRevision: model.revision)
             }
-            focus = model.error == nil ? .result : .error
+            guard saved else { focus = .error; return }
+            if model.shop?.id == request.shopID, model.sourceWorkspaceID == request.workspaceID {
+                undoneImportID = request.batchID
+            }
         }
     }
 
@@ -432,6 +450,7 @@ struct LedgerHomeView: View {
                         ledgerText(model.search.isEmpty ? "Add your first grocery." : "No active items match your search."))
                         .foregroundStyle(Theme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityFocused($focus, equals: .empty)
                 }.id(SearchAnchor.empty)
             }
         } else {
@@ -886,8 +905,7 @@ struct LedgerHomeView: View {
                     else if next == nil { focus = .undo }
                 }
             } label: {
-                Image(systemName: review == nil ? "circle" : "arrow.uturn.backward.circle").font(.title2.weight(.regular))
-                    .foregroundStyle(Theme.controlEdge).frame(width: 44, height: 48).contentShape(Rectangle())
+                ShoppingCheckSymbol(checked: false, reviewing: review != nil)
             }
             .buttonStyle(.borderless).disabled(model.saving || model.hasPendingSave)
             .accessibilityLabel(review ?? ledgerFormat("Check %@", line.name))
@@ -966,6 +984,23 @@ struct LedgerHomeView: View {
     }
 }
 
+/// Keep the symbol inside the check button at the largest text sizes. The
+/// neighboring grocery name and the full touch target are independent of it.
+private struct ShoppingCheckSymbol: View {
+    let checked: Bool
+    let reviewing: Bool
+    @ScaledMetric(relativeTo: .title2) private var diameter: CGFloat = 22
+
+    var body: some View {
+        let size = min(diameter, 36)
+        Image(systemName: reviewing ? "arrow.uturn.backward.circle" : (checked ? "checkmark.circle.fill" : "circle"))
+            .resizable().scaledToFit()
+            .foregroundStyle(checked ? Theme.action : Theme.controlEdge)
+            .frame(width: size, height: size)
+            .frame(width: 44, height: 48).contentShape(Rectangle())
+    }
+}
+
 struct ListCheckoutSource: Equatable {
     let workspace: UUID
     let generation: UUID
@@ -985,6 +1020,7 @@ struct ListCheckoutSource: Equatable {
 
 private struct ListCheckoutButton: View {
     @ObservedObject var ledger: LedgerModel
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var pickup: PickupModel
     let shopID: UUID
     let onReview: (ListCheckoutSource) -> Void
@@ -1006,12 +1042,23 @@ private struct ListCheckoutButton: View {
                       !ledger.saving, !ledger.hasPendingSave else { return }
                 onReview(source)
             } label: {
-                Label(tr("Review checkout"), systemImage: "list.clipboard")
-                    .font(.subheadline.weight(.semibold))
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+                Group {
+                    if typeSize.isAccessibilitySize {
+                        Text(tr("Review checkout"))
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(Theme.action)
+                            .padding(.horizontal, 8).padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.controlEdge) }
+                    } else {
+                        Label(tr("Review checkout"), systemImage: "list.clipboard")
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                }
+                .font(.subheadline.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
             .disabled(ledger.saving || ledger.hasPendingSave || !pickup.canEditPrivateShoppingList(shopID))
@@ -1197,9 +1244,7 @@ struct ShopGroceryPreview: View {
                                 }
                             }
                         } label: {
-                            Image(systemName: review != nil ? "arrow.uturn.backward.circle" : (line.isChecked ? "checkmark.circle.fill" : "circle")).font(.title2)
-                                .foregroundStyle(line.isChecked ? Theme.action : Theme.controlEdge)
-                                .frame(width: 44, height: 48).contentShape(Rectangle())
+                            ShoppingCheckSymbol(checked: line.isChecked, reviewing: review != nil)
                         }.accessibilityLabel(review ?? (line.isChecked ? shoppingFormat("Uncheck %@", line.name) : ledgerFormat("Check %@", line.name)))
                             .accessibilityValue([outcome, line.hasPartialTripPick ? shop.tripAmountLabel(line, measure: measure) : nil].compactMap { $0 }.joined(separator: ", "))
                             .accessibilityAddTraits(line.isChecked ? .isSelected : [])

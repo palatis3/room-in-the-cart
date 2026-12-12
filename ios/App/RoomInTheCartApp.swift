@@ -512,7 +512,6 @@ struct ShopView: View {
     @State private var inStoreShop: InStoreSelection?
     @State private var shopWithListLink: UUID?
     private static let moreToolsID = "shop.moreTools"
-    private static let toolsEndID = "shop.toolsEnd"
     private static let householdSettingsID = "shop.familySharing"
     @State private var settingsEntry: SettingsEntry?
     @State private var showingMoreTools = false
@@ -537,20 +536,18 @@ struct ShopView: View {
         VStack(spacing: 0) {
             // Keep scrolled actions outside the native navigation bar’s accessibility bounds.
             Theme.canvas.frame(height: 1).accessibilityHidden(true)
-            GeometryReader { viewport in
-                ScrollViewReader { reader in
-                    shopContent
-                        .onChange(of: expandedToolsHeight) { previous, height in
-                            guard previous == 0, height > 0 else { return }
-                            if typeSize.isAccessibilitySize {
-                                reader.scrollTo(Self.householdSettingsID, anchor: .center)
-                            } else if height > viewport.size.height {
-                                reader.scrollTo(Self.moreToolsID, anchor: .top)
-                            } else {
-                                reader.scrollTo(Self.toolsEndID, anchor: .bottom)
-                            }
+            ScrollViewReader { reader in
+                shopContent
+                    .onChange(of: expandedToolsHeight) { previous, height in
+                        guard previous == 0, height > 0 else { return }
+                        // Start at the disclosure so the first tools and the
+                        // way back stay together, even with a short panel.
+                        if typeSize.isAccessibilitySize {
+                            reader.scrollTo(Self.householdSettingsID, anchor: .center)
+                        } else {
+                            reader.scrollTo(Self.moreToolsID, anchor: .top)
                         }
-                }
+                    }
             }
             .clipped()
             // Reserve space above bottom navigation while the scroll view
@@ -678,7 +675,7 @@ struct ShopView: View {
             }.frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 20).padding(.top, 16)
-                .padding(.bottom, showingMoreTools ? 44 : 16)
+                .padding(.bottom, showingMoreTools ? 96 : 16)
         }.accessibilityIdentifier("shopContentScroll")
             .shoppingSaveProgress(ledger.saving && ledger.error == nil)
     }
@@ -790,9 +787,6 @@ struct ShopView: View {
         .padding(.horizontal, 12)
         .background { toolPanelBackground }
         .buttonStyle(.plain)
-        // Leave room above the tab bar when the whole expanded panel fits.
-        .padding(.bottom, 20)
-        .id(Self.toolsEndID)
     }
 
     private var toolPanelBackground: some View {

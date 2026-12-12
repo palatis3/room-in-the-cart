@@ -205,6 +205,8 @@ struct InStoreShoppingView: View {
     @State private var searchPosition: AislePosition?
     @State private var returnPosition: AislePosition?
     @State private var aisleHeight: CGFloat = 0
+    @State private var aisleTop: CGFloat = 0
+    @State private var subtotalTop: CGFloat = 0
     @State private var pickedRowInView: UUID?
     @State private var viewportAnchor: Focus?
     @FocusState private var editingSearch: Bool
@@ -441,6 +443,11 @@ struct InStoreShoppingView: View {
                     Section {
                         ForEach(picked) { line in
                             pickedRow(line, in: shop, filtering: filtering, packages: packages[line.id] ?? [], hit: matches?[line.id])
+                                .background {
+                                    if !inlineSubtotal, line.id == picked.first?.id {
+                                        pickedVisibility(for: line.id)
+                                    }
+                                }
                         }
                     } header: {
                         aisleHeading(filtering ? shelfText("In your basket") : shoppingText("Picked items"),
@@ -465,8 +472,9 @@ struct InStoreShoppingView: View {
             }
             .listStyle(.plain)
             .accessibilityIdentifier(filtering ? "inStoreSearchResults" : "inStoreAisle")
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
-                if !filtering { aisleHeight = height }
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                aisleTop = frame.minY
+                if !filtering { aisleHeight = frame.height }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if filtering {
@@ -479,6 +487,7 @@ struct InStoreShoppingView: View {
                     }
                 }
             }
+            .coordinateSpace(name: "shoppingAisles")
             .onAppear {
                 if !filtering, let position = returnPosition {
                     reader.scrollTo(position.row, anchor: position.anchor)
@@ -520,20 +529,11 @@ struct InStoreShoppingView: View {
                         subtotalSummary(shop, picks: picked, reader: reader)
                             .padding(.horizontal).padding(.vertical, 7).background(Theme.surface)
                             .overlay(alignment: .top) { Divider() }
-                            .background(TripRowPosition(row: .subtotal))
+                            .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { top in
+                                subtotalTop = top
+                            }
                     }
                 }
-            }
-            .coordinateSpace(name: "shoppingAisles")
-            .onPreferenceChange(TripVisibleRows.self) { rows in
-                // Compare the row to the actual pinned total, whose height changes
-                // with the price warnings, list budget, language and text size.
-                let visible = picked.first.flatMap { first -> UUID? in
-                    guard let frame = rows[.picked(first.id)], let total = rows[.subtotal],
-                          frame.minY >= 44, frame.maxY <= total.minY else { return nil }
-                    return first.id
-                }
-                if pickedRowInView != visible { pickedRowInView = visible }
             }
             .onChange(of: pendingFocus) { _, target in
                 guard let target, filtering == searching, scene == .active, authorize(),
@@ -1367,6 +1367,27 @@ struct InStoreShoppingView: View {
         .background(TripRowPosition(row: .picked(line.id)))
         .id(Focus.picked(line.id))
         .buttonStyle(.borderless)
+    }
+
+    /// List rows and safe-area insets can live in separate hosting views.
+    /// Watch only the jump target and publish changes when it crosses an edge.
+    private func pickedVisibility(for id: UUID) -> some View {
+        let top = aisleTop + 44
+        let bottom = subtotalTop
+        return Color.clear
+            .allowsHitTesting(false)
+            .accessibilityRepresentation { EmptyView() }
+            .onGeometryChange(for: Bool.self) { geometry in
+                let bounds = geometry.frame(in: .global)
+                return !bounds.isEmpty && bounds.minY >= top && bounds.maxY <= bottom
+            } action: { visible in
+                if visible {
+                    pickedRowInView = id
+                } else if pickedRowInView == id {
+                    pickedRowInView = nil
+                }
+            }
+            .onDisappear { if pickedRowInView == id { pickedRowInView = nil } }
     }
 
     private func pickedValue(_ line: ShoppingLine, amount: String? = nil, price: String) -> String {

@@ -1990,23 +1990,6 @@
         }
       }
     },
-    "Pack A only": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pack A only"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solo paquete A"
-          }
-        }
-      }
-    },
     "Packed · %lld of %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -2513,6 +2496,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reutilizar"
+          }
+        }
+      }
+    },
+    "Review A only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review A only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar solo A"
           }
         }
       }
@@ -3516,6 +3516,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ambos pueden marcar los productos seleccionados como recogidos. Tú te encargas del pago."
+          }
+        }
+      }
+    },
+    "You chose %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You chose %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegiste %@"
           }
         }
       }

@@ -950,10 +950,16 @@ struct LedgerDepartmentPicker: View {
                     .font(.body).foregroundStyle(Theme.action)
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             } else {
-                Label(department.isEmpty ? quickGroceryText("Set department") : department, systemImage: "chevron.up.chevron.down")
-                    .font(.footnote)
-                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                        .accessibilityHidden(true)
+                    Text(verbatim: department.isEmpty ? quickGroceryText("Set department") : department)
+                        .multilineTextAlignment(.leading).lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.footnote)
+                .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
             }
         }
         .buttonStyle(.borderless)
