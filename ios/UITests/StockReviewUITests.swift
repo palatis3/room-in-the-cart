@@ -167,9 +167,11 @@ import XCTest
         let nameField = app.textFields["Actual food or freezer batch"]
         tap(nameField); nameField.typeText(name)
         XCTAssertEqual(nameField.value as? String, name)
-        // Keep the adjacent fields in one editing session before reviewing the switch.
+        // Use the form's Next action. Scrolling with the keyboard open can
+        // leave the amount editor partly behind the navigation bar.
         let amountField = app.textFields["Confirmed usable amount"]
-        tap(amountField); amountField.typeText(amount)
+        nameField.typeText("\n")
+        amountField.typeText(amount)
         let done = app.buttons["Done"]
         XCTAssertTrue(done.waitForExistence(timeout: 5) && done.isHittable)
         done.tap()
