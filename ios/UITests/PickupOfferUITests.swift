@@ -43,7 +43,7 @@ import XCTest
             }
             field.typeText(value)
         }
-        tap(app.buttons["Done"])
+        tap(app.buttons["pickup.checkout.keyboardDone"])
         // End editing before checking the committed fields. XCTest previously
         // read an incomplete value while the failure screenshot showed the full
         // input. Each field is still entered once and checked exactly; no retyping.

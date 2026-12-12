@@ -19,7 +19,7 @@ import XCTest
         launch(reset: true)
         tap(app.buttons["openPickupList"]); tap(app.buttons["ledgerImport"])
         enter("2 wraps", field: app.textViews["ledgerImportText"])
-        finishEditing()
+        finishEditing(identifier: "Done")
         tap(app.buttons["ledgerReviewImport"])
         let addReviewedList = app.buttons["ledgerCommitImport"]
         XCTAssertTrue(addReviewedList.waitForExistence(timeout: 8))
@@ -122,8 +122,8 @@ import XCTest
         field.typeText(text)
         XCTAssertEqual(field.value as? String, text)
     }
-    private func finishEditing() {
-        let done = app.buttons["Done"]
+    private func finishEditing(identifier: String = "pickup.checkout.keyboardDone") {
+        let done = app.buttons[identifier]
         XCTAssertTrue(done.waitForExistence(timeout: 5) && done.isHittable)
         done.tap()
         XCTAssertTrue(done.waitForNonExistence(timeout: 5))

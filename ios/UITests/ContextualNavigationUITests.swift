@@ -627,7 +627,7 @@ import UIKit
         let checkout = app.buttons["Review whole checkout"]
         XCTAssertTrue(checkout.waitForExistence(timeout: 8), "Applying the reviewed copy should open the pickup")
         tap(checkout)
-        let done = app.buttons["Done"]
+        let done = app.buttons["pickup.checkout.keyboardDone"]
         enterCheckoutTerms([("Store", "Family market"), ("Branch", "Main branch"),
                             ("Pickup or delivery slot", "Tuesday 5 PM"), ("Source of these prices", "Retailer quote"),
                             ("Spending cap (USD)", "38")], above: done)
@@ -685,7 +685,7 @@ import UIKit
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
         shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["checkoutReview.prepare"])
         tap(app.buttons["checkoutReview.save"]); tap(app.buttons["Review whole checkout"])
-        let done = app.buttons["Done"]
+        let done = app.buttons["pickup.checkout.keyboardDone"]
         enterCheckoutTerms([("Store", "Market"), ("Branch", "West branch"),
                             ("Pickup or delivery slot", "Tuesday 5 PM")], above: done)
         replaceRetailerField(app.textFields["Source of these prices"], with: "West checkout", above: done)
@@ -704,10 +704,10 @@ import UIKit
         }
         saveInclusiveTotal("37.20")
         assertText("Saved checkout result")
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"))
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "pickup.checkout.keyboardDone"))
 
         for _ in 0..<4 where !app.textFields["Branch"].isHittable { app.scrollForm(in: scrollableArea(), upward: false) }
-        replaceRetailerField(app.textFields["Branch"], with: "East")
+        replaceRetailerField(app.textFields["Branch"], with: "East", above: done)
         revealContent(save)
         XCTAssertFalse(save.isEnabled)
         tap(app.buttons["Replace pricing after review"])
@@ -724,7 +724,7 @@ import UIKit
         tap(app.buttons["Save reviewed checkout"])
         XCTAssertTrue(app.navigationBars["Review checkout changes"].waitForNonExistence(timeout: 8))
         assertText("Saved checkout result"); assertText("$39.05")
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"))
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "pickup.checkout.keyboardDone"))
         openHistoryDisclosure("checkout.earlierQuotes", label: "Earlier checkout quotes")
         assertText("Market · West branch"); assertText("West checkout"); assertText("$37.20")
         capture("S05-original-and-reviewed-replacement-checkout")
@@ -751,7 +751,7 @@ import UIKit
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
         shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["checkoutReview.prepare"])
         tap(app.buttons["checkoutReview.save"]); tap(app.buttons["Review whole checkout"])
-        let done = app.buttons["Done"]
+        let done = app.buttons["pickup.checkout.keyboardDone"]
         let terms = [("Store", "Family market"), ("Branch", "Main branch"),
                      ("Pickup or delivery slot", "Tuesday 5 PM"), ("Source of these prices", "Retailer quote"),
                      ("Spending cap (USD)", "38")]
@@ -782,6 +782,7 @@ import UIKit
         tap(element("checkout.weightReview"))
         tap(element("checkout.weightLine")); tap(app.buttons["apples"])
         func enterWeightTerms(rate: String, increment: String, replacing: Bool = false) {
+            let done = app.buttons["Done"]
             let price = app.textFields["checkout.weightRate"]
             let step = app.textFields["checkout.weightIncrement"]
             revealContent(price, above: done)
@@ -863,7 +864,7 @@ import UIKit
         assertText("Same commitments at both stores")
         capture("Checkout-direct-two-store-quotes")
         backOnce(from: "Two store trips", to: "Whole checkout")
-        let done = app.buttons["Done"]
+        let done = app.buttons["pickup.checkout.keyboardDone"]
         enterCheckoutTerms([("Store", "Family market"), ("Branch", "Main branch"),
                             ("Pickup or delivery slot", "Tuesday 5 PM"), ("Source of these prices", "Retailer preview")],
                            above: done)
@@ -1204,7 +1205,7 @@ import UIKit
             app.typeText(text)
             XCTAssertEqual(field.value as? String, text)
         }
-        let done = app.buttons["Done"]
+        let done = inputBar ?? app.buttons["Done"]
         if done.isHittable { done.tap() }
     }
     private func fill(_ text: String, into id: String, replacing: Bool = false, fieldType: XCUIElement.ElementType = .textField) {

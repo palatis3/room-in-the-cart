@@ -483,7 +483,7 @@ struct PickupCheckoutView: View {
             }
         }.navigationTitle(pTr("Whole checkout"))
         .scrollDismissesKeyboard(.interactively)
-        .keyboardDoneAction(visible: field != nil, title: pTr("Done")) { field = nil }
+        .keyboardDoneAction(visible: field != nil, title: pTr("Done"), identifier: "pickup.checkout.keyboardDone") { field = nil }
         .disabled(model.saving)
         .onAppear { populate() }
         .onChange(of: model.journey?.revision) { _, _ in

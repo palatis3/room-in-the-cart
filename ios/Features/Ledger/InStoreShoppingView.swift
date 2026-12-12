@@ -610,9 +610,19 @@ struct InStoreShoppingView: View {
                 Label(shoppingText("Checklist in list order"), systemImage: "checklist")
             }
         } label: {
-            Label(shoppingText("Jump to section"), systemImage: "list.bullet.indent")
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
+            HStack(spacing: 6) {
+                if typeSize.isAccessibilitySize {
+                    // Leave the pinned row's full width for the localized title.
+                    Text(shoppingText("Jump to section"))
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Label(shoppingText("Jump to section"), systemImage: "list.bullet.indent")
+                }
+            }
+            .foregroundStyle(Theme.action)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .disabled(groups.isEmpty && outstanding.isEmpty && picked.isEmpty)
         .accessibilityIdentifier("inStoreSectionIndex")

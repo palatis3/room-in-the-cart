@@ -4842,8 +4842,8 @@ import XCTest
             app.typeText(value)
             XCTAssertEqual(try field.snapshot().value as? String, value, name)
         }
-        tap(app.buttons["Done"])
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"),
+        tap(app.buttons["pickup.checkout.keyboardDone"])
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "pickup.checkout.keyboardDone"),
                       "Checkout fields must be committed before reviewing the retailer total")
         enableSwitch("Retailer total already includes all charges", diagnosticName: "Checkout-inclusive-switch")
         fill("3.00", into: "Inclusive total", requireDone: true)
@@ -5164,8 +5164,8 @@ import XCTest
             app.typeText(value)
             XCTAssertEqual(reviewedField(named: focused.identity, in: try app.snapshot())?.value as? String, value, name)
         }
-        tap(app.buttons["Done"])
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done", timeout: 5),
+        tap(app.buttons["pickup.checkout.keyboardDone"])
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "pickup.checkout.keyboardDone", timeout: 5),
                       "Done must leave the checkout unobscured and remove its input bar")
         assertText("Pricing details to preserve")
         assertText("Wraps")
@@ -5185,14 +5185,14 @@ import XCTest
         app.typeText("Retailer preview reviewed by shopper")
         XCTAssertEqual(reviewedField(named: focusedSource.identity, in: try app.snapshot())?.value as? String,
                        "Retailer preview reviewed by shopper", "Source of these prices")
-        tap(app.buttons["Done"])
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"),
+        tap(app.buttons["pickup.checkout.keyboardDone"])
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "pickup.checkout.keyboardDone"),
                       "Done must leave the checkout unobscured and remove its input bar")
         XCTAssertEqual(source.value as? String, "Retailer preview reviewed by shopper")
         enableSwitch("Retailer total already includes all charges")
         let total = app.textFields["Inclusive total"]
-        try fillReviewedFields([("Inclusive total", "3.00")])
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done", timeout: 10))
+        try fillReviewedFields([("Inclusive total", "3.00")], doneIdentifier: "pickup.checkout.keyboardDone")
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "pickup.checkout.keyboardDone", timeout: 10))
         XCTAssertEqual(try total.snapshot().value as? String, "3.00")
         func tapCheckoutAction(_ button: XCUIElement) throws {
             reveal(button)

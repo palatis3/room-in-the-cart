@@ -2021,7 +2021,7 @@ final class RoomInTheCartUITests: XCTestCase {
         openEmptyComparison()
         type([("itemName", "Fictional record to delete")])
         type([("needed", "2")])
-        tap(app.buttons["comparisonStockDisclosure"])
+        openComparisonDisclosure("comparisonStockDisclosure")
         type([("stock", "3")])
         compare()
         assertContains("No packs needed for this item.")
@@ -2470,7 +2470,7 @@ final class RoomInTheCartUITests: XCTestCase {
         firstPrice.typeText(XCUIKeyboardKey.delete.rawValue + "5")
         XCTAssertEqual(firstPrice.value as? String, "3.45")
         dismissComparisonKeyboard("comparison.done.aPrice")
-        tap(app.buttons["comparisonItemLimitDisclosure"])
+        openComparisonDisclosure("comparisonItemLimitDisclosure")
         type([("itemCap", "5.50")])
         compare()
 
@@ -2553,7 +2553,7 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertEqual(app.buttons["newComparison"].label, "Comparar precios por tamaño")
         openEmptyComparison()
         enterComparison(item: "Abuela’s tortillas", firstQuantity: "8")
-        tap(app.buttons["comparisonStockDisclosure"])
+        openComparisonDisclosure("comparisonStockDisclosure")
         type([("stock", "1 1/2")])
         compare()
         assertScope("Comparación de un solo artículo")
@@ -2875,7 +2875,7 @@ final class RoomInTheCartUITests: XCTestCase {
         // Follow the visible Next actions instead of cycling the keyboard between each field.
         enterTwoPacksWithNext(item: "Audit wraps", first: ("8", "3"), second: ("6", "2"))
         dismissComparisonKeyboard("comparison.done.bPrice")
-        tap(app.buttons["comparisonItemLimitDisclosure"])
+        openComparisonDisclosure("comparisonItemLimitDisclosure")
         type([("itemCap", "30")])
         compare()
         // Cover both the initial viewport and the lower results after scrolling.
@@ -3186,7 +3186,7 @@ final class RoomInTheCartUITests: XCTestCase {
             for field in fields { type([field]) }
         }
         if let cap {
-            tap(app.buttons["comparisonItemLimitDisclosure"])
+            openComparisonDisclosure("comparisonItemLimitDisclosure")
             type([("itemCap", cap)])
         }
     }
@@ -3329,6 +3329,22 @@ final class RoomInTheCartUITests: XCTestCase {
             area.size.height = max(0, min(area.maxY, action.frame.minY) - area.minY)
         }
         return area
+    }
+
+    private func openComparisonDisclosure(_ identifier: String) {
+        // A partially exposed disclosure can be hittable while its center is
+        // still behind Compare. Use the same visible region as the editors.
+        let disclosure = app.buttons[identifier]
+        revealComparisonInput(disclosure, scrollUpToFind: true)
+        let frame = disclosure.frame
+        XCTAssertTrue(comparisonInputViewport().contains(frame))
+        let collapsed = disclosure.value as? String
+        tapScreenCenter(of: frame)
+        let opened = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard let value = disclosure.value as? String else { return false }
+            return value != collapsed
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [opened], timeout: 5), .completed, identifier)
     }
 
     private func focusComparisonInput(_ field: XCUIElement) {

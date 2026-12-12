@@ -933,12 +933,20 @@ import XCTest
         continueAfterFailure = false
         openLongCurrentStop(largeSpanish: true)
         app.swipeUp()
+        // A tall cell can be hittable at one edge while its center is covered
+        // by the pinned section menu. Pick a visible grocery below that menu.
+        let index = app.buttons["inStoreSectionIndex"]
+        XCTAssertTrue(index.waitForExistence(timeout: 8))
+        let menuBottom = index.frame.maxY
+        let viewport = app.frame
         let checks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "inStoreCheck-"))
         guard let row = checks.allElementsBoundByIndex.first(where: {
-            $0.isHittable && $0.frame.midY > app.frame.height * 0.25 && $0.frame.midY < app.frame.height * 0.68
+            let frame = $0.frame
+            return frame.minY >= menuBottom && frame.midY < viewport.maxY - 44 && $0.isHittable
         }) else { return XCTFail("Expected a checkbox in the aisle viewport.") }
         let id = row.identifier
-        row.tap()
+        let nameBeforePicking = row.label
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let undo = app.buttons["inStoreReachableUndo"]
         XCTAssertTrue(undo.waitForExistence(timeout: 8))
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true AND enabled == true"), object: undo)
@@ -949,6 +957,7 @@ import XCTest
         add(evidence)
         let name = undo.label
         XCTAssertTrue(name.contains("Pasillo"), name)
+        XCTAssertTrue(name.contains(nameBeforePicking.replacingOccurrences(of: "Marcar ", with: "")), name)
         undo.tap()
         let restored = app.buttons[id]
         let visibleAgain = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: restored)
