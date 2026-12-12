@@ -585,28 +585,31 @@ import UIKit
             tap(element("ledgerCommitFacts"))
             XCTAssertTrue(app.navigationBars["Describe this pickup"].waitForNonExistence(timeout: 8))
         }
-        func enterFact(_ value: String, into id: String) {
+        func enterFacts(_ entries: [(String, String)]) {
             // A growing editor can expose both a caption and an input with
             // the same name. Scroll beside the fields and verify the input.
             let editors = [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]
-            let field = app.descendants(matching: .any).matching(NSPredicate(
-                format: "identifier == %@ AND elementType IN %@", id, editors)).element
             let done = app.buttons["ledgerFactsKeyboardDone"]
-            revealContent(field, above: done)
-            field.tap()
-            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), id)
-            field.typeText(value)
+            for (id, value) in entries {
+                let field = app.descendants(matching: .any).matching(NSPredicate(
+                    format: "identifier == %@ AND elementType IN %@", id, editors)).element
+                revealContent(field, above: done)
+                field.tap()
+                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), id)
+                field.typeText(value)
+                XCTAssertEqual(field.value as? String, value, id)
+            }
             XCTAssertTrue(done.waitForExistence(timeout: 5) && done.isHittable)
             done.tap()
             XCTAssertTrue(done.waitForNonExistence(timeout: 5))
-            XCTAssertEqual(field.value as? String, value, id)
         }
         openFacts()
-        enterFact("West Market", into: "ledgerBranch")
-        fill("2.40", into: "Known fees (USD, unknown if blank)")
+        enterFacts([("ledgerBranch", "West Market")])
         enableSwitch("Record a retailer preview")
-        fill("37.20", into: "Retailer total (USD, unknown if blank)")
-        enterFact("West retailer page", into: "Source of the retailer preview")
+        // Keep the keyboard open through the two amounts and their source.
+        enterFacts([("Known fees (USD, unknown if blank)", "2.40"),
+                    ("Retailer total (USD, unknown if blank)", "37.20"),
+                    ("Source of the retailer preview", "West retailer page")])
         tap(element("ledgerReviewFacts"))
         assertText("Retailer preview: $37.20")
         saveFacts()

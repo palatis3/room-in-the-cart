@@ -2846,6 +2846,10 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertEqual(shop.buttons["newComparison"].label, "Compare pack prices")
         if heading.exists {
             let headingFrame = heading.frame
+            let offline = shop.staticTexts["quickGrocery.firstDestination"]
+            XCTAssertTrue(offline.exists)
+            XCTAssertLessThanOrEqual(headingFrame.maxY, offline.frame.minY,
+                                     "The empty title must not claim the whole illustrated header.")
             let headerImages = shop.images.allElementsBoundByIndex.filter {
                 $0.frame.minY < headingFrame.maxY && $0.frame.maxY > headingFrame.minY
             }

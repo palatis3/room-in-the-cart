@@ -698,10 +698,13 @@ private struct QuickGroceryField: View {
     private var listHeading: some View {
         Group {
             if showsBrandedLink {
-                RestorableShoppingListLink { headingContent }
+                RestorableShoppingListLink { headingContent.contentShape(Rectangle()) }
                     .buttonStyle(.plain)
             } else {
+                // The empty list has no whole-card action. Keep the heading,
+                // privacy and offline messages on their own text bounds.
                 headingContent
+                    .accessibilityElement(children: .contain)
             }
         }
         // Remain mounted when the first add converts the title into a list link.
@@ -785,11 +788,11 @@ private struct QuickGroceryField: View {
         .padding(.horizontal, compact ? 0 : 14).padding(.vertical, compact ? 0 : 9)
         .background {
             if !compact {
-                LinearGradient(colors: [Theme.surface, Theme.selection], startPoint: .leading, endPoint: .trailing)
+                LinearGradient(colors: [Theme.surface, Theme.selection],
+                               startPoint: model.shop == nil ? .center : .leading, endPoint: .trailing)
                     .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
             }
         }
-        .contentShape(Rectangle())
     }
 
     private var keyboardAvailability: QuickGroceryKeyboardAvailability? {
