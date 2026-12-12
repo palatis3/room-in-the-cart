@@ -30,13 +30,17 @@ struct RequestPurchasesView: View {
                             reviewing = match
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(match.request.originalItem).font(.headline)
-                                if let author = match.request.authorAlias { Text(author) }
-                                Text(purchaseStatus(match.request.purchaseOutcome)).foregroundStyle(Theme.secondary)
+                                Text(verbatim: match.request.originalItem).font(Theme.editorialFont(.title3)).foregroundStyle(Theme.ink)
+                                if let author = match.request.authorAlias { Text(verbatim: author).font(.subheadline) }
+                                Text(purchaseStatus(match.request.purchaseOutcome)).font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.secondary)
                                 if inbox.supportsPurchaseAttribution {
                                     PurchaseAttributionLabels(request: match.request)
                                 }
                             }
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
                         .accessibilityIdentifier("purchase.request." + match.request.id)
                         .disabled(inbox.busy || model.busy || inbox.pending != nil || model.pending != nil)
@@ -187,18 +191,19 @@ private struct RequestPurchaseEditor: View {
     var body: some View {
         WorkingForm {
             Section(ht("Received request")) {
-                Text(match.request.originalItem).font(.headline).accessibilityIdentifier("purchase.review.original")
+                Text(verbatim: match.request.originalItem).marketJournalTitle(.title3).accessibilityIdentifier("purchase.review.original")
                 LabeledContent(ht("Requested by"), value: match.request.authorAlias ?? ht("Unknown"))
                 LabeledContent(ht("Quantity"), value: match.request.ownQuantity ?? ht("Unknown amount"))
                 LabeledContent(ht("Received"), value: householdTime(match.request.receivedAt))
             }
             Section(ht("Matched line in the placed order")) {
-                Text(match.line.name)
+                Text(verbatim: match.line.name).marketJournalTitle(.title3)
                 LabeledContent(ht("Whole packs"), value: match.line.packs?.formatted() ?? ht("Unknown"))
                 LabeledContent(ht("Placed revision"), value: match.placedRevision.formatted())
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
             }
             Section(ht("Current purchase status")) {
-                Text(purchaseStatus(match.request.purchaseOutcome))
+                Text(purchaseStatus(match.request.purchaseOutcome)).font(.headline)
                 if supportsAttribution { PurchaseAttributionLabels(request: match.request) }
             }
             if let review {
@@ -220,9 +225,11 @@ private struct RequestPurchaseEditor: View {
                         }.accessibilityIdentifier("purchase.buyer")
                     }
                     Text(ht("The requester will see the updated purchase status."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     Button(ht("Save reviewed status")) {
                         Task { await save(review.outcome, supportsAttribution && review == .bought ? purchaser : nil) }
-                    }.disabled(supportsAttribution && review == .bought && purchaser == nil)
+                    }.buttonStyle(PrimaryAction())
+                        .disabled(supportsAttribution && review == .bought && purchaser == nil)
                         .accessibilityIdentifier("purchase.save")
                     Button(ht("Change choice")) { self.review = nil }
                 }

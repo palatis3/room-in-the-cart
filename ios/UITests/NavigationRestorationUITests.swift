@@ -34,6 +34,164 @@ import XCTest
         capture("Market Journal - Records")
     }
 
+    func testShopLastCheckKeepsUnpricedBasketAvailableThroughRelaunchAndUndo() {
+        launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
+        let field = element("quickGrocery.name")
+        tap(field)
+        field.typeText("Pears\n")
+        XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
+        tap(app.buttons["quickGrocery.dismissKeyboard"])
+        XCTAssertTrue(app.buttons["shop.startPicking"].waitForExistence(timeout: 8))
+        tap(app.buttons["Check Pears"])
+        let review = app.buttons["shop.reviewBasket"]
+        XCTAssertTrue(review.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertFalse(app.buttons["shop.startPicking"].exists)
+        XCTAssertFalse(app.buttons["shop.resumePicking"].exists)
+        XCTAssertEqual(app.buttons.matching(identifier: "openPickupList").count, 1)
+        XCTAssertEqual(app.buttons.matching(identifier: "shop.receipts").count, 1)
+        capture("Shop - Last item checked")
+        review.tap()
+        let store = app.navigationBars["Shop in store"]
+        XCTAssertTrue(store.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["inStoreSubtotal"].wait(for: \.label, toEqual: "Picked subtotal unknown", timeout: 8))
+        capture("Shop - Basket without a price")
+        tap(store.buttons["Done"])
+        XCTAssertTrue(review.waitForExistence(timeout: 8))
+        app.terminate()
+        launch(reset: false)
+        XCTAssertTrue(review.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        tap(app.buttons["shop.undoCheck"])
+        XCTAssertTrue(app.buttons["shop.startPicking"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Check Pears"].exists)
+        XCTAssertFalse(review.exists)
+        XCTAssertFalse(app.buttons["shop.receipts"].exists, "Receipt history should be back under More shopping tools.")
+    }
+
+    func testShopReceiptHistoryOpensPrivateSetupWithoutCreatingFoodOrAList() {
+        launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
+        XCTAssertTrue(element("quickGrocery.name").waitForExistence(timeout: 8))
+        let receipts = app.shopToolButton("shop.receipts")
+        reveal(receipts)
+        XCTAssertEqual(receipts.label, "Receipt history")
+        receipts.tap()
+        XCTAssertTrue(app.navigationBars["Receipt history"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["No reviewed receipts on this iPhone yet."].waitForExistence(timeout: 10))
+        capture("Shop - Private receipts before setup")
+        tap(app.navigationBars.firstMatch.buttons.firstMatch)
+        XCTAssertTrue(element("quickGrocery.firstDestination").waitForExistence(timeout: 8))
+        tap(app.tabBars.buttons["Pantry"])
+        XCTAssertTrue(app.buttons["pantry.setup.firstFood"].waitForExistence(timeout: 8))
+    }
+
+    func testShopMissingAmountUpdatesListBeforeSavingAPrivateDraftAndPromotesReceiptHistory() {
+        launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
+        tap(app.buttons["shop.addFirstList"])
+        let editor = app.textViews["ledgerImportText"]
+        tap(editor)
+        editor.typeText("2 wraps\nMilk")
+        tap(app.buttons["ledgerReviewImport"])
+        tap(app.buttons["ledgerCommitImport"])
+        let checkout = app.buttons["ledger.reviewCheckout"]
+        XCTAssertTrue(checkout.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        tap(checkout)
+        let milk = app.buttons["Set amount for Milk"]
+        XCTAssertTrue(milk.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertEqual(milk.value as? String, "Saving updates this grocery on your shopping list.")
+        capture("Shop - Milk needs a quantity")
+        milk.tap()
+        let amount = app.textFields["Amount to buy"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 8))
+        let update = app.buttons["ledgerSaveContributionChanges"]
+        XCTAssertFalse(update.isEnabled)
+        tap(amount)
+        amount.typeText("1")
+        XCTAssertTrue(update.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        XCTAssertEqual(update.label, "Update shopping list")
+        capture("Shop - Update Milk on the shopping list")
+        update.tap()
+        XCTAssertTrue(amount.waitForNonExistence(timeout: 8))
+        XCTAssertFalse(milk.exists)
+        tap(app.buttons["checkoutReview.prepare"])
+        let save = app.buttons["checkoutReview.save"]
+        XCTAssertTrue(save.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(save.frame))
+        XCTAssertGreaterThanOrEqual(save.frame.height, 44)
+        XCTAssertEqual(save.label, "Save private draft")
+        XCTAssertTrue(app.staticTexts["No order will be placed."].exists)
+        capture("Shop - Saving a private draft")
+        for (name, expected) in [("wraps", "2 units"), ("Milk", "1 unit")] {
+            let row = app.descendants(matching: .any).matching(NSPredicate(
+                format: "identifier BEGINSWITH %@ AND label == %@", "checkoutReview.purchase.", name
+            )).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            XCTAssertEqual(row.value as? String, expected)
+            if app.frame.height >= 812 && app.frame.width >= 375 {
+                XCTAssertTrue(app.windows.firstMatch.frame.contains(row.frame))
+                XCTAssertGreaterThan(row.frame.height, 0)
+                XCTAssertLessThan(row.frame.maxY, save.frame.minY)
+            }
+        }
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Draft · no order placed"].waitForExistence(timeout: 10))
+        capture("Shop - Private pickup draft")
+        tap(app.buttons["ledger.closeCheckout"])
+        XCTAssertTrue(checkout.waitForExistence(timeout: 8))
+        let item = app.fullListGrocery(labeled: "Inspect Milk")
+        reveal(item)
+        XCTAssertTrue((item.value as? String)?.contains("1 item") == true)
+        tap(app.navigationBars["Shopping list"].buttons.firstMatch)
+        let receipts = app.buttons["shop.receipts"]
+        XCTAssertTrue(receipts.waitForExistence(timeout: 8))
+        reveal(receipts)
+        receipts.tap()
+        XCTAssertTrue(app.navigationBars["Receipt history"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["pantry.setup.apply"].waitForExistence(timeout: 10))
+        capture("Shop - Receipt privacy and reservations")
+        tap(app.navigationBars.firstMatch.buttons.firstMatch)
+        XCTAssertTrue(app.buttons["openPickupList"].waitForExistence(timeout: 8))
+    }
+
+    func testListCheckoutReviewReturnsToTheSameListWithoutApplyingTheCopy() {
+        launch(reset: true)
+        tap(app.tabBars.buttons["Shop"])
+        let field = element("quickGrocery.name")
+        tap(field)
+        for name in ["2 Pears", "4 Limes", "1 Milk"] {
+            field.typeText(name + "\n")
+            let saved = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@",
+                                                         "quickGrocery.undo", name)).firstMatch
+            XCTAssertTrue(saved.waitForExistence(timeout: 8))
+        }
+        tap(app.buttons["quickGrocery.dismissKeyboard"])
+        tap(app.buttons["openPickupList"])
+        let checkout = app.buttons["ledger.reviewCheckout"]
+        XCTAssertTrue(checkout.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        capture("Shop - Full list before review")
+        tap(checkout)
+        let review = app.buttons["checkoutReview.prepare"]
+        XCTAssertTrue(review.waitForExistence(timeout: 8))
+        capture("Shop - Check the list before copying")
+        tap(review)
+        let apply = app.buttons["checkoutReview.save"]
+        reveal(apply)
+        XCTAssertTrue(apply.isHittable)
+        capture("Shop - Unsaved checkout review")
+        tap(app.buttons["ledger.closeCheckout"])
+        XCTAssertTrue(checkout.waitForExistence(timeout: 8))
+        XCTAssertEqual(app.staticTexts["ledger.outstandingCount"].label, "3 to buy")
+        app.terminate()
+        launch(reset: false)
+        XCTAssertTrue(checkout.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["ledger.outstandingCount"].label, "3 to buy")
+        tap(checkout)
+        XCTAssertTrue(review.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Open saved checkout"].exists)
+        XCTAssertFalse(app.buttons["checkoutReview.save"].exists)
+    }
+
     func testShopPreviewOpensQuantityWithoutCheckingAndRestoresOnlyTheCheckedGrocery() {
         launch(reset: true)
         tap(app.tabBars.buttons["Shop"])
@@ -245,8 +403,8 @@ import XCTest
 
         func verifySubtotal() {
             let subtotal = app.staticTexts["inStoreSubtotal"]
-            XCTAssertTrue(subtotal.wait(for: \.label, toEqual: "$7.00 for 2 of 3 picked items", timeout: 8))
-            XCTAssertTrue(app.staticTexts["Unpriced picks · 1"].exists)
+            XCTAssertTrue(subtotal.wait(for: \.label, toEqual: "$7.00 · 2 of 3 prices included", timeout: 8))
+            XCTAssertTrue(app.staticTexts["Missing total · Milk"].exists)
         }
         verifySubtotal()
         app.terminate()
@@ -290,6 +448,10 @@ import XCTest
         tap(entry)
         entry.typeText("Pears\n")
         XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
+        entry.typeText("Limes\n")
+        let addedLimes = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@",
+                                                         "quickGrocery.undo", "Limes")).firstMatch
+        XCTAssertTrue(addedLimes.waitForExistence(timeout: 8))
         tap(app.buttons["quickGrocery.dismissKeyboard"])
         let inspect = app.buttons["Inspect Pears"]
         XCTAssertTrue(inspect.waitForExistence(timeout: 8))
@@ -318,8 +480,15 @@ import XCTest
         tap(app.buttons["ledgerInStore"])
         let tripRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                                                       "tripDetails-", "Pears")).firstMatch
-        tap(tripRow)
-        tap(app.buttons["tripPickPart"])
+        let partial = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+                                                      "tripPartShortcut-", "Pick part of Pears")).firstMatch
+        reveal(partial)
+        XCTAssertGreaterThanOrEqual(partial.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(partial.frame.height, 44)
+        XCTAssertTrue(tripRow.isHittable)
+        XCTAssertFalse(partial.frame.intersects(tripRow.frame))
+        capture("Shop - Pick part from the amount")
+        tap(partial)
         let picked = app.textFields["tripPartialAmount"]
         tap(picked)
         let guidance = app.staticTexts["tripPartialAmountGuidance"]
@@ -332,10 +501,21 @@ import XCTest
         let dismissKeyboard = app.buttons["tripPartKeyboardDone"]
         XCTAssertTrue(dismissKeyboard.waitForExistence(timeout: 5))
         XCTAssertEqual(dismissKeyboard.label, "Dismiss keyboard")
-        tap(dismissKeyboard)
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(picked.exists)
-        tap(app.buttons["tripSavePart"])
+        let savePick = app.buttons["tripSavePartAboveKeyboard"]
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: "tripSavePartAboveKeyboard"))
+        XCTAssertEqual(savePick.label, "Pick 1 item")
+        XCTAssertTrue(savePick.isEnabled)
+        capture("Shop - Confirm a partial pick above the keyboard")
+        tap(savePick)
+        XCTAssertTrue(picked.waitForNonExistence(timeout: 8))
+        let priceID = amountID.replacingOccurrences(of: "shop.editAmount-", with: "inStorePrice-")
+        let price = app.buttons[priceID]
+        if app.frame.height >= 850 {
+            XCTAssertTrue(price.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertTrue(app.buttons["inStore.jumpToBasket"].waitForNonExistence(timeout: 5),
+                          "Do not offer a jump to the fully visible picked grocery.")
+        }
+        capture("Shop - One picked and three to go")
         let store = app.navigationBars["Shop in store"]
         tap(store.buttons["Done"])
         tap(app.navigationBars["Shopping list"].buttons.firstMatch)
@@ -343,6 +523,9 @@ import XCTest
         reveal(inspect)
         let amount = inspect.value as? String ?? ""
         XCTAssertTrue(amount.contains("1") && amount.contains("3"), amount)
+        XCTAssertTrue(app.buttons["shop.resumePicking"].exists)
+        XCTAssertFalse(app.buttons["shop.startPicking"].exists)
+        XCTAssertFalse(app.buttons["shop.reviewBasket"].exists)
         let remainingReview = app.buttons["Review remaining amount for Pears"]
         XCTAssertTrue(remainingReview.exists)
         tap(remainingReview)
@@ -429,6 +612,11 @@ import XCTest
         tap(fruit)
         tap(app.buttons["Review removing this item"])
         tap(app.buttons["Move item to Trash"])
+        XCTAssertTrue(element("ledger.inTrash").waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["ledgerEditItemDetails"].exists)
+        XCTAssertFalse(app.buttons["ledgerEditQuantityAndNotes"].exists)
+        XCTAssertFalse(app.buttons["Review removing this item"].exists)
+        capture("Shop - Removed grocery can be restored")
         let back = app.navigationBars["Item details"].buttons.firstMatch
         XCTAssertTrue(back.wait(for: \.isHittable, toEqual: true, timeout: 8))
         back.tap()

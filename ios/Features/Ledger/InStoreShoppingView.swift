@@ -12,9 +12,9 @@ func shoppingFormat(_ key: String, _ values: CVarArg...) -> String {
 func pickedSubtotalText(_ subtotal: PickedCartSubtotal) -> String {
     if subtotal.picked == 0 { return shoppingFormat("%@ · No items picked", moneyText(subtotal.total)) }
     if subtotal.priced == 0 { return shelfText("Picked subtotal unknown") }
-    if subtotal.picked == 1 { return shoppingFormat("%@ for 1 picked item", moneyText(subtotal.total)) }
-    return shoppingFormat("%@ for %lld of %lld picked items", moneyText(subtotal.total),
-                          Int64(subtotal.priced), Int64(subtotal.picked))
+    if subtotal.picked == 1 { return shopFormat("%@ · 1 price included", moneyText(subtotal.total)) }
+    return shopFormat("%@ · %lld of %lld prices included", moneyText(subtotal.total),
+                      Int64(subtotal.priced), Int64(subtotal.picked))
 }
 
 func pickedPriceLabels(_ price: PickedLinePrice) -> [String] {
@@ -114,7 +114,12 @@ struct InStoreShoppingView: View {
     @Environment(\.shoppingListAuthorization) private var authorize
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var heightClass
+    // Keep a usable aisle in landscape and at accessibility sizes. The totals
+    // scroll with the groceries in these layouts, but Undo stays within reach.
+    private var inlineSubtotal: Bool { typeSize.isAccessibilitySize || heightClass == .compact }
     @State private var cue: GroceryCheckCue?
+    @State private var pickCount = 0
     @State private var feedbackVisit = UUID()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scene
@@ -182,7 +187,7 @@ struct InStoreShoppingView: View {
     @State private var newList: NewList?
     private typealias Focus = InStoreFocus
     private enum Destination: Hashable, Identifiable {
-        case details(UUID), savedDetails(UUID, UUID), options, find, nextStore, checklist
+        case details(UUID), partial(UUID, UUID), savedDetails(UUID, UUID), options, find, nextStore, checklist
         case searchEntry(StoreSearchAddIntent, String)
         var id: Self { self }
     }
@@ -200,6 +205,9 @@ struct InStoreShoppingView: View {
     @State private var searchPosition: AislePosition?
     @State private var returnPosition: AislePosition?
     @State private var aisleHeight: CGFloat = 0
+    @State private var aisleTop: CGFloat = 0
+    @State private var subtotalTop: CGFloat = 0
+    @State private var pickedRowInView: UUID?
     @State private var viewportAnchor: Focus?
     @FocusState private var editingSearch: Bool
     @State private var separateGrocery = false
@@ -222,6 +230,7 @@ struct InStoreShoppingView: View {
 
     var body: some View {
         currentShopContent
+            .shoppingSaveProgress(model.saving && model.error == nil)
             .onChange(of: scene) { _, phase in
                 if phase != .active { retirePickFeedback() }
             }
@@ -229,6 +238,9 @@ struct InStoreShoppingView: View {
                 if reduced { cue = nil }
             }
             .onDisappear(perform: retirePickFeedback)
+            .sensoryFeedback(.selection, trigger: cue?.began) { _, date in
+                date != nil && scene == .active && destination == nil
+            }
             .navigationTitle(typeSize.isAccessibilitySize ? shoppingText("In store") : shoppingText("Shop in store"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -243,9 +255,11 @@ struct InStoreShoppingView: View {
                             }
                             .accessibilityIdentifier("inStoreTripOptions")
                             Button { destination = .find } label: {
-                                Label(tripText("Add a find"), systemImage: "plus")
+                                Label(quickGroceryText("Add a grocery"), systemImage: "plus")
                             }
+                            .accessibilityHint(shopText("Choose whether you still need it or already picked it."))
                             .accessibilityIdentifier("tripAddFind")
+                            .disabled(model.saving || model.hasPendingSave)
                             Button(action: beginSearch) {
                                 Label(shelfText("Search this stop"), systemImage: "magnifyingglass")
                             }
@@ -255,6 +269,7 @@ struct InStoreShoppingView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     TripFinishButton(model: model, shopID: shopID, inspect: { destination = .details($0) }, finish: { dismiss() })
+                        .accessibilityHint(shopText("Done closes store mode. It doesn’t record a purchase."))
                 }
             }
             .task(id: PhotoRequest(scope: photoScope, refresh: photoRefresh)) {
@@ -297,9 +312,6 @@ struct InStoreShoppingView: View {
                         shoppingList(in: shop, filtering: true)
                     } else {
                         shoppingList(in: shop, filtering: false)
-                    }
-                    if typeSize.isAccessibilitySize, !editingSearch, let last = shop.inStorePickedLines.first, last.canUndoInStore {
-                        reachableUndo(last, in: shop)
                     }
                 }
                     .sheet(item: $editingPrice, onDismiss: createReviewedList) { line in
@@ -357,19 +369,26 @@ struct InStoreShoppingView: View {
             return line.eligibleForStop(named: shop.currentStop.name) && (matches == nil || matches?[line.id] != nil)
         }
         let pendingMatches = Set(dinner.pending.flatMap(\.lines).filter(included).map(\.id))
-        let matched = groups.flatMap(\.lines).filter(included)
+        let active = groups.flatMap(\.lines)
         let aisleRows = groups.map { group in
             (aisle: group.aisle, lines: group.lines.filter { included($0) && available($0, shop: shop) })
         }.filter { !$0.lines.isEmpty }
         let visible = aisleRows.flatMap(\.lines)
-        let outstanding = matched.filter { shop.outcomeAtCurrentStop($0) != nil }
+        let outstanding = active.filter { included($0) && shop.outcomeAtCurrentStop($0) != nil }
         let basket = shop.inStorePickedLines
-        let picked = basket.filter(included)
+        // Money is always list-wide. Price and undo must both address a
+        // grocery in the active results, even when a dinner is selected.
+        let picked = filtering ? basket.filter(included) : basket
         let exclusions = shop.listExclusions
         let packages = shop.itemPackages
         return ScrollViewReader { reader in
-            JournalList {
-                if model.error != nil || model.hasPendingSave { LedgerSaveStatus(model: model) }
+            JournalList(sectionSpacing: 10) {
+                if model.needsListSaveRecovery { LedgerSaveStatus(model: model) }
+                if !filtering {
+                    listAndStop(shop, remaining: visible.count, elsewhere: active.count - visible.count - outstanding.count,
+                                finished: active.isEmpty && pendingMatches.isEmpty && !basket.isEmpty)
+                    savedPlaceEntry(in: shop)
+                }
                 if filtering && (!dinnerChoices.isEmpty || dinnerFilterID != nil) {
                     Section {
                         Picker(currentStopSourceText("Show groceries for"), selection: $dinnerFilterID) {
@@ -390,17 +409,17 @@ struct InStoreShoppingView: View {
                 DinnerPantryReviewSection(shopID: shop.id,
                     reviews: filtering && dinnerFilterID != nil ? dinner.pending.filter { $0.id == dinnerFilterID } : dinner.pending,
                     matching: filtering ? pendingMatches : nil)
-                if !filtering {
-                    listAndStop(shop, remaining: visible.count)
-                    savedPlaceEntry(in: shop)
-                    TripDepartureSection(model: model, shop: shop)
-                }
+                if !filtering { TripDepartureSection(model: model, shop: shop) }
                 ForEach(aisleRows, id: \.aisle) { group in
-                    Section(group.aisle.isEmpty ? shoppingText("To pick") : group.aisle) {
+                    Section {
                         ForEach(group.lines) { line in
                             outstandingRow(line, shop: shop, visible: visible, exclusions: exclusions[line.id],
                                 packages: packages[line.id] ?? [], hit: matches?[line.id], dinnerAmounts: combinedAmounts[line.id])
                         }
+                    } header: {
+                        aisleHeading(group.aisle.isEmpty ? shoppingText("To pick") : group.aisle, count: group.lines.count,
+                                     explainsPicking: group.aisle == aisleRows.first?.aisle &&
+                                        group.lines.contains { !$0.hasPartialTripPick })
                     }
                 }
                 if filtering && dinnerFilterID != nil && visible.isEmpty && outstanding.isEmpty && picked.isEmpty && pendingMatches.isEmpty {
@@ -408,39 +427,54 @@ struct InStoreShoppingView: View {
                 } else if let matches, visible.isEmpty && outstanding.isEmpty && picked.isEmpty && pendingMatches.isEmpty {
                     emptySearch(in: shop, matches: matches, covered: dinner.covered)
                 } else if matches == nil && visible.isEmpty && pendingMatches.isEmpty {
-                    Text(groups.allSatisfy { $0.lines.isEmpty } ? shoppingText("No items left to pick.") : tripText("Nothing else to pick at this stop."))
-
+                    Text(active.isEmpty ? shoppingText("No items left to pick.") : tripText("Nothing else to pick at this stop."))
+                        .font(.headline).foregroundStyle(Theme.ink)
                 }
                 if !outstanding.isEmpty {
-                    Section(tripText("Still needed")) {
+                    Section {
                         ForEach(outstanding) { line in
                             stillNeededRow(line, in: shop, filtering: filtering, packages: packages[line.id] ?? [], hit: matches?[line.id])
                         }
+                    } header: {
+                        aisleHeading(tripText("Still needed"), count: outstanding.count, symbol: "clock")
                     }
                 }
                 if !picked.isEmpty {
-                    Section(filtering ? shelfText("In your basket") : shoppingText("Picked items")) {
+                    Section {
                         ForEach(picked) { line in
                             pickedRow(line, in: shop, filtering: filtering, packages: packages[line.id] ?? [], hit: matches?[line.id])
+                                .background {
+                                    if !inlineSubtotal, line.id == picked.first?.id {
+                                        pickedVisibility(for: line.id)
+                                    }
+                                }
                         }
+                    } header: {
+                        aisleHeading(filtering ? shelfText("In your basket") : shoppingText("Picked items"),
+                                     count: picked.count, symbol: "basket")
                     }
+                }
+                if inlineSubtotal && (!filtering || !picked.isEmpty) {
+                    Section { subtotalSummary(shop, picks: picked, reader: reader).id(Focus.subtotal) }
                 }
                 if !filtering {
                     Section {
-                        Button { destination = .nextStore } label: { Label(tripText("Next store"), systemImage: "storefront") }
-                            .accessibilityIdentifier("tripNextStore")
+                        Button { destination = .nextStore } label: {
+                            ShopActionLabel(tripText("Next store"), systemImage: "storefront")
+                        }
+                        .accessibilityIdentifier("tripNextStore")
                         WalkInReceiptComparisonLink(ledger: model, shop: shop)
-
+                    } footer: {
+                        Text(shopText("Done closes store mode. It doesn’t record a purchase."))
+                            .font(.footnote).foregroundStyle(Theme.secondary).textCase(nil)
                     }.frame(minHeight: 44)
-                    if typeSize.isAccessibilitySize {
-                        Section { subtotalSummary(shop, last: basket.first).id(Focus.subtotal) }
-                    }
                 }
             }
             .listStyle(.plain)
             .accessibilityIdentifier(filtering ? "inStoreSearchResults" : "inStoreAisle")
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
-                if !filtering { aisleHeight = height }
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                aisleTop = frame.minY
+                if !filtering { aisleHeight = frame.height }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if filtering {
@@ -486,10 +520,19 @@ struct InStoreShoppingView: View {
             }
             .disabled(model.saving)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !typeSize.isAccessibilitySize && (!filtering || !editingSearch) {
-                    subtotalSummary(shop, last: basket.first)
-                        .padding(.horizontal).padding(.vertical, 6).background(Theme.surface)
-                        .overlay(alignment: .top) { Divider() }
+                if !filtering || !editingSearch {
+                    if inlineSubtotal {
+                        if let last = picked.first, last.canUndoInStore {
+                            reachableUndo(last, in: shop)
+                        }
+                    } else {
+                        subtotalSummary(shop, picks: picked, reader: reader)
+                            .padding(.horizontal).padding(.vertical, 7).background(Theme.surface)
+                            .overlay(alignment: .top) { Divider() }
+                            .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { top in
+                                subtotalTop = top
+                            }
+                    }
                 }
             }
             .onChange(of: pendingFocus) { _, target in
@@ -503,7 +546,7 @@ struct InStoreShoppingView: View {
                         let anchor: UnitPoint? = centerRow ? .center : nil
                         reader.scrollTo(target, anchor: anchor)
                     case .subtotal:
-                        if typeSize.isAccessibilitySize { reader.scrollTo(Focus.subtotal, anchor: .top) }
+                        if inlineSubtotal { reader.scrollTo(Focus.subtotal, anchor: .top) }
                     }
                 }
                 Task { @MainActor in
@@ -517,6 +560,31 @@ struct InStoreShoppingView: View {
                 }
             }
         }
+    }
+
+    private func aisleHeading(_ title: String, count: Int, symbol: String? = nil, explainsPicking: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if let symbol, !typeSize.isAccessibilitySize {
+                Image(systemName: symbol).foregroundStyle(Theme.action).accessibilityHidden(true)
+            }
+            Text(verbatim: title).font(.headline).foregroundStyle(Theme.ink)
+                .lineLimit(2).truncationMode(.middle)
+                .fixedSize(horizontal: false, vertical: true)
+            if !explainsPicking { Spacer(minLength: 4) }
+            Text(count, format: .number).font(.subheadline.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(Theme.secondary).fixedSize()
+            if explainsPicking && !typeSize.isAccessibilitySize {
+                Spacer(minLength: 0)
+                ViewThatFits(in: .horizontal) {
+                    Text(shopText("Tap a row to pick")).font(.footnote).fixedSize()
+                    EmptyView()
+                }
+                .foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            }
+        }
+        .textCase(nil)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     private func aisleIndex(groups: [(aisle: String, lines: [ShoppingLine])], outstanding: [ShoppingLine],
@@ -709,6 +777,8 @@ struct InStoreShoppingView: View {
         switch value {
         case let .details(id):
             itemDetails(id)
+        case let .partial(id, revision):
+            itemDetails(id, partialRevision: revision)
         case let .savedDetails(id, revision):
             if let slot = placeSlot, slot.revision == revision, let place = slot.place, place.line == id,
                resolvedPlace(place) != nil {
@@ -729,7 +799,13 @@ struct InStoreShoppingView: View {
                 }
             }
         case .find:
-            TripFindEntry(model: model, shop: shop, onSaved: { completedDetailRow = $0 }).toolbar { closeSheet }
+            TripFindEntry(model: model, shop: shop, onSaved: { completedDetailRow = $0 })
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(ledgerText("Cancel")) { destination = nil }
+                            .accessibilityIdentifier("tripFind.cancel")
+                    }
+                }
         case .nextStore:
             TripNextStoreEntry(model: model, shopID: shopID).toolbar { closeSheet }
         case .checklist:
@@ -738,21 +814,26 @@ struct InStoreShoppingView: View {
             JournalList {
                 Section(tripText("Basket tools")) {
                     NavigationLink { checklist } label: {
-                        Label(shoppingText("Checklist in list order"), systemImage: "checklist")
+                        ShopActionLabel(shoppingText("Checklist in list order"), systemImage: "checklist")
                     }
                     .accessibilityIdentifier("inStoreOpenChecklist")
                     NavigationLink { NewComparisonDestination() } label: {
-                        Label(tr("Compare pack prices"), systemImage: "arrow.left.arrow.right")
+                        ShopActionLabel(tr("Compare pack prices"), systemImage: "arrow.left.arrow.right")
                     }.accessibilityIdentifier("inStoreComparePacks")
-                    NavigationLink(pantryText("Buy this pack again")) { ShopPackLookupEntry(ledger: model, shopID: shopID) }
+                    NavigationLink { ShopPackLookupEntry(ledger: model, shopID: shopID) } label: {
+                        ShopActionLabel(pantryText("Buy this pack again"), systemImage: "barcode.viewfinder")
+                    }
                     PantryShelfPhotoLink()
                 }
                 Section(tripText("List and sharing")) {
-                    NavigationLink(ledgerText("List order and aisles")) {
+                    NavigationLink {
                         LedgerLayoutEditor(model: model, shop: shop)
+                    } label: {
+                        ShopActionLabel(ledgerText("List order and aisles"), systemImage: "list.bullet.indent")
                     }
-                    NavigationLink(tripText("Preview list copy")) { TripHandoffEntry(model: model, shopID: shopID) }
-                        .accessibilityIdentifier("tripShare.previewCopy")
+                    NavigationLink { TripHandoffEntry(model: model, shopID: shopID) } label: {
+                        ShopActionLabel(tripText("Preview list copy"), systemImage: "square.and.arrow.up")
+                    }.accessibilityIdentifier("tripShare.previewCopy")
                     FamilyPermissionGuideLink(title: GuardianCopy.text("Child permissions")) { destination = nil }
                 }
                 InStoreDisplayToggle(owner: displayOwner)
@@ -770,9 +851,9 @@ struct InStoreShoppingView: View {
         }
     }
 
-    private func itemDetails(_ id: UUID) -> some View {
+    private func itemDetails(_ id: UUID, partialRevision: UUID? = nil) -> some View {
         TripItemDetail(model: model, shopID: shopID, lineID: id, onSaved: { completedDetailRow = $0 },
-                       placeActions: placeActions(for: id)) { shop, line in
+                       placeActions: placeActions(for: id), partialRevision: partialRevision) { shop, line in
             if authorize() {
                 let hit = searching ? searchMatches(in: shop)?[line.id] : nil
                 nameSource(hit)
@@ -780,7 +861,7 @@ struct InStoreShoppingView: View {
                 NavigationLink {
                     NewComparisonDestination(item: line.name, currency: shop.basis.currency)
                 } label: {
-                    Label(tr("Compare pack prices"), systemImage: "arrow.left.arrow.right")
+                    ShopActionLabel(tr("Compare pack prices"), systemImage: "arrow.left.arrow.right")
                 }
                 .accessibilityIdentifier("inStoreCompareThisGrocery")
             }
@@ -839,7 +920,9 @@ struct InStoreShoppingView: View {
                 } icon: {
                     Image(systemName: "bookmark").foregroundStyle(Theme.action).accessibilityHidden(true)
                 }
-                .frame(minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+                .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
             }.accessibilityIdentifier("inStorePlace.return")
         }
@@ -896,55 +979,75 @@ struct InStoreShoppingView: View {
         }
     }
 
-    private func listAndStop(_ shop: ShoppingLedger, remaining: Int) -> some View {
-        let others = model.workspace.shops.filter { $0.id != shop.id }
-        let listLabel = tripFormat("Shopping list · %@", shop.title)
-        return Section {
-            VStack(alignment: .leading, spacing: 4) {
-                if others.isEmpty {
-                    Text(verbatim: shop.title).marketJournalTitle(.title2)
-                        .accessibilityLabel(listLabel)
-                        .accessibilityAddTraits(.isHeader)
-                } else {
-                    Button { choosingList = true } label: {
-                        HStack(spacing: 8) {
-                            Text(verbatim: shop.title).marketJournalTitle(.title2)
-                            Image(systemName: "chevron.down").font(.footnote.weight(.semibold))
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
+    private func listAndStop(_ shop: ShoppingLedger, remaining: Int, elsewhere: Int, finished: Bool) -> some View {
+        Section {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
+                    listPicker(shop)
+                    Label {
+                        Text(verbatim: shop.currentStop.name.isEmpty ? tripText("No store named") : shop.currentStop.name)
+                    } icon: {
+                        Image(systemName: "storefront").accessibilityHidden(true)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(listLabel)
-                    .accessibilityHint(tripText("Open another shopping list"))
-                    .accessibilityIdentifier("inStoreListPicker")
-                    .disabled(model.saving || model.hasPendingSave)
-                    .confirmationDialog(tripText("Open another shopping list"), isPresented: $choosingList, titleVisibility: .visible) {
-                        ForEach(others, id: \.id) { item in
-                            Button(item.title) {
-                                Task {
-                                    await model.selectShop(item.id, authorize: {
-                                        authorize() && model.shop?.id == shopID &&
-                                            model.workspace.shops.contains { $0.id == item.id }
-                                    }, onSelected: { id in
-                                        if authorize() { openSelectedList(id) }
-                                    })
-                                }
-                            }
-                        }
-                        Button(ledgerText("Cancel"), role: .cancel) {}
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    Text(tripFormat("To pick at this stop · %lld", Int64(remaining)))
+                        .font(.subheadline.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(Theme.ink)
+                        .accessibilityIdentifier("inStore.remainingAtStop")
+                    if elsewhere > 0 {
+                        Text(shopFormat("At other stores · %lld", Int64(elsewhere)))
+                            .font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
                     }
                 }
-                if !shop.currentStop.name.isEmpty, shop.currentStop.name != shop.title {
-                    Label(shop.currentStop.name, systemImage: "storefront")
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                if !inlineSubtotal {
+                    ShopPear(pose: finished ? .checked : .basket, size: 66, acknowledgement: pickCount)
                 }
-                Text(tripFormat("To pick at this stop · %lld", Int64(remaining)))
-                    .font(.subheadline.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(Theme.ink)
-                    .accessibilityIdentifier("inStore.remainingAtStop")
             }
-            .padding(.vertical, 3)
+            .padding(.vertical, 4)
+        }
+    }
+
+    @ViewBuilder private func listPicker(_ shop: ShoppingLedger) -> some View {
+        let others = model.workspace.shops.filter { $0.id != shop.id }
+        let title = privateListLabel(shop, among: model.workspace.shops)
+        let listLabel = tripFormat("Shopping list · %@", title)
+        if others.isEmpty {
+            Text(verbatim: title).marketJournalTitle(.title2)
+                .accessibilityLabel(listLabel)
+        } else {
+            Button { choosingList = true } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: title).marketJournalTitle(.title2)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .multilineTextAlignment(.leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(listLabel)
+            .accessibilityHint(tripText("Open another shopping list"))
+            .accessibilityIdentifier("inStoreListPicker")
+            .disabled(model.saving || model.hasPendingSave)
+            .confirmationDialog(tripText("Open another shopping list"), isPresented: $choosingList, titleVisibility: .visible) {
+                ForEach(others, id: \.id) { item in
+                    Button(privateListLabel(item, among: model.workspace.shops)) {
+                        Task {
+                            await model.selectShop(item.id, authorize: {
+                                authorize() && model.shop?.id == shopID &&
+                                    model.workspace.shops.contains { $0.id == item.id }
+                            }, onSelected: { id in
+                                if authorize() { openSelectedList(id) }
+                            })
+                        }
+                    }
+                }
+                Button(ledgerText("Cancel"), role: .cancel) {}
+            }
         }
     }
 
@@ -959,20 +1062,33 @@ struct InStoreShoppingView: View {
     }
 
     private func stillNeededRow(_ line: ShoppingLine, in shop: ShoppingLedger, filtering: Bool, packages: [BasketPackage], hit: CurrentStopSearchHit?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let measure = TripMeasure(shop, line: line, packages: packages)
+        return VStack(alignment: .leading, spacing: 4) {
             Button { destination = .details(line.id) } label: {
-                VStack(alignment: .leading) {
-                    nameSource(hit)
-                    Text(line.name).font(.headline)
-                    if filtering { searchDetails(line, in: shop, hit: hit) }
-                    let measure = TripMeasure(shop, line: line, packages: packages)
-                    if let quantity = shop.tripAmountLabel(line, measure: measure) { Text(quantity) }
-                    Text(tripText(shop.isLeftForNextTrip(line) ? "Left for next time" : "Couldn’t find it at this stop"))
-                        .foregroundStyle(Theme.secondary)
-                }.frame(minHeight: 44)
-            }.accessibilityFocused($focus, equals: .line(line.id))
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        nameSource(hit)
+                        Text(verbatim: line.name).font(.headline).foregroundStyle(Theme.ink)
+                        if let quantity = shop.tripAmountLabel(line, measure: measure) {
+                            Text(verbatim: quantity).monospacedDigit().foregroundStyle(Theme.secondary)
+                        }
+                        if filtering { searchDetails(line, in: shop, hit: hit) }
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "info.circle").font(.title3).accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .multilineTextAlignment(.leading).contentShape(Rectangle())
+            }
+            .accessibilityHint(tripText("Opens item details."))
+            .accessibilityFocused($focus, equals: .line(line.id))
+            Text(tripText(shop.isLeftForNextTrip(line) ? "Left for next time" : "Couldn’t find it at this stop"))
+                .font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
             if line.tripUndo != nil {
-                Button(tripFormat("Undo for %@", line.name)) { undo(line, in: shop) }.frame(minHeight: 44)
+                Button { undo(line, in: shop) } label: {
+                    Label(tripFormat("Undo for %@", line.name), systemImage: "arrow.uturn.backward")
+                        .multilineTextAlignment(.leading).frame(minHeight: 44)
+                }.disabled(model.saving || model.hasPendingSave)
             }
         }.buttonStyle(.borderless).id(Focus.line(line.id))
             .background(TripRowPosition(row: .line(line.id)))
@@ -982,25 +1098,34 @@ struct InStoreShoppingView: View {
                                 packages: [BasketPackage], hit: CurrentStopSearchHit?, dinnerAmounts: [String]?) -> some View {
         let measure = TripMeasure(shop, line: line, packages: packages)
         let amount = shop.tripAmountLabel(line, measure: measure)
+        let rowAmount = shop.groceryRowAmount(line, measure: measure)
+        let quickPart = rowAmount != nil && canPickPart(of: line, in: shop, measure: measure)
         let dinnerCaption = dinnerAmounts.map { currentStopSourceText("From this dinner") + " · " + $0.formatted(.list(type: .and)) }
         let spokenAmount = [amount, dinnerCaption].compactMap { $0 }.joined(separator: ", ")
         let department = model.workspace.listLayout.department(for: line, in: shop)
         let showDepartment = !department.isEmpty && model.workspace.listLayout.layout(for: shop).mode != .aisle
         let photo = currentPhoto(for: line.id)
         let noteCaption: CurrentStopSourceCaption = hit?.noteCaption ?? .note
-        return HStack(alignment: .top, spacing: 6) {
+        let source = rowSourceValue(line, department: showDepartment ? department : "",
+                                    amount: spokenAmount.isEmpty ? nil : spokenAmount, exclusions: exclusions, photo: photo, hit: hit)
+        let layout = typeSize.isAccessibilitySize && quickPart
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 6))
+        return layout {
             Button {
-                let index = visible.firstIndex(where: { $0.id == line.id }) ?? 0
-                let others = visible.filter { $0.id != line.id }
-                let next = others.isEmpty ? nil : others[min(index, others.count - 1)].id
+                let next: UUID? = visible.firstIndex(where: { $0.id == line.id }).flatMap { index in
+                    if index + 1 < visible.count { return visible[index + 1].id }
+                    return index > 0 ? visible[index - 1].id : nil
+                }
                 changePick(line, in: shop, checked: true, next: next)
             } label: {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: line.hasPartialTripPick ? "pencil.circle" : "square").font(.title3).foregroundStyle(Theme.controlEdge)
-                        .frame(minHeight: 44).accessibilityHidden(true)
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: line.hasPartialTripPick ? "circle.lefthalf.filled" : "circle")
+                        .font(.title3).foregroundStyle(line.hasPartialTripPick ? Theme.action : Theme.controlEdge)
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
                         nameSource(hit)
-                        GroceryNameAndAmount(name: line.name, amount: shop.groceryRowAmount(line, measure: measure))
+                        GroceryNameAndAmount(name: line.name, amount: quickPart ? nil : rowAmount)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel([line.name, amount].compactMap { $0 }.joined(separator: ", "))
                         if let dinnerCaption {
@@ -1029,22 +1154,53 @@ struct InStoreShoppingView: View {
                 .contentShape(Rectangle())
             }
             .accessibilityLabel(shop.pickReviewLabel(for: line) ?? ledgerFormat("Check %@", line.name))
-            .accessibilityValue(rowSourceValue(line, department: showDepartment ? department : "",
-                                               amount: spokenAmount.isEmpty ? nil : spokenAmount, exclusions: exclusions, photo: photo, hit: hit))
+            .accessibilityValue(source)
             .accessibilityFocused($focus, equals: .line(line.id))
             .accessibilityIdentifier("inStoreCheck-\(line.id)")
-            Button { destination = .details(line.id) } label: {
-                Image(systemName: "info.circle").font(.title3)
-                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            HStack(spacing: 6) {
+                if quickPart, let rowAmount {
+                    partButton(line: line, amount: rowAmount, spoken: amount, revision: shop.revisionID)
+                }
+                Button { destination = .details(line.id) } label: {
+                    Image(systemName: "info.circle").font(.title3)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(ledgerFormat("Details for %@", line.name))
+                .accessibilityValue(source)
+                .accessibilityHint(tripText("Shows dinner, pick part and store options."))
+                .accessibilityIdentifier("tripDetails-\(line.id)")
             }
-            .accessibilityLabel(ledgerFormat("Details for %@", line.name))
-            .accessibilityValue(rowSourceValue(line, department: showDepartment ? department : "",
-                                               amount: spokenAmount.isEmpty ? nil : spokenAmount, exclusions: exclusions, photo: photo, hit: hit))
-            .accessibilityHint(tripText("Shows dinner, pick part and store options."))
-            .accessibilityIdentifier("tripDetails-\(line.id)")
         }.buttonStyle(.borderless).disabled(model.saving || model.hasPendingSave)
         .background(TripRowPosition(row: .line(line.id)))
         .id(Focus.line(line.id))
+    }
+
+
+    private func canPickPart(of line: ShoppingLine, in shop: ShoppingLedger, measure: TripMeasure?) -> Bool {
+        guard !line.hasPartialTripPick, shop.outcomeAtCurrentStop(line) == nil else { return false }
+        if let measure {
+            if let size = measure.perPack { return measure.need.amount > size }
+            return measure.need.unit != .count || measure.need.amount > .one
+        }
+        return (GroceryPackageCount(reviewedSources: shop.contributions(forLineID: line.id))?.count ?? 0) > 1
+    }
+
+    private func partButton(line: ShoppingLine, amount: String, spoken: String?, revision: UUID) -> some View {
+        Button { destination = .partial(line.id, revision) } label: {
+            HStack(spacing: 6) {
+                Text(verbatim: amount).monospacedDigit()
+                Image(systemName: "circle.lefthalf.filled").accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 9).padding(.vertical, 6)
+            .background(Theme.action.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .frame(minWidth: 48, minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(shopFormat("Pick part of %@", line.name))
+        .accessibilityValue(spoken ?? amount)
+        .accessibilityIdentifier("tripPartShortcut-\(line.id)")
     }
 
     private func remember(_ id: UUID) {
@@ -1147,7 +1303,8 @@ struct InStoreShoppingView: View {
                 (try? picked.converted(to: measure.need.unit)).map { measure.display($0) }
             } ?? ledgerQuantity(picked)
         }
-        let price = shop.priceForCurrentPick(lineID: line.id).map { pickedPriceLabels($0).joined(separator: " · ") }
+        let saved = shop.priceForCurrentPick(lineID: line.id)
+        let price = saved.map { pickedPriceLabels($0).joined(separator: " · ") }
             ?? shoppingText("Price unknown · enter total")
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .top, spacing: 6) {
@@ -1155,16 +1312,23 @@ struct InStoreShoppingView: View {
                     if line.tripUndo?.action == .pick { undo(line, in: shop) }
                     else { changePick(line, in: shop, checked: false, next: line.id) }
                 } label: {
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "checkmark.square.fill").font(.title3).foregroundStyle(Theme.action)
-                            .frame(minHeight: 44).accessibilityHidden(true)
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: line.hasPartialTripPick ? "circle.lefthalf.filled" : "checkmark.circle.fill")
+                            .font(.title3).foregroundStyle(Theme.action).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
                             nameSource(hit)
-                            Text(line.name).font(.body.weight(.semibold)).strikethrough(line.isChecked)
-                                .foregroundStyle(Theme.secondary)
-                            if filtering { searchDetails(line, in: shop, hit: hit) }
+                            Text(verbatim: line.name).font(.headline).foregroundStyle(Theme.ink)
+                            if let amount {
+                                Text(shelfFormat("Picked · %@", amount))
+                                    .font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(Theme.secondary)
+                            }
+                            if filtering {
+                                searchDetails(line, in: shop, hit: hit)
+                            } else if !line.notes.isEmpty {
+                                Text(verbatim: CurrentStopSourceCaption.note.rowLiteral(line.notes))
+                                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                            }
                             TripRequestSummary(shop: shop, line: line)
-                            if let amount { Text(verbatim: amount).foregroundStyle(Theme.secondary) }
                             if let coupon = line.pinnedCoupon { InStoreCouponPickLabel(coupon: coupon, line: line) }
                         }
                     }
@@ -1184,62 +1348,161 @@ struct InStoreShoppingView: View {
                         .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel(ledgerFormat("Details for %@", line.name))
+                .accessibilityValue(pickedValue(line, amount: amount, price: price))
                 .accessibilityIdentifier("tripDetails-\(line.id)")
             }
             Button { editingPrice = line } label: {
-                Label(price, systemImage: "pencil").font(.subheadline).monospacedDigit()
+                Label(price, systemImage: "tag").font(.subheadline.weight(.medium)).monospacedDigit()
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
             }
-            .accessibilityLabel(shoppingFormat("Enter price for %@", line.name))
-            .accessibilityValue([amount, price].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel(saved?.total == nil ? shoppingFormat("Enter price for %@", line.name) : shopFormat("Edit price for %@", line.name))
+            .accessibilityValue(pickedValue(line, amount: amount, price: price))
             .accessibilityHint(shoppingText("Edit the price for the entire picked amount."))
             .accessibilityIdentifier("inStorePrice-\(line.id)")
             .accessibilityActions {
-                if line.canUndoInStore { Button(undoLabel(for: line)) { undo(line, in: shop) } }
+                if line.canUndoInStore { Button(undoActionTitle(for: line)) { undo(line, in: shop) } }
             }
         }
         .background(TripRowPosition(row: .picked(line.id)))
         .id(Focus.picked(line.id))
         .buttonStyle(.borderless)
-        .overlay { GroceryCheckInset(cue: cue, lineID: line.id).allowsHitTesting(false) }
     }
 
-    private func subtotalSummary(_ shop: ShoppingLedger, last: ShoppingLine?) -> some View {
+    /// List rows and safe-area insets can live in separate hosting views.
+    /// Watch only the jump target and publish changes when it crosses an edge.
+    private func pickedVisibility(for id: UUID) -> some View {
+        let top = aisleTop + 44
+        let bottom = subtotalTop
+        return Color.clear
+            .allowsHitTesting(false)
+            .accessibilityRepresentation { EmptyView() }
+            .onGeometryChange(for: Bool.self) { geometry in
+                let bounds = geometry.frame(in: .global)
+                return !bounds.isEmpty && bounds.minY >= top && bounds.maxY <= bottom
+            } action: { visible in
+                if visible {
+                    pickedRowInView = id
+                } else if pickedRowInView == id {
+                    pickedRowInView = nil
+                }
+            }
+            .onDisappear { if pickedRowInView == id { pickedRowInView = nil } }
+    }
+
+    private func pickedValue(_ line: ShoppingLine, amount: String? = nil, price: String) -> String {
+        let note = line.notes.isEmpty ? nil : CurrentStopSourceCaption.note.spoken(line.notes)
+        return [note, amount, price].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    private func subtotalSummary(_ shop: ShoppingLedger, picks: [ShoppingLine], reader: ScrollViewProxy) -> some View {
         let subtotal = shop.pickedCartSubtotal
         return VStack(alignment: .leading, spacing: 5) {
-            Text(pickedSubtotalText(subtotal)).font(.headline).monospacedDigit()
-                .accessibilityFocused($focus, equals: .subtotal)
-                .accessibilityIdentifier("inStoreSubtotal")
-            InStoreBudgetSummary(shop: shop)
-            if let last {
-                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
-                layout { lastPickActions(last, shop: shop) }
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if subtotal.picked > 0 {
+                        Text(shopText("Estimated subtotal · All stops"))
+                            .font(.caption.weight(.semibold)).foregroundStyle(Theme.secondary)
+                    }
+                    Text(pickedSubtotalText(subtotal))
+                        .font(.headline).monospacedDigit().foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityFocused($focus, equals: .subtotal)
+                        .accessibilityIdentifier("inStoreSubtotal")
+                }
+                if let last = picks.first, !inlineSubtotal, pickedRowInView != last.id {
+                    Spacer(minLength: 0)
+                    Button {
+                        let target = Focus.picked(last.id)
+                        reader.scrollTo(target, anchor: .center)
+                        if UIAccessibility.isVoiceOverRunning { focus = target }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text(shopText("Jump to picked"))
+                                .font(.caption.weight(.semibold)).multilineTextAlignment(.trailing)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Image(systemName: "arrow.down.to.line").font(.footnote.weight(.semibold))
+                        }
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(shopText("Jump to picked items"))
+                    .accessibilityIdentifier("inStore.jumpToBasket")
+                }
+            }
+            InStoreBudgetSummary(shop: shop, subtotal: subtotal)
+            if let last = picks.first {
+                HStack(spacing: 10) {
+                    priceShortcut(last, shop: shop)
+                    if last.canUndoInStore && !inlineSubtotal {
+                        lastPickUndo(last, shop: shop)
+                    }
+                }
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
+            .buttonStyle(.borderless)
             .disabled(model.saving || model.hasPendingSave)
     }
 
-    @ViewBuilder private func lastPickActions(_ last: ShoppingLine, shop: ShoppingLedger) -> some View {
-        Button(shoppingText("Enter price")) { editingPrice = last }
-            .frame(minHeight: 44)
-            .accessibilityLabel(shoppingFormat("Enter price for %@", last.name))
-            .accessibilityIdentifier("inStoreLastPrice")
-        if last.canUndoInStore && !typeSize.isAccessibilitySize {
-            lastPickUndo(last, shop: shop)
+    private func priceShortcut(_ line: ShoppingLine, shop: ShoppingLedger) -> some View {
+        let saved = shop.priceForCurrentPick(lineID: line.id)
+        let action = saved?.total == nil ? shoppingText("Enter price") : shopText("Edit price")
+        let price = saved.map { pickedPriceLabels($0).joined(separator: ", ") } ?? shoppingText("Price unknown")
+        return Button { editingPrice = line } label: {
+            HStack(spacing: 10) {
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "tag").font(.body.weight(.medium)).accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    shortcutTitle(line).font(.subheadline.weight(.semibold))
+                    Text(action).font(.footnote.weight(.medium))
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).accessibilityHidden(true)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 12).padding(.vertical, 5)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .foregroundStyle(Theme.onSelection)
+            .background(Theme.selection, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(saved?.total == nil ? shoppingFormat("Enter price for %@", line.name) : shopFormat("Edit price for %@", line.name))
+        .accessibilityValue(pickedValue(line, price: price))
+        .accessibilityHint(shoppingText("Edit the price for the entire picked amount."))
+        .accessibilityIdentifier("inStoreLastPrice")
+        .overlay { GroceryCheckInset(cue: cue, lineID: line.id) }
+    }
+
+    @ViewBuilder private func shortcutTitle(_ line: ShoppingLine) -> some View {
+        let title = Text(verbatim: line.name).lineLimit(inlineSubtotal ? nil : 2).truncationMode(.middle)
+        // Short notes can distinguish two rows with the same name. Never cut
+        // a qualifying note in half to fit the pinned action.
+        if !line.notes.isEmpty, line.notes.count <= 195, !line.notes.contains(where: \.isNewline),
+           !line.name.contains(where: \.isNewline) {
+            ViewThatFits(in: .horizontal) {
+                Text(verbatim: line.name + " · " + line.notes).fixedSize()
+                title
+            }
+        } else {
+            title
         }
     }
 
     private func reachableUndo(_ last: ShoppingLine, in shop: ShoppingLedger) -> some View {
         Button { undo(last, in: shop) } label: {
-            Label(undoLabel(for: last), systemImage: "arrow.uturn.backward")
+            Label(undoActionTitle(for: last), systemImage: "arrow.uturn.backward")
                 .font(.subheadline.weight(.semibold))
+                .lineLimit(2).truncationMode(.middle)
                 .multilineTextAlignment(.leading)
+                .padding(.horizontal)
                 .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
         }
+        .accessibilityLabel(undoActionTitle(for: last))
+        .accessibilityValue(undoConsequence(for: last))
         .accessibilityIdentifier("inStoreReachableUndo")
         .disabled(model.saving || model.hasPendingSave)
         .background(.bar)
+        .overlay { GroceryCheckInset(cue: cue, lineID: last.id) }
     }
 
     private func undoLabel(for line: ShoppingLine) -> String {
@@ -1248,8 +1511,23 @@ struct InStoreShoppingView: View {
     }
 
     private func lastPickUndo(_ line: ShoppingLine, shop: ShoppingLedger) -> some View {
-        Button(undoLabel(for: line)) { undo(line, in: shop) }
-            .frame(minHeight: 44).accessibilityIdentifier("inStoreUndo")
+        Button { undo(line, in: shop) } label: {
+            Label(line.tripUndo?.action == .addFind ? shopText("Undo add") : quickGroceryText("Undo"),
+                  systemImage: "arrow.uturn.backward")
+                .font(.subheadline.weight(.semibold))
+                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel(undoLabel(for: line))
+        .accessibilityValue(undoConsequence(for: line))
+        .accessibilityIdentifier("inStoreUndo")
+    }
+
+    private func undoActionTitle(for line: ShoppingLine) -> String {
+        line.tripUndo?.action == .addFind ? quickGroceryFormat("Undo adding %@", line.name) : undoLabel(for: line)
+    }
+
+    private func undoConsequence(for line: ShoppingLine) -> String {
+        line.tripUndo?.action == .addFind ? shopText("Moves this added grocery to Trash.") : ""
     }
 
     private func retirePickFeedback() {
@@ -1291,6 +1569,7 @@ struct InStoreShoppingView: View {
             }) else { return }
             guard visit == feedbackVisit, scene == .active, authorize(), model.shop?.id == shopID else { return }
             cue = checked && !reduceMotion ? GroceryCheckCue(lineID: line.id) : nil
+            if cue != nil { pickCount += 1 }
             guard updateAisleFocus, originQuery == (searching ? query : nil) else { return }
             pendingFocus = next.map(Focus.line) ?? (searching && checked ? .picked(line.id) : .subtotal)
         }
@@ -1318,7 +1597,7 @@ private struct StoreOrderChecklist: View {
                     !$0.isTrashed && !$0.isHandled && !covered.contains($0.id) &&
                         ($0.isChecked || (shop.outcomeAtCurrentStop($0) == nil && $0.eligibleForStop(named: shop.currentStop.name)))
                 }.sorted { $0.originalOrder < $1.originalOrder }
-                if model.error != nil || model.hasPendingSave { LedgerSaveStatus(model: model) }
+                if model.needsListSaveRecovery { LedgerSaveStatus(model: model) }
                 if lines.isEmpty {
                     Text(shoppingText("No items left to pick."))
                 } else {
@@ -1327,7 +1606,7 @@ private struct StoreOrderChecklist: View {
                         let measure = TripMeasure(shop, line: line, packages: packages[line.id] ?? [])
                         Button { toggle(line, shop) } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                Image(systemName: line.hasPartialTripPick ? "pencil.circle" : (line.isChecked ? "checkmark.square.fill" : "square"))
+                                Image(systemName: line.hasPartialTripPick ? "pencil.circle" : (line.isChecked ? "checkmark.circle.fill" : "circle"))
                                     .font(.title3).foregroundStyle(line.isChecked ? Theme.action : Theme.controlEdge)
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 4) {
@@ -1353,6 +1632,7 @@ private struct StoreOrderChecklist: View {
             }
         }
         .listStyle(.plain)
+        .shoppingSaveProgress(model.saving && model.error == nil)
         .navigationTitle(shoppingText("Checklist in list order"))
         .navigationBarTitleDisplayMode(.inline)
     }

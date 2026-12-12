@@ -144,14 +144,18 @@ struct PickupOfferForecastEditor: View {
     let lineID: UUID?
     let offerID: UUID
     let replacement: String
+    let focused: FocusState<String?>.Binding
     private var conversionScope: PickupOfferConversionScope {
         .init(lineID: lineID, replacement: replacement, journey: journey)
     }
     var body: some View {
         Group {
-            Section(pTr("Meal and checkout forecast")) {
+            Section {
                 Toggle(pTr("Review usable yield, meal suitability, and combined cost"), isOn: $draft.enabled)
                     .accessibilityIdentifier("pickup.offer.forecast.enabled")
+            } header: {
+                Text(pTr("Meal and checkout forecast"))
+            } footer: {
                 Text(pTr("This is a forecast of expected food and charges. It does not record received food or retailer acceptance."))
             }
             if draft.enabled {
@@ -167,9 +171,8 @@ struct PickupOfferForecastEditor: View {
     }
     private var yieldSection: some View {
         Section(pTr("Expected usable yield and remaining original charge")) {
-            Text(pTr("Expected usable amount from the whole offered pack (blank if unknown)")).font(.caption)
-            TextField(pTr("Expected usable amount from the whole offered pack (blank if unknown)"), text: $draft.usable)
-                .accessibilityIdentifier("pickup.offer.usable")
+            PickupOfferField(title: pTr("Expected usable amount from the whole offered pack (blank if unknown)"),
+                             text: $draft.usable, focused: focused, identifier: "pickup.offer.usable", keyboard: .numbersAndPunctuation)
             Picker(pTr("Expected usable unit"), selection: $draft.usableUnit) {
                 ForEach(UnitOfMeasure.allCases, id: \.self) { Text(pTr($0.rawValue)).tag($0) }
             }.accessibilityIdentifier("pickup.offer.usable.unit")
@@ -180,11 +183,12 @@ struct PickupOfferForecastEditor: View {
                     .id(draft.usableUnit)
             }
             Text(pTr("Enter the total usable yield covered by the offered price. A package count or label is not a confirmed edible yield. Missing mass-to-volume conversions stay unresolved."))
-            PickupOfferCostEditor(title: pTr("Charge for the original amount still expected"), draft: $draft.retained, currency: journey.currency, identifier: "pickup.offer.retained")
-            Text(String(format: pTr("Inherited allowance for this original line (%@, optional)"), journey.currency.rawValue)).font(.caption)
-            TextField(String(format: pTr("Inherited allowance for this original line (%@, optional)"), journey.currency.rawValue), text: $draft.lineAllowance)
-                .keyboardType(.decimalPad).accessibilityIdentifier("pickup.offer.lineAllowance")
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+            PickupOfferCostEditor(title: pTr("Charge for the original amount still expected"), draft: $draft.retained, currency: journey.currency, identifier: "pickup.offer.retained", focused: focused)
+            PickupOfferField(title: String(format: pTr("Inherited allowance for this original line (%@, optional)"), journey.currency.rawValue),
+                             text: $draft.lineAllowance, focused: focused, identifier: "pickup.offer.lineAllowance", keyboard: .decimalPad)
             Text(pTr("The retained original charge consumes this line allowance. It is separate from the maximum price authorized for the replacement."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
         }
     }
     private var dishesSection: some View {
@@ -214,12 +218,15 @@ struct PickupOfferForecastEditor: View {
                 }
             }
             Text(pTr("Changing the replacement, required quantity, remaining original quantity, or expected yield clears dish approvals and exclusion checks. Review them again."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             Text(pTr("Dish approval is a private planning choice. It does not certify allergen safety or send acceptance to the retailer."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
         }
     }
     private var simultaneousSection: some View {
         Section(pTr("Simultaneous offers sharing this checkout")) {
             Text(pTr("This offer is included. Select other saved offers that must fit the same checkout allowance. Each original line can have only one selected replacement."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             ForEach(journey.offers.filter { $0.id != offerID && $0.lineID != lineID }) { other in
                 let conflicts = journey.offers.contains { $0.id != other.id && $0.lineID == other.lineID && draft.included.contains($0.id) }
                 Toggle(other.replacement, isOn: Binding(get: { draft.included.contains(other.id) }, set: {
@@ -232,15 +239,16 @@ struct PickupOfferForecastEditor: View {
     }
     private var checkoutSection: some View {
         Section(pTr("Combined checkout evidence")) {
-            PickupOfferCostEditor(title: pTr("Net cost of everything outside the selected offers"), draft: $draft.otherCost, currency: journey.currency, identifier: "pickup.offer.otherCost")
+            PickupOfferCostEditor(title: pTr("Net cost of everything outside the selected offers"), draft: $draft.otherCost, currency: journey.currency, identifier: "pickup.offer.otherCost", focused: focused)
             Text(pTr("Include unaffected items and all applicable fees, tax, deposits, and discounts once. Exclude every selected replacement and its retained original charge; those are added separately. A later shortfall does not create a new placement fee."))
-            Text(String(format: pTr("Whole-checkout allowance (%@, optional)"), journey.currency.rawValue)).font(.caption)
-            TextField(String(format: pTr("Whole-checkout allowance (%@, optional)"), journey.currency.rawValue), text: $draft.wholeCap)
-                .keyboardType(.decimalPad).accessibilityIdentifier("pickup.offer.wholeCap")
-            Text(pTr("Source of this checkout evidence")).font(.caption)
-            TextField(pTr("Source of this checkout evidence"), text: $draft.source).accessibilityIdentifier("pickup.offer.checkoutSource")
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+            PickupOfferField(title: String(format: pTr("Whole-checkout allowance (%@, optional)"), journey.currency.rawValue),
+                             text: $draft.wholeCap, focused: focused, identifier: "pickup.offer.wholeCap", keyboard: .decimalPad)
+            PickupOfferField(title: pTr("Source of this checkout evidence"), text: $draft.source,
+                             focused: focused, identifier: "pickup.offer.checkoutSource")
             DatePicker(pTr("Checkout evidence recorded at"), selection: $draft.observedAt)
             Text(pTr("Do not copy an inclusive retailer total into the unaffected-cost field unless it already excludes all selected affected charges. Leave it unknown when the breakdown is unavailable."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
         }
     }
 }
@@ -250,6 +258,7 @@ private struct PickupOfferCostEditor: View {
     @Binding var draft: PickupOfferCostDraft
     let currency: Currency
     let identifier: String
+    let focused: FocusState<String?>.Binding
     var body: some View {
         Text(title).font(.headline)
         Picker(pTr("Price evidence"), selection: $draft.kind) {
@@ -258,17 +267,16 @@ private struct PickupOfferCostEditor: View {
             Text(pTr("Unknown price")).tag("unknown")
         }.accessibilityIdentifier(identifier + ".kind")
         if draft.kind != "unknown" {
-            Text(String(format: pTr(draft.kind == "bounded" ? "Lower amount (%@)" : "Amount (%@)"), currency.rawValue)).font(.caption)
-            TextField(String(format: pTr(draft.kind == "bounded" ? "Lower amount (%@)" : "Amount (%@)"), currency.rawValue), text: $draft.lower)
-                .keyboardType(.decimalPad).accessibilityIdentifier(identifier + ".lower")
+            PickupOfferField(title: String(format: pTr(draft.kind == "bounded" ? "Lower amount (%@)" : "Amount (%@)"), currency.rawValue),
+                             text: $draft.lower, focused: focused, identifier: identifier + ".lower", keyboard: .decimalPad)
         }
         if draft.kind == "bounded" {
-            Text(String(format: pTr("Upper amount (%@)"), currency.rawValue)).font(.caption)
-            TextField(String(format: pTr("Upper amount (%@)"), currency.rawValue), text: $draft.upper).keyboardType(.decimalPad).accessibilityIdentifier(identifier + ".upper")
+            PickupOfferField(title: String(format: pTr("Upper amount (%@)"), currency.rawValue), text: $draft.upper,
+                             focused: focused, identifier: identifier + ".upper", keyboard: .decimalPad)
         }
         if draft.kind != "exact" {
-            Text(pTr("Why this charge is unresolved")).font(.caption)
-            TextField(pTr("Why this charge is unresolved"), text: $draft.reason).accessibilityIdentifier(identifier + ".reason")
+            PickupOfferField(title: pTr("Why this charge is unresolved"), text: $draft.reason,
+                             focused: focused, identifier: identifier + ".reason")
         }
     }
 }
@@ -313,52 +321,59 @@ struct PickupOfferForecastResults: View {
             .background(result.isCurrent && result.checkoutAssessment != .over ? Theme.canvas : Theme.warningSurface,
                         in: RoundedRectangle(cornerRadius: 12))
             if let input = offer.evaluation?.inputs {
-                Text("\(pTr("Evidence source")): \(input.checkoutSource)")
-                Text("\(pTr("Evidence recorded at")): \(input.checkoutObservedAt.formatted())")
-                Text("\(pTr("Net unaffected checkout cost")): \(pickupOfferPriceText(input.otherCheckoutCost))")
-                Text("\(pTr("Reviewed whole-checkout allowance")): \(input.wholeCheckoutCap.map(pMoney) ?? pTr("Unresolved"))")
-                Text("\(pTr("Inherited line allowance")): \(input.lineAllowance.map(pMoney) ?? pTr("Unresolved"))")
+                PickupAmountRow(pTr("Net unaffected checkout cost"), pickupOfferPriceText(input.otherCheckoutCost))
+                PickupAmountRow(pTr("Reviewed whole-checkout allowance"), input.wholeCheckoutCap.map(pMoney) ?? pTr("Unresolved"))
+                PickupAmountRow(pTr("Inherited line allowance"), input.lineAllowance.map(pMoney) ?? pTr("Unresolved"))
+                Text("\(pTr("Evidence source")): \(input.checkoutSource)").font(.subheadline).foregroundStyle(Theme.secondary)
+                Text("\(pTr("Evidence recorded at")): \(input.checkoutObservedAt.formatted())").font(.subheadline).foregroundStyle(Theme.secondary)
                 ForEach(selectedOffers(input)) { selected in
+                    Divider()
                     Text(selected.replacement).font(.headline)
-                    Text("\(pTr("Retained original charge")): \(selected.evaluation.map { pickupOfferPriceText($0.inputs.retainedOriginalCharge) } ?? pTr("Unresolved"))")
-                    Text("\(pTr("Replacement charge")): \(pickupOfferPriceText(selected.price))")
-                    Text("\(pTr("Maximum price")): \(selected.ceiling.map(pMoney) ?? pTr("Unresolved"))")
+                    PickupAmountRow(pTr("Retained original charge"), selected.evaluation.map { pickupOfferPriceText($0.inputs.retainedOriginalCharge) } ?? pTr("Unresolved"))
+                    PickupAmountRow(pTr("Replacement charge"), pickupOfferPriceText(selected.price))
+                    PickupAmountRow(pTr("Maximum price"), selected.ceiling.map(pMoney) ?? pTr("Unresolved"))
                     Text(pickupOfferAssessmentText(selected))
                     if let assessment = result.selectedOffers.first(where: { $0.id == selected.id }) {
                         Text(lineAssessmentText(assessment.lineAssessment))
                             .accessibilityIdentifier("pickup.offer.forecast.lineAssessment.\(selected.id.uuidString)")
                         Text("\(pTr("Maximum replacement price after retained original charge")): \(assessment.lineMaximum.map(pMoney) ?? pTr("Unresolved"))")
                     }
-                    Text("\(pTr("Expected offered usable yield")): \(selected.evaluation?.inputs.offeredUsable.map { pQuantity($0) } ?? pTr("Unresolved"))")
+                    PickupAmountRow(pTr("Expected offered usable yield"), selected.evaluation?.inputs.offeredUsable.map { pQuantity($0) } ?? pTr("Unresolved"))
                     if let basis = selected.evaluation?.inputs.offeredUsable?.confirmedConversion {
                         Text(ComparisonConversion.readableText(for: basis))
                             .accessibilityIdentifier("pickup.offer.forecast.conversion.\(selected.id.uuidString)")
                     }
                 }
             }
+            Divider()
             Text("\(pTr("Maximum replacement price after retained original charge")): \(result.lineMaximum.map(pMoney) ?? pTr("Unresolved"))")
                 .accessibilityIdentifier("pickup.offer.forecast.lineMaximum")
             Text("\(pTr("Maximum replacement price after shared allowance")): \(result.replacementMaximum.map(pMoney) ?? pTr("Unresolved"))")
                 .accessibilityIdentifier("pickup.offer.forecast.maximum")
             Text(pTr("The saved offer-specific ceiling also applies. A combined checkout that fits does not authorize exceeding that ceiling."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             Text("\(pTr("Reviewed maximum in the retailer note")): \(offer.evaluation?.effectiveNoteCeiling.map(pMoney) ?? pTr("Unresolved"))")
+                .font(.headline).monospacedDigit()
                 .accessibilityIdentifier("pickup.offer.forecast.noteCeiling")
             Text(pTr("The retailer note uses the lowest reviewed maximum from your explicit offer ceiling, the inherited line allowance after retained charges, and any known shared allowance. An unknown shared allowance still leaves joint affordability unresolved."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             ForEach(Array(result.issues.enumerated()), id: \.offset) { _, issue in Text(issueText(issue)) }
-            Text(pTr("Forecast uncovered meal quantities")).font(.headline)
+            Text(pTr("Forecast uncovered meal quantities")).marketJournalTitle(.title3)
             ForEach(result.dishes, id: \.needID) { dish in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(dish.name).font(.headline)
                     Text(decisionText(dish.decision))
                     if dish.priority == .protected { Text(pTr("Protected portions are allocated first.")) }
-                    Text("\(pTr("Expected original allocated")): \(quantityText(dish.originalAllocated, dish.unit))")
-                    Text("\(pTr("Expected replacement allocated")): \(quantityText(dish.replacementAllocated, dish.unit))")
+                    PickupAmountRow(pTr("Expected original allocated"), quantityText(dish.originalAllocated, dish.unit))
+                    PickupAmountRow(pTr("Expected replacement allocated"), quantityText(dish.replacementAllocated, dish.unit))
                     Text("\(pTr("Still uncovered in this forecast")): \(quantityText(dish.shortfall, dish.unit))")
+                        .font(.headline).monospacedDigit()
                         .accessibilityIdentifier("pickup.offer.forecast.shortfall.\(dish.needID.uuidString)")
                     ForEach(Array(dish.issues.enumerated()), id: \.offset) { _, issue in Text(issueText(issue)) }
                 }
             }
             Text(pTr("Expected quantities can change at pickup. Confirm actual arrival and usable food separately; this forecast does not fill a meal."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
         }
     }
     private func combinedCostText(_ result: PickupOfferEvaluationResult) -> String {

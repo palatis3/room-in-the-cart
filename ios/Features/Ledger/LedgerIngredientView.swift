@@ -25,6 +25,93 @@ private enum IngredientSheet: Identifiable {
     }
 }
 
+/// A shortcut to the same restoration as List history. A later edit or a list
+/// switch retires the shortcut without discarding the item from Trash.
+struct RemovedGrocery {
+    private let workspace: UUID
+    private let change: GroceryHistoryChange
+    var key: String { change.key }
+    var listID: UUID { change.sourceID }
+
+    @MainActor init?(model: LedgerModel, lineID: UUID) {
+        guard let workspace = model.sourceWorkspaceID, !model.isRecoveredCopy, let shop = model.shop,
+              let line = shop.lines.first(where: { $0.id == lineID && $0.isTrashed }),
+              !shop.contributions(forLineID: line.id).isEmpty else { return nil }
+        self.workspace = workspace
+        change = GroceryHistoryChange(shop: shop, line: line, workspaceRevision: model.revision)
+    }
+
+    @MainActor func item(in model: LedgerModel) -> ShoppingLine? {
+        guard model.sourceWorkspaceID == workspace, model.revision == change.workspaceRevision,
+              !model.isRecoveredCopy, let shop = model.shop, shop.id == change.sourceID,
+              shop.revisionID == change.revision else { return nil }
+        return shop.lines.first { $0.id == change.lineID && $0.isTrashed }
+    }
+
+    @MainActor func restore(in model: LedgerModel, authorize: @escaping @MainActor () -> Bool) async -> Bool {
+        guard item(in: model) != nil, authorize() else { return false }
+        return await change.save(in: model) { item(in: model) != nil && authorize() }
+    }
+}
+
+struct RestoreGroceryButton: View {
+    @ObservedObject var model: LedgerModel
+    let removal: RemovedGrocery
+    @EnvironmentObject private var pickup: PickupModel
+    @EnvironmentObject private var access: WorkspaceAccess
+    @EnvironmentObject private var household: HouseholdModel
+    @Environment(\.guardianChildCoordinator) private var child
+    @Environment(\.scenePhase) private var scene
+    @AccessibilityFocusState private var focused: Bool
+
+    private var source: ListCheckoutSource? {
+        guard model.shop?.id == removal.listID, pickup.canEditHistory(of: model, list: removal.listID) else { return nil }
+        return ListCheckoutSource.current(ledger: model, access: access, household: household, childPresented: child?.presented == true)
+    }
+
+    var body: some View {
+        if let source, let shop = model.shop, let line = removal.item(in: model) {
+            let title = ledgerFormat("Restore %@", line.name)
+            let detail = GroceryHistoryStatus.restorePreview(for: line, in: shop)
+            Button {
+                Task {
+                    _ = await removal.restore(in: model) {
+                        scene == .active && UIApplication.shared.applicationState == .active && self.source == source
+                    }
+                }
+            } label: {
+                ShopActionLabel(title, detail: detail, systemImage: "arrow.uturn.backward")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: title))
+            .accessibilityValue(Text(verbatim: detail))
+            .accessibilityIdentifier("ledger.restoreRemoved")
+            .accessibilityFocused($focused)
+            .onAppear { if UIAccessibility.isVoiceOverRunning { focused = true } }
+            .disabled(model.saving || model.hasPendingSave)
+        }
+    }
+}
+
+struct GroceryInTrash: View {
+    @ObservedObject var model: LedgerModel
+    let shop: ShoppingLedger
+    let line: ShoppingLine
+
+    var body: some View {
+        let canRestore = !shop.contributions(forLineID: line.id).isEmpty
+        let removal = model.shop?.id == shop.id ? RemovedGrocery(model: model, lineID: line.id) : nil
+        ShopHeading(line.name,
+                    detail: removal != nil ? ledgerText("Trash") : canRestore
+                        ? shopText("In Trash. Restore this grocery from list history to edit it again.")
+                        : shopText("In Trash. There are no remaining entries to restore."),
+                    pose: .list)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("ledger.inTrash")
+        if let removal { RestoreGroceryButton(model: model, removal: removal) }
+    }
+}
+
 struct LedgerIngredientView: View {
     @ObservedObject var model: LedgerModel
     @EnvironmentObject private var pickup: PickupModel
@@ -49,39 +136,63 @@ struct LedgerIngredientView: View {
 
     private func content(_ reader: ScrollViewProxy) -> some View {
         JournalList {
-            if let shop, let line {
+            if let shop, let line, line.isTrashed {
+                GroceryInTrash(model: model, shop: shop, line: line)
+            } else if let shop, let line {
                 let contributions = shop.contributions(forLineID: lineID)
                 let typedItemBatches = shop.typedItemBatchIDs
                 let primaryQuantitySource = shop.ordinaryQuantitySource(for: line, contributions: contributions,
                                                                    typedItemBatches: shop.directEntryBatchIDs)
                 Section {
-                    Text(verbatim: line.name).marketJournalTitle(.title2)
-                        .accessibilityAddTraits(.isHeader)
-                    if let amount = shop.shoppingRowQuantity(for: line) {
-                        Text(amount).font(.headline).accessibilityIdentifier("ledgerIngredientTotal")
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(verbatim: line.name).marketJournalTitle(.title2)
+                        if let amount = shop.shoppingRowQuantity(for: line) {
+                            Text(verbatim: amount).font(.headline).monospacedDigit()
+                                .accessibilityIdentifier("ledgerIngredientTotal")
+                        }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .shopPaper()
+                    .listRowInsets(EdgeInsets())
                     if contributions.count > 1 {
-                        Button(quickGroceryText("See where this amount comes from")) {
+                        Button {
                             reader.scrollTo("ledger.sourceBreakdown", anchor: .top)
                             if UIAccessibility.isVoiceOverRunning { focus = .sources }
-                        }.accessibilityIdentifier("ledgerIngredientSources")
+                        } label: {
+                            ShopActionLabel(quickGroceryText("See where this amount comes from"), systemImage: "list.bullet.indent")
+                        }
+                        .accessibilityIdentifier("ledgerIngredientSources")
                     }
                     if let primaryQuantitySource {
                         Button { sheet = .contribution(primaryQuantitySource.id) } label: { editQuantityLabel }
+                            .accessibilityLabel(shopText("Edit quantity"))
+                            .accessibilityValue(shopText("For this amount only"))
                             .accessibilityIdentifier("ledgerEditQuantityAndNotes")
                             .disabled(model.saving || model.hasPendingSave)
                     }
-                    if !line.notes.isEmpty { Text(line.notes) }
+                    Button { sheet = .line } label: {
+                        ShopActionLabel(quickGroceryText("Edit name, notes and department"),
+                                        detail: shopText("Shown on your shopping list"), systemImage: "square.and.pencil")
+                    }
+                    .accessibilityLabel(quickGroceryText("Edit name, notes and department"))
+                    .accessibilityValue(shopText("Shown on your shopping list"))
+                    .accessibilityIdentifier("ledgerEditItemDetails")
+                    .disabled(model.saving || model.hasPendingSave)
+                    if !line.notes.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(ledgerText("Visible notes")).font(.caption.weight(.semibold)).foregroundStyle(Theme.secondary)
+                            Text(verbatim: line.notes)
+                        }
+                    }
                     if let barcode = shop.importBatches.lazy.filter({ $0.undoneAt == nil })
                         .compactMap({ $0.preview.lines.first(where: { $0.proposedLineID == lineID })?.csvRecord?.barcode })
                         .first(where: { !$0.isEmpty }) {
                         LabeledContent(ledgerText("Barcode"), value: barcode)
                     }
                     let department = model.workspace.listLayout.department(for: line, in: shop)
-                    if !department.isEmpty { Text(department) }
-                    Button(quickGroceryText("Edit name, notes and department")) { sheet = .line }
-                        .accessibilityIdentifier("ledgerEditItemDetails")
-                        .disabled(model.saving || model.hasPendingSave)
+                    if !department.isEmpty { LabeledContent(quickGroceryText("Department"), value: department) }
+
                 }
                 Section(tripText("For this trip")) {
                     if pickup.journeys.contains(where: { $0.id == shopID && ($0.basket?.current.lines.contains(where: { $0.id == lineID }) == true || $0.plannedNeeds.contains(where: { $0.orderLineID == lineID })) }) {
@@ -104,8 +215,10 @@ struct LedgerIngredientView: View {
                         } else if model.workspace.packSelections.contains(where: { $0.shopID == shopID && $0.lineID == lineID }) {
                             Text(ledgerText("Review the earlier pack choice again before changing this checkout."))
                         }
-                        Button(ledgerText("Choose whole packs for this item")) { sheet = .packs }
-                            .disabled(model.saving || model.hasPendingSave).accessibilityIdentifier("ledgerPackChoice")
+                        Button { sheet = .packs } label: {
+                            ShopActionLabel(ledgerText("Choose whole packs for this item"), systemImage: "shippingbox")
+                        }
+                        .disabled(model.saving || model.hasPendingSave).accessibilityIdentifier("ledgerPackChoice")
                     }
                 }
                 PrivatePackagePhotoLink(model: model, shop: shop, line: line)
@@ -124,11 +237,16 @@ struct LedgerIngredientView: View {
                         let source = ledgerSourceLabel(contribution, shop: shop, typedItemBatches: typedItemBatches)
                         VStack(alignment: .leading, spacing: 8) {
                             JournalSourceLabel(kind: contribution.source.journalMark, title: source).font(.headline)
-                            Text(contribution.sourceQuantityLabel)
-                            Text(contribution.originalText).font(.footnote).foregroundStyle(Theme.secondary)
+                            Text(contribution.sourceQuantityLabel).monospacedDigit()
+                            Text(verbatim: contribution.originalText).font(.footnote).foregroundStyle(Theme.secondary)
                             if let pack = contribution.originalPack { LedgerPackLabelFacts(pack: pack) }
                             let displayedNote = ledgerEditableNote(contribution)
-                            if !displayedNote.isEmpty { Text(displayedNote) }
+                            if !displayedNote.isEmpty {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(shopText("Notes for this amount")).font(.caption.weight(.semibold)).foregroundStyle(Theme.secondary)
+                                    Text(verbatim: displayedNote)
+                                }
+                            }
                             if !contribution.exclusions.isEmpty {
                                 Text(ledgerFormat("Exclusions: %@", ledgerExclusionsText(contribution.exclusions)))
                             }
@@ -143,11 +261,10 @@ struct LedgerIngredientView: View {
                             }
                             if contribution.source.isMeal || contribution.source.isProtected {
                                 Button { sheet = .link(contribution.id) } label: {
-                                    Text(ledgerText("Link within an existing amount"))
-                                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                        .contentShape(Rectangle())
+                                    ShopActionLabel(ledgerText("Link within an existing amount"), systemImage: "link")
                                 }
                                 .buttonStyle(.borderless)
+                                .accessibilityLabel(ledgerText("Link within an existing amount"))
                             }
                         }.padding(.vertical, 6).disabled(model.saving || model.hasPendingSave)
                     }
@@ -199,9 +316,8 @@ struct LedgerIngredientView: View {
     }
 
     private var editQuantityLabel: some View {
-        Text(quickGroceryText("Edit quantity and notes"))
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
+        ShopActionLabel(shopText("Edit quantity"),
+                        detail: shopText("For this amount only"), systemImage: "number")
     }
 
     private func currentSelection(shop: ShoppingLedger, workspaceID: UUID) -> LedgerPackSelection? {
@@ -236,6 +352,50 @@ extension ShoppingLedger {
     }
 }
 
+/// The writing area keeps its ruled margin separate from the wrapping text.
+/// The native field supplies the accessible title and keyboard behavior.
+private struct GroceryNotePage: View {
+    let title: String
+    @Binding var text: String
+    let focus: FocusState<String?>.Binding
+    let identifier: String
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let active = focus.wrappedValue == "notes"
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 7) {
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "pencil.line").foregroundStyle(Theme.action)
+                }
+                Text(verbatim: title).marketJournalTitle(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityRepresentation { EmptyView() }
+            TextField(title, text: $text, prompt: Text(shopText("For example, extra ripe")).foregroundStyle(Theme.secondary),
+                      axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.body)
+                .lineLimit(2...6)
+                .focused(focus, equals: "notes")
+                .accessibilityLabel(title)
+                .accessibilityIdentifier(identifier)
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading)
+            Rectangle().fill(Theme.action.opacity(0.24)).frame(height: 1)
+                .accessibilityHidden(true).allowsHitTesting(false)
+        }
+        .shopPaper()
+        .overlay {
+            RoundedRectangle(cornerRadius: 23, style: .continuous)
+                .strokeBorder(active ? Theme.focus : Theme.controlEdge, lineWidth: active || contrast == .increased ? 2 : 1)
+                .accessibilityHidden(true).allowsHitTesting(false)
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture().onEnded { focus.wrappedValue = "notes" })
+    }
+}
+
 struct LedgerLineEditor: View {
     @ObservedObject var model: LedgerModel
     let shop: ShoppingLedger
@@ -248,7 +408,7 @@ struct LedgerLineEditor: View {
     @State private var baseRevision: Int64
     @State private var workspaceID: UUID?
     @State private var originalDepartment: String
-    @FocusState private var nameFocused: Bool
+    @FocusState private var focusedField: String?
     private var hasEdits: Bool { name != line.name || notes != line.notes || aisle != originalDepartment || remember }
     init(model: LedgerModel, shop: ShoppingLedger, line: ShoppingLine) {
         self.model = model; self.shop = shop; self.line = line
@@ -258,23 +418,48 @@ struct LedgerLineEditor: View {
         _baseRevision = State(initialValue: model.revision)
         _workspaceID = State(initialValue: model.sourceWorkspaceID)
     }
+    private var renamingLinkedIngredient: Bool {
+        guard name != line.name else { return false }
+        let sources = Set(shop.contributions(forLineID: line.id).filter { $0.source.isMeal && $0.productName != name }.map(\.id))
+        guard !sources.isEmpty else { return false }
+        return shop.mealOccurrences.contains { meal in
+            meal.recipeSteps?.contains { step in
+                step.ingredientIndices.contains { index in
+                    meal.ingredientContributionIDs.indices.contains(index) && sources.contains(meal.ingredientContributionIDs[index])
+                }
+            } == true
+        }
+    }
+
     var body: some View {
         WorkingForm {
             Section {
-                WorkingField(ledgerText("Item name")) {
+                WorkingField(ledgerText("Item name"), onTitleTap: { focusedField = "name" }) {
                     TextField(ledgerText("Item name"), text: $name, prompt: Text(verbatim: ""))
                         .textFieldStyle(WorkingInputStyle())
-                        .focused($nameFocused)
-                        .submitLabel(.done).onSubmit { nameFocused = false }
+                        .focused($focusedField, equals: "name")
+                        .submitLabel(.done).onSubmit { focusedField = nil }
                         .accessibilityIdentifier("ledgerEditItemName")
                 }
-                WorkingField(ledgerText("Visible notes")) {
-                    TextField(ledgerText("Visible notes"), text: $notes, prompt: Text(verbatim: ""), axis: .vertical)
-                        .textFieldStyle(WorkingInputStyle())
+                if renamingLinkedIngredient {
+                    Text(shopText("Renaming this ingredient removes its links to recipe steps."))
+                        .font(.footnote).foregroundStyle(Theme.warning)
                 }
-                WorkingField(quickGroceryText("Department")) {
+                GroceryNotePage(title: ledgerText("Visible notes"), text: $notes, focus: $focusedField,
+                                identifier: "ledger.visibleNotes")
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 10, bottom: 12, trailing: 10))
+            } header: {
+                Text(verbatim: shop.title).marketJournalTitle(.headline)
+            } footer: {
+                Text(shopText("The name and visible notes apply to the whole item."))
+            }
+            .disabled(model.saving || model.hasPendingSave)
+            Section {
+                WorkingField(quickGroceryText("Department"), onTitleTap: { focusedField = "department" }) {
                     TextField(quickGroceryText("Department"), text: $aisle, prompt: Text(verbatim: ""), axis: .vertical)
                         .textFieldStyle(WorkingInputStyle())
+                        .focused($focusedField, equals: "department")
                 }
                 if !shop.currentStop.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Picker(ledgerText("Department assignment"), selection: $remember) {
@@ -286,31 +471,66 @@ struct LedgerLineEditor: View {
                     }
                 }
             }.disabled(model.saving || model.hasPendingSave)
-            Button(ledgerText("Save item")) {
-                Task {
-                    let saved = await model.change(key: "line-\(line.id)", reviewedPantryBasis: nil, authorize: {
-                        workspaceID != nil && model.sourceWorkspaceID == workspaceID &&
-                            model.revision == baseRevision && model.shop?.id == shop.id
-                    }) { workspace in
-                        guard model.revision == baseRevision, workspace.selectedShopID == shop.id,
-                              let index = workspace.shops.firstIndex(where: { $0.id == shop.id }),
-                              let source = workspace.shops[index].lines.first(where: { $0.id == line.id }) else { throw LedgerError.stalePreview }
-                        if name != source.name || notes != source.notes {
-                            try workspace.shops[index].updateLine(lineID: line.id, name: name, notes: notes, aisle: source.aisle)
-                        }
-                        if remember || aisle != originalDepartment {
-                            let current = workspace.shops[index]
-                            guard let edited = current.lines.first(where: { $0.id == line.id }) else { throw LedgerError.stalePreview }
-                            try workspace.listLayout.setDepartment(aisle, for: edited, in: current, remember: remember)
-                        }
-                    }
-                    if saved { dismiss() }
-                }
-            }.buttonStyle(PrimaryAction()).disabled(!hasEdits || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.saving || model.hasPendingSave)
             GroceryEditStatus(model: model, hasEdits: hasEdits, onRetried: { dismiss() })
         }.scrollDismissesKeyboard(.interactively).workingSurface().navigationTitle(ledgerText("Edit item"))
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Cancel")) { dismiss() }.disabled(model.saving) } }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                GroceryEditorActions(showKeyboardAction: focusedField != nil, keyboardID: "ledgerEditItemDone",
+                                     dismissKeyboard: { focusedField = nil }) {
+                    Button(ledgerText("Save item"), action: save)
+                        .buttonStyle(PrimaryAction(journal: true))
+                        .disabled(!hasEdits || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.saving || model.hasPendingSave)
+                }
+            }
             .interactiveDismissDisabled(model.saving)
+    }
+
+    private func save() {
+        focusedField = nil
+        Task {
+            let saved = await model.change(key: "line-\(line.id)", reviewedPantryBasis: nil, authorize: {
+                workspaceID != nil && model.sourceWorkspaceID == workspaceID &&
+                    model.revision == baseRevision && model.shop?.id == shop.id
+            }) { workspace in
+                guard model.revision == baseRevision, workspace.selectedShopID == shop.id,
+                      let index = workspace.shops.firstIndex(where: { $0.id == shop.id }),
+                      let source = workspace.shops[index].lines.first(where: { $0.id == line.id }) else { throw LedgerError.stalePreview }
+                if name != source.name || notes != source.notes {
+                    try workspace.shops[index].updateLine(lineID: line.id, name: name, notes: notes, aisle: source.aisle)
+                }
+                if remember || aisle != originalDepartment {
+                    let current = workspace.shops[index]
+                    guard let edited = current.lines.first(where: { $0.id == line.id }) else { throw LedgerError.stalePreview }
+                    try workspace.listLayout.setDepartment(aisle, for: edited, in: current, remember: remember)
+                }
+            }
+            if saved { dismiss() }
+        }
+    }
+}
+
+private struct GroceryEditorActions<Action: View>: View {
+    let showKeyboardAction: Bool
+    let keyboardID: String
+    let dismissKeyboard: () -> Void
+    @ViewBuilder let action: () -> Action
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if showKeyboardAction {
+                Button(action: dismissKeyboard) {
+                    Image(systemName: "keyboard.chevron.compact.down")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel(quickGroceryText("Dismiss keyboard"))
+                .accessibilityIdentifier(keyboardID)
+            }
+            action()
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 4)
+        .background(.bar)
     }
 }
 
@@ -391,13 +611,68 @@ private extension LedgerContribution {
     }
 }
 
+/// A grocery entered directly can go to recoverable Trash. Removing an actual
+/// recipe or allocation source has different consequences and stays explicit.
+enum GroceryEntryRemoval: Equatable {
+    case trash(String), removeLastSource(String), removeSource
+
+    init(source: LedgerContribution, in shop: ShoppingLedger) {
+        let entries = shop.contributions(forLineID: source.lineID)
+        guard entries.count == 1, entries.first?.id == source.id,
+              let line = shop.lines.first(where: { $0.id == source.lineID }) else {
+            self = .removeSource
+            return
+        }
+        // A picked or checked grocery may no longer qualify for a quick edit.
+        // Its last manual or imported source must still be retained for Restore.
+        if source.source.canSupplyExistingQuantity {
+            self = .trash(line.name)
+        } else {
+            self = .removeLastSource(line.name)
+        }
+    }
+
+    var name: String? {
+        switch self {
+        case .trash(let name), .removeLastSource(let name): name
+        case .removeSource: nil
+        }
+    }
+
+    var consequence: String {
+        switch self {
+        case .trash: shopText("This moves the item to Trash. You can restore it with its quantity and notes.")
+        case .removeLastSource: shopText("Removing the only entry also removes this item. You won’t be able to restore it from Trash.")
+        case .removeSource: ledgerText("Other sources remain saved. Needs linked to this quantity may require another source.")
+        }
+    }
+
+    var confirmTitle: String {
+        if case .trash = self { return ledgerText("Move item to Trash") }
+        return shopText("Remove entry")
+    }
+
+    func apply(source: LedgerContribution, to shop: inout ShoppingLedger) throws {
+        guard shop.lines.contains(where: { $0.id == source.lineID && !$0.isTrashed }),
+              shop.contributions(forLineID: source.lineID).contains(source),
+              self == Self(source: source, in: shop) else { throw LedgerError.stalePreview }
+        if case .trash = self {
+            try shop.trash(lineID: source.lineID)
+        } else {
+            try shop.removeContribution(contributionID: source.id)
+        }
+    }
+}
+
 struct LedgerContributionEditor: View {
     @ObservedObject var model: LedgerModel
     let shopID: UUID
     let contribution: LedgerContribution
     let authorize: (@MainActor () -> Bool)?
+    let forCheckout: Bool
     private let onFinish: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var amount: String
     @State private var unit: GroceryEntryUnit
     @State private var notes: String
@@ -408,14 +683,18 @@ struct LedgerContributionEditor: View {
     private var currentShop: ShoppingLedger? { model.shop.flatMap { $0.id == shopID ? $0 : nil } }
     private var sourceLabel: String? { currentShop.map { ledgerSourceLabel(contribution, shop: $0) } }
 
+    private var removal: GroceryEntryRemoval? {
+        currentShop.map { GroceryEntryRemoval(source: contribution, in: $0) }
+    }
     @FocusState private var focusedField: String?
     private var hasEdits: Bool {
         amount != contribution.editableAmount || unit != GroceryEntryUnit(contribution) || notes != ledgerEditableNote(contribution)
     }
 
     init(model: LedgerModel, shopID: UUID, contribution: LedgerContribution,
-         authorize: (@MainActor () -> Bool)? = nil, onFinish: (() -> Void)? = nil) {
+         forCheckout: Bool = false, authorize: (@MainActor () -> Bool)? = nil, onFinish: (() -> Void)? = nil) {
         self.onFinish = onFinish
+        self.forCheckout = forCheckout
         self.authorize = authorize
         self.model = model; self.shopID = shopID; self.contribution = contribution
         _reviewedRevision = State(initialValue: model.shop?.revisionID)
@@ -427,71 +706,87 @@ struct LedgerContributionEditor: View {
     var body: some View {
         WorkingForm {
             Section {
-                Text(verbatim: contribution.productName)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("ledgerContributionName")
-                if let sourceLabel {
-                    Text(verbatim: sourceLabel + " · " + contribution.sourceQuantityLabel)
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: contribution.productName)
+                            .marketJournalTitle(.title2)
+                            .accessibilityIdentifier("ledgerContributionName")
+                        if forCheckout {
+                            if let restrictions = currentShop?.listExclusions[contribution.lineID] {
+                                Text(verbatim: restrictions).font(.subheadline.weight(.medium))
+                            }
+                            Text(shopText("Saving updates this grocery on your shopping list."))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        } else if let sourceLabel {
+                            Text(verbatim: sourceLabel + " · " + contribution.sourceQuantityLabel)
+                                .font(.subheadline.weight(.medium)).monospacedDigit()
+                        }
+                        if contribution.originalText != contribution.productName {
+                            Text(verbatim: ledgerFormat("Original wording: %@", contribution.originalText))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !typeSize.isAccessibilitySize { ShopPear(pose: .list, size: 68) }
                 }
-                if contribution.originalText != contribution.productName {
-                    Text(verbatim: ledgerFormat("Original wording: %@", contribution.originalText))
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                }
-            }
-            Section {
-                LedgerAmountField(amount: $amount, amountFocus: ($focusedField, "amount"), amountLabel: shoppingText("Quantity (optional)"))
-                GroceryUnitPicker(unit: $unit, allowsPackages: contribution.canEditPackageCount)
+                LedgerAmountField(amount: $amount, amountFocus: ($focusedField, "amount"), amountLabel: forCheckout ? shopText("Amount to buy") : shoppingText("Quantity (optional)"))
+                    .textFieldStyle(WorkingInputStyle())
+                GroceryUnitPicker(unit: $unit, allowsPackages: !forCheckout && contribution.canEditPackageCount)
                     .accessibilityIdentifier("ledgerContributionUnit")
-                WorkingField(ledgerText("Contribution notes")) {
-                    TextField(ledgerText("Contribution notes"), text: $notes, prompt: Text(verbatim: ""), axis: .vertical)
-                        .textFieldStyle(WorkingInputStyle())
-                        .focused($focusedField, equals: "notes")
-                        .accessibilityIdentifier("ledgerContributionNotes")
+                if let validation { Text(validation).foregroundStyle(Theme.warning) }
+                if !forCheckout {
+                    GroceryNotePage(title: shopText("Notes for this amount"), text: $notes, focus: $focusedField,
+                                    identifier: "ledgerContributionNotes")
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 10, bottom: 12, trailing: 10))
                 }
-            }.disabled(model.saving || model.hasPendingSave)
-            Button(ledgerText("Remove only this contribution"), role: .destructive) { confirmingRemoval = true }
-                .foregroundStyle(Theme.error)
-                .disabled(model.saving || model.hasPendingSave)
-            if let validation { Text(validation).foregroundStyle(Theme.warning) }
+            } footer: {
+                if !forCheckout { Text(shopText("For notes that show on your list, edit the item instead.")) }
+            }
+            .disabled(model.saving || model.hasPendingSave)
             GroceryEditStatus(model: model, hasEdits: hasEdits, onRetried: { finish() })
-        }.scrollDismissesKeyboard(.interactively).workingSurface().navigationTitle(quickGroceryText("Quantity and notes"))
+            if !forCheckout, let removal {
+                Button(removal.name == nil ? shopText("Remove only this entry") : shopText("Remove this item from the list"),
+                       role: .destructive) { confirmingRemoval = true }
+                    .foregroundStyle(Theme.error)
+                    .disabled(model.saving || model.hasPendingSave)
+            }
+        }.scrollDismissesKeyboard(.interactively).workingSurface().navigationTitle(forCheckout ? quickGroceryText("Set amount") : quickGroceryText("Quantity and notes"))
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear { if forCheckout { focusedField = "amount" } }
+            .onChange(of: amount) { _, _ in validation = nil }
+            .onChange(of: unit) { _, _ in validation = nil }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Cancel")) { finish() }.disabled(model.saving) }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                HStack(spacing: 12) {
-                    if focusedField != nil {
-                        Button { focusedField = nil } label: {
-                            Image(systemName: "keyboard.chevron.compact.down")
-                                .frame(minWidth: 44, minHeight: 44)
-                        }
-                        .accessibilityLabel(quickGroceryText("Dismiss keyboard"))
-                        .accessibilityIdentifier("ledgerContributionDone")
-                    }
-                    Button(ledgerText("Save changes"), action: save)
-                        .buttonStyle(PrimaryAction())
-                        .disabled(!hasEdits || model.saving || model.hasPendingSave)
+                GroceryEditorActions(showKeyboardAction: focusedField != nil, keyboardID: "ledgerContributionDone",
+                                     dismissKeyboard: { focusedField = nil }) {
+                    Button(forCheckout ? shopText("Update shopping list") : ledgerText("Save changes"), action: save)
+                        .buttonStyle(PrimaryAction(journal: true))
+                        .disabled(!hasEdits || model.saving || model.hasPendingSave ||
+                                  (forCheckout && amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                         .accessibilityIdentifier("ledgerSaveContributionChanges")
                 }
-                .padding(.horizontal)
-                .padding(.vertical, 4)
-                .background(.bar)
             }
             .interactiveDismissDisabled(model.saving)
-            .confirmationDialog(ledgerText("Remove only this contribution?"), isPresented: $confirmingRemoval, titleVisibility: .visible) {
-                Button(ledgerText("Remove contribution"), role: .destructive) {
-                    Task {
-                        if await model.editShop(key: "remove-source-\(contribution.id)", shopID: shopID, authorize: authorize, { current in
-                            try checkReview(current)
-                            try current.removeContribution(contributionID: contribution.id)
-                        }) { finish() }
+            .alert(removal?.name.map { shopFormat("Remove %@ from your shopping list?", $0) } ??
+                shopText("Remove only this entry?"), isPresented: $confirmingRemoval) {
+                if let removal {
+                    Button(removal.confirmTitle, role: .destructive) {
+                        Task {
+                            if await model.editShop(key: "remove-source-\(contribution.id)", shopID: shopID, authorize: authorize, { current in
+                                try checkReview(current)
+                                try removal.apply(source: contribution, to: &current)
+                            }) { finish() }
+                        }
                     }
                 }
+                Button(ledgerText("Cancel"), role: .cancel) {}
             } message: {
                 Text(verbatim: [sourceLabel, contribution.sourceQuantityLabel,
-                    ledgerText("Other sources remain saved. Needs linked to this quantity may require another source.")]
+                    removal?.consequence]
                     .compactMap { $0 }.joined(separator: " · "))
             }
     }
@@ -499,6 +794,7 @@ struct LedgerContributionEditor: View {
     private func checkReview(_ current: ShoppingLedger) throws {
         guard let reviewedWorkspace, model.sourceWorkspaceID == reviewedWorkspace,
               model.shop?.id == shopID, current.revisionID == reviewedRevision,
+              current.lines.contains(where: { $0.id == contribution.lineID && !$0.isTrashed }),
               current.contributions(forLineID: contribution.lineID).contains(contribution)
         else { throw LedgerError.stalePreview }
     }
@@ -514,7 +810,18 @@ struct LedgerContributionEditor: View {
             (quantity, packages) = (contribution.quantity, contribution.reviewedPackages)
         } else {
             do { (quantity, packages) = try unit.parse(amount) }
-            catch { validation = unit.invalidAmountMessage; return }
+            catch {
+                validation = forCheckout ? shopText("Enter an amount greater than zero.") : unit.invalidAmountMessage
+                focusedField = "amount"
+                UIAccessibility.post(notification: .announcement, argument: validation)
+                return
+            }
+        }
+        if forCheckout && (quantity?.amount ?? .zero) <= .zero {
+            validation = shopText("Enter an amount greater than zero.")
+            focusedField = "amount"
+            UIAccessibility.post(notification: .announcement, argument: validation)
+            return
         }
         let savedNotes = notes == ledgerEditableNote(contribution) ? contribution.notes : notes
         focusedField = nil
@@ -577,17 +884,22 @@ private struct LedgerLinkView: View {
     @State private var amount = ""
     @State private var unit: UnitOfMeasure = .count
     @State private var validation: String?
+    @FocusState private var focus: String?
     var body: some View {
         WorkingForm {
             Section {
+                if let source = shop.contributions.first(where: { $0.id == contributionID }) {
+                    GroceryNameAndAmount(name: source.productName, amount: source.sourceQuantityLabel)
+                }
                 Text(ledgerText("Use part of an amount already listed. For example, linking six taco wraps within twelve listed wraps keeps twelve on the list."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 Picker(ledgerText("Existing contribution"), selection: $supplyID) {
                     Text(ledgerText("Choose an existing amount")).tag(Optional<UUID>.none)
                     ForEach(shop.contributions.filter { $0.id != contributionID && $0.removedAt == nil && $0.source.canSupplyExistingQuantity }, id: \.id) { supply in
                         Text("\(supply.productName) · \(ledgerQuantity(supply.quantity))").tag(Optional(supply.id))
                     }
                 }
-                LedgerQuantityFields(amount: $amount, unit: $unit)
+                LedgerQuantityFields(amount: $amount, unit: $unit, amountFocus: ($focus, "amount"))
             }.disabled(model.saving || model.hasPendingSave)
             Button(ledgerText("Link within existing quantity")) {
                 do {
@@ -596,10 +908,11 @@ private struct LedgerLinkView: View {
                     }
                     Task { if await model.editShop(key: "link-\(contributionID)", shopID: shop.id, { try $0.linkContribution(contributionID: contributionID, within: supplyID, quantity: quantity) }) { dismiss() } }
                 } catch { validation = ledgerText("Enter a nonnegative amount with up to six decimal places, or leave it unknown.") }
-            }.buttonStyle(PrimaryAction()).disabled(model.saving || model.hasPendingSave)
+            }.buttonStyle(PrimaryAction(journal: true)).disabled(model.saving || model.hasPendingSave)
             if let validation { Text(validation).foregroundStyle(Theme.warning) }
             LedgerSaveStatus(model: model, onRetried: { dismiss() })
         }.scrollDismissesKeyboard(.interactively).workingSurface().navigationTitle(ledgerText("Link existing quantity"))
+            .keyboardDoneAction(visible: focus != nil, title: ledgerText("Done")) { focus = nil }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Cancel")) { dismiss() }.disabled(model.saving) } }
             .interactiveDismissDisabled(model.saving)
     }
@@ -615,11 +928,14 @@ private struct LedgerProtectedNeedView: View {
     @State private var unit: UnitOfMeasure = .count
     @State private var supplyID: UUID?
     @State private var validation: String?
+    @FocusState private var focus: String?
     var body: some View {
         WorkingForm {
             Section {
+                GroceryNameAndAmount(name: line.name, amount: shop.shoppingRowQuantity(for: line))
                 TextField(ledgerText("Who or what this is for"), text: $purpose, axis: .vertical)
-                LedgerQuantityFields(amount: $amount, unit: $unit)
+                    .focused($focus, equals: "purpose")
+                LedgerQuantityFields(amount: $amount, unit: $unit, amountFocus: ($focus, "amount"))
                 Picker(ledgerText("How to reserve it"), selection: $supplyID) {
                     Text(ledgerText("Add a new amount")).tag(Optional<UUID>.none)
                     ForEach(shop.contributions(forLineID: line.id).filter { $0.source.canSupplyExistingQuantity }, id: \.id) { contribution in
@@ -634,10 +950,11 @@ private struct LedgerProtectedNeedView: View {
                     }
                     Task { if await model.editShop(key: "protected-\(line.id)", shopID: shop.id, { _ = try $0.addProtectedNeed(name: line.name, quantity: quantity, purpose: purpose, within: supplyID) }) { dismiss() } }
                 } catch { validation = ledgerText("Enter a nonnegative amount with up to six decimal places, or leave it unknown.") }
-            }.buttonStyle(PrimaryAction()).disabled(model.saving || model.hasPendingSave)
+            }.buttonStyle(PrimaryAction(journal: true)).disabled(model.saving || model.hasPendingSave)
             if let validation { Text(validation).foregroundStyle(Theme.warning) }
             LedgerSaveStatus(model: model, onRetried: { dismiss() })
         }.scrollDismissesKeyboard(.interactively).workingSurface().navigationTitle(ledgerText("Protect a need"))
+            .keyboardDoneAction(visible: focus != nil, title: ledgerText("Done")) { focus = nil }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Cancel")) { dismiss() }.disabled(model.saving) } }
             .interactiveDismissDisabled(model.saving)
     }
@@ -649,16 +966,24 @@ private struct LedgerHandleView: View {
     let lineID: UUID
     @Environment(\.dismiss) private var dismiss
     @State private var who = ""
+    @FocusState private var focused: Bool
     var body: some View {
         WorkingForm {
+            if let shop = model.shop, shop.id == shopID,
+               let line = shop.lines.first(where: { $0.id == lineID }) {
+                GroceryNameAndAmount(name: line.name, amount: shop.shoppingRowQuantity(for: line))
+            }
             Text(ledgerText("Handling records who took care of this need. Checking only records list progress."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             TextField(ledgerText("Handled by"), text: $who).disabled(model.saving || model.hasPendingSave)
+                .focused($focused)
                 .accessibilityIdentifier("ledgerHandledBy")
             Button(ledgerText("Mark handled")) {
                 Task { if await model.editShop(key: "handle-\(lineID)", shopID: shopID, { try $0.handle(lineID: lineID, by: who) }) { dismiss() } }
-            }.buttonStyle(PrimaryAction()).disabled(who.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.saving)
+            }.buttonStyle(PrimaryAction(journal: true)).disabled(who.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.saving)
             LedgerSaveStatus(model: model, onRetried: { dismiss() })
         }.scrollDismissesKeyboard(.interactively).workingSurface().navigationTitle(ledgerText("Handle this need"))
+            .keyboardDoneAction(visible: focused, title: ledgerText("Done")) { focused = false }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Cancel")) { dismiss() }.disabled(model.saving) } }
             .interactiveDismissDisabled(model.saving)
     }
@@ -699,7 +1024,7 @@ private struct LedgerTrashView: View {
 
     @ViewBuilder private var reviewSections: some View {
         Section {
-            Text(line.name).font(.headline)
+            GroceryNameAndAmount(name: line.name, amount: shop.shoppingRowQuantity(for: line))
             Text(ledgerText("This item will leave the active list. Its sources remain saved, and you can restore it from Trash in its original position."))
         }
         Section(ledgerText("Active needs affected")) {

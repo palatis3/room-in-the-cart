@@ -33,7 +33,6 @@ struct LedgerImportView: View {
     @State private var original = ""
     @State private var editingOriginal = false
     @State private var sourceRepair: FirstListSourceRepair?
-    @State private var repairedReviewID: UUID?
     @State private var appendingRows = false
     @State private var originalExpanded = false
     @State private var skippedRowToShow: UUID?
@@ -196,10 +195,14 @@ struct LedgerImportView: View {
                     if !review.similarEarlierLines.isEmpty,
                        let index = preview.lines.firstIndex(where: { review.similarEarlierLines[$0.id] != nil }) {
                         Section {
-                            Button(ledgerFormat("Review possible repeat on line %lld", Int64(index + 1))) {
+                            Button {
                                 inputFocus = nil
                                 scroll.scrollTo(preview.lines[index].id, anchor: .top)
-                            }.accessibilityIdentifier("ledgerReviewRepeat")
+                            } label: {
+                                ShopActionLabel(ledgerFormat("Review possible repeat on line %lld", Int64(index + 1)),
+                                                systemImage: "text.magnifyingglass")
+                            }
+                            .accessibilityIdentifier("ledgerReviewRepeat")
                         }
                     }
                     let repairBesideRow = isManualReview(preview) && LedgerImportReview.offersSourceRepair(preview)
@@ -226,9 +229,16 @@ struct LedgerImportView: View {
                                                 onEdited: { refreshMatches() })
                         }
                     } header: {
-                        Text(ledgerText("Review every line"))
-                            .accessibilityIdentifier("ledgerImportReviewHeading")
-                            .accessibilityFocused($focus, equals: .preview)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(ledgerText("Review every line"))
+                                .marketJournalTitle(.headline)
+                                .accessibilityIdentifier("ledgerImportReviewHeading")
+                                .accessibilityFocused($focus, equals: .preview)
+                            if preview.lines.count == 1, isManualReview(preview), let shop {
+                                destinationLabel(shop.title)
+                            }
+                        }
+                        .textCase(nil)
                     } footer: {
                         if !review.matches.isEmpty {
                             Text(ledgerText("Merge confirms the same need. Add amount keeps an additional contribution. Unresolved amounts remain visibly unknown."))
@@ -237,7 +247,12 @@ struct LedgerImportView: View {
                     if isManualReview(preview), let shop {
                         groupInclusion(contents.groupOffer(in: shop), previewID: preview.id, destination: shop.title)
                     }
-                    if isManualReview(preview), !repairBesideRow { originalSection(preview) }
+                    // A single unmodified source is already visible beside the editable values.
+                    // Keep the full source when whitespace, earlier wording or other lines differ.
+                    if isManualReview(preview), !repairBesideRow,
+                       preview.lines.count != 1 || preview.lines.first?.originalText != (sourceRepair?.originalText ?? original) {
+                        originalSection(preview)
+                    }
                     if let firstDraft, isManualReview(preview) {
                         FirstListDraftStatus(editor: firstDraft, contents: firstContents, blocked: model.saving || model.hasPendingSave)
                     }
@@ -259,48 +274,7 @@ struct LedgerImportView: View {
                         }
                     }
                 } else {
-                    Section {
-                        Text(singleGroceryReview ? quickGroceryText("Check the grocery name and amount") : ledgerText("Type or paste your list")).marketJournalTitle(.title2)
-                        if let shop {
-                            Text(ledgerFormat("Adding to %@", shop.title))
-                                .font(.subheadline.weight(.semibold))
-                                .accessibilityIdentifier("ledger.importDestination")
-                        }
-                        if editingOriginal, let preview {
-                            Text(ledgerText("Changed or repeated lines need a new choice."))
-                                .font(.subheadline).foregroundStyle(Theme.secondary)
-                            Button(ledgerText("Back to review")) {
-                                original = preview.originalText
-                                source = preview.source
-                                editingOriginal = false
-                                inputFocus = nil
-                            }
-                        }
-                        sourceEditorHeading
-                        TextEditor(text: $original)
-                            .overlay(alignment: .topLeading) {
-                                if original.isEmpty {
-                                    Text(ledgerText("Example list\nEggs\nRolled oats"))
-                                        .foregroundStyle(Theme.secondary)
-                                        .padding(.leading, 5).padding(.top, 8)
-                                        .accessibilityHidden(true).allowsHitTesting(false)
-                                }
-                            }
-                            .frame(height: min(importEditorHeight, 240))
-                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.controlEdge).allowsHitTesting(false))
-                            .focused($inputFocus, equals: .original)
-                            .id(LedgerImportField.original)
-                            .accessibilityLabel(ledgerText("List to review")).accessibilityIdentifier("ledgerImportText")
-                        if pastedBlankText {
-                            Text(ledgerText("The copied text is blank. Copy a grocery list or type one here."))
-                                .foregroundStyle(Theme.warning)
-                                .accessibilityIdentifier("ledgerImportBlankPaste")
-                        }
-                        Text(ledgerText(original.isEmpty
-                            ? "Type one grocery per line, or copy a list from a message and tap Paste."
-                            : "Edit one grocery per line. Paste replaces this text."))
-                            .font(.footnote).foregroundStyle(Theme.secondary)
-                    }.disabled(model.saving || model.hasPendingSave)
+                    sourceEditor
                     if let firstDraft {
                         FirstListDraftStatus(editor: firstDraft, contents: firstContents, blocked: model.saving || model.hasPendingSave)
                     }
@@ -314,32 +288,40 @@ struct LedgerImportView: View {
                                                 && reminderCopyBinding == binding
                                         })
                                 } label: {
-                                    WorkingRouteLabel(ledgerText("Import shopping CSV"), detail: ledgerText("Choose rows from a spreadsheet."), systemImage: "tablecells")
+                                    ShopActionLabel(ledgerText("Import shopping CSV"), detail: ledgerText("Choose rows from a spreadsheet."), systemImage: "tablecells")
                                 }
                                 .accessibilityLabel(ledgerText("Import shopping CSV"))
                                 .accessibilityIdentifier("ledger.addSeveralCSV")
                             }
-                            Button(applePlanningText("Copy from Reminders")) {
+                            Button {
                                 inputFocus = nil
                                 reminderPicker = LedgerReminderPresentation(binding: binding)
-                            }.accessibilityIdentifier("ledger.remindersCopy")
+                            } label: {
+                                ShopActionLabel(applePlanningText("Copy from Reminders"), systemImage: "list.bullet.circle")
+                            }
+                            .accessibilityLabel(applePlanningText("Copy from Reminders"))
+                            .accessibilityIdentifier("ledger.remindersCopy")
                         }
-                        Button(ledgerText("Add by photo or voice")) { beginCapture() }
-                            .disabled(model.saving || model.hasPendingSave || liveCaptureBinding == nil)
-                            .accessibilityIdentifier("ledger.capture")
+                        Button { beginCapture() } label: {
+                            ShopActionLabel(ledgerText("Add by photo or voice"), systemImage: "camera")
+                        }
+                        .accessibilityLabel(ledgerText("Add by photo or voice"))
+                        .disabled(model.saving || model.hasPendingSave || liveCaptureBinding == nil)
+                        .accessibilityIdentifier("ledger.capture")
                     } footer: {
                         Text(captureText("Capture is for this private list. Guest changes use the dinner preview."))
                     }.disabled(model.saving || model.hasPendingSave)
                 }
-                if firstDraft == nil && !showingImportStatus {
+                if firstDraft == nil && !showingImportStatus && !(displayedPreview != nil && model.saving) {
                     Section { importSaveStatus }
                 }
             }
-            // The source editor can be scrolled around its keyboard. Start a rewritten
-            // review at the top, keeping this same Form while its row choices change.
-            .id(repairedReviewID)
+            // Never inherit the keyboard's scroll offset from the source editor.
+            // Keep the review in place while its choices and amounts change.
+            .id(displayedPreview?.id)
             .accessibilityIdentifier("ledgerImportForm")
             .scrollDismissesKeyboard(.interactively)
+            .shoppingSaveProgress(displayedPreview != nil && model.saving && model.error == nil)
 
             VStack(spacing: 0) {
                 if displayedPreview == nil {
@@ -389,7 +371,8 @@ struct LedgerImportView: View {
                             }
                         }
                         .padding(.horizontal, 16).padding(.vertical, 8)
-                        .background(Theme.canvas)
+                        .background(.bar)
+                        .overlay(alignment: .top) { Divider().accessibilityHidden(true) }
                     }
                 }
                 .keyboardDoneAction(visible: showsSourceKeyboardAction, title: ledgerText("Done"), identifier: "ledgerImport.keyboardDone") { inputFocus = nil }
@@ -431,6 +414,10 @@ struct LedgerImportView: View {
                             WorkingForm {
                                 Text(verbatim: review.selectionTotals(for: preview, destination: shop.title).summary)
                                     .font(.headline)
+                                    .monospacedDigit()
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .shopPaper()
+                                    .listRowInsets(EdgeInsets())
                                 if let index = nextReviewLine(in: preview, review: review) {
                                     Button(ledgerFormat("Review line %lld", Int64(index + 1))) {
                                         reviewJump = preview.lines[index].id
@@ -518,6 +505,79 @@ struct LedgerImportView: View {
         }
     }
 
+    private func destinationLabel(_ title: String) -> some View {
+        Text(ledgerFormat("Adding to %@", title))
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("ledger.importDestination")
+    }
+
+    private var sourceEditor: some View {
+        Section {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(singleGroceryReview ? quickGroceryText("Check the grocery name and amount") : ledgerText("Type or paste your list"))
+                        .marketJournalTitle(typeSize.isAccessibilitySize ? .headline : .title2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let shop { destinationLabel(shop.title) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !typeSize.isAccessibilitySize && !singleGroceryReview && !editingOriginal {
+                    ShopPear(pose: .list, size: 52)
+                }
+            }
+            .listRowSeparator(.hidden, edges: .bottom)
+            if editingOriginal, let preview {
+                Text(ledgerText("Changed or repeated lines need a new choice."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                Button(ledgerText("Back to review")) {
+                    original = preview.originalText
+                    source = preview.source
+                    editingOriginal = false
+                    inputFocus = nil
+                }
+            }
+
+            // Keep Paste in its own row above the bounded editor. A long paste must
+            // not resize the text view or move the control needed to replace it.
+            sourceEditorHeading
+                .listRowSeparator(.hidden, edges: .bottom)
+            TextEditor(text: $original)
+                .scrollContentBackground(.hidden)
+                .overlay(alignment: .topLeading) {
+                    if original.isEmpty {
+                        Text(ledgerText(typeSize.isAccessibilitySize ? "Type one grocery per line" : "Example list\nEggs\nRolled oats"))
+                            .foregroundStyle(Theme.secondary)
+                            .padding(.leading, 5).padding(.top, 8)
+                            .accessibilityHidden(true).allowsHitTesting(false)
+                    }
+                }
+                .frame(height: min(importEditorHeight, 240))
+                .focused($inputFocus, equals: .original)
+                .accessibilityLabel(ledgerText("List to review")).accessibilityIdentifier("ledgerImportText")
+                .shopPaper()
+                .overlay {
+                    RoundedRectangle(cornerRadius: 23, style: .continuous)
+                        .strokeBorder(inputFocus == .original ? Theme.focus : Theme.controlEdge, lineWidth: inputFocus == .original ? 2 : 1)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .listRowInsets(EdgeInsets(top: 0, leading: 10, bottom: 8, trailing: 10))
+                .listRowSeparator(.hidden)
+                .id(LedgerImportField.original)
+            if pastedBlankText {
+                Text(ledgerText("The copied text is blank. Copy a grocery list or type one here."))
+                    .foregroundStyle(Theme.warning)
+                    .accessibilityIdentifier("ledgerImportBlankPaste")
+            }
+            Text(ledgerText(original.isEmpty
+                ? "Type one grocery per line, or copy a list from a message and tap Paste."
+                : "Edit one grocery per line. Paste replaces this text."))
+                .font(.footnote).foregroundStyle(Theme.secondary)
+        }.disabled(model.saving || model.hasPendingSave)
+    }
+
     private func originalSection(_ preview: StagedListImport) -> some View {
         Section(ledgerText("Original wording")) {
             if preview.source == .selectedText, let shop {
@@ -526,12 +586,12 @@ struct LedgerImportView: View {
             let wording = sourceRepair?.originalText ?? original
             if captured == nil, wording != original || (preview.lines.count > 1 && wording.contains(where: \.isNewline)) {
                 DisclosureGroup(ledgerText("Show original list"), isExpanded: $originalExpanded) {
-                    Text(verbatim: wording).textSelection(.enabled)
+                    originalWording(wording)
                 }
                 .disclosureGroupStyle(LabeledFormDisclosureStyle(label: ledgerText("Show original list"),
                                                                 identifier: "ledgerOriginalDisclosure"))
             } else {
-                Text(verbatim: wording).textSelection(.enabled)
+                originalWording(wording)
             }
             if let pickup = captured?.naturalBatch?.pickup {
                 Text(captureText("Pickup for all items") + ": " + pickup.title)
@@ -544,6 +604,14 @@ struct LedgerImportView: View {
                     .accessibilityLabel(captureText("Selected source photo"))
             }
         }
+    }
+
+    private func originalWording(_ wording: String) -> some View {
+        Text(verbatim: wording)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .shopPaper()
+            .listRowInsets(EdgeInsets())
     }
 
     @ViewBuilder private func groupInclusion(_ rows: [StagedImportLine], previewID: UUID, destination: String) -> some View {
@@ -565,6 +633,7 @@ struct LedgerImportView: View {
                         UIAccessibility.post(notification: .announcement, argument: review.selectionTotals(for: preview, destination: destination).summary)
                     }
                 }
+                .buttonStyle(PrimaryAction(journal: true))
                 .accessibilityIdentifier("ledgerImportIncludeGroup")
             } header: {
                 Text(ledgerFormat("Ready to include in %@", destination))
@@ -609,7 +678,7 @@ struct LedgerImportView: View {
     }
 
     private var showingImportStatus: Bool {
-        displayedPreview != nil && (model.saving || model.hasPendingSave || model.error != nil)
+        displayedPreview != nil && model.needsListSaveRecovery
     }
 
     private var importSaveStatus: some View {
@@ -657,10 +726,23 @@ struct LedgerImportView: View {
 
     private func selectionSummary(_ summary: String, label: String) -> some View {
         Button { showingReviewTotals = true } label: {
-            Text(verbatim: label)
-                .font(.subheadline.weight(.semibold))
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            // Leave room for the confirmation and a usable scroll area at AX sizes.
+            // The full breakdown and next undecided line are available in this sheet.
+            if typeSize.isAccessibilitySize {
+                ViewThatFits(in: .horizontal) {
+                    Text(verbatim: label)
+                        .font(.subheadline.weight(.semibold)).monospacedDigit()
+                        .fixedSize().frame(minHeight: 44)
+                    Image(systemName: "list.bullet.rectangle")
+                        .font(.title3).frame(minWidth: 44, minHeight: 44)
+                }
+                .contentShape(Rectangle())
+            } else {
+                Text(verbatim: label)
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            }
         }
         .accessibilityLabel(ledgerText("Preview selected list"))
         .accessibilityValue(Text(verbatim: summary))
@@ -668,12 +750,11 @@ struct LedgerImportView: View {
     }
 
     private var sourceEditorHeading: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-            : AnyLayout(HStackLayout(spacing: 12))
-        return layout {
-            Text(ledgerText("List text")).font(.subheadline.weight(.semibold))
-                .accessibilityHidden(true)
+        HStack(spacing: 12) {
+            if !typeSize.isAccessibilitySize {
+                Text(ledgerText("List text")).font(.subheadline.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
             PasteButton(payloadType: String.self) { values in
                 let pasted = values.joined(separator: "\n")
                 guard !pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -683,7 +764,9 @@ struct LedgerImportView: View {
                 pastedBlankText = false
                 original = pasted
                 source = .paste
-            }.accessibilityLabel(ledgerText("Paste list"))
+            }
+            .controlSize(.large)
+            .accessibilityLabel(ledgerText("Paste list"))
         }
     }
 
@@ -702,7 +785,7 @@ struct LedgerImportView: View {
                 inputFocus = nil
                 reviewList()
             }
-        }.buttonStyle(PrimaryAction()).disabled(!original.unicodeScalars.contains { !CharacterSet.whitespacesAndNewlines.contains($0) })
+        }.buttonStyle(PrimaryAction(journal: true)).disabled(!original.unicodeScalars.contains { !CharacterSet.whitespacesAndNewlines.contains($0) })
             .accessibilityIdentifier("ledgerReviewImport")
     }
 
@@ -712,7 +795,6 @@ struct LedgerImportView: View {
         do {
             if editingOriginal {
                 let next = try firstContents.reviewingOriginal(in: shop)
-                if next.importID != importID { repairedReviewID = next.importID }
                 preview = next.preview
                 importID = next.importID
                 choices = next.choices
@@ -795,7 +877,7 @@ struct LedgerImportView: View {
                     dismiss()
                 } else { focus = .status }
             }
-        }.buttonStyle(PrimaryAction()).disabled(model.saving || model.hasPendingSave || !matchesAreCurrent || !review.isComplete || needsAmountCorrection || (firstDraft != nil && !review.choices.values.contains(where: { $0 != .skip })))
+        }.buttonStyle(PrimaryAction(journal: true)).disabled(model.saving || model.hasPendingSave || !matchesAreCurrent || !review.isComplete || needsAmountCorrection || (firstDraft != nil && !review.choices.values.contains(where: { $0 != .skip })))
             .accessibilityLabel(actionLabel)
             .accessibilityIdentifier("ledgerCommitImport")
     }
@@ -1238,33 +1320,35 @@ private struct LedgerImportRowView: View {
             heading {
                 VStack(alignment: .leading, spacing: 2) {
                     if compact {
+                        let status = compactStatus
                         Button { editingLine = true } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(verbatim: line.name).font(.headline)
-                                if let packages = line.reviewedPackages {
-                                    Text(verbatim: packages.shoppingLabel).font(.subheadline)
-                                } else if let quantity = line.quantity {
-                                    Text(verbatim: ledgerQuantity(quantity)).font(.subheadline)
-                                }
-                                Text(compactStatus).font(.caption)
+                            VStack(alignment: .leading, spacing: 4) {
+                                GroceryNameAndAmount(name: line.name,
+                                    amount: line.reviewedPackages?.shoppingLabel ?? line.quantity.map { ledgerQuantity($0) })
+                                Text(verbatim: typeSize.isAccessibilitySize ? status.text :
+                                    shopFormat("Line %lld · %@", Int64(number), status.text))
+                                    .font(.caption.weight(.medium)).monospacedDigit()
+                                    .foregroundStyle(status.color)
                             }
-                            .padding(.trailing, 22)
+                            .padding(.trailing, typeSize.isAccessibilitySize ? 0 : 22)
                             .foregroundStyle(Theme.ink)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .overlay(alignment: .trailing) { Image(systemName: "pencil").font(.caption).accessibilityHidden(true) }
+                            .overlay(alignment: .trailing) {
+                                if !typeSize.isAccessibilitySize {
+                                    Image(systemName: "pencil").font(.subheadline).foregroundStyle(Theme.action)
+                                        .accessibilityHidden(true)
+                                }
+                            }
                             .contentShape(Rectangle())
                         }
                         .accessibilityLabel(ledgerFormat("Edit %@", line.name))
                         .accessibilityValue([line.reviewedPackages?.shoppingLabel ?? line.quantity.map { ledgerQuantity($0) },
-                            compactStatus].compactMap { $0 }.joined(separator: ", "))
+                            status.text].compactMap { $0 }.joined(separator: ", "))
                         .accessibilityIdentifier("ledgerImportEdit-\(number)")
                         .accessibilityFocused($editorFocus)
                     } else {
-                        Text(verbatim: ledgerFormat("Original wording: %@", line.originalText))
-                        .font(.system(.subheadline, design: .monospaced))
-                        .foregroundStyle(Theme.ink)
-                        .accessibilityIdentifier("ledgerImportOriginal-\(number)")
+                        ImportOriginalLine(number: number, wording: line.originalText)
                         if let editOriginal {
                             Text(ledgerText("Several groceries? Put each on its own line."))
                                 .font(.footnote)
@@ -1301,7 +1385,7 @@ private struct LedgerImportRowView: View {
                     Image(systemName: "text.magnifyingglass").accessibilityHidden(true)
                     Text(verbatim: similarLine)
                         .accessibilityIdentifier("ledgerImportRepeat-\(number)")
-                }.font(.subheadline)
+                }.font(.subheadline).foregroundStyle(Theme.warning)
             }
             if choice != .skip || line.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 if !compact {
@@ -1323,14 +1407,16 @@ private struct LedgerImportRowView: View {
     }
     private var offersDirectInclusion: Bool { matches.isEmpty && line.capture == nil }
 
-    private var compactStatus: String {
-        if choice == .skip { return ledgerText("Skipped") }
-        if let invalidAmount { return invalidAmount.selection.invalidAmountMessage }
-        if choice == nil { return offersDirectInclusion ? ledgerText("Not yet included") : ledgerText("Choose how to add") }
-        if line.unresolvedReason != nil && QuickGrocery.plainName(line.originalText) == nil {
-            return ledgerText("Quantity unresolved")
+    private var compactStatus: (text: String, color: Color) {
+        if choice == .skip { return (ledgerText("Skipped"), Theme.secondary) }
+        if let invalidAmount { return (invalidAmount.selection.invalidAmountMessage, Theme.warning) }
+        if choice == nil {
+            return (ledgerText(offersDirectInclusion ? "Not yet included" : "Choose how to add"), Theme.warning)
         }
-        return ledgerText("Included")
+        if line.unresolvedReason != nil && QuickGrocery.plainName(line.originalText) == nil {
+            return (ledgerText("Quantity unresolved"), Theme.warning)
+        }
+        return (ledgerText("Included"), Theme.action)
     }
 
     private func includeLine() {
@@ -1358,6 +1444,24 @@ private struct LedgerImportRowView: View {
         }
     }
 
+}
+
+private struct ImportOriginalLine: View {
+    let number: Int
+    let wording: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(ledgerText("Original wording"))
+                .font(.caption.weight(.semibold)).foregroundStyle(Theme.secondary)
+                .accessibilityHidden(true)
+            Text(verbatim: wording)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+                .accessibilityLabel(ledgerFormat("Original wording: %@", wording))
+                .accessibilityIdentifier("ledgerImportOriginal-\(number)")
+        }
+    }
 }
 
 private struct LedgerImportFields: View {
@@ -1475,11 +1579,16 @@ private struct LedgerImportLineEditor: View {
     var body: some View {
         NavigationStack {
             WorkingForm {
-                Text(verbatim: summary).font(.subheadline.weight(.semibold))
-                Text(verbatim: ledgerFormat("Original wording: %@", line.originalText))
-                    .accessibilityIdentifier("ledgerImportOriginal-\(number)")
-                LedgerImportFields(number: number, line: $line, allowsPackages: allowsPackages,
-                    inputFocus: $focus, invalidAmount: $invalidAmount, onEdited: {})
+                Section {
+                    ImportOriginalLine(number: number, wording: line.originalText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .shopPaper()
+                        .listRowInsets(EdgeInsets())
+                    LedgerImportFields(number: number, line: $line, allowsPackages: allowsPackages,
+                        inputFocus: $focus, invalidAmount: $invalidAmount, onEdited: {})
+                } footer: {
+                    Text(verbatim: summary).monospacedDigit()
+                }
             }
             .navigationTitle(ledgerText("Edit item")).navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
@@ -1506,13 +1615,16 @@ private struct LedgerAppendGroceries: View {
     var body: some View {
         NavigationStack {
             WorkingForm {
-                WorkingField(ledgerText("Type one grocery per line")) {
+                WorkingField(ledgerText("Type one grocery per line"), onTitleTap: { editing = true }) {
                     TextField(ledgerText("List text"), text: $wording, axis: .vertical)
-                        .lineLimit(2...8).focused($editing).accessibilityIdentifier("ledgerImportAppendText")
+                        .lineLimit(2...8).focused($editing)
+                        .textFieldStyle(WorkingInputStyle())
+                        .accessibilityIdentifier("ledgerImportAppendText")
                 }
                 if let error { Text(verbatim: error).foregroundStyle(Theme.warning) }
             }
             .navigationTitle(ledgerText("Append groceries")).navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -1611,8 +1723,53 @@ struct LedgerFactsView: View {
         currentTerms != evidenceTerms && (hasRetailerPreview || !fees.isEmpty || !retailerSource.isEmpty
             || !retailerTotal.isEmpty || !includedCharges.isEmpty)
     }
+
+    private func input(_ title: String, text: Binding<String>, field: Input, identifier: String? = nil) -> some View {
+        let money = field == .cap || field == .reserve || field == .fees || field == .retailerTotal
+        return WorkingField(title, onTitleTap: { inputFocus = field }) {
+            TextField(title, text: text, prompt: Text(verbatim: ""), axis: money || field == .timeZone ? .horizontal : .vertical)
+                .textFieldStyle(WorkingInputStyle())
+                .keyboardType(money ? .decimalPad : .default)
+                .focused($inputFocus, equals: field)
+                .accessibilityIdentifier(identifier ?? title)
+        }
+    }
+
+    private var changedDetails: [String] {
+        let saved = original.basis
+        var changes = [String]()
+        if basis.branch != saved.branch || basis.mode != saved.mode || basis.slot != saved.slot ||
+            basis.timeZoneIdentifier != saved.timeZoneIdentifier {
+            changes.append(ledgerText("Store and timing"))
+        }
+        if basis.cap != saved.cap || basis.capScope != saved.capScope || basis.capFirmness != saved.capFirmness ||
+            basis.fixedReserve != saved.fixedReserve {
+            changes.append(ledgerText("Spending cap"))
+        }
+        if basis.knownFees != saved.knownFees || basis.retailerPreview != saved.retailerPreview {
+            changes.append(shopText("Fees and retailer preview"))
+        }
+        return changes
+    }
+
     var body: some View {
         WorkingForm {
+            if status == .editing {
+                Section {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(verbatim: original.title).marketJournalTitle(.title3)
+                        Text(ledgerFormat("Currency: %@", basis.currency.rawValue))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                        if reviewing, !changedDetails.isEmpty {
+                            Text(shopFormat("Changed · %@", changedDetails.joined(separator: " · ")))
+                                .font(.subheadline.weight(.semibold))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .shopPaper()
+                    .listRowInsets(EdgeInsets())
+                }
+            }
             if status == .stale {
                 if let fresh = factsReview.renewed(for: model.shop, in: model.sourceWorkspaceID) {
                     Text(ledgerText("This pickup changed. Review the current details alongside your edits before saving."))
@@ -1627,22 +1784,26 @@ struct LedgerFactsView: View {
                 Button(ledgerText("Close")) { dismiss() }
             } else if status == .editing && reviewing {
                 Section(ledgerText("Previously saved")) { summary(original.basis) }
-                Section(ledgerText("Proposed pickup details")) { summary(basis) }
+                Section {
+                    summary(basis)
+                } header: {
+                    Text(ledgerText("Proposed pickup details")).marketJournalTitle(.headline)
+                }
                 Section {
                     Text(ledgerText("Changing the store, mode, date or costs invalidates earlier pickup quotes. Review them again before relying on a total."))
+                        .font(.subheadline).foregroundStyle(Theme.warning)
                     Button(ledgerText("Save pickup details")) {
                         Task { if await model.editShop(key: "basis-\(original.id)", shopID: original.id, {
                             guard status == .editing else { throw LedgerError.stalePreview }
                             try factsReview.apply(basis, evidenceFor: evidenceTerms, to: &$0)
                         }) { dismissIfSaved() } }
-                    }.buttonStyle(PrimaryAction()).disabled(model.saving || model.hasPendingSave)
+                    }.buttonStyle(PrimaryAction(journal: true)).disabled(model.saving || model.hasPendingSave)
                         .accessibilityIdentifier("ledgerCommitFacts")
                     Button(ledgerText("Keep editing")) { reviewing = false }.disabled(model.saving || model.hasPendingSave)
                 }
             } else if status == .editing {
                 Section(ledgerText("Store and timing")) {
-                    TextField(ledgerText("Store branch"), text: $basis.branch, axis: .vertical).accessibilityIdentifier("ledgerBranch")
-                        .focused($inputFocus, equals: .branch)
+                    input(ledgerText("Store branch"), text: $basis.branch, field: .branch, identifier: "ledgerBranch")
                     Picker(ledgerText("How you will shop"), selection: $basis.mode) {
                         Text(FulfillmentMode.pickup.ledgerLabel).tag(FulfillmentMode.pickup)
                         Text(FulfillmentMode.delivery.ledgerLabel).tag(FulfillmentMode.delivery)
@@ -1653,14 +1814,11 @@ struct LedgerFactsView: View {
                         DatePicker(ledgerText("Pickup date and time"), selection: $slot)
                             .environment(\.timeZone, TimeZone(identifier: basis.timeZoneIdentifier) ?? .current)
                     }
-                    TextField(ledgerText("Time zone, for example America/New_York"), text: $basis.timeZoneIdentifier)
+                    input(ledgerText("Time zone, for example America/New_York"), text: $basis.timeZoneIdentifier, field: .timeZone)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .focused($inputFocus, equals: .timeZone)
                 }.disabled(model.saving || model.hasPendingSave)
                 Section {
-                    TextField(ledgerFormat("Spending cap (%@, optional)", basis.currency.rawValue), text: $cap).keyboardType(.decimalPad)
-                        .accessibilityIdentifier("ledgerCap")
-                        .focused($inputFocus, equals: .cap)
+                    input(ledgerFormat("Spending cap (%@, optional)", basis.currency.rawValue), text: $cap, field: .cap, identifier: "ledgerCap")
                     Picker(ledgerText("What the cap covers"), selection: $basis.capScope) {
                         Text(BudgetScope.wholeShop.ledgerLabel).tag(BudgetScope.wholeShop)
                         Text(BudgetScope.dinnersOnly.ledgerLabel).tag(BudgetScope.dinnersOnly)
@@ -1670,27 +1828,28 @@ struct LedgerFactsView: View {
                         Text(ledgerText("Firm limit")).tag(CapFirmness.firm)
                         Text(ledgerText("Flexible limit")).tag(CapFirmness.flexible)
                     }
-                    TextField(ledgerFormat("Fixed reserve (%@, optional)", basis.currency.rawValue), text: $reserve).keyboardType(.decimalPad)
-                        .focused($inputFocus, equals: .reserve)
-                    if !needsFreshEvidence {
-                        TextField(ledgerFormat("Known fees (%@, unknown if blank)", basis.currency.rawValue), text: $fees).keyboardType(.decimalPad)
-                            .focused($inputFocus, equals: .fees)
-                    }
-                    Text(ledgerFormat("Currency: %@", basis.currency.rawValue))
+                    input(ledgerFormat("Fixed reserve (%@, optional)", basis.currency.rawValue), text: $reserve, field: .reserve)
                 } header: { Text(ledgerText("Spending cap")) } footer: {
                     Text(ledgerText("A dinner-only cap does not cover the whole pickup. Missing prices and fees remain unknown."))
                 }.disabled(model.saving || model.hasPendingSave)
-                Section {
+                Section(shopText("Fees and retailer preview")) {
                     if needsFreshEvidence {
                         Text(ledgerText("Earlier fees and retailer evidence belong to different pickup details. The proposed fees and preview are unknown."))
+                            .foregroundStyle(Theme.warning)
                         Button(ledgerText("Enter evidence for these pickup details")) {
                             fees = ""; hasRetailerPreview = false; retailerTotal = ""; retailerSource = ""
                             retailerDate = Date(); includedCharges = ""; evidenceTerms = currentTerms; screenshot = nil
                         }
                     } else {
-                        Button(pantryText("Read a checkout screenshot")) {
+                        input(ledgerFormat("Known fees (%@, unknown if blank)", basis.currency.rawValue), text: $fees, field: .fees)
+                        Button {
+                            inputFocus = nil
                             screenshotRequest = ScreenshotRequest(terms: currentTerms)
-                        }.accessibilityIdentifier("priceImage.readCheckout")
+                        } label: {
+                            ShopActionLabel(pantryText("Read a checkout screenshot"), systemImage: "doc.viewfinder")
+                        }
+                        .accessibilityLabel(pantryText("Read a checkout screenshot"))
+                        .accessibilityIdentifier("priceImage.readCheckout")
                         Toggle(ledgerText("Record a retailer preview"), isOn: $hasRetailerPreview)
                     }
                     if hasRetailerPreview && !needsFreshEvidence {
@@ -1702,21 +1861,21 @@ struct LedgerFactsView: View {
                                 self.screenshot = nil; retailerTotal = ""; retailerSource = ""; includedCharges = ""
                             }
                         } else {
-                        TextField(ledgerFormat("Retailer total (%@, unknown if blank)", basis.currency.rawValue), text: $retailerTotal).keyboardType(.decimalPad)
-                            .focused($inputFocus, equals: .retailerTotal)
-                        TextField(ledgerText("Source of the retailer preview"), text: $retailerSource, axis: .vertical)
-                            .focused($inputFocus, equals: .retailerSource)
-                        DatePicker(ledgerText("When this preview was shown"), selection: $retailerDate)
-                            .environment(\.timeZone, TimeZone(identifier: basis.timeZoneIdentifier) ?? .current)
-                        TextField(ledgerText("Included charges, separated by commas"), text: $includedCharges, axis: .vertical)
-                            .focused($inputFocus, equals: .includedCharges)
+                            input(ledgerFormat("Retailer total (%@, unknown if blank)", basis.currency.rawValue),
+                                  text: $retailerTotal, field: .retailerTotal)
+                            input(ledgerText("Source of the retailer preview"), text: $retailerSource, field: .retailerSource)
+                            DatePicker(ledgerText("When this preview was shown"), selection: $retailerDate)
+                                .environment(\.timeZone, TimeZone(identifier: basis.timeZoneIdentifier) ?? .current)
+                            input(ledgerText("Included charges, separated by commas"), text: $includedCharges, field: .includedCharges)
                         }
                         Text(ledgerText("This records what the retailer displayed. It is not a calculated whole-pickup quote."))
+                            .font(.footnote).foregroundStyle(Theme.secondary)
                     }
                 }.disabled(model.saving || model.hasPendingSave)
                 Section {
+                    if let validation { Text(validation).foregroundStyle(Theme.warning) }
                     Button(ledgerText("Review pickup details")) { review() }
-                        .buttonStyle(PrimaryAction()).disabled(model.saving || model.hasPendingSave)
+                        .buttonStyle(PrimaryAction(journal: true)).disabled(model.saving || model.hasPendingSave)
                         .accessibilityIdentifier("ledgerReviewFacts")
                 }
             }
@@ -1732,9 +1891,11 @@ struct LedgerFactsView: View {
                                                                      identifier: "ledger.earlierRetailerEvidence"))
                 }
             }
-            if let validation { Text(validation).foregroundStyle(Theme.warning) }
-            LedgerSaveStatus(model: model, onRetried: dismissIfSaved)
-        }.scrollDismissesKeyboard(.interactively).workingSurface().navigationTitle(ledgerText("Describe this pickup"))
+            LedgerSaveStatus(model: model, showsLastSave: false, onRetried: dismissIfSaved)
+        }
+            .id(reviewing)
+            .scrollDismissesKeyboard(.interactively).workingSurface().navigationTitle(ledgerText("Describe this pickup"))
+            .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $screenshotRequest) { request in
                 NavigationStack { checkoutImage(for: request.terms) }
             }
@@ -1774,6 +1935,10 @@ struct LedgerFactsView: View {
             basis.fixedReserve = try ComparisonModel.money(reserve, currency: basis.currency)
             basis.knownFees = needsFreshEvidence ? nil : try ComparisonModel.money(fees, currency: basis.currency)
             if hasRetailerPreview && !needsFreshEvidence {
+                guard !retailerSource.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    validation = shopText("Enter where you saw the retailer preview.")
+                    return
+                }
                 let charges: [String]
                 if let saved = original.basis.retailerPreview, currentTerms == original.basis.retailerTerms,
                    includedCharges == saved.includedCharges.joined(separator: ", ") {
@@ -1804,17 +1969,20 @@ struct LedgerFactsView: View {
 
     private func summary(_ value: ShopBasis) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(value.branch.isEmpty ? ledgerText("Store not set") : value.branch)
-            Text(value.mode.ledgerLabel)
+            Text(value.branch.isEmpty ? ledgerText("Store not set") : value.branch).font(.headline)
+            Text(value.mode.ledgerLabel).font(.subheadline.weight(.medium))
             if let date = value.slot { Text(ledgerDate(date, zone: value.timeZoneIdentifier)) }
             else { Text(ledgerText("Date not set")); Text(value.timeZoneIdentifier) }
-            if let cap = value.cap { Text("\(moneyText(cap)) · \(value.capScope.ledgerLabel)") }
+            Divider()
+            if let cap = value.cap { Text("\(moneyText(cap)) · \(value.capScope.ledgerLabel)").font(.headline).monospacedDigit() }
             else { Text(ledgerText("No spending cap entered")); Text(value.capScope.ledgerLabel) }
             Text(ledgerText(value.capFirmness == .firm ? "Firm limit" : "Flexible limit"))
             Text(ledgerFormat("Fixed reserve: %@", value.fixedReserve.map(moneyText) ?? ledgerText("Unknown")))
+            Divider()
             Text(ledgerFormat("Fees: %@", value.knownFees.map(moneyText) ?? ledgerText("Unknown")))
             if let preview = value.retailerPreview {
                 Text(ledgerFormat("Retailer preview: %@", preview.total.map(moneyText) ?? ledgerText("Unknown")))
+                    .font(.headline).monospacedDigit()
                 Text(preview.source)
                 if let screenshot = preview.screenshot { imageSummary(screenshot) }
                 Text(ledgerDate(preview.capturedAt, zone: value.timeZoneIdentifier))

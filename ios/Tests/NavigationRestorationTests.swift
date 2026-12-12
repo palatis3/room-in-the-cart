@@ -2,6 +2,7 @@ import XCTest
 import CoreDomain
 import LocalStore
 import HouseholdClient
+import SQLite3
 @testable import RoomInTheCart
 
 @MainActor final class NavigationRestorationTests: XCTestCase {
@@ -125,6 +126,68 @@ import HouseholdClient
         let other = await f.ledger.startShop(title: "Other pickup"); XCTAssertTrue(other)
         first.reconcile(); XCTAssertTrue(first.shopPath.isEmpty)
     }
+
+    func testListCheckoutRestoresCommittedNextShopIncludingAfterRetry() async throws {
+        for interruptSave in [false, true] {
+            let f = try await fixture()
+            let created = await f.ledger.startShop(title: "First list")
+            XCTAssertTrue(created)
+            let workspace = try XCTUnwrap(f.ledger.sourceWorkspaceID)
+            let owner = try XCTUnwrap(CapturePrivateIdentity.current(access: f.access, household: f.household))
+            let source = ListCheckoutSource(workspace: workspace, generation: f.access.generation,
+                                            owner: owner, shopID: try XCTUnwrap(f.ledger.shop?.id))
+            let navigation = router(f)
+            navigation.select(.shop)
+            navigation.setPath([source.route], for: .shop)
+            let session = ListCheckoutSession(source)
+            var draft = PickupJourney(id: UUID(), savedAt: Date())
+            draft.originShopID = source.shopID
+            draft.basket = try BasketPlan(id: draft.id, revisionID: UUID(), lines: [], createdAt: draft.savedAt)
+            let next = ListCheckoutSource(workspace: workspace, generation: source.generation, owner: owner, shopID: draft.id)
+            var selections: [UUID] = []
+            let selected: (UUID) -> Void = { id in
+                selections.append(id)
+                XCTAssertEqual(f.ledger.shop?.id, id)
+                XCTAssertEqual(navigation.shopPath, [source.route])
+                let stale = ListCheckoutSource(workspace: workspace, generation: UUID(), owner: owner, shopID: id)
+                session.follow(id, from: source, current: stale, navigation: navigation)
+                XCTAssertEqual(session.source, source)
+                XCTAssertEqual(navigation.shopPath, [source.route])
+                session.follow(id, from: source, current: next, navigation: navigation)
+            }
+
+            var handle: OpaquePointer?
+            defer { if let handle { sqlite3_close(handle) } }
+            if interruptSave {
+                XCTAssertEqual(sqlite3_open(f.directory.appendingPathComponent("ledger.sqlite").path, &handle), SQLITE_OK)
+                XCTAssertEqual(sqlite3_exec(handle, "CREATE TRIGGER interrupt_next BEFORE INSERT ON ledger_revisions BEGIN SELECT RAISE(ABORT, 'interrupted'); END", nil, nil, nil), SQLITE_OK)
+            }
+            let opened = await LedgerCheckoutAdapter.openNextShop(draft, ledger: f.ledger, onSelected: selected)
+            if interruptSave {
+                XCTAssertFalse(opened)
+                XCTAssertTrue(f.ledger.hasPendingSave)
+                XCTAssertTrue(selections.isEmpty)
+                XCTAssertEqual(session.source, source)
+                XCTAssertEqual(f.routes.load().shop, [source.route])
+                XCTAssertEqual(sqlite3_exec(handle, "DROP TRIGGER interrupt_next", nil, nil, nil), SQLITE_OK)
+                let retried = await f.ledger.retrySave()
+                XCTAssertTrue(retried)
+            } else {
+                XCTAssertTrue(opened)
+            }
+            navigation.reconcile()
+            XCTAssertEqual(session.originatingShopID, source.shopID)
+            XCTAssertEqual(session.source, next)
+            XCTAssertEqual(navigation.shopPath, [next.route])
+            XCTAssertEqual(f.routes.load().shop, [next.route])
+            let reopened = await LedgerCheckoutAdapter.openNextShop(draft, ledger: f.ledger, onSelected: selected)
+            XCTAssertTrue(reopened)
+            XCTAssertEqual(selections, [next.shopID])
+            XCTAssertEqual(f.ledger.workspace.shops.map(\.id), [source.shopID, next.shopID])
+            XCTAssertEqual(router(f).shopPath, [next.route])
+        }
+    }
+
     func testEmptyStartPickupRouteAcquiresCommittedShopIdentityWithoutSavingSheetDraft() async throws {
         let f = try await fixture()
         let model = router(f), workspace = try XCTUnwrap(f.ledger.sourceWorkspaceID)

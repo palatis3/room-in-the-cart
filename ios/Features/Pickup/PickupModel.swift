@@ -351,6 +351,37 @@ extension PickupJourney {
 
 private enum PickupModelError: Error { case missing, invalid, pending, unsupported }
 
+/// A draft belongs to the placed order that opened the editor. A different tab can
+/// select another pickup without dismissing this editor or changing its SwiftUI state.
+struct PickupOrderSource: Equatable {
+    let workspaceID: UUID
+    let generation: UUID
+    let journeyID: UUID
+    let orderID: UUID
+    let currency: Currency
+
+    @MainActor init?(model: PickupModel) {
+        guard model.ready, let workspaceID = model.sourceWorkspaceID,
+              let journey = model.journey, let orderID = journey.pickup?.orderID else { return nil }
+        self.workspaceID = workspaceID
+        generation = model.privatePantryGeneration
+        journeyID = journey.id
+        self.orderID = orderID
+        currency = journey.currency
+    }
+
+    @MainActor func original(in model: PickupModel) -> PickupJourney? {
+        guard model.ready, model.sourceWorkspaceID == workspaceID, model.privatePantryGeneration == generation,
+              let journey = model.journeys.first(where: { $0.id == journeyID }),
+              journey.pickup?.orderID == orderID, journey.currency == currency else { return nil }
+        return journey
+    }
+
+    @MainActor func matches(_ model: PickupModel) -> Bool {
+        model.selectedID == journeyID && original(in: model) != nil
+    }
+}
+
 struct PickupPersistenceLocation {
     let databaseURL: URL
     let resetTestDatabase: Bool
@@ -1694,8 +1725,11 @@ struct PickupPersistenceLocation {
             return false
         }
     }
-    @discardableResult func settle(_ entry: SettlementEntry) async -> Bool {
+    @discardableResult func settle(_ entry: SettlementEntry, source: PickupOrderSource? = nil) async -> Bool {
         guard ready, var value = journey, !saving, pending == nil else { return false }
+        if let source {
+            guard source.matches(self), entry.amount.currency == source.currency else { return false }
+        }
         do {
             guard value.pickup != nil else { throw PickupModelError.invalid }
             guard try value.settlement.appendReviewed(entry) else {
@@ -1714,7 +1748,9 @@ struct PickupPersistenceLocation {
                 error = pTr("Choose the date the financial evidence was observed.")
                 return false
             }
-            return await save(value)
+            // The candidate and any exact retry contain this order ID. Completing a
+            // scoped save must not select it again if another tab has moved on.
+            return await save(value, selecting: source == nil)
         } catch PickupError.replayConflict {
             error = pTr("This evidence ID matches an existing record. Review the saved entry and its date before trying again.")
             return false

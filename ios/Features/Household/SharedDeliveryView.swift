@@ -61,17 +61,20 @@ struct SharedDeliveryView: View {
     var body: some View {
         WorkingForm {
             if model.canReadDelivery, model.scope.shopId == shopID {
-                NavigationLink(ht("Shared financial evidence")) { SharedFinancialEvidenceView(model: model, shopID: shopID) }
-                    .accessibilityIdentifier("delivery.financial")
+                NavigationLink { SharedFinancialEvidenceView(model: model, shopID: shopID) } label: {
+                    Label(ht("Shared financial evidence"), systemImage: "receipt")
+                }.accessibilityIdentifier("delivery.financial")
                 if let page = model.deliveryRecord, page.shopId == UUID(uuidString: shopID) {
                     if let inbox = household.shopperInbox, inbox.supportsPurchaseConfirmation,
                        model.scope.capabilities.contains("request_purchase_confirmation"), inbox.shopID == shopID {
-                        NavigationLink(ht("Family request purchases")) {
+                        NavigationLink {
                             RequestPurchasesView(model: model, inbox: inbox, shopID: shopID)
+                        } label: {
+                            Label(ht("Family request purchases"), systemImage: "person.2")
                         }.accessibilityIdentifier("delivery.requestPurchases")
                     }
                     if ["placed", "closed"].contains(model.shop?.phase ?? ""), model.pending == nil, !page.lines.isEmpty {
-                        Button(ht("Add a delivery")) { choosingLine = true }
+                        Button(ht("Add a delivery")) { choosingLine = true }.buttonStyle(PrimaryAction())
                     }
                     if model.canReadMealRecovery, model.shop?.phase == "placed" {
                         NavigationLink(sharedRecoveryText("Repair a scheduled meal")) {
@@ -95,13 +98,17 @@ struct SharedDeliveryView: View {
                                 }
                             }
                             LabeledContent(ht("Delivery reference"), value: String(source.segmentKey.uuidString.prefix(8)))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
                             if !source.exclusionTags.isEmpty { Text(source.exclusionTags.joined(separator: ", ")) }
                             LabeledContent(ht("Arrival time"), value: source.arrival?.arrivedAt.flatMap(serviceDate)?.formatted() ?? ht("Unknown"))
                             LabeledContent(ht("Received quantity"), value: deliveryQuantityText(source.arrival?.received))
+                                .monospacedDigit()
                             LabeledContent(ht("Confirmed usable quantity"), value: deliveryQuantityText(source.confirmed?.quantity))
+                                .font(.headline).monospacedDigit()
                                 .accessibilityIdentifier("delivery.confirmed." + source.id.uuidString)
                             if source.usable != nil, source.usable?.arrivalObservationId != source.arrival?.observationId {
                                 Text(ht("The arrival changed. Check the usable quantity again."))
+                                    .font(.body.weight(.medium)).foregroundStyle(Theme.warning)
                             }
                             if ["placed", "closed"].contains(model.shop?.phase ?? ""), model.pending == nil {
                                 Button(ht("Record arrival")) { form = .arrival(source) }
@@ -112,7 +119,10 @@ struct SharedDeliveryView: View {
                             if source.matches != nil, page.meals?.contains(where: { $0.meal.planning?.ingredients.isEmpty == false }) == true {
                                 Button(ht("Meal ingredient matches")) { matchingSource = source }
                             }
-                        } header: { Text(source.foodName) }
+                        } header: {
+                            Text(verbatim: source.foodName).marketJournalTitle(.title3)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
                 Button(ht("Refresh deliveries")) { Task { await refresh() } }
@@ -422,17 +432,22 @@ private struct SharedDeliveryEditor: View {
                 switch action {
                 case .register(let line):
                     LabeledContent(ht("Ordered item"), value: line.name)
-                    TextField(ht("Food that came home"), text: $name)
-                    TextField(ht("Exclusions, separated by commas"), text: $exclusions, axis: .vertical)
+                        .font(.headline)
+                    WorkingField(ht("Food that came home")) {
+                        TextField(ht("Food that came home"), text: $name, prompt: Text(verbatim: ""))
+                            .textFieldStyle(WorkingInputStyle())
+                    }
+                    WorkingField(ht("Exclusions, separated by commas")) {
+                        TextField(ht("Exclusions, separated by commas"), text: $exclusions, prompt: Text(verbatim: ""), axis: .vertical)
+                            .textFieldStyle(WorkingInputStyle())
+                    }
                 case .arrival(let source):
-                    Text(source.foodName)
-                    LabeledContent(ht("Delivery reference"), value: String(source.segmentKey.uuidString.prefix(8)))
+                    deliveryIdentity(source)
                     Toggle(ht("Arrival time known"), isOn: $hasTime)
                     if hasTime { DatePicker(ht("Arrival time"), selection: $time) }
                     amountFields(ht("Received quantity"))
                 case .usable(let source):
-                    Text(source.foodName)
-                    LabeledContent(ht("Delivery reference"), value: String(source.segmentKey.uuidString.prefix(8)))
+                    deliveryIdentity(source)
                     LabeledContent(ht("Received quantity"), value: deliveryQuantityText(source.arrival?.received))
                     amountFields(ht("Usable quantity"))
                 }
@@ -451,6 +466,18 @@ private struct SharedDeliveryEditor: View {
             }
             .interactiveDismissDisabled(model.busy)
         }
+    }
+
+    private func deliveryIdentity(_ source: SharedDeliveryPage.Source) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: source.foodName).marketJournalTitle(.title3)
+            if let line = reviewed.lines.first(where: { $0.id == source.lineId }), line.name != source.foodName {
+                LabeledContent(ht("Ordered item"), value: line.name)
+            }
+            LabeledContent(ht("Delivery reference"), value: String(source.segmentKey.uuidString.prefix(8)))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private func amountFields(_ label: String) -> some View {

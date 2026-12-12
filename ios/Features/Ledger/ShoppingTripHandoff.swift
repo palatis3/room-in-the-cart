@@ -43,6 +43,38 @@ struct TripHandoffRow: Identifiable, Equatable {
     }
 }
 
+/// Preview amounts use the same outstanding quantities that go into the copy.
+private struct TripRemainingRow: View {
+    let row: TripHandoffRow
+    var stores: [String] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if let amount = row.amount {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(verbatim: row.name).fixedSize()
+                        Spacer(minLength: 0)
+                        Text(verbatim: amount).fontWeight(.semibold).monospacedDigit().fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: row.name)
+                        Text(verbatim: amount).fontWeight(.semibold).monospacedDigit()
+                    }
+                }
+            } else {
+                Text(verbatim: row.name)
+            }
+            if !stores.isEmpty {
+                Text(verbatim: stores.joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// A list copy is a one-time selection. Keep the grocery name, empty space and
 /// checkmark on one target, with the value and action of a single native toggle.
 private struct TripCopySelectionStyle: ToggleStyle {
@@ -74,6 +106,7 @@ struct TripHandoffEntry: View {
     @ObservedObject var model: LedgerModel
     let shopID: UUID
     @Environment(\.shoppingListAuthorization) private var authorize
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var selected: Set<UUID> = []
     @State private var includePack: Set<UUID> = []
     @State private var preview: Preview?
@@ -86,61 +119,41 @@ struct TripHandoffEntry: View {
     }
 
     var body: some View {
-        WorkingForm {
+        Group {
             if authorize(), let shop = model.shop, shop.id == shopID {
                 let status = dinnerPantry.status(in: shop, ledger: model)
-                let excluded = status.excludedFromBuying
-                let rows = TripHandoffRow.outstanding(in: shop, excluding: excluded)
+                let rows = TripHandoffRow.outstanding(in: shop, excluding: status.excludedFromBuying)
                 if let preview, preview.revision == shop.revisionID, preview.rows == rows {
-                    Section(tripText("Message preview")) {
-                        Text(verbatim: preview.text)
-                            .padding(.vertical, 6)
-                            .accessibilityIdentifier("tripShareBody")
-                        Text(tripText("The recipient can read this copy without the app. Later changes stay on your list."))
-                            .font(.footnote)
+                    WorkingForm {
+                        Section(tripText("Message preview")) {
+                            Text(verbatim: preview.text)
+                                .lineSpacing(4)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .shopPaper()
+                                .accessibilityIdentifier("tripShareBody")
+                            Text(tripText("The recipient can read this copy without the app. Later changes stay on your list."))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
+                        Button(tripText("Choose how to send")) {
+                            if authorize(), model.shop?.id == shopID, model.shop?.revisionID == preview.revision,
+                               !model.saving, !model.hasPendingSave { sharing = true }
+                        }.buttonStyle(PrimaryAction())
+                        .disabled(model.saving || model.hasPendingSave)
+                        Button(tripText("Edit selection")) { self.preview = nil }
                     }
-                    Button(tripText("Choose how to send")) {
-                        if authorize(), model.shop?.revisionID == preview.revision, !model.saving, !model.hasPendingSave { sharing = true }
-                    }.buttonStyle(PrimaryAction())
-                    Button(tripText("Edit selection")) { self.preview = nil }
                     .sheet(isPresented: $sharing) {
                         if authorize(), model.shop?.id == shopID, preview.rows == rows, model.shop?.revisionID == preview.revision {
                             PickupActivitySheet(text: preview.text) { _, _ in sharing = false }
                         }
                     }
                 } else {
-                    DinnerPantryReviewSection(shopID: shop.id, reviews: status.pending)
-                    Section {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(verbatim: shop.title).marketJournalTitle(.title2).accessibilityAddTraits(.isHeader)
-                            Text(tripText("This copy includes only the groceries you select."))
-                                .font(.subheadline).foregroundStyle(Theme.secondary)
-                        }
-                        NavigationLink(tripText("Send checklist copies by department")) {
-                            DepartmentHandoffView(model: model, shopID: shopID)
-                        }
-                    }
-                    Section(tripText("Select outstanding items")) {
-                        if rows.isEmpty && status.pending.isEmpty { Text(shoppingText("No items left to pick.")) }
-                        ForEach(rows) { row in
-                            Toggle(isOn: binding(row.id, in: $selected)) {
-                                Text(verbatim: row.text(includePack: false)).fixedSize(horizontal: false, vertical: true)
-                            }
-                            if selected.contains(row.id), let pack = row.packNote {
-                                Toggle(tripFormat("Include %@", pack), isOn: binding(row.id, in: $includePack))
-                            }
-                        }
-                    }
-                    .toggleStyle(TripCopySelectionStyle())
-                    Button(tripText("Preview message")) {
-                        let content = rows.filter { selected.contains($0.id) }.map { $0.text(includePack: includePack.contains($0.id)) }
-                        guard authorize(), !content.isEmpty, model.shop?.revisionID == shop.revisionID else { return }
-                        let date = Date().formatted(date: .long, time: .omitted)
-                        preview = Preview(revision: shop.revisionID, rows: rows, text: ([tripFormat("Shopping list copy · %@", date)] + content).joined(separator: "\n"))
-                    }.buttonStyle(PrimaryAction()).disabled(selected.isDisjoint(with: rows.map(\.id)))
+                    selectionForm(shop, status: status, rows: rows)
                 }
             }
-        }.navigationTitle(tripText("Preview list copy"))
+        }
+        .privacySensitive()
+        .navigationTitle(tripText("Preview list copy")).navigationBarTitleDisplayMode(.inline)
         .onChange(of: model.shop.map { dinnerPantry.status(in: $0, ledger: model).excludedFromBuying }) { _, excluded in
             selected.subtract(excluded ?? [])
             includePack.subtract(excluded ?? [])
@@ -148,6 +161,59 @@ struct TripHandoffEntry: View {
             sharing = false
         }
         .onChange(of: model.shop?.revisionID) { _, _ in preview = nil; sharing = false }
+    }
+
+    private func selectionForm(_ shop: ShoppingLedger, status: ShoppingDinnerPantry.Status,
+                               rows: [TripHandoffRow]) -> some View {
+        let count = rows.lazy.filter { selected.contains($0.id) }.count
+        return WorkingForm {
+            ShopHeading(shop.title, detail: shopText("Send a dated copy of the items you select. Your notes and prices stay private."), pose: .share)
+            DinnerPantryReviewSection(shopID: shop.id, reviews: status.pending)
+            if !rows.isEmpty {
+                NavigationLink {
+                    DepartmentHandoffView(model: model, shopID: shopID)
+                } label: {
+                    ShopActionLabel(tripText("Send checklist copies by department"), systemImage: "person.2")
+                }
+                Section {
+                    ForEach(rows) { row in
+                        Toggle(isOn: binding(row.id, in: $selected)) {
+                            TripRemainingRow(row: row).accessibilityLabel(row.text(includePack: false))
+                        }
+                        if selected.contains(row.id), let pack = row.packNote {
+                            Toggle(tripFormat("Include %@", pack), isOn: binding(row.id, in: $includePack))
+                                .font(.subheadline).padding(.leading, 12)
+                                .accessibilityLabel(Text(verbatim: tripFormat("Include %@", pack) + ", " + row.name))
+                        }
+                    }
+                } header: {
+                    Text(tripText("Select outstanding items"))
+                }
+                .toggleStyle(TripCopySelectionStyle())
+                if typeSize.isAccessibilitySize { previewAction(shop, rows: rows, count: count) }
+            } else if status.pending.isEmpty {
+                Text(shoppingText("No items left to pick."))
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !typeSize.isAccessibilitySize && !rows.isEmpty {
+                previewAction(shop, rows: rows, count: count).padding(.horizontal).padding(.vertical, 8).background(.bar)
+            }
+        }
+    }
+
+    private func previewAction(_ shop: ShoppingLedger, rows: [TripHandoffRow], count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(shopFormat("Selected · %lld of %lld", Int64(count), Int64(rows.count)))
+                .font(.subheadline.weight(.semibold)).monospacedDigit()
+            Button(tripText("Preview message")) {
+                let content = rows.filter { selected.contains($0.id) }.map { $0.text(includePack: includePack.contains($0.id)) }
+                guard authorize(), !content.isEmpty, model.shop?.id == shopID, model.shop?.revisionID == shop.revisionID else { return }
+                let date = Date().formatted(date: .long, time: .omitted)
+                let text = ([tripFormat("Shopping list copy · %@", date)] + content).joined(separator: "\n")
+                preview = Preview(revision: shop.revisionID, rows: rows, text: text)
+            }.buttonStyle(PrimaryAction()).disabled(count == 0)
+        }
     }
 
     private func binding(_ id: UUID, in set: Binding<Set<UUID>>) -> Binding<Bool> {
@@ -173,58 +239,80 @@ struct TripNextStoreEntry: View {
 
     var body: some View {
         WorkingForm {
-            if let shop = model.shop, shop.id == shopID {
+            if authorize(), let shop = model.shop, shop.id == shopID {
                 let status = dinnerPantry.status(in: shop, ledger: model)
-                let excluded = status.excludedFromBuying
-                let rows = TripHandoffRow.outstanding(in: shop, excluding: excluded)
-                let byID = Dictionary(uniqueKeysWithValues: shop.lines.map { ($0.id, $0) })
                 let store = name.trimmingCharacters(in: .whitespacesAndNewlines)
                 Section {
-                    workingTextField(tripText("Store name"), text: $name).focused($editing)
-                    let stores = Set(shop.lines.flatMap { $0.preferredStores ?? [] } + [shop.currentStop.name]).filter { !$0.isEmpty }.sorted()
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: shop.title).marketJournalTitle(.title2)
+                        if !shop.currentStop.name.isEmpty {
+                            Text(shopFormat("Current stop · %@", shop.currentStop.name))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
+                    }
+                    WorkingField(tripText("Store name"), onTitleTap: { editing = true }) {
+                        TextField(tripText("Store name"), text: $name, prompt: Text(verbatim: ""))
+                            .textFieldStyle(WorkingInputStyle())
+                            .focused($editing).submitLabel(.done)
+                    }
+                    let stores = Set(shop.lines.flatMap { $0.preferredStores ?? [] } + [shop.currentStop.name])
+                        .filter { !$0.isEmpty }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
                     if !stores.isEmpty {
                         Menu(tripText("Choose a saved store")) {
                             ForEach(stores, id: \.self) { saved in Button(saved) { name = saved; editing = false } }
                         }
                     }
+                    if store.utf8.count > 512 {
+                        Text(shopText("Use a shorter store name.")).foregroundStyle(Theme.error)
+                    }
+                    if !store.isEmpty {
+                        Text(shopText("Starting a new stop keeps your picks. Items you couldn’t find can appear again."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                    Button(tripText("Start this stop")) {
+                        editing = false
+                        Task {
+                            if await model.editShop(key: "trip-stop-\(shop.id)", shopID: shop.id,
+                                authorize: { authorize() && model.shop?.id == shopID }, { current in
+                                    try current.startShoppingStop(named: store, expectedRevision: shop.revisionID)
+                                }) { dismiss() }
+                        }
+                    }.buttonStyle(PrimaryAction()).disabled(store.isEmpty || store.utf8.count > 512 || model.saving || model.hasPendingSave)
                 }
+                if model.hasPendingSave || model.error != nil { LedgerSaveStatus(model: model, onRetried: { dismiss() }) }
                 NavigationLink {
                     SkippedStoreView(model: model, shopID: shopID, suggested: store)
-                } label: { Text(tripText("Preview skipping a store")) }
+                } label: {
+                    ShopActionLabel(tripText("Preview skipping a store"), systemImage: "map")
+                }
                 .accessibilityIdentifier("trip.skipPreview")
-                ForEach(0..<3) { group in
-                    let choices = rows.filter { row in
-                        guard let line = byID[row.id], !shop.isLeftForNextTrip(line),
-                              line.eligibleForStop(named: store) else { return false }
-                        switch line.preferredStores?.count ?? 0 {
-                        case 0: return group == 2
-                        case 1: return group == 0
-                        default: return group == 1
-                        }
-                    }
-                    if !choices.isEmpty {
-                        Section(tripText(["Store-specific items", "Either store", "Unassigned groceries"][group])) {
-                            ForEach(choices) { row in
-                                VStack(alignment: .leading) {
-                                    Text(verbatim: row.text(includePack: false))
-                                    if let stores = byID[row.id]?.preferredStores { Text(verbatim: stores.joined(separator: " · ")).font(.footnote) }
-                                }
-                            }
-                        }
+                remainingItems(shop, store: store, excluding: status.excludedFromBuying)
+            }
+        }.navigationTitle(tripText("Next store")).navigationBarTitleDisplayMode(.inline)
+        .privacySensitive()
+        .keyboardDoneAction(visible: editing, title: ledgerText("Done"), identifier: "tripStoreKeyboardDone") { editing = false }
+    }
+
+    @ViewBuilder private func remainingItems(_ shop: ShoppingLedger, store: String, excluding: Set<UUID>) -> some View {
+        let byID = Dictionary(uniqueKeysWithValues: shop.lines.map { ($0.id, $0) })
+        let rows = TripHandoffRow.outstanding(in: shop, excluding: excluding).filter { row in
+            guard let line = byID[row.id] else { return false }
+            return !shop.isLeftForNextTrip(line) && line.eligibleForStop(named: store)
+        }
+        let titles = [tripText("Unassigned groceries"), tripText("Store-specific items"), tripText("Either store")]
+        let groups = Dictionary(grouping: rows) { min(byID[$0.id]?.preferredStores?.count ?? 0, 2) }
+        if !store.isEmpty {
+            Text(shopFormat("To pick at %@ · %lld", store, Int64(rows.count))).font(.headline).monospacedDigit()
+        }
+        ForEach([1, 2, 0], id: \.self) { group in
+            if let choices = groups[group] {
+                Section(titles[group]) {
+                    ForEach(choices) { row in
+                        TripRemainingRow(row: row, stores: byID[row.id]?.preferredStores ?? [])
                     }
                 }
-                Button(tripText("Start this stop")) {
-                    Task {
-                        if await model.editShop(key: "trip-stop-\(shop.id)", shopID: shop.id,
-                            authorize: { authorize() && model.shop?.id == shopID }, { current in
-                                try current.startShoppingStop(named: store, expectedRevision: shop.revisionID)
-                            }) { dismiss() }
-                    }
-                }.buttonStyle(PrimaryAction()).disabled(store.isEmpty || model.saving || model.hasPendingSave)
-                if model.hasPendingSave || model.error != nil { LedgerSaveStatus(model: model, onRetried: { dismiss() }) }
             }
-        }.navigationTitle(tripText("Next store"))
-        .keyboardDoneAction(visible: editing, title: ledgerText("Done"), identifier: "tripStoreKeyboardDone") { editing = false }
+        }
     }
 }
 
@@ -293,14 +381,22 @@ private struct SkippedStoreView: View {
                 let candidates = storeChoices(shop)
                 let selected = candidates.filter { remaining.contains($0.lowercased()) }
                 Section {
-                    Text(tripText("Choose only the stops you still plan to visit. This preview leaves your list and current stop unchanged."))
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(verbatim: shop.title).marketJournalTitle(.title2)
+                        Text(tripText("Choose only the stops you still plan to visit. This preview leaves your list and current stop unchanged."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
                     ForEach(candidates, id: \.self) { name in
                         Toggle(isOn: selection(for: name)) { Text(verbatim: name) }
                             .frame(minHeight: 44)
                     }
                     let name = newStore.trimmingCharacters(in: .whitespacesAndNewlines)
-                    workingTextField(tripText("Another planned store"), text: $newStore)
-                        .focused($editing)
+                    WorkingField(tripText("Another planned store"), onTitleTap: { editing = true }) {
+                        TextField(tripText("Another planned store"), text: $newStore, prompt: Text(verbatim: ""))
+                            .textFieldStyle(WorkingInputStyle())
+                            .focused($editing).submitLabel(.done)
+                    }
+                    if name.utf8.count > 512 { Text(shopText("Use a shorter store name.")).foregroundStyle(Theme.error) }
                     Button(tripText("Include this store")) {
                         if !candidates.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { entered.append(name) }
                         remaining.insert(name.lowercased())
@@ -326,15 +422,9 @@ private struct SkippedStoreView: View {
                             let items = result.groups[group] ?? []
                             if !items.isEmpty || group == .stranded {
                                 Section(group.title) {
-                                    if items.isEmpty { Text(tripText("No groceries would lose a planned store.")) }
+                                    if items.isEmpty { Text(tripText("No groceries would lose a planned store.")).font(.headline) }
                                     ForEach(items) { item in
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(verbatim: item.row.text(includePack: false))
-                                            if !item.stores.isEmpty {
-                                                Text(verbatim: item.stores.joined(separator: " · "))
-                                                    .font(.footnote).foregroundStyle(Theme.secondary)
-                                            }
-                                        }.accessibilityElement(children: .combine)
+                                        TripRemainingRow(row: item.row, stores: item.stores)
                                     }
                                 }
                             }
@@ -342,7 +432,7 @@ private struct SkippedStoreView: View {
                     }
                 }
             }
-        }.navigationTitle(tripText("Preview skipping a store"))
+        }.navigationTitle(tripText("Preview skipping a store")).navigationBarTitleDisplayMode(.inline)
         .keyboardDoneAction(visible: editing, title: ledgerText("Done"), identifier: "tripSkipKeyboardDone") { editing = false }
     }
 
@@ -433,39 +523,43 @@ private struct DepartmentHandoffView: View {
                     excluding: status.excludedFromBuying)
                 Group {
                     if let preview, preview.revision == shop.revisionID, preview.sections == sections {
+                        Text(tripText("Each copy is dated. Later changes require a new selection."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
                         ForEach(1...2, id: \.self) { slot in
                             Section(label(slot)) {
                                 Text(verbatim: slot == 1 ? preview.first : preview.second)
-                                Button(tripText("Choose how to send")) { sharing = slot }
+                                    .lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .shopPaper()
+                                Button {
+                                    guard authorize(), model.shop?.id == shopID, model.shop?.revisionID == preview.revision,
+                                          !model.saving, !model.hasPendingSave else { return }
+                                    sharing = slot
+                                } label: {
+                                    ShopActionLabel(tripText("Choose how to send"), systemImage: "square.and.arrow.up")
+                                }
+                                .accessibilityValue(label(slot))
+                                .disabled(model.saving || model.hasPendingSave)
                             }
                         }
-                        Text(tripText("Each copy is dated. Later changes require a new selection."))
                         Button(tripText("Edit selection")) { self.preview = nil }
                     } else {
                         DinnerPantryReviewSection(shopID: shop.id, reviews: status.pending)
-                        Text(verbatim: shop.title).font(.headline)
-                        Text(tripText("Choose departments for each shopper. Each person gets a dated copy. Changes they make won’t update your list."))
-                        if sections.isEmpty && status.pending.isEmpty { Text(shoppingText("No items left to pick.")) }
-                        ForEach(sections) { section in
-                            Section(section.title) {
-                                Picker(tripText("Shopper"), selection: Binding(get: {
-                                    section.rows.first.flatMap { assignments[$0.id] } ?? 0
-                                }, set: { slot in
-                                    for row in section.rows { assignments[row.id] = slot == 0 ? nil : slot }
-                                })) {
-                                    Text(tripText("Leave out")).tag(0)
-                                    Text(label(1)).tag(1)
-                                    Text(label(2)).tag(2)
-                                }
-                                ForEach(section.rows) { row in Text(verbatim: row.text(includePack: false)) }
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(verbatim: shop.title).marketJournalTitle(.title2)
+                            if !shop.currentStop.name.isEmpty {
+                                Text(shopFormat("Current stop · %@", shop.currentStop.name)).font(.subheadline)
                             }
+                            Text(tripText("Choose departments for each shopper. Each person gets a dated copy. Changes they make won’t update your list."))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
                         }
-                        Button(tripText("Preview both checklists")) {
-                            let date = Date()
-                            guard authorize(), let a = DepartmentChecklist.copy(for: ids(1), from: sections, heading: label(1), date: date),
-                                  let b = DepartmentChecklist.copy(for: ids(2), from: sections, heading: label(2), date: date) else { return }
-                            preview = DatedPair(revision: shop.revisionID, sections: sections, first: a, second: b)
-                        }.disabled(ids(1).isEmpty || ids(2).isEmpty)
+                        if sections.isEmpty && status.pending.isEmpty {
+                            Text(tripText("Nothing else to pick at this stop."))
+                        } else if sections.count == 1 {
+                            Text(shopText("You need two departments to split checklists. Go back to share individual items."))
+                        } else if sections.count > 1 {
+                            assignmentsForm(shop, sections: sections)
+                        }
                     }
                 }
                 .onChange(of: sections) { _, _ in reset() }
@@ -477,7 +571,43 @@ private struct DepartmentHandoffView: View {
                     }
                 }
             }
-        }.navigationTitle(tripText("Send checklist copies by department"))
+        }.navigationTitle(tripText("Split by department")).navigationBarTitleDisplayMode(.inline)
+        .privacySensitive()
+    }
+
+    @ViewBuilder private func assignmentsForm(_ shop: ShoppingLedger, sections: [DepartmentChecklist]) -> some View {
+        ForEach(sections) { section in
+            Section {
+                Picker(tripText("Shopper"), selection: Binding(get: {
+                    section.rows.first.flatMap { assignments[$0.id] } ?? 0
+                }, set: { slot in
+                    for row in section.rows { assignments[row.id] = slot == 0 ? nil : slot }
+                })) {
+                    Text(tripText("Leave out")).tag(0)
+                    Text(label(1)).tag(1)
+                    Text(label(2)).tag(2)
+                }
+                .accessibilityLabel(Text(verbatim: tripText("Shopper") + ", " + section.title))
+                ForEach(section.rows) { row in TripRemainingRow(row: row) }
+            } header: {
+                Text(verbatim: section.title).textCase(nil)
+            }
+        }
+        let first = ids(1)
+        let second = ids(2)
+        Section {
+            if first.isEmpty || second.isEmpty {
+                Text(shopText("Choose at least one department for each shopper."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            Button(tripText("Preview both checklists")) {
+                let date = Date()
+                guard authorize(), model.shop?.id == shopID, model.shop?.revisionID == shop.revisionID,
+                      let a = DepartmentChecklist.copy(for: first, from: sections, heading: label(1), date: date),
+                      let b = DepartmentChecklist.copy(for: second, from: sections, heading: label(2), date: date) else { return }
+                preview = DatedPair(revision: shop.revisionID, sections: sections, first: a, second: b)
+            }.buttonStyle(PrimaryAction()).disabled(first.isEmpty || second.isEmpty)
+        }
     }
 
     private func ids(_ slot: Int) -> Set<UUID> { Set(assignments.compactMap { $0.value == slot ? $0.key : nil }) }

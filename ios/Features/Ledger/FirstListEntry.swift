@@ -273,8 +273,11 @@ struct FirstListResumeButton: View {
         let query = Query(owner: owner, workspace: model.sourceWorkspaceID, revision: model.revision, showingEditor: showingEditor)
         Group {
             if query.owner != nil, found == query {
-                Button(ledgerText("Resume list draft"), action: open).frame(minHeight: 44)
-                    .accessibilityIdentifier("shop.resumeFirstList")
+                Button(action: open) {
+                    ShopActionLabel(ledgerText("Resume list draft"), systemImage: "clock.arrow.circlepath")
+                }
+                .accessibilityLabel(ledgerText("Resume list draft"))
+                .accessibilityIdentifier("shop.resumeFirstList")
             }
         }.task(id: query) {
             found = nil
@@ -363,15 +366,28 @@ private struct FirstListForm: View {
     var body: some View {
         if editor.stale {
             WorkingForm {
-                Text(ledgerText("The shopping workspace changed. Review your draft wording again before creating a pickup."))
+                Section {
+                    Text(ledgerText("The shopping workspace changed. Review your draft wording again before creating a pickup."))
+                        .foregroundStyle(Theme.warning)
+                }
                 if !editor.content.original.isEmpty {
                     Section(ledgerText("List to review")) {
                         Text(verbatim: editor.content.original)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .shopPaper()
+                            .listRowInsets(EdgeInsets())
                     }
                 }
-                Button(ledgerText("Review as a new pickup")) { Task { await editor.reviewAgain() } }
-                FirstListDiscardButton(editor: editor, blocked: false)
-            }.toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Close")) { dismiss() } } }
+                Section {
+                    Button(ledgerText("Review as a new pickup")) { Task { await editor.reviewAgain() } }
+                        .buttonStyle(PrimaryAction())
+                    FirstListDiscardButton(editor: editor, blocked: false)
+                }
+            }
+            .navigationTitle(ledgerText("Resume list draft"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Close")) { dismiss() } } }
         } else {
             LedgerImportView(model: model, shopID: editor.content.shopID, firstDraft: editor, prefill: prefill, opensListAfterSave: opensListAfterSave, pantryFoodPrefill: pantryFoodPrefill, pantrySuggestedAmount: pantrySuggestedAmount, pantryProductLink: pantryProductLink, authorizeEntry: editor.authorize, onSaved: onSaved)
         }
@@ -394,7 +410,15 @@ struct FirstListDraftStatus: View {
 
     var body: some View {
         Section {
-            Text(message).accessibilityIdentifier("firstList.draftStatus")
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: editor.failed ? "exclamationmark.triangle" : "lock")
+                    .accessibilityHidden(true)
+                Text(verbatim: message)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("firstList.draftStatus")
+            }
+            .font(.footnote)
+            .foregroundStyle(editor.failed ? Theme.warning : Theme.secondary)
             if editor.failed {
                 Button(ledgerText("Retry saving draft")) { editor.update(contents) }
                 Button(ledgerText("Close without saving these changes")) { dismiss() }

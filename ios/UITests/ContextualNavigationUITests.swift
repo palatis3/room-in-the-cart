@@ -90,15 +90,22 @@ import UIKit
         func verifyComparison() {
             assertText("North Market West")
             assertText("Retailer app")
+            let delta = element("oneChange.difference")
+            reveal(delta)
+            XCTAssertTrue(delta.label.contains("-$4.60") || (delta.value as? String)?.contains("-$4.60") == true, delta.debugDescription)
+            if app.frame.height >= 850 && app.frame.width >= 390 {
+                for total in ["$40.90", "$36.30"] {
+                    let value = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", total)).firstMatch
+                    XCTAssertTrue(value.exists && value.isHittable, "Both estimates should fit alongside the difference.")
+                }
+            }
             assertText("$40.90")
             assertText("$2.90")
             assertText("$36.30")
             assertText("$1.70")
-            let delta = element("oneChange.difference")
-            reveal(delta)
-            XCTAssertTrue(delta.label.contains("-$4.60") || (delta.value as? String)?.contains("-$4.60") == true, delta.debugDescription)
         }
         verifyComparison()
+        capture("Shop - See both retailer previews")
         tap(app.buttons["Cancel preview"])
         tap(element("oneChange.review"))
         tap(element("oneChange.save"))
@@ -108,6 +115,9 @@ import UIKit
         restart()
         XCTAssertTrue(shortcut.label.contains("Review checkout"))
         tap(shortcut)
+        XCTAssertTrue(app.buttons["oneChange.savedReview"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["checkoutReview.prepare"].exists)
+        capture("Shop - Saved comparison before the first grocery")
         tap(element("oneChange.savedReview"))
         verifyComparison()
         capture("S01-reopened-private-change-evidence")
@@ -610,8 +620,8 @@ import UIKit
         shopRoot(); tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
-        let apply = app.buttons["Apply reviewed checkout copy"]
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["checkoutReview.prepare"])
+        let apply = app.buttons["checkoutReview.save"]
         revealContent(apply)
         apply.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let checkout = app.buttons["Review whole checkout"]
@@ -673,8 +683,8 @@ import UIKit
         shopRoot(); tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
-        tap(app.buttons["Apply reviewed checkout copy"]); tap(app.buttons["Review whole checkout"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["checkoutReview.prepare"])
+        tap(app.buttons["checkoutReview.save"]); tap(app.buttons["Review whole checkout"])
         let done = app.buttons["Done"]
         enterCheckoutTerms([("Store", "Market"), ("Branch", "West branch"),
                             ("Pickup or delivery slot", "Tuesday 5 PM")], above: done)
@@ -739,8 +749,8 @@ import UIKit
         shopRoot(); tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("1 apples\n1 rice", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
-        tap(app.buttons["Apply reviewed checkout copy"]); tap(app.buttons["Review whole checkout"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["checkoutReview.prepare"])
+        tap(app.buttons["checkoutReview.save"]); tap(app.buttons["Review whole checkout"])
         let done = app.buttons["Done"]
         let terms = [("Store", "Family market"), ("Branch", "Main branch"),
                      ("Pickup or delivery slot", "Tuesday 5 PM"), ("Source of these prices", "Retailer quote"),
@@ -846,7 +856,7 @@ import UIKit
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
         shopRoot(); tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"]); tap(app.buttons["Apply reviewed checkout copy"])
+        tap(app.buttons["checkoutReview.prepare"]); tap(app.buttons["checkoutReview.save"])
         tap(app.buttons["Review whole checkout"])
         tap(element("checkout.twoStoreQuotes"))
         XCTAssertTrue(app.navigationBars["Two store trips"].waitForExistence(timeout: 8))
@@ -913,7 +923,7 @@ import UIKit
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
         shopRoot(); tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"]); tap(app.buttons["Apply reviewed checkout copy"])
+        tap(app.buttons["checkoutReview.prepare"]); tap(app.buttons["checkoutReview.save"])
         tap(app.buttons["Review whole checkout"]); tap(element("checkout.twoStoreQuotes"))
 
         enterQuoteFields([("Commitment name", "Dinner and protected lunch"), ("Required portions", "3")])

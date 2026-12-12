@@ -868,7 +868,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se marcó %@"
+            "value": "Marcaste %@"
           }
         }
       }

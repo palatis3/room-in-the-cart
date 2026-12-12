@@ -29,6 +29,105 @@ import CoreDomain
         XCTAssertFalse(shop.lines.first(where: { $0.id == id })?.isChecked ?? true)
     }
 
+    func testChangedImportNeedsReviewAndCannotRemoveLaterWorkOrAnotherList() throws {
+        var shop = ShoppingLedger()
+        try shop.commitImport(shop.stageImport(text: "6 Eggs\nToast", source: .paste))
+        let workspaceID = UUID()
+        let batch = try XCTUnwrap(shop.importBatches.last)
+        let eggs = try XCTUnwrap(shop.lines.first { $0.name == "Eggs" })
+        var layout = LedgerListLayout()
+        func request() throws -> GroceryImportUndo {
+            try XCTUnwrap(GroceryImportUndo(batch: batch, shop: shop, layout: layout,
+                                            workspaceID: workspaceID, workspaceRevision: 12))
+        }
+        let fresh = try request()
+        XCTAssertEqual(fresh.count, 2)
+        XCTAssertTrue(fresh.grocerySummary.contains("Eggs"))
+        XCTAssertTrue(fresh.grocerySummary.contains("Toast"))
+        XCTAssertFalse(fresh.needsReview)
+        let shopRevision = shop.revisionID
+        try shop.setMainTripReason(eggs.id, replacing: nil, expectedRevision: shopRevision)
+        XCTAssertTrue(try request().needsReview)
+        try shop.setMainTripReason(nil, replacing: eggs.id, expectedRevision: shopRevision)
+        try shop.setEmptyJug(.toPack, replacing: nil, for: eggs.id, expectedRevision: shopRevision)
+        XCTAssertTrue(try request().needsReview)
+        XCTAssertEqual(shop.revisionID, shopRevision)
+        try shop.setEmptyJug(nil, replacing: .toPack, for: eggs.id, expectedRevision: shopRevision)
+        XCTAssertFalse(try request().needsReview)
+        try layout.setDepartment("Cold", for: eggs, in: shop, remember: false)
+        XCTAssertTrue(fresh.isCurrent(in: shop, workspaceID: workspaceID, workspaceRevision: 12))
+        XCTAssertFalse(fresh.isCurrent(in: shop, workspaceID: workspaceID, workspaceRevision: 13))
+        XCTAssertThrowsError(try fresh.apply(to: &shop, workspaceID: workspaceID, workspaceRevision: 13))
+        XCTAssertTrue(try request().needsReview)
+        layout = LedgerListLayout()
+        try shop.updateLine(lineID: eggs.id, name: "Brown eggs", notes: "Free range", aisle: eggs.aisle)
+        XCTAssertThrowsError(try fresh.apply(to: &shop, workspaceID: workspaceID, workspaceRevision: 12))
+        let edited = try request()
+        XCTAssertTrue(edited.needsReview)
+        XCTAssertTrue(edited.grocerySummary.contains("Brown eggs"))
+        XCTAssertFalse(edited.grocerySummary.contains("Free range"))
+        XCTAssertThrowsError(try edited.apply(to: &shop, workspaceID: UUID(), workspaceRevision: 12))
+        XCTAssertThrowsError(try edited.apply(to: &shop, workspaceID: workspaceID, workspaceRevision: 13))
+        try shop.setChecked(lineID: eggs.id, checked: true)
+        XCTAssertThrowsError(try edited.apply(to: &shop, workspaceID: workspaceID, workspaceRevision: 12))
+        let checked = try request()
+        XCTAssertTrue(checked.needsReview)
+        XCTAssertEqual(shop.remainingEntries(in: batch).count, 2)
+        try checked.apply(to: &shop, workspaceID: workspaceID, workspaceRevision: 12)
+        XCTAssertTrue(shop.remainingEntries(in: batch).isEmpty)
+    }
+
+    func testImportUndoNamesOnlyTheGroceriesStillAffectedByThisBatch() throws {
+        var shop = ShoppingLedger()
+        try shop.commitImport(shop.stageImport(text: "Cereal", source: .paste))
+        try shop.commitImport(shop.stageImport(text: "Limes\nMilk\nOats\nBread", source: .paste))
+        let batch = try XCTUnwrap(shop.importBatches.last)
+        let request = try XCTUnwrap(GroceryImportUndo(batch: batch, shop: shop, layout: LedgerListLayout(),
+            workspaceID: UUID(), workspaceRevision: 2))
+        XCTAssertEqual(request.count, 4)
+        XCTAssertFalse(request.grocerySummary.contains("Cereal"))
+        XCTAssertTrue(request.grocerySummary.contains("Limes"))
+        XCTAssertTrue(request.grocerySummary.contains("Milk"))
+        XCTAssertTrue(request.grocerySummary.contains("Oats"))
+        XCTAssertFalse(request.grocerySummary.contains("Bread"))
+        XCTAssertTrue(request.grocerySummary.contains("1"))
+    }
+
+    func testGroceryRemovalKeepsTheLastDirectEntryRestorableAndDoesNotRemoveOtherSources() throws {
+        var shop = ShoppingLedger()
+        try shop.commitImport(shop.stageImport(text: "6 Eggs\nToast", source: .paste))
+        let id = try XCTUnwrap(shop.lines.first(where: { $0.name == "Eggs" })?.id)
+        let egg = try XCTUnwrap(shop.contributions(forLineID: id).first)
+        try shop.updateContribution(contributionID: egg.id, quantity: egg.quantity, notes: "Free range")
+        let source = try XCTUnwrap(shop.contributions(forLineID: id).first)
+        let removal = GroceryEntryRemoval(source: source, in: shop)
+        XCTAssertEqual(removal, .trash("Eggs"))
+        try removal.apply(source: source, to: &shop)
+        XCTAssertTrue(shop.lines.first { $0.id == id }?.isTrashed == true)
+        XCTAssertThrowsError(try removal.apply(source: source, to: &shop))
+        try shop.restore(lineID: id)
+        XCTAssertFalse(try XCTUnwrap(shop.lines.first { $0.id == id }).isTrashed)
+        var picked = shop
+        try picked.pickPart(lineID: id, amount: .one, expectedRevision: picked.revisionID)
+        XCTAssertEqual(GroceryEntryRemoval(source: source, in: picked), .trash("Eggs"))
+        try removal.apply(source: source, to: &picked)
+        try picked.restore(lineID: id)
+        XCTAssertEqual(try picked.pickedQuantity(forLineID: id)?.amount, .one)
+        try picked.setChecked(lineID: id, checked: true)
+        XCTAssertEqual(GroceryEntryRemoval(source: source, in: picked), .trash("Eggs"))
+        XCTAssertEqual(shop.contributions(forLineID: id), [source])
+        XCTAssertEqual(try shop.quantity(forLineID: id)?.amount, try Rational(6))
+        try shop.addProtectedNeed(name: "Eggs", quantity: Quantity(amount: .one, unit: .count, originalLiteral: "1"),
+                                  purpose: "Lunch", within: source.id)
+        XCTAssertThrowsError(try removal.apply(source: source, to: &shop))
+        let protected = try XCTUnwrap(shop.contributions(forLineID: id).first { $0.id != source.id })
+        let oneSource = GroceryEntryRemoval(source: protected, in: shop)
+        XCTAssertEqual(oneSource, .removeSource)
+        try oneSource.apply(source: protected, to: &shop)
+        XCTAssertEqual(shop.contributions(forLineID: id), [source])
+        XCTAssertFalse(try XCTUnwrap(shop.lines.first { $0.id == id }).isTrashed)
+    }
+
     func testDinnerAisleAndFinishSummaryRespectHiddenRemovedCoveredAndPickedRows() throws {
         var shop = ShoppingLedger()
         let dinner = try shop.chooseMeal(MealTemplate(title: "Tomato pasta", ingredients: [
@@ -275,6 +374,47 @@ import CoreDomain
         XCTAssertEqual(saved.contributions.map(\.originalText), ["2 apples", "2 apples"])
     }
 
+    func testImmediateRestoreExpiresOnListChangesAndRejectsAnotherWorkspace() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let model = LedgerModel(databaseURL: directory.appendingPathComponent("ledger.sqlite"))
+        let other = LedgerModel(databaseURL: directory.appendingPathComponent("other.sqlite"))
+        await model.open()
+        await other.open()
+        var shop = ShoppingLedger(title: "Morning")
+        let id = try shop.addManualLine(name: "Eggs", quantity: Quantity(amount: try Rational(6), unit: .count, originalLiteral: "6"))
+        try shop.trash(lineID: id)
+        let original = shop
+        for ledger in [model, other] {
+            let saved = await ledger.change(key: "seed") {
+                $0.shops = [original]
+                $0.selectedShopID = original.id
+            }
+            XCTAssertTrue(saved)
+        }
+        let shortcut = try XCTUnwrap(RemovedGrocery(model: model, lineID: id))
+        XCTAssertEqual(shortcut.item(in: model)?.name, "Eggs")
+        XCTAssertNil(shortcut.item(in: other))
+        let wrongWorkspace = await shortcut.restore(in: other) { true }
+        XCTAssertFalse(wrongWorkspace)
+        let revoked = await shortcut.restore(in: model) { false }
+        XCTAssertFalse(revoked)
+        let next = await model.startShop(title: "Evening")
+        XCTAssertTrue(next)
+        XCTAssertNil(shortcut.item(in: model))
+        await model.selectShop(original.id)
+        XCTAssertNil(shortcut.item(in: model))
+        let stale = await shortcut.restore(in: model) { true }
+        XCTAssertFalse(stale)
+        let current = try XCTUnwrap(RemovedGrocery(model: model, lineID: id))
+        let restored = await current.restore(in: model) { true }
+        XCTAssertTrue(restored)
+        XCTAssertNil(current.item(in: model))
+        XCTAssertNil(RemovedGrocery(model: model, lineID: id))
+        XCTAssertEqual(try model.shop?.quantity(forLineID: id)?.amount, try Rational(6))
+        XCTAssertTrue(other.shop?.lines.first?.isTrashed == true)
+    }
+
     func testChangingPickupsClearsOnlyThePreviousListsFilter() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -420,6 +560,36 @@ import CoreDomain
         let restored = try JSONDecoder().decode(LedgerListLayout.self, from: JSONEncoder().encode(saved))
         XCTAssertEqual(restored.groups(shop: shop).flatMap(\.lines).map(\.id), [second, handled, checked, trashed, first])
         XCTAssertEqual(shop.lines.map(\.id), ids + [first, second])
+    }
+
+    func testPrintShowsOnlyRemainingAmountAndExcludesItemsAwaitingPantryReview() throws {
+        var shop = ShoppingLedger(title: "Market")
+        let pears = try shop.addManualLine(name: "Pears", quantity: .init(amount: Rational(3), unit: .count, originalLiteral: "3"))
+        let covered = try shop.addManualLine(name: "Already at home", quantity: nil)
+        let pending = try shop.addManualLine(name: "Pending review", quantity: nil)
+        try shop.pickPart(lineID: pears, amount: Rational(2), expectedRevision: shop.revisionID)
+        let layout = LedgerListLayout()
+        let listing = LargePrintList(shop: shop, layout: layout)
+        let visible = layout.groups(shop: shop, excluding: [covered, pending])
+        let formatter = try XCTUnwrap(listing.printFormatter(groups: visible) as? UIMarkupTextPrintFormatter)
+        let markup = try XCTUnwrap(formatter.markupText)
+        let one = "1 " + UnitOfMeasure.count.ledgerLabel(for: .one)
+        XCTAssertTrue(markup.contains("Pears"))
+        XCTAssertTrue(markup.contains(tripFormat("%@ still needed", one)))
+        XCTAssertFalse(markup.contains("Already at home"))
+        XCTAssertFalse(markup.contains("Pending review"))
+    }
+
+    func testListPickerUsesStoresOrSavedOrderForMatchingNames() {
+        let a = ShoppingLedger(title: "Market", basis: .init(branch: "West"))
+        let b = ShoppingLedger(title: "Market", basis: .init(branch: "East"))
+        let c = ShoppingLedger(title: "Market", basis: .init(branch: "East"))
+        XCTAssertEqual(privateListLabel(a, among: [a]), "Market")
+        XCTAssertEqual(privateListLabel(b, among: [a, b]), "Market · East")
+        let all = [a, b, c]
+        let names = all.map { privateListLabel($0, among: all) }
+        XCTAssertEqual(Set(names).count, all.count)
+        XCTAssertEqual(names[2], "Market · East · " + shopFormat("List %lld", Int64(3)))
     }
 
     func testSystemPrintFormatterPaginatesAndOmitsPrivateNotesAndInactiveItems() throws {

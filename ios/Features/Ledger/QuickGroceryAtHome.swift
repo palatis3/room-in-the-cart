@@ -122,7 +122,11 @@ struct QuickGroceryAtHome: View {
                 if matches.selected == nil || matches.byProduct.count > 1 {
                     productPicker(matches)
                 }
-            }.accessibilityIdentifier("quickGrocery.atHome")
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.selection.opacity(0.35), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .accessibilityIdentifier("quickGrocery.atHome")
         }
     }
 
@@ -132,7 +136,8 @@ struct QuickGroceryAtHome: View {
             return lhs.current.confirmedAt > rhs.current.confirmedAt
         }
         let visible = allBatches ? ordered : Array(ordered.prefix(1))
-        Text(quickGroceryText("Already at home?")).font(.subheadline.bold())
+        Label(quickGroceryText("Already at home?"), systemImage: "cabinet")
+            .font(.headline).foregroundStyle(Theme.ink)
         ForEach(visible) { lot in
             QuickGroceryBatchRow(lot: lot, holds: evidence.holds[lot.id] ?? [],
                                  open: { open(lot, reviewedBasis: evidence.basis) })

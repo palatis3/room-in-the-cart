@@ -26,8 +26,15 @@ import XCTest
         XCTAssertTrue(addReviewedList.isHittable)
         addReviewedList.tap()
         shopRoot()
-        tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
-        tap(app.buttons["Apply reviewed checkout copy"]); tap(app.buttons["Review whole checkout"])
+        tap(app.shopToolButton("Review checkout"))
+        capture("Shop - Review source and quantities")
+        tap(app.buttons["checkoutReview.prepare"])
+        reveal(app.buttons["checkoutReview.save"])
+        capture("Shop - Checkout copy before applying")
+        tap(app.buttons["checkoutReview.save"])
+        reveal(app.buttons["Review whole checkout"])
+        capture("Shop - Saved checkout")
+        tap(app.buttons["Review whole checkout"])
         // Move between checkout fields in one editing session. Repeatedly dismissing
         // and reopening the keyboard left XCTest waiting for keyboard animations.
         for (label, value) in [("Store", "Hydration market"), ("Branch", "Main branch"),
@@ -55,6 +62,13 @@ import XCTest
         saveCheckout() // No field or toggle is changed after restoration.
         restartAndOpenCheckout()
         assertRestoredCheckout()
+    }
+
+    private func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     private func assertRestoredCheckout() {

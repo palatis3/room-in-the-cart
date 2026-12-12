@@ -9,7 +9,7 @@ struct RequestDuplicateGroupHeading: View {
         if group.hasPossibleDuplicates {
             VStack(alignment: .leading, spacing: 6) {
                 Label(requestDuplicateText("Compare these requests"), systemImage: "square.on.square")
-                    .font(.headline)
+                    .font(.headline).foregroundStyle(Theme.action)
                 Text(requestDuplicateText("The names match. Check each person's amount and use before deciding."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
             }
@@ -188,11 +188,17 @@ struct RequestPairPreview: View {
     let undo: Bool
 
     var body: some View {
-        Text(undo ? requestDuplicateText("Undo comparison") : evidence.relationship.title).font(.title2)
-        LabeledContent(selected.authorAlias ?? requestDuplicateText("Alias unavailable"), value: selected.originalItem)
-        Text(selected.ownQuantity ?? requestDuplicateText("No amount or use supplied"))
-        LabeledContent(evidence.authorAlias, value: evidence.item)
-        Text(evidence.quantity ?? requestDuplicateText("No amount or use supplied"))
+        Text(undo ? requestDuplicateText("Undo comparison") : evidence.relationship.title).marketJournalTitle(.title2)
+        VStack(alignment: .leading, spacing: 8) {
+            LabeledContent(selected.authorAlias ?? requestDuplicateText("Alias unavailable"), value: selected.originalItem)
+                .font(.headline)
+            Text(selected.ownQuantity ?? requestDuplicateText("No amount or use supplied"))
+            Divider()
+            LabeledContent(evidence.authorAlias, value: evidence.item).font(.headline)
+            Text(evidence.quantity ?? requestDuplicateText("No amount or use supplied"))
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .shopPaper()
         Text(requestDuplicateText("Both requests stay open. Review the packs to buy separately."))
     }
 }
@@ -203,13 +209,13 @@ private struct RequestDuplicateComparisonRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(isSelected ? requestDuplicateText("Deciding this request") : requestDuplicateText("Other request"))
-                .font(.headline)
+                .font(.headline).foregroundStyle(isSelected ? Theme.action : Theme.secondary)
                 .accessibilityIdentifier("household.duplicates.selection.\(request.id)")
             LabeledContent(requestDuplicateText("Requested by"), value: request.authorAlias ?? requestDuplicateText("Alias unavailable"))
                 .accessibilityIdentifier("household.duplicates.author.\(request.id)")
             VStack(alignment: .leading, spacing: 4) {
                 Text(requestDuplicateText("Original request")).font(.caption).foregroundStyle(Theme.secondary)
-                Text(request.originalItem).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: request.originalItem).font(Theme.editorialFont(.title3)).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("household.duplicates.original.\(request.id)")
             }
             VStack(alignment: .leading, spacing: 4) {
@@ -222,8 +228,11 @@ private struct RequestDuplicateComparisonRow: View {
             }
             LabeledContent(requestDuplicateText("Destination"), value: destination)
             LabeledContent(requestDuplicateText("Request revision"), value: request.revision.formatted())
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             LabeledContent(requestDuplicateText("Received"), value: householdTime(request.receivedAt))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             LabeledContent(requestDuplicateText("This request's outcome"), value: shopperRequestStatus(request))
+                .font(.body.weight(.medium))
                 .accessibilityIdentifier("household.duplicates.outcome.\(request.id)")
             if let outcome = request.purchaseOutcome {
                 Text(purchaseStatus(outcome))

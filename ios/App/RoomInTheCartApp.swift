@@ -512,7 +512,6 @@ struct ShopView: View {
     @State private var inStoreShop: InStoreSelection?
     @State private var shopWithListLink: UUID?
     private static let moreToolsID = "shop.moreTools"
-    private static let lastToolID = "deviceShortcuts"
     private static let householdSettingsID = "shop.familySharing"
     @State private var settingsEntry: SettingsEntry?
     @State private var showingMoreTools = false
@@ -526,27 +525,29 @@ struct ShopView: View {
         let identity: CapturePrivateIdentity
     }
     @State private var existingBatch: ExistingBatch?
-    @State private var showingPantry = false
+    private struct PantryVisit: Identifiable {
+        let id = UUID()
+        let destination: PantrySetupView.Destination
+    }
+    @State private var pantryVisit: PantryVisit?
     @Environment(\.pantryVoicePrompt) private var pantryVoicePrompt
     @EnvironmentObject private var pickup: PickupModel
     var body: some View {
         VStack(spacing: 0) {
             // Keep scrolled actions outside the native navigation bar’s accessibility bounds.
             Theme.canvas.frame(height: 1).accessibilityHidden(true)
-            GeometryReader { viewport in
-                ScrollViewReader { reader in
-                    shopContent
-                        .onChange(of: expandedToolsHeight) { previous, height in
-                            guard previous == 0, height > 0 else { return }
-                            if typeSize.isAccessibilitySize {
-                                reader.scrollTo(Self.householdSettingsID, anchor: .center)
-                            } else if height > viewport.size.height {
-                                reader.scrollTo(Self.moreToolsID, anchor: .top)
-                            } else {
-                                reader.scrollTo(Self.lastToolID, anchor: .bottom)
-                            }
+            ScrollViewReader { reader in
+                shopContent
+                    .onChange(of: expandedToolsHeight) { previous, height in
+                        guard previous == 0, height > 0 else { return }
+                        // Start at the disclosure so the first tools and the
+                        // way back stay together, even with a short panel.
+                        if typeSize.isAccessibilitySize {
+                            reader.scrollTo(Self.householdSettingsID, anchor: .center)
+                        } else {
+                            reader.scrollTo(Self.moreToolsID, anchor: .top)
                         }
-                }
+                    }
             }
             .clipped()
             // Reserve space above bottom navigation while the scroll view
@@ -572,12 +573,12 @@ struct ShopView: View {
                     }
                 }
             }
-            .sheet(isPresented: $showingPantry) {
+            .sheet(item: $pantryVisit) { visit in
                 NavigationStack {
-                    PantrySetupView(pickup: pickup, ledger: ledger)
+                    PantrySetupView(pickup: pickup, ledger: ledger, destination: visit.destination)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
-                                Button(ht("Close")) { showingPantry = false }
+                                Button(ht("Close")) { pantryVisit = nil }
                             }
                         }
                 }
@@ -610,13 +611,6 @@ struct ShopView: View {
                 }
             }
     }
-    private func pickupDestination<Content: View>(_ id: UUID, @ViewBuilder content: () -> Content) -> some View {
-        Group {
-            if pickup.selectedID == id { content() }
-            else { ProgressView() }
-        }
-        .onAppear { pickup.selectedID = id }
-    }
 
     private func openBatch() {
         if let id = ledger.shop?.id, let workspace = ledger.sourceWorkspaceID,
@@ -632,59 +626,239 @@ struct ShopView: View {
             CapturePrivateIdentity.current(access: access, household: household) == target.identity
     }
 
-    private var canReviewCheckout: Bool {
-        guard ledger.ready, !ledger.hasPendingLedgerDeletion else { return false }
-        guard let shop = ledger.shop,
-              let journey = pickup.journeys.first(where: { $0.id == shop.id }) else { return true }
-        return journey.closedAt == nil && (journey.basket == nil || journey.basket?.phase == .draft)
+    private func openInStore(_ shopID: UUID) {
+        guard ledger.shop?.id == shopID, ledger.ready, !ledger.hasPendingLedgerDeletion else { return }
+        inStoreShop = InStoreSelection(id: shopID)
     }
 
     private var shopContent: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 12) {
-                    LedgerQuickGroceryEntry(model: ledger, prominent: true, openBatch: openBatch)
+                    LedgerQuickGroceryEntry(model: ledger, prominent: true, openBatch: openBatch, openInStore: openInStore)
                         .onPreferenceChange(ShopListLinkProvided.self) { shopWithListLink = $0 }
                     if let shop = ledger.shop, shopWithListLink != shop.id {
                         RestorableShoppingListLink {
                             Label(quickGroceryText("View shopping list"), systemImage: "list.bullet").frame(minHeight: 44)
                         }
                     }
-                    Label(quickGroceryText("Private on this iPhone"), systemImage: "lock")
-                        .font(.footnote).foregroundStyle(Theme.secondary)
                 }
-                tripSummary
+                if ledger.shop == nil || ledger.firstListStore == nil {
+                    // An offer can outlive availability of the inline draft editor.
+                    ShopTripAction(shop: ledger.shop, progress: nil, openInStore: openInStore)
+                }
+                FamilyInboxContextLink()
+                // On the empty list, separate writing and dictation from the
+                // tools below. Populated lists already have a preview here.
+                if ledger.shop == nil && !typeSize.isAccessibilitySize {
+                    Divider().padding(.vertical, 6)
+                }
                 shopTools
                 if let saved = [ledger.savedAt, pickup.journeys.first?.savedAt, model.records.first?.savedAt].compactMap({ $0 }).max() {
                     Text(tr("Last local save") + " · " + saved.formatted(date: .abbreviated, time: .shortened))
                         .font(.footnote).foregroundStyle(Theme.secondary).accessibilityIdentifier("shop.localSave")
                 }
                 if !household.locked, let shared = household.sharedShop { ShopSyncStatus(model: shared) }
-                FamilyInboxContextLink()
                 if let error = model.error {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.error)
                     Button(tr("Try again")) { Task { await model.open(); await model.refresh() } }.frame(minHeight: 44)
                 }
                 if !model.records.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(tr("Pick up where you left off")).marketJournalTitle(.title2)
-                        ForEach(model.records.prefix(5), id: \.id) { record in
-                            SavedRow(record: record)
-                            Divider()
+                        Text(recordsText("Comparisons on this iPhone")).marketJournalTitle(.title2)
+                        VStack(spacing: 0) {
+                            ForEach(model.records.prefix(5), id: \.id) { record in
+                                SavedRow(record: record, showsDeviceLabel: false, showsPack: true)
+                                    .padding(.vertical, 6)
+                                if record.id != model.records.prefix(5).last?.id { Divider() }
+                            }
                         }
+                        .padding(.horizontal, 14)
+                        .background { toolPanelBackground }
                     }
                 }
             }.frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 20).padding(.top, 16)
-                .padding(.bottom, showingMoreTools ? 44 : 16)
+                .padding(.bottom, showingMoreTools ? 24 : 16)
         }.accessibilityIdentifier("shopContentScroll")
+            .shoppingSaveProgress(ledger.saving && ledger.error == nil)
     }
 
-    @ViewBuilder private var tripSummary: some View {
-        if let shop = ledger.shop {
+    /// A draft or an in-store pick makes receipt entry useful. Neither is proof of purchase.
+    private var showReceiptsWithPrices: Bool {
+        guard pickup.pantryRouteAvailable, let shop = ledger.shop else { return false }
+        return shop.lines.contains { !$0.isHandled && !$0.isTrashed && $0.inStorePickedAt != nil } ||
+            pickup.journeys.contains { $0.id == shop.id && $0.basket != nil }
+    }
+
+    private var shopTools: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if surfaces.scope != nil, !surfaces.entries.isEmpty {
+                Button { showingSharedTextDrafts = true } label: {
+                    ShopToolLabel(SurfaceCopy.text("Shared grocery drafts"), "tray.and.arrow.down",
+                                  detail: shoppingText("Review groceries sent to this iPhone."))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("shop.sharedGroceryDrafts")
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                if ledger.shop == nil {
+                    RestorableShoppingListLink {
+                        ShopToolLabel(ledgerText("Open shopping list"), "checklist")
+                    }
+                    Divider()
+                }
+                NavigationLink { NewComparisonDestination() } label: {
+                    ShopToolLabel(tr("Compare pack prices"), "scalemass",
+                                  detail: shoppingText("See what you’ll spend and what each unit costs."))
+                }.accessibilityIdentifier("newComparison")
+                if showReceiptsWithPrices {
+                    Divider()
+                    receiptShortcut
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 12)
+            .background { toolPanelBackground }
+            if ledger.shop != nil {
+                FirstListResumeButton(model: ledger, showingEditor: showingFirstList) { showingFirstList = true }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                DisclosureGroup(isExpanded: $showingMoreTools) { secondaryShopTools } label: {
+                    Label(quickGroceryText("More shopping tools"), systemImage: "slider.horizontal.3")
+                        .font(.headline).foregroundStyle(Theme.ink)
+                }
+                .disclosureGroupStyle(LabeledFormDisclosureStyle(label: quickGroceryText("More shopping tools"), identifier: Self.moreToolsID))
+            }
+            .onGeometryChange(for: CGFloat.self) { geometry in
+                showingMoreTools ? geometry.size.height : 0
+            } action: { height in
+                expandedToolsHeight = height
+            }
+            .id(Self.moreToolsID)
+        }
+    }
+
+    private var secondaryShopTools: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { settingsEntry = .household } label: {
+                ShopToolLabel(quickGroceryText("Household settings"), "person.2",
+                              detail: shoppingText("Review household access and planning options."))
+            }
+            .accessibilityIdentifier(Self.householdSettingsID)
+            .id(Self.householdSettingsID)
+            Divider()
+            if ledger.shop == nil {
+                Button { showingStandingList = true } label: {
+                    ShopToolLabel(shoppingText("Standing list"), "list.star",
+                                  detail: shoppingText("Keep regular buys ready for a future trip."))
+                }
+                .disabled(!ledger.ready).accessibilityIdentifier("shop.standingList")
+                Divider()
+            }
+            if canReviewPrivateCheckout(ledger: ledger, pickup: pickup) {
+                NavigationLink { CheckOneChangeView() } label: {
+                    ShopToolLabel(ledger.shop == nil ? CheckOneChangeView.title : tr("Review checkout"), "cart",
+                                  detail: ledger.shop == nil ? shoppingText("See how one change affects your pickup total.") : shopText("Check quantities, packs and prices before creating a basket."))
+                }.accessibilityIdentifier("shop.checkOneChange")
+                Divider()
+            }
+            if !pickup.journeys.isEmpty {
+                NavigationLink { PickupHomeView(model: pickup).environment(\.pickupLedger, ledger) } label: {
+                    ShopToolLabel(tr("Pickup, repairs and handoffs"), "shippingbox",
+                                  detail: shoppingText("Reopen a pickup, record what arrived or prepare a handoff."))
+                }
+                Divider()
+            }
+            NavigationLink { UrgentRepairView(model: pickup).environment(\.pickupLedger, ledger) } label: {
+                ShopToolLabel(UrgentRepairView.entryTitle, "fork.knife",
+                              detail: shoppingText("Find another way to finish the meal."))
+            }.accessibilityIdentifier("urgentRepairShortcut")
+            if pickup.pantryRouteAvailable || pantryVoicePrompt?.holdsPresentation() == true || pickup.pantryRestartAvailable || retryPrivatePantry != nil {
+                Divider()
+                pantryShortcut
+            }
+            if pickup.pantryRouteAvailable && !showReceiptsWithPrices {
+                Divider()
+                receiptShortcut
+            }
+            Divider()
+            NavigationLink { DeviceSurfacesEntry(composition: surfaces) } label: {
+                ShopToolLabel(SurfaceCopy.text("Device shortcuts"), "iphone",
+                              detail: shoppingText("Use widgets and shortcuts on this iPhone."))
+            }.accessibilityIdentifier("deviceShortcuts")
+        }
+        .padding(.horizontal, 12)
+        .background { toolPanelBackground }
+        .buttonStyle(.plain)
+    }
+
+    private var toolPanelBackground: some View {
+        let outline = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return outline.fill(Theme.surface)
+            .overlay { outline.strokeBorder(contrast == .increased ? Theme.controlEdge : Theme.divider) }
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private var receiptShortcut: some View {
+        if #available(iOS 18, *), household.projection?.canBrowseHouseholdTonight != true {
+            NavigationLink { PantrySetupView(pickup: pickup, ledger: ledger, destination: .receipts) } label: {
+                receiptLabel
+            }.accessibilityIdentifier("shop.receipts")
+        } else {
+            Button { pantryVisit = PantryVisit(destination: .receipts) } label: { receiptLabel }
+                .accessibilityIdentifier("shop.receipts")
+        }
+    }
+
+    private var receiptLabel: some View {
+        ShopToolLabel(pantryText("Receipt history"), pantryReceiptSymbol,
+                      detail: shopText("Add a receipt or reopen a private draft."))
+    }
+
+    @ViewBuilder private var pantryShortcut: some View {
+        if pickup.pantryRouteAvailable || pantryVoicePrompt?.holdsPresentation() == true {
+            if #available(iOS 18, *), household.projection?.canBrowseHouseholdTonight != true {
+                NavigationLink { PantrySetupView(pickup: pickup, ledger: ledger) } label: {
+                    ShopToolLabel(pantryText("My Pantry"), "cabinet", detail: shoppingText("Check what you already have at home."))
+                }.accessibilityIdentifier("shop.myPantry")
+            } else {
+                // iOS 17 needs a separate presentation when Shop observes pantry setup.
+                Button { pantryVisit = PantryVisit(destination: .home) } label: { ShopToolLabel(pantryText("My Pantry"), "cabinet", detail: shoppingText("Check what you already have at home.")) }
+                    .accessibilityIdentifier("shop.myPantry")
+            }
+        } else if pickup.pantryRestartAvailable {
+            PantryRestartButton(pickup: pickup)
+        } else if let retryPrivatePantry {
+            Button(pantryText("Retry opening My Pantry"), action: retryPrivatePantry)
+                .frame(minHeight: 44).accessibilityIdentifier("shop.retryMyPantry")
+        }
+    }
+}
+
+/// This stays near the active list, ahead of the rows. Offers and placed orders
+/// take priority over picking, even after the final grocery has been checked.
+struct ShopTripAction: View {
+    let shop: ShoppingLedger?
+    let progress: ShopPickingProgress?
+    let openInStore: (UUID) -> Void
+    @EnvironmentObject private var pickup: PickupModel
+
+    private func pickupDestination<Content: View>(_ id: UUID, @ViewBuilder content: () -> Content) -> some View {
+        Group {
+            if pickup.selectedID == id { content() }
+            else { ProgressView() }
+        }
+        .onAppear { pickup.selectedID = id }
+    }
+
+    @ViewBuilder var body: some View {
+        if let shop {
             if !shop.basis.branch.isEmpty {
                 Label(shop.basis.branch, systemImage: "storefront").font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if let slot = shop.basis.slot, let zone = TimeZone(identifier: shop.basis.timeZoneIdentifier) {
                 Text(slot.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: zone)) + " · " + zone.identifier)
@@ -741,135 +915,18 @@ struct ShopView: View {
     }
 
     @ViewBuilder private func resumeList(_ shop: ShoppingLedger) -> some View {
-        if shop.lines.contains(where: { !$0.isChecked && !$0.isHandled && !$0.isTrashed }) {
-            let started = shop.lines.contains(where: { $0.isChecked && !$0.isHandled && !$0.isTrashed })
-            Button(started ? quickGroceryText("Resume picking") : shoppingText("Shop in store")) {
-                inStoreShop = InStoreSelection(id: shop.id)
+        if let mode = progress?.nextStep {
+            let stop = shop.currentStop.name
+            if !stop.isEmpty, stop != shop.basis.branch {
+                Text(verbatim: shopFormat("Current stop · %@", stop))
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button { openInStore(shop.id) } label: {
+                Label(mode.title, systemImage: mode == .basket ? "basket.fill" : "cart")
             }
             .buttonStyle(PrimaryAction())
-            .accessibilityIdentifier(started ? "shop.resumePicking" : "shop.startPicking")
-        }
-    }
-
-    private var shopTools: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if surfaces.scope != nil, !surfaces.entries.isEmpty {
-                Button { showingSharedTextDrafts = true } label: {
-                    ShopToolLabel(SurfaceCopy.text("Shared grocery drafts"), "tray.and.arrow.down",
-                                  detail: shoppingText("Review groceries sent to this iPhone."))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("shop.sharedGroceryDrafts")
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                if ledger.shop == nil {
-                    RestorableShoppingListLink {
-                        ShopToolLabel(ledgerText("Open shopping list"), "checklist")
-                    }
-                    Divider()
-                }
-                NavigationLink { NewComparisonDestination() } label: {
-                    ShopToolLabel(tr("Compare pack prices"), "scalemass",
-                                  detail: shoppingText("See what you’ll spend and what each unit costs."))
-                }.accessibilityIdentifier("newComparison")
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 12)
-            .background { toolPanelBackground }
-            if ledger.shop != nil {
-                FirstListResumeButton(model: ledger, showingEditor: showingFirstList) { showingFirstList = true }
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                DisclosureGroup(isExpanded: $showingMoreTools) { secondaryShopTools } label: {
-                    Label(quickGroceryText("More shopping tools"), systemImage: "slider.horizontal.3")
-                        .font(.headline).foregroundStyle(Theme.ink)
-                }
-                .disclosureGroupStyle(LabeledFormDisclosureStyle(label: quickGroceryText("More shopping tools"), identifier: Self.moreToolsID))
-            }
-            .onGeometryChange(for: CGFloat.self) { geometry in
-                showingMoreTools ? geometry.size.height : 0
-            } action: { height in
-                expandedToolsHeight = height
-            }
-            .id(Self.moreToolsID)
-        }
-    }
-
-    private var secondaryShopTools: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button { settingsEntry = .household } label: {
-                ShopToolLabel(quickGroceryText("Household settings"), "person.2",
-                              detail: shoppingText("Review household access and planning options."))
-            }
-            .accessibilityIdentifier(Self.householdSettingsID)
-            .id(Self.householdSettingsID)
-            Divider()
-            if ledger.shop == nil {
-                Button { showingStandingList = true } label: {
-                    ShopToolLabel(shoppingText("Standing list"), "list.star",
-                                  detail: shoppingText("Keep regular buys ready for a future trip."))
-                }
-                .disabled(!ledger.ready).accessibilityIdentifier("shop.standingList")
-                Divider()
-            }
-            if canReviewCheckout {
-                NavigationLink { CheckOneChangeView() } label: {
-                    ShopToolLabel(ledger.shop == nil ? CheckOneChangeView.title : tr("Review checkout"), "cart",
-                                  detail: shoppingText(ledger.shop == nil ? "See how one change affects your pickup total." : "Review this list before preparing a pickup."))
-                }.accessibilityIdentifier("shop.checkOneChange")
-                Divider()
-            }
-            if !pickup.journeys.isEmpty {
-                NavigationLink { PickupHomeView(model: pickup).environment(\.pickupLedger, ledger) } label: {
-                    ShopToolLabel(tr("Pickup, repairs and handoffs"), "shippingbox",
-                                  detail: shoppingText("Reopen a pickup, record what arrived or prepare a handoff."))
-                }
-                Divider()
-            }
-            NavigationLink { UrgentRepairView(model: pickup).environment(\.pickupLedger, ledger) } label: {
-                ShopToolLabel(UrgentRepairView.entryTitle, "fork.knife",
-                              detail: shoppingText("Find another way to finish the meal."))
-            }.accessibilityIdentifier("urgentRepairShortcut")
-            if pickup.pantryRouteAvailable || pantryVoicePrompt?.holdsPresentation() == true || pickup.pantryRestartAvailable || retryPrivatePantry != nil {
-                Divider()
-                pantryShortcut
-            }
-            Divider()
-            NavigationLink { DeviceSurfacesEntry(composition: surfaces) } label: {
-                ShopToolLabel(SurfaceCopy.text("Device shortcuts"), "iphone",
-                              detail: shoppingText("Use widgets and shortcuts on this iPhone."))
-            }.accessibilityIdentifier(Self.lastToolID)
-                .id(Self.lastToolID)
-        }
-        .padding(.horizontal, 12)
-        .background { toolPanelBackground }
-        .buttonStyle(.plain)
-    }
-
-    private var toolPanelBackground: some View {
-        let outline = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        return outline.fill(Theme.surface)
-            .overlay { outline.strokeBorder(contrast == .increased ? Theme.controlEdge : Theme.divider) }
-            .accessibilityHidden(true)
-            .allowsHitTesting(false)
-    }
-
-    @ViewBuilder private var pantryShortcut: some View {
-        if pickup.pantryRouteAvailable || pantryVoicePrompt?.holdsPresentation() == true {
-            if #available(iOS 18, *), household.projection?.canBrowseHouseholdTonight != true {
-                NavigationLink { PantrySetupView(pickup: pickup, ledger: ledger) } label: {
-                    ShopToolLabel(pantryText("My Pantry"), "cabinet", detail: shoppingText("Check what you already have at home."))
-                }.accessibilityIdentifier("shop.myPantry")
-            } else {
-                // iOS 17 needs a separate presentation when Shop observes pantry setup.
-                Button { showingPantry = true } label: { ShopToolLabel(pantryText("My Pantry"), "cabinet", detail: shoppingText("Check what you already have at home.")) }
-                    .accessibilityIdentifier("shop.myPantry")
-            }
-        } else if pickup.pantryRestartAvailable {
-            PantryRestartButton(pickup: pickup)
-        } else if let retryPrivatePantry {
-            Button(pantryText("Retry opening My Pantry"), action: retryPrivatePantry)
-                .frame(minHeight: 44).accessibilityIdentifier("shop.retryMyPantry")
+            .accessibilityIdentifier(mode.identifier)
         }
     }
 }
@@ -888,7 +945,8 @@ private struct ShopToolLabel: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            WorkingRouteLabel(title, detail: detail, systemImage: symbol)
+            ShopActionLabel(title, detail: detail, systemImage: symbol)
+                .padding(.vertical, 9)
             Image(systemName: "chevron.forward")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.secondary)
@@ -896,9 +954,11 @@ private struct ShopToolLabel: View {
         }
         .opacity(enabled ? 1 : 0.65)
         .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityHint(detail ?? "")
+        // The navigation link owns the target and the action. Give it a single
+        // label instead of nesting a second copy of the text inside the link.
+        .accessibilityRepresentation {
+            Text(verbatim: title).accessibilityHint(detail ?? "")
+        }
     }
 }
 
@@ -916,11 +976,18 @@ import LocalStore
 struct SavedRow: View {
     let record: SavedComparison
     var showsDeviceLabel = true
+    var showsPack = false
+    @State private var packSummary: (revision: Int64, text: String)?
     var body: some View {
         RestorableSavedComparisonLink(record: record) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(record.title.isEmpty ? tr("One item") : record.title)
                     .marketJournalTitle(.headline)
+                if showsPack, let packSummary, packSummary.revision == record.revision {
+                    Text(verbatim: packSummary.text)
+                        .font(.subheadline.weight(.medium)).monospacedDigit()
+                        .foregroundStyle(Theme.action)
+                }
                 Text(record.savedAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
                     .font(.subheadline).foregroundStyle(Theme.secondary)
                 if showsDeviceLabel {
@@ -932,6 +999,10 @@ struct SavedRow: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, 4)
         }.accessibilityIdentifier("savedComparison")
+            .task(id: record.revision) {
+                guard showsPack else { return }
+                packSummary = AppModel.savedPackSummary(record).map { (record.revision, $0) }
+            }
     }
 }
 

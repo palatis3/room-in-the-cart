@@ -37,8 +37,9 @@ struct PickupHomeView: View {
                 Section {
                     let shop = ledger?.shop
                     let title = shop?.id == value.id ? shop?.title : nil
-                    WorkingRecordHeading(title ?? value.pickupHistoryTitle, detail: value.pickupSavedLabel,
-                                         systemImage: "basket")
+                    ShopHeading(title ?? value.pickupHistoryTitle, detail: value.pickupSavedLabel,
+                                pose: value.basket?.phase == .reportedPlaced ? .checked :
+                                    value.basket?.phase == .frozen ? .share : .basket)
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("pickup.workingSource")
                         .privacySensitive()
@@ -52,7 +53,7 @@ struct PickupHomeView: View {
                     if let basket = value.basket, let phaseLabel = value.pickupPhaseLabel {
                         Label(phaseLabel,
                               systemImage: basket.phase == .reportedPlaced ? "lock" : basket.phase == .frozen ? "clock" : "pencil")
-                            .font(.headline)
+                            .font(.headline).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 PickupStockBasisNotice(model: model)
@@ -61,26 +62,40 @@ struct PickupHomeView: View {
                         if value.isAtHomeOnlyPlan {
                             NavigationLink(ledgerText("Use-at-home plan")) { LedgerAtHomePlanView(model: model) }
                         } else if basket.phase != .reportedPlaced {
+                            let estimate = basket.phase == .draft ? model.result : nil
                             if basket.phase == .draft {
+                                let detail = estimate.map { shopFormat("Estimate · %@ · %@", pickupScopeLabel($0.scope), pickupResultText($0)) }
+                                    ?? shopText("Check item prices, fees and tax.")
                                 NavigationLink { PickupCheckoutView(model: model) } label: {
-                                    WorkingRouteLabel(pTr("Review whole checkout"), systemImage: "list.clipboard")
-                                }.accessibilityLabel(pTr("Review whole checkout"))
+                                    ShopActionLabel(pTr("Review whole checkout"), detail: detail, systemImage: "list.clipboard")
+                                }
+                                .accessibilityLabel(pTr("Review whole checkout"))
+                                .accessibilityValue(detail)
                             }
+                            let handoff = basket.phase == .frozen
+                                ? shopText("Open the dated copy or report an order you placed.")
+                                : estimate != nil ? shopText("Freeze a dated copy to take to the store.") : nil
                             NavigationLink { PickupHandoffView(model: model, shopID: value.id) } label: {
-                                WorkingRouteLabel(pTr("Prepare retailer handoff"), systemImage: "square.and.arrow.up")
-                            }.accessibilityLabel(pTr("Prepare retailer handoff"))
+                                ShopActionLabel(pTr("Prepare retailer handoff"), detail: handoff, systemImage: "square.and.arrow.up")
+                            }
+                            .accessibilityLabel(pTr("Prepare retailer handoff"))
+                            .accessibilityHint(handoff ?? "")
                         } else {
                             NavigationLink { PickupHandoffView(model: model, shopID: value.id) } label: {
-                                WorkingRouteLabel(pTr("View placed order"), systemImage: "doc.text")
+                                ShopActionLabel(pTr("View placed order"), systemImage: "doc.text")
                             }.accessibilityLabel(pTr("View placed order"))
                         }
                     }
                 }
                 if value.pickup != nil {
                     Section(pTr("Offers and arrival")) {
-                        NavigationLink { PickupOfferView(model: model) } label: {
-                            WorkingRouteLabel(pTr("Review a store offer"), systemImage: "tag")
-                        }.accessibilityLabel(pTr("Review a store offer"))
+                        if value.retailerOrderLines.isEmpty && value.offers.isEmpty {
+                            Text(pTr("All ordered items were cancelled.")).foregroundStyle(Theme.secondary)
+                        } else {
+                            NavigationLink { PickupOfferView(model: model) } label: {
+                                WorkingRouteLabel(pTr("Review a store offer"), systemImage: "tag")
+                            }.accessibilityLabel(pTr("Review a store offer"))
+                        }
                         NavigationLink { PickupArrivalView(model: model) } label: {
                             WorkingRouteLabel(pTr("Record what came home"), systemImage: "shippingbox")
                         }.accessibilityLabel(pTr("Record what came home"))
@@ -176,8 +191,8 @@ struct PickupStockBasisNotice: View {
             Section {
                 Text(ledgerText("Confirmed stock changed. Review ingredient needs and whole packs before continuing checkout."))
                     .foregroundStyle(Theme.warning).accessibilityIdentifier("pickupStockBasisStale")
-                if let ledger {
-                    NavigationLink(ledgerText("Review ingredient and purchase needs")) { LedgerHomeView(model: ledger) }
+                if let ledger, let journeyID = model.journey?.id {
+                    PickupIngredientListLink(ledger: ledger, journeyID: journeyID)
                 }
             }
         }
@@ -207,22 +222,35 @@ struct PickupEvidenceField<Field: Hashable>: View {
     let focus: FocusState<Field?>.Binding
     let field: Field
     var identifier: String? = nil
+    var quantity: String? = nil
 
     var body: some View {
-        WorkingField(title) {
-            if let identifier {
-                input.accessibilityIdentifier(identifier)
-            } else {
-                input
-            }
+        if let quantity {
+            VStack(alignment: .leading, spacing: 5) {
+                LabeledContent(title, value: quantity)
+                    .font(.subheadline.weight(.medium)).monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentShape(Rectangle())
+                    .onTapGesture { focus.wrappedValue = field }
+                    .accessibilityHidden(true)
+                input.accessibilityIdentifier(identifier ?? title)
+                    .accessibilityLabel(Text(verbatim: title + ", " + quantity))
+            }.padding(.vertical, 3)
+        } else {
+            WorkingField(title, onTitleTap: { focus.wrappedValue = field }) { namedInput }
         }
+    }
+
+    @ViewBuilder private var namedInput: some View {
+        if let identifier { input.accessibilityIdentifier(identifier) }
+        else { input }
     }
 
     private var input: some View {
         TextField("", text: $amount)
             .textFieldStyle(WorkingInputStyle())
             .controlSize(.large)
-            .keyboardType(.decimalPad)
+            .keyboardType(.decimalPad).monospacedDigit()
             .focused(focus, equals: field)
             .accessibilityHint(pTr("Leave blank when unknown; enter zero only if confirmed."))
     }
@@ -234,6 +262,7 @@ struct PickupEvidenceField<Field: Hashable>: View {
 func pickupResultText(_ result: CheckoutResult) -> String {
     if let exact = result.total.exact { return pMoney(exact) }
     if let upper = result.total.upperBound { return "\(pMoney(result.total.lowerBound)) – \(pMoney(upper))" }
+    if result.total.lowerBound.minorUnits == 0 { return shopText("Total unresolved") }
     return "\(pTr("At least")) \(pMoney(result.total.lowerBound)) · \(pTr("total unresolved"))"
 }
 private func pickupLinePriceTitle(_ name: String) -> String {
@@ -255,6 +284,7 @@ private func pickupComponentName(_ component: String) -> String {
 struct PickupResultView: View {
     let result: CheckoutResult
     var pricing: CheckoutPricing? = nil
+    var showsPriceCoverage = true
 
     private var uncertaintyDescriptions: [String] {
         guard !result.uncertainties.isEmpty else { return [] }
@@ -270,7 +300,17 @@ struct PickupResultView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            Text(shopFormat("Estimate · %@", pickupScopeLabel(result.scope)))
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
             Text(pickupResultText(result)).marketJournalTitle(.title).monospacedDigit()
+            if showsPriceCoverage, case let .components(lines, _, _, _, _, _)? = pricing, !lines.isEmpty {
+                let priced = lines.filter { line in
+                    if case .exact = line.cost { return true }
+                    return false
+                }.count
+                Text(shopFormat("Exact item prices · %lld of %lld", Int64(priced), Int64(lines.count)))
+                    .font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
+            }
             switch result.cap {
             case .notProvided: Text(pTr("No spending cap supplied"))
             case .scopeMismatch: Text(pTr("Cap and checkout cover different commitments")).foregroundStyle(Theme.warning)
@@ -278,15 +318,24 @@ struct PickupResultView: View {
             case let .within(_, headroom): Text("\(pTr("Within this scope’s cap · room remaining")) \(pMoney(headroom))")
             case let .over(_, overage): Text("\(pTr("Over this scope’s cap by")) \(pMoney(overage))").foregroundStyle(Theme.warning)
             }
+            if !result.uncertainties.isEmpty {
+                Divider()
+                Text(shopText("Still to check")).font(.headline).foregroundStyle(Theme.warning)
+            }
             ForEach(Array(uncertaintyDescriptions.enumerated()), id: \.offset) { _, description in
                 Text(verbatim: description).font(.body).foregroundStyle(Theme.secondary)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 struct PickupCheckoutView: View {
     @ObservedObject var model: PickupModel
+    var fromHandoff = false
+    @Environment(\.dismiss) private var dismiss
+    @State private var handoffID: UUID?
     private enum Field: Hashable {
         case store, branch, slot, source, cap, total, line(UUID), fee, threshold, discount, tax, deposits, hold, funds
     }
@@ -315,7 +364,9 @@ struct PickupCheckoutView: View {
         return model.journey.map { !draft.matchesSource($0, workspaceID: model.sourceWorkspaceID) } ?? true
     }
     var body: some View {
-        if let journey = model.journey, journey.basket?.phase == .frozen, let snapshot = model.frozenSnapshot {
+        if let handoffID {
+            PickupHandoffView(model: model, shopID: handoffID, editCheckout: { self.handoffID = nil })
+        } else if let journey = model.journey, journey.basket?.phase == .frozen, let snapshot = model.frozenSnapshot {
             WorkingForm {
                 PickupSaveStatus(model: model)
                 Section(pTr("Frozen · placement unconfirmed")) {
@@ -335,11 +386,11 @@ struct PickupCheckoutView: View {
             }
             .navigationTitle(pTr("Whole checkout"))
         } else {
-            checkoutEditor
+            ScrollViewReader { proxy in checkoutEditor(proxy) }
         }
     }
 
-    private var checkoutEditor: some View {
+    private func checkoutEditor(_ proxy: ScrollViewProxy) -> some View {
         WorkingForm {
             if !draftIsStale { PickupSaveStatus(model: model) }
             if draftIsStale {
@@ -353,92 +404,10 @@ struct PickupCheckoutView: View {
                 CheckoutQuotesContextLink(pickup: model)
                 PickupStockBasisNotice(model: model)
             }
-            Section(pTr("Retailer preview · source and time")) {
-                WorkingField(pTr("Store")) {
-                    TextField("", text: $draft.store)
-                        .textFieldStyle(WorkingInputStyle())
-                        .focused($field, equals: .store)
-                }
-                WorkingField(pTr("Branch")) {
-                    TextField("", text: $draft.branch)
-                        .textFieldStyle(WorkingInputStyle())
-                        .focused($field, equals: .branch)
-                }
-                WorkingField(pTr("Pickup or delivery slot")) {
-                    TextField("", text: $draft.slot)
-                        .textFieldStyle(WorkingInputStyle())
-                        .focused($field, equals: .slot)
-                }
-                if !draft.termsNeedFreshPricing {
-                    WorkingField(pTr("Source of these prices")) {
-                        TextField("", text: $draft.source)
-                            .textFieldStyle(WorkingInputStyle())
-                            .focused($field, equals: .source)
-                    }
-                    DatePicker(pTr("Observed"), selection: $draft.observed)
-                }
-                Picker(pTr("Shopping mode"), selection: $draft.mode) {
-                    Text(pTr("Pickup")).tag(ShoppingMode.pickup)
-                    Text(pTr("Delivery")).tag(ShoppingMode.delivery)
-                    Text(pTr("In store")).tag(ShoppingMode.inStore)
-                }
-                Picker(pTr("Scope"), selection: $draft.scope) {
-                    Text(pTr("Whole checkout")).tag(CheckoutScope.wholeCheckout)
-                    Text(pTr("Dinners only")).tag(CheckoutScope.dinner)
-                    Text(pTr("Selected items only")).tag(CheckoutScope.item)
-                }
-                PickupEvidenceField(title: pTr("Spending cap") + " (" + draft.currency.rawValue + ")", amount: $draft.cap, focus: $field, field: .cap)
-                Picker(pTr("Spending cap scope"), selection: $draft.capScope) {
-                    Text(pTr("Whole checkout")).tag(CheckoutScope.wholeCheckout)
-                    Text(pTr("Dinners only")).tag(CheckoutScope.dinner)
-                    Text(pTr("Selected items only")).tag(CheckoutScope.item)
-                }
-            }.disabled(draftIsStale)
-            Section(String(format: pTr("Expected charges · %@"), draft.currency.rawValue)) {
-                if draft.pricingNeedsReplacement || draft.replacingPricing, let pricing = draft.originalPricing {
-                    Text(pTr("Pricing details to preserve")).font(.headline)
-                    if let original = draft.reviewedQuote {
-                        PickupQuoteTermsView(quote: original, cap: draft.originalCap)
-                    }
-                    PickupSavedCheckoutPricingView(pricing: pricing)
-                }
-                if draft.pricingNeedsReplacement {
-                    if draft.termsNeedFreshPricing {
-                        Text(pTr("These prices belong to different checkout terms. Review them and enter fresh evidence."))
-                    } else {
-                        Text(pTr("These pricing details stay intact when you save. Review them before starting replacement pricing."))
-                    }
-                    Button(pTr("Replace pricing after review")) { reviewingReplacement = true }
-                } else {
-                    Toggle(pTr("Retailer total already includes all charges"), isOn: $draft.inclusive)
-                    Text(pTr("Blank means unknown. Enter 0 only for a confirmed zero charge."))
-                    if draft.inclusive { PickupEvidenceField(title: pTr("Inclusive total"), amount: $draft.total, focus: $field, field: .total) }
-                    else {
-                        ForEach(draft.displayLines) { line in
-                            PickupEvidenceField(title: pickupLinePriceTitle(line.name), amount: Binding(get: { draft.prices[line.id] ?? "" }, set: { draft.prices[line.id] = $0 }), focus: $field, field: .line(line.id))
-                        }
-                        Toggle(pTr("All original items are represented"), isOn: $draft.complete)
-                        PickupEvidenceField(title: pTr("Fee below threshold or fixed fee"), amount: $draft.fee, focus: $field, field: .fee)
-                        PickupEvidenceField(title: pTr("Fee waived at subtotal (optional)"), amount: $draft.threshold, focus: $field, field: .threshold)
-                        PickupEvidenceField(title: pTr("Eligible discount"), amount: $draft.discount, focus: $field, field: .discount)
-                        PickupEvidenceField(title: pTr("Tax"), amount: $draft.tax, focus: $field, field: .tax)
-                        PickupEvidenceField(title: pTr("Deposits and other charges"), amount: $draft.deposits, focus: $field, field: .deposits)
-                    }
-                }
-                Button(pTr("Save and evaluate checkout")) { saveQuote() }.buttonStyle(PrimaryAction())
-                    .disabled(draftIsStale || draft.termsNeedFreshPricing || !model.hasCurrentBasketStockBasis)
-                if let formError { Text(formError).foregroundStyle(Theme.error) }
-            }.disabled(draftIsStale)
-            if !draftIsStale, !draft.hasUnsavedChanges, let result = model.result, let id = model.journey?.id {
-                Section {
-                    PickupResultView(result: result, pricing: draft.reviewedQuote?.pricing)
-                    NavigationLink(pTr("Check price by weight")) { PickupWeightReview(model: model, shopID: id) }
-                        .accessibilityIdentifier("checkout.weightReview")
-                } header: {
-                    Text(pTr("Saved checkout result")).textCase(nil)
-                } footer: {
-                    Text(pTr("Estimate from the reviewed prices. Record the actual charge when you close the pickup."))
-                }
+            checkoutTerms
+            expectedCharges
+            if !draftIsStale, !draft.hasUnsavedChanges, let result = model.result, let journey = model.journey {
+                savedEstimate(result, journey: journey, proxy: proxy)
             }
             if !draftIsStale {
                 if let history = model.journey?.earlierQuotes, !history.isEmpty {
@@ -459,9 +428,12 @@ struct PickupCheckoutView: View {
                     Toggle(pTr("Compare an authorization hold"), isOn: $comparingHold)
                     if comparingHold {
                         PickupEvidenceField(title: pTr("Retailer-displayed hold") + " (" + draft.currency.rawValue + ")", amount: $hold, focus: $field, field: .hold)
+                            .privacySensitive()
                         PickupEvidenceField(title: pTr("Available funds (private, this screen only)"), amount: $availableFunds, focus: $field, field: .funds)
+                            .privacySensitive()
                         if let held = try? ComparisonModel.money(hold, currency: draft.currency), let funds = try? ComparisonModel.money(availableFunds, currency: draft.currency), let gap = try? held.subtracting(funds) {
                             Text("\(pTr("Hold less available funds")): \(pMoney(gap))")
+                                .font(.headline).monospacedDigit().privacySensitive()
                         } else { Text(pTr("Hold comparison unresolved")) }
                     }
                 }
@@ -490,8 +462,10 @@ struct PickupCheckoutView: View {
                     }
                     .disabled(selected.isEmpty)
                     if let preview {
-                        Text(pTr("Current checkout")); PickupResultView(result: preview.comparison.before, pricing: draft.reviewedQuote?.pricing)
-                        Text(pTr("After all selected deferrals")); PickupResultView(result: preview.comparison.after, pricing: draft.reviewedQuote?.pricing)
+                        Text(pTr("Current checkout")).font(.headline)
+                        PickupResultView(result: preview.comparison.before, pricing: draft.reviewedQuote?.pricing)
+                        Text(pTr("After all selected deferrals")).font(.headline)
+                        PickupResultView(result: preview.comparison.after, pricing: draft.reviewedQuote?.pricing, showsPriceCoverage: false)
                         Button(pTr("Apply reviewed deferral")) { Task { if await model.applyDeferral(preview) { self.preview = nil; selected = []; populate() } } }
                         Button(pTr("Cancel preview")) { self.preview = nil }
                     }
@@ -534,7 +508,7 @@ struct PickupCheckoutView: View {
                         PickupQuoteTermsView(quote: review.quote, cap: review.cap)
                         PickupSavedCheckoutPricingView(pricing: review.quote.pricing)
                         if let result = try? CheckoutEngine.evaluate(review.quote, cap: review.cap) {
-                            PickupResultView(result: result, pricing: review.quote.pricing)
+                            PickupResultView(result: result, pricing: review.quote.pricing).shopPaper()
                         }
                     }
                     if model.journey.map({ review.draft.matchesSource($0, workspaceID: model.sourceWorkspaceID) }) == true {
@@ -582,6 +556,140 @@ struct PickupCheckoutView: View {
             availableFunds = ""
         }
     }
+
+    @ViewBuilder private var checkoutTerms: some View {
+        Section(pTr("Retailer preview · source and time")) {
+            WorkingField(pTr("Store"), onTitleTap: { field = .store }) {
+                TextField("", text: $draft.store)
+                    .textFieldStyle(WorkingInputStyle())
+                    .focused($field, equals: .store)
+                    .submitLabel(.next).onSubmit { field = .branch }
+            }
+            WorkingField(pTr("Branch"), onTitleTap: { field = .branch }) {
+                TextField("", text: $draft.branch)
+                    .textFieldStyle(WorkingInputStyle())
+                    .focused($field, equals: .branch)
+                    .submitLabel(.next).onSubmit { field = .slot }
+            }
+            WorkingField(pTr("Pickup or delivery slot"), onTitleTap: { field = .slot }) {
+                TextField("", text: $draft.slot)
+                    .textFieldStyle(WorkingInputStyle())
+                    .focused($field, equals: .slot)
+                    .submitLabel(draft.termsNeedFreshPricing ? .done : .next)
+                    .onSubmit { field = draft.termsNeedFreshPricing ? nil : .source }
+            }
+            if !draft.termsNeedFreshPricing {
+                WorkingField(pTr("Source of these prices"), onTitleTap: { field = .source }) {
+                    TextField("", text: $draft.source)
+                        .textFieldStyle(WorkingInputStyle())
+                        .focused($field, equals: .source)
+                        .submitLabel(.done).onSubmit { field = nil }
+                }
+                DatePicker(pTr("Observed"), selection: $draft.observed)
+            }
+            Picker(pTr("Shopping mode"), selection: $draft.mode) {
+                Text(pTr("Pickup")).tag(ShoppingMode.pickup)
+                Text(pTr("Delivery")).tag(ShoppingMode.delivery)
+                Text(pTr("In store")).tag(ShoppingMode.inStore)
+            }
+        }.disabled(draftIsStale)
+        Section(shopText("What the estimate covers")) {
+            Picker(pTr("Scope"), selection: $draft.scope) {
+                Text(pTr("Whole checkout")).tag(CheckoutScope.wholeCheckout)
+                Text(pTr("Dinners only")).tag(CheckoutScope.dinner)
+                Text(pTr("Selected items only")).tag(CheckoutScope.item)
+            }
+            PickupEvidenceField(title: pTr("Spending cap") + " (" + draft.currency.rawValue + ")", amount: $draft.cap, focus: $field, field: .cap)
+            Picker(pTr("Spending cap scope"), selection: $draft.capScope) {
+                Text(pTr("Whole checkout")).tag(CheckoutScope.wholeCheckout)
+                Text(pTr("Dinners only")).tag(CheckoutScope.dinner)
+                Text(pTr("Selected items only")).tag(CheckoutScope.item)
+            }
+        }.disabled(draftIsStale)
+    }
+
+    private var expectedCharges: some View {
+        Section(String(format: pTr("Expected charges · %@"), draft.currency.rawValue)) {
+            if draft.pricingNeedsReplacement || draft.replacingPricing, let pricing = draft.originalPricing {
+                Text(pTr("Pricing details to preserve")).font(.headline).accessibilityAddTraits(.isHeader)
+                if let original = draft.reviewedQuote {
+                    PickupQuoteTermsView(quote: original, cap: draft.originalCap)
+                }
+                PickupSavedCheckoutPricingView(pricing: pricing)
+            }
+            if draft.pricingNeedsReplacement {
+                if draft.termsNeedFreshPricing {
+                    Text(pTr("These prices belong to different checkout terms. Review them and enter fresh evidence."))
+                        .foregroundStyle(Theme.warning)
+                } else {
+                    Text(pTr("These pricing details stay intact when you save. Review them before starting replacement pricing."))
+                }
+                Button(pTr("Replace pricing after review")) { reviewingReplacement = true }.frame(minHeight: 44)
+            } else {
+                Toggle(pTr("Retailer total already includes all charges"), isOn: $draft.inclusive)
+                Text(pTr("Blank means unknown. Enter 0 only for a confirmed zero charge."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                if draft.inclusive { PickupEvidenceField(title: pTr("Inclusive total"), amount: $draft.total, focus: $field, field: .total) }
+                else {
+                    Text(shopText("Enter the full price for each quantity shown."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                    ForEach(draft.displayLines) { line in
+                        PickupEvidenceField(title: pickupLinePriceTitle(line.name),
+                            amount: Binding(get: { draft.prices[line.id] ?? "" }, set: { draft.prices[line.id] = $0 }),
+                            focus: $field, field: .line(line.id), quantity: pQuantity(line.quantity))
+                            .id(Field.line(line.id))
+                    }
+                    Toggle(pTr("All original items are represented"), isOn: $draft.complete)
+                    Text(shopText("Fees, discounts and tax")).font(.headline).accessibilityAddTraits(.isHeader)
+                    PickupEvidenceField(title: pTr("Fee below threshold or fixed fee"), amount: $draft.fee, focus: $field, field: .fee)
+                    PickupEvidenceField(title: pTr("Fee waived at subtotal (optional)"), amount: $draft.threshold, focus: $field, field: .threshold)
+                    PickupEvidenceField(title: pTr("Eligible discount"), amount: $draft.discount, focus: $field, field: .discount)
+                    PickupEvidenceField(title: pTr("Tax"), amount: $draft.tax, focus: $field, field: .tax)
+                    PickupEvidenceField(title: pTr("Deposits and other charges"), amount: $draft.deposits, focus: $field, field: .deposits)
+                }
+            }
+            Button(pTr("Save and evaluate checkout")) { saveQuote() }.buttonStyle(PrimaryAction())
+                .disabled(draftIsStale || draft.termsNeedFreshPricing || !model.hasCurrentBasketStockBasis)
+            if let formError { Text(formError).foregroundStyle(Theme.error) }
+        }.disabled(draftIsStale)
+    }
+
+    private func savedEstimate(_ result: CheckoutResult, journey: PickupJourney, proxy: ScrollViewProxy) -> some View {
+        Section {
+            PickupResultView(result: result, pricing: draft.reviewedQuote?.pricing).shopPaper()
+            if !draft.inclusive, !draft.pricingNeedsReplacement,
+               let line = draft.displayLines.first(where: { (draft.prices[$0.id] ?? "").isEmpty }) {
+                Button {
+                    proxy.scrollTo(Field.line(line.id), anchor: .center)
+                    field = .line(line.id)
+                } label: {
+                    ShopActionLabel(shopFormat("Enter price for %@", line.name), systemImage: "pencil")
+                }.accessibilityIdentifier("checkout.editMissingPrice")
+            }
+            NavigationLink { PickupWeightReview(model: model, shopID: journey.id) } label: {
+                ShopActionLabel(pTr("Check price by weight"), systemImage: "scalemass")
+            }
+            .accessibilityIdentifier("checkout.weightReview")
+            Text(pTr("Estimate from the reviewed prices. Record the actual charge when you close the pickup."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+            if model.ready, !model.hasPendingSave, journey.closedAt == nil,
+               journey.basket?.phase == .draft, journey.basket?.current.lines.isEmpty == false, !journey.isAtHomeOnlyPlan {
+                Button {
+                    guard !draftIsStale, !draft.hasUnsavedChanges, model.journey?.id == journey.id,
+                          model.result != nil, !model.hasPendingSave else { return }
+                    field = nil
+                    if fromHandoff { dismiss() }
+                    else { handoffID = journey.id }
+                } label: {
+                    ShopActionLabel(shopText("Continue to retailer handoff"), systemImage: "arrow.right.circle")
+                }
+                .accessibilityIdentifier("checkout.continueHandoff")
+            }
+        } header: {
+            Text(pTr("Saved checkout result")).textCase(nil)
+        }
+    }
+
     private func populate() {
         guard let value = model.journey, draft.refreshIfPristine(from: value, workspaceID: model.sourceWorkspaceID, hasLocalReview: hasLocalReview) else { return }
         preview = nil; selected = []; formError = nil
@@ -641,14 +749,16 @@ private struct PickupQuoteTermsView: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(quote.context.storeID + " · " + quote.context.branchID)
+            Text(quote.context.storeID + " · " + quote.context.branchID).font(.headline)
             Text(mode + " · " + quote.context.slot)
             Text(pickupScopeLabel(quote.scope))
             if let cap { LabeledContent(pTr("Spending cap"), value: pMoney(cap.amount) + " · " + pickupScopeLabel(cap.scope)) }
             else { Text(pTr("No spending cap supplied")) }
-            Text(quote.context.source)
+            Text(quote.context.source).font(.subheadline).foregroundStyle(Theme.secondary)
             Text(quote.context.observedAt.formatted(date: .complete, time: .standard))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
         }
+        .monospacedDigit().fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -827,7 +937,8 @@ private struct PickupPlacedOrderSections: View {
                     LabeledContent(pTr("Branch"), value: quote.context.branchID)
                     LabeledContent(pTr("Pickup or delivery slot"), value: quote.context.slot)
                     if let result = try? CheckoutEngine.evaluate(quote, cap: nil) {
-                        LabeledContent(pickupScopeLabel(quote.scope), value: pickupResultText(result))
+                        LabeledContent(shopFormat("Estimate · %@", pickupScopeLabel(quote.scope)), value: pickupResultText(result))
+                            .font(.headline).monospacedDigit()
                             .accessibilityIdentifier("pickup.placementReviewedTotal")
                     }
                 } else {
@@ -837,6 +948,9 @@ private struct PickupPlacedOrderSections: View {
             Section(pTr("Dated snapshot")) {
                 Text(verbatim: HandoffCopy.retailer(snapshot, language: locale.language.languageCode?.identifier == "es" ? "es-US" : "en-US").fullText)
                     .accessibilityIdentifier("pickup.placedSnapshot").textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .shopPaper().privacySensitive()
             }
             PickupHandoffHistory(actions: basket.handoffActions.filter { $0.snapshotID == snapshot.id })
             PickupAmendmentHistory(basket: basket)
@@ -858,10 +972,15 @@ private struct PickupHandoffHistory: View {
 struct PickupHandoffView: View {
     @ObservedObject var model: PickupModel
     let shopID: UUID
+    var editCheckout: (() -> Void)? = nil
+    @FocusState private var websiteFocused: Bool
+    @AccessibilityFocusState private var frozenFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var access: WorkspaceAccess
     @Environment(\.locale) private var locale
     @State private var selectedLanguage: String?
+    @State private var copiedLanguage: String?
     @State private var sharing: RetailerShare?
     @State private var retailerURL = ""
     @State private var retailerOpenError: String?
@@ -883,6 +1002,18 @@ struct PickupHandoffView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            handoffForm
+                .onChange(of: model.frozenSnapshot?.id) { _, snapshotID in
+                    guard snapshotID != nil, access.unlocked, model.journey?.id == shopID,
+                          model.journey?.basket?.phase == .frozen else { return }
+                    proxy.scrollTo("pickup.handoff.frozen", anchor: .top)
+                    frozenFocused = true
+                }
+        }
+    }
+
+    private var handoffForm: some View {
         WorkingForm {
             PickupSaveStatus(model: model)
             if access.unlocked, let journey = model.journey, journey.id == shopID {
@@ -896,6 +1027,8 @@ struct PickupHandoffView: View {
                 }
             }
         }.navigationTitle(pTr("Retailer handoff"))
+        .scrollDismissesKeyboard(.interactively)
+        .keyboardDoneAction(visible: websiteFocused, title: pTr("Done")) { websiteFocused = false }
         .disabled(model.saving)
         .sheet(item: $sharing) { share in
             PickupActivitySheet(text: share.text) { completed, destination in
@@ -914,22 +1047,59 @@ struct PickupHandoffView: View {
     @ViewBuilder private func pendingHandoff(reviewing journey: PickupJourney) -> some View {
         PickupStockBasisNotice(model: model)
         if model.frozenSnapshot == nil {
-            Text(pTr("Freeze the reviewed revision before leaving the app. Copying or sharing does not place an order."))
-        } else {
-            Label(pTr("Ready for the retailer. Placement is still unconfirmed."), systemImage: "clock")
-                .accessibilityIdentifier("pickup.handoff.unconfirmed")
-        }
-        if model.ready, !model.hasPendingSave, model.result == nil, model.frozenSnapshot == nil,
-           journey.closedAt == nil, journey.basket?.phase == .draft, !journey.isAtHomeOnlyPlan {
-            NavigationLink(pTr("Review whole checkout")) { PickupCheckoutView(model: model) }
-        }
-        if model.result != nil, model.frozenSnapshot == nil {
-            Button(pTr("Freeze reviewed basket")) {
-                Task {
-                    guard access.unlocked else { return }
-                    await model.freeze(reviewing: journey)
+            let estimate = model.result
+            Section {
+                if let estimate, let quote = journey.quote {
+                    VStack(alignment: .leading, spacing: 10) {
+                        PickupQuoteTermsView(quote: quote, cap: journey.cap)
+                        Divider()
+                        PickupResultView(result: estimate, pricing: quote.pricing)
+                    }
+                    .shopPaper().privacySensitive()
+                }
+                Text(pTr("Freeze the reviewed revision before leaving the app. Copying or sharing does not place an order."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                if model.ready, !model.hasPendingSave, estimate == nil,
+                   journey.closedAt == nil, journey.basket?.phase == .draft, !journey.isAtHomeOnlyPlan {
+                    NavigationLink(pTr("Review whole checkout")) { PickupCheckoutView(model: model, fromHandoff: true) }
                 }
             }
+            if estimate != nil {
+                let lines = journey.basket?.current.lines ?? []
+                Section(shopFormat("Basket items · %lld", Int64(lines.count))) {
+                    if lines.isEmpty { Text(ledgerText("Your list has no items to buy.")) }
+                    ForEach(lines) { line in
+                        VStack(alignment: .leading, spacing: 4) {
+                            LabeledContent(line.name, value: pQuantity(line.quantity)).monospacedDigit()
+                            if let exclusions = line.itemExclusions, !exclusions.isEmpty {
+                                Text(ledgerFormat("Exclusions: %@", exclusions.joined(separator: ", ")))
+                                    .font(.subheadline)
+                            }
+                        }
+                        .fixedSize(horizontal: false, vertical: true).privacySensitive()
+                    }
+                    Button(pTr("Freeze reviewed basket")) {
+                        Task {
+                            guard access.unlocked else { return }
+                            await model.freeze(reviewing: journey)
+                        }
+                    }
+                    .buttonStyle(PrimaryAction())
+                    .disabled(lines.isEmpty || model.hasPendingSave)
+                    if let editCheckout {
+                        Button(shopText("Edit checkout prices"), action: editCheckout).frame(minHeight: 44)
+                    }
+                }
+            }
+        } else {
+            HStack(spacing: 10) {
+                Label(pTr("Ready for the retailer. Placement is still unconfirmed."), systemImage: "clock")
+                    .font(.headline).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("pickup.handoff.unconfirmed")
+                    .accessibilityFocused($frozenFocused)
+                if !typeSize.isAccessibilitySize { ShopPear(pose: .share, size: 56) }
+            }
+            .id("pickup.handoff.frozen")
         }
         if let snapshot = model.frozenSnapshot {
             let copy = HandoffCopy.retailer(snapshot, language: recipientLanguage)
@@ -939,25 +1109,40 @@ struct PickupHandoffView: View {
                     Text(pTr("Español (EE. UU.)")).tag("es-US")
                 }.pickerStyle(.menu).accessibilityIdentifier("pickup.retailerRecipientLanguage")
                 Text(verbatim: copy.fullText).textSelection(.enabled).accessibilityIdentifier("pickup.datedRetailerPreview")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .shopPaper().privacySensitive()
             }
             Section(pTr("List copies")) {
-                Button(pTr("Copy dated list")) { Task {
+                Button { Task {
                     guard await model.recordHandoff(.copyAttempted, snapshot: snapshot), access.unlocked,
                           model.hasCurrentBasketStockBasis, model.frozenSnapshot?.id == snapshot.id else { return }
                     UIPasteboard.general.string = copy.fullText
-                    await model.recordHandoff(.copied, snapshot: snapshot)
-                } }.disabled(!model.hasCurrentBasketStockBasis)
-                Button(pTr("Share dated list")) { Task {
+                    if await model.recordHandoff(.copied, snapshot: snapshot) { copiedLanguage = copy.language }
+                } } label: {
+                    ShopActionLabel(pTr("Copy dated list"), systemImage: "doc.on.doc")
+                }
+                .accessibilityLabel(pTr("Copy dated list"))
+                .disabled(!model.hasCurrentBasketStockBasis)
+                Button { Task {
                     guard await model.recordHandoff(.shareOpened, snapshot: snapshot), access.unlocked,
                           model.hasCurrentBasketStockBasis, model.frozenSnapshot?.id == snapshot.id else { return }
                     sharing = RetailerShare(snapshot: snapshot, text: copy.fullText)
-                } }.disabled(!model.hasCurrentBasketStockBasis)
+                } } label: {
+                    ShopActionLabel(pTr("Share dated list"), systemImage: "square.and.arrow.up")
+                }
+                .accessibilityLabel(pTr("Share dated list"))
+                .disabled(!model.hasCurrentBasketStockBasis)
                 HandoffPrintButton(copy: copy, allowed: access.unlocked && model.isCurrent(copy))
+                if copiedLanguage == copy.language, let last = journey.basket?.handoffActions.last,
+                   last.snapshotID == snapshot.id, last.kind == .copied {
+                    Text("\(pTr(last.kind.rawValue)) · \(last.occurredAt.formatted())")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
+                }
             }
-            PickupRecipientSection(model: model, channel: .retailer, versionID: snapshot.id,
-                                   language: recipientLanguage)
-                .id(snapshot.id)
             Section(pTr("At the retailer")) {
+                Text(shopText("Place your order with the store. Opening its website leaves this copy unchanged."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 retailerWebsiteButton(snapshot: snapshot)
             }
             Section(pTr("Order status")) {
@@ -969,13 +1154,23 @@ struct PickupHandoffView: View {
                     await model.reopenDraft(reviewing: snapshot)
                 }
             }
+            PickupRecipientSection(model: model, channel: .retailer, versionID: snapshot.id,
+                                   language: recipientLanguage)
+                .id(snapshot.id)
             PickupHandoffHistory(actions: journey.basket?.handoffActions ?? [])
         }
     }
 
     @ViewBuilder private func retailerWebsiteButton(snapshot: HandoffSnapshot) -> some View {
-        TextField(pTr("Retailer website (https://…)"), text: $retailerURL).keyboardType(.URL).textInputAutocapitalization(.never)
+        WorkingField(pTr("Retailer website (https://…)"), onTitleTap: { websiteFocused = true }) {
+            TextField("", text: $retailerURL)
+                .textFieldStyle(WorkingInputStyle()).keyboardType(.URL)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .focused($websiteFocused).submitLabel(.done).onSubmit { websiteFocused = false }
+                .privacySensitive()
+        }
         Button(pTr("Open retailer website")) { Task {
+            websiteFocused = false
             guard access.unlocked, model.hasCurrentBasketStockBasis, model.frozenSnapshot?.id == snapshot.id else { return }
             guard let url = Self.retailerWebsite(retailerURL) else {
                 retailerOpenError = pTr("Enter a valid https retailer address.")
@@ -983,11 +1178,15 @@ struct PickupHandoffView: View {
             }
             if await UIApplication.shared.open(url) { await model.recordHandoff(.retailerOpened, snapshot: snapshot, destination: url.host) }
             else { retailerOpenError = pTr("Could not open the retailer. Placement remains unconfirmed.") }
-        } }.disabled(!model.hasCurrentBasketStockBasis)
+        } }
+        .frame(minHeight: 44)
+        .disabled(!model.hasCurrentBasketStockBasis)
     }
 
     @ViewBuilder private func reportPlacement(snapshot: HandoffSnapshot) -> some View {
-        Button(pTr("Still checking out")) { dismiss() }
+        Text(shopText("Reporting locks the original order here. Record payments separately."))
+            .font(.subheadline).foregroundStyle(Theme.secondary)
+        Button(pTr("Still checking out")) { dismiss() }.frame(minHeight: 44)
         Button(pTr("I placed this order")) { Task {
             guard access.unlocked else { return }
             await model.reportPlaced(reviewing: snapshot, by: access.localActorID)

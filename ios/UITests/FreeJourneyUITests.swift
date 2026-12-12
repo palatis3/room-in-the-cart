@@ -4823,8 +4823,8 @@ import XCTest
         tap(element("ledgerCommitImport"))
         shopRoot()
         tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"])
-        let apply = app.buttons["Apply reviewed checkout copy"]
+        tap(app.buttons["checkoutReview.prepare"])
+        let apply = app.buttons["checkoutReview.save"]
         reveal(apply)
         if apply.frame.midY > scrollableArea().maxY { scrollContent(upward: true) }
         tap(apply)
@@ -5144,9 +5144,9 @@ import XCTest
         tap(app.buttons["ledgerPackDone"])
         shopRoot()
         tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"])
+        tap(app.buttons["checkoutReview.prepare"])
         assertText("Lunch")
-        tap(app.buttons["Apply reviewed checkout copy"])
+        tap(app.buttons["checkoutReview.save"])
         tap(app.buttons["Review whole checkout"])
         // The saved pack price belongs to the earlier retailer terms. Enter
         // the new terms before reviewing and replacing their pricing evidence.

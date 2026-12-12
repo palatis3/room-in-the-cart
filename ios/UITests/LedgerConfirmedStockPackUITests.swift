@@ -26,10 +26,10 @@ import XCTest
         assertText("Confirmed food allocated to this need")
         capture("twelve-needed-eight-confirmed-one-eight-pack")
         tap(element("ledgerChoosePack-a")); tap(element("ledgerPackDone"))
-        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["checkoutReview.prepare"])
         assertText("Confirmed at home for this need: 8")
         assertText("Purchased usable amount: 8")
-        tap(app.buttons["Apply reviewed checkout copy"])
+        tap(app.buttons["checkoutReview.save"])
         app.terminate(); launch(reset: false); shopRoot()
         openSavedList()
         let preview = app.scrollViews["shopContentScroll"].buttons["Inspect wraps"]
@@ -63,7 +63,7 @@ import XCTest
         tap(element("ledgerPackDone"))
         shopRoot()
         tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"])
+        tap(app.buttons["checkoutReview.prepare"])
         assertText("Purchased usable amount: 8")
     }
 
@@ -73,7 +73,7 @@ import XCTest
         assertText("Use confirmed food at home · no purchase needed")
         XCTAssertFalse(element("ledgerChoosePack-a").exists)
         tap(element("ledgerUseAtHome")); tap(element("ledgerPackDone"))
-        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["checkoutReview.prepare"])
         tap(element("ledgerSaveAtHomePlan"))
         assertText("No retailer order was created.")
         assertText("Meal needs kept in this plan")
@@ -186,8 +186,8 @@ import XCTest
 
     private func createListAndConfirmStock(amount: String) {
         createWrapList()
-        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
-        tap(app.buttons["Apply reviewed checkout copy"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["checkoutReview.prepare"])
+        tap(app.buttons["checkoutReview.save"])
         shopRoot(); openSavedList(); tap(app.fullListGrocery(labeled: "Inspect wraps"))
         tap(app.buttons["Confirm pantry or freezer food"])
         fill("Checked freezer wraps", into: "Actual food or freezer batch")

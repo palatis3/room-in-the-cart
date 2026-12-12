@@ -20,34 +20,48 @@ struct StandingListView: View {
 
     var body: some View {
         let rows = filtered
+        let available = rows.filter { $0.transfer == nil && $0.checkedAt == nil }
+        let checked = rows.filter { $0.checkedAt != nil }.sorted { first, second in
+            if first.checkedAt == second.checkedAt { return first.id.uuidString < second.id.uuidString }
+            return (first.checkedAt ?? .distantPast) > (second.checkedAt ?? .distantPast)
+        }
         JournalList {
             NavigationLink {
                 StandingItemEditor(model: model, original: nil) { savedItem = $0 }
             } label: {
-                WorkingRouteLabel(shoppingText("Add standing item"), detail: ledgerText("Save a grocery for the stores you choose."), systemImage: "list.star")
+                ShopActionLabel(shoppingText("Add standing item"), detail: ledgerText("Save a grocery for the stores you choose."), systemImage: "list.star")
             }
             .accessibilityLabel(shoppingText("Add standing item"))
-            Picker(shoppingText("Store"), selection: $store) {
-                Text(shoppingText("All stores")).tag(String?.none)
-                ForEach(stores, id: \.self) { Text($0).tag(Optional($0)) }
+            if !stores.isEmpty {
+                Picker(shoppingText("Store"), selection: $store) {
+                    Text(shoppingText("All stores")).tag(String?.none)
+                    ForEach(stores, id: \.self) { Text($0).tag(Optional($0)) }
+                }
             }
-            availableSection(rows.filter { $0.transfer == nil && $0.checkedAt == nil })
-            checkedSection(rows.filter { $0.checkedAt != nil })
-            transferredSection(rows.filter { $0.transfer != nil })
             if model.error != nil || model.hasPendingSave { LedgerSaveStatus(model: model) }
+            if model.workspace.shoppingLists.standing.isEmpty {
+                ShopHeading(shoppingText("Keep regular buys ready for a future trip."), pose: .list)
+            } else {
+                availableSection(available)
+                checkedSection(checked)
+                transferredSection(rows.filter { $0.transfer != nil })
+            }
         }.listStyle(.plain).navigationTitle(shoppingText("Standing list"))
         .onChange(of: stores) { _, options in if let store, !options.contains(store) { self.store = nil } }
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(ledgerText("Done")) { dismiss() } } }
     }
 
     private func availableSection(_ rows: [StandingListItem]) -> some View {
-        Section(shoppingText("Available to take into a pickup")) {
-            if rows.isEmpty { Text(shoppingText("No available items for this filter.")) }
+        Section {
+            if rows.isEmpty { Text(shoppingText("No available items for this filter.")).foregroundStyle(Theme.secondary) }
             ForEach(rows) { item in
-                HStack {
+                HStack(alignment: .top, spacing: 10) {
                     Button { check(item, checked: true) } label: {
-                        Image(systemName: "circle").frame(width: 44, height: 44)
+                        Image(systemName: "square").font(.title2).foregroundStyle(Theme.controlEdge)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
                     }.buttonStyle(.borderless).accessibilityLabel(ledgerFormat("Check %@", item.row.name))
+                        .accessibilityHint(ledgerText("Moves this item to Recently checked."))
+                        .disabled(model.saving || model.hasPendingSave)
                     NavigationLink {
                         StandingItemDetail(model: model, item: item)
                     } label: {
@@ -57,10 +71,18 @@ struct StandingListView: View {
                                 Label(ledgerText("Saved on this iPhone"), systemImage: "checkmark.circle")
                                     .font(.footnote).foregroundStyle(Theme.secondary)
                             }
-                            Text(item.stores.joined(separator: " · ")).font(.footnote)
-                        }
+                            Text(item.stores.joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.secondary)
+                        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
+            }
+        } header: {
+            HStack {
+                Text(shoppingText("Available to take into a pickup")).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Text(rows.count.formatted()).monospacedDigit()
             }
         }
     }
@@ -69,7 +91,13 @@ struct StandingListView: View {
         if !rows.isEmpty {
             Section(ledgerText("Recently checked")) {
                 ForEach(rows) { item in
-                    Button(shoppingFormat("Undo pick of %@", item.row.name)) { check(item, checked: false) }
+                    Button { check(item, checked: false) } label: {
+                        ShopActionLabel(shoppingFormat("Undo pick of %@", item.row.name),
+                                        detail: item.checkedAt?.formatted(date: .abbreviated, time: .shortened),
+                                        systemImage: "arrow.uturn.backward")
+                    }
+                    .accessibilityLabel(shoppingFormat("Undo pick of %@", item.row.name))
+                    .disabled(model.saving || model.hasPendingSave)
                 }
             }
         }
@@ -83,8 +111,11 @@ struct StandingListView: View {
                         StandingItemDetail(model: model, item: item)
                     } label: {
                         VStack(alignment: .leading) {
-                            Text(item.row.name)
-                            if let title = model.workspace.shops.first(where: { $0.id == item.transfer?.shopID })?.title { Text(title).font(.subheadline) }
+                            Text(verbatim: item.row.name).font(.headline)
+                            if let shop = model.workspace.shops.first(where: { $0.id == item.transfer?.shopID }) {
+                                Text(verbatim: privateListLabel(shop, among: model.workspace.shops))
+                                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                            }
                         }
                     }
                 }
@@ -110,14 +141,18 @@ private struct StandingItemDetail: View {
     var body: some View {
         WorkingForm {
             if let current = model.workspace.shoppingLists.standing.first(where: { $0.id == item.id }) {
-                ShoppingIntentLabel(row: current.row)
-                Text(current.stores.joined(separator: " · "))
+                Section {
+                    ShoppingIntentLabel(row: current.row)
+                    LabeledContent(shoppingText("Eligible stores"), value: current.stores.joined(separator: " · "))
+                }
                 if let transfer = current.transfer {
                     if let shop = model.workspace.shops.first(where: { $0.id == transfer.shopID }) {
-                        Section(shoppingFormat("Taken into %@", shop.title)) {
+                        Section(shoppingFormat("Taken into %@", privateListLabel(shop, among: model.workspace.shops))) {
                             if model.workspace.selectedShopID == shop.id, model.workspace.canReturnStanding(current, from: shop) {
                                 Text(shoppingText("Returning removes the transferred row from this pickup and makes the standing item available at its stores again."))
                                 Button(shoppingText("Return to standing list")) { move(current, shop: shop, returning: true) }
+                                    .buttonStyle(PrimaryAction())
+                                    .disabled(model.saving || model.hasPendingSave)
                             } else {
                                 Text(shoppingText("To return this item, select its original pickup and undo any pick. A changed or linked item needs review in the pickup."))
                             }
@@ -129,7 +164,7 @@ private struct StandingItemDetail: View {
                         Button(shoppingText("Delete standing item"), role: .destructive) { deleting = true }
                     }
                     if let shop = model.shop {
-                        Section(shoppingFormat("Review transfer to %@", shop.title)) {
+                        Section(shoppingFormat("Review transfer to %@", privateListLabel(shop, among: model.workspace.shops))) {
                             if !current.eligible(at: shop.basis.branch) {
                                 Text(shoppingText("Set the pickup’s store to one of this item’s eligible stores to transfer it."))
                             } else if !current.row.overlaps(in: shop).isEmpty {
@@ -138,9 +173,12 @@ private struct StandingItemDetail: View {
                                 }
                                 Text(shoppingText("Resolve this overlap in the pickup before transferring."))
                             } else {
-                                Text(shop.basis.branch)
-                                Text(shoppingText("Move this one intent into the selected pickup. It will leave every store’s available list."))
+                                LabeledContent(shoppingText("Store"), value: shop.basis.branch)
+                                Text(shopText("This moves the item to your shopping list and removes it from the available items at every store."))
+                                    .font(.subheadline).foregroundStyle(Theme.secondary)
                                 Button(shoppingText("Transfer to pickup")) { move(current, shop: shop, returning: false) }
+                                    .buttonStyle(PrimaryAction())
+                                    .disabled(model.saving || model.hasPendingSave)
                                     .accessibilityIdentifier("standingConfirmTransfer")
                             }
                         }
@@ -239,7 +277,8 @@ private struct StandingItemEditor: View {
                         try workspace.shoppingLists.saveStanding(StandingListItem(row: row, stores: entries(stores)), replacing: original)
                     }) { finishSave() }
                 }
-            }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || entries(stores).isEmpty || model.saving || model.hasPendingSave)
+            }.buttonStyle(PrimaryAction())
+                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || entries(stores).isEmpty || model.saving || model.hasPendingSave)
         }.navigationTitle(shoppingText("Standing item"))
     }
 

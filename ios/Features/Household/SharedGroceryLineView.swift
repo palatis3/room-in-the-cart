@@ -60,16 +60,17 @@ private struct GroceryLineDetail: View {
         WorkingForm {
             if let current = row, model.shop?.shopRevision == target.revision,
                model.shop?.authorityEpoch == target.authorityEpoch, deadline.map({ $0 > Date() }) ?? true {
-                Text(verbatim: current.originalItem).font(.headline).accessibilityIdentifier("sharedGrocery.name")
+                Text(verbatim: current.originalItem).marketJournalTitle(.title2).accessibilityIdentifier("sharedGrocery.name")
                 if let answer = reply?.answer {
                     LabeledContent(checkText("Reply"), value: answer.label)
                     if let q = reply?.quantity {
                         let value = Decimal(string: q.value, locale: Locale(identifier: "en_US_POSIX"))?.formatted(.number.locale(locale)) ?? q.value
                         LabeledContent(checkText("Amount at home"), value: q.unit == "count" ? value : value + " " + checkText(q.unit))
                     }
-                    Text(checkText(answer.reviewPrompt))
+                    Text(checkText(answer.reviewPrompt)).font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 LabeledContent(checkText("Packs on the shopping list"), value: current.packs.formatted())
+                    .font(.headline).monospacedDigit()
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("sharedGrocery.currentPacks")
                 if model.shop?.phase == "draft", !model.editing, model.pending == nil {
@@ -78,6 +79,7 @@ private struct GroceryLineDetail: View {
                     }
                     if count != current.packs {
                         Button(checkText("Review pack change")) { Task { await load(edit: count) } }
+                            .buttonStyle(PrimaryAction())
                             .accessibilityIdentifier("sharedGrocery.review")
                     }
                 }

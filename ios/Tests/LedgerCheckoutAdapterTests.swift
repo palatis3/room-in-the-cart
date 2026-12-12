@@ -1,4 +1,5 @@
 import XCTest
+import SQLite3
 import CoreDomain
 @testable import RoomInTheCart
 
@@ -500,6 +501,46 @@ final class LedgerCheckoutAdapterTests: XCTestCase {
         XCTAssertFalse(review.lines.isEmpty)
     }
 
+    @MainActor func testRetryOpensOnlyTheExactPrivateDraftAfterABlockedCheckoutSave() async throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let ledger = LedgerModel(databaseURL: directory.appendingPathComponent("ledger.sqlite"))
+        let pickupURL = directory.appendingPathComponent("pickup.sqlite")
+        let pickup = PickupModel(databaseURL: pickupURL)
+        await ledger.open()
+        await pickup.load()
+        var shop = ShoppingLedger(basis: basis())
+        _ = try shop.addManualLine(name: "Milk", quantity: quantity(1))
+        _ = await ledger.change(key: "seed") { $0.shops = [shop]; $0.selectedShopID = shop.id }
+        let review = try LedgerCheckoutAdapter.review(shop: shop, workspaceRevision: ledger.revision, previous: nil)
+        var lock: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(pickupURL.path, &lock), SQLITE_OK)
+        defer { sqlite3_exec(lock, "ROLLBACK", nil, nil, nil); sqlite3_close(lock) }
+        XCTAssertEqual(sqlite3_exec(lock, "BEGIN IMMEDIATE", nil, nil, nil), SQLITE_OK)
+        let saved = try await LedgerCheckoutAdapter.apply(review, ledger: ledger, pickup: pickup)
+        XCTAssertFalse(saved)
+        XCTAssertTrue(pickup.hasPendingSave)
+        XCTAssertNotNil(pickup.error)
+        XCTAssertFalse(review.matchesSavedDraft(pickup.journey))
+        XCTAssertEqual(sqlite3_exec(lock, "ROLLBACK", nil, nil, nil), SQLITE_OK)
+        let retried = await pickup.retrySave()
+        XCTAssertTrue(retried)
+        XCTAssertNil(pickup.error)
+        XCTAssertFalse(pickup.hasPendingSave)
+        XCTAssertEqual(pickup.journeys.count, 1)
+        let draft = try XCTUnwrap(pickup.journey)
+        XCTAssertTrue(review.matchesSavedDraft(draft))
+        XCTAssertNil(draft.pickup)
+        XCTAssertNil(draft.quote)
+        var changed = draft
+        changed.ledgerSourceRevisionID = UUID()
+        XCTAssertFalse(review.matchesSavedDraft(changed))
+        changed = draft
+        changed.plannedNeeds = []
+        XCTAssertFalse(review.matchesSavedDraft(changed))
+        XCTAssertFalse(review.matchesSavedDraft(PickupJourney(id: UUID(), savedAt: Date())))
+    }
+
     @MainActor func testTrashingLastPurchaseClearsDraftAndPreservesFrozenHistory() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -517,6 +558,9 @@ final class LedgerCheckoutAdapterTests: XCTestCase {
         let frozen = try XCTUnwrap(pickup.frozenSnapshot)
         _ = await ledger.editShop(key: "trash", shopID: shop.id) { try $0.trash(lineID: id) }
         let empty = try XCTUnwrap(ledger.shop)
+        XCTAssertFalse(LedgerCheckoutAdapter.hasPreview(empty, previous: nil))
+        XCTAssertTrue(LedgerCheckoutAdapter.hasPreview(empty, previous: pickup.journey))
+        XCTAssertFalse(LedgerCheckoutAdapter.hasPreview(empty, previous: PickupJourney(id: UUID(), savedAt: Date())))
         XCTAssertThrowsError(try LedgerCheckoutAdapter.review(shop: empty, workspaceRevision: ledger.revision, previous: nil))
         let review = try LedgerCheckoutAdapter.review(shop: empty, workspaceRevision: ledger.revision, previous: pickup.journey)
         XCTAssertEqual(review.proposal?.changes, [.remove(id)])
