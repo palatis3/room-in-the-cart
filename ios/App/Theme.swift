@@ -527,7 +527,8 @@ struct MarketJournalPaper: ViewModifier {
                         }
                     }
                     .clipShape(shape)
-                    .accessibilityHidden(true).allowsHitTesting(false)
+                    .accessibilityRepresentation { EmptyView() }
+                    .allowsHitTesting(false)
             }
     }
 }

@@ -229,15 +229,16 @@ struct LedgerHomeView: View {
                     let groups = model.search.isEmpty ? fullGroups : layout.groups(shop: shop, search: model.search, excluding: excluded)
                     // Let the rows grow with Dynamic Type while keeping the first grocery near the entry field.
                     JournalList(sectionSpacing: 8) {
-                        if dynamicTypeSize.isAccessibilitySize {
-                            Section {
-                                namedListHeading(shop, count: count).buttonStyle(.borderless)
-                            }
-                        }
                         if model.needsListSaveRecovery {
                             Section { LedgerSaveStatus(model: model).accessibilityFocused($focus, equals: .error) }
                         }
                         Section {
+                            if dynamicTypeSize.isAccessibilitySize {
+                                namedListHeading(shop, count: count)
+                                    .buttonStyle(.borderless)
+                                    .listRowSeparator(.hidden)
+                                    .listRowBackground(Theme.canvas)
+                            }
                             listEntry
                             tripActions(shop, remaining: outstanding)
                                 .listRowInsets(dynamicTypeSize.isAccessibilitySize ? nil :
@@ -263,7 +264,6 @@ struct LedgerHomeView: View {
                         }
                         if dynamicTypeSize.isAccessibilitySize {
                             Section {
-                                checkoutButton(shop)
                                 recentHistory(count: checked.count)
                                 if model.search.isEmpty { importButton(compact: false) }
                                 reuseOptions()
@@ -507,10 +507,13 @@ struct LedgerHomeView: View {
     private func namedListHeading(_ shop: ShoppingLedger, count: Text) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             shopPicker(shop)
-            HStack(spacing: 6) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    outstandingBadge(count).fixedSize()
+                    Spacer(minLength: 0)
+                    ShopPear(pose: shop.inStorePickedLines.isEmpty ? .list : .basket, size: 42, acknowledgement: checkCount)
+                }
                 outstandingBadge(count)
-                Spacer(minLength: 0)
-                ShopPear(pose: shop.inStorePickedLines.isEmpty ? .list : .basket, size: 42, acknowledgement: checkCount)
             }
         }
     }
@@ -625,8 +628,7 @@ struct LedgerHomeView: View {
         let reuse: (() -> Void)? = inline ? { showingReuseOptions = true } : nil
         return LedgerQuickGroceryEntry(model: model, compactList: true, openBatch: paste, onReuse: reuse)
             .onPreferenceChange(QuickGroceryReceiptBatch.self) { quickReceiptBatch = $0 }
-            .listRowInsets(dynamicTypeSize.isAccessibilitySize ? nil :
-                EdgeInsets(top: 2, leading: 16, bottom: 4, trailing: 16))
+            .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 4, trailing: 16))
             .listRowSeparator(.hidden)
             .listRowBackground(Theme.canvas)
     }
@@ -738,7 +740,10 @@ struct LedgerHomeView: View {
 
     private func tripActions(_ shop: ShoppingLedger, remaining: Int) -> some View {
         let step = ShopPickingProgress(remaining: remaining, picked: shop.inStorePickedLines).nextStep
-        return HStack(spacing: 12) {
+        let actions = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return actions {
             Button { sheet = .inStore(shop.id) } label: {
                 HStack(spacing: 6) {
                     if !dynamicTypeSize.isAccessibilitySize {
@@ -751,7 +756,7 @@ struct LedgerHomeView: View {
             }
             .buttonStyle(PrimaryAction())
             .accessibilityIdentifier("ledgerInStore")
-            if !dynamicTypeSize.isAccessibilitySize { checkoutButton(shop) }
+            checkoutButton(shop)
         }
     }
 

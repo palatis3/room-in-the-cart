@@ -230,7 +230,6 @@ struct ComparisonView: View {
     }
 
     private func updateResult() {
-        let editing = inputFocused != nil
         inputFocused = nil
         missingInput = nil
         model.compare()
@@ -239,8 +238,8 @@ struct ComparisonView: View {
             return
         }
         reviewing = model.result != nil
-        // A keyboard or toolbar submission can leave the inline error several screens away.
-        if editing || applyEdits != nil { toolbarError = model.error }
+        // A submission can come from any field, several screens from the inline error.
+        toolbarError = model.error
         resultFocused = reviewing ? .summary : .error
     }
 
@@ -270,9 +269,44 @@ struct ComparisonView: View {
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if let field = inputFocused {
                         editingBar(field: field, scroll: scroll)
+                    } else if applyEdits == nil || offersPackAOnly {
+                        editorActions
                     }
                 }
         }
+    }
+
+    private var offersPackAOnly: Bool {
+        let draft = model.draft
+        return !draft.usesSinglePack && !draft.hasSecondPackEntries &&
+            (!draft.aLabel.isEmpty || !draft.aQuantity.isEmpty || !draft.aPrice.isEmpty)
+    }
+
+    private var editorActions: some View {
+        let actions = typeSize >= .xxLarge
+            ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
+        // Removing a row above Pack B on the first keystroke can scroll its
+        // focused field offscreen. Keep the choice outside the scrolling form.
+        return actions {
+            if offersPackAOnly {
+                Button {
+                    guard offersPackAOnly else { return }
+                    model.draft.singlePack = true
+                    updateResult()
+                } label: {
+                    Text(shopText("Pack A only"))
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(shopText("Review Pack A only"))
+                .accessibilityIdentifier("comparison.singlePack")
+            }
+            if applyEdits == nil { compareButton(id: "compare") }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 6)
+        .background(Theme.canvas)
+        .overlay(alignment: .top) { Divider().accessibilityHidden(true) }
     }
 
     private var editorFields: some View {
@@ -307,16 +341,6 @@ struct ComparisonView: View {
                 }
                 .accessibilityIdentifier("comparison.addSecondPack")
             } else {
-                if !model.draft.hasSecondPackEntries,
-                   !model.draft.aLabel.isEmpty || !model.draft.aQuantity.isEmpty || !model.draft.aPrice.isEmpty {
-                    Button {
-                        model.draft.singlePack = true
-                        updateResult()
-                    } label: {
-                        ShopActionLabel(ledgerText("Review this pack only"), systemImage: "shippingbox")
-                    }
-                    .accessibilityIdentifier("comparison.singlePack")
-                }
                 offerSection("Pack B", label: $model.draft.bLabel, quantity: $model.draft.bQuantity, unit: $model.draft.bUnit, price: $model.draft.bPrice, conversion: $model.draft.bConversion, prefix: "b")
             }
             Section {
@@ -342,16 +366,26 @@ struct ComparisonView: View {
                                                                 identifier: "comparisonStockDisclosure"))
             }
             if let error = model.error { errorRow(error) }
-            Section {
-                Button(compareActionTitle, action: updateResult)
-                .buttonStyle(PrimaryAction()).accessibilityIdentifier("compare")
-                .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+            if applyEdits != nil {
+                Section {
+                    Button(tr("Recalculate"), action: updateResult)
+                        .buttonStyle(PrimaryAction()).accessibilityIdentifier("compare")
+                        .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                }
             }
         }
     }
 
     private var compareActionTitle: String {
         model.draft.usesSinglePack ? ledgerText("Review this pack only") : changeText("Compare packs")
+    }
+
+    private func compareButton(id: String) -> some View {
+        Button(typeSize.isAccessibilitySize && !model.draft.usesSinglePack ? changeText("Compare") : compareActionTitle,
+               action: updateResult)
+            .buttonStyle(PrimaryAction())
+            .accessibilityLabel(compareActionTitle)
+            .accessibilityIdentifier(id)
     }
 
     private func nextPackField(after field: String) -> (id: String, title: String)? {
@@ -390,7 +424,7 @@ struct ComparisonView: View {
                 .frame(maxWidth: 116, alignment: .leading)
             }
             if let next = nextPackField(after: field) {
-                Button(next.title) {
+                Button {
                     scroll.scrollTo("packField." + next.id, anchor: .center)
                     // Let the lazy form mount the next row. Quantities and decimal
                     // prices share one native focus state across keyboard changes.
@@ -399,15 +433,17 @@ struct ComparisonView: View {
                         guard !reviewing, scene == .active else { return }
                         inputFocused = next.id
                     }
+                } label: {
+                    ViewThatFits(in: .horizontal) {
+                        Text(next.title).fixedSize()
+                        Text(shopText("Next"))
+                    }
                 }
                 .buttonStyle(PrimaryAction())
+                .accessibilityLabel(next.title)
                 .accessibilityIdentifier("comparison.next." + next.id)
             } else {
-                Button(typeSize.isAccessibilitySize && !model.draft.usesSinglePack ? changeText("Compare") : compareActionTitle,
-                       action: updateResult)
-                    .buttonStyle(PrimaryAction())
-                    .accessibilityLabel(compareActionTitle)
-                    .accessibilityIdentifier("comparison.compareWhileEditing")
+                compareButton(id: "comparison.compareWhileEditing")
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 4)
@@ -822,15 +858,7 @@ struct ComparisonView: View {
                     Label(shopText("Skipped for this trip"), systemImage: "minus.circle")
                         .font(.subheadline.weight(.semibold))
                 }
-                if let packs = result.packsToBuy, packs > 0, let price = offer.price {
-                    WholePackCalculation(count: packs, price: price)
-                } else if let count = result.wholePacksText, result.packsToBuy != 0 {
-                    Text(count).font(.subheadline).monospacedDigit()
-                }
-                if let unit, let leftover = result.leftover {
-                    Text(message("Left over: %@ %@", comparisonAmountText(leftover, locale: locale), unit.comparisonLabel(for: leftover)))
-                        .font(.subheadline).monospacedDigit()
-                }
+                packBreakdown(offer, result: result, unit: unit)
                 if let rate {
                     Text(verbatim: rate).font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
                 }
@@ -873,6 +901,33 @@ struct ComparisonView: View {
         }
     }
 
+    @ViewBuilder private func packBreakdown(_ offer: PackOffer, result: OfferResult, unit: UnitOfMeasure?) -> some View {
+        let surplus = result.leftover.flatMap { amount in
+            unit.map { message("Left over: %@ %@", comparisonAmountText(amount, locale: locale), $0.comparisonLabel(for: amount)) }
+        }
+        if let packs = result.packsToBuy, packs > 0, let price = offer.price {
+            let calculation = WholePackCalculation(count: packs, price: price)
+            if let surplus {
+                let remainder = Text(surplus).font(.subheadline).monospacedDigit()
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        calculation.fixedSize()
+                        Spacer(minLength: 0)
+                        remainder.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 4) { calculation; remainder }
+                }
+            } else {
+                calculation
+            }
+        } else {
+            if let count = result.wholePacksText, result.packsToBuy != 0 {
+                Text(count).font(.subheadline).monospacedDigit()
+            }
+            if let surplus { Text(surplus).font(.subheadline).monospacedDigit() }
+        }
+    }
+
     private func packTitle(_ offer: PackOffer, fallback: String) -> String {
         let title = offer.label.isEmpty ? fallback : fallback + " · " + offer.label
         guard let size = offer.usableQuantity else { return title }
@@ -902,14 +957,14 @@ struct ComparisonView: View {
                         .font(.title2.bold()).foregroundStyle(Theme.warning)
                 }
                 if preferred {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    HStack(alignment: .top, spacing: 6) {
                         if !typeSize.isAccessibilitySize {
                             Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
                         }
-                        Text(tr("Lower cost to buy enough for this item"))
-                            .fixedSize(horizontal: false, vertical: true)
+                        ComparisonMetric(tr("Lower cost to buy enough for this item"),
+                                         style: .headline, color: Theme.onSelection)
                     }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onSelection)
+                    .font(.headline).foregroundStyle(Theme.onSelection)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1217,13 +1272,16 @@ private struct ComparisonMetric: UIViewRepresentable {
     let style: UIFont.TextStyle
     let id: String?
     let heading: Bool
+    let color: Color
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    init(_ text: String, style: UIFont.TextStyle = .body, id: String? = nil, heading: Bool = false) {
+    init(_ text: String, style: UIFont.TextStyle = .body, id: String? = nil, heading: Bool = false,
+         color: Color = Theme.ink) {
         self.text = text
         self.style = style
         self.id = id
         self.heading = heading
+        self.color = color
     }
 
     func makeUIView(context: Context) -> UILabel {
@@ -1239,7 +1297,7 @@ private struct ComparisonMetric: UIViewRepresentable {
 
     func updateUIView(_ label: UILabel, context: Context) {
         label.text = text
-        label.textColor = UIColor(Theme.ink)
+        label.textColor = UIColor(color)
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))
         label.font = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
         label.accessibilityIdentifier = id

@@ -1769,6 +1769,23 @@
         }
       }
     },
+    "Next": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiente"
+          }
+        }
+      }
+    },
     "Next · Pack A": {
       "extractionState": "manual",
       "localizations": {
@@ -1969,6 +1986,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abre la copia con fecha o registra un pedido que ya hiciste."
+          }
+        }
+      }
+    },
+    "Pack A only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pack A only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo paquete A"
           }
         }
       }
@@ -2479,6 +2513,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reutilizar"
+          }
+        }
+      }
+    },
+    "Review Pack A only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review Pack A only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar solo el paquete A"
           }
         }
       }

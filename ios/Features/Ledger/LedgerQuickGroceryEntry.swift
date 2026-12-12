@@ -380,6 +380,7 @@ private struct QuickGroceryField: View {
     }
 
     private var compactEntry: Bool { compactList && !typeSize.isAccessibilitySize }
+    private var largeListEntry: Bool { compactList && typeSize.isAccessibilitySize }
 
     private var entryLabel: String {
         quickGroceryText(currentDraft?.isRestored == true ? "Add a grocery · Restored draft" : "Add a grocery")
@@ -411,7 +412,7 @@ private struct QuickGroceryField: View {
                 }
                 .shopPaper(verticalInset: compactEntry ? 6 : 14)
             } else {
-                groceryEntry
+                groceryEntry.fixedSize(horizontal: false, vertical: largeListEntry)
             }
             if editing && !busy, let draft = currentDraft {
                 let original = draft.originalSpelling
@@ -479,7 +480,7 @@ private struct QuickGroceryField: View {
                 // add receipt. While shopping, keep it below the preview's tap targets.
                 if !editing { addReceipt }
             }
-            if !prominent && !compactEntry { dictateButton }
+            if !prominent && !compactList { dictateButton }
         }
         .task(id: DraftQuery(shopID: model.shop?.id, store: available ? model.firstListStore.map(ObjectIdentifier.init) : nil, attempt: loadAttempt)) {
             await restoreDraft()
@@ -597,7 +598,7 @@ private struct QuickGroceryField: View {
             }
         } label: {
             Label((prominent && typeSize < .xxLarge) || compactEntry ? shopText("Dictate") : captureText("Dictate on this iPhone"), systemImage: "mic")
-                .frame(minHeight: 44).contentShape(Rectangle())
+                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.borderless).disabled(busy || currentDraft == nil)
         .accessibilityLabel(captureText("Dictate on this iPhone"))
@@ -606,7 +607,7 @@ private struct QuickGroceryField: View {
 
     private var groceryEntry: some View {
         VStack(alignment: .leading, spacing: 3) {
-            if !compactEntry || currentDraft?.isRestored == true {
+            if !compactList || currentDraft?.isRestored == true {
                 Text(verbatim: entryLabel)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.ink)
@@ -614,7 +615,7 @@ private struct QuickGroceryField: View {
                     // The native editor below provides the spoken name and restored-draft status.
                     .accessibilityRepresentation { EmptyView() }
             }
-            let stackEntry = typeSize >= .accessibility3 || (typeSize.isAccessibilitySize && model.shop == nil)
+            let stackEntry = largeListEntry || typeSize >= .accessibility3 || (typeSize.isAccessibilitySize && model.shop == nil)
             let layout = stackEntry ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
                 TextField(quickGroceryText("Grocery name"), text: groceryInput,
@@ -647,12 +648,17 @@ private struct QuickGroceryField: View {
                     }
                 HStack(spacing: 8) {
                     Button(quickGroceryText("Add")) { submit() }
-                        .buttonStyle(PrimaryAction(journal: true)).fixedSize(horizontal: true, vertical: false)
+                        .buttonStyle(PrimaryAction(journal: true)).fixedSize(horizontal: true, vertical: largeListEntry)
                         .accessibilityLabel(quickGroceryText("Add grocery"))
                         .accessibilityHint(quickGroceryFormat("For the list “%@”.", model.shop.map { privateListLabel($0, among: model.workspace.shops) } ?? ledgerText("Shopping list")))
                         .accessibilityIdentifier("quickGrocery.add")
                         .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
-                    if stackEntry && prominent {
+                    if largeListEntry {
+                        // Keep dictation beside Add, leaving room for the first grocery.
+                        Spacer(minLength: 0)
+                        dictateButton.labelStyle(.iconOnly)
+                            .accessibilityShowsLargeContentViewer()
+                    } else if stackEntry && prominent {
                         Spacer(minLength: 0)
                         ShopPear(pose: pearPose, size: 50, acknowledgement: feedbackTick)
                     }
@@ -675,7 +681,6 @@ private struct QuickGroceryField: View {
             if !typeSize.isAccessibilitySize {
                 ShopPear(pose: pearPose, size: pearSize, acknowledgement: feedbackTick)
                     .padding(.trailing, showsBrandedLink ? 34 : 10)
-                    .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
         .sensoryFeedback(.selection, trigger: feedbackTick)
@@ -707,7 +712,7 @@ private struct QuickGroceryField: View {
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
                 }
                 Text(verbatim: genericList ? ledgerText("Open shopping list") : listTitle)
-                    .marketJournalTitle(model.shop == nil && !compact ? .largeTitle : .title2)
+                    .marketJournalTitle(model.shop == nil && !editing ? .largeTitle : .title2)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("quickGrocery.destinationTitle")
                 if !compact { privacyLabel }
@@ -732,7 +737,7 @@ private struct QuickGroceryField: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !typeSize.isAccessibilitySize {
-                Color.clear.frame(width: pearSize, height: pearSize).accessibilityHidden(true)
+                Spacer(minLength: 0).frame(width: pearSize, height: pearSize)
             }
             if showsBrandedLink {
                 Image(systemName: "chevron.forward").font(.subheadline.weight(.semibold))

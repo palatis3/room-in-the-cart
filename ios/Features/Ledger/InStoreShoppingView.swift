@@ -479,7 +479,6 @@ struct InStoreShoppingView: View {
                     }
                 }
             }
-            .coordinateSpace(name: "shoppingAisles")
             .onAppear {
                 if !filtering, let position = returnPosition {
                     reader.scrollTo(position.row, anchor: position.anchor)
@@ -495,13 +494,6 @@ struct InStoreShoppingView: View {
                 Task { @MainActor in await Task.yield(); trackingAisle = true }
             }
             .onPreferenceChange(TripVisibleRows.self) { rows in
-                // A jump has no useful destination when that picked grocery is already visible.
-                if let first = picked.first, let frame = rows[.picked(first.id)], !inlineSubtotal,
-                   frame.minY >= 44, frame.maxY <= aisleHeight - 16 {
-                    if pickedRowInView != first.id { pickedRowInView = first.id }
-                } else if pickedRowInView != nil {
-                    pickedRowInView = nil
-                }
                 guard trackingAisle, !searching, scene == .active, authorize(),
                       let top = rows.filter({ $0.value.maxY > 0 }).min(by: { $0.value.minY < $1.value.minY })
                 else { return }
@@ -528,8 +520,20 @@ struct InStoreShoppingView: View {
                         subtotalSummary(shop, picks: picked, reader: reader)
                             .padding(.horizontal).padding(.vertical, 7).background(Theme.surface)
                             .overlay(alignment: .top) { Divider() }
+                            .background(TripRowPosition(row: .subtotal))
                     }
                 }
+            }
+            .coordinateSpace(name: "shoppingAisles")
+            .onPreferenceChange(TripVisibleRows.self) { rows in
+                // Compare the row to the actual pinned total, whose height changes
+                // with the price warnings, list budget, language and text size.
+                let visible = picked.first.flatMap { first -> UUID? in
+                    guard let frame = rows[.picked(first.id)], let total = rows[.subtotal],
+                          frame.minY >= 44, frame.maxY <= total.minY else { return nil }
+                    return first.id
+                }
+                if pickedRowInView != visible { pickedRowInView = visible }
             }
             .onChange(of: pendingFocus) { _, target in
                 guard let target, filtering == searching, scene == .active, authorize(),

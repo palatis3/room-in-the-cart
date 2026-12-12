@@ -75,10 +75,15 @@ struct ShopPear: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        // The adjacent title or result already carries the meaning. Exclude the
+        // entire animated layer, including intermediate phases, from navigation.
+        artwork.accessibilityRepresentation { EmptyView() }
+            .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private var artwork: some View {
         let image = Image(decorative: pose.rawValue).resizable().scaledToFit()
             .frame(width: size, height: size)
-            .accessibilityHidden(true)
-            .allowsHitTesting(false)
         // Only a confirmed action advances the counter. Opening a screen, scrolling
         // or returning from the background leaves the illustration still.
         if let acknowledgement, !reduceMotion {

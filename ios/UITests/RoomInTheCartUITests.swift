@@ -81,6 +81,36 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertEqual(edit.value as? String, "Bananas, 6 items")
     }
 
+    func testLargeTextListStartsReviewAtFirstGroceryAndKeepsCheckoutBesideStoreMode() {
+        launch(contentSize: .accessibilityExtraLarge)
+        tap(app.buttons["shop.addFirstList"])
+        let editor = app.textViews["ledgerImportText"]
+        tap(editor)
+        editor.typeText("2 wraps\n1 Milk\n3 Limes\n6 Eggs\n4 Tomatoes\n2 Pears")
+        tap(app.buttons["ledgerReviewImport"])
+        let first = app.buttons["ledgerImportEdit-1"]
+        XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 8),
+                      "The review should start at line one even if typing scrolled the form.")
+        XCTAssertEqual(first.label, "Edit wraps")
+        let confirm = app.buttons["ledgerCommitImport"]
+        XCTAssertTrue(confirm.isHittable)
+        screenshot("Shop - First of six groceries at large text")
+        confirm.tap()
+        let count = app.staticTexts["ledger.outstandingCount"]
+        XCTAssertTrue(count.wait(for: \.label, toEqual: "6 to buy", timeout: 10))
+        let store = app.buttons["ledgerInStore"]
+        let checkout = app.buttons["ledger.reviewCheckout"]
+        reveal(checkout)
+        XCTAssertTrue(store.exists && store.isHittable && checkout.isHittable)
+        XCTAssertLessThanOrEqual(store.frame.maxY, checkout.frame.minY)
+        screenshot("Shop - Both trip options at large text")
+        checkout.tap()
+        XCTAssertTrue(app.navigationBars["Review checkout"].waitForExistence(timeout: 8))
+        tap(app.buttons["ledger.closeCheckout"])
+        XCTAssertTrue(store.waitForExistence(timeout: 8))
+        XCTAssertEqual(count.label, "6 to buy")
+    }
+
     func testShopBreakfastListShowsTheGroceriesAndKeepsTheVisibleNoteThroughUndo() {
         launch()
         tap(app.buttons["shop.addFirstList"])
@@ -2170,7 +2200,17 @@ final class RoomInTheCartUITests: XCTestCase {
         openEmptyComparison()
         for entry in [("itemName", "Huevos"), ("needed", "6"), ("aQuantity", "6"), ("aPrice", "32"),
                       ("bQuantity", "12"), ("bPrice", "48")] {
-            type([entry])
+            if entry.0 == "bQuantity" {
+                type([entry]) { digit, field in
+                    let viewport = self.comparisonInputViewport()
+                    XCTAssertTrue(field.isHittable)
+                    XCTAssertTrue(viewport.contains(CGPoint(x: field.frame.midX, y: field.frame.maxY - 22)),
+                                  "Pack B must stay above the keyboard as soon as its first digit is entered.")
+                    self.screenshot("Shop - Spanish Pack B after digit " + digit)
+                }
+            } else {
+                type([entry])
+            }
         }
         compare()
 
@@ -2453,6 +2493,11 @@ final class RoomInTheCartUITests: XCTestCase {
         launch(language: "es", largeDark: true)
         openEmptyComparison()
         type([("itemName", "Tortillas")])
+        let comparePacks = app.buttons["compare"]
+        XCTAssertTrue(comparePacks.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(visibleFormArea(in: app.frame).contains(comparePacks.frame),
+                      "Compare must be fully visible after Done without scrolling past both packs.")
+        screenshot("Shop - Spanish Compare after closing keyboard")
         compare()
 
         let menu = app.buttons["comparison.setAsidePack"]
@@ -2902,10 +2947,13 @@ final class RoomInTheCartUITests: XCTestCase {
             // Keep the pack facts in view while bringing the choice into reach.
             // Other rows can use the center of the results area.
             let offset: CGFloat
+            // A ten-point drag can fall entirely within UIKit's pan threshold.
+            // Give a clipped pack room to clear the bar while retaining both rows.
+            let margin = min(28, (viewport.height - frame.height) / 2)
             if context != nil && frame.maxY > viewport.maxY {
-                offset = viewport.maxY - frame.maxY - 8
+                offset = viewport.maxY - frame.maxY - margin
             } else if context != nil && frame.minY < viewport.minY {
-                offset = viewport.minY - frame.minY + 8
+                offset = viewport.minY - frame.minY + margin
             } else {
                 offset = viewport.midY - frame.midY
             }
@@ -3139,10 +3187,10 @@ final class RoomInTheCartUITests: XCTestCase {
     private func comparisonInputViewport() -> CGRect {
         let form = app.collectionViews.firstMatch
         var area = visibleFormArea(in: form.exists ? form.frame : app.frame)
-        let compareAboveKeyboard = app.buttons.matching(NSPredicate(
-            format: "identifier == %@ OR identifier BEGINSWITH %@", "comparison.compareWhileEditing", "comparison.next.")).firstMatch
-        if compareAboveKeyboard.exists, compareAboveKeyboard.isHittable {
-            area.size.height = max(0, min(area.maxY, compareAboveKeyboard.frame.minY) - area.minY)
+        let action = app.buttons.matching(NSPredicate(
+            format: "identifier IN %@ OR identifier BEGINSWITH %@", ["compare", "comparison.compareWhileEditing"], "comparison.next.")).firstMatch
+        if action.exists, action.isHittable {
+            area.size.height = max(0, min(area.maxY, action.frame.minY) - area.minY)
         }
         return area
     }
@@ -3194,7 +3242,7 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(title.waitForNonExistence(timeout: 5))
     }
 
-    private func type(_ fields: [(id: String, text: String)]) {
+    private func type(_ fields: [(id: String, text: String)], afterDigit: ((String, XCUIElement) -> Void)? = nil) {
         var previousDone: String?
         for entry in fields {
             let (id, text) = entry
@@ -3234,6 +3282,7 @@ final class RoomInTheCartUITests: XCTestCase {
                         }
                     }
                     key.tap()
+                    afterDigit?(String(digit), field)
                 }
             } else if field.exists {
                 field.typeText(text)

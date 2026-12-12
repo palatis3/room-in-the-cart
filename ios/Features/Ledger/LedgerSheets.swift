@@ -33,7 +33,6 @@ struct LedgerImportView: View {
     @State private var original = ""
     @State private var editingOriginal = false
     @State private var sourceRepair: FirstListSourceRepair?
-    @State private var repairedReviewID: UUID?
     @State private var appendingRows = false
     @State private var originalExpanded = false
     @State private var skippedRowToShow: UUID?
@@ -313,15 +312,16 @@ struct LedgerImportView: View {
                         Text(captureText("Capture is for this private list. Guest changes use the dinner preview."))
                     }.disabled(model.saving || model.hasPendingSave)
                 }
-                if firstDraft == nil && !showingImportStatus {
+                if firstDraft == nil && !showingImportStatus && !(displayedPreview != nil && model.saving) {
                     Section { importSaveStatus }
                 }
             }
-            // The source editor can be scrolled around its keyboard. Start a rewritten
-            // review at the top, keeping this same Form while its row choices change.
-            .id(repairedReviewID)
+            // Never inherit the keyboard's scroll offset from the source editor.
+            // Keep the review in place while its choices and amounts change.
+            .id(displayedPreview?.id)
             .accessibilityIdentifier("ledgerImportForm")
             .scrollDismissesKeyboard(.interactively)
+            .shoppingSaveProgress(displayedPreview != nil && model.saving && model.error == nil)
 
             VStack(spacing: 0) {
                 if displayedPreview == nil {
@@ -678,7 +678,7 @@ struct LedgerImportView: View {
     }
 
     private var showingImportStatus: Bool {
-        displayedPreview != nil && (model.saving || model.hasPendingSave || model.error != nil)
+        displayedPreview != nil && model.needsListSaveRecovery
     }
 
     private var importSaveStatus: some View {
@@ -795,7 +795,6 @@ struct LedgerImportView: View {
         do {
             if editingOriginal {
                 let next = try firstContents.reviewingOriginal(in: shop)
-                if next.importID != importID { repairedReviewID = next.importID }
                 preview = next.preview
                 importID = next.importID
                 choices = next.choices

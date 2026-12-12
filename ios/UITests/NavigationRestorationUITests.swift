@@ -448,6 +448,10 @@ import XCTest
         tap(entry)
         entry.typeText("Pears\n")
         XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
+        entry.typeText("Limes\n")
+        let addedLimes = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@",
+                                                         "quickGrocery.undo", "Limes")).firstMatch
+        XCTAssertTrue(addedLimes.waitForExistence(timeout: 8))
         tap(app.buttons["quickGrocery.dismissKeyboard"])
         let inspect = app.buttons["Inspect Pears"]
         XCTAssertTrue(inspect.waitForExistence(timeout: 8))
@@ -504,6 +508,13 @@ import XCTest
         capture("Shop - Confirm a partial pick above the keyboard")
         tap(savePick)
         XCTAssertTrue(picked.waitForNonExistence(timeout: 8))
+        let priceID = amountID.replacingOccurrences(of: "shop.editAmount-", with: "inStorePrice-")
+        let price = app.buttons[priceID]
+        if app.frame.height >= 850 {
+            XCTAssertTrue(price.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertTrue(app.buttons["inStore.jumpToBasket"].waitForNonExistence(timeout: 5),
+                          "Do not offer a jump to the fully visible picked grocery.")
+        }
         capture("Shop - One picked and three to go")
         let store = app.navigationBars["Shop in store"]
         tap(store.buttons["Done"])

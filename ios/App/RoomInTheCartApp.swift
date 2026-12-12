@@ -512,7 +512,7 @@ struct ShopView: View {
     @State private var inStoreShop: InStoreSelection?
     @State private var shopWithListLink: UUID?
     private static let moreToolsID = "shop.moreTools"
-    private static let lastToolID = "deviceShortcuts"
+    private static let toolsEndID = "shop.toolsEnd"
     private static let householdSettingsID = "shop.familySharing"
     @State private var settingsEntry: SettingsEntry?
     @State private var showingMoreTools = false
@@ -547,7 +547,7 @@ struct ShopView: View {
                             } else if height > viewport.size.height {
                                 reader.scrollTo(Self.moreToolsID, anchor: .top)
                             } else {
-                                reader.scrollTo(Self.lastToolID, anchor: .bottom)
+                                reader.scrollTo(Self.toolsEndID, anchor: .bottom)
                             }
                         }
                 }
@@ -785,12 +785,14 @@ struct ShopView: View {
             NavigationLink { DeviceSurfacesEntry(composition: surfaces) } label: {
                 ShopToolLabel(SurfaceCopy.text("Device shortcuts"), "iphone",
                               detail: shoppingText("Use widgets and shortcuts on this iPhone."))
-            }.accessibilityIdentifier(Self.lastToolID)
-                .id(Self.lastToolID)
+            }.accessibilityIdentifier("deviceShortcuts")
         }
         .padding(.horizontal, 12)
         .background { toolPanelBackground }
         .buttonStyle(.plain)
+        // Leave room above the tab bar when the whole expanded panel fits.
+        .padding(.bottom, 20)
+        .id(Self.toolsEndID)
     }
 
     private var toolPanelBackground: some View {
