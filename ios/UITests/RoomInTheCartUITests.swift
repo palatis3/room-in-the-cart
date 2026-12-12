@@ -215,6 +215,8 @@ final class RoomInTheCartUITests: XCTestCase {
         let warning = app.alerts.firstMatch
         XCTAssertTrue(warning.waitForExistence(timeout: 5))
         XCTAssertTrue(warning.staticTexts["Undo last import · 3 entries"].exists)
+        XCTAssertTrue(warning.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS 'Pears' AND label CONTAINS 'Eggs' AND label CONTAINS 'Toast'")).firstMatch.exists)
         XCTAssertTrue(warning.buttons["Remove imported entries"].exists)
         screenshot("Shop - Protect later changes to the import")
         warning.buttons["Keep entries"].tap()
@@ -1142,9 +1144,12 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertEqual(department.value as? String, "Produce")
         let protected = app.buttons["ledgerUndoImport"]
         XCTAssertTrue(protected.waitForExistence(timeout: 8))
+        XCTAssertEqual(protected.value as? String, "Milk")
         tap(protected)
         let warning = app.alerts.firstMatch
         XCTAssertTrue(warning.waitForExistence(timeout: 5))
+        XCTAssertTrue(warning.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS 'Milk' AND NOT label CONTAINS 'Oats'")).firstMatch.exists)
         XCTAssertTrue(warning.buttons["Remove imported entries"].exists)
         screenshot("Shop - Protect a department choice before Undo")
         tap(warning.buttons["Keep entries"])
@@ -2876,6 +2881,8 @@ final class RoomInTheCartUITests: XCTestCase {
         // Cover both the initial viewport and the lower results after scrolling.
         screenshot("Initial-result-before-audit")
         captureComparisonFrames("Initial-result-before-audit")
+        let purchaseHeadroom = element("comparisonPurchaseHeadroom")
+        XCTAssertTrue(purchaseHeadroom.isHittable && comparisonViewport.contains(purchaseHeadroom.frame))
         // Keep audit failures separate from persistence so every functional
         // restart check still runs. No issue categories/elements are filtered.
         XCTAssertNoThrow(try auditAccessibility("Initial comparison results contrast", types: .contrast))
@@ -2889,8 +2896,17 @@ final class RoomInTheCartUITests: XCTestCase {
         // the navigation bar after the Dynamic Type sweep.
         let priceScope = element("comparison.priceScope")
         let unitDecision = element("comparisonUnitDecision")
-        revealFullyInComparison(scope, including: priceScope)
+        let stock = element("comparisonConfirmedStock")
+        let throughStock = priceScope.frame.union(stock.frame)
+        let lastFact = throughStock.height <= comparisonViewport.height ? stock : scope
+        revealFullyInComparison(lastFact, including: priceScope)
         let choiceArea = comparisonViewport.insetBy(dx: -0.25, dy: -0.25)
+        // The first viewport audits the item limit. Keep the bars between
+        // complete lines, including the neighboring facts after reflow.
+        for row in [purchaseHeadroom, stock] {
+            XCTAssertTrue(!comparisonViewport.intersects(row.frame) || choiceArea.contains(row.frame),
+                          "A navigation bar cuts through the adjacent price or stock information.")
+        }
         for row in [priceScope, unitDecision, firstPackSummary, app.buttons["comparison.keep.a"], secondPackSummary,
                     app.buttons["comparison.keep.b"], app.buttons["editComparison"],
                     app.buttons["comparison.setAsidePack"], choiceStatus, element("comparison.scopeTitle"), scope] {
@@ -3045,6 +3061,7 @@ final class RoomInTheCartUITests: XCTestCase {
         // A native swipe can carry the preceding pack facts under the navigation bar.
         // Position the whole group using its measured bounds.
         if context == nil || !target.exists { reveal(target, file: file, line: line) }
+        var previousDrag: (center: CGFloat, distance: CGFloat)?
         for _ in 0..<20 {
             let viewport = comparisonViewport
             guard target.exists, context?.exists != false, viewport.height > 0 else { break }
@@ -3052,15 +3069,26 @@ final class RoomInTheCartUITests: XCTestCase {
             // A scroll offset can accumulate rounding across many large-text rows.
             // One quarter point is less than one physical pixel on tested iPhones.
             let tolerance: CGFloat = 0.25
+            let offset = viewport.midY - frame.midY
             if target.isHittable && context?.isHittable != false &&
+                (context == nil || abs(offset) <= 3) &&
                 viewport.insetBy(dx: -tolerance, dy: -tolerance).contains(frame) { return }
             guard frame.height <= viewport.height, frame.width <= viewport.width else { break }
             // Center both pack cards and the disclosure as one unit, including
             // the price scope beneath it, clear of both bars.
-            let offset = viewport.midY - frame.midY
             let limit = viewport.height * 0.3
-            let correction = min(limit, max(-limit, offset))
+            // A scroll view uses the start of a drag to recognise the gesture.
+            // Measure the unscrolled distance when the group almost fills the
+            // viewport, so the final small drag can still center the labels.
+            var travel = offset
+            if context != nil, let previousDrag {
+                let moved = abs(frame.midY - previousDrag.center)
+                let allowance = max(0, abs(previousDrag.distance) - moved)
+                travel += offset < 0 ? -allowance : allowance
+            }
+            let correction = min(limit, max(-limit, travel))
             guard correction != 0 else { break }
+            previousDrag = (frame.midY, correction)
             let window = app.windows.firstMatch
             let origin = window.coordinate(withNormalizedOffset: .zero)
             let start = origin.withOffset(CGVector(dx: viewport.midX - window.frame.minX,

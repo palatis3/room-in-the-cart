@@ -181,27 +181,31 @@ struct ShopActionLabel: View {
 struct ShopValuePair: Layout {
     var spread = true
 
-    private func arrangement(for width: CGFloat?, subviews: Subviews) -> AnyLayout {
+    private func arrangement(for width: CGFloat?, subviews: Subviews) -> (AnyLayout, ProposedViewSize) {
         let gap: CGFloat = 12
         let natural = subviews.reduce(CGFloat.zero) { $0 + $1.sizeThatFits(.unspecified).width }
         let available = width ?? .infinity
         if natural + gap > available {
-            return AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            return (AnyLayout(VStackLayout(alignment: .leading, spacing: 4)),
+                    ProposedViewSize(width: width, height: nil))
         }
         let spacing = spread && available.isFinite ? max(gap, available - natural) : gap
-        return AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: spacing))
+        // Both values already fit at their ideal widths. Offering the stack
+        // a constrained width again can wrap a fractional point of the price
+        // during measurement and reserve a blank line below it at placement.
+        return (AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: spacing)), .unspecified)
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let layout = arrangement(for: proposal.width, subviews: subviews)
+        let (layout, fit) = arrangement(for: proposal.width, subviews: subviews)
         var measurements = layout.makeCache(subviews: subviews)
-        return layout.sizeThatFits(proposal: proposal, subviews: subviews, cache: &measurements)
+        return layout.sizeThatFits(proposal: fit, subviews: subviews, cache: &measurements)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let layout = arrangement(for: bounds.width, subviews: subviews)
+        let (layout, fit) = arrangement(for: bounds.width, subviews: subviews)
         var measurements = layout.makeCache(subviews: subviews)
-        layout.placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &measurements)
+        layout.placeSubviews(in: bounds, proposal: fit, subviews: subviews, cache: &measurements)
     }
 }
 

@@ -42,6 +42,8 @@ import CoreDomain
         }
         let fresh = try request()
         XCTAssertEqual(fresh.count, 2)
+        XCTAssertTrue(fresh.grocerySummary.contains("Eggs"))
+        XCTAssertTrue(fresh.grocerySummary.contains("Toast"))
         XCTAssertFalse(fresh.needsReview)
         let shopRevision = shop.revisionID
         try shop.setMainTripReason(eggs.id, replacing: nil, expectedRevision: shopRevision)
@@ -58,10 +60,12 @@ import CoreDomain
         XCTAssertThrowsError(try fresh.apply(to: &shop, workspaceID: workspaceID, workspaceRevision: 13))
         XCTAssertTrue(try request().needsReview)
         layout = LedgerListLayout()
-        try shop.updateLine(lineID: eggs.id, name: eggs.name, notes: "Free range", aisle: eggs.aisle)
+        try shop.updateLine(lineID: eggs.id, name: "Brown eggs", notes: "Free range", aisle: eggs.aisle)
         XCTAssertThrowsError(try fresh.apply(to: &shop, workspaceID: workspaceID, workspaceRevision: 12))
         let edited = try request()
         XCTAssertTrue(edited.needsReview)
+        XCTAssertTrue(edited.grocerySummary.contains("Brown eggs"))
+        XCTAssertFalse(edited.grocerySummary.contains("Free range"))
         XCTAssertThrowsError(try edited.apply(to: &shop, workspaceID: UUID(), workspaceRevision: 12))
         XCTAssertThrowsError(try edited.apply(to: &shop, workspaceID: workspaceID, workspaceRevision: 13))
         try shop.setChecked(lineID: eggs.id, checked: true)
@@ -71,6 +75,22 @@ import CoreDomain
         XCTAssertEqual(shop.remainingEntries(in: batch).count, 2)
         try checked.apply(to: &shop, workspaceID: workspaceID, workspaceRevision: 12)
         XCTAssertTrue(shop.remainingEntries(in: batch).isEmpty)
+    }
+
+    func testImportUndoNamesOnlyTheGroceriesStillAffectedByThisBatch() throws {
+        var shop = ShoppingLedger()
+        try shop.commitImport(shop.stageImport(text: "Cereal", source: .paste))
+        try shop.commitImport(shop.stageImport(text: "Limes\nMilk\nOats\nBread", source: .paste))
+        let batch = try XCTUnwrap(shop.importBatches.last)
+        let request = try XCTUnwrap(GroceryImportUndo(batch: batch, shop: shop, layout: LedgerListLayout(),
+            workspaceID: UUID(), workspaceRevision: 2))
+        XCTAssertEqual(request.count, 4)
+        XCTAssertFalse(request.grocerySummary.contains("Cereal"))
+        XCTAssertTrue(request.grocerySummary.contains("Limes"))
+        XCTAssertTrue(request.grocerySummary.contains("Milk"))
+        XCTAssertTrue(request.grocerySummary.contains("Oats"))
+        XCTAssertFalse(request.grocerySummary.contains("Bread"))
+        XCTAssertTrue(request.grocerySummary.contains("1"))
     }
 
     func testGroceryRemovalKeepsTheLastDirectEntryRestorableAndDoesNotRemoveOtherSources() throws {

@@ -37,6 +37,7 @@ struct GroceryImportUndo {
     let shopRevision: UUID
     let batchID: UUID
     let count: Int
+    let grocerySummary: String
     let needsReview: Bool
 
     init?(batch: LedgerImportBatch, shop: ShoppingLedger, layout: LedgerListLayout,
@@ -53,9 +54,19 @@ struct GroceryImportUndo {
         // revision. Undo can still take the grocery and that work with it.
         let departments = layout.layout(for: shop).rowDepartments
         let affected = Set(shop.contributions.lazy.filter { active.contains($0.id) }.map(\.lineID))
-        needsReview = shop.revision - 1 != batch.preview.baseRevision || shop.lines.contains { line in
-            affected.contains(line.id) && (line.id == shop.mainTripReasonID || line.emptyJug != nil ||
-                departments?[line.id.uuidString.lowercased()] != nil)
+        let groceries = shop.lines.filter { affected.contains($0.id) }
+        // Use current names from the affected rows only. The original paste
+        // can include skipped lines, old names or an entry already removed.
+        let names = groceries.prefix(3).map { line -> String in
+            let name = line.name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            return name.count > 36 ? String(name.prefix(35)) + "…" : name
+        }
+        grocerySummary = groceries.count > names.count
+            ? shopFormat("%@ · %lld more", names.joined(separator: ", "), Int64(groceries.count - names.count))
+            : names.formatted(.list(type: .and))
+        needsReview = shop.revision - 1 != batch.preview.baseRevision || groceries.contains { line in
+            line.id == shop.mainTripReasonID || line.emptyJug != nil ||
+                departments?[line.id.uuidString.lowercased()] != nil
         }
     }
 
@@ -390,11 +401,15 @@ struct LedgerHomeView: View {
                 if request.needsReview { undoReview = request }
                 else { undoImport(request) }
             } label: {
-                HStack(spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if !dynamicTypeSize.isAccessibilitySize {
                         Image(systemName: "arrow.uturn.backward").accessibilityHidden(true)
                     }
-                    Text(verbatim: request.title)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: request.title)
+                        Text(verbatim: request.grocerySummary)
+                            .font(.footnote).foregroundStyle(Theme.secondary)
+                    }
                 }
                 .font(.subheadline.weight(.medium)).foregroundStyle(Theme.error)
                 .multilineTextAlignment(.leading)
@@ -407,14 +422,17 @@ struct LedgerHomeView: View {
                 EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             .listRowBackground(Theme.canvas)
             .listRowSeparator(.hidden)
+            .accessibilityLabel(Text(verbatim: request.title))
+            .accessibilityValue(Text(verbatim: request.grocerySummary))
             .accessibilityIdentifier("ledgerUndoImport")
             .alert(undoReview?.title ?? request.title, isPresented: Binding(
                 get: { undoReview != nil }, set: { if !$0 { undoReview = nil } }
             ), presenting: undoReview) { pending in
                 Button(shopText("Remove imported entries"), role: .destructive) { undoImport(pending) }
                 Button(shopText("Keep entries"), role: .cancel) {}
-            } message: { _ in
-                Text(shopText("The list has changed. Edits to these entries will be lost. Groceries with no entries left can’t be restored from Trash."))
+            } message: { pending in
+                let warning = shopText("The list has changed. Edits to these entries will be lost. Groceries with no entries left can’t be restored from Trash.")
+                Text(verbatim: pending.grocerySummary + "\n\n" + warning)
             }
         }
     }
