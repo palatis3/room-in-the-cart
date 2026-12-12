@@ -4953,7 +4953,7 @@ import XCTest
         shopRoot()
         tap(app.shopToolButton("Pickup, repairs and handoffs"))
         tap(app.buttons["Close the pickup"])
-        tap(app.buttons["Close this pickup"])
+        tapVisibleFormRow(app.buttons["Close this pickup"], marker: "PICKUP_CLOSE")
         verifyFeedbackRemovalAndOptOut()
 
         restart()
@@ -5333,7 +5333,7 @@ import XCTest
         tap(app.buttons["Save financial evidence"])
         assertText("2.00")
         XCTAssertFalse(app.buttons["Record how this pickup turned out"].exists)
-        tap(app.buttons["Close this pickup"])
+        tapVisibleFormRow(app.buttons["Close this pickup"], marker: "PICKUP_CLOSE")
         verifyFeedbackRemovalAndOptOut()
         capture("Free-settlement-keeps-food-separate")
         tap(app.buttons["Review next shop"])
