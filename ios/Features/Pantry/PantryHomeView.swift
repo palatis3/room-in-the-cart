@@ -1348,6 +1348,10 @@ private struct PantryLotView: View {
                     if let opened = lot.openedAt {
                         LabeledContent(pantryText("Opened"), value: opened.formatted(date: .abbreviated, time: .shortened))
                     }
+                    if let access = digestAccess, access.scope.origin == model.snapshot?.state.workspaceID,
+                       access.canPresent(), lot.count.quantity?.amount != .zero {
+                        PantryCheckDayLink(model: model, access: access, lot: lot)
+                    }
                 }
                 if let household, let origin = model.snapshot?.state.workspaceID {
                     Section {
@@ -1390,9 +1394,6 @@ private struct PantryLotView: View {
                 }.disabled(!model.canEdit)
                 if let access = digestAccess, access.scope.origin == model.snapshot?.state.workspaceID, access.canPresent() {
                     PantryPackageDateSection(model: model, lot: lot, access: access, store: PantryDigestStore.shared.packageDates)
-                    if lot.count.quantity?.amount != .zero {
-                        PantryCheckDayLink(model: model, access: access, lot: lot)
-                    }
                 }
                 if let access = digestAccess, access.authorized(), access.scope.origin == lot.source.originID,
                    let doc = try? PantryDigestStore.shared.document(access.scope),

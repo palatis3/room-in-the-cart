@@ -294,6 +294,7 @@ struct PantryProductBatchView: View {
                                 Label(pantryPlacePath(row.location, row.namedPlace), systemImage: "mappin")
                                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .pantryPaper()
                             .accessibilityElement(children: .combine)
                             .accessibilityIdentifier("productBatch.reviewItem." + String(row.ordinal))
@@ -302,7 +303,7 @@ struct PantryProductBatchView: View {
                     }
                     ForEach(review.facts) { row in
                         let candidate = batch.candidates.first { $0.ordinal == row.ordinal }
-                        VStack(alignment: .leading, spacing: 7) {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(row.name).marketJournalTitle(.title2)
                             Text(verbatim: candidate?.reviewEvidenceLine ?? row.originalLine)
                                 .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -321,15 +322,34 @@ struct PantryProductBatchView: View {
                                 }
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .pantryPaper()
                         .accessibilityElement(children: .combine)
                         .accessibilityFocused($reviewFocus, equals: .product(row.ordinal))
+                        .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
                     }
-                    if !atHome {
-                        Text(review.facts.first?.merchant ?? "")
-                        Text(date, format: .dateTime.year().month().day())
+                    VStack(alignment: .leading, spacing: 10) {
+                        if !atHome {
+                            let merchant = review.facts.first?.merchant ?? ""
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 12) {
+                                    Text(verbatim: merchant).fontWeight(.semibold)
+                                    Spacer(minLength: 0)
+                                    Text(date, format: .dateTime.year().month().day())
+                                }
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(verbatim: merchant).fontWeight(.semibold)
+                                    Text(date, format: .dateTime.year().month().day())
+                                }
+                            }
+                            .environment(\.timeZone, purchaseTimeZone)
+                            .font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Button(pantryText(atHome ? "Save pantry count" : "Save received products")) { commit(review) }
+                            .buttonStyle(PrimaryAction())
+                            .accessibilityIdentifier("productBatch.commit")
                     }
-                    Button(pantryText(atHome ? "Save pantry count" : "Save received products")) { commit(review) }.buttonStyle(PrimaryAction()).accessibilityIdentifier("productBatch.commit")
                 }.disabled(working)
                 .task(id: review.id) {
                     guard authorized, self.review?.id == review.id else { return }
