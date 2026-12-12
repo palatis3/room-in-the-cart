@@ -250,7 +250,9 @@ import XCTest
         done.tap()
     }
     private func enable(_ id: String) {
-        let control = app.switches[id]; reveal(control)
+        let control = app.switches[id]
+        // A row's leading label can be hittable while the trailing toggle is under History.
+        reveal(control, aboveTabs: true)
         if control.value as? String == "0" { control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() }
         XCTAssertEqual(control.value as? String, "1")
     }
