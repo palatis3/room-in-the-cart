@@ -675,7 +675,7 @@ struct ShopView: View {
             }.frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 20).padding(.top, 16)
-                .padding(.bottom, showingMoreTools ? 96 : 16)
+                .padding(.bottom, showingMoreTools ? 24 : 16)
         }.accessibilityIdentifier("shopContentScroll")
             .shoppingSaveProgress(ledger.saving && ledger.error == nil)
     }
@@ -949,9 +949,11 @@ private struct ShopToolLabel: View {
         }
         .opacity(enabled ? 1 : 0.65)
         .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityHint(detail ?? "")
+        // The navigation link owns the target and the action. Give it a single
+        // label instead of nesting a second copy of the text inside the link.
+        .accessibilityRepresentation {
+            Text(verbatim: title).accessibilityHint(detail ?? "")
+        }
     }
 }
 

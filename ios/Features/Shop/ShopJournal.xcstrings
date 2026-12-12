@@ -3027,6 +3027,23 @@
         }
       }
     },
+    "There are no groceries to copy for this stop.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no groceries to copy for this stop."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay productos para copiar en esta parada."
+          }
+        }
+      }
+    },
     "There are no groceries to share in this shop.": {
       "extractionState": "manual",
       "localizations": {

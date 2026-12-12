@@ -256,8 +256,12 @@ struct ComparisonView: View {
             .padding(.horizontal, 16).padding(.vertical, 6)
             .contentShape(Rectangle())
         }.buttonStyle(.plain).foregroundStyle(Theme.action)
-            .listRowInsets(EdgeInsets())
             .accessibilityIdentifier("editComparison")
+    }
+
+    private func revealEditorField(_ field: String?, with scroll: ScrollViewProxy) {
+        guard scene == .active, !reviewing, let field else { return }
+        scroll.scrollTo(field == "itemCap" ? "comparisonLimitEntry" : "packField." + field, anchor: .center)
     }
 
     private var editor: some View {
@@ -266,11 +270,11 @@ struct ComparisonView: View {
                 .onChange(of: limitExpanded) { _, expanded in
                     if expanded { scroll.scrollTo("comparisonLimitEntry") }
                 }
+                // Moving between two amount boxes can reuse the same keyboard.
+                // Align the newly focused row, then account for any keyboard resize.
+                .onChange(of: inputFocused) { _, field in revealEditorField(field, with: scroll) }
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-                    guard scene == .active, let field = inputFocused else { return }
-                    // A price box near the lower edge can be partly behind Next
-                    // after UIKit makes room for just the keyboard.
-                    scroll.scrollTo(field == "itemCap" ? "comparisonLimitEntry" : "packField." + field, anchor: .center)
+                    revealEditorField(inputFocused, with: scroll)
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if let field = inputFocused {
@@ -441,7 +445,7 @@ struct ComparisonView: View {
                     // prices share one native focus state across keyboard changes.
                     Task { @MainActor in
                         await Task.yield()
-                        guard !reviewing, scene == .active else { return }
+                        guard !reviewing, scene == .active, inputFocused == nil || inputFocused == field else { return }
                         inputFocused = next.id
                     }
                 } label: {
@@ -529,7 +533,7 @@ struct ComparisonView: View {
     private func results(_ result: CoreDomain.ComparisonResult, inputs: ComparisonRequest) -> some View {
         GeometryReader { viewport in
             VStack(spacing: 0) {
-                // Keep the list's scrollable and accessibility bounds below native navigation.
+                // Keep the result's scrollable and accessibility bounds below native navigation.
                 Theme.canvas.frame(height: 1).accessibilityHidden(true)
                 resultList(result, inputs: inputs)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -547,8 +551,11 @@ struct ComparisonView: View {
 
     private func resultList(_ result: CoreDomain.ComparisonResult, inputs: ComparisonRequest) -> some View {
         let rates = ComparisonShelfRates(inputs: inputs, result: result, currency: model.draft.currency, locale: locale)
-        return List {
-            Section {
+        // There are at most two offers. Keep both offers, the choices and the
+        // source mounted when text reflows. Reusing cells for this short page
+        // can discard the focused choice and jump ahead to the breakdown.
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 12) {
                         Text(verbatim: model.draft.item.isEmpty ? tr("One item") : model.draft.item)
@@ -596,11 +603,15 @@ struct ComparisonView: View {
                     } else {
                         currency
                     }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 9)
+                VStack(alignment: .leading, spacing: 6) {
                     let canChoose = inputs.offerB != nil && result.offerA.totalCost != nil && result.offerB?.totalCost != nil
                         && result.offerA.packsToBuy != 0
                     costLine(inputs.offerA, result: result.offerA, pack: .a, rate: rates.first,
                              unit: result.unit, preferred: result.preferredOfferID == inputs.offerA.id, canChoose: canChoose)
-                        .padding(.top, 3)
                     if let offer = inputs.offerB, let second = result.offerB {
                         costLine(offer, result: second, pack: .b, rate: rates.second,
                                  unit: result.unit, preferred: result.preferredOfferID == offer.id, canChoose: canChoose)
@@ -608,8 +619,8 @@ struct ComparisonView: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(Theme.ink)
-                .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 6, trailing: 16))
-                .listRowBackground(Theme.surface)
+                .padding(.horizontal, 16).padding(.bottom, 6)
+                Divider().padding(.horizontal, 16)
                 if model.draft.setAsidePack?.excludes(result.offerA.offerID) != true {
                     recoveryActions(for: .a, result: result.offerA)
                 }
@@ -617,21 +628,35 @@ struct ComparisonView: View {
                     recoveryActions(for: .b, result: second)
                 }
                 editRow
+                Divider().padding(.horizontal, 16)
                 if let second = inputs.offerB {
                     VStack(alignment: .leading, spacing: 4) {
                         setAsidePicker(inputs, second: second).disabled(model.saving)
                         ComparisonMetric(model.savedAt == nil ? tr("Pack choice not saved yet") : tr("Pack choice saved on this iPhone"),
                                          style: .footnote, id: "comparison.choiceStatus")
                     }
+                    .padding(.vertical, 10).padding(.horizontal, 16)
+                    Divider().padding(.horizontal, 16)
                 }
+                resultDetails(result, inputs: inputs)
             }
-            Section {
+            .frame(maxWidth: 640, alignment: .leading)
+            .background(Theme.surface)
+            .frame(maxWidth: .infinity)
+        }
+        .workingSurface()
+        .accessibilityIdentifier("comparisonResultsScroll")
+    }
+
+    private func resultDetails(_ result: CoreDomain.ComparisonResult, inputs: ComparisonRequest) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Group {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("Item-only comparison")).font(.headline).accessibilityAddTraits(.isHeader)
+                    ComparisonMetric(tr("Item-only comparison"), style: .headline,
+                                     id: "comparison.scopeTitle", heading: true)
                     ComparisonMetric(tr("Other groceries, fees and taxes are not included. This does not establish whether the whole pickup fits your budget."),
                                      id: "comparison.scopeExplanation")
                 }
-                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
                 let stock = inputs.confirmedAtHome
                 let stockText = stock.map { pQuantity($0.originalLiteral, unit: $0.unit, singular: $0.amount == .one, language: nil) }
                 ComparisonMetric(ledgerFormat("Confirmed at home for this need: %@", stockText ?? recordsText("Not entered")),
@@ -644,13 +669,14 @@ struct ComparisonView: View {
                     ComparisonMetric(message("Protected within that total: %@ %@", protected.originalLiteral, protected.unit.comparisonLabel(for: protected.amount)))
                 }
             }
+            .modifier(ComparisonFactRow())
             resultSection(result.offerA, offer: inputs.offerA, fallbackName: tr("Pack A"),
                           conversion: model.draft.aConversion, preferred: model.draft.setAsidePack == nil && result.preferredOfferID == "a")
             if let offer = inputs.offerB, let second = result.offerB {
                 resultSection(second, offer: offer, fallbackName: tr("Pack B"),
                               conversion: model.draft.bConversion, preferred: model.draft.setAsidePack == nil && result.preferredOfferID == "b")
             }
-            Section {
+            VStack(alignment: .leading, spacing: 14) {
                 ComparisonMetric(tr("Source: prices and usable amounts you entered. Estimates for this item only."), id: "comparisonSourceNote")
                 if let date = model.savedAt {
                     VStack(alignment: .leading, spacing: 8) {
@@ -666,15 +692,13 @@ struct ComparisonView: View {
                     }
                 }
             }
+            .padding(16)
             if let error = model.error {
                 Label(error, systemImage: "exclamationmark.triangle")
+                    .padding(16)
                     .foregroundStyle(Theme.error).accessibilityFocused($resultFocused, equals: .error)
             }
         }
-        .listStyle(.plain)
-        .workingSurface()
-        .environment(\.defaultMinListRowHeight, 0)
-        .accessibilityIdentifier("comparisonResultsScroll")
     }
 
     private func purchaseScope(_ result: CoreDomain.ComparisonResult, inputs: ComparisonRequest) -> some View {
@@ -832,6 +856,8 @@ struct ComparisonView: View {
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16).padding(.vertical, 6)
         .foregroundStyle(Theme.action).accessibilityIdentifier(id)
     }
 
@@ -958,7 +984,7 @@ struct ComparisonView: View {
 
     private func resultSection(_ result: OfferResult, offer: PackOffer, fallbackName: String,
                                conversion: ComparisonConversion?, preferred: Bool) -> some View {
-        Section {
+        VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 ComparisonMetric(offer.label.isEmpty ? fallbackName : offer.label, style: .headline,
                                  id: result.offerID + "Header", heading: true)
@@ -983,9 +1009,14 @@ struct ComparisonView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 12, trailing: 16))
-            .listRowSeparator(.hidden)
-            .listRowBackground(preferred ? Theme.selection : Theme.canvas)
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
+            .background(preferred ? Theme.selection : Theme.canvas)
+            offerFacts(result, offer: offer, conversion: conversion)
+        }
+    }
+
+    private func offerFacts(_ result: OfferResult, offer: PackOffer, conversion: ComparisonConversion?) -> some View {
+        Group {
             let amount = offer.usableQuantity.map { "\($0.originalLiteral) \($0.unit.comparisonLabel(for: $0.amount))" }
             ComparisonMetric(tr("Usable amount in one pack") + ": " + (amount ?? recordsText("Not entered")),
                              id: result.offerID + "PackQuantity")
@@ -1006,10 +1037,22 @@ struct ComparisonView: View {
                     .accessibilityIdentifier(result.offerID + "Issue_" + issue.rawValue)
             }
         }
+        .modifier(ComparisonFactRow())
     }
 
     private func errorRow(_ text: String) -> some View {
         Section { Label(text, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.error).accessibilityFocused($resultFocused, equals: .error) }
+    }
+}
+
+private struct ComparisonFactRow: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 14)
+            .overlay(alignment: .bottom) { Divider() }
+            .padding(.horizontal, 16)
     }
 }
 

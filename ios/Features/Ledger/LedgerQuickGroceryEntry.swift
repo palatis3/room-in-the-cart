@@ -432,11 +432,7 @@ private struct QuickGroceryField: View {
             // Keep the latest addition and Undo beside the field while the keyboard is open.
             if editing || !prominent { addReceipt }
             if prominent && typeSize.isAccessibilitySize && !editing { privacyLabel }
-            if prominent, model.shop == nil {
-                Text(quickGroceryText("Works offline without an account."))
-                    .font(.footnote).foregroundStyle(Theme.secondary)
-                    .accessibilityIdentifier("quickGrocery.firstDestination")
-            }
+            if prominent, model.shop == nil, editing || typeSize.isAccessibilitySize { offlineLabel }
             if loadFailed || currentDraft?.failure != nil {
                 let reopen = loadFailed || currentDraft?.failure == .operationConflict
                 Text(ledgerText(loadFailed ? "Draft unavailable" : reopen ? "This draft changed or expired. Reopen it to review the saved version." :
@@ -702,6 +698,13 @@ private struct QuickGroceryField: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
+    private var offlineLabel: some View {
+        Text(quickGroceryText("Works offline without an account."))
+            .font(.footnote).foregroundStyle(Theme.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("quickGrocery.firstDestination")
+    }
+
     private var headingContent: some View {
         let compact = editing || typeSize.isAccessibilitySize
         return HStack(spacing: 6) {
@@ -715,7 +718,10 @@ private struct QuickGroceryField: View {
                     .marketJournalTitle(model.shop == nil && !editing ? .largeTitle : .title2)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("quickGrocery.destinationTitle")
-                if !compact { privacyLabel }
+                if !compact {
+                    privacyLabel
+                    if model.shop == nil { offlineLabel }
+                }
                 if let progress {
                     let total = progress.remaining + progress.checked
                     HStack(alignment: .firstTextBaseline, spacing: 5) {

@@ -13,8 +13,12 @@ func shopFormat(_ key: String, _ arguments: CVarArg...) -> String {
 /// Frozen, placed and closed baskets have their own continuation paths.
 @MainActor func canReviewPrivateCheckout(ledger: LedgerModel, pickup: PickupModel) -> Bool {
     guard !ledger.isRecoveredCopy, ledger.ready, !ledger.hasPendingLedgerDeletion else { return false }
-    guard let shop = ledger.shop,
-          let journey = pickup.journeys.first(where: { $0.id == shop.id }) else { return true }
+    guard let shop = ledger.shop else { return true } // First-run retailer comparison.
+    guard let journey = pickup.journeys.first(where: { $0.id == shop.id }) else {
+        // A saved change can be reviewed before the first grocery. An empty
+        // list with no prior checkout has no quantities or prices to review.
+        return shop.initialCheckoutChange != nil || shop.lines.contains { !$0.isTrashed && !$0.isHandled }
+    }
     return journey.closedAt == nil && (journey.basket == nil || journey.basket?.phase == .draft)
 }
 

@@ -111,6 +111,44 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertEqual(count.label, "6 to buy")
     }
 
+    func testShopJumpsToAnOffscreenPickAndRetiresTheShortcutWhenItArrives() {
+        launch(contentSize: .large)
+        tap(app.buttons["shop.addFirstList"])
+        let editor = app.textViews["ledgerImportText"]
+        tap(editor)
+        editor.typeText("2 Apples\nPears\nLimes\nMilk\nCarrots\nTomatoes\nEggs\nBread\nBananas\nRice\nBeans\nTea\nCoffee\nPasta")
+        tap(app.buttons["ledgerReviewImport"])
+        tap(app.buttons["ledgerCommitImport"])
+        let store = app.buttons["ledgerInStore"]
+        XCTAssertTrue(store.waitForExistence(timeout: 10))
+        tap(store)
+        let check = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+                                                     "inStoreCheck-", "Check Apples")).firstMatch
+        XCTAssertTrue(check.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        let id = String(check.identifier.dropFirst("inStoreCheck-".count))
+        let price = app.buttons["inStorePrice-" + id]
+        let jump = app.buttons["inStore.jumpToBasket"]
+        let undo = app.buttons["inStoreUndo"]
+        check.tap()
+        XCTAssertTrue(jump.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertFalse(price.exists && price.isHittable)
+        XCTAssertTrue(undo.isHittable)
+        XCTAssertTrue(undo.label.contains("Apples"))
+        screenshot("Shop - Offscreen apples in a long list")
+        jump.tap()
+        XCTAssertTrue(price.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertTrue(jump.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(price.label, "Enter price for Apples")
+        XCTAssertLessThanOrEqual(price.frame.maxY, app.staticTexts["inStoreSubtotal"].frame.minY)
+        screenshot("Shop - Jump lands on the picked apples")
+        undo.tap()
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 8))
+        XCTAssertFalse(jump.exists)
+        XCTAssertFalse(price.exists)
+        reveal(check)
+        XCTAssertTrue(check.isHittable)
+    }
+
     func testShopBreakfastListShowsTheGroceriesAndKeepsTheVisibleNoteThroughUndo() {
         launch()
         tap(app.buttons["shop.addFirstList"])
@@ -1069,6 +1107,8 @@ final class RoomInTheCartUITests: XCTestCase {
         let empty = app.staticTexts[language == "en" ? "Add your first grocery." : "Añade tu primer producto."]
         XCTAssertTrue(empty.wait(for: \.isHittable, toEqual: true, timeout: 8),
                       "Undo should return to the empty list without scrolling past pickup settings.")
+        XCTAssertFalse(app.buttons["ledgerRecentlyChecked"].exists)
+        XCTAssertFalse(app.buttons["ledger.reviewCheckout"].exists)
         screenshot("Shop - Undo returns to the empty list")
         app.terminate()
         launch(language: language, region: region, reset: false, largeDark: language == "es")
@@ -1118,6 +1158,7 @@ final class RoomInTheCartUITests: XCTestCase {
         search.typeText("No match\n")
         XCTAssertTrue(app.staticTexts["No active items match your search."].waitForExistence(timeout: 8))
         XCTAssertEqual(app.staticTexts["ledger.outstandingCount"].label, "1 to buy")
+        screenshot("Shop - Search did not remove the oats")
         tap(app.buttons["ledgerClearSearch"])
         tap(app.navigationBars.firstMatch.buttons.firstMatch)
         let count = app.staticTexts["shop.outstandingCount"]
@@ -2695,6 +2736,7 @@ final class RoomInTheCartUITests: XCTestCase {
             XCTAssertTrue(shopViewport.contains(lastTool.frame) && lastTool.isHittable)
         }
         revealFullyInShop(repair)
+        screenshot("Expanded-Shop-dark-before-audit")
         try auditAccessibility("Expanded Shop in dark mode", types: .contrast)
     }
 
@@ -2754,6 +2796,11 @@ final class RoomInTheCartUITests: XCTestCase {
         let heading = shop.staticTexts["Shopping list"].firstMatch
         XCTAssertTrue(heading.exists)
         XCTAssertTrue(shop.buttons["shop.addFirstList"].exists)
+        let openList = shop.buttons["openPickupList"]
+        XCTAssertTrue(openList.isHittable)
+        XCTAssertEqual(openList.label, "Open shopping list")
+        XCTAssertEqual(shop.buttons.matching(NSPredicate(format: "label == %@", "Open shopping list")).count, 1)
+        XCTAssertEqual(shop.buttons["newComparison"].label, "Compare pack prices")
         if heading.exists {
             let headingFrame = heading.frame
             let headerImages = shop.images.allElementsBoundByIndex.filter {
@@ -2802,10 +2849,19 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertNoThrow(try auditAccessibility("Initial comparison results contrast", types: .contrast))
         XCTAssertNoThrow(try auditAccessibility("Initial comparison results remaining checks", types: .all.subtracting(.contrast)))
         let choiceStatus = app.staticTexts["comparison.choiceStatus"]
+        let firstPackSummary = element("aCostSummary")
         let secondPackSummary = element("bCostSummary")
-        revealFullyInComparison(choiceStatus, including: secondPackSummary)
-        let edit = app.buttons["editComparison"]
-        XCTAssertTrue(edit.isHittable && comparisonViewport.contains(edit.frame))
+        let scope = element("comparison.scopeExplanation")
+        // Include the complete item-only explanation below the picker in this
+        // viewport, in addition to the pack, Edit and the save status.
+        revealFullyInComparison(scope, including: firstPackSummary)
+        let choiceArea = comparisonViewport.insetBy(dx: -0.25, dy: -0.25)
+        for row in [firstPackSummary, app.buttons["comparison.keep.a"], secondPackSummary,
+                    app.buttons["comparison.keep.b"], app.buttons["editComparison"],
+                    app.buttons["comparison.setAsidePack"], choiceStatus, element("comparison.scopeTitle"), scope] {
+            XCTAssertTrue(row.exists && row.isHittable && choiceArea.contains(row.frame),
+                          "The entire choice and its price scope should be visible: \(row)")
+        }
         screenshot("Complete-pack-choice-before-audit")
         XCTAssertNoThrow(try auditAccessibility("Complete pack choice contrast", types: .contrast))
         XCTAssertNoThrow(try auditAccessibility("Complete pack choice remaining checks", types: .all.subtracting(.contrast)))

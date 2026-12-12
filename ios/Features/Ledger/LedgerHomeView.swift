@@ -265,7 +265,7 @@ struct LedgerHomeView: View {
                         }
                         if dynamicTypeSize.isAccessibilitySize {
                             Section {
-                                recentHistory(count: checked.count)
+                                if !checked.isEmpty { recentHistory(count: checked.count) }
                                 if model.search.isEmpty { importButton(compact: false) }
                                 reuseOptions()
                             }
@@ -293,7 +293,8 @@ struct LedgerHomeView: View {
                             reader.scrollTo(first.id, anchor: .center)
                             if UIAccessibility.isVoiceOverRunning { focus = .line(first.id) }
                         } else {
-                            reader.scrollTo(SearchAnchor.empty, anchor: .center)
+                            // Leave the entry field and the result of Undo together.
+                            reader.scrollTo(SearchAnchor.empty, anchor: UnitPoint(x: 0.5, y: 0.85))
                             if UIAccessibility.isVoiceOverRunning { focus = .empty }
                         }
                     }
@@ -530,7 +531,7 @@ struct LedgerHomeView: View {
                 HStack(spacing: 6) {
                     outstandingBadge(count).fixedSize()
                     Spacer(minLength: 0)
-                    ShopPear(pose: shop.inStorePickedLines.isEmpty ? .list : .basket, size: 42, acknowledgement: checkCount)
+                    ShopPear(pose: headerPose(picked: !shop.inStorePickedLines.isEmpty), size: 42, acknowledgement: checkCount)
                 }
                 outstandingBadge(count)
             }
@@ -550,15 +551,19 @@ struct LedgerHomeView: View {
         dynamicTypeSize <= .large && heightClass != .compact && shop.title.count <= 18
     }
 
+    private func headerPose(picked: Bool) -> ShopPear.Pose {
+        model.search.isEmpty ? (picked ? .basket : .list) : .search
+    }
+
     private func controls(_ shop: ShoppingLedger, count: Text, checked: Int, pending: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 if showsHeaderPear(shop) {
-                    ShopPear(pose: checked > 0 ? .basket : .list, size: 44, acknowledgement: checkCount)
+                    ShopPear(pose: headerPose(picked: checked > 0), size: 44, acknowledgement: checkCount)
                 }
                 shopPicker(shop)
                 Spacer(minLength: 0)
-                recentHistory(count: checked)
+                if checked > 0 { recentHistory(count: checked) }
                 listOptions(shop)
             }
             HStack(spacing: 12) {
@@ -824,8 +829,14 @@ struct LedgerHomeView: View {
     private func recentHistory(count: Int) -> some View {
         Button { if let shop = model.shop { sheet = .history(shop.id) } } label: {
             HStack(spacing: 6) {
-                Image(systemName: "checkmark.circle.fill")
-                if dynamicTypeSize.isAccessibilitySize { Text(ledgerText("Recently checked")) }
+                if dynamicTypeSize.isAccessibilitySize {
+                    Text(ledgerText("Recently checked"))
+                        .font(.subheadline.weight(.medium))
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Image(systemName: "checkmark.circle.fill")
+                }
                 Text(count.formatted()).font(.subheadline.weight(.medium)).monospacedDigit()
             }
             .frame(minWidth: 44, minHeight: 44)

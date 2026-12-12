@@ -62,6 +62,15 @@ struct LedgerCheckoutReview {
 /// Only source contributions create named meal demand. Allocation edges describe
 /// which part is already within a typed total; they never create a second need.
 enum LedgerCheckoutAdapter {
+    // A saved basket still needs a review that can remove its final purchase.
+    private static func canReviewRemovals(_ shop: ShoppingLedger, previous: PickupJourney?) -> Bool {
+        previous?.id == shop.id && previous?.basket != nil && !shop.lines.isEmpty
+    }
+
+    static func hasPreview(_ shop: ShoppingLedger, previous: PickupJourney?) -> Bool {
+        canReviewRemovals(shop, previous: previous) || shop.purchaseReviewLines.contains(where: shop.belongsInCurrentBasket)
+    }
+
     static func review(shop: ShoppingLedger, workspaceRevision: Int64, previous: PickupJourney?,
                        packSelections: [LedgerPackSelection] = [], workspaceID: UUID? = nil, pickupWorkspaceID: UUID? = nil, bindings: [DinnerPortionBinding] = [],
                        canonicalEvidence: [UUID: LedgerCanonicalPackStockEvidence] = [:], pantryIsActive: Bool = false, usedForDinner: Set<UUID> = []) throws -> LedgerCheckoutReview {
@@ -70,10 +79,7 @@ enum LedgerCheckoutAdapter {
         let sourceNeedLines = shop.lines.filter { !$0.isTrashed && !$0.isHandled }
         let activeLines = shop.purchaseReviewLines.filter(shop.belongsInCurrentBasket)
         let activeByID = Dictionary(uniqueKeysWithValues: activeLines.map { ($0.id, $0) })
-        // Trashed and handled rows both leave the editable list. A saved basket
-        // still needs a review that can remove its final purchase.
-        let canReviewRemovals = previous?.id == shop.id && previous?.basket != nil && !shop.lines.isEmpty
-        guard !activeLines.isEmpty || canReviewRemovals else { throw LedgerCheckoutError.emptyList }
+        guard !activeLines.isEmpty || canReviewRemovals(shop, previous: previous) else { throw LedgerCheckoutError.emptyList }
         let sameBasis = previous?.ledgerBasis == shop.basis
         let itemPackages = shop.itemPackages
         var selectedPacks: [UUID: LedgerPackSelection] = [:]
@@ -486,15 +492,19 @@ struct LedgerCheckoutEntry: View {
     }
 
     @ViewBuilder private func checkoutList(_ shop: ShoppingLedger) -> some View {
-        checkoutSource(shop)
+        let saved = pickup.journeys.first(where: { $0.id == shop.id })
+        let hasPreview = LedgerCheckoutAdapter.hasPreview(shop, previous: saved)
+        checkoutSource(shop, saved: saved, hasPreview: hasPreview)
         if let proof = shop.initialCheckoutChange {
             NavigationLink(SavedCheckoutChangeView.title) {
                 SavedCheckoutChangeView(proof: proof, shopID: shop.id)
             }.accessibilityIdentifier("oneChange.savedReview")
         }
         editableLines(shop)
-        Button(shopText("Preview checkout")) { Task { await prepare() } }
-            .buttonStyle(PrimaryAction()).accessibilityIdentifier("checkoutReview.prepare")
+        if hasPreview {
+            Button(shopText("Preview checkout")) { Task { await prepare() } }
+                .buttonStyle(PrimaryAction()).accessibilityIdentifier("checkoutReview.prepare")
+        }
         if let missingLineID,
            let line = shop.lines.first(where: { $0.id == missingLineID && !$0.isTrashed && !$0.isHandled }) {
             Section {
@@ -519,15 +529,15 @@ struct LedgerCheckoutEntry: View {
         return source
     }
 
-    @ViewBuilder private func checkoutSource(_ shop: ShoppingLedger) -> some View {
+    @ViewBuilder private func checkoutSource(_ shop: ShoppingLedger, saved: PickupJourney?, hasPreview: Bool) -> some View {
         let basis = shop.basis
         let branch = basis.branch.isEmpty ? ledgerText("Store not set") : basis.branch
-        let saved = pickup.journeys.first(where: { $0.id == shop.id })
         let firstMissing = shop.purchaseReviewLines.first { editableAmount($0, shop: shop) != nil }
         let cue = firstMissing.map { shopFormat("%@ needs an amount. Tap Set amount to update the list.", $0.name) }
+        let detail = hasPreview ? (cue ?? shopText("Check the amounts below. Previewing won’t save a draft or place an order."))
+            : shopText("There are no groceries to copy for this stop.")
         Section {
-            ShopHeading(privateListLabel(shop, among: ledger.workspace.shops),
-                        detail: cue ?? shopText("Check the amounts below. Previewing won’t save a draft or place an order."), pose: .list)
+            ShopHeading(privateListLabel(shop, among: ledger.workspace.shops), detail: detail, pose: .list)
                 .privacySensitive()
             Button { editingFacts = true } label: {
                 ShopActionLabel(pTr("Review store, slot and budget"),

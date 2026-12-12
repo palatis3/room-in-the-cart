@@ -558,6 +558,9 @@ final class LedgerCheckoutAdapterTests: XCTestCase {
         let frozen = try XCTUnwrap(pickup.frozenSnapshot)
         _ = await ledger.editShop(key: "trash", shopID: shop.id) { try $0.trash(lineID: id) }
         let empty = try XCTUnwrap(ledger.shop)
+        XCTAssertFalse(LedgerCheckoutAdapter.hasPreview(empty, previous: nil))
+        XCTAssertTrue(LedgerCheckoutAdapter.hasPreview(empty, previous: pickup.journey))
+        XCTAssertFalse(LedgerCheckoutAdapter.hasPreview(empty, previous: PickupJourney(id: UUID(), savedAt: Date())))
         XCTAssertThrowsError(try LedgerCheckoutAdapter.review(shop: empty, workspaceRevision: ledger.revision, previous: nil))
         let review = try LedgerCheckoutAdapter.review(shop: empty, workspaceRevision: ledger.revision, previous: pickup.journey)
         XCTAssertEqual(review.proposal?.changes, [.remove(id)])

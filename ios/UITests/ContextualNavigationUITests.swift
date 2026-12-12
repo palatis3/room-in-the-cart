@@ -108,6 +108,8 @@ import UIKit
         restart()
         XCTAssertTrue(shortcut.label.contains("Review checkout"))
         tap(shortcut)
+        XCTAssertTrue(app.buttons["oneChange.savedReview"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["checkoutReview.prepare"].exists)
         tap(element("oneChange.savedReview"))
         verifyComparison()
         capture("S01-reopened-private-change-evidence")
