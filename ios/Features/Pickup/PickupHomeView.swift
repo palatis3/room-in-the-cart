@@ -200,12 +200,14 @@ struct PickupStockBasisNotice: View {
 }
 
 struct PickupSaveStatus: View {
+    static let errorAnchor = "pickup-save-error"
     @ObservedObject var model: PickupModel
     var onRetried: (() -> Void)? = nil
     var body: some View {
         if let error = model.error {
             Section {
-                Text(error).foregroundStyle(Theme.error).accessibilityIdentifier("pickup-save-error")
+                Text(error).foregroundStyle(Theme.error)
+                    .accessibilityIdentifier(Self.errorAnchor).id(Self.errorAnchor)
                 if model.hasPendingSave {
                     Button(pTr("Retry save")) { Task { if await model.retrySave() { onRetried?() } } }
                     Button(pTr("Discard unsaved change"), role: .destructive) { Task { await model.discardPendingSafely() } }

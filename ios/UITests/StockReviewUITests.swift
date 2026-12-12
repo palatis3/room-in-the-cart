@@ -85,7 +85,7 @@ import XCTest
 
         // Retry the same pending operation while the real SQLite writer is still blocked.
         // Both failures must leave the submitted form and saved pickup intact.
-        tap(app.buttons["Retry save"])
+        retryStockSave(expectVisible: true)
         waitForBlockedStockSaveCount(2)
         waitForStockWriteState("Database lock: held · Pending: yes · Saving: no")
         let name = app.textFields["Actual food or freezer batch"]
@@ -101,7 +101,7 @@ import XCTest
         capture("stock-entry-failed-retry-preserves-submitted-draft")
 
         tap(element("fixture.stock.release"))
-        tap(app.buttons["Retry save"])
+        retryStockSave(expectVisible: false)
         waitForStockWriteState("Database lock: released · Pending: no · Saving: no")
         let firstSaved = try stockLotRecords()
         let first = try XCTUnwrap(firstSaved.first { $0["name"] == "Retry batch A" })
@@ -144,6 +144,23 @@ import XCTest
         evidence.name = "stock-entry-retry-persisted-lot-ids-and-quantities"
         evidence.lifetime = .keepAlways; add(evidence)
         capture("stock-entry-retry-distinct-batches-after-restart")
+    }
+
+    private func retryStockSave(expectVisible: Bool) {
+        let retry = app.buttons["Retry save"]
+        // The first error must be shown automatically. The second tap follows
+        // a manual scroll through the disabled draft and the release of the lock.
+        for _ in 0..<16 {
+            let area = scrollableArea()
+            if retry.exists, retry.isHittable, area.contains(CGPoint(x: retry.frame.midX, y: retry.frame.midY)) {
+                if expectVisible { capture("Shop - Stock save failed with retry in view") }
+                retry.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                return
+            }
+            if expectVisible { break }
+            scroll(upward: false, in: area)
+        }
+        XCTFail("Retry save must be visible below the navigation bar")
     }
 
     private func enterNewBatch(name: String, amount: String) {

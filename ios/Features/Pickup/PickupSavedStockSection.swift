@@ -412,15 +412,24 @@ struct PickupStockEntryView: View {
     @FocusState private var field: PickupNewStockSection.Field?
 
     var body: some View {
-        WorkingForm {
-            PickupSaveStatus(model: model)
-            if canShowStock {
-                if model.journey?.closedAt == nil {
-                    PickupNewStockSection(model: model, ingredientID: ingredientID, field: $field).id(model.selectedID)
+        ScrollViewReader { scroll in
+            WorkingForm {
+                PickupSaveStatus(model: model)
+                if canShowStock {
+                    if model.journey?.closedAt == nil {
+                        PickupNewStockSection(model: model, ingredientID: ingredientID, field: $field).id(model.selectedID)
+                    }
+                    if let journey = model.journey {
+                        PickupSavedStockSection(model: model, journey: journey, onlyFoodID: ingredientID)
+                    }
                 }
-                if let journey = model.journey {
-                    PickupSavedStockSection(model: model, journey: journey, onlyFoodID: ingredientID)
-                }
+            }
+            // A failed save locks the draft. Show the reason and the recovery
+            // actions together, even when the shopper submitted from the bottom.
+            .onChange(of: model.hasPendingSave && !model.saving && model.error != nil) { _, failed in
+                guard failed else { return }
+                field = nil
+                scroll.scrollTo(PickupSaveStatus.errorAnchor, anchor: .top)
             }
         }.navigationTitle(title)
             .scrollDismissesKeyboard(.interactively)
