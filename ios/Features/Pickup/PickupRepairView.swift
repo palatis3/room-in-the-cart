@@ -456,25 +456,16 @@ struct PickupCookView: View {
                 }
                 .accessibilityLabel(pTr("Prepare complete dated instruction"))
                 WorkingField(pTr("Editable cook instruction")) {
-                    // Let the form scroll through the whole note before Save at accessibility sizes.
+                    // The form owns scrolling, including through long generated instructions.
                     TextEditor(text: $text)
-                        .scrollDisabled(typeSize.isAccessibilitySize)
+                        .scrollDisabled(true)
                         .frame(minHeight: text.isEmpty ? 96 : 220)
                         .modifier(WorkingInputBorder(isFocused: editorFocused))
                         .focused($editorFocused)
                         .accessibilityLabel(pTr("Editable cook instruction"))
                 }.id("pickup.cookInstructionEditor")
-                Button(pTr("Save dated copy")) {
-                    editorFocused = false
-                    Task {
-                        guard await saveNote(), let saved = noteID else { return }
-                        DispatchQueue.main.async {
-                            guard scenePhase == .active, noteID == saved else { return }
-                            scroll.scrollTo("pickup.savedActions", anchor: .top)
-                        }
-                    }
-                }.buttonStyle(PrimaryAction()).disabled(text.isEmpty || model.saving || model.hasPendingSave)
             }
+            .disabled(model.saving)
             if let readback {
                 Section {
                     if typeSize.isAccessibilitySize {
@@ -514,6 +505,25 @@ struct PickupCookView: View {
                 }
             }
         }.navigationTitle(pTr("Tell the cook"))
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                // Keep the draft action above the tabs. Once saved, make room
+                // for the dated copy and its separate sharing controls.
+                if noteID == nil && !text.isEmpty && !editorFocused {
+                    Button(pTr("Save dated copy")) {
+                        Task {
+                            guard await saveNote(), let saved = noteID else { return }
+                            DispatchQueue.main.async {
+                                guard scenePhase == .active, noteID == saved else { return }
+                                scroll.scrollTo("pickup.savedActions", anchor: .top)
+                            }
+                        }
+                    }
+                    .buttonStyle(PrimaryAction())
+                    .disabled(model.saving || model.hasPendingSave)
+                    .padding(.horizontal, 16).padding(.vertical, 8)
+                    .background(Theme.canvas)
+                }
+            }
             .keyboardDoneAction(visible: editorFocused, title: tr("Done"), identifier: "pickup.cook.keyboardDone") {
                 editorFocused = false
             }
@@ -661,6 +671,8 @@ struct PickupCookView: View {
         var note = PickupCookNote(id: id, text: text, language: language, createdAt: Date(), revision: value.revision)
         note.reviewedHandoff = sourceReview(value, zone: zone, custom: prepared == nil || text != preparedText)
         if await model.change({ $0.notes.append(note) }) {
+            // A completed save must not dismiss a newer draft or a different pickup.
+            guard model.journey?.id == value.id, draftID == id, text == note.text, language == note.language else { return false }
             noteID = id; editingSavedID = id; prepared = nil; includeBudget = false; return true
         }
         return false

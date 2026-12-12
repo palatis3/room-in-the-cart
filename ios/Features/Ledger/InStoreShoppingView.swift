@@ -1433,6 +1433,7 @@ struct InStoreShoppingView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                             Image(systemName: "arrow.down.to.line").font(.footnote.weight(.semibold))
                         }
+                        .foregroundStyle(Theme.action)
                         .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel(shopText("Jump to picked items"))
@@ -1500,12 +1501,25 @@ struct InStoreShoppingView: View {
 
     private func reachableUndo(_ last: ShoppingLine, in shop: ShoppingLedger) -> some View {
         Button { undo(last, in: shop) } label: {
-            Label(undoActionTitle(for: last), systemImage: "arrow.uturn.backward")
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(2).truncationMode(.middle)
-                .multilineTextAlignment(.leading)
-                .padding(.horizontal)
-                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.uturn.backward").accessibilityHidden(true)
+                ViewThatFits(in: .horizontal) {
+                    Text(undoActionTitle(for: last)).fixedSize()
+                    // Keep the grocery and its distinguishing suffix together
+                    // when a translated sentence would truncate the name.
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(last.tripUndo?.action == .addFind ? shopText("Undo add") : quickGroceryText("Undo"))
+                            .font(.footnote.weight(.semibold))
+                        Text(verbatim: last.name).lineLimit(2).truncationMode(.middle)
+                    }
+                }
+            }
+            .foregroundStyle(Theme.action)
+            .font(.subheadline.weight(.semibold))
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .accessibilityLabel(undoActionTitle(for: last))
         .accessibilityValue(undoConsequence(for: last))
@@ -1525,6 +1539,7 @@ struct InStoreShoppingView: View {
             Label(line.tripUndo?.action == .addFind ? shopText("Undo add") : quickGroceryText("Undo"),
                   systemImage: "arrow.uturn.backward")
                 .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.action)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
         .accessibilityLabel(undoLabel(for: line))

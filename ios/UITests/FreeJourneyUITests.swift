@@ -5288,7 +5288,13 @@ import XCTest
         XCTAssertTrue(reviewedInstruction.contains("set aside first"))
         XCTAssertTrue(reviewedInstruction.contains("No sesame"))
         XCTAssertTrue(reviewedInstruction.contains("Set aside two lunch wraps first"))
-        tap(app.buttons["Save dated copy"])
+        // A partially exposed button under the tab bar can report as hittable.
+        // Require a visible center and a completed save before killing the app.
+        tapVisibleFormRow(app.buttons["Save dated copy"], marker: "COOK_SAVE_COPY")
+        let savedCopy = app.buttons["Share saved dated copy"]
+        XCTAssertTrue(savedCopy.waitForExistence(timeout: 10))
+        reveal(savedCopy)
+        XCTAssertFalse(app.buttons["Save dated copy"].exists)
         capture("Free-complete-cook-note")
         restart()
         shopRoot()
