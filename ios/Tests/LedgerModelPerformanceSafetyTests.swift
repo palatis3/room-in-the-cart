@@ -88,6 +88,101 @@ import LocalStore
         XCTAssertEqual(reopened.workspace.shops.flatMap(\.lines).map(\.name), ["eggs"])
     }
 
+    func testRetryFirstQuickGroceryRetainsNewerTypingWithoutAddingItAfterRestart() async throws {
+        let directory = try directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("ledger.sqlite")
+        let ledger = LedgerModel(databaseURL: url)
+        await ledger.open()
+        let store = try XCTUnwrap(ledger.firstListStore)
+        let person = Data(repeating: 7, count: 32)
+        let before = LedgerStore.quickGroceryDraftOwner(persona: person, shopID: nil)
+        let editor = try QuickGroceryDraft(shopID: nil, store: store, owner: before, record: nil)
+        editor.update("Eggs", revision: ledger.revision)
+        let ready = await editor.prepareToSubmit("Eggs", revision: ledger.revision)
+        XCTAssertTrue(ready)
+        let token = try XCTUnwrap(editor.version)
+        let preview = try XCTUnwrap(QuickGrocery.stage("Eggs", in: ShoppingLedger()))
+        var connection: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &connection), SQLITE_OK)
+        let lock = try XCTUnwrap(connection)
+        defer { sqlite3_close(lock) }
+        XCTAssertEqual(sqlite3_exec(lock, "BEGIN IMMEDIATE", nil, nil, nil), SQLITE_OK)
+        let first = await ledger.addQuickGrocery(preview, selectedShopID: nil, workspaceID: store.workspaceID,
+                                                  quickDraft: token, persona: person, authorize: { true })
+        XCTAssertEqual(sqlite3_exec(lock, "ROLLBACK", nil, nil, nil), SQLITE_OK)
+        XCTAssertFalse(first)
+        XCTAssertTrue(ledger.hasPendingSave)
+        XCTAssertNil(ledger.shop)
+
+        editor.update("Milk", revision: ledger.revision)
+        let typed = await editor.prepareToSubmit("Milk", revision: ledger.revision)
+        XCTAssertTrue(typed)
+        let replacement = try XCTUnwrap(editor.version)
+        XCTAssertNotEqual(replacement.token, token.token)
+        let retried = await ledger.retrySave()
+        XCTAssertTrue(retried)
+        XCTAssertFalse(ledger.hasPendingSave)
+        XCTAssertEqual(ledger.shop?.lines.map(\.name), ["Eggs"])
+        let after = LedgerStore.quickGroceryDraftOwner(persona: person, shopID: preview.shopID)
+
+        // Reopening without the original view must be sufficient to find Milk.
+        let reopened = LedgerModel(databaseURL: url)
+        await reopened.open()
+        let disk = try XCTUnwrap(reopened.firstListStore)
+        let draft = try await disk.firstListDraft(owner: after)
+        let old = try await disk.firstListDraft(owner: before)
+        XCTAssertNil(old)
+        XCTAssertEqual(draft?.version.token, replacement.token)
+        XCTAssertEqual(draft?.payload, Data("Milk".utf8))
+        XCTAssertEqual(reopened.shop?.lines.map(\.name), ["Eggs"])
+
+        let next = try QuickGroceryDraft(shopID: preview.shopID, store: store, owner: after, record: nil)
+        next.continueAfterFirstAdd(from: editor, persona: person, consumed: token,
+                                   wording: "Eggs", revision: ledger.revision)
+        XCTAssertEqual(next.text, "Milk")
+        next.update("Milk 2%", revision: ledger.revision)
+        let editable = await next.prepareToSubmit("Milk 2%", revision: ledger.revision)
+        XCTAssertTrue(editable)
+        let newer = try await disk.firstListDraft(owner: after)
+        XCTAssertEqual(newer?.payload, Data("Milk 2%".utf8))
+        XCTAssertNil(next.failure)
+    }
+
+    func testQuickUndoCannotRemoveALaterDepartmentChoice() async throws {
+        let directory = try directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let ledger = LedgerModel(databaseURL: directory.appendingPathComponent("ledger.sqlite"))
+        await ledger.open()
+        let owner = try XCTUnwrap(ledger.sourceWorkspaceID)
+        let milk = try XCTUnwrap(QuickGrocery.stage("Milk", in: ShoppingLedger()))
+        let added = await ledger.addQuickGrocery(milk, selectedShopID: nil, workspaceID: owner, authorize: { true })
+        XCTAssertTrue(added)
+        let list = try XCTUnwrap(ledger.shop)
+        let batch = try XCTUnwrap(list.importBatches.last)
+        let line = try XCTUnwrap(list.lines.first)
+        func request() throws -> GroceryImportUndo {
+            try XCTUnwrap(GroceryImportUndo(batch: batch, shop: try XCTUnwrap(ledger.shop),
+                                            layout: ledger.workspace.listLayout, workspaceID: owner,
+                                            workspaceRevision: ledger.revision))
+        }
+        let original = try request()
+        XCTAssertFalse(original.needsReview)
+        let changed = await ledger.change(key: "list-only-department") { workspace in
+            try workspace.listLayout.setDepartment("Cold", for: line, in: list, remember: false)
+        }
+        XCTAssertTrue(changed)
+        let revised = try XCTUnwrap(ledger.shop)
+        XCTAssertEqual(revised.revisionID, list.revisionID)
+        XCTAssertFalse(original.isCurrent(in: revised, workspaceID: owner, workspaceRevision: ledger.revision))
+        XCTAssertTrue(try request().needsReview)
+        let stale = await ledger.editShop(key: "stale-quick-undo", shopID: list.id) { candidate in
+            try original.apply(to: &candidate, workspaceID: owner, workspaceRevision: ledger.revision)
+        }
+        XCTAssertFalse(stale)
+        XCTAssertEqual(ledger.shop, revised)
+    }
+
     func testReviewedMealCannotFollowPickupOrWorkspaceAndExactRetryAddsNoNeeds() async throws {
         let directory = try directory(); defer { try? FileManager.default.removeItem(at: directory) }
         let model = LedgerModel(databaseURL: directory.appendingPathComponent("ledger.sqlite"))

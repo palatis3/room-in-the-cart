@@ -127,6 +127,7 @@ private enum LedgerDeletionJournal {
     private struct PendingSave {
         var firstListDraft: FirstListDraftVersion? = nil
         var firstShopForQuickDraft: UUID? = nil
+        var firstQuickPersona: Data? = nil
         var quickDraft: FirstListDraftVersion? = nil
         let onShopSelected: ((UUID) -> Void)?
         let key: String
@@ -304,6 +305,7 @@ private enum LedgerDeletionJournal {
 
     private func change(key: String, onShopSelected: ((UUID) -> Void)?,
                         firstListDraft: FirstListDraftVersion? = nil, quickDraft: FirstListDraftVersion? = nil,
+                        firstQuickPersona: Data? = nil,
                         reviewedPantryBasis: LedgerCanonicalPackStockEvidence.Basis? = nil,
                         authorize: (@MainActor () -> Bool)? = nil,
                         _ edit: (inout LedgerWorkspace) throws -> Void) async -> Bool {
@@ -347,8 +349,10 @@ private enum LedgerDeletionJournal {
             }
             if let basis = reviewedPantryBasis { try await verifyPantryBasis(basis) }
             guard actionAccess?() != false else { throw LedgerModelError.notReady }
-            let firstShop = firstListDraft != nil && workspace.shops.isEmpty ? candidate.selectedShopID : nil
-            let change = PendingSave(firstListDraft: firstListDraft, firstShopForQuickDraft: firstShop, quickDraft: quickDraft,
+            let firstShop = workspace.shops.isEmpty && (firstListDraft != nil || firstQuickPersona != nil)
+                ? candidate.selectedShopID : nil
+            let change = PendingSave(firstListDraft: firstListDraft, firstShopForQuickDraft: firstShop,
+                                     firstQuickPersona: firstQuickPersona, quickDraft: quickDraft,
                                      onShopSelected: onShopSelected, key: key, workspace: candidate, payload: payload, base: revision,
                                      operationID: firstListDraft?.token ?? UUID(), savedAt: clock(), reviewedPantryBasis: reviewedPantryBasis, authorize: actionAccess)
             pending = change
@@ -468,7 +472,8 @@ private enum LedgerDeletionJournal {
             try AdultHomeSummaryStore.shared.invalidateLedger(store.workspaceID, forget: false)
             let record = try await store.save(payload: pending.payload, expectedRevision: pending.base,
                                               operationID: pending.operationID, savedAt: pending.savedAt, consuming: pending.firstListDraft,
-                                              clearingQuickDraft: pending.quickDraft, firstShopForQuickDraft: pending.firstShopForQuickDraft)
+                                              clearingQuickDraft: pending.quickDraft, firstShopForQuickDraft: pending.firstShopForQuickDraft,
+                                              firstQuickPersona: pending.firstQuickPersona)
             // No other mutation can start while saving, including during actor suspension.
             // Another store instance may have advanced after this operation's receipt.
             let current = try await store.load() ?? record
@@ -837,9 +842,17 @@ private enum LedgerDeletionJournal {
     }
 
     func addQuickGrocery(_ preview: StagedListImport, selectedShopID: UUID?, workspaceID: UUID, quickDraft: FirstListDraftVersion? = nil,
+                         persona: Data? = nil,
                          authorize: @escaping @MainActor () -> Bool) async -> Bool {
-        await change(key: "quick-grocery-\(preview.id)", onShopSelected: nil, quickDraft: quickDraft, authorize: authorize) { candidate in
+        let firstPersona = selectedShopID == nil && quickDraft != nil ? persona : nil
+        return await change(key: "quick-grocery-\(preview.id)", onShopSelected: nil, quickDraft: quickDraft,
+                            firstQuickPersona: firstPersona, authorize: authorize) { candidate in
             guard sourceWorkspaceID == workspaceID else { throw LedgerError.stalePreview }
+            if let firstPersona {
+                guard firstPersona.count == 32, quickDraft?.workspaceID == workspaceID,
+                      quickDraft?.owner == LedgerStore.quickGroceryDraftOwner(persona: firstPersona, shopID: nil)
+                else { throw LedgerError.stalePreview }
+            }
             if candidate.selectedShopID == preview.shopID,
                let index = candidate.shops.firstIndex(where: { $0.id == preview.shopID }),
                candidate.shops[index].importBatches.contains(where: { $0.id == preview.id }) {

@@ -49,20 +49,28 @@ struct GroceryImportUndo {
         shopRevision = shop.revisionID
         batchID = batch.id
         count = active.count
+        // A reminder or a list-only department doesn't change the priced
+        // revision. Undo can still take the grocery and that work with it.
         let departments = layout.layout(for: shop).rowDepartments
-        let assigned = departments.map { values in
-            shop.contributions.contains { active.contains($0.id) && values[$0.lineID.uuidString.lowercased()] != nil }
-        } ?? false
-        needsReview = shop.revision - 1 != batch.preview.baseRevision || assigned
+        let affected = Set(shop.contributions.lazy.filter { active.contains($0.id) }.map(\.lineID))
+        needsReview = shop.revision - 1 != batch.preview.baseRevision || shop.lines.contains { line in
+            affected.contains(line.id) && (line.id == shop.mainTripReasonID || line.emptyJug != nil ||
+                departments?[line.id.uuidString.lowercased()] != nil)
+        }
     }
 
     var title: String {
         ledgerFormat(count == 1 ? "Undo last import · %lld entry" : "Undo last import · %lld entries", Int64(count))
     }
 
+    func isCurrent(in shop: ShoppingLedger, workspaceID: UUID?, workspaceRevision: Int64) -> Bool {
+        self.workspaceID == workspaceID && self.workspaceRevision == workspaceRevision &&
+            shop.id == shopID && shop.revisionID == shopRevision
+    }
+
     func apply(to shop: inout ShoppingLedger, workspaceID: UUID?, workspaceRevision: Int64) throws {
-        guard self.workspaceID == workspaceID, self.workspaceRevision == workspaceRevision,
-              shop.id == shopID, shop.revisionID == shopRevision else { throw LedgerError.stalePreview }
+        guard isCurrent(in: shop, workspaceID: workspaceID, workspaceRevision: workspaceRevision)
+        else { throw LedgerError.stalePreview }
         try shop.undoImport(batchID: batchID)
     }
 }

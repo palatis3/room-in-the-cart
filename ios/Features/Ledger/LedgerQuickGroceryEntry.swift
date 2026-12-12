@@ -79,9 +79,42 @@ extension EnvironmentValues {
         guard writer == nil else { return }
         failure = nil
         guard text != saved else { return }
+        write(revision: revision)
+    }
+
+    /// The user may already be typing the next grocery when the first Add
+    /// finishes. Adopt the text without interrupting focus or submitting it.
+    func continueAfterFirstAdd(from previous: QuickGroceryDraft, persona: Data,
+                               consumed: FirstListDraftVersion?, wording: String, revision: Int64) {
+        guard let shopID, previous.shopID == nil, previous.store === store,
+              owner == LedgerStore.quickGroceryDraftOwner(persona: persona, shopID: shopID),
+              previous.owner == LedgerStore.quickGroceryDraftOwner(persona: persona, shopID: nil),
+              previous.text != wording || previous.version != consumed,
+              !hasLocalEdits, version == nil, text.isEmpty else { return }
+        text = previous.text
+        originalSpelling = previous.originalSpelling
+        write(revision: revision, previous: previous, consumed: consumed)
+    }
+
+    private func write(revision: Int64, previous: QuickGroceryDraft? = nil, consumed: FirstListDraftVersion? = nil) {
         writer = Task {
             defer { writer = nil }
             do {
+                if let previous {
+                    await previous.writer?.value
+                    // SQLite moved any newer saved token in the same transaction
+                    // as the first list. Keep even newer local keystrokes, but
+                    // never replace a token written by a different editor.
+                    if let moved = try await store.firstListDraft(owner: owner) {
+                        guard moved.version.token == previous.version?.token,
+                              let value = String(data: moved.payload, encoding: .utf8)
+                        else { throw LedgerStoreError.operationConflict }
+                        version = moved.version
+                        saved = value
+                    } else if previous.version != nil && previous.version != consumed {
+                        throw LedgerStoreError.operationConflict
+                    }
+                }
                 while text != saved {
                     let value = text
                     if value.isEmpty {
@@ -308,18 +341,15 @@ private struct QuickGroceryField: View {
     @State private var submitting = false
     private struct Submission {
         let preview: StagedListImport
+        let workspaceRevision: Int64
         let wording: String
         let draft: QuickGroceryDraft
         let version: FirstListDraftVersion?
         let newListDraft: QuickGroceryDraft?
     }
     @State private var submitted: Submission?
-    @State private var receipt: Receipt?
+    @State private var receipt: GroceryImportUndo?
     @State private var continueTyping = false
-    private struct Receipt {
-        let batchID: UUID
-        let revisionID: UUID
-    }
     @State private var review: Review?
     @FocusState private var editing: Bool
 
@@ -333,7 +363,9 @@ private struct QuickGroceryField: View {
         var startsDictation = false
     }
     private var confirmedBatch: LedgerImportBatch? {
-        guard let receipt, let shop = model.shop, shop.revisionID == receipt.revisionID else { return nil }
+        guard let receipt, let shop = model.shop,
+              receipt.isCurrent(in: shop, workspaceID: model.sourceWorkspaceID, workspaceRevision: model.revision)
+        else { return nil }
         return shop.importBatches.last { $0.id == receipt.batchID && $0.undoneAt == nil }
     }
     private var populated: Bool { model.shop?.lines.contains(where: { !$0.isTrashed && !$0.isHandled }) == true }
@@ -840,9 +872,13 @@ private struct QuickGroceryField: View {
                     Button {
                         Task {
                             if await model.editShop(key: "undo-quick-\(batch.id)", shopID: shop.id,
-                                authorize: { authorize() && model.shop?.id == shop.id && model.shop?.revisionID == receipt.revisionID }, { current in
-                                    guard current.revisionID == receipt.revisionID else { throw LedgerError.stalePreview }
-                                    try current.undoImport(batchID: batch.id)
+                                authorize: {
+                                    guard authorize(), let selected = model.shop else { return false }
+                                    return receipt.isCurrent(in: selected, workspaceID: model.sourceWorkspaceID,
+                                                             workspaceRevision: model.revision)
+                                }, { current in
+                                    try receipt.apply(to: &current, workspaceID: model.sourceWorkspaceID,
+                                                      workspaceRevision: model.revision)
                                 }) { self.receipt = nil }
                         }
                     } label: {
@@ -852,7 +888,7 @@ private struct QuickGroceryField: View {
                     .buttonStyle(.borderless)
                     .foregroundStyle(Theme.onSelection)
                     .accessibilityLabel(quickGroceryFormat("Undo adding %@", batch.originalText))
-                    .disabled(busy || shop.revisionID != receipt.revisionID).accessibilityIdentifier("quickGrocery.undo")
+                    .disabled(busy).accessibilityIdentifier("quickGrocery.undo")
                     .preference(key: QuickGroceryReceiptBatch.self, value: batch.id)
                     if prominent && !showsBrandedLink {
                         RestorableShoppingListLink {
@@ -914,22 +950,32 @@ private struct QuickGroceryField: View {
             } else {
                 next = nil
             }
-            submitted = Submission(preview: preview, wording: original, draft: draft, version: version, newListDraft: next)
-            if await model.addQuickGrocery(preview, selectedShopID: selectedID, workspaceID: workspaceID, quickDraft: version,
+            submitted = Submission(preview: preview, workspaceRevision: model.revision,
+                                   wording: original, draft: draft, version: version, newListDraft: next)
+            if await model.addQuickGrocery(preview, selectedShopID: selectedID, workspaceID: workspaceID, quickDraft: version, persona: owner,
                 authorize: { authorize() && model.shop?.id == selectedID }) { finishCommittedEntry() }
         }
     }
 
     private func finishCommittedEntry(announce: Bool = true) {
         guard authorize(), let submission = submitted, let shop = model.shop, shop.id == submission.preview.shopID,
-              shop.importBatches.contains(where: { $0.id == submission.preview.id && $0.undoneAt == nil }) else { return }
-        if let next = submission.newListDraft, currentDraft === next { draft = next }
+              let batch = shop.importBatches.last(where: { $0.id == submission.preview.id && $0.undoneAt == nil }) else { return }
+        if let next = submission.newListDraft {
+            if currentDraft === next {
+                next.continueAfterFirstAdd(from: submission.draft, persona: owner, consumed: submission.version,
+                                           wording: submission.wording, revision: model.revision)
+                draft = next
+            }
+        } else {
+            Task { await submission.draft.committed(submission.version, wording: submission.wording, revision: model.revision) }
+        }
         submitted = nil
         let preview = submission.preview
-        if submission.draft.version == submission.version && submission.draft.text == submission.wording {
-            receipt = Receipt(batchID: preview.id, revisionID: shop.revisionID)
+        if submission.draft.version == submission.version && submission.draft.text == submission.wording,
+           model.revision - 1 == submission.workspaceRevision {
+            receipt = GroceryImportUndo(batch: batch, shop: shop, layout: model.workspace.listLayout,
+                                        workspaceID: workspaceID, workspaceRevision: model.revision)
         }
-        Task { await submission.draft.committed(submission.version, wording: submission.wording, revision: model.revision) }
         if announce && visible {
             if prominent { feedbackTick += 1 }
             editing = continueTyping

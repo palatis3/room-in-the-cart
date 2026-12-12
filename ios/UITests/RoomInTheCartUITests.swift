@@ -1121,6 +1121,38 @@ final class RoomInTheCartUITests: XCTestCase {
         XCTAssertTrue(empty.isHittable, "The reopened list should have neither imported grocery.")
     }
 
+    func testQuickUndoRetiresAfterAListOnlyDepartmentChange() {
+        launch()
+        let field = element("quickGrocery.name")
+        tap(field)
+        field.typeText("Oats\n")
+        XCTAssertTrue(app.buttons["quickGrocery.undo"].waitForExistence(timeout: 8))
+        openListAfterQuickEntry()
+        XCTAssertTrue(app.navigationBars["Shopping list"].waitForExistence(timeout: 8))
+        tap(field)
+        field.typeText("Milk")
+        tap(app.buttons["quickGrocery.add"])
+        let quickUndo = app.buttons["quickGrocery.undo"]
+        XCTAssertTrue(quickUndo.waitForExistence(timeout: 8))
+        XCTAssertTrue(quickUndo.label.contains("Milk"))
+        let department = app.buttons["Department for Milk"]
+        tap(department)
+        tap(app.buttons["Produce"])
+        XCTAssertTrue(quickUndo.waitForNonExistence(timeout: 8))
+        XCTAssertEqual(department.value as? String, "Produce")
+        let protected = app.buttons["ledgerUndoImport"]
+        XCTAssertTrue(protected.waitForExistence(timeout: 8))
+        tap(protected)
+        let warning = app.alerts.firstMatch
+        XCTAssertTrue(warning.waitForExistence(timeout: 5))
+        XCTAssertTrue(warning.buttons["Remove imported entries"].exists)
+        screenshot("Shop - Protect a department choice before Undo")
+        tap(warning.buttons["Keep entries"])
+        XCTAssertTrue(warning.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.fullListGrocery(labeled: "Inspect Oats").exists)
+        XCTAssertEqual(department.value as? String, "Produce")
+    }
+
     func testImportUndoKeepsAnEarlierManualGroceryOnTheSameList() {
         launch()
         let field = element("quickGrocery.name")
@@ -2852,11 +2884,14 @@ final class RoomInTheCartUITests: XCTestCase {
         let firstPackSummary = element("aCostSummary")
         let secondPackSummary = element("bCostSummary")
         let scope = element("comparison.scopeExplanation")
-        // Include the complete item-only explanation below the picker in this
-        // viewport, in addition to the pack, Edit and the save status.
-        revealFullyInComparison(scope, including: firstPackSummary)
+        // Keep the unit price and its tax qualifier above the two packs in
+        // view too. Centering just the cards can cut that price in half at
+        // the navigation bar after the Dynamic Type sweep.
+        let priceScope = element("comparison.priceScope")
+        let unitDecision = element("comparisonUnitDecision")
+        revealFullyInComparison(scope, including: priceScope)
         let choiceArea = comparisonViewport.insetBy(dx: -0.25, dy: -0.25)
-        for row in [firstPackSummary, app.buttons["comparison.keep.a"], secondPackSummary,
+        for row in [priceScope, unitDecision, firstPackSummary, app.buttons["comparison.keep.a"], secondPackSummary,
                     app.buttons["comparison.keep.b"], app.buttons["editComparison"],
                     app.buttons["comparison.setAsidePack"], choiceStatus, element("comparison.scopeTitle"), scope] {
             XCTAssertTrue(row.exists && row.isHittable && choiceArea.contains(row.frame),
