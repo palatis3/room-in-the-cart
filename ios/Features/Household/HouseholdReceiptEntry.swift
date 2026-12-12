@@ -3,6 +3,16 @@ import Foundation
 import HouseholdClient
 import SwiftUI
 
+private extension InventoryLocation {
+    var householdReceiptLocation: HouseholdPantryLocation {
+        switch self {
+        case .cupboard: .pantry
+        case .fridge: .fridge
+        case .freezer: .freezer
+        }
+    }
+}
+
 extension ReceiptImportDraft {
     func householdReceipt(for page: HouseholdPantryPage, deliveries: [HouseholdPantryPage.Lot],
                           at now: Date = Date()) throws -> HouseholdReceiptAcquisition {
@@ -24,7 +34,7 @@ extension ReceiptImportDraft {
                 location = lot.location
             case .add:
                 delivery = nil
-                switch row.location { case .cupboard: location = .pantry; case .fridge: location = .fridge; case .freezer: location = .freezer }
+                location = row.location.householdReceiptLocation
             }
             let paid = try row.paidTotal(in: currency)
             return .init(ordinal: row.ordinal, original: row.original, foodName: row.name.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -120,7 +130,7 @@ struct HouseholdReceiptEntry: View {
         WorkingForm {
             Section(householdPantryText("Shared pantry destination")) {
                 Text(household).font(.headline)
-                Text(householdPantryText("Adults with pantry access can see the store, date, any receipt reference you enter and the selected food lines, including original wording, quantities, storage location and any prices you enter. The original file stays on this device."))
+                Text(householdPantryText("Adults with pantry access can see the store, date, receipt reference and selected lines, including quantities, storage and prices you enter. Printed prices in the original wording are visible even if you leave the paid total blank. The file stays on this device."))
             }
             if let reviewed {
                 Section(pantryText("Confirm receipt lines")) {
@@ -160,7 +170,9 @@ struct HouseholdReceiptEntry: View {
                 Text(pantryText("Select only food you received. Leave fees, discounts, nonfood and unreadable lines skipped."))
                 ForEach(displayed.lines) { row in
                     PantryReceiptLineEditor(line: captureDraftBinding(row, in: value.lines), lots: [], purchases: [], aliases: [],
-                        receiptLanguage: displayed.language, currency: displayed.currency, supportsPaidPrice: true, matchesCurrent: { model.permitsReceiptReview(page) },
+                        receiptLanguage: displayed.language, destinationTitle: householdPantryText("Shared pantry destination"),
+                        locationTitle: { pantryLocation($0.householdReceiptLocation.rawValue) },
+                        currency: displayed.currency, supportsPaidPrice: true, matchesCurrent: { model.permitsReceiptReview(page) },
                         verifyAlias: { _ in false }, householdDeliveries: deliveries, field: $field)
                 }
                 Button(pantryText("Review selected food")) {

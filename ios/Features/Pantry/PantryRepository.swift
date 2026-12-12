@@ -808,7 +808,7 @@ final class PantryRepository {
               draft.purchaseTimeZone == nil || draft.purchaseDay != nil,
               !draft.merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw PantryReceiptError.invalid }
         let selected = draft.selectedLines
-        guard (1...50).contains(selected.count), Set(selected.map(\.ordinal)).count == selected.count else { throw PantryReceiptError.selection }
+        guard (1...ReceiptImportDraft.selectionLimit).contains(selected.count), Set(selected.map(\.ordinal)).count == selected.count else { throw PantryReceiptError.selection }
         if let issue = draft.firstAmountCorrection { throw issue }
         var matched = Set<UUID>()
         for identity in draft.evidenceIdentities {

@@ -7,11 +7,19 @@ struct PantryMinimumsView: View {
     @Environment(\.pantryDigestAccess) private var currentAccess
     @EnvironmentObject private var pickup: PickupModel
     @ObservedObject private var store = PantryDigestStore.shared
-    @State private var selected: UUID?
+    // A change in another scene must never become the baseline of an open edit.
+    private struct Selection {
+        let foodID: UUID
+        let original: PantryStapleMinimum?
+    }
+    @State private var selection: Selection?
     @State private var amount = ""
     @State private var unit = UnitOfMeasure.count
     @State private var afterHolds = true
     @State private var error = false
+    @State private var choosingUnit = false
+    @State private var saving = false
+    @FocusState private var editingAmount: Bool
 
     private var access: PantryDigestAccess? {
         guard let currentAccess, currentAccess.scope == scope, currentAccess.authorized(),
@@ -41,52 +49,43 @@ struct PantryMinimumsView: View {
     var body: some View {
         WorkingForm {
             if let access, let snapshot = model.snapshot, let doc = try? store.document(scope) {
-                Section(pantryText("Set a minimum")) {
-                    Picker(pantryText("Food identity"), selection: $selected) {
-                        Text(pantryText("Choose a saved food")).tag(nil as UUID?)
-                        ForEach(products) { lot in
-                            Text(lot.name + " · " + String(lot.foodID.uuidString.suffix(8))).tag(Optional(lot.foodID))
-                        }
-                    }
-                    TextField(pantryText("Minimum amount"), text: $amount)
-                    Picker(pantryText("Unit"), selection: $unit) {
-                        ForEach(UnitOfMeasure.allCases, id: \.self) { Text(pantryUnit($0)).tag($0) }
-                    }
-                    Toggle(pantryText("Count only stock available after holds"), isOn: $afterHolds)
-                    Button(pantryText("Save minimum")) {
-                        guard let lot = products.first(where: { $0.foodID == selected }), let quantity else { return }
-                        let old = doc.minimums?.first { $0.foodID == lot.foodID }
-                        let next = PantryStapleMinimum(foodID: lot.foodID, anchorLotID: lot.id, target: quantity, afterHolds: afterHolds)
-                        Task {
-                            do {
-                                try await model.verifyDigestLot(lot, origin: scope.origin, inventoryRevision: snapshot.state.revision)
-                                try store.updateMinimum(old, next: next, foodID: lot.foodID, access: access)
-                                selected = nil; amount = ""; error = false
-                            } catch { self.error = true }
-                        }
-                    }.disabled(!model.canEdit || selected == nil || quantity.map { $0.amount > .zero } != true)
+                let foods = products
+                if foods.isEmpty {
+                    Text(pantryText("Add food to My Pantry before setting a minimum."))
+                        .fixedSize(horizontal: false, vertical: true).pantryPaper()
+                } else {
+                    minimumEntry(foods, snapshot: snapshot, doc: doc, access: access)
                 }
                 let unresolved = unresolvedProducts(in: snapshot)
                 let placed = PantryPlacedProductLinks(journeys: pickup.journeys)
                 ForEach(doc.minimums ?? []) { target in
-                    if let lot = products.first(where: { $0.foodID == target.foodID }) {
+                    if let lot = foods.first(where: { $0.foodID == target.foodID }) {
                         let link = target.productLink(in: scope)
                         let linked = placed.byProduct[link] ?? []
                         let uncertain = placed.uncertain.contains(link) || !unresolved.isDisjoint(with: linked.union([target.foodID]))
                         let missing = uncertain ? nil : try? target.shortfall(lots: snapshot.lots, projection: snapshot.availability, linkedLineIDs: linked)
                         let incoming = placed.uncertain.contains(link) ? nil : try? target.incoming(pickup.journeys, linkedLineIDs: linked)
                         let shopping = target.proposal(shortfall: missing, incoming: incoming)
-                        Section(lot.name) {
+                        Section {
                             LabeledContent(pantryText(target.afterHolds ? "Minimum available after holds" : "Minimum total on hand"),
-                                           value: pantryQuantity(target.target))
-                            LabeledContent(pantryText("Confirmed incoming from linked orders"), value: pantryQuantity(incoming))
+                                           value: pantryBatchQuantity(target.target))
+                                .monospacedDigit()
+                            LabeledContent(pantryText("Confirmed incoming from linked orders"), value: pantryBatchQuantity(incoming))
+                                .monospacedDigit()
                             if pickup.journeys.contains(where: { $0.closedAt == nil && $0.pickup != nil }) {
                                 Text(pantryText("Check older or unlinked orders separately.")).font(.footnote)
                             }
                             if let shopping {
-                                LabeledContent(pantryText("Amount to review for shopping"), value: pantryQuantity(shopping))
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(pantryText("Amount to review for shopping")).font(.subheadline)
+                                    Text(pantryBatchQuantity(shopping)).font(.title2.weight(.semibold)).monospacedDigit()
+                                }
+                                .foregroundStyle(Theme.onSelection)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                                .background(Theme.selection, in: RoundedRectangle(cornerRadius: 12))
+                                .accessibilityElement(children: .combine)
                             } else {
-                                Text(pantryText("Check the amount before choosing a shopping quantity."))
+                                Text(pantryText("Check the amount before choosing a shopping quantity.")).foregroundStyle(Theme.warning)
                             }
                             if shopping?.amount != .zero {
                                 PantryRestockActions(model: model, lot: lot, sourceCurrent: {
@@ -98,25 +97,107 @@ struct PantryMinimumsView: View {
                                         self.unresolvedProducts(in: snapshot) == unresolved
                                 }, suggestedAmount: shopping, productLink: link, showCheckDates: false)
                             }
-                            Button(pantryText("Remove minimum")) {
-                                do { try store.updateMinimum(target, next: nil, foodID: target.foodID, access: access) }
-                                catch { self.error = true }
+                            Button(pantryText("Remove minimum"), role: .destructive) {
+                                do {
+                                    try store.updateMinimum(target, next: nil, foodID: target.foodID, access: access)
+                                    if selection?.foodID == target.foodID { selection = nil; amount = "" }
+                                    error = false
+                                } catch { self.error = true }
                             }
+                            .disabled(saving)
+                        } header: {
+                            Text(verbatim: lot.name).marketJournalTitle(.title3)
                         }
                     }
                 }
-                if error { Text(pantryText("Food or reservations changed. Refresh and review again before saving.")) }
+                if error { Text(pantryText("Food or reservations changed. Refresh and review again before saving.")).foregroundStyle(Theme.warning) }
             } else { Text(pantryText("Unlock the authorized private workspace to view pantry food.")) }
         }
-        .onChange(of: selected) { _, id in
-            guard let id, let lot = products.first(where: { $0.foodID == id }), let access,
-                  let doc = try? store.document(access.scope) else { return }
-            let saved = doc.minimums?.first { $0.foodID == id }
-            unit = saved?.target.unit ?? lot.unit
-            afterHolds = saved?.afterHolds ?? true
-            amount = saved?.target.amount.description ?? ""
-        }
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle(pantryText("Staple minimums")).privacySensitive()
+    }
+
+    private func minimumEntry(_ foods: [InventoryLot], snapshot: PantryRepository.Snapshot,
+                              doc: PantryDigestDocument, access: PantryDigestAccess) -> some View {
+        let names = Dictionary(grouping: foods) { $0.name.lowercased() }
+        let food = foods.first { $0.foodID == selection?.foodID }
+        let saved = doc.minimums?.first { $0.foodID == selection?.foodID }
+        let stale = selection?.original != saved
+        let choice = Binding<UUID?>(get: { selection?.foodID }, set: { id in
+            editingAmount = false
+            error = false
+            guard let lot = foods.first(where: { $0.foodID == id }) else {
+                selection = nil
+                amount = ""
+                return
+            }
+            let original = doc.minimums?.first { $0.foodID == lot.foodID }
+            selection = Selection(foodID: lot.foodID, original: original)
+            unit = original?.target.unit ?? lot.unit
+            afterHolds = original?.afterHolds ?? true
+            amount = original.map { pantryBatchAmount($0.target.amount) } ?? ""
+        })
+        let valid = quantity.map { $0.amount > .zero } == true
+        return Section {
+            Picker(pantryText("Food identity"), selection: choice) {
+                Text(pantryText("Choose a saved food")).tag(nil as UUID?)
+                ForEach(foods) { lot in
+                    let duplicate = names[lot.name.lowercased(), default: []].count > 1
+                    Text(verbatim: duplicate ? lot.name + " · " + String(lot.foodID.uuidString.suffix(8)) : lot.name)
+                        .tag(Optional(lot.foodID))
+                }
+            }
+            if let food, let selection {
+                if stale {
+                    Text(pantryText("This minimum changed while you were editing.")).foregroundStyle(Theme.warning)
+                    Button(pantryText("Reload minimum")) { choice.wrappedValue = food.foodID }
+                }
+                WorkingField(pantryText("Minimum amount"), onTitleTap: { editingAmount = true }) {
+                    TextField(pantryText("Minimum amount"), text: $amount, prompt: Text(""))
+                        .keyboardType(.numbersAndPunctuation).focused($editingAmount)
+                        .submitLabel(.done).textFieldStyle(WorkingInputStyle()).monospacedDigit()
+                }
+                if !amount.isEmpty && !valid {
+                    Text(pantryText("Enter an amount greater than zero, like 2 or 1/2."))
+                        .font(.subheadline).foregroundStyle(Theme.warning)
+                }
+                PantryUnitPicker(selection: unit, id: "pantry.minimum.unit") {
+                    editingAmount = false
+                    choosingUnit = true
+                }
+                .sheet(isPresented: $choosingUnit) {
+                    NavigationStack {
+                        PantryUnitChoices(selection: $unit)
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button(pantryText("Cancel")) { choosingUnit = false }
+                                }
+                            }
+                    }
+                }
+                Toggle(pantryText("Count only stock available after holds"), isOn: $afterHolds)
+                Button(pantryText("Save minimum")) {
+                    guard !saving, !stale, let quantity, valid else { return }
+                    editingAmount = false
+                    saving = true
+                    let old = selection.original
+                    let next = PantryStapleMinimum(foodID: food.foodID, anchorLotID: food.id, target: quantity, afterHolds: afterHolds)
+                    Task {
+                        defer { saving = false }
+                        do {
+                            try await model.verifyDigestLot(food, origin: scope.origin, inventoryRevision: snapshot.state.revision)
+                            try store.updateMinimum(old, next: next, foodID: food.foodID, access: access)
+                            self.selection = nil; amount = ""; error = false
+                        } catch { self.error = true }
+                    }
+                }
+                .buttonStyle(PrimaryAction())
+                .disabled(!model.canEdit || !valid || stale)
+            }
+        } header: {
+            Text(pantryText("Set a minimum")).marketJournalTitle(.title3)
+        }
+        .disabled(saving)
     }
 }
 
@@ -130,6 +211,7 @@ struct PantryStandingChecksView: View {
     @State private var name = ""
     @State private var weeks = 1
     @State private var first = Date()
+    @FocusState private var editingName: Bool
     @State private var busy = false
     @State private var error = false
 
@@ -142,23 +224,34 @@ struct PantryStandingChecksView: View {
         TimelineView(.periodic(from: .now, by: 60)) { clock in
             WorkingForm {
                 if let access, let doc = try? store.document(scope) {
-                    Section(pantryText("Schedule a stock check")) {
-                        TextField(pantryText("Food name"), text: $name)
-                            .accessibilityIdentifier("pantry.standing.name")
+                    Section {
+                        WorkingField(pantryText("Food name"), onTitleTap: { editingName = true }) {
+                            TextField(pantryText("Food name"), text: $name, prompt: Text(""))
+                                .textFieldStyle(WorkingInputStyle()).focused($editingName)
+                                .submitLabel(.done)
+                                .accessibilityIdentifier("pantry.standing.name")
+                        }
                         DatePicker(pantryText("First check"), selection: $first, displayedComponents: .date)
                         Stepper(weeks == 1 ? pantryText("Every week") : pantryFormat("Every %lld weeks", Int64(weeks)), value: $weeks, in: 1...12)
+                            .monospacedDigit()
                         Button(pantryText("Save stock check")) {
+                            editingName = false
                             do {
                                 let day = try MealDay(date: first, timeZoneIdentifier: TimeZone.current.identifier)
                                 let check = try PantryStandingCheck(name: name, weeks: weeks, first: day)
                                 try store.updateStandingCheck(nil, next: check, access: access)
                                 name = ""; error = false
                             } catch { self.error = true }
-                        }.disabled(PantryRestockReview.foodName(name).isEmpty)
+                        }
+                        .buttonStyle(PrimaryAction())
+                        .disabled(PantryRestockReview.foodName(name).isEmpty)
+                    } header: {
+                        Text(pantryText("Schedule a stock check")).marketJournalTitle(.title3)
                     }
                     ForEach((doc.standingChecks ?? []).sorted { ($0.next.iso8601, $0.name) < ($1.next.iso8601, $1.name) }) { check in
-                        Section(check.name) {
-                            LabeledContent(pantryText("Next check"), value: check.next.iso8601 + " · " + check.next.timeZoneIdentifier)
+                        Section {
+                            PantryRouteLabel(pantryText(check.due(at: clock.date) ? "Check now" : "Next check"),
+                                             detail: dinnerDay(check.next), systemImage: "calendar.badge.clock")
                             if let last = check.lastAnswer {
                                 let answer = switch last {
                                 case .have: pantryText("Already have it")
@@ -170,12 +263,15 @@ struct PantryStandingChecksView: View {
                             }
                             if check.due(at: clock.date) {
                                 if check.adding == nil {
-                                    Button(pantryText("Already have it")) { answer(check, .have, access) }
+                                    Button { answer(check, .have, access) } label: {
+                                        Label(pantryText("Already have it"), systemImage: "checkmark.circle")
+                                    }
                                     Button(pantryText("Skip this time")) { answer(check, .skipped, access) }
                                 }
                                 if let destination = destination(for: check) {
                                     let title = ledger.workspace.shops.first { $0.id == destination.shop }?.title ?? ledgerText("Pickup")
                                     Button(pantryFormat("Add to this trip: %@", title)) { add(check, to: destination, access: access) }
+                                        .buttonStyle(PrimaryAction())
                                         .accessibilityIdentifier("pantry.standing.add")
                                 } else {
                                     Text(pantryText("Choose an open shopping list to review this item."))
@@ -185,11 +281,13 @@ struct PantryStandingChecksView: View {
                                 do { try store.updateStandingCheck(check, next: nil, access: access); error = false }
                                 catch { self.error = true }
                             }.disabled(busy || ledger.hasPendingSave || ledger.saving)
+                        } header: {
+                            Text(verbatim: check.name).marketJournalTitle(.title3)
                         }
                     }
-                    if error { Text(pantryText("The stock check changed. Review it and try again.")) }
+                    if error { Text(pantryText("The stock check changed. Review it and try again.")).foregroundStyle(Theme.warning) }
                 } else { Text(pantryText("Unlock the authorized private workspace to view pantry food.")) }
-            }.disabled(busy)
+            }.disabled(busy).scrollDismissesKeyboard(.interactively)
         }.navigationTitle(pantryText("Standing stock checks")).privacySensitive()
     }
 

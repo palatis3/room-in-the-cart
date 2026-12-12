@@ -1066,8 +1066,12 @@ import XCTest
         reveal(latest)
         XCTAssertEqual(latest.label, "Revisar los datos del paquete")
         XCTAssertGreaterThanOrEqual(latest.frame.height, 44)
-        XCTAssertEqual(app.buttons["productBatch.live"].label, "Escanear el siguiente código")
+        let scanNext = app.buttons["productBatch.live"]
+        XCTAssertEqual(scanNext.label, "Escanear el siguiente código")
         capture("Scanner intake - es-MX AX5 - latest product")
+        reveal(scanNext, requiredHit: CGVector(dx: 0.5, dy: 0.5))
+        XCTAssertTrue(scanNext.isHittable)
+        XCTAssertGreaterThanOrEqual(scanNext.frame.height, 44)
         tap(latest)
         enableSwitch("productBatch.oneUnknown")
         tap(app.buttons["productBatch.finishEditing"])
@@ -1427,6 +1431,64 @@ import XCTest
         XCTAssertTrue(description.contains("Freezer"))
         XCTAssertLessThan(readout.frame.height, 250)
         capture("AX5 pantry reviewed location")
+    }
+
+    func testPantrySearchPreservesTheQueryAcrossLocationsAndOpensTheExactBatch() {
+        launch(reset: true)
+        tap(app.pantryTab)
+        let first = app.buttons["pantry.setup.firstFood"]
+        XCTAssertTrue(first.waitForExistence(timeout: 12))
+        capture("Pantry first visit")
+        for (index, item) in ["Green beans", "Brown rice"].enumerated() {
+            tap(index == 0 ? first : app.buttons["pantry.add"])
+            let food = app.textFields["pantry.foodName"]
+            XCTAssertTrue(food.wait(for: \.isHittable, toEqual: true, timeout: 12))
+            fill(item, into: "pantry.foodName", control: food)
+            if index == 0 {
+                let addOne = app.buttons["pantry.addOne"]
+                tap(addOne)
+                tap(addOne)
+                XCTAssertEqual(app.textFields["pantry.amount"].value as? String, "2")
+            }
+            app.choosePantryPlace(index == 0 ? "fridge" : "cupboard")
+            if index == 0 { capture("Pantry food entry") }
+            tap(app.buttons["pantry.review"])
+            let confirm = app.buttons["pantry.confirm"]
+            XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+            if index == 0 { capture("Pantry food review") }
+            tap(confirm)
+            XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
+        }
+
+        let search = app.textFields["pantry.search"]
+        reveal(search, initiallyUpward: false)
+        capture("Pantry two locations")
+        tap(app.buttons["pantry.locationFilter"])
+        tap(app.buttons["Fridge"])
+        tap(search)
+        search.typeText("rice\n")
+        let widen = app.buttons["pantry.search.allLocations"]
+        XCTAssertTrue(widen.waitForExistence(timeout: 8))
+        let count = app.staticTexts["pantry.resultCount"]
+        XCTAssertEqual(count.label, "0 batches")
+        capture("Pantry expand search")
+        tap(widen)
+        XCTAssertEqual(search.value as? String, "rice")
+        let lots = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pantry.lot."))
+        let rice = lots.matching(NSPredicate(format: "label CONTAINS %@", "Brown rice")).firstMatch
+        XCTAssertTrue(rice.waitForExistence(timeout: 8))
+        XCTAssertEqual(lots.count, 1)
+        XCTAssertEqual(count.label, "1 batch")
+        XCTAssertTrue(rice.label.localizedCaseInsensitiveContains("amount unknown"))
+        capture("Pantry search result")
+        tap(rice)
+        let detail = app.navigationBars["Brown rice"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 8))
+        capture("Pantry batch details")
+        tap(detail.buttons.firstMatch)
+        tap(app.buttons["pantry.search.clear"])
+        XCTAssertTrue(lots.matching(NSPredicate(format: "label CONTAINS %@", "Green beans")).firstMatch.waitForExistence(timeout: 8))
+        XCTAssertEqual(app.buttons["pantry.locationFilter"].value as? String, "All locations")
     }
 
     func testPrivatePantryFromEmptyShopSavesFoodAndReopensAfterRelaunch() throws {

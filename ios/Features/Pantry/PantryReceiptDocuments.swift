@@ -113,7 +113,10 @@ struct PantryReceiptDocuments: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("receipt.document.heading")
             }
-            if let error { Text(error).accessibilityFocused($statusFocused).accessibilityIdentifier("receipt.document.status") }
+            if let error {
+                Text(error).foregroundStyle(Theme.warning)
+                    .accessibilityFocused($statusFocused).accessibilityIdentifier("receipt.document.status")
+            }
             if job != nil {
                 ProgressView(pantryText("Reading receipt on this device"))
                 Button(pantryText("Cancel reading")) {
@@ -231,6 +234,7 @@ struct PantryReceiptDocuments: View {
                     } else { documentKindPicker }
                     Text(reviewsEvidenceOnly ? putawayText("Choose the printed lines to keep as evidence. Next you’ll decide what happened to each item.")
                          : pantryText("Select food lines and the printed purchase date to review. You will confirm received and usable quantities separately."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 let unclear = ReceiptUnclearLineQueue(document: document, omitting: omittedLines)
                 if reviewsPrivateReceipt, let unclear {
@@ -244,7 +248,7 @@ struct PantryReceiptDocuments: View {
                     }.accessibilityIdentifier("receipt.unclear.start")
                 }
                 ForEach(document.pages) { page in
-                    Section(pantryFormat("Page %@", page.id.formatted())) {
+                    Section {
                         if page.skipped == .pixels { Text(pantryText("This page exceeds 25 megapixels. Choose a smaller image to review it.")) }
                         else if page.skipped == .lineLimit { Text(putawayText("This page exceeds the line limit. You can type the receipt lines instead.")) }
                         else if page.lines.isEmpty { Text(pantryText("No readable lines on this page. You can type them in the receipt scanner.")) }
@@ -288,15 +292,17 @@ struct PantryReceiptDocuments: View {
                             } label: { Text(title) }
                             .disclosureGroupStyle(LabeledFormDisclosureStyle(label: title, identifier: "receipt.document.details.\(page.id)"))
                         }
+                    } header: {
+                        Text(pantryFormat("Page %@", page.id.formatted())).marketJournalTitle(.title3)
                     }
                 }
                 Section {
                     if reviewsEvidenceOnly {
-                        Text(SavedReceiptDraft.Payload.lines(sourceDraft(document)).resumeProgress)
-                            .font(.subheadline.weight(.semibold))
-                            .accessibilityIdentifier("receipt.document.selectedCount")
-                        Text(putawayText("Only the printed lines you choose are brought into the next review. Choose there which items to keep on the receipt or add to Pantry."))
-                            .font(.footnote).foregroundStyle(Theme.secondary)
+                        // Count the shopper's selections just as the draft does. Linked amounts accompany their items.
+                        let available = document.pages.reduce(0) { $0 + $1.lines.count } - omittedLines.count
+                        ReceiptSelectionSummary(selected: selection.count, total: available,
+                            detail: putawayText("Only the printed lines you choose are brought into the next review. Choose there which items to keep on the receipt or add to Pantry."),
+                            identifier: "receipt.document.selectedCount")
                     }
                     if openedShare != nil {
                         Text(reviewsEvidenceOnly ? putawayText("Saving the reviewed receipt removes this staged file. Keep the original for any other lines.")
@@ -356,8 +362,10 @@ struct PantryReceiptDocuments: View {
                         }
                     }
                 }
-                Button(pantryText("Choose a receipt from Files")) { picking = true }
-                    .buttonStyle(PrimaryAction())
+                Button { picking = true } label: {
+                    Label(pantryText("Choose a receipt from Files"), systemImage: "folder")
+                }
+                .buttonStyle(PrimaryAction())
                 PhotosPicker(selection: $photo, matching: .images, preferredItemEncoding: .current) {
                     JournalActionLabel(pantryText("Choose a receipt from Photos"), systemImage: "photo")
                 }
@@ -366,6 +374,8 @@ struct PantryReceiptDocuments: View {
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 Text(pantryText("Use a PDF, JPEG, PNG, HEIC photo or UTF-8 or UTF-16 text file up to 10 MB. PDFs can have up to 20 pages."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .privacySensitive()
@@ -557,10 +567,12 @@ struct PantryReceiptDocuments: View {
                 } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(verbatim: line.text)
-                            .font(.system(.body, design: .monospaced))
+                            .font(.system(.body, design: .monospaced, weight: selection.contains(position) || attached ? .semibold : .regular))
                             .foregroundStyle(Theme.ink)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Image(systemName: "text.magnifyingglass").accessibilityHidden(true)
+                        Image(systemName: "text.magnifyingglass").foregroundStyle(Theme.action).accessibilityHidden(true)
                     }
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -871,8 +883,12 @@ struct ReceiptPrintedLineInspector: View {
         WorkingForm {
             Section {
                 if let queue {
-                    Text(queueProgress(queue))
-                        .font(.headline).accessibilityAddTraits(.isHeader).accessibilityIdentifier("receipt.unclear.progress")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(queueProgress(queue))
+                            .marketJournalTitle(.title3).monospacedDigit().accessibilityIdentifier("receipt.unclear.progress")
+                        ProgressView(value: Double(queue.index + 1), total: Double(queue.positions.count))
+                            .tint(Theme.action).accessibilityHidden(true)
+                    }
                 }
                 ReceiptPaperLine(wording: selected.text, provenance: coordinates, title: pantryText("Selected printed line"))
                 if selected.uncertain {

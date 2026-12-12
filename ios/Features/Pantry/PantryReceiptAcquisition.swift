@@ -4,6 +4,8 @@ import Foundation
 import LocalStore
 
 struct ReceiptImportDraft: Equatable {
+    static let selectionLimit = 50
+
     enum Treatment: Hashable, Codable {
         case skip, receiptOnly, add, keptSome, eaten, missing, chargeOrReturn, link(UUID)
 
@@ -189,6 +191,11 @@ struct ReceiptImportDraft: Equatable {
 
     var stockLines: [Line] { lines.filter { $0.treatment.recordsStock } }
 
+    var firstUncheckedPack: Line? {
+        guard tracksPutaway else { return nil }
+        return stockLines.first { $0.needsPackReview && !$0.checkedPack }
+    }
+
     mutating func usePrintedPaidTotal() {
         guard tracksPutaway, permitsReceiptTotal, receiptTotal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let printedPaidTotal, PrintedCurrencyEvidence(printedPaidTotal.wording).permits(currency) else { return }
@@ -200,7 +207,7 @@ struct ReceiptImportDraft: Equatable {
               purchaseTimeZone == nil || purchaseDay != nil,
               !cleaned(merchant).isEmpty else { throw PantryReceiptError.invalid }
         let selected = stockLines
-        guard (1...50).contains(selectedLines.count) else { throw PantryReceiptError.selection }
+        guard (1...Self.selectionLimit).contains(selectedLines.count) else { throw PantryReceiptError.selection }
         return try selected.map { row in
             guard let received = try ComparisonModel.quantity(row.received, row.unit),
                   let usable = try ComparisonModel.quantity(row.usable, row.unit) else { throw PantryReceiptError.invalid }

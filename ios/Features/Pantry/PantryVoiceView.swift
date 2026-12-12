@@ -140,7 +140,7 @@ struct VoicePantryRow {
     @State private var working = false
     @State private var message: String?
     @AccessibilityFocusState private var entryFeedbackFocused: Bool
-    private enum ReviewFocus: Hashable { case summary(Int), choice(Int) }
+    private enum ReviewFocus: Hashable { case summary(Int), choice(Int), progress(Int) }
     @AccessibilityFocusState private var reviewFocus: ReviewFocus?
     @State private var returningToChoices = false
 
@@ -178,7 +178,7 @@ struct VoicePantryRow {
 
     var body: some View {
         ScrollViewReader { scroll in
-            voiceForm
+            voiceForm(scroll)
                 .task(id: stage) {
                     if stage == .review {
                         await Task.yield()
@@ -188,7 +188,7 @@ struct VoicePantryRow {
                         returningToChoices = false
                         await Task.yield()
                         guard !Task.isCancelled, authorized, !rows.isEmpty else { return }
-                        reviewFocus = .choice(0)
+                        reviewFocus = rows.count > 1 ? .progress(0) : .choice(0)
                     }
                 }
                 .task(id: token) {
@@ -225,7 +225,106 @@ struct VoicePantryRow {
 
     private var largeTextEntryFocused: Bool { editing && typeSize.isAccessibilitySize }
 
-    private var voiceForm: some View {
+    private var entrySection: some View {
+        Section {
+            if !largeTextEntryFocused {
+                HStack(spacing: 12) {
+                    Text(pantryText("What changed in your pantry?"))
+                        .marketJournalTitle(typeSize.isAccessibilitySize ? .title2 : .title)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if !typeSize.isAccessibilitySize {
+                        PantryPear(pose: .welcome, size: 58)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .padding(.top, 4)
+                .listRowSeparator(.hidden, edges: .bottom)
+            }
+            if let message {
+                Label(message, systemImage: "exclamationmark.circle")
+                    .foregroundStyle(Theme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(message))
+                    .accessibilityAddTraits(.isStaticText)
+                    .accessibilityFocused($entryFeedbackFocused)
+                    .accessibilityIdentifier("pantry.voiceStatus")
+                    .id("pantry.entryFeedback")
+            }
+            let prompt = pantryText("What did you use, or what would you like to check?")
+            let visiblePrompt = largeTextEntryFocused ? pantryText("Type here") : prompt
+            let editor = TextField(prompt, text: Binding(get: { draft }, set: { text in
+                guard stage == .entry, draft != text else { return }
+                draft = text
+                resetReview()
+            }), prompt: Text(verbatim: visiblePrompt).foregroundColor(Theme.secondary), axis: .vertical)
+                .focused($focusedEditor, equals: .entry)
+                .accessibilityLabel(prompt)
+                .accessibilityIdentifier("pantry.voiceText")
+                .disabled(working || !model.canEdit)
+            Group {
+                if typeSize.isAccessibilitySize {
+                    // Keep the native editor fully above the keyboard, including at AX5.
+                    editor.lineLimit(2...(largeTextEntryFocused ? 2 : 6))
+                        .padding(12)
+                        .modifier(WorkingInputBorder(isFocused: focusedEditor == .entry))
+                } else {
+                    editor.lineLimit(3...6)
+                        .font(.body)
+                        .lineSpacing(4)
+                        .pantryPaper()
+                        .contentShape(Rectangle())
+                        .simultaneousGesture(TapGesture().onEnded { focusedEditor = .entry })
+                        .overlay {
+                            if focusedEditor == .entry {
+                                RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.focus, lineWidth: 2)
+                                    .allowsHitTesting(false).accessibilityHidden(true)
+                            }
+                        }
+                }
+            }
+            .id("pantry.entryEditor")
+            if draft.isEmpty && !editing {
+                let example = pantryText("I have about half a bottle of ketchup left")
+                Button {
+                    draft = example
+                    focusedEditor = .entry
+                } label: {
+                    Label(pantryFormat("Try “%@”", example), systemImage: "text.quote")
+                        .font(.subheadline.weight(.medium))
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .disabled(working || !model.canEdit)
+                .accessibilityIdentifier("pantry.voiceExample")
+            }
+        } footer: {
+            Label(pantryText("Private · On this iPhone"), systemImage: "lock")
+        }
+    }
+
+    private var voiceEntry: some View {
+        let input = PantryVoiceInput(voice: voice, authorized: { canRetainDictation }) { spoken in
+            guard authorized, model.canEdit, !working, basis == nil else { return }
+            draft = draft.isEmpty ? spoken : draft + " " + spoken
+            resetReview()
+        }
+        return Group {
+            if voice.capture == nil && draft.isEmpty {
+                input.buttonStyle(PrimaryAction())
+            } else {
+                input
+            }
+            if !editing && !draft.isEmpty {
+                reviewWordsButton().buttonStyle(PrimaryAction())
+            }
+        }
+    }
+
+    private func voiceForm(_ scroll: ScrollViewProxy) -> some View {
         WorkingForm {
             if !boundScope {
                 if previouslyOpened {
@@ -256,68 +355,11 @@ struct VoicePantryRow {
             } else if let saved {
                 savedSection(saved)
             } else {
-                if startingLot == nil && stage == .entry {
-                    Section {
-                        if !largeTextEntryFocused {
-                            Text(pantryText("What changed in your pantry?"))
-                                .marketJournalTitle()
-                        }
-                        if let message {
-                            Label(message, systemImage: "exclamationmark.circle")
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityElement(children: .ignore)
-                                .accessibilityLabel(Text(message))
-                                .accessibilityAddTraits(.isStaticText)
-                                .accessibilityFocused($entryFeedbackFocused)
-                                .accessibilityIdentifier("pantry.voiceStatus")
-                                .id("pantry.entryFeedback")
-                        }
-                        let prompt = pantryText("What did you use, or what would you like to check?")
-                        let visiblePrompt = largeTextEntryFocused ? pantryText("Type here") : prompt
-                        TextField(prompt, text: Binding(get: { draft }, set: { text in
-                            guard stage == .entry, draft != text else { return }
-                            draft = text
-                            resetReview()
-                        }), prompt: Text(verbatim: visiblePrompt).foregroundColor(Theme.secondary), axis: .vertical)
-                            // Leave the entire native editor above the keyboard actions so
-                            // its internal scrolling can follow the actual insertion point.
-                            .lineLimit(2...(largeTextEntryFocused ? 2 : 6))
-                            .padding(12)
-                            .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 10))
-                            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.controlEdge) }
-                            .focused($focusedEditor, equals: .entry)
-                            .accessibilityLabel(prompt)
-                            .accessibilityIdentifier("pantry.voiceText")
-                            .disabled(working || !model.canEdit)
-                            .id("pantry.entryEditor")
-                        if draft.isEmpty && !editing {
-                            let example = pantryText("I have about half a bottle of ketchup left")
-                            Button {
-                                draft = example
-                                focusedEditor = .entry
-                            } label: {
-                                Label(pantryFormat("Try “%@”", example), systemImage: "text.quote")
-                                    .multilineTextAlignment(.leading)
-                                    .frame(minHeight: 44)
-                            }
-                            .disabled(working || !model.canEdit)
-                            .accessibilityIdentifier("pantry.voiceExample")
-                        }
-                    } footer: {
-                        Label(pantryText("Private · On this iPhone"), systemImage: "lock")
-                    }
-                }
                 if basis == nil, startingLot != nil {
                     Text(pantryText("This batch changed. Return to My Pantry and review it again."))
                 } else if basis == nil {
-                    PantryVoiceInput(voice: voice, authorized: { canRetainDictation }) { spoken in
-                        guard authorized, model.canEdit, !working, basis == nil else { return }
-                        draft = draft.isEmpty ? spoken : draft + " " + spoken
-                        resetReview()
-                    }
-                    if !editing {
-                        reviewWordsButton().buttonStyle(PrimaryAction())
-                    }
+                    entrySection
+                    voiceEntry
                 } else if let balanceFood {
                     balanceSection(balanceFood)
                 } else if let review {
@@ -338,6 +380,26 @@ struct VoicePantryRow {
                         Text(pantryText("No pantry changes selected."))
                             .accessibilityIdentifier("pantry.voiceStatus")
                     } else if !rows.contains(where: \.needsContainerDecision) {
+                        if rows.count > 1, remainingReply == nil,
+                           let index = rows.firstIndex(where: { $0.mode != .skip && $0.selection == nil }) {
+                            let food = rows[index].food
+                            let destination = [(index + 1).formatted(), food].filter { !$0.isEmpty }.joined(separator: " · ")
+                            Button {
+                                focusedEditor = nil
+                                let current = token
+                                scroll.scrollTo(index, anchor: .top)
+                                Task { @MainActor in
+                                    await Task.yield()
+                                    guard authorized, stage == .choices, token == current, rows.indices.contains(index) else { return }
+                                    reviewFocus = .progress(index)
+                                }
+                            } label: {
+                                Label(pantryFormat("Check food %@", destination), systemImage: "arrow.up.circle")
+                                    .frame(minHeight: 44)
+                            }
+                            .disabled(working || !model.canEdit)
+                            .accessibilityIdentifier("pantry.voiceNextIncomplete")
+                        }
                         Button(pantryText(confirmsSingleUse ? "Record one use" : "Preview pantry changes")) {
                             Task { await prepare(confirmUse: confirmsSingleUse) }
                         }.buttonStyle(PrimaryAction())
@@ -590,6 +652,25 @@ struct VoicePantryRow {
         let unmatched = !unnamed && suggestions.isEmpty && !lots.isEmpty
         let candidates = row.showsAllLots || unnamed ? lots : suggestions
         return Section {
+            if rows.count > 1 {
+                HStack(spacing: 10) {
+                    let position = pantryFormat("Food %1$@ of %2$@", (index + 1).formatted(), rows.count.formatted())
+                    Text(verbatim: [position, row.food].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.subheadline.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(Theme.secondary)
+                    Spacer(minLength: 0)
+                    if !typeSize.isAccessibilitySize {
+                        ProgressView(value: Double(index + 1), total: Double(rows.count))
+                            .tint(Theme.action).frame(maxWidth: 96).accessibilityHidden(true)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("pantry.voiceProgress.\(index)")
+                .accessibilityFocused($reviewFocus, equals: .progress(index))
+                .listRowSeparator(.hidden, edges: .bottom)
+                .id(index)
+            }
             if let startingLot {
                 batchHeading(startingLot)
                     .accessibilityFocused($reviewFocus, equals: .choice(index))
@@ -618,7 +699,7 @@ struct VoicePantryRow {
                     }
                     .contentShape(Rectangle())
                 }
-                .accessibilityLabel(selected.map(lotLabel) ?? pantryText("Choose a batch"))
+                .accessibilityLabel(selected.map(lotLabel) ?? (unnamed ? pantryText("Choose a batch") : pantryFormat("Which %@?", row.food)))
                 .accessibilityIdentifier("pantry.voiceLot.\(index)")
                 .accessibilityFocused($reviewFocus, equals: .choice(index))
             }
@@ -641,6 +722,8 @@ struct VoicePantryRow {
         if row.mode == .amount {
             WorkingField(pantryText("Amount used")) {
                 TextField(pantryText("Amount used"), text: Binding(get: { row.amount }, set: { text in change(index) { $0.amount = text } }))
+                    .textFieldStyle(WorkingInputStyle())
+                    .monospacedDigit()
                     .focused($focusedEditor, equals: .amount(index)).accessibilityIdentifier("pantry.voiceAmount.\(index)")
             }.id(Editor.amount(index))
             let unitTitle = pantryText("Unit")
@@ -678,7 +761,7 @@ struct VoicePantryRow {
                 .disabled(lot == nil)
                 .accessibilityIdentifier("pantry.voicePreviewContainerUse")
             } else {
-                Text(pantryText("How much is left?")).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Text(pantryText("How much is left?")).marketJournalTitle(.title3)
             }
         } else {
             let currentChoice = switch row.mode {
@@ -752,6 +835,7 @@ struct VoicePantryRow {
         if let reply = remainingReply, reply.rowIndex == index, currentReply(reply) {
             TextField(pantryText("How much is left in this batch?"),
                       text: Binding(get: { remainingReply?.text ?? "" }, set: { updateRemaining($0, reply: reply) }))
+                .textFieldStyle(WorkingInputStyle())
                 .focused($focusedEditor, equals: .remaining(index))
                 .accessibilityIdentifier("pantry.voiceRemainingText.\(index)")
             if let clarification = reply.clarification { Text(clarification) }
@@ -879,7 +963,8 @@ struct VoicePantryRow {
                             Text(pantryText("One use will be recorded")).font(.title3.weight(.semibold))
                             Text(pantryText("Amount remaining unknown"))
                         } else {
-                            Text(pantryCount(line.after, estimate: use?.remainingWording)).font(.title3.weight(.semibold))
+                            Text(pantryCount(line.after, estimate: use?.remainingWording))
+                                .font(.title2.weight(.semibold)).monospacedDigit()
                         }
                     }
                     .foregroundStyle(Theme.onSelection)
@@ -994,6 +1079,7 @@ struct VoicePantryRow {
         let lot = lots.first { $0.id == rows.first?.lotID }
         Section {
             Button(pantryText("Check recorded dates")) { Task { await readDate() } }
+                .buttonStyle(PrimaryAction())
                 .disabled(working || !model.canEdit || lot == nil || digestAccess == nil)
                 .accessibilityIdentifier("pantry.voiceDate")
             if digestAccess == nil { Text(pantryText("Date records are unavailable. Return to My Pantry and refresh.")) }

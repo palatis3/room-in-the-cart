@@ -277,9 +277,11 @@ struct ReceiptStartButton: View {
                                 Label(pantryText("Resume receipt draft"), systemImage: "lock.doc")
                                     .font(.headline).foregroundStyle(Theme.action)
                             }
-                            Text(verbatim: saved.stage).font(.subheadline.weight(.semibold))
-                            if !saved.name.isEmpty { Text(verbatim: saved.name).font(.body) }
-                            Text(verbatim: saved.progress).font(.subheadline).foregroundStyle(Theme.secondary)
+                            if !saved.name.isEmpty {
+                                Text(verbatim: saved.name).font(Theme.editorialFont(.headline)).foregroundStyle(Theme.ink)
+                            }
+                            Text(verbatim: saved.stage).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
+                            Text(verbatim: saved.progress).font(.footnote).monospacedDigit().foregroundStyle(Theme.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         if !typeSize.isAccessibilitySize {
@@ -288,8 +290,13 @@ struct ReceiptStartButton: View {
                     }
                     .multilineTextAlignment(.leading)
                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-                    .padding(12).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.controlEdge).allowsHitTesting(false) }
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.controlEdge)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
                     .contentShape(Rectangle())
                 }
                 .accessibilityIdentifier(identifier + ".resume")
@@ -314,11 +321,30 @@ struct ReceiptAddButton: View {
     @ObservedObject var model: PantryModel
     let identifier: String
     let open: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let title = pantryText("Add a receipt")
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         Button(action: open) {
-            JournalActionLabel(pantryText("Add a receipt"), systemImage: pantryReceiptSymbol)
+            HStack(spacing: 8) {
+                Image(systemName: pantryReceiptSymbol).accessibilityHidden(true)
+                Text(verbatim: title).fixedSize(horizontal: false, vertical: true)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(Theme.action)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(Theme.surface, in: shape)
+            .overlay {
+                shape.strokeBorder(Theme.controlEdge, lineWidth: contrast == .increased ? 2 : 1)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
         }
+        .accessibilityLabel(title)
         .disabled(!model.canEdit)
         .accessibilityIdentifier(identifier)
     }
@@ -356,13 +382,17 @@ struct PrivateReceiptDraftSave: View {
                     ? "Leaving keeps only the last saved draft. Update it to keep these changes."
                     : "There are changes since the last saved draft. Update it to keep them."
                 let matches = session.matchesLastSave(payload())
-                Text(pantryText(matches ? "Draft saved on this iPhone." : changedMessage))
-                    .accessibilityIdentifier("receipt.draft.saved")
-                if let saved = session.saved {
-                    Text(verbatim: matches ? saved.payload.resumeProgress : pantryFormat("Last saved: %@", saved.payload.resumeProgress))
-                        .font(.subheadline)
-                        .accessibilityIdentifier("receipt.draft.savedProgress")
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(pantryText(matches ? "Draft saved on this iPhone." : changedMessage))
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(matches ? Theme.action : Theme.warning)
+                        .accessibilityIdentifier("receipt.draft.saved")
+                    if let saved = session.saved {
+                        Text(verbatim: matches ? saved.payload.resumeProgress : pantryFormat("Last saved: %@", saved.payload.resumeProgress))
+                            .font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
+                            .accessibilityIdentifier("receipt.draft.savedProgress")
+                    }
                 }
+                .fixedSize(horizontal: false, vertical: true)
             } else if session.saved == nil {
                 Text(pantryText("Save a draft before leaving the app or locking this iPhone. Resume the saved text from Pantry or Receipt history."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -505,6 +535,7 @@ struct ReceiptSaveAndPauseButton: View {
                                             leave: leave).perform()
                 }
             }
+            .frame(minHeight: 44)
             .disabled(!session.ready || session.busy)
             .accessibilityIdentifier("receipt.draft.pause")
         }

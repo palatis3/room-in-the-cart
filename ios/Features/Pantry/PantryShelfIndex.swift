@@ -37,8 +37,18 @@ enum PantryShelfFilter: Hashable {
         }
     }
 
-    func groups(in lots: [InventoryLot]) -> [Group] {
-        let grouped = Dictionary(grouping: lots.filter(includes)) {
+    func groups(in lots: [InventoryLot], matching query: String = "") -> [Group] {
+        // Search only the authorized snapshot. Each term may match the food or
+        // the printed shelf path (e.g. "cafe top" or "peas freezer").
+        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        let matches = lots.filter { lot in
+            guard includes(lot) else { return false }
+            guard !terms.isEmpty else { return true }
+            let place = PantryPlace(location: lot.location, namedPlace: lot.namedPlace)
+            let label = [lot.name, place.path, pantryStorageTypeName(lot.location)].joined(separator: " ")
+            return terms.allSatisfy { label.localizedStandardContains($0) }
+        }
+        let grouped = Dictionary(grouping: matches) {
             PantryPlace(location: $0.location, namedPlace: $0.namedPlace)
         }
         return Self.physicalOrder.flatMap { type in
@@ -96,10 +106,15 @@ struct PantryShelfSelection: View {
             selected = value
             dismiss()
         } label: {
-            HStack {
-                Text(verbatim: value.title).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                switch value {
+                case .all: PantrySectionIcon("square.grid.2x2")
+                case .storage(let type): PantrySectionIcon(type.batchSymbol)
+                case .place: PantrySectionIcon("tag")
+                }
+                Text(verbatim: value.title).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                if selected == value { Image(systemName: "checkmark").accessibilityHidden(true) }
+                if selected == value { Image(systemName: "checkmark.circle.fill").accessibilityHidden(true) }
             }
             .frame(minHeight: 44).contentShape(Rectangle())
         }

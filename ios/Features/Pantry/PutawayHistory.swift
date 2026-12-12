@@ -14,6 +14,34 @@ func putawayActionTitle(_ count: Int) -> String {
     }
 }
 
+/// The same perforation separates the printed evidence from the shopper's notes.
+struct ReceiptPerforation: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        Canvas { context, size in
+            var line = Path()
+            line.move(to: CGPoint(x: 0, y: size.height / 2))
+            line.addLine(to: CGPoint(x: size.width, y: size.height / 2))
+            context.stroke(line, with: .color(contrast == .increased ? Theme.controlEdge : Theme.divider),
+                           style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+        }
+        .frame(height: 3)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+}
+
+extension View {
+    func receiptSlip() -> some View {
+        self.fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .padding(.bottom, 4)
+            .background(Theme.canvas, in: ReceiptPaperEdge())
+    }
+}
+
 /// Printed wording stays selectable and scales with Dynamic Type, including on long receipts.
 struct ReceiptPaperLine: View {
     let wording: String
@@ -25,31 +53,32 @@ struct ReceiptPaperLine: View {
         VStack(alignment: .leading, spacing: 6) {
             JournalSourceLabel(kind: sourceKind, title: title)
                 .font(.caption.weight(.semibold)).foregroundStyle(Theme.secondary)
+            ReceiptPerforation()
             Text(verbatim: wording)
-                .font(.system(.headline, design: .monospaced))
+                .font(.system(.body, design: .monospaced, weight: .medium))
                 .foregroundStyle(Theme.ink)
                 .textSelection(.enabled)
             if let provenance {
                 Text(verbatim: provenance).font(.caption).foregroundStyle(Theme.secondary)
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .padding(.bottom, 3)
-        .background(Theme.canvas, in: ReceiptPaperEdge())
+        .receiptSlip()
     }
 }
 
 private struct ReceiptPaperEdge: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        path.move(to: .zero)
+        path.move(to: rect.origin)
         path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - 2))
-        for x in stride(from: rect.maxX, to: rect.minX, by: -10) {
-            path.addLine(to: CGPoint(x: max(rect.minX, x - 5), y: rect.maxY))
-            path.addLine(to: CGPoint(x: max(rect.minX, x - 10), y: rect.maxY - 2))
+        let edge = rect.maxY - min(4, rect.height)
+        path.addLine(to: CGPoint(x: rect.maxX, y: edge))
+        let teeth = max(1, Int((rect.width / 10).rounded()))
+        let pitch = rect.width / CGFloat(teeth)
+        for index in 0..<teeth {
+            let start = rect.maxX - CGFloat(index) * pitch
+            path.addLine(to: CGPoint(x: start - pitch / 2, y: rect.maxY))
+            path.addLine(to: CGPoint(x: start - pitch, y: edge))
         }
         path.closeSubpath()
         return path
@@ -69,14 +98,18 @@ struct ReceiptIntactToggle: View {
                 line.treatment = .skip
             }
         } label: {
-            Label {
-                VStack(alignment: .leading) {
-                    Text(verbatim: line.name).font(.headline)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: line.treatment == .skip ? "circle" : "checkmark.circle.fill")
+                    .font(.title3).foregroundStyle(Theme.action).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: line.name).font(.headline).foregroundStyle(Theme.ink)
                     Text(amountAndDestination).font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
                 }
-            } icon: {
-                Image(systemName: line.selectedIntact ? "checkmark.circle.fill" : "circle")
-            }.frame(minHeight: 44)
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .disabled(line.treatment != .skip && !line.selectedIntact)
         .accessibilityValue(line.selectedIntact ? putawayText("Selected intact") :
@@ -113,19 +146,24 @@ struct ReviewedReceiptHeading: View {
     private(set) var dates = ReceiptDateDisplay()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: header.merchant).marketJournalTitle(.title2)
-            Text(dates.storedPurchaseDay(header.purchaseDay, recordedAt: header.date)).font(.subheadline).foregroundStyle(Theme.secondary)
-            if let reference = header.reference { Text(verbatim: reference) }
+            Text(dates.storedPurchaseDay(header.purchaseDay, recordedAt: header.date))
+                .font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
+            if let reference = header.reference {
+                Text(verbatim: reference).font(.system(.footnote, design: .monospaced)).foregroundStyle(Theme.secondary)
+            }
+            ReceiptPerforation()
             if let cents = header.totalMinor {
                 LabeledContent(putawayText("Paid receipt total")) {
                     Text(verbatim: receiptMoney(cents, currencyCode: header.currencyCode))
-                        .fontWeight(.semibold).monospacedDigit().foregroundStyle(Theme.ink)
+                        .font(.headline).monospacedDigit().foregroundStyle(Theme.ink)
                 }
             } else {
-                Text(putawayText("Paid receipt total unknown"))
+                Text(putawayText("Paid receipt total unknown")).foregroundStyle(Theme.secondary)
             }
         }
+        .receiptSlip()
         .accessibilityElement(children: .combine)
     }
 }
@@ -146,9 +184,9 @@ struct PutawayDecisionLabel: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: row.name).font(.headline)
-            Text(label)
-            if row.lotID == nil { Text(putawayText("No stock added")).foregroundStyle(Theme.secondary) }
+            Text(verbatim: row.name).marketJournalTitle(.title3)
+            Text(label).font(.body.weight(.semibold))
+            if row.lotID == nil { Text(putawayText("No stock added")).font(.subheadline).foregroundStyle(Theme.secondary) }
             if row.kind == .linked, let lotID = row.lotID {
                 Text(pantryFormat("Link delivery: %@ · %@", row.name, String(lotID.uuidString.suffix(8))))
             }
@@ -201,7 +239,14 @@ struct PutawayHistory: View {
                     .listRowBackground(Theme.surface)
                 }
                 if failed { Text(putawayText("Could not load receipt decisions.")) }
-                if headers.isEmpty && !more { Text(putawayText("No reviewed purchases yet.")) }
+                if headers.isEmpty && !more {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(putawayText("No reviewed purchases yet.")).marketJournalTitle(.title3)
+                        Text(pantryText("Save a reviewed receipt to see its total and what you put away."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                    .pantryPaper()
+                }
                 if more {
                     if busy {
                         ProgressView(pantryText("Working…"))
@@ -304,9 +349,13 @@ struct PutawayHistoryDetail: View {
                         model.permitsReceiptSource && model.generation == token
                     })
                 }
-                if pageState == state {
-                    ForEach(rows.sorted { $0.ordinal < $1.ordinal }) { row in
-                        PutawayDecisionLabel(row: row, currencyCode: header.currencyCode).listRowBackground(Theme.surface)
+                if pageState == state, !rows.isEmpty {
+                    Section {
+                        ForEach(rows.sorted { $0.ordinal < $1.ordinal }) { row in
+                            PutawayDecisionLabel(row: row, currencyCode: header.currencyCode)
+                        }
+                    } header: {
+                        Text(putawayText("Reviewed receipt lines")).marketJournalTitle(.title3)
                     }
                 }
                 if rows.contains(where: { $0.lotID != nil }) {
@@ -418,13 +467,17 @@ private struct ReviewedReceiptCopyView: View {
             if authorized {
                 if let preview {
                     Section {
-                        Text(verbatim: preview).accessibilityIdentifier("receipt.copy.text")
+                        Text(verbatim: preview)
+                            .font(.system(.body, design: .monospaced))
+                            .receiptSlip()
+                            .accessibilityIdentifier("receipt.copy.text")
                     }
                     Button {
                         if authorized { sharing = true }
                     } label: {
                         Label(recordsText("Share prepared text…"), systemImage: "square.and.arrow.up")
                     }
+                    .buttonStyle(PrimaryAction())
                     .accessibilityIdentifier("receipt.copy.share")
                     Button(pantryText("Edit")) { self.preview = nil }
                 } else {
@@ -463,6 +516,7 @@ private struct ReviewedReceiptCopyView: View {
                     Button(putawayText("Preview receipt copy")) {
                         if authorized { preview = text }
                     }
+                    .buttonStyle(PrimaryAction())
                     .disabled(text.isEmpty)
                     .accessibilityIdentifier("receipt.copy.preview")
                 }

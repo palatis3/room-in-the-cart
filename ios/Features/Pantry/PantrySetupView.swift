@@ -17,6 +17,7 @@ struct PantrySetupView: View {
     @EnvironmentObject private var access: WorkspaceAccess
     @EnvironmentObject private var household: HouseholdModel
     @Environment(\.scenePhase) private var scene
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.pantryVoicePrompt) private var pantryVoicePrompt
     @Environment(\.guardianChildCoordinator) private var child
     @State private var phase: Phase = .loading
@@ -88,28 +89,35 @@ struct PantrySetupView: View {
                     })
                 }
             } else {
-                JournalList {
+                JournalList(sectionSpacing: 12) {
                     if busy { ProgressView(pantryText("Working…")) }
                     switch phase {
                     case .loading: EmptyView()
                     case .review(_, let review):
                         let startsEmpty = review.sourceCount == 0 && review.lotCount == 0 && review.reservationCount == 0 && review.issues.isEmpty
+                        if startsEmpty && destination == .home {
+                            Section {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    PantryJournalHeading(title: pantryText("Food at home"), isEmpty: true,
+                                                         privacy: pantryText("Private · On this iPhone"))
+                                    if !typeSize.isAccessibilitySize {
+                                        Text(pantryText("Add food where you keep it. Dinner ideas update as your pantry changes."))
+                                            .foregroundStyle(Theme.secondary)
+                                    }
+                                    Button(pantryText("Add my first food")) {
+                                        Task { await perform(.apply, opening: .add) }
+                                    }
+                                    .buttonStyle(PrimaryAction()).accessibilityIdentifier("pantry.setup.firstFood")
+                                }
+                                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 12, trailing: 0))
+                                .listRowBackground(Theme.canvas)
+                            }
+                        }
                         Section {
                             if destination == .home && !startsEmpty {
                                 PantryJournalHeading(title: pantryText("Set up My Pantry"))
                             }
                             if startsEmpty && destination == .home {
-                                VStack(alignment: .leading, spacing: 12) {
-                                    PantryJournalHeading(title: pantryText("Food at home"), isEmpty: true)
-                                    Text(pantryText("Add food where you keep it. Dinner ideas update as your pantry changes."))
-                                        .foregroundStyle(Theme.secondary)
-                                    Button(pantryText("Add my first food")) {
-                                        Task { await perform(.apply, opening: .add) }
-                                    }
-                                    .buttonStyle(PrimaryAction()).accessibilityIdentifier("pantry.setup.firstFood")
-                                    BrandScopeLabel(pantryText("Private · On this iPhone"), systemImage: "lock")
-                                }
-                                .padding(.vertical, 6)
                                 firstVisitAction("Add a receipt", systemImage: pantryReceiptSymbol, opening: .receipt)
                                     .accessibilityIdentifier("pantry.setup.receipt")
                                 firstVisitAction("Other pantry options", systemImage: "square.grid.2x2")
@@ -156,7 +164,9 @@ struct PantrySetupView: View {
                     case .ready: EmptyView()
                     }
                     if destination == .home { HouseholdTonightLink(household: household) }
-                }.disabled(busy)
+                }
+                .contentMargins(.top, 12, for: .scrollContent)
+                .disabled(busy)
             }
         }
         .navigationDestination(item: $shelfLot) { lot in
@@ -187,7 +197,11 @@ struct PantrySetupView: View {
             openTools = sheet == nil
             Task { await perform(.apply, opening: sheet) }
         } label: {
-            JournalActionLabel(pantryText(key), systemImage: systemImage)
+            HStack(spacing: 8) {
+                PantryRouteLabel(pantryText(key), systemImage: systemImage)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            }.contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

@@ -26,38 +26,107 @@ struct PantryPortionControls: View {
         (model.snapshot?.lots ?? []).filter { $0.foodID == lot.foodID }.reduce(0) { $0 + ($1.discardedTimes ?? 0) }
     }
 
-    var body: some View {
-        DisclosureGroup(pantryText("Move some"), isExpanded: $moving) {
-            if allowSplit, let free, free.amount > .zero {
-                LabeledContent(pantryText("Available for other meals"), value: pantryQuantity(free))
-                TextField(pantryText("Amount to move"), text: $moved)
+    private var validDiscard: Bool {
+        lot.count.quantity?.amount != .zero && reason.utf8.count <= 256 && validDiscardAmount
+    }
+
+    private var validDiscardAmount: Bool {
+        if discarded.isEmpty { return true }
+        guard let discardAmount, let count = lot.count.quantity else { return false }
+        return discardAmount.amount > .zero && discardAmount.amount <= count.amount
+    }
+
+    private func amountField(_ title: String, text: Binding<String>) -> some View {
+        WorkingField(title) {
+            TextField("", text: text, prompt: Text(pantryText("For example, 1/2")))
+                .textFieldStyle(WorkingInputStyle())
+                .keyboardType(.numbersAndPunctuation)
+                .autocorrectionDisabled()
+                .font(.body.monospacedDigit())
+                .submitLabel(.done)
+        }
+    }
+
+    @ViewBuilder private var transfer: some View {
+        if allowSplit, let free, free.amount > .zero {
+            LabeledContent(pantryText("Available for other meals"), value: pantryBatchQuantity(free))
+            amountField(pantryText("Amount to move"), text: $moved)
+            if lot.unit == .count {
+                LabeledContent(pantryText("Unit"), value: pantryEntryUnit(.count))
+            } else {
                 Picker(pantryText("Unit"), selection: Binding(get: { moveUnit ?? lot.unit }, set: { moveUnit = $0 })) {
-                    ForEach(UnitOfMeasure.allCases.filter { $0.dimension == lot.unit.dimension }, id: \.self) { Text(pantryUnit($0)).tag($0) }
-                }
-                Picker(pantryText("Move to"), selection: $destination) {
-                    Text(pantryText("Choose a place")).tag(nil as InventoryLocation?)
-                    ForEach(InventoryLocation.allCases.filter { $0 != lot.location }, id: \.self) {
-                        Text(pantryLocationName($0)).tag(Optional($0))
+                    ForEach(UnitOfMeasure.allCases.filter { $0.dimension == lot.unit.dimension }, id: \.self) {
+                        Text(pantryEntryUnit($0)).tag($0)
                     }
                 }
-                Button(pantryText("Review transfer")) {
-                    guard let moveAmount, let destination, destination != lot.location else { return }
-                    Task { await model.preparePortion(.split(amount: moveAmount, destination: destination, lotID: UUID(),
-                                                              eventID: UUID(), observationID: UUID()), from: lot) }
-                }.disabled(!canMove || destination == nil || destination == lot.location)
-            } else { Text(pantryText("Recount this batch and review its reservations before moving part of it.")) }
-        }.onChange(of: lot.location) { _, _ in destination = nil }
-        DisclosureGroup(pantryText("Discarded"), isExpanded: $discarding) {
-            TextField(pantryText("Amount discarded (optional)") + " · " + pantryUnit(lot.unit), text: $discarded)
-            TextField(pantryText("Reason (optional)"), text: $reason)
-            if discarded.isEmpty { Text(pantryText("Without a measured amount, the remaining count becomes unknown.")) }
-            Button(pantryText("Review discard")) {
-                let note = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-                let action = InventoryPortionAction.discard(amount: discardAmount, reason: note.isEmpty ? nil : note)
-                Task { await model.preparePortion(action, from: lot) }
-            }.disabled(lot.count.quantity?.amount == .zero || reason.utf8.count > 256 ||
-                       (!discarded.isEmpty && discardAmount.map { $0.amount > .zero && $0.amount <= (lot.count.quantity?.amount ?? .zero) } != true))
+            }
+            if !moved.isEmpty && !canMove {
+                Text(pantryText("Move only what’s available and leave some in this batch."))
+                    .font(.subheadline).foregroundStyle(Theme.error)
+            }
+            Picker(pantryText("Move to"), selection: $destination) {
+                Text(pantryText("Choose a place")).tag(nil as InventoryLocation?)
+                ForEach(InventoryLocation.allCases.filter { $0 != lot.location }, id: \.self) {
+                    Text(pantryLocationName($0)).tag(Optional($0))
+                }
+            }
+            Button(pantryText("Review transfer")) {
+                guard canMove, let moveAmount, let destination, destination != lot.location else { return }
+                Task { await model.preparePortion(.split(amount: moveAmount, destination: destination, lotID: UUID(),
+                                                          eventID: UUID(), observationID: UUID()), from: lot) }
+            }
+            .buttonStyle(PrimaryAction())
+            .disabled(!canMove || destination == nil || destination == lot.location)
+        } else {
+            Text(pantryText("Recount this batch and review its reservations before moving part of it."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
         }
+    }
+
+    @ViewBuilder private var discard: some View {
+        if let count = lot.count.quantity {
+            LabeledContent(pantryText("Previously recorded"), value: pantryBatchQuantity(count))
+        }
+        amountField(pantryText("Amount discarded (optional)") + " · " + pantryUnit(lot.unit), text: $discarded)
+        if discarded.isEmpty {
+            Label(pantryText("Without a measured amount, the remaining count becomes unknown."), systemImage: "info.circle")
+                .font(.subheadline).foregroundStyle(Theme.warning)
+        } else if lot.count.quantity == nil {
+            Text(pantryText("This batch needs a measured count before you can subtract an amount."))
+                .font(.subheadline).foregroundStyle(Theme.error)
+        } else if !validDiscardAmount {
+            Text(pantryText("Enter more than zero and no more than the recorded amount."))
+                .font(.subheadline).foregroundStyle(Theme.error)
+        }
+        WorkingField(pantryText("Reason (optional)")) {
+            TextField("", text: $reason, axis: .vertical).lineLimit(1...4).textFieldStyle(WorkingInputStyle())
+        }
+        if reason.utf8.count > 256 {
+            Text(pantryText("Shorten the reason to continue.")).font(.subheadline).foregroundStyle(Theme.error)
+        }
+        Button(pantryText("Review discard")) {
+            guard validDiscard else { return }
+            let note = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+            let action = InventoryPortionAction.discard(amount: discardAmount, reason: note.isEmpty ? nil : note)
+            Task { await model.preparePortion(action, from: lot) }
+        }
+        .buttonStyle(PrimaryAction()).disabled(!validDiscard)
+    }
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $moving) {
+            transfer
+        } label: {
+            PantryRouteLabel(pantryText("Move some"), systemImage: "arrow.triangle.branch")
+        }
+        .disclosureGroupStyle(LabeledFormDisclosureStyle(identifier: "pantry.moveSome"))
+        DisclosureGroup(isExpanded: $discarding) {
+            discard
+        } label: {
+            PantryRouteLabel(pantryText("Discarded"), systemImage: "trash")
+        }
+        .disclosureGroupStyle(LabeledFormDisclosureStyle(identifier: "pantry.discarded"))
+        .disabled(lot.count.quantity?.amount == .zero)
         if productDiscards > 0 {
             NavigationLink {
                 PantryDiscardHistory(model: model, foodID: lot.foodID)
@@ -66,7 +135,12 @@ struct PantryPortionControls: View {
             }
         }
         if let undo = lot.discardUndo {
-            Button(pantryText("Undo discard")) { Task { await model.preparePortion(.undoDiscard(eventID: undo.eventID), from: lot) } }
+            Button {
+                Task { await model.preparePortion(.undoDiscard(eventID: undo.eventID), from: lot) }
+            } label: {
+                JournalActionLabel(pantryText("Undo discard"), systemImage: "arrow.uturn.backward")
+            }
+            .buttonStyle(.plain)
         }
     }
 }
@@ -96,12 +170,16 @@ private struct PantryDiscardHistory: View {
         JournalList {
             if model.canEdit, let basis = model.snapshot?.state, loaded == basis {
                 ForEach(rows) { row in
-                    VStack(alignment: .leading) {
-                        Text(row.date.formatted(date: .abbreviated, time: .shortened))
-                        Text(pantryFormat("Batch %@", String(row.lotID.uuidString.suffix(8))))
-                        Text(pantryQuantity(row.amount))
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(pantryBatchQuantity(row.amount)).font(.headline).monospacedDigit()
                         if let reason = row.reason { Text(verbatim: reason) }
+                        Text(row.date.formatted(date: .abbreviated, time: .shortened))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                        Text(pantryFormat("Batch %@", String(row.lotID.uuidString.suffix(8))))
+                            .font(.caption).foregroundStyle(Theme.secondary)
                     }
+                    .padding(.vertical, 4)
+                    .accessibilityElement(children: .combine)
                 }
             } else if failed || !model.canEdit { Text(pantryText("This review is unavailable. Return to My Pantry.")) }
             else { ProgressView() }
