@@ -162,11 +162,15 @@ private struct PickupAmendmentEditor: View {
                             .accessibilityLabel(title).accessibilityValue(detail)
                         }
                         if let removal = removals.last {
-                            Button(shopFormat("Undo removal of %@", removal.line.name)) {
+                            let title = shopFormat("Undo removal of %@", removal.line.name)
+                            Button {
                                 guard canAccess, let last = removals.popLast() else { return }
                                 lines.insert(last.line, at: min(last.index, lines.count))
+                            } label: {
+                                ShopActionLabel(title, systemImage: "arrow.uturn.backward")
                             }
-                            .frame(minHeight: 44).disabled(model.hasPendingSave)
+                            .accessibilityLabel(title)
+                            .disabled(model.hasPendingSave)
                             .accessibilityIdentifier("pickup.amendment.undoRemoval")
                         }
                         Button { referenceFocused = false; editing = AmendmentLineSelection() } label: {

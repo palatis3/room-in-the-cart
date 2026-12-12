@@ -690,7 +690,9 @@ private struct CookSavedCopyShareButton: View {
         if copy.needsPrivateReview {
             Toggle(pTr("Include the saved private or edited wording in this share"), isOn: $includePrivateWording)
         }
-        Button(pTr("Share saved dated copy")) {
+        let title = pTr("Share saved dated copy")
+        let canShare = !opening && (!copy.needsPrivateReview || includePrivateWording)
+        Button {
             guard !opening, !copy.needsPrivateReview || includePrivateWording else { return }
             includePrivateWording = false
             opening = true
@@ -698,9 +700,12 @@ private struct CookSavedCopyShareButton: View {
                 await share()
                 opening = false
             }
+        } label: {
+            ShopActionLabel(title, systemImage: "square.and.arrow.up")
+                .opacity(canShare ? 1 : 0.5)
         }
-        .frame(minHeight: 44)
-        .disabled(opening || (copy.needsPrivateReview && !includePrivateWording))
+        .accessibilityLabel(title)
+        .disabled(!canShare)
         .onDisappear { includePrivateWording = false }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { includePrivateWording = false }

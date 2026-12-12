@@ -5823,12 +5823,14 @@ import XCTest
         assertText("Wednesday supper")
         assertText("Tortillas")
         assertText("Required: 6")
-        assertText("Confirmed available: 3")
+        assertText("Initially observed available: 3 units")
+        assertText("Allocated: 3 · Still short: 3 units")
         capture("Free-urgent-Wednesday-after-restart")
         assertText("Thursday lunch")
         assertText("Beans")
         assertText("Required: 4")
-        assertText("Confirmed available: 1")
+        assertText("Initially observed available: 1 unit")
+        assertText("Allocated: 1 · Still short: 3 units")
         capture("Free-urgent-Thursday-after-restart")
     }
 

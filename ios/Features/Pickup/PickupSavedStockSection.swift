@@ -1,6 +1,17 @@
 import CoreDomain
 import SwiftUI
 
+private struct PickupStockMatchChoice: View {
+    @Binding var selection: UUID?
+    let matches: [PickupStockMatch]
+
+    var body: some View {
+        PickupChoiceRow(title: pTr("Reviewed matching food need"), selection: $selection,
+                        options: [(nil, pTr("Keep unassigned until a meal is reviewed"))]
+                            + matches.map { (Optional($0.id), $0.name) })
+    }
+}
+
 struct PickupSavedStockSection: View {
     @ObservedObject var model: PickupModel
     let journey: PickupJourney
@@ -263,10 +274,7 @@ private struct PickupBatchReview: View {
                 if !model.pantryIsActive, model.journey?.id == journeyID, model.journey?.closedAt == nil {
                     Section(pTr(carrying ? "Confirm for this shop" : "Correct the observed batch")) {
                         if carrying || lot.id == lot.foodID {
-                            Picker(pTr("Reviewed matching food need"), selection: $foodID) {
-                                Text(pTr("Keep unassigned until a meal is reviewed")).tag(UUID?.none)
-                                ForEach(model.journey?.reviewedStockMatches ?? []) { Text($0.name).tag(Optional($0.id)) }
-                            }
+                            PickupStockMatchChoice(selection: $foodID, matches: model.journey?.reviewedStockMatches ?? [])
                         }
                         WorkingField(pTr("Confirmed usable amount"), onTitleTap: { amountFocused = true }) {
                             TextField("", text: $amount).textFieldStyle(WorkingInputStyle())
@@ -460,10 +468,7 @@ struct PickupNewStockSection: View {
                let match = model.journey?.reviewedStockMatches.first(where: { $0.id == ingredientID }) {
                 LabeledContent(pTr("Reviewed matching food need"), value: match.name)
             } else {
-                Picker(pTr("Reviewed matching food need"), selection: $stockFoodID) {
-                    Text(pTr("Keep unassigned until a meal is reviewed")).tag(UUID?.none)
-                    ForEach(model.journey?.reviewedStockMatches ?? []) { Text($0.name).tag(Optional($0.id)) }
-                }
+                PickupStockMatchChoice(selection: $stockFoodID, matches: model.journey?.reviewedStockMatches ?? [])
             }
             WorkingField(pTr("Actual food or freezer batch"), onTitleTap: { field.wrappedValue = .stockName }) {
                 TextField("", text: $stockName).textFieldStyle(WorkingInputStyle())
@@ -578,10 +583,7 @@ private struct PickupCanonicalAddSection: View {
                 Text(pantryText("Unlock the authorized private workspace to view pantry food."))
             } else {
                 if ingredientID == nil, model.pantryReadIsCurrent {
-                    Picker(pTr("Reviewed matching food need"), selection: $selectedFoodID) {
-                        Text(pTr("Keep unassigned until a meal is reviewed")).tag(UUID?.none)
-                        ForEach(model.journey?.reviewedStockMatches ?? []) { Text($0.name).tag(Optional($0.id)) }
-                    }
+                    PickupStockMatchChoice(selection: $selectedFoodID, matches: model.journey?.reviewedStockMatches ?? [])
                 }
                 NavigationLink {
                     PickupPantryAddDestination(model: model, ingredientID: ingredientID ?? selectedFoodID)

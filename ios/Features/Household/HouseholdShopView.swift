@@ -13,6 +13,20 @@ struct HouseholdShopView: View {
         }.navigationTitle(ht("Shared household shop"))
     }
 }
+private extension HouseholdShopModel {
+    var showsNoticeInEditor: Bool { editing && pending == nil && review == nil }
+}
+
+private struct SharedShopNotice: View {
+    let message: String
+
+    var body: some View {
+        Text(message).font(.callout.weight(.semibold))
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("household.shop.notice")
+    }
+}
+
 private struct SharedShopContent: View {
     @ObservedObject var model: HouseholdShopModel
     @ObservedObject var household: HouseholdModel
@@ -28,9 +42,8 @@ private struct SharedShopContent: View {
             if model.authorized {
                 shopIdentity
                 delivery
-                if let notice = model.notice {
-                    Text(notice).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("household.shop.notice")
+                if !model.showsNoticeInEditor, let notice = model.notice {
+                    SharedShopNotice(message: notice)
                 }
                 Section(ht("Shop together")) {
                     SharedPickingLink(household: household)
@@ -384,6 +397,13 @@ private struct SharedShopEditor: View {
             DatePicker(ht("Quote recorded"), selection: $model.draft.observedAt)
             DatePicker(ht("Quote expires"), selection: $model.draft.expiresAt).accessibilityIdentifier("sharedShop.quote.expires")
             Text(ht("Only enter zero when confirmed. Unknown or incomplete costs remain unresolved in request previews."))
+            if model.showsNoticeInEditor, let notice = model.notice {
+                // Keep validation beside the quote and the action that requested it.
+                SharedShopNotice(message: notice)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.warningSurface, in: RoundedRectangle(cornerRadius: 12))
+            }
             Button(ht("Review entered shared shop")) {
                 // Finish editing before the busy state disables the form. On
                 // iOS 17, disabling a focused field otherwise sends its editing

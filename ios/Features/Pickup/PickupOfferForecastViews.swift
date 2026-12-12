@@ -316,6 +316,8 @@ struct PickupOfferForecastResults: View {
                         .accessibilityIdentifier("pickup.offer.forecast.overage")
                 }
             }
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(result.isCurrent && result.checkoutAssessment != .over ? Theme.canvas : Theme.warningSurface,
@@ -336,7 +338,10 @@ struct PickupOfferForecastResults: View {
                     if let assessment = result.selectedOffers.first(where: { $0.id == selected.id }) {
                         Text(lineAssessmentText(assessment.lineAssessment))
                             .accessibilityIdentifier("pickup.offer.forecast.lineAssessment.\(selected.id.uuidString)")
-                        Text("\(pTr("Maximum replacement price after retained original charge")): \(assessment.lineMaximum.map(pMoney) ?? pTr("Unresolved"))")
+                        // The summary directly below already gives this limit for a single offer.
+                        if input.includedOfferIDs.count > 1 || selected.id != offer.id || assessment.lineMaximum != result.lineMaximum {
+                            Text("\(pTr("Maximum replacement price after retained original charge")): \(assessment.lineMaximum.map(pMoney) ?? pTr("Unresolved"))")
+                        }
                     }
                     PickupAmountRow(pTr("Expected offered usable yield"), selected.evaluation?.inputs.offeredUsable.map { pQuantity($0) } ?? pTr("Unresolved"))
                     if let basis = selected.evaluation?.inputs.offeredUsable?.confirmedConversion {
@@ -375,6 +380,7 @@ struct PickupOfferForecastResults: View {
             Text(pTr("Expected quantities can change at pickup. Confirm actual arrival and usable food separately; this forecast does not fill a meal."))
                 .font(.subheadline).foregroundStyle(Theme.secondary)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
     private func combinedCostText(_ result: PickupOfferEvaluationResult) -> String {
         if let maximum = result.maximumCost {
