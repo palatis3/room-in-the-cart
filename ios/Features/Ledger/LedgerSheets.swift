@@ -1986,7 +1986,9 @@ struct LedgerFactsView: View {
                 Text(preview.source)
                 if let screenshot = preview.screenshot { imageSummary(screenshot) }
                 Text(ledgerDate(preview.capturedAt, zone: value.timeZoneIdentifier))
-                Text(ledgerFormat("Included charges: %@", preview.includedCharges.joined(separator: ", ")))
+                if !preview.includedCharges.isEmpty {
+                    Text(ledgerFormat("Included charges: %@", preview.includedCharges.joined(separator: ", ")))
+                }
             } else { Text(ledgerFormat("Retailer preview: %@", ledgerText("Unknown"))) }
         }.fixedSize(horizontal: false, vertical: true)
     }

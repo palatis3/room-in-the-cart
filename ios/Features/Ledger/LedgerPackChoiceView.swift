@@ -105,7 +105,7 @@ struct LedgerPackChoiceView: View {
                 .accessibilityElement(children: .combine)
             if let stock {
                 Divider()
-                LabeledContent(ledgerText("Confirmed food allocated to this need"), value: ledgerQuantity(stock))
+                PickupAmountRow(ledgerText("Confirmed food allocated to this need"), ledgerQuantity(stock))
             }
         }
         .font(.subheadline).monospacedDigit()
