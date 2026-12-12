@@ -113,6 +113,7 @@ import XCTest
             XCTAssertEqual(XCTWaiter.wait(for: [value], timeout: 8), .completed)
         }
         waitForSubtotal("Picked subtotal unknown")
+        captureSearchEvidence("Shop - First pick without a price")
         app.buttons["inStoreLastPrice"].tap()
         let amount = app.textFields["inStoreAmount"]
         XCTAssertTrue(amount.waitForExistence(timeout: 8))
@@ -121,12 +122,14 @@ import XCTest
         if app.buttons["inStoreAmountDone"].isHittable { app.buttons["inStoreAmountDone"].tap() }
         let save = app.buttons["Save price"]
         show(save)
+        captureSearchEvidence("Shop - Review the picked price")
         save.tap()
         waitForSubtotal("$4.25 for 1 picked item")
         let secondCheck = app.buttons[checks.firstMatch.identifier]
         let originalRowY = secondCheck.frame.midY
         secondCheck.tap()
         waitForSubtotal("$4.25 for 1 of 2 picked items")
+        captureSearchEvidence("Shop - One of two prices known")
         app.buttons["inStoreUndo"].tap()
         waitForSubtotal("$4.25 for 1 picked item")
         XCTAssertTrue(secondCheck.isHittable)

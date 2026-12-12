@@ -85,12 +85,16 @@ private struct LastCallControls: View {
                             DatePicker(ht("Request cutoff"), selection: Binding(get: { draft ?? editing }, set: { draft = $0 }),
                                        in: Date()...Date().addingTimeInterval(7 * 86_400))
                             Text(ht("Eligible adults see one in-app invitation for this pickup. Changing the cutoff updates that invitation."))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
                             Button(ht("Review last call")) { reviewCutoff = draft }
+                                .buttonStyle(PrimaryAction())
                                 .disabled(busy || editing <= Date())
                             Button(ht("Cancel")) { draft = nil }
                         } else {
-                            Button(state.cutoff == nil ? ht("Set a last call") : ht("Change cutoff")) {
+                            Button {
                                 draft = max(Date().addingTimeInterval(3600), state.cutoff ?? Date())
+                            } label: {
+                                ShopActionLabel(state.cutoff == nil ? ht("Set a last call") : ht("Change cutoff"), systemImage: "clock")
                             }
                         }
                     }
@@ -107,7 +111,7 @@ private struct LastCallControls: View {
                         if state.muted {
                             Button(ht("Show the last call for this pickup again")) { respond(.unmute, state) }
                         } else {
-                            if state.responded { Text(ht("Your response was received.")) }
+                            if state.responded { Text(ht("Your response was received.")).font(.headline).foregroundStyle(Theme.action) }
                             else if let openRequest {
                                 TimelineView(.periodic(from: .now, by: 15)) { clock in
                                     let late = state.nextShopOnly || (state.cutoff.map { $0 <= clock.date } ?? false)
@@ -123,6 +127,7 @@ private struct LastCallControls: View {
             }
             if failed {
                 Text(ht("The last call could not be confirmed. Refresh to check the current cutoff."))
+                    .foregroundStyle(Theme.warning)
                 Button(ht("Refresh last call")) { Task { await load() } }.disabled(busy)
             }
         }
@@ -139,7 +144,9 @@ private struct LastCallControls: View {
     @ViewBuilder private func cutoff(_ value: ShopLastCall) -> some View {
         if let cutoff = value.cutoff {
             LabeledContent(ht("Request cutoff"), value: cutoff.formatted(date: .complete, time: .shortened) + " · " + TimeZone.current.identifier)
+                .font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
             Text(ht("Requests after the cutoff go to the next trip."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
         }
     }
 

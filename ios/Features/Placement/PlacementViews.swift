@@ -6,37 +6,23 @@ struct PlacementEntryView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var retireReview = false
     @State private var discardCapture = false
+    private enum Anchor: Hashable { case review, notice, capture }
+    @AccessibilityFocusState private var focus: Anchor?
+
     var body: some View {
-        WorkingForm {
-            Section {
-                WorkingRecordHeading(PlacementCopy.text("Report what happened outside this app"),
-                    detail: PlacementCopy.text("Saving a snapshot, sharing a list, or opening a retailer does not place an order. Only report placement after you have checked what happened with the retailer."),
-                    systemImage: "bag")
-                Text(PlacementCopy.text("This app records a person's report. It does not verify an order, charge, payment or cancellation with the retailer."))
-                    .font(.footnote)
-            }
-            if model.authorized {
-                if let review = model.reviewed { reviewSection(review) }
-                else {
-                    localRecords
-                    if let selected = model.selected { selectedRecord(selected) }
-                    if model.canManage {
-                        if let pending = model.pendingReview { reconciliationRetry(pending) }
-                        currentShopSection
-                        reconciliationSection
+        ScrollViewReader { proxy in
+            placementForm
+                .onChange(of: model.reviewed != nil) { _, reviewing in
+                    if reviewing { reveal(.review, using: proxy) }
+                }
+                .onChange(of: model.notice) { _, notice in
+                    if notice != nil { reveal(.notice, using: proxy) }
+                }
+                .onChange(of: model.selected?.id) { previous, current in
+                    if previous != nil, current != nil, !model.busy, model.notice == nil {
+                        reveal(.capture, using: proxy)
                     }
                 }
-                if let notice = model.notice {
-                    Section { Text(notice).accessibilityIdentifier("placement.notice") }
-                }
-                if model.busy { ProgressView(PlacementCopy.text("Checking placement records…")) }
-            } else {
-                Section {
-                    Text(PlacementCopy.text("Open your enrolled adult household account to view your saved placement records."))
-                    Button(PlacementCopy.text("Open my saved placement records")) { Task { await model.load() } }
-                        .frame(minHeight: 44)
-                }
-            }
         }
         .navigationTitle(PlacementCopy.text("Store order outcomes"))
         .accessibilityIdentifier("placement.home")
@@ -68,12 +54,60 @@ struct PlacementEntryView: View {
             if phase == .active { Task { await model.load() } }
         }
     }
+
+    private func reveal(_ anchor: Anchor, using proxy: ScrollViewProxy) {
+        guard model.authorized else { return }
+        proxy.scrollTo(anchor, anchor: .top)
+        focus = anchor
+    }
+
+    private var placementForm: some View {
+        WorkingForm {
+            Section {
+                if model.reviewed == nil {
+                    ShopHeading(PlacementCopy.text("Report what happened outside this app"),
+                                detail: PlacementCopy.text("Saving a snapshot, sharing a list, or opening a retailer does not place an order. Only report placement after you have checked what happened with the retailer."))
+                }
+                Text(PlacementCopy.text("This app records a person's report. It does not verify an order, charge, payment or cancellation with the retailer."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            if model.authorized {
+                if let notice = model.notice {
+                    Section {
+                        Text(notice).font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("placement.notice")
+                            .accessibilityFocused($focus, equals: .notice).id(Anchor.notice)
+                    }
+                }
+                if model.busy { ProgressView(PlacementCopy.text("Checking placement records…")) }
+                if let review = model.reviewed { reviewSection(review) }
+                else {
+                    localRecords
+                    if let selected = model.selected { selectedRecord(selected) }
+                    if model.canManage {
+                        if let pending = model.pendingReview { reconciliationRetry(pending) }
+                        currentShopSection
+                        reconciliationSection
+                    }
+                }
+            } else {
+                Section {
+                    Text(PlacementCopy.text("Open your enrolled adult household account to view your saved placement records."))
+                    Button(PlacementCopy.text("Open my saved placement records")) { Task { await model.load() } }
+                        .frame(minHeight: 44)
+                }
+            }
+        }
+    }
+
     @ViewBuilder private var localRecords: some View {
         Section(PlacementCopy.text("My captured snapshots")) {
             Text(PlacementCopy.text("Capture the reviewed shop before leaving for checkout. Your saved snapshot can be reviewed without loading the current shopper's private basket."))
                 .font(.footnote)
-            Button(PlacementCopy.text("Reload my saved snapshots")) { Task { await model.load() } }
-                .disabled(model.busy).frame(minHeight: 44)
+            Button { Task { await model.load() } } label: {
+                ShopActionLabel(PlacementCopy.text("Reload my saved snapshots"), systemImage: "arrow.clockwise")
+            }
+            .disabled(model.busy)
             if !model.busy, model.notice == nil, model.saved.isEmpty {
                 Text(PlacementCopy.text("No saved snapshots for this account on this iPhone."))
                     .foregroundStyle(Theme.secondary)
@@ -81,8 +115,14 @@ struct PlacementEntryView: View {
             ForEach(model.saved, id: \.id) { record in
                 Button { model.selectSaved(id: record.id) } label: {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(verbatim: record.capture.snapshot.lines.first?.originalItem ?? PlacementCopy.text("Captured shop snapshot"))
-                            .font(.headline)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(verbatim: record.capture.snapshot.lines.first?.originalItem ?? PlacementCopy.text("Captured shop snapshot"))
+                                .font(.headline).foregroundStyle(Theme.ink)
+                            Spacer(minLength: 6)
+                            if model.selected?.id == record.id {
+                                Image(systemName: "checkmark").accessibilityHidden(true)
+                            }
+                        }
                         Text(String(format: PlacementCopy.text("Captured %@"), PlacementCopy.date(record.capture.capturedAt)))
                             .font(.subheadline).foregroundStyle(Theme.secondary)
                         if let status = record.status { Text(PlacementCopy.outcome(status.state)) }
@@ -104,11 +144,13 @@ struct PlacementEntryView: View {
     @ViewBuilder private func selectedRecord(_ record: PlacementLocalRecord) -> some View {
         Section(PlacementCopy.text("Original captured shop")) {
             capturedIdentity(record.capture)
+                .accessibilityElement(children: .combine)
+                .accessibilityFocused($focus, equals: .capture).id(Anchor.capture)
             if let report = record.report {
                 LabeledContent(PlacementCopy.text("Reported occurrence time"), value: PlacementCopy.date(report.occurredAt))
             }
             PlacementShopFacts(quote: record.capture.snapshot.quote, lines: record.capture.snapshot.lines)
-                PlacementMealFacts(meals: record.capture.snapshot.meals ?? [])
+            PlacementMealFacts(meals: record.capture.snapshot.meals ?? [])
         }
         if let receipt = record.receipt {
             Section(PlacementCopy.text("Your report receipt")) {
@@ -137,7 +179,8 @@ struct PlacementEntryView: View {
                 Text(PlacementCopy.text("Use the actual occurrence time. If reporting later or after a shopper transfer, the original captured snapshot and assignment remain attached."))
                     .font(.footnote)
                 Button(PlacementCopy.text("Review my placement report")) { model.reviewReport() }
-                    .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("placement.reviewReport").disabled(!model.canReport)
+                    .buttonStyle(PrimaryAction()).disabled(model.busy || !model.canReport)
+                    .accessibilityIdentifier("placement.reviewReport")
                 Button(PlacementCopy.text("Discard unused local snapshot"), role: .destructive) { discardCapture = true }
                     .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("placement.discardCapture")
             }
@@ -162,8 +205,10 @@ struct PlacementEntryView: View {
     }
     @ViewBuilder private var currentShopSection: some View {
         Section(PlacementCopy.text("Current shopper's checkout snapshot")) {
-            Button(PlacementCopy.text("Refresh current shopper facts")) { Task { await model.refreshCurrent() } }
-                .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("placement.refreshCurrent")
+            Button { Task { await model.refreshCurrent() } } label: {
+                ShopActionLabel(PlacementCopy.text("Refresh current shopper facts"), systemImage: "arrow.triangle.2.circlepath")
+            }
+            .disabled(model.busy).accessibilityIdentifier("placement.refreshCurrent")
             Text(PlacementCopy.text("This separate online check requires current shopper access. A saved report never grants that access."))
                 .font(.footnote)
             if let current = model.currentShop {
@@ -179,7 +224,8 @@ struct PlacementEntryView: View {
                 PlacementShopFacts(quote: current.quote, lines: current.lines)
                 PlacementMealFacts(meals: current.meals ?? [])
                 Button(PlacementCopy.text("Review this snapshot for offline reporting")) { model.reviewCapture() }
-                    .disabled(model.busy).frame(minHeight: 44).accessibilityIdentifier("placement.reviewCapture").disabled(!model.canCapture)
+                    .buttonStyle(PrimaryAction()).disabled(model.busy || !model.canCapture)
+                    .accessibilityIdentifier("placement.reviewCapture")
             }
         }
     }
@@ -200,7 +246,7 @@ struct PlacementEntryView: View {
                         PlacementReportedFacts(report: report)
                         if !matchesFrozenShop {
                             Text(PlacementCopy.text("This report does not match the current frozen revision. It cannot be applied to the current basket."))
-                                .font(.footnote)
+                                .font(.subheadline).foregroundStyle(Theme.warning)
                         }
                         Button(PlacementCopy.text("Review applying this report")) { model.reviewReconciliation(report, choice: .apply) }
                             .disabled(model.busy || model.pendingReview != nil || !matchesFrozenShop)
@@ -211,6 +257,7 @@ struct PlacementEntryView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(PlacementCopy.text("Pending placement report")).font(.headline)
                             Text(PlacementCopy.text(matchesFrozenShop ? "Matches the current frozen basket" : "Does not match a current frozen basket"))
+                                .foregroundStyle(matchesFrozenShop ? Theme.ink : Theme.warning)
                                 .accessibilityIdentifier("placement.reportMatch." + report.reportId)
                             if let first = report.snapshot.lines.first {
                                 LabeledContent(PlacementCopy.text("First reported item"), value: first.originalItem)
@@ -263,31 +310,47 @@ struct PlacementEntryView: View {
             }
         }
     }
+    private func actionName(for review: PlacementReview) -> String {
+        switch review {
+        case .capture: PlacementCopy.text("Save a local checkout snapshot")
+        case .report: PlacementCopy.text("Report external placement")
+        case .reconcile(_, _, let choice):
+            choice == .apply ? PlacementCopy.text("Apply the reviewed report to this app shop")
+                             : PlacementCopy.text("Reject applying this report to this app shop")
+        }
+    }
+
     @ViewBuilder private func reviewSection(_ review: PlacementReview) -> some View {
+        let action = actionName(for: review)
         Section(PlacementCopy.text("Review this exact action")) {
+            Text(action).marketJournalTitle(.title2)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityFocused($focus, equals: .review).id(Anchor.review)
             switch review {
             case .capture(let shop):
-                Text(PlacementCopy.text("Save a local checkout snapshot"))
                 LabeledContent(PlacementCopy.text("Original shop revision"), value: shop.shopRevision.formatted())
                 LabeledContent(PlacementCopy.text("Original shopper assignment version"), value: shop.authorityEpoch.formatted())
                 PlacementShopFacts(quote: shop.quote, lines: shop.lines)
                 PlacementMealFacts(meals: shop.meals ?? [])
                 Text(PlacementCopy.text("This saves a dated snapshot on this iPhone. It does not report an order as placed."))
             case .report(let intent):
-                Text(PlacementCopy.text("Report external placement"))
                 LabeledContent(PlacementCopy.text("Reported occurrence time"), value: PlacementCopy.date(intent.occurredAt))
+                    .font(.headline).monospacedDigit()
                 capturedIdentity(intent.prepared)
                 PlacementShopFacts(quote: intent.prepared.snapshot.quote, lines: intent.prepared.snapshot.lines)
                 PlacementMealFacts(meals: intent.prepared.snapshot.meals ?? [])
                 Text(PlacementCopy.text("If the shop or shopper changed, the report remains separately attributed for the current shopper to reconcile."))
-            case .reconcile(let page, let report, let choice):
-                Text(choice == .apply ? PlacementCopy.text("Apply the reviewed report to this app shop") : PlacementCopy.text("Reject applying this report to this app shop"))
+            case .reconcile(let page, let report, _):
                 LabeledContent(PlacementCopy.text("Current shop revision"), value: page.shopRevision.formatted())
                 LabeledContent(PlacementCopy.text("Current shopper assignment version"), value: page.authorityEpoch.formatted())
                 LabeledContent(PlacementCopy.text("Current frozen revision"), value: page.frozenRevision?.formatted() ?? PlacementCopy.text("No frozen revision"))
                 PlacementReportedFacts(report: report)
                 Text(PlacementCopy.text("This decision affects the app's placement record. It does not place, cancel or amend a retailer order."))
             }
+        }
+        .privacySensitive()
+        Section {
+            Text(action).font(.headline).fixedSize(horizontal: false, vertical: true)
             Toggle(PlacementCopy.text("I reviewed this snapshot, time and action"), isOn: $model.approved).disabled(model.busy)
             Button(PlacementCopy.text("Confirm reviewed action")) { Task { await model.applyReviewed() } }
                 .buttonStyle(PrimaryAction()).disabled(!model.canApply).accessibilityIdentifier("placement.applyReviewed")
@@ -295,14 +358,21 @@ struct PlacementEntryView: View {
                 .disabled(model.busy).frame(minHeight: 44)
         }
     }
-    @ViewBuilder private func capturedIdentity(_ capture: PlacementPreparedSnapshot) -> some View {
-        LabeledContent(PlacementCopy.text("Shop reference"), value: capture.snapshot.shopId).font(.caption)
-        LabeledContent(PlacementCopy.text("Captured on this iPhone"), value: PlacementCopy.date(capture.capturedAt))
-        LabeledContent(PlacementCopy.text("Original shop revision"), value: capture.snapshot.shopRevision.formatted())
-        LabeledContent(PlacementCopy.text("Original shopper assignment version"), value: capture.snapshot.authorityEpoch.formatted())
-        LabeledContent(PlacementCopy.text("Original retry window ends"), value: PlacementCopy.date(capture.replayWindow.expiresAt))
-        Text(PlacementCopy.text("If the retry window expires, a missing receipt is not proof that placement failed. Check the original report status before deciding what happened."))
-            .font(.footnote)
+    private func capturedIdentity(_ capture: PlacementPreparedSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LabeledContent(PlacementCopy.text("Captured on this iPhone"), value: PlacementCopy.date(capture.capturedAt))
+                .font(.headline)
+            LabeledContent(PlacementCopy.text("Shop reference"), value: capture.snapshot.shopId)
+            LabeledContent(PlacementCopy.text("Original shop revision"), value: capture.snapshot.shopRevision.formatted())
+            LabeledContent(PlacementCopy.text("Original shopper assignment version"), value: capture.snapshot.authorityEpoch.formatted())
+            Divider()
+            LabeledContent(PlacementCopy.text("Original retry window ends"), value: PlacementCopy.date(capture.replayWindow.expiresAt))
+            Text(PlacementCopy.text("If the retry window expires, a missing receipt is not proof that placement failed. Check the original report status before deciding what happened."))
+                .foregroundStyle(Theme.secondary)
+        }
+        .font(.subheadline).monospacedDigit()
+        .fixedSize(horizontal: false, vertical: true)
+        .shopPaper().privacySensitive()
     }
 }
 

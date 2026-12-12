@@ -1,0 +1,156 @@
+import CoreDomain
+import SwiftUI
+
+func shopText(_ key: String) -> String {
+    String(localized: String.LocalizationValue(key), table: "ShopJournal")
+}
+
+func shopFormat(_ key: String, _ arguments: CVarArg...) -> String {
+    String(format: shopText(key), locale: .current, arguments: arguments)
+}
+
+/// Entry from the Shop tab and from its live private list share one eligibility rule.
+/// Frozen, placed and closed baskets have their own continuation paths.
+@MainActor func canReviewPrivateCheckout(ledger: LedgerModel, pickup: PickupModel) -> Bool {
+    guard !ledger.isRecoveredCopy, ledger.ready, !ledger.hasPendingLedgerDeletion else { return false }
+    guard let shop = ledger.shop,
+          let journey = pickup.journeys.first(where: { $0.id == shop.id }) else { return true }
+    return journey.closedAt == nil && (journey.basket == nil || journey.basket?.phase == .draft)
+}
+
+extension View {
+    func shopPaper() -> some View { modifier(MarketJournalPaper()) }
+}
+
+/// Original Room in the Cart illustrations. Status and controls always stand on their own.
+struct ShopPear: View {
+    enum Pose: String {
+        case cart = "ShopPearCart"
+        case list = "ShopPearList"
+        case basket = "ShopPearBasket"
+        case share = "ShopPearShare"
+        case search = "ShopPearSearch"
+        case math = "ShopPearMath"
+        case checked = "ShopPearChecked"
+    }
+
+    let pose: Pose
+    let size: CGFloat
+
+    var body: some View {
+        Image(decorative: pose.rawValue).resizable().scaledToFit()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+    }
+}
+
+struct ShopHeading: View {
+    let title: String
+    let detail: String?
+    let pose: ShopPear.Pose?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(_ title: String, detail: String? = nil, pose: ShopPear.Pose? = nil) {
+        self.title = title
+        self.detail = detail
+        self.pose = pose
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: title).marketJournalTitle(.title2)
+                if let detail, !detail.isEmpty {
+                    Text(verbatim: detail).font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let pose, !typeSize.isAccessibilitySize {
+                ShopPear(pose: pose, size: 72)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background {
+            LinearGradient(colors: [Theme.surface, Theme.selection.opacity(0.72)],
+                           startPoint: .leading, endPoint: .trailing)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+}
+
+struct ShopActionLabel: View {
+    let title: String
+    let detail: String?
+    let systemImage: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(_ title: String, detail: String? = nil, systemImage: String) {
+        self.title = title
+        self.detail = detail
+        self.systemImage = systemImage
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: systemImage)
+                    .font(.body.weight(.semibold)).foregroundStyle(Theme.action)
+                    .frame(width: 34, height: 34)
+                    .background(Theme.action.opacity(0.09), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                if let detail, !detail.isEmpty {
+                    Text(verbatim: detail).font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// An item may be partly in the cart and still have an outstanding amount.
+/// Only fully checked rows advance the progress rule. Both kinds resume a trip.
+struct ShopPickingProgress {
+    enum NextStep {
+        case start, resume, basket
+
+        var title: String {
+            switch self {
+            case .start: shoppingText("Shop in store")
+            case .resume: quickGroceryText("Resume picking")
+            case .basket: shopText("Review basket")
+            }
+        }
+
+        var identifier: String {
+            switch self {
+            case .start: "shop.startPicking"
+            case .resume: "shop.resumePicking"
+            case .basket: "shop.reviewBasket"
+            }
+        }
+    }
+
+    let remaining: Int
+    let checked: Int
+    let inBasket: Int
+
+    var nextStep: NextStep? {
+        if remaining == 0 { return inBasket == 0 ? nil : .basket }
+        return inBasket == 0 ? .start : .resume
+    }
+
+    init(remaining: Int, picked: [ShoppingLine]) {
+        self.remaining = remaining
+        checked = picked.lazy.filter(\.isChecked).count
+        inBasket = picked.count
+    }
+}

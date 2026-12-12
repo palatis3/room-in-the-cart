@@ -14,6 +14,7 @@ struct ShoppingCSVImportView: View {
     @State private var selected: Set<Int> = []
     @State private var showAll = false
     @State private var message: String?
+    @AccessibilityFocusState private var reviewFocused: Bool
 
     init(model: LedgerModel, shopID: UUID) {
         self.model = model
@@ -21,63 +22,50 @@ struct ShoppingCSVImportView: View {
     }
 
     var body: some View {
-        WorkingForm {
+        ScrollViewReader { scroll in
             if authorize(), let shop = model.shop, shop.id == shopID {
-                Section {
-                    WorkingRecordHeading(shop.title, detail: ledgerText("Match the columns, then choose which rows to add."),
-                                         systemImage: "tablecells")
-                    Button(ledgerText("Choose a shopping CSV")) { choosingFile = true }
-                        .buttonStyle(.bordered)
-                }
-                if let table {
-                    Section(ledgerText("Match spreadsheet columns")) {
-                        ForEach(ShoppingCSVColumn.allCases, id: \.self) { field in
-                            Picker(label(field), selection: Binding(get: { mapping[field] ?? -1 }, set: { index in
-                                mapping[field] = index < 0 ? nil : index
-                                review = nil; selected = []; message = nil
-                            })) {
-                                Text(ledgerText("Unmapped")).tag(-1)
-                                ForEach(table.headers.indices, id: \.self) { index in
-                                    Text(verbatim: "\(index + 1) · \(table.headers[index])").tag(index)
-                                }
-                            }
+                WorkingForm {
+                    Section {
+                        ShopHeading(shop.title, detail: ledgerText("Match the columns, then choose which rows to add."))
+                            .listRowInsets(EdgeInsets())
+                        Button { choosingFile = true } label: {
+                            ShopActionLabel(ledgerText("Choose a shopping CSV"), systemImage: "folder")
                         }
-                        let valid = mapping[.item] != nil && Set(mapping.values).count == mapping.count
-                        if !valid {
-                            Text(ledgerText("Choose a distinct column for each field, including the item name.")).font(.footnote)
-                        }
-                        Button(ledgerText("Preview CSV rows")) { prepare(table, shop: shop) }.disabled(!valid)
+                    }
+                    if let table { columns(table, shop: shop) }
+                    if let message { Text(message).foregroundStyle(Theme.warning) }
+                    if let review, review.baseRevision == shop.revision {
+                        rows(review, destination: shop.title)
                     }
                 }
-                if let review, review.baseRevision == shop.revision {
-                    Section(ledgerText("Review CSV rows")) {
-                        Text(ledgerFormat("%lld selected of %lld rows", Int64(selected.count), Int64(review.rows.count)))
-                        let flagged = review.rows.filter { $0.status != .ready }.count
-                        if flagged > 0 {
-                            Text(ledgerFormat("%lld rows need review or were already imported", Int64(flagged)))
-                                .foregroundStyle(Theme.secondary)
-                        }
-                        Text(ledgerText("Matching names start unchecked. Select one only to add a separate item. A quantity without a unit counts as individual items."))
-                            .font(.footnote)
-                        ForEach(Array(review.rows.prefix(showAll ? review.rows.count : 5))) { row in
-                            Toggle(isOn: Binding(get: { selected.contains(row.id) }, set: { checked in
-                                if checked { selected.insert(row.id) } else { selected.remove(row.id) }
-                            })) { rowLabel(row) }
-                            .disabled(row.status != .ready && row.status != .matchingName)
-                        }
-                        if review.rows.count > 5 {
-                            Button(ledgerText(showAll ? "Show first five rows" : "Show all CSV rows")) { showAll.toggle() }
-                        }
+                .task(id: review?.id) {
+                    guard let id = review?.id else { return }
+                    await Task.yield()
+                    guard !Task.isCancelled, review?.id == id else { return }
+                    scroll.scrollTo(id, anchor: .top)
+                    reviewFocused = true
+                }
+                .onChange(of: model.error) { _, error in
+                    if error != nil, review != nil { scroll.scrollTo("csv.saveStatus", anchor: .center) }
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if let review, review.baseRevision == shop.revision {
                         Button(ledgerText("Add selected CSV rows")) { save(review) }
+                            .buttonStyle(PrimaryAction())
+                            .accessibilityValue(selectionCount(review))
                             .disabled(selected.isEmpty || model.saving || model.hasPendingSave)
+                            .padding(.horizontal).padding(.vertical, 8)
+                            .background(.bar)
                     }
-                    LedgerSaveStatus(model: model, onRetried: { dismiss() })
                 }
-                if let message { Text(message).foregroundStyle(Theme.warning) }
+            } else {
+                ContentUnavailableView(ledgerText("Draft unavailable"), systemImage: "lock",
+                    description: Text(ledgerText("Reopen the private shopping list to check the current workspace.")))
             }
         }
         .disabled(model.saving)
         .navigationTitle(ledgerText("Import shopping CSV"))
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Close")) { dismiss() } } }
         .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText]) { result in
             guard authorize(), model.shop?.id == shopID else { return }
@@ -105,6 +93,74 @@ struct ShoppingCSVImportView: View {
             } else if review != nil {
                 review = nil; selected = []
                 message = ledgerText("The list changed. Preview the CSV again.")
+            }
+        }
+    }
+
+    private func columns(_ table: GroceryCSVTable, shop: ShoppingLedger) -> some View {
+        Section(ledgerText("Match spreadsheet columns")) {
+            ForEach(ShoppingCSVColumn.allCases, id: \.self) { field in
+                Picker(label(field), selection: Binding(get: { mapping[field] ?? -1 }, set: { index in
+                    mapping[field] = index < 0 ? nil : index
+                    review = nil; selected = []; message = nil
+                })) {
+                    Text(ledgerText("Unmapped")).tag(-1)
+                    ForEach(table.headers.indices, id: \.self) { index in
+                        Text(verbatim: "\(index + 1) · \(table.headers[index])").tag(index)
+                    }
+                }
+            }
+            let valid = mapping[.item] != nil && Set(mapping.values).count == mapping.count
+            if !valid {
+                Text(ledgerText("Choose a distinct column for each field, including the item name."))
+                    .font(.footnote).foregroundStyle(Theme.warning)
+            }
+            Button(ledgerText("Preview CSV rows")) { prepare(table, shop: shop) }
+                .frame(minHeight: 44)
+                .disabled(!valid)
+        }
+    }
+
+    private func selectionCount(_ review: ShoppingCSVReview) -> String {
+        ledgerFormat("%lld selected of %lld rows", Int64(selected.count), Int64(review.rows.count))
+    }
+
+    private func rows(_ review: ShoppingCSVReview, destination: String) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(ledgerText("Review CSV rows")).marketJournalTitle(.title3)
+                    .accessibilityFocused($reviewFocused)
+                Text(ledgerFormat("Adding to %@", destination))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                Text(selectionCount(review)).font(.headline).monospacedDigit()
+                let flagged = review.rows.filter { $0.status != .ready }.count
+                if flagged > 0 {
+                    Text(ledgerFormat("%lld rows need review or were already imported", Int64(flagged)))
+                        .font(.subheadline).foregroundStyle(Theme.warning)
+                }
+                Text(ledgerText("Matching names start unchecked. Select one only to add a separate item. A quantity without a unit counts as individual items."))
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .shopPaper()
+            .listRowInsets(EdgeInsets())
+            .id(review.id)
+            if model.saving || model.hasPendingSave || model.error != nil {
+                LedgerSaveStatus(model: model, showsLastSave: false, onRetried: { dismiss() })
+                    .id("csv.saveStatus")
+            }
+            if review.rows.count > 5 {
+                Button(ledgerText(showAll ? "Show first five rows" : "Show all CSV rows")) { showAll.toggle() }
+            }
+            ForEach(Array(review.rows.prefix(showAll ? review.rows.count : 5))) { row in
+                if row.status == .ready || row.status == .matchingName {
+                    Toggle(isOn: Binding(get: { selected.contains(row.id) }, set: { checked in
+                        if checked { selected.insert(row.id) } else { selected.remove(row.id) }
+                    })) { rowLabel(row) }
+                    .toggleStyle(LabeledRowToggleStyle())
+                } else {
+                    rowLabel(row)
+                }
             }
         }
     }
@@ -142,15 +198,22 @@ struct ShoppingCSVImportView: View {
             if !record.category.isEmpty { LabeledContent(label(.category), value: record.category) }
             if !record.note.isEmpty { LabeledContent(label(.note), value: record.note) }
             if !record.barcode.isEmpty { LabeledContent(label(.barcode), value: record.barcode) }
-            switch row.status {
-            case .ready: EmptyView()
-            case .matchingName: Text(ledgerText("Matching name on this list or in this file"))
-            case .previouslyImported: Text(ledgerText("Already imported on this list"))
-            case .wrongColumnCount: Text(ledgerText("Column count differs from the header"))
-            case .invalidFields: Text(ledgerText("Missing item name or field exceeds its limit"))
-            case .invalidQuantity: Text(ledgerText("Check the quantity and unit in the source file"))
+            Group {
+                switch row.status {
+                case .ready: EmptyView()
+                case .matchingName: Text(ledgerText("Matching name on this list or in this file"))
+                case .previouslyImported: Text(ledgerText("Already imported on this list"))
+                case .wrongColumnCount: Text(ledgerText("Column count differs from the header"))
+                case .invalidFields: Text(ledgerText("Missing item name or field exceeds its limit"))
+                case .invalidQuantity: Text(ledgerText("Check the quantity and unit in the source file"))
+                }
             }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(row.status == .previouslyImported ? Theme.secondary : Theme.warning)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func label(_ field: ShoppingCSVColumn) -> String {

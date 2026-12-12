@@ -26,48 +26,50 @@ private struct SharedShopContent: View {
     var body: some View {
         WorkingForm {
             if model.authorized {
-                Section {
-                    HouseholdScopeHeading(scope: model.scope)
-                    if model.pending == nil, let shop = model.shop, let checked = model.lastShopSync {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(phaseName(shop.phase)).font(.headline)
-                            LabeledContent(ht("Last checked"), value: checked.formatted(date: .abbreviated, time: .shortened))
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                }
+                shopIdentity
                 delivery
-                if let notice = model.notice { Text(notice).accessibilityIdentifier("household.shop.notice") }
+                if let notice = model.notice {
+                    Text(notice).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("household.shop.notice")
+                }
                 Section(ht("Shop together")) {
                     SharedPickingLink(household: household)
                     HouseholdCheckLink(household: household)
                     CookingStepHandoffLink(household: household)
                     if model.scope.shopId == nil { HouseholdPantryLink(household: household) }
-                    Button(ht("Refresh shared shop")) { Task { await model.load() } }
+                    Button { Task { await model.load() } } label: {
+                        Label(ht("Refresh shared shop"), systemImage: "arrow.clockwise")
+                    }
                 }
                 Section(ht("Basket and checkout")) {
                     if model.canManage, model.pending == nil, model.shop?.phase == "draft" {
-                        NavigationLink(SharedDemandCopy.text("Food quantities and sources")) { SharedTrackingShopView(owner: model) }
-                            .accessibilityIdentifier("sharedShop.foodQuantities")
+                        NavigationLink { SharedTrackingShopView(owner: model) } label: {
+                            ShopActionLabel(SharedDemandCopy.text("Food quantities and sources"), systemImage: "basket")
+                        }.accessibilityIdentifier("sharedShop.foodQuantities")
                     }
                     if household.storeQuoteScope != nil {
-                        NavigationLink(StoreQuoteCopy.text("Two entered store quotes")) { SharedStoreQuotesView(household: household) }
-                            .accessibilityIdentifier("sharedShop.storeQuotes")
+                        NavigationLink { SharedStoreQuotesView(household: household) } label: {
+                            ShopActionLabel(StoreQuoteCopy.text("Two entered store quotes"), systemImage: "storefront")
+                        }.accessibilityIdentifier("sharedShop.storeQuotes")
                     }
-                    NavigationLink(PlacementCopy.text("Store order outcomes")) { PlacementRecordsEntryView(household: household) }
-                        .accessibilityIdentifier("sharedShop.placementReports")
+                    NavigationLink { PlacementRecordsEntryView(household: household) } label: {
+                        ShopActionLabel(PlacementCopy.text("Store order outcomes"), systemImage: "doc.text")
+                    }.accessibilityIdentifier("sharedShop.placementReports")
                 }
                 if model.canManage, model.pending == nil, !model.busy, let shop = model.shop {
                     changedPacks(shop)
                 }
                 if model.canReadConfirmedOrder, let shop = model.shop, shop.placedRevision != nil {
-                    NavigationLink(OrderAmendmentCopy.text("Confirmed order and amendments")) {
+                    NavigationLink {
                         SharedOrderAmendmentView(model: model, shopID: shop.shopId)
+                    } label: {
+                        ShopActionLabel(OrderAmendmentCopy.text("Confirmed order and amendments"), systemImage: "doc.text.magnifyingglass")
                     }.accessibilityIdentifier("sharedShop.confirmedOrder")
                 }
                 if model.canReadDelivery, let shop = model.shop, shop.placedRevision != nil, ["placed", "closed"].contains(shop.phase) {
-                    NavigationLink(ht("What came home")) { SharedDeliveryView(model: model, household: household, shopID: shop.shopId) }
-                        .accessibilityIdentifier("sharedShop.deliveryEvidence")
+                    NavigationLink { SharedDeliveryView(model: model, household: household, shopID: shop.shopId) } label: {
+                        ShopActionLabel(ht("What came home"), systemImage: "shippingbox")
+                    }.accessibilityIdentifier("sharedShop.deliveryEvidence")
                 }
                 if model.pending == nil {
                     if let shop = model.shop {
@@ -79,6 +81,7 @@ private struct SharedShopContent: View {
                             LabeledContent(ht("Revision"), value: shop.shopRevision.formatted())
                             if shop.storeReviewRequired == true {
                                 Text(StoreQuoteCopy.text("Prices from the former store are invalid. Review a fresh checkout quote before freezing."))
+                                    .font(.body.weight(.medium)).foregroundStyle(Theme.warning)
                             }
                             SharedShopFields(quote: shop.quote, lines: shop.lines)
                             if shop.meals != nil, shop.phase == "draft", model.canManage {
@@ -107,19 +110,28 @@ private struct SharedShopContent: View {
                                 }
                             }
                             if model.canManage {
-                                NavigationLink(ht("Shared financial evidence")) { SharedFinancialEvidenceView(model: model, shopID: shop.shopId) }
-                                    .accessibilityIdentifier("sharedShop.financial")
+                                NavigationLink { SharedFinancialEvidenceView(model: model, shopID: shop.shopId) } label: {
+                                    ShopActionLabel(ht("Shared financial evidence"), systemImage: "receipt")
+                                }.accessibilityIdentifier("sharedShop.financial")
                             }
                             if model.canManage, shop.phase == "closed", shop.placedRevision != nil, let id = UUID(uuidString: shop.shopId) {
                                 NavigationLink(pTr("Optional pickup feedback")) { SharedMeasurementFeedbackView(household: household, shopID: id) }
                             }
-                            if household.canReviewHouseholdRequests { NavigationLink(ht("Review family requests")) { HouseholdInboxView(model: household) } }
+                            if household.canReviewHouseholdRequests {
+                                NavigationLink { HouseholdInboxView(model: household) } label: {
+                                    ShopActionLabel(ht("Review family requests"), systemImage: "tray")
+                                }
+                            }
                             if shop.phase == "draft", model.canManage {
-                                NavigationLink(SharedOperationUndoCopy.text("Saved changes")) { SharedOperationUndoView(shopModel: model) }
-                                    .accessibilityIdentifier("sharedShop.savedChanges")
-                                Button(ht("Edit shared items and quote")) { model.beginEditing() }.accessibilityIdentifier("sharedShop.edit")
-                                NavigationLink(ht("Review freezing this shop")) { SharedTrackingShopView(owner: model, freezing: true) }
-                                    .accessibilityIdentifier("sharedShop.reviewTrackingFreeze")
+                                NavigationLink { SharedOperationUndoView(shopModel: model) } label: {
+                                    ShopActionLabel(SharedOperationUndoCopy.text("Saved changes"), systemImage: "clock.arrow.circlepath")
+                                }.accessibilityIdentifier("sharedShop.savedChanges")
+                                Button { model.beginEditing() } label: {
+                                    ShopActionLabel(ht("Edit shared items and quote"), systemImage: "square.and.pencil")
+                                }.accessibilityIdentifier("sharedShop.edit")
+                                NavigationLink { SharedTrackingShopView(owner: model, freezing: true) } label: {
+                                    ShopActionLabel(ht("Review freezing this shop"), systemImage: "lock")
+                                }.accessibilityIdentifier("sharedShop.reviewTrackingFreeze")
                             } else if shop.phase == "frozen", model.canManage {
                                 Text(ht("Requests received after freezing are saved for next shop. Reopening does not move them into this shop automatically."))
                                 Button(ht("Review reopening this shop")) { model.reviewPhaseChange("shop.reopen") }
@@ -128,7 +140,10 @@ private struct SharedShopContent: View {
                     } else if model.canCreate {
                         Section(ht("Start the first shared shop")) {
                             Text(ht("Enter the items and quote you intend to share. You will review all fields before the service creates the shop and assigns you as shopper."))
-                            if !model.editing { Button(ht("Enter shared shop details")) { model.beginEditing() } }
+                                .fixedSize(horizontal: false, vertical: true)
+                            if !model.editing {
+                                Button(ht("Enter shared shop details")) { model.beginEditing() }.buttonStyle(PrimaryAction())
+                            }
                         }
                     } else if model.scope.role == "shopper" && model.scope.shopId != nil {
                         if !model.busy { Text(ht("Current basket details are unavailable. Refresh the shared shop to check again.")) }
@@ -150,7 +165,7 @@ private struct SharedShopContent: View {
                     }
                     if let review = model.review {
                         Section(ht("Review shared shop change")) {
-                            Text(actionName(review.kind)).font(.headline)
+                            Text(actionName(review.kind)).marketJournalTitle(.title2)
                             if let transfer = review.transfer {
                                 HouseholdScopeHeading(scope: model.scope)
                                 LabeledContent(ht("Current shopper"), value: transfer.fromLabel)
@@ -164,7 +179,9 @@ private struct SharedShopContent: View {
                                 if let meal = edit.meal { Text(ht("Proposed meal")); SharedMealFacts(meal: meal, deadlineIdentifier: "sharedMeal.review.proposedDeadline") }
                                 else { Text(ht("Remove this occurrence from the shared plan.")) }
                             }
-                            if let candidate = review.candidate { SharedShopFields(quote: candidate.quote, lines: candidate.lines) }
+                            if let candidate = review.candidate {
+                                SharedShopFields(quote: candidate.quote, lines: candidate.lines, previous: baseline(for: review))
+                            }
                             if review.kind == "shop.create" { Text(ht("Only these entered fields will be sent. The service will assign this household's organizer as shopper for the new shop.")) }
                             if review.kind == "shop.freeze" { Text(ht("Freeze the displayed revision. This records a shared snapshot; it does not place an order with a retailer. Later requests go to next shop.")) }
                             if review.kind == "shop.reopen" { Text(ht("Reopen the frozen shop for review. Existing next-shop requests stay there until you explicitly review bringing them into this shop.")) }
@@ -213,6 +230,33 @@ private struct SharedShopContent: View {
             Button(ht("I reviewed the current shop; clear retry"), role: .destructive) { Task { await model.clearPendingAfterReview() } }
         } message: { Text(ht("Clearing a retry does not undo a shop change already received by the service.")) }
     }
+
+    private var shopIdentity: some View {
+        Section {
+            HouseholdScopeHeading(scope: model.scope)
+            if model.pending == nil, let shop = model.shop, let checked = model.lastShopSync {
+                VStack(alignment: .leading, spacing: 6) {
+                    BrandScopeLabel(phaseName(shop.phase), systemImage: shopPhaseSymbol(shop.phase))
+                    if shop.phase == "draft", shop.nextCursor == nil, !shop.lines.isEmpty {
+                        let priced = shop.lines.filter { $0.unitPriceMinor != nil }.count
+                        LabeledContent(shopText("Items with a price"), value: String(format: householdTripText("%lld of %lld"),
+                            locale: .current, Int64(priced), Int64(shop.lines.count)))
+                            .font(.headline)
+                    }
+                    LabeledContent(ht("Last checked"), value: checked.formatted(date: .abbreviated, time: .shortened))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+                .monospacedDigit().fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func baseline(for review: SharedShopReview) -> ShopperShop? {
+        guard review.kind == "shop.patch", let shop = model.shop, shop.shopId == review.shopID,
+              shop.shopRevision == review.base.shopRevision, shop.authorityEpoch == review.base.authorityEpoch,
+              shop.nextCursor == nil else { return nil }
+        return shop
+    }
     @ViewBuilder private func changedPacks(_ shop: ShopperShop) -> some View {
         if let seen = model.packObservation, !seen.previous.isEmpty {
             Section(checkText("Changed pack counts")) {
@@ -245,6 +289,7 @@ private struct SharedShopContent: View {
         case .waiting:
             Section(ht("Shared shop action waiting")) {
                 Text(ht("The result is not confirmed. Retry the same saved action to avoid creating another shop or repeating a change."))
+                    .font(.body.weight(.medium)).foregroundStyle(Theme.warning)
                 Button(ht("Retry the same shared shop action")) { Task { await model.retry() } }.accessibilityIdentifier("sharedShop.retry")
                 if model.reviewedCurrentFacts { Button(ht("Clear after reviewing current shop")) { clearingRetry = true } }
             }
@@ -268,7 +313,11 @@ private struct SharedShopContent: View {
                 }
             }
         case .confirmed(let receipt):
-            Section { Label(ht("Shared shop change confirmed"), systemImage: "checkmark.circle"); LabeledContent(ht("Revision"), value: receipt.shopRevision.formatted()) }
+            Section {
+                Label(ht("Shared shop change confirmed"), systemImage: "checkmark.circle.fill")
+                    .font(.headline).foregroundStyle(Theme.action)
+                LabeledContent(ht("Revision"), value: receipt.shopRevision.formatted())
+            }
         }
     }
     private func phaseName(_ phase: String) -> String {
@@ -305,6 +354,7 @@ private struct SharedShopEditor: View {
                 LabeledContent(tr("Currency"), value: model.draft.currency.rawValue)
             }
             Text(ht("Enter each actual pack separately from its price. A blank price remains unknown."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             ForEach(model.draft.lines) { snapshot in
                 lineEditor(snapshot)
             }
@@ -340,7 +390,7 @@ private struct SharedShopEditor: View {
                 // callbacks during SwiftUI's view update.
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 Task { await model.reviewEditor() }
-            }.accessibilityIdentifier("sharedShop.reviewEditor")
+            }.buttonStyle(PrimaryAction()).accessibilityIdentifier("sharedShop.reviewEditor")
             Button(ht("Cancel shared shop edit")) { model.cancelEditing() }
         }
     }
@@ -361,10 +411,17 @@ private struct SharedShopEditor: View {
         let expanded = Binding(get: { expandedLine == id }, set: { expandedLine = $0 ? id : nil })
         return DisclosureGroup(isExpanded: expanded) {
             VStack(alignment: .leading, spacing: 8) {
-                TextField(ht("Pack or item name"), text: line.item)
-                    .accessibilityIdentifier(key + ".item")
+                WorkingField(ht("Pack or item name")) {
+                    TextField(ht("Pack or item name"), text: line.item, prompt: Text(verbatim: ""))
+                        .textFieldStyle(WorkingInputStyle()).accessibilityIdentifier(key + ".item")
+                }
                 Stepper(value: line.packs, in: 1...10_000) { LabeledContent(ht("Whole packs"), value: line.wrappedValue.packs.formatted()) }
-                TextField(householdCurrencyLabel("Price per pack in %@, blank if unknown", currency: model.draft.currency.rawValue), text: line.price).keyboardType(.decimalPad).focused(focus, equals: key + ".price").accessibilityIdentifier(key + ".price")
+                let priceLabel = householdCurrencyLabel("Price per pack in %@, blank if unknown", currency: model.draft.currency.rawValue)
+                WorkingField(priceLabel) {
+                    TextField(priceLabel, text: line.price, prompt: Text(verbatim: "")).keyboardType(.decimalPad)
+                        .textFieldStyle(WorkingInputStyle()).focused(focus, equals: key + ".price")
+                        .accessibilityIdentifier(key + ".price")
+                }
                 Toggle(ht("Counts toward the retailer fee threshold"), isOn: line.feeEligible)
                 Button(ht("Remove this shared line"), role: .destructive) { expandedLine = nil; model.draft.lines.removeAll { $0.id == id } }
             }
@@ -381,19 +438,45 @@ private struct SharedShopEditor: View {
         Text(ht("Whole checkout")).tag("wholeCheckout"); Text(ht("Item only")).tag("item"); Text(ht("Dinner only")).tag("dinner")
     }
     private func costField(_ key: String, _ binding: Binding<String>) -> some View {
-        TextField(householdCurrencyLabel(key, currency: model.draft.currency.rawValue), text: binding)
-            .keyboardType(.decimalPad).focused(focus, equals: key).accessibilityIdentifier("sharedShop.cost." + key.replacingOccurrences(of: "%@", with: "USD"))
+        let label = householdCurrencyLabel(key, currency: model.draft.currency.rawValue)
+        return WorkingField(label) {
+            TextField(label, text: binding, prompt: Text(verbatim: "")).keyboardType(.decimalPad)
+                .textFieldStyle(WorkingInputStyle()).focused(focus, equals: key)
+                .accessibilityIdentifier("sharedShop.cost." + key.replacingOccurrences(of: "%@", with: "USD"))
+        }
     }
 }
 struct SharedShopFields: View {
-    let quote: ShopperQuote; let lines: [ShopperBasketLine]
+    let quote: ShopperQuote
+    let lines: [ShopperBasketLine]
+    var previous: ShopperShop? = nil
+
     var body: some View {
+        if let previous {
+            let retained = Set(lines.map { $0.id.lowercased() })
+            ForEach(previous.lines.filter { !retained.contains($0.id.lowercased()) }) { removed in
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(shopText("Proposed removal"), systemImage: "minus.circle")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
+                    pack(removed, currency: previous.quote.currency)
+                }
+            }
+        }
         ForEach(lines) { line in
-            VStack(alignment: .leading) {
-                Text(line.originalItem).font(.headline)
-                LabeledContent(ht("Whole packs"), value: line.packs.formatted())
-                LabeledContent(ht("Price per pack"), value: householdMoney(line.unitPriceMinor, currency: quote.currency))
-                Text(line.feeEligible ? ht("Counts toward the retailer fee threshold") : ht("Does not count toward the retailer fee threshold"))
+            VStack(alignment: .leading, spacing: 6) {
+                if let previous {
+                    if let original = previous.lines.first(where: { $0.id.lowercased() == line.id.lowercased() }) {
+                        if original != line {
+                            BrandScopeLabel(ht("Current shared shop"), systemImage: "basket")
+                            pack(original, currency: previous.quote.currency)
+                            Divider()
+                            BrandScopeLabel(shopText("Proposed change"), systemImage: "pencil")
+                        }
+                    } else {
+                        BrandScopeLabel(shopText("Proposed addition"), systemImage: "plus.circle")
+                    }
+                }
+                pack(line, currency: quote.currency)
             }
         }
         LabeledContent(tr("Currency"), value: quote.currency)
@@ -412,5 +495,16 @@ struct SharedShopFields: View {
         LabeledContent(ht("Discounts"), value: householdMoney(quote.discountsMinor, currency: quote.currency))
         LabeledContent(ht("Quote recorded"), value: householdTime(quote.observedAt))
         LabeledContent(ht("Quote expires"), value: householdTime(quote.expiresAt))
+    }
+
+    private func pack(_ line: ShopperBasketLine, currency: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(verbatim: line.originalItem).font(.headline)
+            LabeledContent(ht("Whole packs"), value: line.packs.formatted())
+            LabeledContent(ht("Price per pack"), value: householdMoney(line.unitPriceMinor, currency: currency))
+            Text(line.feeEligible ? ht("Counts toward the retailer fee threshold") : ht("Does not count toward the retailer fee threshold"))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+        }
+        .monospacedDigit().fixedSize(horizontal: false, vertical: true)
     }
 }

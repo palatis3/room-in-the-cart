@@ -422,6 +422,36 @@ import CoreDomain
         XCTAssertEqual(shop.lines.map(\.id), ids + [first, second])
     }
 
+    func testPrintShowsOnlyRemainingAmountAndExcludesItemsAwaitingPantryReview() throws {
+        var shop = ShoppingLedger(title: "Market")
+        let pears = try shop.addManualLine(name: "Pears", quantity: .init(amount: Rational(3), unit: .count, originalLiteral: "3"))
+        let covered = try shop.addManualLine(name: "Already at home", quantity: nil)
+        let pending = try shop.addManualLine(name: "Pending review", quantity: nil)
+        try shop.pickPart(lineID: pears, amount: Rational(2), expectedRevision: shop.revisionID)
+        let layout = LedgerListLayout()
+        let listing = LargePrintList(shop: shop, layout: layout)
+        let visible = layout.groups(shop: shop, excluding: [covered, pending])
+        let formatter = try XCTUnwrap(listing.printFormatter(groups: visible) as? UIMarkupTextPrintFormatter)
+        let markup = try XCTUnwrap(formatter.markupText)
+        let one = "1 " + UnitOfMeasure.count.ledgerLabel(for: .one)
+        XCTAssertTrue(markup.contains("Pears"))
+        XCTAssertTrue(markup.contains(tripFormat("%@ still needed", one)))
+        XCTAssertFalse(markup.contains("Already at home"))
+        XCTAssertFalse(markup.contains("Pending review"))
+    }
+
+    func testListPickerUsesStoresOrSavedOrderForMatchingNames() {
+        let a = ShoppingLedger(title: "Market", basis: .init(branch: "West"))
+        let b = ShoppingLedger(title: "Market", basis: .init(branch: "East"))
+        let c = ShoppingLedger(title: "Market", basis: .init(branch: "East"))
+        XCTAssertEqual(privateListLabel(a, among: [a]), "Market")
+        XCTAssertEqual(privateListLabel(b, among: [a, b]), "Market · East")
+        let all = [a, b, c]
+        let names = all.map { privateListLabel($0, among: all) }
+        XCTAssertEqual(Set(names).count, all.count)
+        XCTAssertEqual(names[2], "Market · East · " + shopFormat("List %lld", Int64(3)))
+    }
+
     func testSystemPrintFormatterPaginatesAndOmitsPrivateNotesAndInactiveItems() throws {
         var shop = try populated("Corner Market")
         try shop.handle(lineID: shop.lines[1].id, by: "Private helper")

@@ -171,6 +171,7 @@ struct NextShopDinnerContextEntry: View {
     let journeyID: UUID
     @EnvironmentObject private var access: WorkspaceAccess
     @EnvironmentObject private var household: HouseholdModel
+    @Environment(\.checkoutListSelection) private var onListSelected
     @State private var opened = false
     var body: some View {
         Group {
@@ -178,7 +179,10 @@ struct NextShopDinnerContextEntry: View {
                 DinnerPlanningEntry(destination: .library, expectedShopID: journeyID)
             } else {
                 WorkingForm {
-                    LedgerSaveStatus(model: ledger)
+                    let retrying = ledger.pendingSaveKey == LedgerCheckoutAdapter.nextShopSaveKey(journeyID)
+                    LedgerSaveStatus(model: ledger, onRetried: {
+                        if retrying, ledger.shop?.id == journeyID { opened = true }
+                    })
                     Text(pTr("Open this saved next-shop draft to choose a familiar dinner. Choosing a dinner still requires its own review and Apply."))
                     Button(pTr("Open saved next-shop dinner choices")) { Task { await open() } }
                         .disabled(ledger.saving || ledger.hasPendingSave)
@@ -193,6 +197,7 @@ struct NextShopDinnerContextEntry: View {
               access.unlocked, !household.locked,
               household.projection.map({ ["shopper", "organizer"].contains($0.role) }) ?? true,
               let journey = pickup.journeys.first(where: { $0.id == journeyID }) else { return }
-        opened = await LedgerCheckoutAdapter.openNextShop(journey, ledger: ledger)
+        let saved = await LedgerCheckoutAdapter.openNextShop(journey, ledger: ledger, onSelected: onListSelected)
+        opened = saved && ledger.shop?.id == journeyID
     }
 }

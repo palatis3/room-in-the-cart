@@ -16,15 +16,25 @@ struct StapleApprovalView: View {
     var body: some View {
         WorkingForm {
             if let shop = ledger.shop, shop.id == shopID, let line = shop.lines.first(where: { $0.id == lineID }) {
-                Text(line.name).marketJournalTitle(.title2)
-                LabeledContent(ledgerText("Store"), value: shop.basis.branch)
-                TextField(ledgerText("Purpose for a future pickup"), text: $purpose)
-                if shop.basis.branch.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
-                    Text(ledgerText("Enter this pickup’s store before remembering a staple."))
+                let missingStore = shop.basis.branch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                Section {
+                    Text(verbatim: line.name).marketJournalTitle(.title2)
+                    if missingStore {
+                        Label(ledgerText("Enter this pickup’s store before remembering a staple."), systemImage: "storefront")
+                            .foregroundStyle(Theme.warning)
+                    } else {
+                        LabeledContent(ledgerText("Store"), value: shop.basis.branch)
+                    }
+                    WorkingField(ledgerText("Purpose for a future pickup")) {
+                        TextField("", text: $purpose, axis: .vertical).textFieldStyle(WorkingInputStyle())
+                    }
+                } footer: {
+                    Text(ledgerText("Remembering a staple keeps its purpose and store. You decide again how much to buy on a later trip."))
                 }
-                Text(ledgerText("Remembering a staple keeps its purpose and store. You decide again how much to buy on a later trip."))
                 Button(ledgerText("Remember this staple")) { save(purpose) }
-                    .disabled(purpose.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || purpose.count > 512 || shop.basis.branch.isEmpty || shop.revisionID != revision)
+                    .buttonStyle(PrimaryAction())
+                    .disabled(purpose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || purpose.count > 512 ||
+                              missingStore || shop.revisionID != revision || ledger.hasPendingSave)
                 if let old = line.stapleApproval {
                     LabeledContent(ledgerText("Remembered store"), value: old.branch)
                     Button(ledgerText("Forget this staple"), role:.destructive) { save(nil) }.disabled(shop.revisionID != revision)
@@ -74,12 +84,11 @@ struct StapleRecallView: View {
             // Keep the editor mounted while the keyboard resizes the viewport at large text sizes.
             VStack(alignment: .leading, spacing: 16) {
                 if editable, CapturePrivateIdentity.current(access: access, household: household) != nil {
-                    if let target = ledger.shop {
-                        Text(verbatim: LedgerQuickGroceryEntry.destinationTitle(list: target.title, householdMember: household.projection != nil))
-                            .marketJournalTitle(.title2)
-                            .accessibilityAddTraits(.isHeader)
+                    if let target = ledger.shop, household.projection == nil {
+                        let title = privateListLabel(target, among: ledger.workspace.shops)
+                        ShopHeading(title, pose: .basket)
                     }
-                    LedgerQuickGroceryEntry(model: ledger)
+                    LedgerQuickGroceryEntry(model: ledger).shopPaper()
                     if !ledger.workspace.shoppingLists.kits.isEmpty {
                         Button { showsKits = true } label: {
                             JournalActionLabel(shoppingText("Shopping kits"), systemImage: "basket")
@@ -113,19 +122,18 @@ struct StapleRecallView: View {
                 Text(ledgerText("Open a current draft pickup to review staples for it."))
             } else if let target = ledger.shop {
                 let items = ledger.workspace.priorStaples(for: targetID)
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: target.title).marketJournalTitle(.title2)
-                        Text(ledgerText("Review staples you saved on this iPhone. Only this list changes when you add or skip an item."))
-                            .font(.subheadline).foregroundStyle(Theme.secondary)
-                    }
-                }
+                ShopHeading(privateListLabel(target, among: ledger.workspace.shops),
+                            detail: ledgerText("Review staples you saved on this iPhone. Only this list changes when you add or skip an item."))
                 Section(tripText("Previous trips")) {
                     Picker(ledgerText("Remembered store"), selection: $store) {
                         Text(ledgerText("All remembered stores")).tag("")
                         ForEach(Array(Set(items.map(\.approval.branch) + [store])).filter { !$0.isEmpty }.sorted(),id:\.self) { Text($0).tag($0) }
                     }
-                    TextField(ledgerText("Filter by purpose"),text:$purpose)
+                    HStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                        TextField(ledgerText("Filter by purpose"), text: $purpose)
+                            .textFieldStyle(.plain).submitLabel(.search)
+                    }.frame(minHeight: 44)
                 }
                 let filtered = items.filter { (store.isEmpty || $0.approval.branch == store) &&
                     (purpose.isEmpty || $0.approval.purpose.localizedCaseInsensitiveContains(purpose)) }
@@ -139,13 +147,25 @@ struct StapleRecallView: View {
                 }
                 ForEach(filtered) { item in
                     Button { review = item } label: {
-                        VStack(alignment:.leading) {
-                            Text(item.line.name).font(.headline)
-                            Text(verbatim:"\(item.approval.purpose) · \(item.approval.branch)")
-                            if let date = item.line.handledAt { Text(ledgerText("Previously handled") + " · " + date.formatted(date:.abbreviated,time:.omitted)) }
-                            else if let date = item.line.checkedAt { Text(ledgerText("Previously checked") + " · " + date.formatted(date:.abbreviated,time:.omitted)) }
-                            else { Text(ledgerText("Previously on the active list")) }
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(verbatim: item.line.name).font(.headline).foregroundStyle(Theme.ink)
+                                Text(verbatim: "\(item.approval.purpose) · \(item.approval.branch)")
+                                if let date = item.line.handledAt {
+                                    Text(ledgerText("Previously handled") + " · " + date.formatted(date: .abbreviated, time: .omitted))
+                                } else if let date = item.line.checkedAt {
+                                    Text(ledgerText("Previously checked") + " · " + date.formatted(date: .abbreviated, time: .omitted))
+                                } else {
+                                    Text(ledgerText("Previously on the active list"))
+                                }
+                            }
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.action).accessibilityHidden(true)
                         }
+                        .contentShape(Rectangle()).accessibilityElement(children: .combine)
                     }
                 }
             }
@@ -226,17 +246,23 @@ private struct StapleReviewSheet: View {
                 LabeledContent(ledgerText("Remembered store"), value:item.approval.branch)
             }
             if let target = ledger.shop, target.id == item.targetID {
-                LabeledContent(tripText("For this trip"), value: target.title)
+                LabeledContent(tripText("For this trip"), value: privateListLabel(target, among: ledger.workspace.shops))
             }
             Text(ledgerText("Review the quantity for this pickup. Enter its price separately after adding the item."))
                 .font(.subheadline).foregroundStyle(Theme.secondary)
-            TextField(ledgerText("Amount for this pickup, blank if unknown"), text:$amount)
+            WorkingField(ledgerText("Amount for this pickup, blank if unknown")) {
+                TextField("", text: $amount).textFieldStyle(WorkingInputStyle())
+            }
             Picker(ledgerText("Unit"), selection:$unit) {
                 ForEach(UnitOfMeasure.allCases,id:\.self) { Text($0.displayName).tag($0) }
             }
             let duplicate = ledger.shop?.matchingStapleLine(named:item.line.name) != nil
-            if duplicate { Text(ledgerText("This name is already on this pickup, including its history. Inspect the existing item before changing it.")) }
-            Button(ledgerText("Add reviewed need to this pickup")) { apply(.needed) }.disabled(duplicate)
+            if duplicate {
+                Text(ledgerText("This name is already on this pickup, including its history. Inspect the existing item before changing it."))
+                    .font(.subheadline).foregroundStyle(Theme.warning)
+            }
+            Button(ledgerText("Add reviewed need to this pickup")) { apply(.needed) }
+                .buttonStyle(PrimaryAction()).disabled(duplicate || ledger.hasPendingSave)
             if let shop = ledger.shop, !shop.openStapleMatches(named: item.line.name).isEmpty {
                 Section(ledgerText("Bought by someone else")) {
                     Picker(ledgerText("Item bought on this list"), selection: $handledLineID) {

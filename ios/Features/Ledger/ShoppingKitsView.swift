@@ -13,18 +13,28 @@ struct ShoppingKitsView: View {
                 NavigationLink {
                     ShoppingKitEditor(model: model, shop: shop, original: nil)
                 } label: {
-                    WorkingRouteLabel(shoppingText("Save a kit from this list"), detail: ledgerText("Choose groceries you want to reuse together."), systemImage: "square.stack")
+                    ShopActionLabel(shoppingText("Save a kit from this list"), detail: ledgerText("Choose groceries you want to reuse together."), systemImage: "square.stack")
                 }
                 .accessibilityLabel(shoppingText("Save a kit from this list"))
+                .disabled(model.saving || model.hasPendingSave)
             }
+            if model.error != nil || model.hasPendingSave { LedgerSaveStatus(model: model) }
             ForEach(model.workspace.shoppingLists.kits) { kit in
                 if let shop = model.shop, shop.id == shopID {
                     Section(kit.name) {
-                        NavigationLink(shoppingText("Review for this pickup")) {
+                        NavigationLink {
                             ShoppingKitReview(model: model, shop: shop, kit: kit)
+                        } label: {
+                            ShopActionLabel(shoppingText("Review for this pickup"), detail: preview(kit), systemImage: "basket")
                         }
-                        NavigationLink(shoppingText("Edit kit")) { ShoppingKitEditor(model: model, shop: shop, original: kit) }
-                        Button(shoppingText("Delete kit"), role: .destructive) { toDelete = kit }
+                        NavigationLink { ShoppingKitEditor(model: model, shop: shop, original: kit) } label: {
+                            Label(shoppingText("Edit kit"), systemImage: "pencil")
+                                .frame(minHeight: 44)
+                        }
+                        Button(role: .destructive) { toDelete = kit } label: {
+                            Label(shoppingText("Delete kit"), systemImage: "trash")
+                                .frame(minHeight: 44)
+                        }.disabled(model.saving || model.hasPendingSave)
                     }
                 } else if model.shop == nil && shopID == nil {
                     Section(kit.name) {
@@ -35,14 +45,21 @@ struct ShoppingKitsView: View {
                     }
                 }
             }
-            if model.error != nil || model.hasPendingSave { LedgerSaveStatus(model: model) }
         }.listStyle(.plain).navigationTitle(shoppingText("Shopping kits"))
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(ledgerText("Done")) { dismiss() } } }
         .confirmationDialog(shoppingText("Delete kit?"), isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }), presenting: toDelete) { kit in
             Button(shoppingText("Delete kit"), role: .destructive) {
                 Task { _ = await model.change(key: "delete-kit-\(kit.id)", reviewedPantryBasis: nil, authorize: authorize) { try $0.shoppingLists.deleteKit(kit) } }
             }
+        } message: { kit in
+            Text(verbatim: kit.name)
         }
+    }
+
+    private func preview(_ kit: ShoppingKit) -> String {
+        let names = kit.rows.prefix(3).map(\.name)
+        guard kit.rows.count > names.count else { return names.formatted(.list(type: .and)) }
+        return shopFormat("%@ · %lld more", names.joined(separator: ", "), Int64(kit.rows.count - names.count))
     }
 }
 
@@ -50,12 +67,13 @@ struct ShoppingIntentLabel: View {
     let row: ShoppingKitRow
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            GroceryNameAndAmount(name: row.name, amount: ledgerQuantity(row.quantity))
-            if !row.notes.isEmpty { Text(row.notes) }
+            GroceryNameAndAmount(name: row.name, amount: row.quantity.map { ledgerQuantity($0) })
+            if !row.notes.isEmpty { Text(verbatim: row.notes).font(.subheadline).foregroundStyle(Theme.secondary) }
             if !row.exclusions.isEmpty {
                 Text(ledgerFormat("Exclusions: %@", row.exclusions.joined(separator: ", ")))
+                    .font(.subheadline)
             }
-        }.fixedSize(horizontal: false, vertical: true)
+        }.fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
     }
 }
 
@@ -86,6 +104,14 @@ private struct ShoppingKitEditor: View {
                 TextField("", text: $draft.name).textFieldStyle(WorkingInputStyle())
             }
             Section(shoppingText("Choose kit items")) {
+                if draft.rows.isEmpty {
+                    Text(shopText("Add groceries to this list before saving a kit.")).foregroundStyle(Theme.secondary)
+                } else {
+                    GrocerySelectionCount(selected: selected.count, total: draft.rows.count)
+                    if selected.count > 100 {
+                        Text(shopText("Choose up to 100 items per kit.")).foregroundStyle(Theme.warning)
+                    }
+                }
                 ForEach($draft.rows) { $row in
                     Toggle(isOn: selection(row.id)) { ShoppingIntentLabel(row: row) }
                     if selected.contains(row.id) {
@@ -109,7 +135,8 @@ private struct ShoppingKitEditor: View {
                         try workspace.shoppingLists.saveKit(chosen, replacing: original)
                     }) { dismiss() }
                 }
-            }.disabled(selected.isEmpty || selected.count > 100 || draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.saving || model.hasPendingSave)
+            }.buttonStyle(PrimaryAction())
+                .disabled(selected.isEmpty || selected.count > 100 || draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.saving || model.hasPendingSave)
         }.navigationTitle(shoppingText("Edit shopping kit"))
     }
 
@@ -173,7 +200,7 @@ private struct ShoppingKitItemEditor: View {
             }
             Button(ledgerText("Done")) {
                 if let draft { row = draft; dismiss() }
-            }.disabled(draft == nil)
+            }.buttonStyle(PrimaryAction()).disabled(draft == nil)
         }.navigationTitle(row.name)
     }
 }
@@ -195,18 +222,20 @@ private struct ShoppingKitReview: View {
 
     var body: some View {
         WorkingForm {
-            Section(shoppingFormat("Add to %@", shop.title)) {
+            Section(shoppingFormat("Add to %@", privateListLabel(shop, among: model.workspace.shops))) {
+                GrocerySelectionCount(selected: selected.count, total: kit.rows.count)
                 ForEach(kit.rows) { row in
+                    let overlaps = row.overlaps(in: shop)
                     Toggle(isOn: Binding(get: { selected.contains(row.id) }, set: { on in
                         if on { selected.insert(row.id) } else { selected.remove(row.id) }
                     })) {
                         VStack(alignment: .leading, spacing: 5) {
                             ShoppingIntentLabel(row: row)
-                            if row.optional { Text(shoppingText("Optional")).font(.caption) }
-                            ForEach(row.overlaps(in: shop)) { line in
+                            if row.optional { Text(shoppingText("Optional")).font(.subheadline).foregroundStyle(Theme.secondary) }
+                            ForEach(overlaps) { line in
                                 Text(shoppingFormat("Already on list: %@ · %@", line.name, ledgerQuantity(try? shop.quantity(forLineID: line.id))))
                             }
-                            if !row.overlaps(in: shop).isEmpty { Text(shoppingText("Select to add a separate row.")).font(.footnote) }
+                            if !overlaps.isEmpty { Text(shoppingText("Select to add a separate row.")).font(.subheadline).foregroundStyle(Theme.secondary) }
                         }
                     }
                 }
@@ -218,7 +247,7 @@ private struct ShoppingKitReview: View {
                         try workspace.applyKit(kit, selected: selected, shopID: shop.id, revision: shop.revisionID)
                     }) { dismiss() }
                 }
-            }.disabled(selected.isEmpty || model.saving || model.hasPendingSave)
+            }.buttonStyle(PrimaryAction()).disabled(selected.isEmpty || model.saving || model.hasPendingSave)
         }.navigationTitle(kit.name)
     }
 }
@@ -260,7 +289,7 @@ struct PreviousGroceryTrips: View {
         JournalList {
             if !pickup.ready { ProgressView() }
             else if editable, let destination = model.shop {
-                Section(shoppingFormat("Add to %@", destination.title)) {
+                Section(shoppingFormat("Add to %@", privateListLabel(destination, among: model.workspace.shops))) {
                     ForEach(model.workspace.shops.reversed().filter { $0.id != destinationID && $0.lines.contains { !$0.isTrashed } }) { source in
                         if #available(iOS 18, *) {
                             NavigationLink {
@@ -293,12 +322,28 @@ struct PreviousGroceryTrips: View {
 
     private func tripLabel(_ source: ShoppingLedger) -> some View {
         VStack(alignment: .leading) {
-            Text(verbatim: source.title).font(.headline).foregroundStyle(Theme.ink)
-            if !source.basis.branch.isEmpty { Text(verbatim: source.basis.branch).foregroundStyle(Theme.secondary) }
+            let title = privateListLabel(source, among: model.workspace.shops)
+            Text(verbatim: title).font(.headline).foregroundStyle(Theme.ink)
+            if !source.basis.branch.isEmpty, title == source.title {
+                Text(verbatim: source.basis.branch).foregroundStyle(Theme.secondary)
+            }
             if let date = source.basis.slot ?? source.revisions.last?.createdAt {
                 Text(date, style: .date).font(.subheadline).foregroundStyle(Theme.secondary)
             }
-        }
+        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .contentShape(Rectangle())
+    }
+}
+
+private struct GrocerySelectionCount: View {
+    let selected: Int
+    let total: Int
+
+    var body: some View {
+        Label(ledgerFormat("%lld selected of %lld rows", Int64(selected), Int64(total)), systemImage: "checkmark.square")
+            .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.onSelection)
+            .listRowBackground(Theme.selection)
     }
 }
 
@@ -330,17 +375,20 @@ private struct PreviousGroceriesReview: View {
         WorkingForm {
             if model.shop?.revisionID == destination.revisionID,
                model.workspace.shops.first(where: { $0.id == source.id })?.revisionID == source.revisionID, editable() {
-                Section(shoppingFormat("Add to %@", destination.title)) {
+                Section(shoppingFormat("Add to %@", privateListLabel(destination, among: model.workspace.shops))) {
                     Text(shoppingText("Choose names and exclusions. Set this trip’s quantities on your list."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                    GrocerySelectionCount(selected: selected.count, total: rows.count)
                     ForEach(rows) { row in
                         Button {
                             if !selected.insert(row.id).inserted { selected.remove(row.id) }
                         } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 12) {
                                 Image(systemName: selected.contains(row.id) ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(selected.contains(row.id) ? Theme.action : Theme.controlEdge)
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading) {
-                                    Text(verbatim: row.name)
+                                    Text(verbatim: row.name).font(.headline)
                                     if let note = priorNotes[row.id] { Text(shoppingFormat("Previous note: %@", note)).font(.footnote) }
                                     if !row.exclusions.isEmpty { Text(ledgerFormat("Exclusions: %@", row.exclusions.joined(separator: ", "))) }
                                     if overlaps.contains(row.id) {
@@ -365,7 +413,7 @@ private struct PreviousGroceriesReview: View {
                                                                to: destination.id, destinationRevision: destination.revisionID)
                         }) { finish(destination) }
                     }
-                }.disabled(selected.isEmpty || model.saving || model.hasPendingSave)
+                }.buttonStyle(PrimaryAction()).disabled(selected.isEmpty || model.saving || model.hasPendingSave)
                     .accessibilityIdentifier("previousGroceries.add")
             } else { Text(ledgerText("This pickup changed. Close these edits and reopen the current pickup details.")) }
             LedgerSaveStatus(model: model, onRetried: { finish(destination) })

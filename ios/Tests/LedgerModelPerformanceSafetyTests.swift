@@ -17,6 +17,34 @@ import LocalStore
         return try encoder.encode(Document(formatVersion: 1, workspace: workspace))
     }
 
+    func testShopProgressCountsPartialPicksOnceAndSkipsPantryCoveredGroceries() throws {
+        var shop = ShoppingLedger()
+        func progress(excluding ids: Set<UUID> = []) -> ShopPickingProgress {
+            let rows = LedgerWorkspace().listLayout.groups(shop: shop, excluding: ids).flatMap(\.lines)
+            return ShopPickingProgress(remaining: rows.count, picked: shop.inStorePickedLines)
+        }
+
+        XCTAssertNil(progress().nextStep)
+        let pears = try shop.addManualLine(name: "Pears", quantity: .init(amount: Rational(3), unit: .count, originalLiteral: "3"))
+        XCTAssertEqual(progress().nextStep, .start)
+        XCTAssertNil(progress(excluding: [pears]).nextStep)
+        try shop.pickPart(lineID: pears, amount: .one, expectedRevision: shop.revisionID)
+        XCTAssertEqual(progress().nextStep, .resume)
+        XCTAssertEqual(progress().inBasket, 1)
+        XCTAssertEqual(progress().remaining, 1)
+        XCTAssertEqual(progress().checked, 0)
+        try shop.setChecked(lineID: pears, checked: true)
+        XCTAssertEqual(progress().checked, 1)
+        XCTAssertEqual(progress().remaining, 0)
+        XCTAssertEqual(progress().nextStep, .basket)
+        let milk = try shop.addManualLine(name: "Milk", quantity: nil)
+        XCTAssertEqual(progress().nextStep, .resume)
+        XCTAssertEqual(progress(excluding: [milk]).nextStep, .basket)
+        try shop.setChecked(lineID: pears, checked: false)
+        XCTAssertEqual(progress().nextStep, .start)
+        XCTAssertEqual(progress().inBasket, 0)
+    }
+
     func testPrivateQuickGroceryFirstShopRetryReopenAndAuthorityChange() async throws {
         XCTAssertEqual(LedgerQuickGroceryEntry.destinationTitle(list: "Friday market", householdMember: true),
                        ledgerFormat("Private list · %@", "Friday market"))

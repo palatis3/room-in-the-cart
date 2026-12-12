@@ -1,6 +1,14 @@
 import SwiftUI
 import CoreDomain
 
+/// A quick add is stored as an import. Its own confirmation already offers Undo.
+struct QuickGroceryReceiptBatch: PreferenceKey {
+    static let defaultValue: UUID? = nil
+    static func reduce(value: inout UUID?, nextValue: () -> UUID?) {
+        value = nextValue() ?? value
+    }
+}
+
 private enum LedgerHomeSheet: Hashable, Identifiable {
     case newShop, entry, facts, history(UUID), layout, printList, familyGuide, householdSettings
     case firstEmptyList(workspace: UUID), firstBatch(workspace: UUID)
@@ -16,8 +24,12 @@ struct LedgerHomeView: View {
     private var dinnerPantry = ShoppingDinnerPantry()
     @ObservedObject var model: LedgerModel
     let offersHouseholdSettings: Bool
+    // Only the restored private Shop destination supplies a live checkout.
+    // Recovered copies can have the same list IDs as the active workspace.
+    private let openCheckout: ((ListCheckoutSource) -> Void)?
     var onShopSelected: ((UUID) -> Void)?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var heightClass
     @State private var sheet: LedgerHomeSheet?
     @State private var showingShopPicker = false
     @State private var showingListOptions = false
@@ -29,6 +41,7 @@ struct LedgerHomeView: View {
     @State private var showingSearch = false
     @FocusState private var searchFocused: Bool
     @State private var submittedSearch = false
+    @State private var quickReceiptBatch: UUID?
     @State private var addedLine: UUID?
     @State private var returnToLine: UUID?
     @State private var checkCue: GroceryCheckCue?
@@ -36,9 +49,11 @@ struct LedgerHomeView: View {
     @Environment(\.scenePhase) private var scene
     @AccessibilityFocusState private var focus: Focus?
 
-    init(model: LedgerModel, offersHouseholdSettings: Bool = false, onShopSelected: ((UUID) -> Void)? = nil) {
+    init(model: LedgerModel, offersHouseholdSettings: Bool = false, openCheckout: ((ListCheckoutSource) -> Void)? = nil,
+         onShopSelected: ((UUID) -> Void)? = nil) {
         self.model = model
         self.offersHouseholdSettings = offersHouseholdSettings
+        self.openCheckout = openCheckout
         self.onShopSelected = onShopSelected
     }
 
@@ -51,9 +66,10 @@ struct LedgerHomeView: View {
                     ToolbarItem(placement: .topBarTrailing) { searchButton }
                     ToolbarItem(placement: .topBarTrailing) { listOptions(shop) }
                 }
-                if model.ready, model.shop != nil, !model.search.isEmpty, !dynamicTypeSize.isAccessibilitySize {
-                    ToolbarItem(placement: .topBarTrailing) {
+                if model.ready, let shop = model.shop, !model.search.isEmpty, !dynamicTypeSize.isAccessibilitySize {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
                         importButton(compact: true)
+                        reuseOptions(shop, compact: true)
                     }
                 }
             }
@@ -136,16 +152,21 @@ struct LedgerHomeView: View {
                 let fullGroups = layout.groups(shop: shop, excluding: excluded)
                 let outstanding = fullGroups.reduce(0) { $0 + $1.lines.count }
                 let count = groceryBuyingCount(outstanding, pending: dinner.pendingIDs.count)
+                let checked = shop.recentlyChecked.filter { !$0.isHandled }
+                let subtotal = shop.pickedCartSubtotal
+                // Let long names and large text scroll instead of taking over the viewport.
+                let inlineSummary = dynamicTypeSize.isAccessibilitySize || heightClass == .compact ||
+                    (checked.first?.name.count ?? 0) > 60
                 if dynamicTypeSize.isAccessibilitySize {
                     if searchExpanded {
                         searchField.padding(.horizontal)
                             .onAppear { if showingSearch { searchFocused = true } }
                     }
-                } else { controls(shop, count: count) }
+                } else { controls(shop, count: count, checked: checked.count) }
                 ScrollViewReader { reader in
                     let groups = model.search.isEmpty ? fullGroups : layout.groups(shop: shop, search: model.search, excluding: excluded)
                     // Let the rows grow with Dynamic Type while keeping the first grocery near the entry field.
-                    JournalList(sectionSpacing: dynamicTypeSize.isAccessibilitySize ? 8 : nil) {
+                    JournalList(sectionSpacing: 8) {
                         if dynamicTypeSize.isAccessibilitySize {
                             Section {
                                 namedListHeading(shop, count: count).buttonStyle(.borderless)
@@ -156,40 +177,33 @@ struct LedgerHomeView: View {
                         }
                         Section {
                             LedgerQuickGroceryEntry(model: model)
-                            Button { sheet = .inStore(shop.id) } label: {
-                                Label(shoppingText("Shop in store"), systemImage: "cart")
-                                    .font(.headline)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(minHeight: 44)
-                            }.accessibilityIdentifier("ledgerInStore")
-                        }
-                        let checked = shop.recentlyChecked.filter { !$0.isHandled }
-                        if let last = checked.first {
-                            Section {
-                                checkedResult(last, shop: shop)
-                                    .listRowBackground(Theme.selection)
-                                recentHistory(count: checked.count)
+                                .onPreferenceChange(QuickGroceryReceiptBatch.self) { quickReceiptBatch = $0 }
+                            if !dynamicTypeSize.isAccessibilitySize, model.search.isEmpty {
+                                addSeveralActions(shop)
                             }
+                            tripActions(shop)
+                            TripDepartureLink(model: model, shop: shop)
+                            if inlineSummary, subtotal.picked > 0 {
+                                basketSummary(shop, last: checked.first, subtotal: subtotal)
+                                    .listRowBackground(Theme.selection)
+                            }
+                            if model.search.isEmpty { lastImportUndo(in: shop) }
                         }
                         grocerySections(in: shop, groups: groups, dinner: dinner,
                                         hasExcludedLines: !excluded.isEmpty,
                                         hasCheckedItems: !checked.isEmpty)
-                        if model.search.isEmpty {
-                            Section(ledgerText("Add several groceries")) {
-                                importButton(compact: false)
+                        if dynamicTypeSize.isAccessibilitySize {
+                            Section {
+                                checkoutButton(shop)
+                                recentHistory(count: checked.count)
+                                if model.search.isEmpty { importButton(compact: false) }
                                 reuseOptions(shop)
                             }
                         }
                         Section {
-                            TripDepartureLink(model: model, shop: shop)
-                        }
-                        Section {
                             factsSummary(shop)
-                        }
-                        Section {
                             Button { sheet = .history(shop.id) } label: {
-                                Label(ledgerText("Recently checked, Handled and Trash"), systemImage: "clock.arrow.circlepath")
-                                    .frame(minHeight: 44, alignment: .leading)
+                                ShopActionLabel(ledgerText("Recently checked, Handled and Trash"), systemImage: "clock.arrow.circlepath")
                             }.accessibilityIdentifier("ledgerHistory")
                         }
                         if model.error == nil && !model.hasPendingSave {
@@ -219,6 +233,11 @@ struct LedgerHomeView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
+                if !inlineSummary, subtotal.picked > 0 {
+                    basketSummary(shop, last: checked.first, subtotal: subtotal)
+                        .padding(.horizontal).padding(.vertical, 6)
+                        .background(Theme.selection)
+                }
                 // Bound the list to the tab's content area. Scrollable controls
                 // can move completely above the translucent system tab bar.
                 Theme.canvas.frame(height: 8)
@@ -229,22 +248,29 @@ struct LedgerHomeView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        Text(ledgerText("Shopping list")).marketJournalTitle(.title2)
+                        ShopHeading(ledgerText("Shopping list"), detail: quickGroceryText("Private on this iPhone"), pose: .list)
                         LedgerSaveStatus(model: model)
                         if model.ready, let workspace = model.sourceWorkspaceID {
                             LedgerQuickGroceryEntry(model: model)
+                                .shopPaper()
                             Button { sheet = .firstBatch(workspace: workspace) } label: {
                                 JournalActionLabel(ledgerText("Type or paste a list"), systemImage: "text.badge.plus")
                             }
                             .buttonStyle(.plain).accessibilityIdentifier("ledgerImport")
                             .disabled(model.saving || model.hasPendingSave || model.hasPendingLedgerDeletion)
-                            Button(ledgerText("Create an empty list")) { sheet = .firstEmptyList(workspace: workspace) }
-                                .buttonStyle(.bordered).accessibilityIdentifier("shop.createEmptyList")
-                                .disabled(model.saving || model.hasPendingSave || model.hasPendingLedgerDeletion)
-                            if !model.workspace.shoppingLists.kits.isEmpty {
-                                Button(shoppingText("Shopping kits")) { sheet = .kits(nil) }
+                            Button { sheet = .firstEmptyList(workspace: workspace) } label: {
+                                ShopActionLabel(ledgerText("Create an empty list"), systemImage: "list.bullet.rectangle")
                             }
-                            Button(shoppingText("Standing list")) { sheet = .standing }
+                            .buttonStyle(.plain).accessibilityIdentifier("shop.createEmptyList")
+                            .disabled(model.saving || model.hasPendingSave || model.hasPendingLedgerDeletion)
+                            if !model.workspace.shoppingLists.kits.isEmpty {
+                                Button { sheet = .kits(nil) } label: {
+                                    ShopActionLabel(shoppingText("Shopping kits"), systemImage: "square.stack")
+                                }.buttonStyle(.plain)
+                            }
+                            Button { sheet = .standing } label: {
+                                ShopActionLabel(shoppingText("Standing list"), systemImage: "list.star")
+                            }.buttonStyle(.plain)
                         } else {
                             Button(ledgerText("Try opening again")) { Task { await model.open() } }
                                 .buttonStyle(PrimaryAction())
@@ -256,23 +282,32 @@ struct LedgerHomeView: View {
     }
 
     @ViewBuilder private func lastImportUndo(in shop: ShoppingLedger) -> some View {
-        if let batch = shop.importBatches.last(where: { $0.undoneAt == nil }) {
+        if let batch = shop.importBatches.last(where: { $0.undoneAt == nil }), batch.id != quickReceiptBatch {
             let entries = shop.remainingEntries(in: batch)
             if !entries.isEmpty {
                 Button(role: .destructive) {
                     Task {
                         _ = await model.editShop(key: "undo-\(batch.id)", shopID: shop.id) { current in
-                            guard current.revisionID == shop.revisionID else { throw LedgerError.stalePreview }
+                            guard model.workspace.selectedShopID == shop.id, current.revisionID == shop.revisionID else {
+                                throw LedgerError.stalePreview
+                            }
                             try current.undoImport(batchID: batch.id)
                         }
                         focus = model.error == nil ? .result : .error
                     }
                 } label: {
-                    Label(ledgerFormat(entries.count == 1 ? "Undo last import · %lld entry" : "Undo last import · %lld entries", Int64(entries.count)), systemImage: "arrow.uturn.backward")
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                        .contentShape(Rectangle())
+                    HStack(spacing: 8) {
+                        if !dynamicTypeSize.isAccessibilitySize {
+                            Image(systemName: "arrow.uturn.backward").accessibilityHidden(true)
+                        }
+                        Text(ledgerFormat(entries.count == 1 ? "Undo last import · %lld entry" : "Undo last import · %lld entries",
+                                          Int64(entries.count)))
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .contentShape(Rectangle())
                 }.buttonStyle(.borderless).disabled(model.saving || model.hasPendingSave)
                     .accessibilityIdentifier("ledgerUndoImport")
             }
@@ -296,26 +331,22 @@ struct LedgerHomeView: View {
         }
         DinnerPantryReviewSection(shopID: shop.id, reviews: dinner.pending,
             matching: model.search.isEmpty || dinner.pending.isEmpty ? nil : Set(shop.search(model.search).map(\.id)))
-        let firstBuyingID = groups.first(where: { !$0.lines.isEmpty })?.lines.first?.id
-        if firstBuyingID == nil {
+        if groups.allSatisfy({ $0.lines.isEmpty }) {
             Section(ledgerText("To buy")) {
-                Text(model.search.isEmpty && (hasCheckedItems || hasExcludedLines) ? quickGroceryText("No active items.") :
-                    ledgerText(model.search.isEmpty ? "Add your first grocery." : "No active items match your search."))
-                    .foregroundStyle(Theme.secondary)
-                    .id(SearchAnchor.empty)
-                lastImportUndo(in: shop)
-                if !hasCheckedItems { recentHistory(count: 0) }
+                HStack(spacing: 12) {
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        ShopPear(pose: !model.search.isEmpty ? .search : (hasCheckedItems ? .checked : .list), size: 56)
+                    }
+                    Text(model.search.isEmpty && (hasCheckedItems || hasExcludedLines) ? quickGroceryText("No active items.") :
+                        ledgerText(model.search.isEmpty ? "Add your first grocery." : "No active items match your search."))
+                        .foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }.id(SearchAnchor.empty)
             }
         } else {
             ForEach(groups) { group in
                 Section(group.aisle.isEmpty ? ledgerText(model.workspace.listLayout.layout(for: shop).mode == .aisle ? "No aisle assigned" : "To buy") : group.aisle) {
-                    if let first = group.lines.first, first.id == firstBuyingID {
-                        groceryRow(first)
-                        lastImportUndo(in: shop)
-                        ForEach(group.lines.dropFirst(), content: groceryRow)
-                    } else {
-                        ForEach(group.lines, content: groceryRow)
-                    }
+                    ForEach(group.lines, content: groceryRow)
                 }
             }
         }
@@ -394,23 +425,26 @@ struct LedgerHomeView: View {
         }
     }
 
-    private func controls(_ shop: ShoppingLedger, count: Text) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center) {
+    private func controls(_ shop: ShoppingLedger, count: Text, checked: Int) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 namedListHeading(shop, count: count)
-                Spacer()
+                Spacer(minLength: 0)
+                recentHistory(count: checked)
                 listOptions(shop)
             }
             searchField
-        }.padding(.horizontal).padding(.bottom, 10).background(Theme.canvas)
+        }.padding(.horizontal).padding(.bottom, 8).background(Theme.canvas)
     }
 
     private func shopPicker(_ shop: ShoppingLedger) -> some View {
-        Button { showingShopPicker = true } label: {
+        let title = privateListLabel(shop, among: model.workspace.shops)
+        return Button { showingShopPicker = true } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: shop.title)
+                Text(verbatim: title)
                     .font(Theme.editorialFont(dynamicTypeSize.isAccessibilitySize ? .headline : .title2))
                     .foregroundStyle(Theme.ink)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 Image(systemName: "chevron.down")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.action)
                     .accessibilityHidden(true)
@@ -420,12 +454,14 @@ struct LedgerHomeView: View {
             .frame(minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .accessibilityLabel(Text(verbatim: shop.title))
+        .accessibilityLabel(Text(verbatim: title))
         .disabled(model.saving || model.hasPendingSave)
         .accessibilityIdentifier("ledgerShopPicker")
-        .confirmationDialog(ledgerFormat("Current list: %@", shop.title), isPresented: $showingShopPicker, titleVisibility: .visible) {
+        .confirmationDialog(ledgerFormat("Current list: %@", title), isPresented: $showingShopPicker, titleVisibility: .visible) {
             ForEach(model.workspace.shops.filter { $0.id != shop.id }, id: \.id) { item in
-                Button(item.title) { Task { await model.selectShop(item.id, onSelected: onShopSelected) } }
+                Button(privateListLabel(item, among: model.workspace.shops)) {
+                    Task { await model.selectShop(item.id, onSelected: onShopSelected) }
+                }
             }
             Button(ledgerText("Rename list")) { sheet = .renameShop(id: shop.id, title: shop.title) }
                 .accessibilityIdentifier("ledgerRenameShop")
@@ -458,6 +494,8 @@ struct LedgerHomeView: View {
             Button(GuardianCopy.text("Child permissions")) { sheet = .familyGuide }
             Button(ledgerText("List order and aisles")) { sheet = .layout }
             Button(ledgerText("List history")) { sheet = .history(shop.id) }
+            Button(ledgerText("Pickup details")) { sheet = .facts }
+                .disabled(model.saving || model.hasPendingSave)
             Button(ledgerText("Large-print list")) { sheet = .printList }
             Button(ledgerText("Cancel"), role: .cancel) {}
         }
@@ -469,14 +507,30 @@ struct LedgerHomeView: View {
         addedLine = groups.lazy.flatMap(\.lines).first { ids.contains($0.id) }?.id
     }
 
-    private func reuseOptions(_ shop: ShoppingLedger) -> some View {
+    private func addSeveralActions(_ shop: ShoppingLedger) -> some View {
+        HStack(spacing: 12) {
+            importButton(compact: false)
+            Divider().frame(height: 22)
+            reuseOptions(shop)
+        }
+        .buttonStyle(.borderless)
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+    }
+
+    private func reuseOptions(_ shop: ShoppingLedger, compact: Bool = false) -> some View {
         Button { showingReuseOptions = true } label: {
-            WorkingRouteLabel(ledgerText("Reuse a list"), detail: ledgerText("Choose from saved kits, standing items or past trips."),
-                              systemImage: "list.bullet.rectangle")
+            if compact {
+                Label(ledgerText("Reuse a list"), systemImage: "list.bullet.rectangle")
+                    .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+            } else {
+                smallActionLabel(ledgerText("Reuse a list"), systemImage: "list.bullet.rectangle")
+            }
         }
         .disabled(model.saving || model.hasPendingSave)
+        .accessibilityHint(ledgerText("Choose from saved kits, standing items or past trips."))
         .accessibilityIdentifier("ledger.reuseList")
-        .confirmationDialog(ledgerFormat("Reuse groceries for %@", shop.title), isPresented: $showingReuseOptions, titleVisibility: .visible) {
+        .confirmationDialog(ledgerFormat("Reuse groceries for %@", privateListLabel(shop, among: model.workspace.shops)),
+                            isPresented: $showingReuseOptions, titleVisibility: .visible) {
             if model.workspace.shops.contains(where: { $0.id != shop.id }) {
                 Button(shoppingText("Choose groceries from a previous trip")) { sheet = .pastTrip(shop.id) }
             }
@@ -534,9 +588,18 @@ struct LedgerHomeView: View {
         }
         .padding(.horizontal, 12)
         .frame(minHeight: 44)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+        .modifier(WorkingInputBorder(isFocused: searchFocused))
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture().onEnded { searchFocused = true })
+    }
+
+    private func smallActionLabel(_ title: String, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(.subheadline.weight(.semibold))
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
     }
 
     private func importButton(compact: Bool) -> some View {
@@ -547,38 +610,82 @@ struct LedgerHomeView: View {
                     .labelStyle(.iconOnly)
                     .frame(minWidth: 44, minHeight: 44)
             } else {
-                WorkingRouteLabel(title, detail: ledgerText("Review several groceries before adding them."), systemImage: "text.badge.plus")
+                smallActionLabel(dynamicTypeSize.isAccessibilitySize ? title : quickGroceryText("Paste a list"),
+                                 systemImage: "text.badge.plus")
             }
         }
         .disabled(model.saving || model.hasPendingSave)
+        .accessibilityLabel(title)
+        .accessibilityHint(ledgerText("Review several groceries before adding them."))
         .accessibilityIdentifier("ledgerImport")
+    }
+
+    private func tripActions(_ shop: ShoppingLedger) -> some View {
+        HStack(spacing: 12) {
+            Button { sheet = .inStore(shop.id) } label: {
+                Label(shoppingText("Shop in store"), systemImage: "cart.fill")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .buttonStyle(PrimaryAction())
+            .accessibilityIdentifier("ledgerInStore")
+            if !dynamicTypeSize.isAccessibilitySize { checkoutButton(shop) }
+        }
+    }
+
+    @ViewBuilder private func checkoutButton(_ shop: ShoppingLedger) -> some View {
+        if let openCheckout, !model.isRecoveredCopy {
+            ListCheckoutButton(ledger: model, shopID: shop.id, onReview: openCheckout)
+        }
+    }
+
+    private func basketSummary(_ shop: ShoppingLedger, last: ShoppingLine?, subtotal: PickedCartSubtotal) -> some View {
+        let amount = subtotal.priced == 0 ? shelfText("Picked subtotal unknown") : shopFormat("Picked subtotal %@", moneyText(subtotal.total))
+        let summary = shopFormat("%@ · %lld of %lld priced", amount, Int64(subtotal.priced), Int64(subtotal.picked))
+        return VStack(alignment: .leading, spacing: 2) {
+            if let last { checkedResult(last, shop: shop) }
+            Text(verbatim: summary)
+                .font(.subheadline).monospacedDigit().foregroundStyle(Theme.onSelection)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("ledger.priceCoverage")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .privacySensitive()
     }
 
     private func factsSummary(_ shop: ShoppingLedger) -> some View {
         Button { sheet = .facts } label: {
-            VStack(alignment: .leading, spacing: 7) {
-                Label(ledgerText("Pickup details"), systemImage: "slider.horizontal.3").font(.headline)
-                Text(shop.basis.branch.isEmpty ? ledgerText("Store not set") : shop.basis.branch)
+            VStack(alignment: .leading, spacing: 5) {
+                Label(ledgerText("Pickup details"), systemImage: "slider.horizontal.3")
+                    .font(.headline).foregroundStyle(Theme.action)
+                Text(verbatim: shop.basis.branch.isEmpty ? ledgerText("Store not set") : shop.basis.branch)
+                    .font(.body.weight(.medium)).foregroundStyle(Theme.ink)
                 Text(shop.basis.mode.ledgerLabel + " · " + ledgerFormat("Currency: %@", shop.basis.currency.rawValue))
                 if let date = shop.basis.slot { Text(ledgerDate(date, zone: shop.basis.timeZoneIdentifier)) }
                 else { Text(ledgerText("Date not set")) }
                 if let cap = shop.basis.cap {
-                    Text("\(moneyText(cap)) · \(shop.basis.capScope.ledgerLabel)")
+                    Text("\(moneyText(cap)) · \(shop.basis.capScope.ledgerLabel)").monospacedDigit().foregroundStyle(Theme.ink)
                 } else { Text(ledgerText("No spending cap entered")) }
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 5)
-                .contentShape(Rectangle())
+            }
+            .font(.subheadline).foregroundStyle(Theme.secondary)
+            .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 5)
+            .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityIdentifier("ledgerFacts")
             .disabled(model.saving || model.hasPendingSave)
     }
 
     private func recentHistory(count: Int) -> some View {
         Button { if let shop = model.shop { sheet = .history(shop.id) } } label: {
-            Label {
-                Text(ledgerText("Recently checked"))
-                Text(count.formatted()).foregroundStyle(Theme.secondary)
-            } icon: { Image(systemName: "clock.arrow.circlepath") }
-            .frame(minHeight: 44)
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle.fill")
+                if dynamicTypeSize.isAccessibilitySize { Text(ledgerText("Recently checked")) }
+                Text(count.formatted()).font(.subheadline.weight(.medium)).monospacedDigit()
+            }
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
         }
+        .buttonStyle(.borderless)
         .accessibilityLabel(ledgerText("Recently checked"))
         .accessibilityValue(count.formatted())
         .accessibilityIdentifier("ledgerRecentlyChecked")
@@ -703,6 +810,60 @@ struct LedgerHomeView: View {
     }
 }
 
+struct ListCheckoutSource: Equatable {
+    let workspace: UUID
+    let generation: UUID
+    let owner: CapturePrivateIdentity
+    let shopID: UUID
+
+    @MainActor static func current(ledger: LedgerModel, access: WorkspaceAccess, household: HouseholdModel,
+                                   childPresented: Bool) -> Self? {
+        guard !ledger.isRecoveredCopy, ledger.firstListStore != nil, let workspace = ledger.sourceWorkspaceID,
+              let shopID = ledger.workspace.selectedShopID, ledger.shop?.id == shopID,
+              UIApplication.shared.isProtectedDataAvailable, !childPresented, !household.guardianChildOnly,
+              household.projection?.grantId == nil,
+              let owner = CapturePrivateIdentity.current(access: access, household: household) else { return nil }
+        return Self(workspace: workspace, generation: access.generation, owner: owner, shopID: shopID)
+    }
+}
+
+private struct ListCheckoutButton: View {
+    @ObservedObject var ledger: LedgerModel
+    @EnvironmentObject private var pickup: PickupModel
+    let shopID: UUID
+    let onReview: (ListCheckoutSource) -> Void
+    @EnvironmentObject private var access: WorkspaceAccess
+    @EnvironmentObject private var household: HouseholdModel
+    @Environment(\.guardianChildCoordinator) private var child
+    @Environment(\.scenePhase) private var scene
+
+    private var source: ListCheckoutSource? {
+        guard canReviewPrivateCheckout(ledger: ledger, pickup: pickup), ledger.shop?.id == shopID else { return nil }
+        return ListCheckoutSource.current(ledger: ledger, access: access, household: household, childPresented: child?.presented == true)
+    }
+
+    var body: some View {
+        if let source {
+            Button {
+                guard scene == .active, UIApplication.shared.applicationState == .active,
+                      self.source == source, pickup.canEditPrivateShoppingList(shopID),
+                      !ledger.saving, !ledger.hasPendingSave else { return }
+                onReview(source)
+            } label: {
+                Label(tr("Review checkout"), systemImage: "list.clipboard")
+                    .font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .disabled(ledger.saving || ledger.hasPendingSave || !pickup.canEditPrivateShoppingList(shopID))
+            .accessibilityIdentifier("ledger.reviewCheckout")
+        }
+    }
+}
+
 extension LedgerModel {
     func changeGroceryCheck(_ line: ShoppingLine, in shop: ShoppingLedger, checked: Bool,
                             authorize: (@MainActor () -> Bool)? = nil) async -> Bool {
@@ -777,6 +938,7 @@ struct ShopGroceryPreview: View {
     let activeRows: [ShoppingLine]
     let showsListLink: Bool
     let authorize: @MainActor () -> Bool
+    let didCheck: @MainActor () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     private enum Destination: Hashable, Identifiable {
         case detail(UUID), amount(line: UUID, source: UUID), stopReview(stop: UUID, line: UUID)
@@ -798,13 +960,14 @@ struct ShopGroceryPreview: View {
     }
 
     init(model: LedgerModel, shop: ShoppingLedger, dinner: ShoppingDinnerPantry.Status, activeRows: [ShoppingLine],
-         showsListLink: Bool, authorize: @escaping @MainActor () -> Bool) {
+         showsListLink: Bool, authorize: @escaping @MainActor () -> Bool, didCheck: @escaping @MainActor () -> Void) {
         self.model = model
         self.shop = shop
         self.dinner = dinner
         self.activeRows = activeRows
         self.showsListLink = showsListLink
         self.authorize = authorize
+        self.didCheck = didCheck
     }
 
     private func releaseRows() {
@@ -831,82 +994,103 @@ struct ShopGroceryPreview: View {
                 LedgerSaveStatus(model: model, showsLastSave: false)
             }
             if !visible.isEmpty {
-                Text(activeRows.isEmpty ? quickGroceryText("Recently checked groceries") : ledgerText("To buy"))
-                    .marketJournalTitle(.title2)
+                Text(activeRows.isEmpty ? quickGroceryText("Recently checked groceries") : shopText("List preview"))
+                    .marketJournalTitle(.title3)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.top, 8)
                     .padding(.bottom, 4)
             }
-            ForEach(visible) { line in
-                let measure = TripMeasure(shop, line: line, packages: packages[line.id] ?? [])
-                let outcome = shop.stopOutcomeLabel(for: line)
-                let review = shop.pickReviewLabel(for: line)
-                Divider()
-                HStack(alignment: .top, spacing: 6) {
-                    Button {
-                        if review != nil {
-                            destination = .stopReview(stop: shop.currentStop.id, line: line.id)
-                            return
-                        }
-                        if retainedIDs.isEmpty {
-                            retainedIDs = visible.map(\.id)
-                            retainedHeights = measuredHeights
-                        }
-                        Task {
-                            let saved = await model.changeGroceryCheck(line, in: shop, checked: !line.isChecked, authorize: authorize)
-                            if saved && !line.isChecked && UIAccessibility.isVoiceOverRunning {
-                                UIAccessibility.post(notification: .announcement, argument: quickGroceryFormat("Checked %@", line.name))
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(visible) { line in
+                    let measure = TripMeasure(shop, line: line, packages: packages[line.id] ?? [])
+                    let outcome = shop.stopOutcomeLabel(for: line)
+                    let review = shop.pickReviewLabel(for: line)
+                    if line.id != visible.first?.id { Divider().padding(.leading, 50) }
+                    HStack(alignment: .top, spacing: 6) {
+                        Button {
+                            if review != nil {
+                                destination = .stopReview(stop: shop.currentStop.id, line: line.id)
+                                return
                             }
-                        }
-                    } label: {
-                        Image(systemName: review != nil ? "arrow.uturn.backward.circle" : (line.isChecked ? "checkmark.square.fill" : "square")).font(.title2)
-                            .foregroundStyle(line.isChecked ? Theme.action : Theme.controlEdge)
-                            .frame(width: 44, height: 48).contentShape(Rectangle())
-                    }.accessibilityLabel(review ?? (line.isChecked ? shoppingFormat("Uncheck %@", line.name) : ledgerFormat("Check %@", line.name)))
-                        .accessibilityValue([outcome, line.hasPartialTripPick ? shop.tripAmountLabel(line, measure: measure) : nil].compactMap { $0 }.joined(separator: ", "))
-                        .accessibilityAddTraits(line.isChecked ? .isSelected : [])
-                        .accessibilityIdentifier("shop.check-\(line.id)")
-                    let amount = shop.groceryRowAmount(line, measure: measure)
-                    let source = shop.ordinaryQuantitySource(for: line,
-                        contributions: shop.contributions(forLineID: line.id), typedItemBatches: typedItemBatches)
-                    let layout = typeSize.isAccessibilitySize
-                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-                        : AnyLayout(HStackLayout(spacing: 4))
-                    layout {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Button { destination = .detail(line.id) } label: {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    GroceryNameAndAmount(name: line.name, amount: source == nil ? amount : nil)
-                                    if let outcome { Text(verbatim: outcome).foregroundStyle(Theme.secondary) }
-                                }.frame(minHeight: 48).contentShape(Rectangle())
+                            if retainedIDs.isEmpty {
+                                retainedIDs = visible.map(\.id)
+                                retainedHeights = measuredHeights
                             }
-                            .accessibilityLabel(ledgerFormat("Inspect %@", line.name))
-                            .accessibilityValue([outcome, shop.tripAmountLabel(line, measure: measure)].compactMap { $0 }.joined(separator: ", "))
-                            .accessibilityIdentifier("shop.inspect-\(line.id)")
-                            DinnerGrocerySourceCaption(shop: shop, line: line)
-                                .foregroundStyle(Theme.secondary)
-                        }
-                        if let source {
-                            GroceryAmountEditButton(amount: amount, name: line.name, spokenAmount: shop.tripAmountLabel(line, measure: measure)) {
-                                editedAmountID = line.id
-                                destination = .amount(line: line.id, source: source.id)
+                            Task {
+                                let saved = await model.changeGroceryCheck(line, in: shop, checked: !line.isChecked, authorize: authorize)
+                                guard saved, !line.isChecked, authorize(), model.shop?.id == shop.id else { return }
+                                didCheck()
+                                if UIAccessibility.isVoiceOverRunning {
+                                    UIAccessibility.post(notification: .announcement, argument: quickGroceryFormat("Checked %@", line.name))
+                                }
                             }
-                            .accessibilityFocused($focusedAmountID, equals: line.id)
-                            .accessibilityIdentifier("shop.editAmount-\(line.id)")
+                        } label: {
+                            Image(systemName: review != nil ? "arrow.uturn.backward.circle" : (line.isChecked ? "checkmark.circle.fill" : "circle")).font(.title2)
+                                .foregroundStyle(line.isChecked ? Theme.action : Theme.controlEdge)
+                                .frame(width: 44, height: 48).contentShape(Rectangle())
+                        }.accessibilityLabel(review ?? (line.isChecked ? shoppingFormat("Uncheck %@", line.name) : ledgerFormat("Check %@", line.name)))
+                            .accessibilityValue([outcome, line.hasPartialTripPick ? shop.tripAmountLabel(line, measure: measure) : nil].compactMap { $0 }.joined(separator: ", "))
+                            .accessibilityAddTraits(line.isChecked ? .isSelected : [])
+                            .accessibilityIdentifier("shop.check-\(line.id)")
+                        let amount = shop.groceryRowAmount(line, measure: measure)
+                        let source = shop.ordinaryQuantitySource(for: line,
+                            contributions: shop.contributions(forLineID: line.id), typedItemBatches: typedItemBatches)
+                        let layout = typeSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                            : AnyLayout(HStackLayout(spacing: 4))
+                        layout {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Button { destination = .detail(line.id) } label: {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack(spacing: 4) {
+                                            GroceryNameAndAmount(name: line.name, amount: source == nil ? amount : nil)
+                                                .strikethrough(line.isChecked, color: Theme.secondary)
+                                            if !typeSize.isAccessibilitySize && source == nil {
+                                                Image(systemName: "chevron.forward")
+                                                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)
+                                                    .accessibilityHidden(true)
+                                            }
+                                        }
+                                        if line.hasPartialTripPick {
+                                            let picked = line.packagePick?.packages.shoppingLabel ?? line.tripPick.map { pQuantity($0.amount) }
+                                            if let picked {
+                                                Text(verbatim: shelfFormat("Picked · %@", picked))
+                                                    .font(.subheadline.weight(.medium)).monospacedDigit()
+                                                    .foregroundStyle(Theme.secondary)
+                                            }
+                                        }
+                                        if let outcome { Text(verbatim: outcome).foregroundStyle(Theme.secondary) }
+                                    }.frame(minHeight: 48).contentShape(Rectangle())
+                                }
+                                .accessibilityLabel(ledgerFormat("Inspect %@", line.name))
+                                .accessibilityValue([outcome, shop.tripAmountLabel(line, measure: measure)].compactMap { $0 }.joined(separator: ", "))
+                                .accessibilityIdentifier("shop.inspect-\(line.id)")
+                                DinnerGrocerySourceCaption(shop: shop, line: line)
+                                    .foregroundStyle(Theme.secondary)
+                            }
+                            if let source {
+                                GroceryAmountEditButton(amount: amount, name: line.name, spokenAmount: shop.tripAmountLabel(line, measure: measure)) {
+                                    editedAmountID = line.id
+                                    destination = .amount(line: line.id, source: source.id)
+                                }
+                                .accessibilityFocused($focusedAmountID, equals: line.id)
+                                .accessibilityIdentifier("shop.editAmount-\(line.id)")
+                            }
                         }
                     }
-                }
-                .padding(.vertical, 3)
-                .frame(minHeight: retainedHeights[line.id], alignment: .top)
-                .background {
-                    GeometryReader { geometry in
-                        Color.clear.preference(key: RowHeights.self, value: [line.id: geometry.size.height])
+                    .padding(.vertical, 3)
+                    .frame(minHeight: retainedHeights[line.id], alignment: .top)
+                    .background {
+                        GeometryReader { geometry in
+                            Color.clear.preference(key: RowHeights.self, value: [line.id: geometry.size.height])
+                        }
+                        .accessibilityHidden(true).allowsHitTesting(false)
                     }
-                    .accessibilityHidden(true).allowsHitTesting(false)
+                    .disabled(model.saving || model.hasPendingSave)
                 }
-                .disabled(model.saving || model.hasPendingSave)
             }
-            if !visible.isEmpty { Divider() }
+            .padding(.leading, 4).padding(.trailing, 10)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             if !showsListLink, activeRows.count > visible.count, !visible.isEmpty, retainedIDs.isEmpty {
                 Text(quickGroceryFormat("Showing %lld of %lld to buy. Open the shopping list for the rest.",
                                         Int64(visible.count), Int64(activeRows.count)))
@@ -953,8 +1137,14 @@ struct ShopGroceryPreview: View {
                     }
                 } label: {
                     Label(quickGroceryFormat("Undo checking %@", last.name), systemImage: "arrow.uturn.backward")
-                        .frame(minHeight: 44)
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .background(Theme.action.opacity(0.08), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        .contentShape(Rectangle())
                 }.foregroundStyle(Theme.action)
+                    .padding(.top, 6)
                     .disabled(model.saving || model.hasPendingSave)
                     .accessibilityIdentifier("shop.undoCheck")
             }
@@ -1166,16 +1356,17 @@ struct LedgerNewShopView: View {
     }
 }
 
-/// Include stable context when two saved lists carry the same title.
+/// Prefer the store for matching titles. If the store is also ambiguous, use
+/// the saved list order, which stays the same when the shopper switches lists.
 func privateListLabel(_ shop: ShoppingLedger, among shops: [ShoppingLedger]) -> String {
-    guard shops.filter({ $0.title == shop.title }).count > 1 else { return shop.title }
-    let branch = shop.basis.branch
-    if !branch.isEmpty, shops.filter({ $0.title == shop.title && $0.basis.branch == branch }).count == 1 {
-        return shop.title + " · " + branch
+    let matching = shops.filter { $0.title == shop.title }
+    guard matching.count > 1, let index = shops.firstIndex(where: { $0.id == shop.id }) else { return shop.title }
+    let stores = Set(matching.map(\.basis.branch))
+    if stores.count == matching.count && !stores.contains("") {
+        return shop.title + " · " + shop.basis.branch
     }
-    let prefix = shop.id.uuidString.prefix(8)
-    let collision = shops.contains { $0.id != shop.id && $0.title == shop.title && $0.id.uuidString.prefix(8) == prefix }
-    return shop.title + " · " + (collision ? shop.id.uuidString : String(prefix))
+    let number = shopFormat("List %lld", Int64(index + 1))
+    return [shop.title, shop.basis.branch, number].filter { !$0.isEmpty }.joined(separator: " · ")
 }
 
 extension PickupModel {
@@ -1195,6 +1386,8 @@ extension PickupModel {
 extension LedgerWorkspace {
     /// A preview is a suggestion only. The sheet pins its list ID at presentation.
     var checkedGroceryHistorySource: (shop: ShoppingLedger, latest: ShoppingLine?)? {
+        // Match recentlyChecked's newest-first order without sorting every
+        // list. Equal timestamps keep their first stored line and list.
         let latest = shops.compactMap { shop in
             shop.lines.lazy.filter { $0.isChecked && !$0.isHandled && !$0.isTrashed }
                 .max { ($0.checkedAt ?? .distantPast) < ($1.checkedAt ?? .distantPast) }
@@ -1503,13 +1696,7 @@ struct LedgerHistoryView: View {
                     presentation.selectedSource = id
                 }
             } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: name).marketJournalTitle(.headline)
-                    Text(ledgerText("Change list for history only")).font(.subheadline).foregroundStyle(Theme.action)
-                }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityElement(children: .combine)
+                ShopActionLabel(name, detail: ledgerText("Change list for history only"), systemImage: "list.bullet.rectangle")
             }
             .disabled(busy)
             .accessibilityIdentifier("history.checked.source")
@@ -1556,7 +1743,8 @@ struct LedgerHistoryView: View {
         }
         if checked.isEmpty && handled.isEmpty && trash.isEmpty {
             if presentation.result == nil || presentation.resultRevision != model.revision {
-                Text(ledgerText("No items in this list’s history yet.")).foregroundStyle(Theme.secondary)
+                Label(ledgerText("No items in this list’s history yet."), systemImage: "clock.arrow.circlepath")
+                    .foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             }
         } else {
             if !editable && !busy {
@@ -1571,11 +1759,11 @@ struct LedgerHistoryView: View {
 
     private func historySection(_ status: GroceryHistoryStatus, lines: [ShoppingLine], in shop: ShoppingLedger,
                                 editable: Bool, repeatable: Bool = false) -> some View {
-        Section(status.title) {
+        Section {
             ForEach(lines) { line in
                 let canRestore = status != .trash || !shop.contributions(forLineID: line.id).isEmpty
                 let label = itemLabel(line, in: shop, status: status, canRestore: canRestore)
-                if chooseCheckedList {
+                if chooseCheckedList || model.isRecoveredCopy || !editable {
                     label
                 } else {
                     NavigationLink { LedgerIngredientView(model: model, shopID: shop.id, lineID: line.id) } label: { label }
@@ -1583,17 +1771,20 @@ struct LedgerHistoryView: View {
                 Button {
                     change(GroceryHistoryChange(shop: shop, line: line, workspaceRevision: model.revision))
                 } label: {
-                    Text(ledgerFormat(status == .trash ? "Restore %@" : "Reopen %@", line.name))
+                    Label(ledgerFormat(status == .trash ? "Restore %@" : "Reopen %@", line.name),
+                          systemImage: "arrow.uturn.backward")
+                        .font(.body.weight(.medium))
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }
+                .listRowSeparator(.hidden, edges: .top)
                 .disabled(busy || !editable || !canRestore)
                 if repeatable {
                     Button {
                         presentation.result = nil
                         buyAgain = BuyAgainSource(shop: shop, line: line, workspaceRevision: model.revision)
                     } label: {
-                        Text(tripFormat("Buy %@ again", line.name))
+                        Label(tripFormat("Buy %@ again", line.name), systemImage: "cart.badge.plus")
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                     }
@@ -1601,12 +1792,28 @@ struct LedgerHistoryView: View {
                     .accessibilityIdentifier("history.buyAgain-" + line.id.uuidString)
                 }
             }
+        } header: {
+            HStack {
+                Text(verbatim: status.title).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Text(lines.count.formatted()).monospacedDigit()
+            }
         }
     }
 
     private func itemLabel(_ line: ShoppingLine, in shop: ShoppingLedger, status: GroceryHistoryStatus, canRestore: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: line.name).marketJournalTitle(.headline)
+            if status == .checked {
+                if let packages = shop.packagePickSummary(line) {
+                    Text(verbatim: packages)
+                } else if let amount = try? shop.pickedQuantity(forLineID: line.id) {
+                    Text(shelfFormat("Picked · %@", ledgerQuantity(amount)))
+                }
+                if let price = shop.priceForCurrentPick(lineID: line.id)?.includedTotal {
+                    Text(shelfFormat("Picked line total · %@", moneyText(price))).monospacedDigit()
+                }
+            }
             if let who = line.handledBy { Text(ledgerFormat("Handled by %@", who)) }
             if line.dinnerAtHomeAt != nil { Text(dinnerText("Already at home for this dinner")) }
             if let date = line.trashedAt ?? line.handledAt ?? line.dinnerAtHomeAt ?? line.checkedAt {
@@ -1694,7 +1901,7 @@ private struct CheckedGroceryBuyAgain: View {
     @State private var saveKey: String?
 
     private var source: ShoppingLedger? {
-        guard canRead(), authorized(), model.revision == original.workspaceRevision else { return nil }
+        guard canRead(), authorized(), !model.isRecoveredCopy, model.revision == original.workspaceRevision else { return nil }
         return model.workspace.shops.first { $0.id == original.shopID && $0.revisionID == original.revision }
     }
     private var destination: ShoppingLedger? {
@@ -1734,7 +1941,7 @@ private struct CheckedGroceryBuyAgain: View {
                     }
                     .disabled(busy).accessibilityIdentifier("history.buyAgain.destination")
                     Button(tripText("Review grocery")) { reviewedRevision = destination?.revisionID }
-                        .frame(minHeight: 44).disabled(destination == nil || busy)
+                        .buttonStyle(PrimaryAction()).disabled(destination == nil || busy)
                         .accessibilityIdentifier("history.buyAgain.review")
                 }
                 if model.saving || (saveKey != nil && model.error != nil) {
@@ -1772,7 +1979,7 @@ private struct CheckedGroceryBuyAgain: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
-            .disabled(busy)
+            .buttonStyle(PrimaryAction()).disabled(busy)
             .accessibilityIdentifier("history.buyAgain.apply")
         }
     }

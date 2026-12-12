@@ -102,14 +102,24 @@ struct PickupUsableCorrectionView: View {
                 if let review, review.applied(in: model.journey) { dismiss() }
             }
             if let head, model.journey?.id == head.journeyID {
-                Section(receipt.itemName) {
-                    Text("\(receipt.key.sourceEventID) / \(receipt.key.segmentID)")
-                    Text("\(pTr("Received")): \(pQuantity(receipt.received))")
-                    if let previous = head.previous {
-                        Text("\(pTr("Usable")): \(pQuantity(previous.usable))")
-                        Text(previous.confirmedAt, format: .dateTime.month().day().year().hour().minute())
-                        if !previous.confirmedMatchToOrderLine { Text(pTr("identityMatchUnconfirmed")) }
-                    } else { Text(pTr("Usable amount unverified")) }
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(verbatim: receipt.itemName).marketJournalTitle(.title2)
+                        Text("\(pTr("Received")): \(pQuantity(receipt.received))").monospacedDigit()
+                        if let previous = head.previous {
+                            Text("\(pTr("Usable")): \(pQuantity(previous.usable))").font(.headline).monospacedDigit()
+                            Text(previous.confirmedAt, format: .dateTime.month().day().year().hour().minute())
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                            if !previous.confirmedMatchToOrderLine { Text(pTr("identityMatchUnconfirmed")) }
+                        } else { Text(pTr("Usable amount unverified")) }
+                        Divider()
+                        Text("\(receipt.key.sourceEventID) / \(receipt.key.segmentID)")
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .shopPaper()
+                    .privacySensitive()
                 }
                 if let snapshot = model.pantrySnapshot, model.pantryReadIsCurrent,
                    let lot = snapshot.lots.first(where: { $0.source == .receipt(originID: snapshot.state.workspaceID, key: receipt.key) }),
@@ -120,21 +130,25 @@ struct PickupUsableCorrectionView: View {
                     Text(pTr("The saved usable amount changed. Reopen this delivery to review the current observation."))
                 } else {
                     Section {
-                        TextField(pTr("Correct confirmed usable amount"), text: $amount)
-                            .keyboardType(.numbersAndPunctuation).focused($amountFocused)
-                        Text(pTr(receipt.received.unit.rawValue))
+                        WorkingField(pTr("Correct confirmed usable amount"), onTitleTap: { amountFocused = true }) {
+                            TextField("", text: $amount)
+                                .textFieldStyle(WorkingInputStyle())
+                                .keyboardType(.numbersAndPunctuation).focused($amountFocused)
+                        }
+                        LabeledContent(pTr("Unit"), value: pTr(receipt.received.unit.rawValue))
                         Toggle(pTr("I checked the identity, units and meal constraints"), isOn: $matched)
                         Button(pTr("Preview corrected usable amount")) { preview(head) }
+                            .frame(minHeight: 44)
                             .disabled(amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }.disabled(model.saving || model.hasPendingSave)
                     if let review {
                         Section {
-                            Text(pTr("Review dependent meals")).font(.headline).accessibilityAddTraits(.isHeader)
+                            Text(pTr("Review dependent meals")).marketJournalTitle(.title3)
                                 .accessibilityFocused($reviewFocused)
                             VStack(alignment: .leading, spacing: 6) {
                                 let saved = review.head.previous.map { pQuantity($0.usable) } ?? pTr("Not yet verified")
-                                Text("\(pTr("Saved usable amount")): \(saved)")
-                                Text("\(pTr("Proposed usable amount")): \(pQuantity(review.observation.usable))")
+                                PickupAmountRow(pTr("Saved usable amount"), saved)
+                                PickupAmountRow(pTr("Proposed usable amount"), pQuantity(review.observation.usable))
                             }
                             if !review.observation.confirmedMatchToOrderLine { Text(pTr("identityMatchUnconfirmed")) }
                             if review.meals.isEmpty { Text(pTr("No reviewed meal depends on this batch.")) }
@@ -147,7 +161,15 @@ struct PickupUsableCorrectionView: View {
                             }
                             Button(pTr("Save correction and recheck meals")) {
                                 Task { if await model.applyReceiptCorrection(review) { dismiss() } }
-                            }.disabled(model.saving || model.hasPendingSave || model.journey?.revision != review.revision)
+                            }
+                            .buttonStyle(PrimaryAction())
+                            .disabled(model.saving || model.hasPendingSave || model.journey?.revision != review.revision)
+                            Button(shopText("Cancel correction preview"), role: .cancel) {
+                                self.review = nil
+                                reviewFocused = false
+                            }
+                            .frame(minHeight: 44)
+                            .disabled(model.saving || model.hasPendingSave)
                         }
                     }
                 }

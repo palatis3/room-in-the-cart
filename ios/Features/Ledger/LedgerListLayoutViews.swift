@@ -64,6 +64,7 @@ struct LedgerLayoutEditor: View {
     @ObservedObject var model: LedgerModel
     let shop: ShoppingLedger
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.shoppingListAuthorization) private var authorize
     @State private var mode: LedgerListOrder
     @State private var lineIDs: [UUID]
@@ -96,6 +97,8 @@ struct LedgerLayoutEditor: View {
 
     var body: some View {
         WorkingForm {
+            Text(verbatim: privateListLabel(shop, among: model.workspace.shops))
+                .marketJournalTitle(.headline).fixedSize(horizontal: false, vertical: true)
             Picker(ledgerText("List order"), selection: $mode) {
                 Text(ledgerText("Original entry order")).tag(LedgerListOrder.entered)
                 Text(ledgerText("Manual item order")).tag(LedgerListOrder.manual)
@@ -148,7 +151,7 @@ struct LedgerLayoutEditor: View {
                 Section(ledgerText("Aisles")) {
                     if draft.aisles.isEmpty { Text(ledgerText("Set an aisle in item details to group items here.")) }
                     ForEach(draft.aisles, id: \.self) { aisle in
-                        if draft.scope == .followStore || draft.scope == .resetStore { Text(aisle) }
+                        if draft.scope == .followStore || draft.scope == .resetStore { Text(verbatim: aisle) }
                         else { moveRow(aisle, id: aisle, values: $draft.aisles) }
                     }
                 }
@@ -158,9 +161,15 @@ struct LedgerLayoutEditor: View {
                     ForEach(lineIDs, id: \.self) { id in moveRow(lineNames[id] ?? "", id: id, values: $lineIDs) }
                 }
             }
-            if !current { Text(ledgerText("The list changed. Reopen list options to review its current order.")) }
-            LedgerSaveStatus(model: model, onRetried: { dismiss() })
+            if !current {
+                Label(ledgerText("The list changed. Reopen list options to review its current order."), systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(Theme.warning)
+            }
+            if model.error != nil || model.saving || model.hasPendingSave {
+                LedgerSaveStatus(model: model, showsLastSave: false, onRetried: { dismiss() })
+            }
             Button(ledgerText("Save list order")) { Task { await save() } }
+                .buttonStyle(PrimaryAction())
                 .disabled(!current || !isStoreNameValid || model.saving || model.hasPendingSave).accessibilityIdentifier("saveListOrder")
         }.navigationTitle(ledgerText("List order and aisles"))
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Cancel")) { dismiss() } } }
@@ -179,17 +188,32 @@ struct LedgerLayoutEditor: View {
     }
 
     private func moveRow<ID: Hashable>(_ title: String, id: ID, values: Binding<[ID]>) -> some View {
-        VStack(alignment: .leading) {
-            Text(title)
-            HStack {
-                ForEach([-1,1], id: \.self) { offset in
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                if let position = values.wrappedValue.firstIndex(of: id) {
+                    Text((position + 1).formatted()).font(.subheadline.weight(.medium))
+                        .monospacedDigit().foregroundStyle(Theme.secondary)
+                }
+                Text(verbatim: title).font(.headline).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            HStack(spacing: 8) {
+                ForEach([-1, 1], id: \.self) { offset in
                     Button {
                         var items = values.wrappedValue
-                        guard let current = items.firstIndex(of: id), items.indices.contains(current+offset) else { return }
-                        items.swapAt(current,current+offset); values.wrappedValue = items
+                        guard let current = items.firstIndex(of: id), items.indices.contains(current + offset) else { return }
+                        items.swapAt(current, current + offset)
+                        values.wrappedValue = items
                     } label: {
-                        Image(systemName: offset < 0 ? "arrow.up" : "arrow.down").frame(minWidth: 44,minHeight: 44)
-                    }.accessibilityLabel(ledgerFormat(offset < 0 ? "Move %@ up" : "Move %@ down",title))
+                        Image(systemName: offset < 0 ? "arrow.up" : "arrow.down")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .background(Theme.selection, in: RoundedRectangle(cornerRadius: 10))
+                            .contentShape(Rectangle())
+                    }.accessibilityLabel(ledgerFormat(offset < 0 ? "Move %@ up" : "Move %@ down", title))
                         .disabled(offset < 0 ? values.wrappedValue.first == id : values.wrappedValue.last == id)
                 }
             }.buttonStyle(.borderless)
@@ -232,6 +256,7 @@ struct LargePrintList: View {
     let shop: ShoppingLedger
     let layout: LedgerListLayout
     private let itemDetails: [UUID: [String]]
+    private let remainingAmounts: [UUID: String]
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var printSession = GroceryPrintSession()
 
@@ -249,6 +274,23 @@ struct LargePrintList: View {
             details[lineID, default: []].append(exclusions)
         }
         itemDetails = details
+        let packages = shop.itemPackages
+        var remaining: [UUID: String] = [:]
+        for line in shop.lines where line.tripPick != nil && !line.isChecked && !line.isHandled && !line.isTrashed {
+            if let measure = TripMeasure(shop, line: line, packages: packages[line.id] ?? []),
+               let amount = try? shop.outstandingQuantity(forLineID: line.id) {
+                remaining[line.id] = tripFormat("%@ still needed", measure.display(amount.amount))
+            } else {
+                remaining[line.id] = ledgerQuantity(nil)
+            }
+        }
+        remainingAmounts = remaining
+    }
+
+    /// Send the very same remaining amount to the preview and the print renderer.
+    /// Original pack labels stay separate from what the shopper still needs.
+    private func quantityToBuy(_ line: ShoppingLine) -> String? {
+        remainingAmounts[line.id] ?? shop.shoppingRowQuantity(for: line)
     }
 
     private static func packageLabel(for source: LedgerContribution) -> String? {
@@ -271,35 +313,44 @@ struct LargePrintList: View {
     }
 
     var body: some View {
-        let covered = ledger.flatMap { $0.shop == shop ? dinnerPantry.covered(in: shop, ledger: $0) : nil } ?? []
-        let groups = layout.groups(shop: shop, excluding: covered)
+        let dinner = ledger.flatMap { $0.shop == shop ? dinnerPantry.status(in: shop, ledger: $0) : nil } ?? .init()
+        let groups = layout.groups(shop: shop, excluding: dinner.excludedFromBuying)
         JournalList {
             Section {
-                Text(shop.title).marketJournalTitle(.largeTitle)
-                if !shop.currentStop.name.isEmpty { Text(shop.currentStop.name).font(.title2) }
-                Text(ledgerText("Prints active items in list order, with quantities and checkboxes."))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: shop.title).marketJournalTitle(.largeTitle)
+                    if !shop.currentStop.name.isEmpty { Text(verbatim: shop.currentStop.name).font(.title2) }
+                    groceryBuyingCount(groups.reduce(0) { $0 + $1.lines.count }, pending: dinner.pendingIDs.count)
+                        .font(.title3.weight(.medium)).monospacedDigit().foregroundStyle(Theme.secondary)
+                }.fixedSize(horizontal: false, vertical: true)
                 Button(ledgerText("Print shopping list")) { printList(groups) }
                     .buttonStyle(PrimaryAction())
                     .disabled(printSession.active || groups.allSatisfy { $0.lines.isEmpty })
                     .accessibilityIdentifier("printShoppingList")
+            } footer: {
+                Text(ledgerText("Prints active items in list order, with quantities and checkboxes."))
             }
             ForEach(groups) { group in
                 Section {
                     ForEach(group.lines) { line in
-                        VStack(alignment: .leading) {
-                            Text(line.name).font(.title2.bold())
-                            if let amount = shop.shoppingRowQuantity(for: line) { Text(amount).font(.title3) }
-                            ForEach(itemDetails[line.id] ?? [], id: \.self) { label in
-                                Text(verbatim: label).font(.title3)
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Image(systemName: "square").font(.title2).foregroundStyle(Theme.controlEdge)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading) {
+                                Text(verbatim: line.name).font(.title2.bold())
+                                if let amount = quantityToBuy(line) { Text(amount).font(.title3) }
+                                ForEach(itemDetails[line.id] ?? [], id: \.self) { label in
+                                    Text(verbatim: label).font(.title3)
+                                }
                             }
-                        }
+                        }.fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)
                     }
                 } header: { if let heading = heading(group) { Text(heading) } }
             }
         }.navigationTitle(ledgerText("Large-print list"))
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(ledgerText("Done")) { dismiss() } } }
         .alert(ledgerText("Printing is unavailable"), isPresented: $printSession.showError) { Button(ledgerText("Done")) {} }
-        .onChange(of: covered) { _, _ in printSession.dismiss() }
+        .onChange(of: dinner.excludedFromBuying) { _, _ in printSession.dismiss() }
         .onChange(of: shop) { _, _ in printSession.dismiss() }
         .onChange(of: layout) { _, _ in printSession.dismiss() }
         .onChange(of: scenePhase) { _, phase in if phase == .background { printSession.dismiss() } }
@@ -335,7 +386,7 @@ struct LargePrintList: View {
             if let heading = heading(group) { html += "<h2>\(escaped(heading))</h2>" }
             for line in group.lines {
                 html += "<div class='item'><strong>\(escaped(line.name))</strong>"
-                if let amount = shop.shoppingRowQuantity(for: line) { html += "<br>" + escaped(amount) }
+                if let amount = quantityToBuy(line) { html += "<br>" + escaped(amount) }
                 for label in itemDetails[line.id] ?? [] { html += "<br>" + escaped(label) }
                 html += "</div>"
             }

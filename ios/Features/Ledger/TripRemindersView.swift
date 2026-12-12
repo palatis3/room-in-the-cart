@@ -15,8 +15,9 @@ struct TripRequestSummary: View {
 
     var body: some View {
         if shop.mainTripReasonID == line.id {
-            Label(tripReminderText("Main reason for this trip"), systemImage: "flag")
-                .font(.subheadline).accessibilityIdentifier("tripReason.marker")
+            Label(tripReminderText("Main reason for this trip"), systemImage: "flag.fill")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                .accessibilityIdentifier("tripReason.marker")
         }
     }
 }
@@ -32,8 +33,7 @@ struct TripItemSettingsLink: View {
             Button {
                 showing = true
             } label: {
-                Label(tripReminderText("Trip reminders"), systemImage: "checklist")
-                    .frame(minHeight: 44)
+                ShopActionLabel(tripReminderText("Trip reminders"), systemImage: "checklist")
             }
             .accessibilityIdentifier("tripReminders.edit")
             .sheet(isPresented: $showing) {
@@ -54,44 +54,55 @@ private struct TripReminderEditor: View {
 
     var body: some View {
         WorkingForm {
-            if let shop = model.shop, shop.id == shopID,
+            if authorize(), let shop = model.shop, shop.id == shopID,
                let line = shop.lines.first(where: { $0.id == lineID && !$0.isTrashed && !$0.isHandled }) {
                 let marked = shop.mainTripReasonID == line.id
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: line.name).marketJournalTitle(.title2).accessibilityAddTraits(.isHeader)
+                    Text(verbatim: line.name).marketJournalTitle(.title2)
                     Text(verbatim: shop.title).font(.subheadline).foregroundStyle(Theme.secondary)
+                    Text(shopText("These reminders appear in Shop. No alerts are scheduled."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 if marked || !line.isChecked {
                     Section(tripReminderText("Main reason for this trip")) {
                         if let other = shop.lines.first(where: { $0.id == shop.mainTripReasonID && $0.id != lineID && !$0.isTrashed }) {
                             Text(tripReminderFormat("Current main reason: %@", other.name))
                         }
-                        Button(marked ? tripReminderText("Remove main reason") : tripReminderFormat("Make %@ the main reason", line.name)) {
+                        Text(shopText("Tap Done in the store to review this item if you still need it. Finishing clears the flag."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                        let title = marked ? tripReminderText("Remove main reason") : tripReminderFormat("Make %@ the main reason", line.name)
+                        Button {
                             Task {
                                 await model.editShop(key: "trip-reason-\(lineID)", shopID: shopID,
                                     authorize: { authorize() && model.shop?.id == shopID }) { current in
                                     try current.setMainTripReason(marked ? nil : lineID, replacing: shop.mainTripReasonID, expectedRevision: shop.revisionID)
                                 }
                             }
-                        }.accessibilityIdentifier("tripReminders.mainReason")
+                        } label: {
+                            ShopActionLabel(title, systemImage: marked ? "flag.slash" : "flag")
+                        }.accessibilityLabel(title).accessibilityIdentifier("tripReminders.mainReason")
                         .disabled(model.saving || model.hasPendingSave)
                     }
                 }
                 Section(tripReminderText("Before leaving home")) {
-                    Button(line.emptyJug == nil ? tripReminderText("Remind me to bring the empty jug") : tripReminderText("Remove empty jug reminder")) {
+                    let title = line.emptyJug == nil ? tripReminderText("Remind me to bring the empty jug") : tripReminderText("Remove empty jug reminder")
+                    Button {
                         Task {
                             await model.editShop(key: "trip-jug-setup-\(lineID)", shopID: shopID,
                                 authorize: { authorize() && model.shop?.id == shopID }) { current in
                                 try current.setEmptyJug(line.emptyJug == nil ? .toPack : nil, replacing: line.emptyJug, for: lineID, expectedRevision: shop.revisionID)
                             }
                         }
-                    }.accessibilityIdentifier("tripReminders.emptyJug")
+                    } label: {
+                        ShopActionLabel(title, systemImage: line.emptyJug == nil ? "plus.circle" : "minus.circle")
+                    }.accessibilityLabel(title).accessibilityIdentifier("tripReminders.emptyJug")
                     .disabled(model.saving || model.hasPendingSave)
                 }
             }
             if model.hasPendingSave || model.error != nil { LedgerSaveStatus(model: model) }
         }
-        .navigationTitle(tripReminderText("Trip reminders"))
+        .navigationTitle(tripReminderText("Trip reminders")).navigationBarTitleDisplayMode(.inline)
+        .privacySensitive()
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(ledgerText("Done")) { dismiss() }.accessibilityIdentifier("tripReminders.closeEditor") } }
     }
 }
@@ -107,6 +118,8 @@ struct TripDepartureSection: View {
             Section(tripReminderText("Before leaving home")) {
                 ForEach(lines) { line in
                     let packed = line.emptyJug == .packed
+                    let title = tripReminderFormat("Empty jug for %@", line.name)
+                    let action = packed ? tripReminderText("Packed · Undo") : tripReminderText("Mark packed")
                     Button {
                         Task {
                             await model.editShop(key: "trip-pack-\(line.id)", shopID: shop.id,
@@ -115,14 +128,11 @@ struct TripDepartureSection: View {
                             }
                         }
                     } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Label(tripReminderFormat("Empty jug for %@", line.name), systemImage: packed ? "checkmark.square" : "square")
-                            Text(packed ? tripReminderText("Packed · Undo") : tripReminderText("Mark packed"))
-                                .font(.subheadline)
-                        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                        ShopActionLabel(title, detail: action, systemImage: packed ? "checkmark.square.fill" : "square")
                     }
                     .buttonStyle(.borderless)
                     .disabled(model.saving || model.hasPendingSave)
+                    .accessibilityLabel([title, action].joined(separator: ", "))
                     .accessibilityIdentifier("tripReminders.pack-\(line.id)")
                 }
             }
@@ -137,21 +147,30 @@ struct TripDepartureLink: View {
     @State private var showing = false
 
     var body: some View {
-        if !shop.departureReminderLines.isEmpty {
+        let lines = shop.departureReminderLines
+        if !lines.isEmpty {
             Button { showing = true } label: {
-                Label(tripReminderText("Before leaving home"), systemImage: "door.left.hand.open")
-                    .frame(minHeight: 44)
+                let packed = lines.filter { $0.emptyJug == .packed }.count
+                ShopActionLabel(tripReminderText("Before leaving home"),
+                                detail: shopFormat("Packed · %lld of %lld", Int64(packed), Int64(lines.count)),
+                                systemImage: "door.left.hand.open")
             }
             .accessibilityIdentifier("tripReminders.departure")
             .sheet(isPresented: $showing) {
                 PrivateShoppingSheet(model: model) {
                     WorkingForm {
                         if let current = model.shop, current.id == shop.id {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(verbatim: current.title).marketJournalTitle(.title2)
+                                Text(shopText("Packing a jug leaves the grocery on your list."))
+                                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                            }
                             TripDepartureSection(model: model, shop: current)
                         }
                         if model.hasPendingSave || model.error != nil { LedgerSaveStatus(model: model) }
                     }
-                    .navigationTitle(tripReminderText("Bring from home"))
+                    .privacySensitive()
+                    .navigationTitle(tripReminderText("Bring from home")).navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button(ledgerText("Done")) { showing = false }.accessibilityIdentifier("tripReminders.closeDeparture") } }
                 }
             }
@@ -214,27 +233,41 @@ struct TripFinishButton: View {
                        shop.id == shopID, shop.revisionID == target.id {
                         JournalList {
                             Section {
-                                Text(verbatim: shop.currentStop.name.isEmpty ? shop.title : shop.currentStop.name)
-                                    .font(.headline)
-                                Text(tripReminderText("These dinner groceries are still on your list."))
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(verbatim: shop.title).marketJournalTitle(.title2)
+                                    if !shop.currentStop.name.isEmpty {
+                                        Text(shopFormat("Current stop · %@", shop.currentStop.name)).font(.subheadline)
+                                    }
+                                    Text(tripReminderText("These dinner groceries are still on your list."))
+                                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                                }
                             }
                             if let reason = shop.outstandingMainTripReason {
-                                Section(tripReminderText("Main reason for this trip")) { reviewButton(reason) }
+                                Section(tripReminderText("Main reason for this trip")) { reviewButton(reason, shop: shop) }
                             }
                             ForEach(dinnerRows(shop), id: \.dinner.id) { entry in
-                                Section(entry.dinner.title) { ForEach(entry.rows) { reviewButton($0) } }
+                                Section {
+                                    ForEach(entry.rows) { reviewButton($0, shop: shop) }
+                                } header: {
+                                    Text(verbatim: entry.dinner.title).textCase(nil)
+                                }
+                            }
+                            if shop.mainTripReasonID != nil {
+                                Text(shopText("Finishing clears the main reason for this trip."))
+                                    .font(.subheadline).foregroundStyle(Theme.secondary)
                             }
                             Button(tripReminderText("Keep on list and finish")) {
                                 guard authorize(), model.sourceWorkspaceID == target.workspace,
-                                      model.shop?.revisionID == target.id else { return }
+                                      model.shop?.id == shopID, model.shop?.revisionID == target.id else { return }
                                 dinnerReview = nil
                                 if shop.mainTripReasonID != nil { finishReviewed(shop) }
                                 else { finish() }
                             }
+                            .buttonStyle(PrimaryAction())
                             .accessibilityIdentifier("tripReminders.finishWithDinner")
-                        }.navigationTitle(tripReminderText("Before you leave"))
+                        }.privacySensitive().navigationTitle(tripReminderText("Before you leave"))
                     } else {
-                        Text(ledgerText("This pickup changed. Close these edits and reopen the current pickup details."))
+                        Text(shopText("The list changed. Return to Shop to review it again."))
                     }
                 }.toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -258,16 +291,17 @@ struct TripFinishButton: View {
             }
     }
 
-    private func reviewButton(_ line: ShoppingLine) -> some View {
+    private func reviewButton(_ line: ShoppingLine, shop: ShoppingLedger) -> some View {
         Button {
             guard authorize(), let target = dinnerReview, model.sourceWorkspaceID == target.workspace,
                   model.shop?.id == shopID, model.shop?.revisionID == target.id else { return }
             inspectAfterDismiss = (line.id, target.workspace)
             dinnerReview = nil
         } label: {
-            Label(line.name, systemImage: "list.bullet")
-                .frame(minHeight: 44)
+            let amount = line.hasPartialTripPick ? shop.pricedPickQuantity(line) : shop.shoppingRowQuantity(for: line)
+            ShopActionLabel(line.name, detail: amount, systemImage: "info.circle")
         }
+        .accessibilityHint(tripReminderText("Review item"))
     }
 
     private func finishReviewed(_ shop: ShoppingLedger) {

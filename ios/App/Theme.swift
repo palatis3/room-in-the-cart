@@ -492,6 +492,37 @@ struct LabeledRowToggleStyle: ToggleStyle {
     }
 }
 
+/// Keep the binding and stationery details in the margin. Text can wrap
+/// or reflow at any size without a horizontal rule running through a glyph.
+struct MarketJournalPaper: ViewModifier {
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        let binding = contrast == .standard && !typeSize.isAccessibilitySize
+        content.padding(.vertical, 14).padding(.trailing, 14).padding(.leading, binding ? 23 : 14)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 23, style: .continuous)
+                shape.fill(Theme.surface)
+                    .overlay { shape.fill(Theme.selection.opacity(0.12)) }
+                    .overlay(alignment: .leading) {
+                        if binding {
+                            Canvas { context, size in
+                                let margin = CGRect(x: 15, y: 0, width: 0.75, height: size.height)
+                                context.fill(Path(margin), with: .color(Theme.action.opacity(0.22)))
+                                for y in stride(from: CGFloat(24), through: size.height - 20, by: 24) {
+                                    let hole = CGRect(x: 6, y: y, width: 4, height: 4)
+                                    context.fill(Path(ellipseIn: hole), with: .color(Theme.action.opacity(0.25)))
+                                }
+                            }.frame(width: 16)
+                        }
+                    }
+                    .clipShape(shape)
+                    .accessibilityHidden(true).allowsHitTesting(false)
+            }
+    }
+}
+
 struct PrimaryAction: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         PrimaryActionLabel(label: configuration.label, isPressed: configuration.isPressed)

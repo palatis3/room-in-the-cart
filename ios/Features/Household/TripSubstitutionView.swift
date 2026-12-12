@@ -25,8 +25,7 @@ struct TripSubstitutionLink: View {
                     TripSubstitutionView(household: household, scope: scope, requestID: id, request: request)
                 }
             } label: {
-                Label(householdTripText("If this pack is unavailable"), systemImage: "arrow.triangle.2.circlepath")
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                ShopActionLabel(householdTripText("If this pack is unavailable"), systemImage: "arrow.triangle.2.circlepath")
             }.accessibilityIdentifier("household.substitution." + request.id)
         }
     }
@@ -63,28 +62,42 @@ private struct TripSubstitutionView: View {
         WorkingForm {
             if let page = model.page {
                 Section(ht("Request")) {
-                    Text(verbatim: page.originalItem).font(.headline)
                     let amount = request.revision == page.requestRevision && request.originalItem == page.originalItem
                         ? request.ownQuantity : nil
-                    if let amount { LabeledContent(ht("Quantity"), value: amount) }
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(requestDuplicateText("Original request")).font(.subheadline).foregroundStyle(Theme.secondary)
+                        Text(verbatim: page.originalItem).marketJournalTitle(.title2)
+                        if let amount { LabeledContent(ht("Quantity"), value: amount) }
+                        if let requester = page.requesterLabel {
+                            LabeledContent(householdTripText("Requested by"), value: requester)
+                        }
+                        Divider()
+                        LabeledContent(householdTripText("Requester’s choice"), value: page.choice.title)
+                            .font(.body.weight(.medium))
+                        if let approved = page.alternative {
+                            Text(shopText("Alternative pack")).font(.subheadline).foregroundStyle(Theme.secondary)
+                            Text(verbatim: approved).marketJournalTitle(.title3)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .shopPaper()
                     if let phase = page.shopPhase {
-                        Text(ht(phase == "draft" ? "Draft shared shop" : "Frozen shared shop"))
+                        BrandScopeLabel(ht(phase == "draft" ? "Draft shared shop" : "Frozen shared shop"),
+                                        systemImage: shopPhaseSymbol(phase))
                     }
                     if let date = page.shopCreatedAt.flatMap(serviceDate) {
                         LabeledContent(householdTripText("Shop created"), value: date.formatted(date: .abbreviated, time: .shortened))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
                     LabeledContent(householdTripText("Shop reference"), value: String(scope.shop.uuidString.prefix(8)))
-                    if let requester = page.requesterLabel {
-                        LabeledContent(householdTripText("Requested by"), value: requester)
-                    }
-                    LabeledContent(householdTripText("Requester’s choice"), value: page.choice.title)
-                    if let approved = page.alternative { Text(verbatim: approved) }
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     if page.own && page.choice != .undecided {
-                        Text(householdTripText("The household received this choice. The shopper’s read status is unknown."))
-                            .font(.footnote)
+                        Label(householdTripText("The household received this choice. The shopper’s read status is unknown."),
+                              systemImage: "checkmark.circle")
+                            .font(.subheadline.weight(.medium))
                     }
                     Text(householdTripText("This is the requester’s preference for the shopper. Record the retailer’s response and what arrived separately."))
-                        .font(.footnote)
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     if !page.own {
                         SharedSafetyButton(channel: household.sharedSafetyChannel(afterBlock: {
                             model.close()
@@ -105,8 +118,12 @@ private struct TripSubstitutionView: View {
                             }
                         }
                         if model.selection == .alternative {
-                            TextField(householdTripText("Name the alternative pack"), text: $model.name, axis: .vertical)
-                                .accessibilityIdentifier("household.substitution.alternative")
+                            let title = householdTripText("Name the alternative pack")
+                            WorkingField(title) {
+                                TextField(title, text: $model.name, prompt: Text(verbatim: ""), axis: .vertical)
+                                    .textFieldStyle(WorkingInputStyle())
+                                    .accessibilityIdentifier("household.substitution.alternative")
+                            }
                         }
                         Button(householdTripText("Share my choice with the shopper")) { Task { await model.save() } }
                             .buttonStyle(PrimaryAction())
@@ -115,7 +132,7 @@ private struct TripSubstitutionView: View {
                     }
                 }
             }
-            if let notice = model.notice { Text(notice) }
+            if let notice = model.notice { Text(notice).font(.callout.weight(.medium)).foregroundStyle(Theme.warning) }
             if model.recovery == .unavailable {
                 Button(householdTripText("Return to requests")) { dismiss() }
             }

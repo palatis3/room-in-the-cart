@@ -153,17 +153,29 @@ struct TripItemDetail<SourceContent: View>: View {
                 let measure = TripMeasure(shop, line: line, packages: shop.itemPackages[lineID] ?? [])
                 Section {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(verbatim: line.name).marketJournalTitle(.title2).accessibilityAddTraits(.isHeader)
+                        Text(verbatim: line.name).marketJournalTitle(.title2)
                         if let value = shop.tripAmountLabel(line, measure: measure) {
-                            Text(value).font(.headline).monospacedDigit()
+                            Text(verbatim: value).font(.headline).monospacedDigit()
                         }
                         if let note = measure?.packNote { Text(note).font(.subheadline).foregroundStyle(Theme.secondary) }
+                        if let reason = shop.stopOutcomeLabel(for: line) {
+                            Label(reason, systemImage: "clock").font(.subheadline.weight(.medium))
+                        } else if line.isChecked {
+                            Label(shelfText("In your basket"), systemImage: "basket.fill")
+                                .font(.subheadline.weight(.medium)).foregroundStyle(Theme.action)
+                        }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                     sourceContent(shop, line)
-                    if authorize(), let workspaceID = model.sourceWorkspaceID {
-                        NavigationLink(quickGroceryText("Check pantry stock")) {
+                }
+                pickControls(in: shop, line: line, measure: measure)
+                if authorize(), let workspaceID = model.sourceWorkspaceID {
+                    Section {
+                        NavigationLink {
                             TripGroceryStock(model: model, workspaceID: workspaceID, shopID: shopID,
                                              lineID: lineID, shopRevision: shop.revisionID)
+                        } label: {
+                            ShopActionLabel(quickGroceryText("Check pantry stock"), systemImage: "cabinet")
                         }
                         .accessibilityIdentifier("trip.stock.open")
                         ForEach(TripDinnerOrigin.origins(in: shop, lineID: lineID)) { origin in
@@ -181,56 +193,25 @@ struct TripItemDetail<SourceContent: View>: View {
                             labels: model.workspace.listLayout.departmentChoices(in: shop), authorize: { canEditRequest })
                         if let source = shop.ordinaryQuantitySource(for: line, contributions: shop.contributions(forLineID: lineID),
                                                                    typedItemBatches: shop.directEntryBatchIDs) {
-                            Button(tripText("Edit requested quantity")) { editingSource = source }
-                                .disabled(model.saving || model.hasPendingSave)
-                                .accessibilityIdentifier("trip.editRequestedQuantity")
-                        }
-                    }
-                }
-                if !line.isChecked && shop.outcomeAtCurrentStop(line) == nil {
-                    if line.hasPartialTripPick {
-                        Button(tripText("Pick the remaining amount")) { completePick(in: shop) }
+                            Button { editingSource = source } label: {
+                                ShopActionLabel(tripText("Edit requested quantity"), systemImage: "pencil")
+                            }
                             .disabled(model.saving || model.hasPendingSave)
-                            .accessibilityIdentifier("trip.pickRemaining")
-                    }
-                    if let measure {
-                        let remaining = try? shop.outstandingQuantity(forLineID: lineID)
-                        let value = measure.physicalAmount(amount).flatMap { $0 <= (remaining?.amount ?? .zero) ? $0 : nil }
-                        partialPickSection(unit: measure.unit, maximum: remaining.map { measure.display($0.amount) }, wholePackages: measure.perPack != nil, keyboard: .numbersAndPunctuation, value: value, revision: shop.revisionID) { value, revision in
-                            save(shop) { try $0.pickPart(lineID: lineID, amount: value, expectedRevision: revision) }
-                        }
-                    } else if let need = GroceryPackageCount(reviewedSources: shop.contributions(forLineID: lineID)),
-                              let remaining = need.remaining(after: line.packagePick) {
-                        let value = Int64(amount.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap {
-                            $0 > 0 && $0 <= remaining.count ? GroceryPackageCount(count: $0, kind: need.kind) : nil
-                        }
-                        partialPickSection(unit: need.kind.label(), maximum: remaining.shoppingLabel, wholePackages: true, keyboard: .numberPad, value: value, revision: shop.revisionID) { value, revision in
-                            save(shop) { try $0.pickPackages(lineID: lineID, packages: value, expectedRevision: revision) }
+                            .accessibilityIdentifier("trip.editRequestedQuantity")
                         }
                     }
-                    Button(tripText("Couldn’t find it")) {
-                        save(shop) { try $0.markUnavailable(lineID: lineID, expectedRevision: shop.revisionID) }
-                    }.frame(minHeight: 44).accessibilityIdentifier("tripUnavailable")
                 }
-                if let reason = shop.stopOutcomeLabel(for: line) {
-                    Label(reason, systemImage: "clock")
-                }
-                if line.tripUndo != nil {
-                    Button(tripFormat("Undo for %@", line.name)) {
-                        save(shop) { try $0.undoTripChange(lineID: lineID, expectedRevision: shop.revisionID) }
-                    }.frame(minHeight: 44)
-                }
-                if line.tripUndo == nil, shop.outcomeAtCurrentStop(line) != nil {
-                    Button(tripText("Return to picking")) {
-                        save(shop) { try $0.resumePicking(lineID: lineID, expectedRevision: shop.revisionID) }
+                Section {
+                    NavigationLink {
+                        TripStorePreferences(model: model, shop: shop, line: line)
+                    } label: {
+                        ShopActionLabel(tripText("Preferred stores"), detail: line.preferredStores?.formatted(.list(type: .or)),
+                                        systemImage: "storefront")
                     }
+                    TripItemSettingsLink(model: model, shop: shop, line: line)
+                    PrivatePackagePhotoLink(model: model, shop: shop, line: line)
+                    InStoreBudgetItemLink(model: model, shop: shop, line: line)
                 }
-                NavigationLink(tripText("Preferred stores")) {
-                    TripStorePreferences(model: model, shop: shop, line: line)
-                }
-                TripItemSettingsLink(model: model, shop: shop, line: line)
-                PrivatePackagePhotoLink(model: model, shop: shop, line: line)
-                InStoreBudgetItemLink(model: model, shop: shop, line: line)
                 placeActions
             }
             if model.hasPendingSave || model.error != nil {
@@ -250,34 +231,110 @@ struct TripItemDetail<SourceContent: View>: View {
         .keyboardDoneAction(visible: editing, title: quickGroceryText("Dismiss keyboard"), identifier: "tripPartKeyboardDone") { editing = false }
     }
 
-    private func partialPickSection<Value>(unit: String, maximum: String?, wholePackages: Bool, keyboard: UIKeyboardType, value: Value?, revision: UUID,
-                                           onSave: @escaping (Value, UUID) -> Void) -> some View {
+    private func pickControls(in shop: ShoppingLedger, line: ShoppingLine, measure: TripMeasure?) -> some View {
         Section {
-            if editingPart {
-                workingTextField(tripFormat("Amount picked (%@)", unit), text: $amount)
-                    .keyboardType(keyboard).focused($editing).accessibilityIdentifier("tripPartialAmount")
-                if reviewedRevision != revision {
-                    Text(tripText("The list changed. Reopen this item to check the amount."))
-                        .font(.footnote)
-                } else if value == nil, let maximum {
-                    Text(wholePackages
-                        ? tripFormat("Enter a whole number from 1 up to %@.", maximum)
-                        : tripFormat("Enter an amount greater than zero, up to %@.", maximum))
-                        .font(.footnote)
-                        .accessibilityIdentifier("tripPartialAmountGuidance")
+            if !line.isChecked && shop.outcomeAtCurrentStop(line) == nil {
+                if line.hasPartialTripPick && !editingPart {
+                    Button(tripText("Pick the remaining amount")) { completePick(in: shop) }
+                        .buttonStyle(PrimaryAction())
+                        .accessibilityIdentifier("trip.pickRemaining")
                 }
-                Button(tripText("Save picked amount")) {
-                    guard let value, let reviewedRevision, revision == reviewedRevision else { return }
-                    onSave(value, reviewedRevision)
-                }.buttonStyle(PrimaryAction()).accessibilityIdentifier("tripSavePart")
-                .disabled(value == nil || reviewedRevision != revision)
-            } else {
-                Button(tripText("Pick part")) {
-                    reviewedRevision = revision
-                    editingPart = true
-                    editing = true
-                }.frame(minHeight: 44).accessibilityIdentifier("tripPickPart")
+                if let measure, let remaining = try? shop.outstandingQuantity(forLineID: lineID) {
+                    let value = measure.physicalAmount(amount).flatMap { $0 <= remaining.amount ? $0 : nil }
+                    let balance = value.flatMap { try? remaining.amount.subtracting($0) }.map {
+                        $0 == .zero ? shopText("This completes the pick.") : shopFormat("Still needed after this pick · %@", measure.display($0))
+                    }
+                    partialPick(unit: measure.unit, additional: line.hasPartialTripPick,
+                                maximum: measure.display(remaining.amount), wholePackages: measure.perPack != nil,
+                                keyboard: .numbersAndPunctuation, value: value, preview: balance, revision: shop.revisionID) { value, revision in
+                        save(shop) { try $0.pickPart(lineID: lineID, amount: value, expectedRevision: revision) }
+                    }
+                } else if let need = GroceryPackageCount(reviewedSources: shop.contributions(forLineID: lineID)),
+                          let remaining = need.remaining(after: line.packagePick) {
+                    let value = Int64(amount.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap {
+                        $0 > 0 && $0 <= remaining.count ? GroceryPackageCount(count: $0, kind: need.kind) : nil
+                    }
+                    let balance = value.map { pick in
+                        let rest = GroceryPackageCount(count: remaining.count - pick.count, kind: need.kind)
+                        return rest.count == 0 ? shopText("This completes the pick.") : shopFormat("Still needed after this pick · %@", rest.shoppingLabel)
+                    }
+                    partialPick(unit: need.kind.label(), additional: line.hasPartialTripPick,
+                                maximum: remaining.shoppingLabel, wholePackages: true,
+                                keyboard: .numberPad, value: value, preview: balance, revision: shop.revisionID) { value, revision in
+                        save(shop) { try $0.pickPackages(lineID: lineID, packages: value, expectedRevision: revision) }
+                    }
+                }
+                if !editingPart {
+                    Button {
+                        save(shop) { try $0.markUnavailable(lineID: lineID, expectedRevision: shop.revisionID) }
+                    } label: {
+                        ShopActionLabel(tripText("Couldn’t find it"), systemImage: "magnifyingglass")
+                    }
+                    .accessibilityHint(shopText("Keeps it on the list for another stop."))
+                    .accessibilityIdentifier("tripUnavailable")
+                }
             }
+            if !editingPart && line.canUndoInStore {
+                Button {
+                    save(shop) { try $0.undoInStore(lineID: lineID, expectedRevision: shop.revisionID) }
+                } label: {
+                    ShopActionLabel(tripFormat("Undo for %@", line.name),
+                                    detail: line.tripUndo?.action == .addFind ? shopText("Moves this added grocery to Trash.") : nil,
+                                    systemImage: "arrow.uturn.backward")
+                }
+                .accessibilityIdentifier("trip.undo")
+            } else if !editingPart && line.tripUndo == nil && shop.outcomeAtCurrentStop(line) != nil {
+                Button(tripText("Return to picking")) {
+                    save(shop) { try $0.resumePicking(lineID: lineID, expectedRevision: shop.revisionID) }
+                }.frame(minHeight: 44)
+            }
+        }
+        .disabled(model.saving || model.hasPendingSave)
+    }
+
+    @ViewBuilder private func partialPick<Value>(unit: String, additional: Bool, maximum: String, wholePackages: Bool, keyboard: UIKeyboardType,
+                                                value: Value?, preview: String?, revision: UUID,
+                                                onSave: @escaping (Value, UUID) -> Void) -> some View {
+        if editingPart {
+            let title = additional ? shopFormat("Additional amount picked (%@)", unit) : tripFormat("Amount picked (%@)", unit)
+            WorkingField(title, onTitleTap: { editing = true }) {
+                TextField(title, text: $amount, prompt: Text(verbatim: ""))
+                    .textFieldStyle(WorkingInputStyle())
+                    .keyboardType(keyboard).focused($editing)
+                    .accessibilityIdentifier("tripPartialAmount")
+            }
+            if reviewedRevision != revision {
+                Text(tripText("The list changed. Reopen this item to check the amount."))
+                    .font(.footnote).foregroundStyle(Theme.warning)
+            } else if let preview {
+                Text(verbatim: preview).font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .accessibilityIdentifier("tripPartialPreview")
+            } else {
+                Text(wholePackages
+                    ? tripFormat("Enter a whole number from 1 up to %@.", maximum)
+                    : tripFormat("Enter an amount greater than zero, up to %@.", maximum))
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+                    .accessibilityIdentifier("tripPartialAmountGuidance")
+            }
+            Button(tripText("Save picked amount")) {
+                guard let value, let reviewedRevision, revision == reviewedRevision else { return }
+                onSave(value, reviewedRevision)
+            }.buttonStyle(PrimaryAction()).accessibilityIdentifier("tripSavePart")
+            .disabled(value == nil || reviewedRevision != revision)
+            Button(ledgerText("Cancel")) {
+                editing = false
+                editingPart = false
+                amount = ""
+                reviewedRevision = nil
+            }.frame(minHeight: 44).accessibilityIdentifier("trip.cancelPartial")
+        } else {
+            Button {
+                reviewedRevision = revision
+                editingPart = true
+                editing = true
+            } label: {
+                ShopActionLabel(tripText("Pick part"), systemImage: "circle.lefthalf.filled")
+            }.accessibilityIdentifier("tripPickPart")
         }
     }
 
@@ -425,7 +482,7 @@ enum StoreSearchAddIntent: String, CaseIterable {
     }
 
     func add(name: String, quantity: Quantity?, to shop: inout ShoppingLedger,
-             reviewedRevision: UUID, stop: ShoppingStop) throws -> UUID {
+             reviewedRevision: UUID, stop: ShoppingStop, preferThisStore: Bool = true) throws -> UUID {
         guard shop.revisionID == reviewedRevision, shop.currentStop == stop else { throw LedgerError.stalePreview }
         var updated = shop
         let id: UUID
@@ -433,7 +490,7 @@ enum StoreSearchAddIntent: String, CaseIterable {
         case .needed: id = try updated.addManualLine(name: name, quantity: quantity)
         case .picked: id = try updated.addInStoreFind(name: name, quantity: quantity, expectedRevision: reviewedRevision)
         }
-        if !stop.name.isEmpty {
+        if preferThisStore && !stop.name.isEmpty {
             try updated.setPreferredStores([stop.name], lineID: id, expectedRevision: updated.revisionID)
         }
         shop = updated
@@ -443,13 +500,19 @@ enum StoreSearchAddIntent: String, CaseIterable {
 
 struct StoreSearchScope: View {
     let shop: ShoppingLedger
+    var preferThisStore = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(tripFormat("Shopping list · %@", shop.title))
-            Text(tripFormat("Store · %@", shop.currentStop.name.isEmpty ? tripText("No store named") : shop.currentStop.name))
+            Text(tripFormat("Shopping list · %@", shop.title)).fontWeight(.semibold).foregroundStyle(Theme.ink)
+            if preferThisStore && !shop.currentStop.name.isEmpty {
+                Text(shopFormat("Preferred store · %@", shop.currentStop.name))
+            } else {
+                Text(tripFormat("Store · %@", shop.currentStop.name.isEmpty ? tripText("No store named") : shop.currentStop.name))
+            }
         }
         .font(.subheadline).foregroundStyle(Theme.secondary)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("inStoreSearch.scope")
     }
@@ -460,18 +523,23 @@ struct TripFindEntry: View {
     let shop: ShoppingLedger
     let searchIntent: StoreSearchAddIntent?
     let onSaved: (UUID) -> Void
+    @State private var intent: StoreSearchAddIntent
     @State private var name: String
     @State private var amount = ""
     @State private var reviewedRevision: UUID
     @State private var reviewedStop: ShoppingStop
     @State private var reviewedWorkspace: UUID?
     @State private var submittedID: UUID?
+    @State private var matchedName = ""
+    @State private var matches: [ShoppingSearchResult] = []
+    @State private var reviewingAll = false
     @State private var separateConfirmed = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var unit: UnitOfMeasure = .count
     @Environment(\.shoppingListAuthorization) private var authorize
     @Environment(\.dismiss) private var dismiss
-    @FocusState private var editing: Bool
+    private enum Field: Hashable { case name, amount }
+    @FocusState private var field: Field?
 
     init(model: LedgerModel, shop: ShoppingLedger, searchIntent: StoreSearchAddIntent? = nil,
          prefill: String = "", onSaved: @escaping (UUID) -> Void) {
@@ -479,6 +547,7 @@ struct TripFindEntry: View {
         self.shop = shop
         self.searchIntent = searchIntent
         self.onSaved = onSaved
+        _intent = State(initialValue: searchIntent ?? .picked)
         _name = State(initialValue: prefill)
         _reviewedRevision = State(initialValue: shop.revisionID)
         _reviewedStop = State(initialValue: shop.currentStop)
@@ -494,79 +563,160 @@ struct TripFindEntry: View {
         amount.isEmpty || (try? ListQuantityParser.numericAmount(amount)).map { $0 > .zero } == true
     }
 
+    private var isCurrent: Bool {
+        currentScope && model.shop?.revisionID == reviewedRevision && shop.revisionID == reviewedRevision
+    }
+
+    private var canSave: Bool {
+        !trimmedName.isEmpty && matchedName == trimmedName && (matches.isEmpty || separateConfirmed)
+            && validAmount && isCurrent && !model.saving && !model.hasPendingSave
+    }
+
     var body: some View {
-        let matches = searchIntent != nil && !trimmedName.isEmpty
-            ? shop.searchResults(trimmedName, department: { model.workspace.listLayout.department(for: $0, in: shop) }) : []
-        let isCurrent = currentScope && shop.revisionID == reviewedRevision
-        let amountTitle = tripText(searchIntent == .needed ? "Amount needed (optional)" : "Amount picked (optional)")
-        let title = searchIntent?.title ?? tripText("Add a find")
+        let amountTitle = tripText(intent == .needed ? "Amount needed (optional)" : "Amount picked (optional)")
+        let title = searchIntent?.title ?? quickGroceryText("Add a grocery")
         WorkingForm {
-            if dynamicTypeSize.isAccessibilitySize {
-                Text(title)
-                    .marketJournalTitle(.title2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("tripFindHeading")
+            Section {
+                if dynamicTypeSize.isAccessibilitySize {
+                    Text(title)
+                        .marketJournalTitle(.title2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("tripFindHeading")
+                }
+                if !dynamicTypeSize.isAccessibilitySize { StoreSearchScope(shop: shop, preferThisStore: searchIntent != nil) }
+                WorkingField(tripText("Grocery name"), onTitleTap: { field = .name }) {
+                    TextField(tripText("Grocery name"), text: $name, prompt: Text(verbatim: ""))
+                        .textFieldStyle(WorkingInputStyle()).focused($field, equals: .name)
+                        .submitLabel(.next).onSubmit { field = .amount }
+                        .accessibilityIdentifier("tripFindName")
+                }
+                if searchIntent == nil { intentChoices }
+                WorkingField(amountTitle, onTitleTap: { field = .amount }) {
+                    TextField(amountTitle, text: $amount, prompt: Text(verbatim: ""))
+                        .textFieldStyle(WorkingInputStyle())
+                        .keyboardType(.numbersAndPunctuation)
+                        .focused($field, equals: .amount)
+                        .accessibilityIdentifier("tripFindAmount")
+                }
+                if !validAmount {
+                    Text(shopText("Enter a positive amount or leave it blank."))
+                        .font(.footnote).foregroundStyle(Theme.warning)
+                }
+                Picker(tripText("Unit"), selection: $unit) {
+                    ForEach(UnitOfMeasure.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                }.accessibilityIdentifier("tripFindUnit")
+                if dynamicTypeSize.isAccessibilitySize { StoreSearchScope(shop: shop, preferThisStore: searchIntent != nil) }
             }
-            WorkingField(tripText("Grocery name")) {
-                TextField(tripText("Grocery name"), text: $name, prompt: Text(verbatim: ""))
-                    .textFieldStyle(WorkingInputStyle()).focused($editing).accessibilityIdentifier("tripFindName")
-            }
-            WorkingField(amountTitle) {
-                TextField(amountTitle, text: $amount, prompt: Text(verbatim: ""))
-                    .textFieldStyle(WorkingInputStyle())
-                    .keyboardType(.numbersAndPunctuation)
-                    .focused($editing)
-                    .accessibilityIdentifier("tripFindAmount")
-            }
-            Picker(tripText("Unit"), selection: $unit) {
-                ForEach(UnitOfMeasure.allCases, id: \.self) { Text($0.displayName).tag($0) }
-            }.accessibilityIdentifier("tripFindUnit")
-            if !matches.isEmpty {
+            .disabled(model.saving || model.hasPendingSave)
+            if !matches.isEmpty && matchedName == trimmedName {
                 Section(tripText("Already on this list")) {
-                    ForEach(matches, id: \.line.id) { match in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(verbatim: match.line.name).font(.headline)
-                            if match.line.isChecked { Text(shelfText("In your basket")) }
-                            if let stores = match.line.preferredStores, !stores.isEmpty {
-                                Text(verbatim: stores.formatted(.list(type: .or)))
+                    ForEach(matches.prefix(3), id: \.line.id) { match in
+                        existingGrocery(match.line)
+                    }
+                    if matches.count > 3 {
+                        let more = shopFormat("More matches · %lld", Int64(matches.count - 3))
+                        DisclosureGroup(more, isExpanded: $reviewingAll) {
+                            ForEach(matches.dropFirst(3), id: \.line.id) { match in
+                                existingGrocery(match.line)
                             }
-                            if !match.line.notes.isEmpty { Text(verbatim: match.line.notes).font(.subheadline) }
-                        }.accessibilityElement(children: .combine)
+                        }.disclosureGroupStyle(LabeledFormDisclosureStyle(label: more, identifier: "tripFind.moreMatches"))
                     }
                     Toggle(tripText("Add as a separate grocery"), isOn: $separateConfirmed)
+                        .toggleStyle(LabeledRowToggleStyle())
+                        .disabled(model.saving || model.hasPendingSave)
                         .accessibilityIdentifier("inStoreSearch.confirmSeparate")
                 }
             }
-            if searchIntent != nil { StoreSearchScope(shop: shop) }
             if !isCurrent {
                 Text(tripText("The list changed. Reopen this item to check the amount."))
                     .foregroundStyle(Theme.warning)
             }
-            Button(searchIntent?.saveTitle ?? tripText("Add to picked items")) { save() }
+            Button(intent.saveTitle) { save() }
                 .buttonStyle(PrimaryAction())
                 .accessibilityIdentifier("tripFindSave")
-                .disabled(trimmedName.isEmpty || !validAmount || !isCurrent || (!matches.isEmpty && !separateConfirmed) ||
-                          model.saving || model.hasPendingSave)
+                .disabled(!canSave)
             if model.hasPendingSave || model.error != nil { LedgerSaveStatus(model: model, onRetried: finish) }
         }
         .navigationTitle(dynamicTypeSize.isAccessibilitySize ? "" : title)
-        .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .automatic)
-        .onChange(of: name) { _, _ in separateConfirmed = false }
-        .keyboardDoneAction(visible: editing, title: ledgerText("Done"), identifier: "tripFindKeyboardDone") { editing = false }
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: trimmedName, initial: true) { _, label in
+            // Check the whole list, including other stops. Keep the result
+            // while editing amount or unit, with the reviewed revision pinned.
+            separateConfirmed = false
+            reviewingAll = false
+            var results = label.isEmpty ? [] : shop.searchResults(label, department: {
+                model.workspace.listLayout.department(for: $0, in: shop)
+            })
+            // A direct name match takes priority over mentions in notes and
+            // departments when only the first few matches are visible.
+            if results.count > 3, let exact = results.firstIndex(where: {
+                $0.line.name.compare(label, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+            }), exact > 0 {
+                results.swapAt(exact, 0)
+            }
+            matches = results
+            matchedName = label
+        }
+        .keyboardDoneAction(visible: field != nil, title: ledgerText("Done"), identifier: "tripFindKeyboardDone") { field = nil }
+    }
+
+    private var intentChoices: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            ForEach(StoreSearchAddIntent.allCases, id: \.self) { option in
+                let selected = option == intent
+                Button {
+                    if !selected {
+                        separateConfirmed = false
+                        intent = option
+                    }
+                } label: {
+                    Label(option.title, systemImage: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.subheadline.weight(.medium))
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(selected ? Theme.onSelection : Theme.ink)
+                        .padding(.horizontal, 9).padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .background(selected ? Theme.selection : Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(option.title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("tripFind.intent." + option.rawValue)
+            }
+        }
+    }
+
+    private func existingGrocery(_ line: ShoppingLine) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: line.name).font(.headline)
+            if line.isHandled { Text(tripText("Handled on this list")) }
+            else if line.isChecked { Text(shelfText("In your basket")) }
+            else if let reason = shop.stopOutcomeLabel(for: line) { Text(reason) }
+            if line.hasPartialTripPick {
+                let measure = TripMeasure(shop, line: line, packages: [])
+                if let picked = shop.tripAmountLabel(line, measure: measure) { Text(verbatim: picked).monospacedDigit() }
+            }
+            if let stores = line.preferredStores, !stores.isEmpty {
+                Text(verbatim: stores.formatted(.list(type: .or)))
+            }
+            if !line.notes.isEmpty { Text(verbatim: line.notes).foregroundStyle(Theme.secondary) }
+        }
+        .font(.subheadline).accessibilityElement(children: .combine)
     }
 
     private func save() {
-        guard authorize(), currentScope, !model.saving, !model.hasPendingSave else { return }
+        guard authorize(), canSave else { return }
         let label = trimmedName
+        let choice = intent
+        let preferThisStore = searchIntent != nil
         let quantity = (try? ListQuantityParser.numericAmount(amount)).map { Quantity(amount: $0, unit: unit, originalLiteral: amount) }
         Task {
             if await model.editShop(key: "trip-find-\(shop.id)", shopID: shop.id, authorize: { authorize() && currentScope }, { current in
-                if let searchIntent {
-                    submittedID = try searchIntent.add(name: label, quantity: quantity, to: &current,
-                                                       reviewedRevision: reviewedRevision, stop: reviewedStop)
-                } else {
-                    submittedID = try current.addInStoreFind(name: label, quantity: quantity, expectedRevision: reviewedRevision)
-                }
+                submittedID = try choice.add(name: label, quantity: quantity, to: &current, reviewedRevision: reviewedRevision,
+                                             stop: reviewedStop, preferThisStore: preferThisStore)
             }) { finish() }
         }
     }

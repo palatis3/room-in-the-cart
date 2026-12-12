@@ -107,8 +107,10 @@ struct SharedFinancialEvidenceView: View {
                 if let record {
                     if let totals = model.financialSummary {
                         Section(pTr("Actual money · separate from food")) {
-                            total(pTr("Paid so far"), value: pMoney(totals.paidSoFar)).accessibilityIdentifier("financial.paid")
-                            total(financialText("Refund pending"), value: pMoney(totals.pendingCredits)).accessibilityIdentifier("financial.pending")
+                            total(pTr("Paid so far"), value: pMoney(totals.paidSoFar))
+                                .font(.title3.weight(.semibold)).accessibilityIdentifier("financial.paid")
+                            total(financialText("Refund pending"), value: pMoney(totals.pendingCredits))
+                                .font(.body.weight(.medium)).accessibilityIdentifier("financial.pending")
                             total(pTr("Credits already included in charges"), value: pMoney(totals.includedCredits)).accessibilityIdentifier("financial.included")
                             total(pTr("Payment holds · not spending"), value: pMoney(totals.paymentHolds))
                         }
@@ -124,7 +126,8 @@ struct SharedFinancialEvidenceView: View {
                             .accessibilityIdentifier("financial.retry")
                     } else if let shop = model.shop, shop.placedRevision != nil, shop.shopRevision == record.version.shopRevision,
                               ["placed","closed"].contains(shop.phase) {
-                        Button(pTr("Record evidence")) { editing = record }.accessibilityIdentifier("financial.add")
+                        Button(pTr("Record evidence")) { editing = record }
+                            .buttonStyle(PrimaryAction()).accessibilityIdentifier("financial.add")
                         if shop.phase == "placed" {
                             Button(pTr("Close this pickup")) { closing = record }.accessibilityIdentifier("financial.close")
                         } else { Text(pTr("Closed")) }
@@ -180,7 +183,7 @@ struct SharedFinancialEvidenceView: View {
                 Text(label)
                 Text(verbatim: value).monospacedDigit()
             }.accessibilityElement(children: .combine)
-        } else { settlementFact(label, value: value) }
+        } else { settlementFact(label, value: value).monospacedDigit() }
     }
 
     private func refresh() async {
@@ -254,10 +257,15 @@ private struct SharedFinancialEditor: View {
                 } else {
                     PickupEvidenceField(title: pTr("Amount") + " (" + reviewed.currency + ")", amount: $amount, focus: $field, field: .amount, identifier: "financial.amount")
                 }
-                TextField(financialText("Receipt or statement evidence"), text: $evidence).focused($field, equals: .evidence).accessibilityIdentifier("financial.evidence")
+                WorkingField(financialText("Receipt or statement evidence")) {
+                    TextField(financialText("Receipt or statement evidence"), text: $evidence, prompt: Text(verbatim: ""))
+                        .textFieldStyle(WorkingInputStyle()).focused($field, equals: .evidence)
+                        .accessibilityIdentifier("financial.evidence")
+                }
                 DatePicker(pTr("Evidence date"), selection: $date, in: ...Date())
                 if let notice = model.notice { Text(notice) }
-                Button(pTr("Save financial evidence")) { save() }.disabled(!valid).accessibilityIdentifier("financial.save")
+                Button(pTr("Save financial evidence")) { save() }
+                    .buttonStyle(PrimaryAction()).disabled(!valid).accessibilityIdentifier("financial.save")
             }
             .navigationTitle(pTr("Record evidence"))
             .toolbar {

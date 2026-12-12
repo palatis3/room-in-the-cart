@@ -20,10 +20,10 @@ struct UrgentRepairView: View {
     var body: some View {
         WorkingForm {
             PickupSaveStatus(model: model)
-            WorkingRecordHeading(pTr("Meal shortfall"),
-                                 detail: pTr("Enter what the meal needs and what you have. Use your shopping list for groceries you want to buy."),
-                                 systemImage: "fork.knife")
-            WorkingField(pTr("Ingredient")) {
+            ShopHeading(pTr("Meal shortfall"),
+                        detail: pTr("Enter what the meal needs and what you have. Use your shopping list for groceries you want to buy."),
+                        pose: .basket)
+            WorkingField(pTr("Ingredient"), onTitleTap: { field = .food }) {
                 TextField("", text: $food)
                     .textFieldStyle(WorkingInputStyle())
                     .focused($field, equals: .food)
@@ -31,7 +31,7 @@ struct UrgentRepairView: View {
                     .submitLabel(.next)
                     .onSubmit { field = .meal }
             }
-            WorkingField(pTr("Meal or purpose")) {
+            WorkingField(pTr("Meal or purpose"), onTitleTap: { field = .meal }) {
                 TextField("", text: $meal)
                     .textFieldStyle(WorkingInputStyle())
                     .focused($field, equals: .meal)
@@ -39,7 +39,7 @@ struct UrgentRepairView: View {
                     .submitLabel(.next)
                     .onSubmit { field = .required }
             }
-            WorkingField(pTr("Amount the meal needs")) {
+            WorkingField(pTr("Amount the meal needs"), onTitleTap: { field = .required }) {
                 TextField("", text: $required)
                     .textFieldStyle(WorkingInputStyle())
                     .focused($field, equals: .required)
@@ -47,7 +47,7 @@ struct UrgentRepairView: View {
                     .submitLabel(.next)
                     .onSubmit { field = .available }
             }
-            WorkingField(pTr("Amount you can use now")) {
+            WorkingField(pTr("Amount you can use now"), onTitleTap: { field = .available }) {
                 TextField("", text: $available)
                     .textFieldStyle(WorkingInputStyle())
                     .focused($field, equals: .available)
@@ -139,6 +139,7 @@ struct PickupRepairView: View {
     private enum Field { case purpose, amount, instruction, minutes }
     @FocusState private var field: Field?
     @FocusState private var stockField: PickupNewStockSection.Field?
+    @State private var needSource: PickupOrderSource?
     @State private var lineID: UUID?
     @State private var purpose = ""
     @State private var amount = ""
@@ -160,57 +161,21 @@ struct PickupRepairView: View {
                     NavigationLink {
                         PickupMealRecoveryEntry(model: model, ledger: ledger, pickupID: pickupID)
                     } label: {
-                        WorkingRouteLabel(recoveryText("Current dinners after arrival"),
+                        ShopActionLabel(recoveryText("Current dinners after arrival"),
                             detail: recoveryText("Check shortages and saved instructions for this pickup."), systemImage: "fork.knife")
                     }.accessibilityIdentifier("pickup.mealRecovery")
                 }
             }
             if let pickup = journey?.pickup {
                 Section(pTr("Meal needs and protected portions")) {
-                    Text(pTr("Enter separate named needs within the food required. Protected portions allocate before dinner portions."))
-                    PickupChoiceRow(title: pTr("Food"), selection: $lineID,
-                        options: [(nil, pTr("Choose a line"))] + pickup.orderLines.map { (Optional($0.id), $0.name) })
-                    WorkingField(pTr("Meal or protected purpose"), onTitleTap: { field = .purpose }) {
-                        TextField("", text: $purpose).textFieldStyle(WorkingInputStyle()).focused($field, equals: .purpose)
-                    }
-                    WorkingField(pTr("Amount in original line units"), onTitleTap: { field = .amount }) {
-                        TextField("", text: $amount).textFieldStyle(WorkingInputStyle()).keyboardType(.numbersAndPunctuation).focused($field, equals: .amount)
-                    }
-                    Picker(pTr("Priority"), selection: $priority) {
-                        Text(pTr("Protected")) .tag(AllocationPriority.protected)
-                        Text(pTr("Required")).tag(AllocationPriority.required)
-                        Text(pTr("Flexible")).tag(AllocationPriority.flexible)
-                    }
-                    Button(pTr("Add reviewed need")) { addNeed() }
                     ForEach(repairNeeds) { need in
-                        VStack(alignment: .leading) {
-                            Text("\(need.name): \(pQuantity(need.amount))")
-                            if let detail = model.journey?.recoveryCurrentDetails.first(where: { $0.id == need.id }) {
-                                if !detail.exclusions.isEmpty { Text("\(pTr("Keep these exclusions")): \(detail.exclusions.joined(separator: ", "))") }
-                                if let day = detail.scheduledDay { Text("\(day.iso8601) · \(day.timeZoneIdentifier)") }
-                                if let minutes = detail.leadTimeMinutes { Text("\(pTr("Saved elapsed preparation minutes")): \(minutes)") }
-                            }
-                            if let coverage = coverageByNeed[need.id] {
-                                Text("\(pTr("Allocated")): \(rationalText(coverage.allocated)) · \(pTr("Still short")): \(rationalText(coverage.shortfall))")
-                                ForEach(coverage.issues, id: \.self) { Text(pTr($0.rawValue)).font(.caption) }
-                            }
-                        }
+                        reviewedNeed(need, coverage: coverageByNeed[need.id])
                     }
+                    needFields(pickup)
                 }
             }
             ForEach(urgentNeeds) { need in
-                Section(need.meal) {
-                    Text(need.food)
-                    Text("\(pTr("Required")): \(pQuantity(need.required))")
-                    if need.carriedFromID == nil { Text("\(pTr("Confirmed available")): \(pQuantity(need.available))") }
-                    else { Text(pTr("Previous stock is not assumed available for this shop. Confirm it again.")) }
-                    Text(need.due.map { "\(pTr("Needed by")): \($0.formatted())" } ?? pTr("Deadline unknown · timing remains conditional"))
-                    if let coverage = coverageByNeed[need.id] {
-                        Text("\(pTr("Allocated")): \(rationalText(coverage.allocated)) · \(pTr("Still short")): \(rationalText(coverage.shortfall))")
-                    }
-                    Text(pTr(need.resolved ? "Manually marked handled" : "Open meal need"))
-                    Button(pTr("Mark handled after reviewing the meal")) { Task { await model.change { value in if let index = value.urgent.firstIndex(where: { $0.id == need.id }) { value.urgent[index].resolved = true } } } }
-                }
+                urgentSection(need, coverage: coverageByNeed[need.id])
             }
             ForEach(model.journey?.carriedMeals ?? []) { need in
                 Section(pTr("Carried meal need · review before accepting")) {
@@ -227,7 +192,7 @@ struct PickupRepairView: View {
                         repairDraft = selected
                     }
                 } label: {
-                    WorkingRouteLabel(dinnerText("Recover with an accepted dinner"),
+                    ShopActionLabel(dinnerText("Recover with an accepted dinner"),
                         detail: recoveryText("Compare saved options with paid access, or write instructions below for free."),
                         systemImage: "book")
                 }
@@ -238,12 +203,18 @@ struct PickupRepairView: View {
                 let choices: [(UUID?, String)] = [(nil, pTr("Choose a need"))]
                     + repairNeeds.map { (Optional($0.id), $0.name) } + urgentNeeds.map { (Optional($0.id), $0.meal) }
                 PickupChoiceRow(title: pTr("Affected meal need"), selection: $repairDraft.fields.needID, options: choices)
+                if let id = repairDraft.fields.needID {
+                    if let coverage = coverageByNeed[id] {
+                        PickupAmountRow(pTr("Still short"), coverage.shortfall.map { pQuantity($0, unit: coverage.unit) } ?? pTr("Unresolved"))
+                    }
+                    if let detail = journey?.recoveryCurrentDetails.first(where: { $0.id == id }), !detail.exclusions.isEmpty {
+                        Text("\(pTr("Keep these exclusions")): \(detail.exclusions.joined(separator: ", "))").font(.headline)
+                    }
+                }
                 WorkingField(pTr("Exact food, portions, exclusions and instructions"), onTitleTap: { field = .instruction }) {
                     TextField("", text: $repairDraft.fields.instruction, axis: .vertical)
                         .textFieldStyle(WorkingInputStyle()).focused($field, equals: .instruction)
                 }
-                Toggle(pTr("I agree to an extra top-up trip for this repair"), isOn: $repairDraft.extraTrip)
-                Toggle(pTr("I agree to repeat a meal for this repair"), isOn: $repairDraft.repeatMeal)
                 WorkingField(pTr("Remaining elapsed preparation minutes (optional)"), onTitleTap: { field = .minutes }) {
                     TextField("", text: $repairDraft.fields.minutes).textFieldStyle(WorkingInputStyle())
                         .keyboardType(.numberPad).focused($field, equals: .minutes)
@@ -251,7 +222,16 @@ struct PickupRepairView: View {
                 Toggle(pTr("Meal deadline is known"), isOn: $repairDraft.fields.knownDue)
                 if repairDraft.fields.knownDue { DatePicker(pTr("Meal deadline"), selection: $repairDraft.fields.due) }
                 Text(pTr("Include thawing, soaking and marinating time unless those steps are already complete. A note does not confirm new stock or settle a shortage."))
-                Button(pTr("Save reviewed repair instructions")) { saveRepair() }
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                if let saved = journey?.savedMealDeadline(for: repairDraft.fields.needID) {
+                    LabeledContent(shopText("Saved meal deadline"), value: saved.formatted())
+                    if repairDraft.fields.knownDue, repairDraft.fields.due > saved {
+                        Text(shopText("The earlier saved deadline still applies.")).font(.subheadline)
+                    }
+                }
+                Toggle(pTr("I agree to an extra top-up trip for this repair"), isOn: $repairDraft.extraTrip)
+                Toggle(pTr("I agree to repeat a meal for this repair"), isOn: $repairDraft.repeatMeal)
+                Button(pTr("Save reviewed repair instructions")) { saveRepair() }.buttonStyle(PrimaryAction())
                 if repairDraft.reviewedPantryBasis != nil {
                     Button(dinnerText("Start a new manual instruction")) {
                         let target = repairDraft.fields.needID
@@ -262,13 +242,34 @@ struct PickupRepairView: View {
             }.disabled(submittingRepair || model.saving || model.hasPendingSave)
             ForEach(model.journey?.currentRepairInstructions ?? []) { repair in
                 Section(pTr("Saved meal instruction")) {
-                    Text(repair.instruction)
-                    Text(pTr(repair.timingConfirmed ? "Entered preparation time fits the deadline" : "Timing conditional or deadline missed · review before cooking"))
-                    Text(repair.createdAt.formatted()).font(.caption)
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let name = repairNeeds.first(where: { $0.id == repair.needID })?.name
+                            ?? urgentNeeds.first(where: { $0.id == repair.needID })?.meal {
+                            Text(verbatim: name).marketJournalTitle(.title3)
+                        }
+                        Text(verbatim: repair.instruction).fixedSize(horizontal: false, vertical: true)
+                        if let due = repair.due { LabeledContent(pTr("Needed by"), value: due.formatted()) }
+                        Text(pTr(repair.timingConfirmed ? "Entered preparation time fits the deadline" : "Timing conditional or deadline missed · review before cooking"))
+                            .font(.subheadline.weight(.medium))
+                        Text(repair.createdAt.formatted()).font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                    .shopPaper()
                 }
             }
-            NavigationLink(pTr("Preview a dated cook instruction")) { PickupCookView(model: model) }
+            NavigationLink {
+                PickupCookView(model: model)
+            } label: {
+                ShopActionLabel(pTr("Preview a dated cook instruction"), systemImage: "doc.text")
+            }
+            .accessibilityLabel(pTr("Preview a dated cook instruction"))
         }.navigationTitle(pTr("Repair the meal"))
+            .onChange(of: PickupOrderSource(model: model), initial: true) { _, source in
+                if needSource == nil || (lineID == nil && purpose.isEmpty && amount.isEmpty && priority == .required) {
+                    needSource = source
+                } else if source != needSource, field == .purpose || field == .amount {
+                    field = nil
+                }
+            }
             .onChange(of: model.journey?.id, initial: true) { _, _ in repairDraft.synchronize(with: model.journey) }
             .onChange(of: model.journey?.repairs.last?.id) { _, _ in repairDraft.synchronize(with: model.journey) }
             .scrollDismissesKeyboard(.interactively)
@@ -277,13 +278,110 @@ struct PickupRepairView: View {
                 stockField = nil
             }
     }
-    private func rationalText(_ value: Rational?) -> String { value?.description ?? pTr("Unresolved") }
+
+    @ViewBuilder private func needFields(_ pickup: PickupLedger) -> some View {
+        if let needSource, needSource.matches(model) {
+            Text(pTr("Enter separate named needs within the food required. Protected portions allocate before dinner portions."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+            PickupChoiceRow(title: pTr("Food"), selection: $lineID,
+                options: [(nil, pTr("Choose a line"))] + pickup.orderLines.map { (Optional($0.id), $0.name) })
+            if let line = pickup.orderLines.first(where: { $0.id == lineID }) {
+                PickupAmountRow(pTr("Original order quantity"), pQuantity(line.ordered))
+            }
+            WorkingField(pTr("Meal or protected purpose"), onTitleTap: { field = .purpose }) {
+                TextField("", text: $purpose).textFieldStyle(WorkingInputStyle()).focused($field, equals: .purpose)
+                    .submitLabel(.next).onSubmit { field = .amount }
+            }
+            WorkingField(pTr("Amount in original line units"), onTitleTap: { field = .amount }) {
+                TextField("", text: $amount).textFieldStyle(WorkingInputStyle()).keyboardType(.numbersAndPunctuation).focused($field, equals: .amount)
+            }
+            Picker(pTr("Priority"), selection: $priority) {
+                Text(pTr("Protected")) .tag(AllocationPriority.protected)
+                Text(pTr("Required")).tag(AllocationPriority.required)
+                Text(pTr("Flexible")).tag(AllocationPriority.flexible)
+            }
+            Button(pTr("Add reviewed need")) { addNeed() }.frame(minHeight: 44)
+        } else if let needSource {
+            Text(shopText("This form can’t save to the current pickup.")).font(.subheadline)
+            if needSource.original(in: model) != nil {
+                Button(shopText("Return to original pickup")) {
+                    guard needSource.original(in: model) != nil, !model.saving, !model.hasPendingSave else { return }
+                    model.selectedID = needSource.journeyID
+                }.disabled(model.saving || model.hasPendingSave)
+            }
+        }
+    }
+
+    private func reviewedNeed(_ need: AllocationNeed, coverage: StockDemandCoverage?) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("\(need.name): \(pQuantity(need.amount))").font(.headline).monospacedDigit()
+            if need.priority == .protected {
+                BrandScopeLabel(pTr("set aside first"), systemImage: "shield")
+            }
+            if let coverage { coverageSummary(coverage) }
+            if let detail = model.journey?.recoveryCurrentDetails.first(where: { $0.id == need.id }) {
+                if !detail.exclusions.isEmpty { Text("\(pTr("Keep these exclusions")): \(detail.exclusions.joined(separator: ", "))") }
+                if let day = detail.scheduledDay { Text("\(day.iso8601) · \(day.timeZoneIdentifier)") }
+                if let minutes = detail.leadTimeMinutes { Text("\(pTr("Saved elapsed preparation minutes")): \(minutes)") }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func urgentSection(_ need: UrgentMealNeed, coverage: StockDemandCoverage?) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(verbatim: need.food).marketJournalTitle(.title3)
+                PickupAmountRow(pTr("Required"), pQuantity(need.required))
+                if need.carriedFromID == nil {
+                    PickupAmountRow(pTr("Initially observed available"), pQuantity(need.available))
+                } else { Text(pTr("Previous stock is not assumed available for this shop. Confirm it again.")) }
+                if let coverage {
+                    Divider()
+                    coverageSummary(coverage)
+                }
+                Text(need.due.map { "\(pTr("Needed by")): \($0.formatted())" } ?? pTr("Deadline unknown · timing remains conditional"))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                Text(pTr(need.resolved ? "Manually marked handled" : "Open meal need")).font(.headline)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .shopPaper()
+            if !need.resolved {
+                Button(pTr("Mark handled after reviewing the meal")) {
+                    Task {
+                        await model.change { value in
+                            if let index = value.urgent.firstIndex(where: { $0.id == need.id }) {
+                                value.urgent[index].resolved = true
+                            }
+                        }
+                    }
+                }
+                .frame(minHeight: 44)
+            }
+        } header: { Text(need.meal).textCase(nil) }
+    }
+
+    private func coverageSummary(_ coverage: StockDemandCoverage) -> some View {
+        let allocated = coverage.allocated?.description ?? pTr("Unresolved")
+        let shortfall = coverage.shortfall.map { pQuantity($0, unit: coverage.unit) } ?? pTr("Unresolved")
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("\(pTr("Allocated")): \(allocated) · \(pTr("Still short")): \(shortfall)")
+                .font(.body.weight(.medium)).monospacedDigit()
+            ForEach(coverage.issues, id: \.self) { Text(pTr($0.rawValue)).font(.subheadline).foregroundStyle(Theme.secondary) }
+        }
+    }
+
     private func addNeed() {
+        guard let needSource, needSource.matches(model) else { return }
         do {
             guard let line = model.journey?.pickup?.orderLines.first(where: { $0.id == lineID }), !purpose.isEmpty, let quantity = try ComparisonModel.quantity(amount, line.ordered.unit) else { throw CocoaError(.validationMissingMandatoryProperty) }
             let need = AllocationNeed(id: UUID(), orderLineID: line.id, name: purpose, amount: quantity, priority: priority)
             Task {
+                guard needSource.matches(model) else { return }
                 if await model.change({ value in
+                    guard value.id == needSource.journeyID, value.pickup?.orderLines.contains(line) == true else {
+                        throw PickupError.unknownOrderLine
+                    }
                     value.needs.append(need)
                     if let pickup = value.pickup {
                         // Stock-only commitments remain in physicalStockNeeds; receipt
@@ -353,8 +451,10 @@ struct PickupCookView: View {
                 Toggle(pTr("Include private budget in this copy"), isOn: Binding(
                     get: { includeBudget }, set: { includeBudget = $0; readback = nil }
                 ))
-                Button(pTr("Prepare complete dated instruction")) { prepare() }
-                    .foregroundStyle(Theme.action)
+                Button { prepare() } label: {
+                    ShopActionLabel(pTr("Prepare complete dated instruction"), systemImage: "doc.text")
+                }
+                .accessibilityLabel(pTr("Prepare complete dated instruction"))
                 WorkingField(pTr("Editable cook instruction")) {
                     // Let the form scroll through the whole note before Save at accessibility sizes.
                     TextEditor(text: $text)
@@ -390,7 +490,8 @@ struct PickupCookView: View {
                 Text(recoveryText(model.isCurrent(copy)
                     ? "Saved on this iPhone. Saving a copy doesn’t send it."
                     : "This is an earlier copy. Prepare a new one for current instructions."))
-                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .id("pickup.savedActions")
                 CookSavedCopyShareButton(copy: copy) {
                     guard access.unlocked, scenePhase == .active, self.noteID == copy.versionID,
@@ -413,6 +514,9 @@ struct PickupCookView: View {
                 }
             }
         }.navigationTitle(pTr("Tell the cook"))
+            .keyboardDoneAction(visible: editorFocused, title: tr("Done"), identifier: "pickup.cook.keyboardDone") {
+                editorFocused = false
+            }
             .alert(pTr("Replace your edited instruction?"), isPresented: Binding(
                 get: { requestedLanguage != nil }, set: { if !$0 { requestedLanguage = nil } }
             ), presenting: requestedLanguage) { next in
@@ -583,6 +687,7 @@ private struct CookSavedCopyShareButton: View {
                 opening = false
             }
         }
+        .frame(minHeight: 44)
         .disabled(opening || (copy.needsPrivateReview && !includePrivateWording))
         .onDisappear { includePrivateWording = false }
         .onChange(of: scenePhase) { _, phase in

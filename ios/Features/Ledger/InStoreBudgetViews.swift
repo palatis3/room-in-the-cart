@@ -3,23 +3,26 @@ import SwiftUI
 
 struct InStoreBudgetSummary: View {
     let shop: ShoppingLedger
+    let subtotal: PickedCartSubtotal
 
     var body: some View {
-        let subtotal = shop.pickedCartSubtotal
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 2) {
             if subtotal.picked > subtotal.priced {
                 Text(shelfFormat("Unpriced picks · %lld", Int64(subtotal.picked - subtotal.priced)))
-                    .fontWeight(.semibold).foregroundStyle(Theme.ink)
+                    .fontWeight(.semibold).foregroundStyle(Theme.warning)
             }
             if let cap = shop.basis.cap {
-                Text(shelfFormat("Limit · %@ · %@", moneyText(cap), shop.basis.capScope.ledgerLabel))
-                    .monospacedDigit()
+                let scope = shop.basis.capScope == .wholeShop && shop.basis.mode == .inStore
+                    ? shopText("Whole shop") : shop.basis.capScope.ledgerLabel
+                Text(shelfFormat("Limit · %@ · %@", moneyText(cap), scope)).foregroundStyle(Theme.ink)
             }
             if subtotal.picked > 0 || knownFees != nil {
                 Text(shelfText("Tax is separate.") + " " + (knownFees.map { shelfFormat("Fees · %@", moneyText($0)) }
                     ?? shelfText("Fees unknown.")))
             }
-        }.font(.footnote).foregroundStyle(Theme.secondary)
+        }
+        .font(.footnote).monospacedDigit().foregroundStyle(Theme.secondary)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var knownFees: Money? {
@@ -36,7 +39,9 @@ struct InStoreCouponPickLabel: View {
             Text(state + " · " + couponTermsLabel(coupon.terms))
             if let day = try? MealDay(date: Date(), timeZoneIdentifier: coupon.terms.validThrough.timeZoneIdentifier) {
                 let check = coupon.checkedAt == line.inStorePickedAt ? coupon.pickCheck : nil
-                Text(couponStatusLabel(coupon.terms.qualification(on: day, check: check)))
+                let result = coupon.terms.qualification(on: day, check: check)
+                Text(couponStatusLabel(result))
+                    .foregroundStyle(result == .expired || result == .wrongSizeOrCount ? Theme.warning : Theme.secondary)
             }
         }.font(.footnote).foregroundStyle(Theme.secondary)
     }
@@ -52,12 +57,11 @@ struct InStoreBudgetItemLink: View {
             InStoreBudgetItem(model: model, shopID: shop.id, lineID: line.id)
         } label: {
             VStack(alignment: .leading, spacing: 3) {
+                let title = line.inStorePickedAt == nil && line.pinnedCoupon == nil ? shelfText("Pin a coupon") : shelfText("Budget and coupon")
+                ShopActionLabel(title, detail: line.flexiblePick == true ? shelfText("Flexible pick") : nil, systemImage: "tag")
                 if let coupon = line.pinnedCoupon {
                     InStoreCouponPickLabel(coupon: coupon, line: line)
-                } else {
-                    Text(line.inStorePickedAt == nil ? shelfText("Pin a coupon") : shelfText("Budget and coupon"))
                 }
-                if line.flexiblePick == true { Text(shelfText("Flexible pick")).font(.footnote) }
             }.frame(minHeight: 44, alignment: .leading)
         }
         .accessibilityHint(Text(line.name))
@@ -78,10 +82,22 @@ private struct InStoreBudgetItem: View {
         WorkingForm {
             if authorize(), let shop = model.shop, shop.id == shopID,
                let line = shop.lines.first(where: { $0.id == lineID && !$0.isTrashed && !$0.isHandled }) {
-                Section { Text(line.name).font(.title3.weight(.semibold))
-                    if let quantity = try? shop.quantity(forLineID: line.id) {
-                        Text(shelfFormat("Requested · %@", ledgerQuantity(quantity)))
+                Section {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(verbatim: line.name).marketJournalTitle(.title2)
+                        if line.inStorePickedAt != nil {
+                            if let picked = shop.pricedPickQuantity(line) { Text(verbatim: picked) }
+                            if let net = shop.priceForCurrentPick(lineID: line.id)?.includedTotal {
+                                Text(shelfFormat("Picked line total · %@", moneyText(net))).font(.headline)
+                            } else {
+                                Text(shoppingText("Excluded from subtotal")).foregroundStyle(Theme.warning)
+                            }
+                        } else if let quantity = try? shop.quantity(forLineID: line.id) {
+                            Text(shelfFormat("Requested · %@", ledgerQuantity(quantity)))
+                        }
                     }
+                    .font(.subheadline).monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 if line.inStorePickedAt != nil {
                     budgetSection(shop, line: line)
@@ -96,14 +112,18 @@ private struct InStoreBudgetItem: View {
                         }
                     }
                     if line.pinnedCoupon?.receipt == nil {
-                        NavigationLink(line.pinnedCoupon == nil ? shelfText("Pin a coupon") : shelfText("Review coupon conditions")) {
+                        NavigationLink {
                             InStoreCouponEditor(model: model, shop: shop, line: line)
+                        } label: {
+                            ShopActionLabel(line.pinnedCoupon == nil ? shelfText("Pin a coupon") : shelfText("Review coupon conditions"),
+                                            systemImage: "tag")
                         }
                     }
                 }
             }
             if model.error != nil || model.hasPendingSave { LedgerSaveStatus(model: model, showsLastSave: false) }
-        }.navigationTitle(shelfText("Budget and coupon"))
+        }.navigationTitle(shelfText("Budget and coupon")).navigationBarTitleDisplayMode(.inline)
+        .privacySensitive()
     }
 
     @ViewBuilder private func budgetSection(_ shop: ShoppingLedger, line: ShoppingLine) -> some View {
@@ -126,9 +146,7 @@ private struct InStoreBudgetItem: View {
                 }))
                 if line.flexiblePick == true {
                     if let preview, previewRevision == shop.revisionID {
-                        Text(shelfFormat("Known item subtotal · %@ → %@", moneyText(preview.before.total), moneyText(preview.after.total)))
-                        Text(shelfFormat("Unpriced picks after putting it back · %lld", Int64(preview.after.picked - preview.after.priced)))
-                        Text(shelfText("The item stays on your list for another trip.")).font(.footnote)
+                        deferralReview(preview)
                         Button(shelfText("Leave for next time")) {
                             Task {
                                 if await model.editShop(key: "leave-for-next-trip-\(line.id)", shopID: shop.id, authorize: authorize, { ledger in
@@ -136,16 +154,46 @@ private struct InStoreBudgetItem: View {
                                     try ledger.leaveForNextTrip(lineID: line.id, expectedRevision: shop.revisionID)
                                 }) { dismiss() }
                             }
-                        }.accessibilityIdentifier("inStoreLeaveForNextTime")
+                        }.buttonStyle(PrimaryAction()).accessibilityIdentifier("inStoreLeaveForNextTime")
+                        Button(ledgerText("Cancel")) { self.preview = nil }
                     } else {
-                        Button(shelfText("Preview putting it back")) {
+                        Button {
                             preview = try? shop.previewBudgetDeferral(lineID: line.id)
                             previewRevision = shop.revisionID
+                        } label: {
+                            ShopActionLabel(shelfText("Preview putting it back"), systemImage: "cart.badge.minus")
                         }
+                        .accessibilityLabel(shelfText("Preview putting it back"))
                     }
+                } else {
+                    Text(shopText("Mark this pick as flexible to see how putting it back would change your subtotal."))
+                        .font(.footnote).foregroundStyle(Theme.secondary)
                 }
             }
         }.disabled(model.saving || model.hasPendingSave)
+    }
+
+    private func deferralReview(_ preview: BudgetDeferralPreview) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if preview.after.picked > 0 && preview.after.priced == 0 {
+                Text(pickedSubtotalText(preview.before)).foregroundStyle(Theme.secondary)
+                Text(shopText("After putting it back · Subtotal unknown")).font(.headline)
+            } else if preview.before.priced == 0 {
+                Text(pickedSubtotalText(preview.before)).foregroundStyle(Theme.secondary)
+                Text(pickedSubtotalText(preview.after)).font(.headline)
+            } else {
+                Text(shelfFormat("Known item subtotal · %@ → %@", moneyText(preview.before.total), moneyText(preview.after.total)))
+                    .font(.headline)
+            }
+            Text(shelfFormat("Unpriced picks after putting it back · %lld", Int64(preview.after.picked - preview.after.priced)))
+            Divider()
+            Text(shelfText("The item stays on your list for another trip."))
+            Text(shopText("Use Undo in Item details to restore this pick."))
+                .foregroundStyle(Theme.secondary)
+        }
+        .font(.subheadline).monospacedDigit()
+        .fixedSize(horizontal: false, vertical: true)
+        .shopPaper()
     }
 }
 
@@ -286,22 +334,35 @@ private struct InStoreCouponEditor: View {
         let address = retailer.trimmingCharacters(in: .whitespacesAndNewlines)
         let url = address.isEmpty ? nil : URL(string: address)
         guard let minimum = Int(minimum), address.isEmpty || url != nil,
-              let day = try? MealDay(date: validThrough, timeZoneIdentifier: shop.basis.timeZoneIdentifier) else { return nil }
+              let day = try? MealDay(date: validThrough, timeZoneIdentifier: couponZone) else { return nil }
         let terms = ShopCouponTerms(qualifyingSize: termsSize.trimmingCharacters(in: .whitespacesAndNewlines),
             minimumPacks: minimum, validThrough: day, retailerURL: url)
         return (try? terms.validate()) != nil ? terms : nil
     }
+
+    private var couponZone: String {
+        line.pinnedCoupon?.terms.validThrough.timeZoneIdentifier ?? shop.basis.timeZoneIdentifier
+    }
+
     var body: some View {
         WorkingForm {
-            Section(line.name) {
+            Section {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(verbatim: line.name).marketJournalTitle(.title2)
+                    Text(shopText("Pin the terms here. Enter any confirmed discount in the picked item price."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
                 WorkingField(shelfText("Qualifying size or variant")) {
                     workingTextField(shelfText("Qualifying size or variant"), text: $termsSize).focused($field)
                 }
                 WorkingField(shelfText("Minimum pack count")) {
                     workingTextField(shelfText("Minimum pack count"), text: $minimum).keyboardType(.numberPad).focused($field)
                 }
-                DatePicker(shelfText("Valid through"), selection: $validThrough, displayedComponents: .date)
-                    .environment(\.timeZone, TimeZone(identifier: shop.basis.timeZoneIdentifier) ?? .current)
+                VStack(alignment: .leading, spacing: 4) {
+                    DatePicker(shelfText("Valid through"), selection: $validThrough, displayedComponents: .date)
+                        .environment(\.timeZone, TimeZone(identifier: couponZone) ?? .current)
+                    Text(verbatim: couponZone).font(.footnote).foregroundStyle(Theme.secondary)
+                }
                 WorkingField(shelfText("Retailer link (optional)")) {
                     workingTextField(shelfText("Retailer link (optional)"), text: $retailer).textInputAutocapitalization(.never)
                         .autocorrectionDisabled().keyboardType(.URL).focused($field)
@@ -311,19 +372,24 @@ private struct InStoreCouponEditor: View {
             if line.inStorePickedAt != nil {
                 Section(shelfText("Check picked packs")) {
                     CouponCheckFields(termsSize: termsSize, count: $count, size: $size).focused($field)
-                    if let terms = proposed, let day = try? MealDay(date: Date(), timeZoneIdentifier: shop.basis.timeZoneIdentifier) {
+                    if CouponCheckFields.check(count: count, size: size) == nil {
+                        Text(shopText("Enter a whole number from 0 to 10,000 or leave the pack count blank."))
+                            .foregroundStyle(Theme.error)
+                    } else if let terms = proposed, let day = try? MealDay(date: Date(), timeZoneIdentifier: couponZone) {
                         Text(couponStatusLabel(terms.qualification(on: day, check: CouponCheckFields.check(count: count, size: size))))
+                            .font(.headline)
                     }
                 }
             }
-            if proposed == nil { Text(shelfText("Check the minimum pack count and retailer link.")) }
+            if proposed == nil { Text(shelfText("Check the minimum pack count and retailer link.")).foregroundStyle(Theme.error) }
             if model.error != nil || model.hasPendingSave { LedgerSaveStatus(model: model, showsLastSave: false) }
             Button(shelfText("Save coupon")) { if let proposed { save(proposed) } }
+                .buttonStyle(PrimaryAction())
                 .disabled(proposed == nil || CouponCheckFields.check(count: count, size: size) == nil || model.saving || model.hasPendingSave)
             if line.pinnedCoupon != nil {
                 Button(shelfText("Remove coupon"), role: .destructive) { save(nil) }.disabled(model.saving || model.hasPendingSave)
             }
-        }.navigationTitle(shelfText("Item coupon"))
+        }.navigationTitle(shelfText("Item coupon")).navigationBarTitleDisplayMode(.inline)
         .onChange(of: termsSize) { _, _ in size = .unknown }
         .keyboardDoneAction(visible: field, title: ledgerText("Done"), identifier: "inStoreCouponKeyboardDone") { field = false }
     }

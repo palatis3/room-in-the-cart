@@ -284,6 +284,13 @@ private enum LedgerDeletionJournal {
         await change(key: key, onShopSelected: nil, edit)
     }
 
+    /// The next-shop bridge creates and selects a list in one write. Notify the
+    /// originating route only when that selection commits, including on retry.
+    func changeSelectingShop(key: String, onSelected: ((UUID) -> Void)?,
+                             _ edit: (inout LedgerWorkspace) throws -> Void) async -> Bool {
+        await change(key: key, onShopSelected: onSelected, edit)
+    }
+
     func change(key: String, reviewedPantryBasis: LedgerCanonicalPackStockEvidence.Basis?,
                 _ edit: (inout LedgerWorkspace) throws -> Void) async -> Bool {
         await change(key: key, onShopSelected: nil, reviewedPantryBasis: reviewedPantryBasis, edit)
