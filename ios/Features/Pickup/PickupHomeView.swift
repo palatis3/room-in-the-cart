@@ -225,19 +225,26 @@ struct PickupEvidenceField<Field: Hashable>: View {
     var quantity: String? = nil
 
     var body: some View {
+        // The accessibility frame includes the caption and the gap above the
+        // editor. Make the whole row focusable without taking over text selection.
+        labeledAmount
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded { focus.wrappedValue = field })
+    }
+
+    @ViewBuilder private var labeledAmount: some View {
         if let quantity {
             VStack(alignment: .leading, spacing: 5) {
                 LabeledContent(title, value: quantity)
                     .font(.subheadline.weight(.medium)).monospacedDigit()
                     .fixedSize(horizontal: false, vertical: true)
-                    .contentShape(Rectangle())
-                    .onTapGesture { focus.wrappedValue = field }
                     .accessibilityHidden(true)
                 input.accessibilityIdentifier(identifier ?? title)
                     .accessibilityLabel(Text(verbatim: title + ", " + quantity))
             }.padding(.vertical, 3)
         } else {
-            WorkingField(title, onTitleTap: { focus.wrappedValue = field }) { namedInput }
+            WorkingField(title) { namedInput }
         }
     }
 

@@ -126,7 +126,7 @@ import XCTest
         assertText("Protected: School lunch")
 
         let visibility = app.switches["ledgerShowProtectedNeeds"]
-        reveal(visibility)
+        reveal(visibility, aboveTabs: true)
         XCTAssertEqual(visibility.value as? String, "1")
         // SwiftUI exposes a row-wide switch containing the actual trailing
         // control; tapping the row center can hit its noninteractive label.
@@ -149,9 +149,11 @@ import XCTest
         XCTAssertEqual(packs.label, "Whole packs to buy, 2")
         capture("hidden-lunch-still-needs-two-eight-packs")
         tap(app.buttons["Cancel"])
-        reveal(visibility)
+        // Dismissing the sheet can leave the trailing switch beneath the History tab.
+        reveal(visibility, aboveTabs: true)
         XCTAssertEqual(visibility.value as? String, "0")
         visibility.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(visibility.value as? String, "1")
         assertText("Protected: School lunch")
 
         app.terminate(); launch(reset: false); shopRoot()
@@ -252,13 +254,14 @@ import XCTest
         if control.value as? String == "0" { control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() }
         XCTAssertEqual(control.value as? String, "1")
     }
-    private func reveal(_ target: XCUIElement, keyboardDone: XCUIElement? = nil) {
+    private func reveal(_ target: XCUIElement, keyboardDone: XCUIElement? = nil, aboveTabs: Bool = false) {
         for attempt in 0..<20 {
             let bounds = app.frame
-            let bottom = keyboardDone.flatMap { $0.exists ? $0.frame.minY : nil } ?? bounds.maxY
+            let obstruction = aboveTabs ? app.tabBars.firstMatch : keyboardDone
+            let bottom = obstruction.flatMap { $0.exists ? $0.frame.minY : nil } ?? bounds.maxY
             let height = bottom - bounds.minY
             let frame = target.exists ? target.frame : .zero
-            if !frame.isEmpty && target.isHittable && frame.midY < bottom { return }
+            if !frame.isEmpty && target.isHittable && (aboveTabs ? frame.maxY : frame.midY) < bottom { return }
             let upward = frame.isEmpty ? attempt < 13 : frame.midY > bounds.minY + height * 0.5
             let origin = app.coordinate(withNormalizedOffset: .zero)
             let start = origin.withOffset(CGVector(dx: bounds.width * 0.5, dy: height * (upward ? 0.78 : 0.28)))
