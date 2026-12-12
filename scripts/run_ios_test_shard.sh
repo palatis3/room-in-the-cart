@@ -29,6 +29,13 @@ selectors=()
 while IFS= read -r identifier; do
     selectors+=("-only-testing:$identifier")
 done < "$selection"
+stream_test_output() {
+    if [ "${GITHUB_ACTIONS:-}" = true ]; then
+        python3 -u scripts/annotate_xctest_failure.py
+    else
+        cat
+    fi
+}
 run_tests() {
     local bundle="$1" log="$2"
     local native_status=0 timing=.build/test-run-timing.json
@@ -38,7 +45,7 @@ run_tests() {
         -resultBundlePath "$bundle" -parallel-testing-enabled NO \
         -test-timeouts-enabled YES -default-test-execution-time-allowance 720 \
         -maximum-test-execution-time-allowance 900 -collect-test-diagnostics "$diagnostics" \
-        "${selectors[@]}" test-without-building 2>&1 | tee "$log" || native_status=$?
+        "${selectors[@]}" test-without-building 2>&1 | tee "$log" | stream_test_output || native_status=$?
     # Record even failed native attempts before any potentially failing JSON
     # export. Timing is diagnostic; preserve the native/strict acceptance gates.
     echo 'XCTest phase: recording native timing'

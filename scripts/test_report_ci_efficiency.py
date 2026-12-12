@@ -45,6 +45,26 @@ class EfficiencyTests(unittest.TestCase):
         self.assertEqual(storekit["locales"]["es"]["start_after_runner_minutes"], 13)
         self.assertEqual(current["storekit_locales_with_step_metadata"], ["en", "es"])
 
+    def test_queue_counts_overlapping_waits_once_and_keeps_pool_activity_separate(self):
+        family = "bitrise-runner-A2"
+        left = dict(job(1, "ios-tests (ui-01, 2)", 12, 22, family=family), created_at=stamp(1))
+        right = dict(job(2, "ios-tests (ui-02, 3)", 15, 20, family=family), created_at=stamp(1))
+        fixture = job(3, "PR fixtures / example", 3, 9, family=family)
+        other = job(4, "ios-build", 1, 12, family="bitrise-runner-A1")
+        pending = dict(job(5, "ios-tests (ui-03, 2)", 1, 1, family=family),
+                       status="queued", conclusion=None, runner_id=0, steps=[])
+        data = report(record(17, [left, right, fixture, other, pending]))
+        queue = data["attempts"][0]["bitrise_ui_queue"]["bitrise-runner-a2"]
+        self.assertEqual(queue["measured_ui_assignments"], 2)
+        self.assertEqual(queue["currently_queued_ui_jobs"], 1)
+        self.assertEqual(queue["longest_assignment_wait_minutes"], 14)
+        self.assertEqual(queue["wall_minutes_waiting_for_assignment"], 14)
+        self.assertEqual(queue["wall_minutes_waiting_without_observed_pool_work"], 5)
+        fixture.update(status="in_progress", completed_at=None)
+        live = report(record(17, [left, right, fixture]))
+        self.assertIsNone(live["attempts"][0]["bitrise_ui_queue"]["bitrise-runner-a2"]
+                          ["wall_minutes_waiting_without_observed_pool_work"])
+
     def test_legacy_siblings_and_release_nested_producer_names_do_not_cross_scopes(self):
         core = record(1, [job(1, "ios-build", 1, 6), job(2, "ios-tests (ui-01, 4)", 10, 15)])
         deep = record(2, [job(3, "Build shared LocalStoreKit test products", 5, 9),

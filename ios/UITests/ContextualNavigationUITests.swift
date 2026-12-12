@@ -576,11 +576,11 @@ import UIKit
             XCTAssertTrue(app.navigationBars["Describe this pickup"].waitForNonExistence(timeout: 8))
         }
         openFacts()
-        fill("West Market", into: "ledgerBranch", fieldType: .any)
-        fill("2.40", into: "Known fees (USD, unknown if blank)")
+        fill("West Market", into: "ledgerBranch", fieldType: .any, doneID: "ledgerFactsKeyboardDone")
+        fill("2.40", into: "Known fees (USD, unknown if blank)", doneID: "ledgerFactsKeyboardDone")
         enableSwitch("Record a retailer preview")
-        fill("37.20", into: "Retailer total (USD, unknown if blank)")
-        fill("West retailer page", into: "Source of the retailer preview", fieldType: .any)
+        fill("37.20", into: "Retailer total (USD, unknown if blank)", doneID: "ledgerFactsKeyboardDone")
+        fill("West retailer page", into: "ledgerRetailerPreviewSource", fieldType: .any, doneID: "ledgerFactsKeyboardDone")
         tap(element("ledgerReviewFacts"))
         assertText("Retailer preview: $37.20")
         saveFacts()
@@ -1197,13 +1197,18 @@ import UIKit
         let done = app.buttons["Done"]
         if done.isHittable { done.tap() }
     }
-    private func fill(_ text: String, into id: String, replacing: Bool = false, fieldType: XCUIElement.ElementType = .textField) {
+    private func fill(_ text: String, into id: String, replacing: Bool = false,
+                      fieldType: XCUIElement.ElementType = .textField, doneID: String? = nil) {
         let field = app.descendants(matching: fieldType).matching(identifier: id).firstMatch
         revealContent(field)
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "The field must have keyboard focus: \(id)")
         if replacing, let old = field.value as? String, old != field.placeholderValue { app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
         app.typeText(text)
+        if let doneID {
+            app.finishKeyboardEntry(field, expected: text, doneID: doneID)
+            return
+        }
         let done = app.buttons.matching(NSPredicate(format: "label == %@", "Done")).firstMatch
         if done.exists && done.isHittable { done.tap() }
     }

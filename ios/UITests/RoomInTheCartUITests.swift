@@ -2289,8 +2289,20 @@ final class RoomInTheCartUITests: XCTestCase {
     func testLargestTextSpanishComparisonCanSetAsideAPackAndKeepBothAgain() {
         launch(language: "es", largeDark: true)
         openEmptyComparison()
-        type([("itemName", "Tortillas")])
-        compare()
+        let item = comparisonInput("itemName")
+        focusComparisonInput(item)
+        XCTAssertTrue(app.buttons["comparison.done.itemName"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        item.typeText("Tortillas")
+        XCTAssertEqual(item.value as? String, "Tortillas")
+
+        // At the largest text size, Compare is pinned above the open keyboard.
+        // Use it directly to review both packs with the entered item.
+        let compare = app.buttons["comparison.compareWhileEditing"]
+        XCTAssertTrue(compare.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        compare.tap()
+        XCTAssertTrue(element("comparisonResultsScroll").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "comparison.done.itemName"))
 
         let menu = app.buttons["comparison.setAsidePack"]
         let keep = app.buttons["Conservar ambas opciones"]
