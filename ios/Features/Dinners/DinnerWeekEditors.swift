@@ -13,6 +13,8 @@ struct DinnerOccurrenceView: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var calendarPresentation: CalendarOrigin?
+    @Environment(\.dismiss) private var leaveOccurrence
+    @State private var removalOrigin: DinnerFeatureModel.ChosenMealsOrigin?
     @State private var date = Date()
     @State private var scheduled = false
     @State private var showPreview = false
@@ -36,6 +38,19 @@ struct DinnerOccurrenceView: View {
                     }
                     DinnerFeedback(model: model)
                 }.navigationTitle(dinnerText("Dinner swap")).dinnerAccess(model)
+            case .failure where removalConfirmed:
+                WorkingForm {
+                    DinnerBanner(dinnerText("Dinner removed"),
+                                 detail: dinnerText("Groceries you added separately and protected lunches stay on the list."),
+                                 pose: .checked)
+                        .listRowInsets(EdgeInsets())
+                    Button(ledgerText("Done")) { leaveOccurrence() }
+                        .buttonStyle(PrimaryAction())
+                        .accessibilityIdentifier("dinner.removed.done")
+                }
+                .navigationTitle(dinnerText("Chosen dinner"))
+                .navigationBarTitleDisplayMode(.inline)
+                .dinnerAccess(model, keepsOrigin: true)
             case .failure:
                 ContentUnavailableView(currentDinnerText("Current dinner unavailable"), systemImage: "arrow.triangle.2.circlepath",
                     description: Text(currentDinnerText("Current dinners could not be verified. Reopen the same pickup and review its saved changes.")))
@@ -80,6 +95,12 @@ struct DinnerOccurrenceView: View {
               let current = try? model.currentMeals(pickup: pickup).occurrence(occurrenceID),
               !current.isHidden, let day = current.scheduledDay else { return nil }
         return CalendarOrigin(identity: identity, occurrence: occurrenceID, planner: planner, day: day)
+    }
+
+    private var removalConfirmed: Bool {
+        guard let removalOrigin, !model.store.saving,
+              model.chosenMealsAccess(for: removalOrigin, saving: false) == .visible else { return false }
+        return model.shop?.mealOccurrences.contains { $0.id == occurrenceID && $0.removedAt != nil } == true
     }
 
     private var draftSwapUndo: DinnerApplyReceipt? {
@@ -136,8 +157,11 @@ struct DinnerOccurrenceView: View {
                 Section {
                     Text(dinnerText("Removing this chosen dinner preserves independent manual items and protected lunch reservations."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
-                    Button(dinnerText("Preview removing this dinner"), role: .destructive) { showPreview = model.prepare([.remove(occurrenceID: meal.id)]) }
-                        .disabled(!model.editable)
+                    Button(dinnerText("Preview removing this dinner"), role: .destructive) {
+                        guard let origin = model.chosenMealsOrigin, model.prepare([.remove(occurrenceID: meal.id)]) else { return }
+                        removalOrigin = origin
+                        showPreview = true
+                    }.disabled(!model.editable)
                 }
             } else { Text(dinnerText("This chosen dinner is no longer available.")) }
             DinnerFeedback(model: model)
@@ -145,6 +169,7 @@ struct DinnerOccurrenceView: View {
             .dinnerAccess(model, keepsOrigin: true)
             .onAppear(perform: resetCalendarDraft)
             .onChange(of: showPreview) { _, presented in
+                if !presented, meal != nil { removalOrigin = nil }
                 if !presented, calendarRevision != model.shop?.revisionID { resetCalendarDraft() }
             }
             .dinnerApplyPresentation(model, presented: $showPreview)
@@ -831,18 +856,24 @@ struct DinnerReservationView: View {
                 DinnerSectionTitle(dinnerText("Where will the food come from?"), symbol: "basket")
             }
             Section {
-                WorkingField(dinnerText("Food name"), onTitleTap: { field = .food }) {
+                WorkingField(dinnerText("Food name")) {
                     TextField(dinnerText("Food name"), text: $name).focused($field, equals: .food).textFieldStyle(WorkingInputStyle())
                 }
-                WorkingField(dinnerText("Protected amount"), onTitleTap: { field = .amount }) {
+                .contentShape(Rectangle())
+                .simultaneousGesture(TapGesture().onEnded { field = .food })
+                WorkingField(dinnerText("Protected amount")) {
                     TextField(dinnerText("Protected amount"), text: $amount).focused($field, equals: .amount)
                         .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .textFieldStyle(WorkingInputStyle())
                 }
+                .contentShape(Rectangle())
+                .simultaneousGesture(TapGesture().onEnded { field = .amount })
                 DinnerUnitPicker(unit: $unit)
-                WorkingField(dinnerText("Purpose, such as lunch"), onTitleTap: { field = .purpose }) {
+                WorkingField(dinnerText("Purpose, such as lunch")) {
                     TextField(dinnerText("Purpose, such as lunch"), text: $purpose).focused($field, equals: .purpose).textFieldStyle(WorkingInputStyle())
                 }
+                .contentShape(Rectangle())
+                .simultaneousGesture(TapGesture().onEnded { field = .purpose })
                 Toggle(dinnerText("Assign a date"), isOn: $scheduled)
                 if scheduled {
                     DatePicker(dinnerText("Needed date"), selection: $date, displayedComponents: .date)

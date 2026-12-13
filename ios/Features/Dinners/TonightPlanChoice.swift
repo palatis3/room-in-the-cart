@@ -846,10 +846,17 @@ struct SavedDinnerHandoffView: View {
                                                  phase: TonightPlanChoice.phase(pickup, shopID: shop.id), at: now)
                 : .changed
             Section {
-                Label(groceryReceiptText(status == .withdrawn ? "Addition undone" : "Saved addition"), systemImage: "checkmark.circle")
-                    .font(.headline).accessibilityIdentifier("dinner.handoff.saved")
+                let undone = status == .withdrawn
+                let heading = groceryReceiptText(undone ? "Addition undone" : "Saved addition")
+                let quantity = groceryReceiptAmount(amount, named: row.name)
+                Label(heading, systemImage: undone ? "arrow.uturn.backward.circle" : "checkmark.circle")
+                    .font(.headline).foregroundStyle(Theme.action)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: heading))
+                    .accessibilityIdentifier("dinner.handoff.saved")
                 Text(verbatim: recipe.title).font(Theme.editorialFont(.title2))
-                Text(groceryReceiptText("Added %1$@ of %2$@ to %3$@", groceryReceiptAmount(amount, named: row.name), row.name, shop.title))
+                Text(undone ? dinnerFormat("Removed %1$@ of %2$@ from %3$@", quantity, row.name, shop.title) :
+                     groceryReceiptText("Added %1$@ of %2$@ to %3$@", quantity, row.name, shop.title))
                     .accessibilityIdentifier("dinner.handoff.amount." + row.id.uuidString)
                 if savedReceipt == nil && status != .withdrawn {
                     Text(groceryReceiptText("Previous addition. Opening this receipt adds nothing."))

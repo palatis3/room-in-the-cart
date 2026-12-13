@@ -4171,7 +4171,21 @@ import XCTest
 
     func testRemovingOneDinnerPreservesOtherMealManualGroceriesAndProtectedLunchAfterRestart() throws {
         launch(reset: true, sourceRemoval: true)
+        func closeEarlierSheet() {
+            guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 17 else { return }
+            let detail = app.navigationBars["Chosen dinner"]
+            if detail.exists {
+                tap(detail.buttons.firstMatch)
+                XCTAssertTrue(detail.waitForNonExistence(timeout: 8))
+            }
+            let earlier = app.navigationBars["All chosen dinners"]
+            if earlier.exists {
+                tap(earlier.buttons["Close"])
+                XCTAssertTrue(earlier.waitForNonExistence(timeout: 8))
+            }
+        }
         func openAllDinners() {
+            closeEarlierSheet()
             tap(app.tabBars.buttons["Dinners"])
             dinnerRoot()
             tap(app.buttons["All chosen dinners, including earlier dates"])
@@ -4207,9 +4221,14 @@ import XCTest
         let apply = app.buttons["dinnerApply"]
         reveal(apply); XCTAssertTrue(apply.isEnabled); apply.tap()
         XCTAssertTrue(apply.waitForNonExistence(timeout: 8))
+        let done = app.buttons["dinner.removed.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 8))
+        tap(done)
+        XCTAssertTrue(done.waitForNonExistence(timeout: 8))
         openAllDinners()
         reveal(meal("Wednesday quesadillas")); XCTAssertEqual(meal("Wednesday quesadillas").identifier, survivorID)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier == %@", removedID)).firstMatch.exists)
+        closeEarlierSheet()
         openShoppingList()
         let wraps = app.fullListGrocery(labeled: "Inspect Wraps")
         reveal(wraps); let lineID = wraps.identifier
@@ -4224,6 +4243,7 @@ import XCTest
         openAllDinners()
         reveal(meal("Wednesday quesadillas")); XCTAssertEqual(meal("Wednesday quesadillas").identifier, survivorID)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier == %@", removedID)).firstMatch.exists)
+        closeEarlierSheet()
         openShoppingList()
         let restored = app.collectionViews.buttons[lineID]
         reveal(restored); XCTAssertEqual(restored.label, "Inspect Wraps"); tap(restored)
@@ -6630,10 +6650,11 @@ import XCTest
             let fields = [("ledgerDinnerTitle", dinner), ("ledgerDinnerServings", "4"),
                           (ingredientField, ingredient), (amountField, "8")]
             for (identifier, value) in fields {
-                let original = app.textFields[identifier]
+                // A vertically expanding ingredient name is a TextView on iOS 17.
+                let original = editableElement(identifier)
                 reveal(original)
                 let stableID = original.identifier
-                let field = stableID.isEmpty ? original : app.textFields[stableID]
+                let field = stableID.isEmpty ? original : editableElement(stableID)
                 fill(value, into: identifier, requireDone: true, useVisibleCenter: true, control: field)
                 XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: copy("Done", "Listo")),
                               "Finish manual dinner entry before moving to the next field")
@@ -7673,7 +7694,8 @@ import XCTest
                 var buttons: [any XCUIElementSnapshot] = []
                 while let child = pending.popLast() {
                     if child.elementType == .button, child.isEnabled, child.frame.intersects(snapshot.frame),
-                       child.identifier != "settings", !child.identifier.isEmpty || !child.label.isEmpty {
+                       child.identifier != "settings", child.identifier != "dinner.sections",
+                       !child.identifier.isEmpty || !child.label.isEmpty {
                         buttons.append(child)
                     }
                     pending.append(contentsOf: child.children)

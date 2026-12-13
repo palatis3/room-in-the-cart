@@ -110,7 +110,10 @@ struct PantryHomeView: View {
     private func shelf(checks: [PantryDigestDocument.HomeCheck]) -> some View {
         ScrollViewReader { reader in
             pantryList(checks: checks).modifier(PantryEntryPresentation(model: model, accessAllowed: accessAllowed, sheet: $sheet,
-                holdsLoadedReview: holdsLoadedReview, handlesReview: sheet != nil, revealSavedLot: { id in
+                // While recipe ideas are open their editor owns any pending recount. A remounted
+                // shelf must not attempt to recover the same save before that editor finishes.
+                holdsLoadedReview: holdsLoadedReview, loadsOnAppearance: !openMealIdeas,
+                handlesReview: sheet != nil, revealSavedLot: { id in
                     revealLot(id, reader: reader)
                 }))
                 .onAppear {
@@ -1076,7 +1079,7 @@ struct PantryEntryPresentation: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-        .task(id: accessAllowed) {
+        .task(id: accessAllowed && loadsOnAppearance) {
             if !accessAllowed { sheet = nil }
             if loadsOnAppearance { await model.loadOnAppearance(accessAllowed: accessAllowed, holdsLoadedReview: holdsLoadedReview()) }
         }
@@ -1107,6 +1110,9 @@ struct PantryEntryPresentation: ViewModifier {
         }) {
             NavigationStack {
                 if #available(iOS 18, *) {
+                    sheetRoot.navigationDestination(isPresented: reviewingEntry) { entryReview }
+                } else if case .recount = sheet {
+                    // A recount may already be two sheets deep in a recipe. Keep review in that editor.
                     sheetRoot.navigationDestination(isPresented: reviewingEntry) { entryReview }
                 } else {
                     // On iOS 17 a push between the two observed forms can spin in layout.
@@ -1874,11 +1880,8 @@ private struct PantryFoodEditor: View {
                 if UIAccessibility.isVoiceOverRunning { amountFocused = true }
             }
         }
-        .navigationDestination(isPresented: $choosingUnit) {
-            if accessAllowed && model.phase == .ready {
-                PantryUnitChoices(selection: Binding(get: { unit }, set: { chosenUnit = $0 }))
-            }
-        }
+        .modifier(PantryUnitPresentation(choosing: $choosingUnit, allowed: accessAllowed && model.phase == .ready,
+                                         selection: Binding(get: { unit }, set: { chosenUnit = $0 })))
         .navigationTitle(typeSize.isAccessibilitySize ? "" : editorTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -1927,6 +1930,34 @@ private struct PantryFoodEditor: View {
         }
         .interactiveDismissDisabled(model.busy)
         .privacySensitive()
+    }
+}
+
+/// Same iOS 17 form transition as the review. The editor keeps its draft during a unit change.
+private struct PantryUnitPresentation: ViewModifier {
+    @Binding var choosing: Bool
+    let allowed: Bool
+    @Binding var selection: UnitOfMeasure
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content.navigationDestination(isPresented: $choosing) {
+                if allowed { PantryUnitChoices(selection: $selection) }
+            }
+        } else {
+            content.sheet(isPresented: $choosing) {
+                NavigationStack {
+                    if allowed {
+                        PantryUnitChoices(selection: $selection)
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button(pantryText("Cancel")) { choosing = false }
+                                }
+                            }
+                    }
+                }
+            }
+        }
     }
 }
 
