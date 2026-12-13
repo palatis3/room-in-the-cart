@@ -398,7 +398,7 @@ struct DinnerManualAdjustmentView: View {
     @FocusState private var editingAmount: UUID?
     @Environment(\.dismiss) private var dismiss
     @State private var original: Adjustment?
-    @State private var reviewID: UUID?
+    @State private var submitted: (id: UUID, draft: Adjustment)?
     @State private var confirmingDiscard = false
 
     private struct Adjustment: Equatable {
@@ -417,9 +417,9 @@ struct DinnerManualAdjustmentView: View {
     private var hasChanges: Bool { editsPlan && original.map { $0 != draft } == true }
 
     private var reviewSaved: Bool {
-        guard let reviewID, let identity = model.editorIdentity else { return false }
+        guard let submitted, let identity = model.editorIdentity else { return false }
         return model.state.applyReceipts.contains {
-            $0.id == reviewID && $0.appliedBy == identity.actorID && $0.proposal.shopID == identity.shopID
+            $0.id == submitted.id && $0.appliedBy == identity.actorID && $0.proposal.shopID == identity.shopID
         }
     }
 
@@ -459,7 +459,7 @@ struct DinnerManualAdjustmentView: View {
                 showPreview = model.prepare([.adjust(DinnerAdjustment(occurrenceID: meal.id, servings: try DinnerEntry.positive(servings),
                     groups: reviewedGroups, quantities: changes, portionBindings: reviewedBindings,
                     scheduledDay: editsPlan ? try MealDay(date: planDate, timeZoneIdentifier: zone.identifier) : nil))], expectedRevision: baseRevision)
-                if showPreview { reviewID = model.preview?.proposal.id }
+                if showPreview, let id = model.preview?.proposal.id { submitted = (id, draft) }
             } catch { model.report(error) }
         }.disabled(!model.editable).accessibilityIdentifier("dinner.occurrence.review")
     }
@@ -570,7 +570,11 @@ struct DinnerManualAdjustmentView: View {
             .onAppear { if editsPlan && original == nil { original = draft } }
             .onChange(of: reviewSaved) { _, saved in
                 // Closing a preview alone must never mark the draft as saved.
-                if saved { original = draft; reviewID = nil }
+                if saved, let submitted {
+                    // A later retry acknowledges the submitted values, even if the editor has since changed.
+                    original = submitted.draft
+                    self.submitted = nil
+                }
             }
             .preference(key: DinnerManualEditsVisible.self, value: hasChanges)
             .navigationBarBackButtonHidden(hasChanges)
