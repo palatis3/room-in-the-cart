@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Discard changes to this dinner?": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Discard changes to this dinner?"}}, "es": {"stringUnit": {"state": "translated", "value": "¿Descartar los cambios de esta cena?"}}}},
     "Dinner removed": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Dinner removed"}}, "es": {"stringUnit": {"state": "translated", "value": "Cena eliminada"}}}},
     "Groceries you added separately and protected lunches stay on the list.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Groceries you added separately and protected lunches stay on the list."}}, "es": {"stringUnit": {"state": "translated", "value": "Los productos que añadiste por separado y los almuerzos protegidos siguen en la lista."}}}},
     "Removed %1$@ of %2$@ from %3$@": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Removed %1$@ of %2$@ from %3$@"}}, "es": {"stringUnit": {"state": "translated", "value": "Quitaste %1$@ de %2$@ de la lista «%3$@»"}}}},

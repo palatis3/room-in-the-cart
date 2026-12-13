@@ -396,6 +396,33 @@ struct DinnerManualAdjustmentView: View {
     @State private var bindings: [DinnerBindingDraft]
     @State private var showPreview = false
     @FocusState private var editingAmount: UUID?
+    @Environment(\.dismiss) private var dismiss
+    @State private var original: Adjustment?
+    @State private var reviewID: UUID?
+    @State private var confirmingDiscard = false
+
+    private struct Adjustment: Equatable {
+        let day: MealDay?
+        let servings: String
+        let groups: [DinnerGroupDraft]
+        let amounts: [DinnerIngredientDraft]
+        let bindings: [DinnerBindingDraft]
+    }
+
+    private var draft: Adjustment {
+        Adjustment(day: try? MealDay(date: planDate, timeZoneIdentifier: zone.identifier),
+                   servings: servings, groups: groups, amounts: amounts, bindings: bindings)
+    }
+
+    private var hasChanges: Bool { editsPlan && original.map { $0 != draft } == true }
+
+    private var reviewSaved: Bool {
+        guard let reviewID, let identity = model.editorIdentity else { return false }
+        return model.state.applyReceipts.contains {
+            $0.id == reviewID && $0.appliedBy == identity.actorID && $0.proposal.shopID == identity.shopID
+        }
+    }
+
     private var reviewsAllocations: Bool { meal.servingGroups.contains(where: \.isProtected) }
     init(model: DinnerFeatureModel, meal: MealOccurrence, suggestedServings: Rational? = nil, editsPlan: Bool = false) {
         self.editsPlan = editsPlan
@@ -432,6 +459,7 @@ struct DinnerManualAdjustmentView: View {
                 showPreview = model.prepare([.adjust(DinnerAdjustment(occurrenceID: meal.id, servings: try DinnerEntry.positive(servings),
                     groups: reviewedGroups, quantities: changes, portionBindings: reviewedBindings,
                     scheduledDay: editsPlan ? try MealDay(date: planDate, timeZoneIdentifier: zone.identifier) : nil))], expectedRevision: baseRevision)
+                if showPreview { reviewID = model.preview?.proposal.id }
             } catch { model.report(error) }
         }.disabled(!model.editable).accessibilityIdentifier("dinner.occurrence.review")
     }
@@ -539,6 +567,26 @@ struct DinnerManualAdjustmentView: View {
             if !editsPlan { Section { reviewButton.buttonStyle(PrimaryAction()) } }
             DinnerFeedback(model: model)
         }.navigationTitle(dinnerText(editsPlan ? "Change day and servings" : "Manual quantities")).dinnerAccess(model)
+            .onAppear { if editsPlan && original == nil { original = draft } }
+            .onChange(of: reviewSaved) { _, saved in
+                // Closing a preview alone must never mark the draft as saved.
+                if saved { original = draft; reviewID = nil }
+            }
+            .preference(key: DinnerManualEditsVisible.self, value: hasChanges)
+            .navigationBarBackButtonHidden(hasChanges)
+            .interactiveDismissDisabled(hasChanges)
+            .toolbar {
+                if hasChanges {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(dinnerText("Cancel")) { confirmingDiscard = true }
+                            .accessibilityIdentifier("dinner.occurrence.cancelEdit")
+                    }
+                }
+            }
+            .alert(dinnerText("Discard changes to this dinner?"), isPresented: $confirmingDiscard) {
+                Button(dinnerText("Keep editing"), role: .cancel) {}
+                Button(dinnerText("Discard changes"), role: .destructive) { dismiss() }
+            }
             .scrollDismissesKeyboard(.interactively)
             .keyboardDoneAction(visible: editingAmount != nil, title: dinnerText("Done")) { editingAmount = nil }
             .dinnerApplyPresentation(model, presented: $showPreview)

@@ -1345,7 +1345,17 @@ import XCTest
         let less = app.buttons["dinner.occurrence.servings.less"]
         tap(less)
         tap(less)
-        XCTAssertEqual(app.textFields["dinner.occurrence.servings"].value as? String, "2")
+        let servingField = app.textFields["dinner.occurrence.servings"]
+        XCTAssertEqual(servingField.value as? String, "2")
+        if !maximumText {
+            let cancel = app.buttons["dinner.occurrence.cancelEdit"]
+            tap(cancel)
+            let warning = app.alerts["Discard changes to this dinner?"]
+            XCTAssertTrue(warning.waitForExistence(timeout: 5))
+            warning.buttons["Keep editing"].tap()
+            XCTAssertTrue(warning.waitForNonExistence(timeout: 5))
+            XCTAssertEqual(servingField.value as? String, "2")
+        }
         tap(app.buttons["dinner.occurrence.review"])
         let stableGroceries = app.descendants(matching: .any)["dinner.schedule.groceries"]
         XCTAssertTrue(stableGroceries.waitForExistence(timeout: 8))
