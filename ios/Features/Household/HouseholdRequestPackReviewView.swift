@@ -44,26 +44,39 @@ struct HouseholdRequestPackReviewView: View {
     var body: some View {
         DisclosureGroup(ht("Compare available packs for this request"), isExpanded: $expanded) {
             Text(ht("Enter the usable amount needed for this request. Matching names do not prove that a product or yield is suitable."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             Text(ht("Reviewed usable amount needed")).font(.caption)
             TextField(ht("Reviewed usable amount needed"), text: $needed).keyboardType(.numbersAndPunctuation).accessibilityIdentifier("household.pack.need")
             Picker(ht("Need unit"), selection: $unit) { ForEach(UnitOfMeasure.allCases, id: \.self) { Text($0.displayName).tag($0) } }
             candidateFields($first, index: "a")
             candidateFields($second, index: "b")
-            Button(ht("Review available pack comparison")) { compare() }.accessibilityIdentifier("household.pack.compare")
+            Button(ht("Review available pack comparison")) { compare() }
+                .buttonStyle(PrimaryAction()).accessibilityIdentifier("household.pack.compare")
             if let comparison, let scope = reviewedScope {
                 Text(ht("Item quantities and prices only. The household preview below checks the complete checkout separately."))
-                Text("\(ht("Reviewed need")): \(pQuantity(comparison.needed))")
-                if comparison.hasUnresolvedAlternatives { Text(ht("Some alternatives remain unresolved. A cheapest known option is not a cheapest overall claim.")) }
+                Text("\(ht("Reviewed need")): \(pQuantity(comparison.needed))").font(.headline).monospacedDigit()
+                if comparison.hasUnresolvedAlternatives {
+                    Text(ht("Some alternatives remain unresolved. A cheapest known option is not a cheapest overall claim."))
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Theme.warning)
+                }
                 ForEach(comparison.results) { row in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(row.candidate.label).font(.headline)
-                        Text("\(ht("Price source")): \(row.candidate.source)")
-                        Text(row.candidate.observedAt.formatted())
+                        Text(verbatim: row.candidate.label).marketJournalTitle(.title3)
+                        Text("\(ht("Price source")): \(row.candidate.source)").font(.subheadline).foregroundStyle(Theme.secondary)
+                        Text(row.candidate.observedAt.formatted()).font(.subheadline).foregroundStyle(Theme.secondary)
                         Text("\(ht("Usable per pack")): \(row.candidate.usable.map { pQuantity($0) } ?? ht("Unknown"))")
                         LabeledContent(ht("Whole packs needed"), value: row.calculation.packsToBuy.map(String.init) ?? ht("Unknown"))
+                        if let leftover = row.calculation.leftover, leftover > .zero {
+                            LabeledContent(shopText("Left after this request"), value: pQuantity(leftover, unit: comparison.needed.unit))
+                        }
                         LabeledContent(ht("Price per pack"), value: householdMoney(row.candidate.price.map { Int($0.minorUnits) }, currency: scope.shop.quote.currency))
                         LabeledContent(ht("Pack purchase total"), value: householdMoney(row.calculation.totalCost.map { Int($0.minorUnits) }, currency: scope.shop.quote.currency))
-                        if comparison.cheapestIDs.contains(row.id) { Text(ht("Cheapest sufficient option among reviewed available packs with known prices")).accessibilityIdentifier("household.pack.cheapest") }
+                            .font(.headline)
+                        if comparison.cheapestIDs.contains(row.id) {
+                            Text(ht("Cheapest sufficient option among reviewed available packs with known prices"))
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                                .accessibilityIdentifier("household.pack.cheapest")
+                        }
                         if !row.candidate.matchesRequest { Text(ht("Product match has not been confirmed.")) }
                         if !row.available { Text(ht("Availability is unknown or insufficient for the required whole packs.")) }
                         if row.calculation.issues.contains(.usableQuantityUnknown) || row.calculation.issues.contains(.usableConversionUnknown) || row.calculation.issues.contains(.noUsableYield) { Text(ht("Usable yield or unit conversion is unresolved.")) }
@@ -73,9 +86,10 @@ struct HouseholdRequestPackReviewView: View {
                                 failure = !model.usePackSelection(selection)
                                 if !failure { expanded = false }
                             } catch { failure = true }
-                        }.disabled(!row.canSelect || model.busy || model.packReviewScope != scope)
+                        }.frame(minHeight: 44).disabled(!row.canSelect || model.busy || model.packReviewScope != scope)
                             .accessibilityIdentifier(row.id == first.id ? "household.pack.use.a" : "household.pack.use.b")
                     }
+                    .monospacedDigit().fixedSize(horizontal: false, vertical: true)
                 }
             }
             if failure { Text(ht("Review the need, units, pack labels, source, availability, and prices. The decision has not changed.")) }
@@ -101,7 +115,7 @@ struct HouseholdRequestPackReviewView: View {
         #endif
     }
     @ViewBuilder private func candidateFields(_ draft: Binding<RequestPackDraft>, index: String) -> some View {
-        Text(ht(index == "a" ? "Pack A" : "Pack B")).font(.headline)
+        Text(ht(index == "a" ? "Pack A" : "Pack B")).marketJournalTitle(.title3)
         Text(ht("Reviewed pack label")).font(.caption)
         TextField(ht("Reviewed pack label"), text: draft.label).accessibilityIdentifier("household.pack.\(index).label")
         Text(ht("Usable amount in one pack, blank if unknown")).font(.caption)
@@ -159,13 +173,19 @@ struct HouseholdChosenPackSummary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(ht("Reviewed pack used by this decision")).font(.headline)
-            Text(selection.line.originalItem)
+            if selection.line.originalItem != selection.scope.request.originalItem {
+                LabeledContent(requestDuplicateText("Original request"), value: selection.scope.request.originalItem)
+            }
+            Text(verbatim: selection.line.originalItem).marketJournalTitle(.title3)
             Text("\(ht("Reviewed need")): \(pQuantity(selection.needed))")
             Text("\(ht("Usable per pack")): \(selection.candidate.usable.map { pQuantity($0) } ?? ht("Unknown"))")
             Text("\(ht("Price source")): \(selection.candidate.source) · \(selection.candidate.observedAt.formatted())")
             LabeledContent(ht("Whole packs"), value: selection.line.packs.formatted())
             LabeledContent(ht("Price per pack"), value: householdMoney(selection.line.unitPriceMinor, currency: selection.scope.shop.quote.currency))
             Text(ht("Selecting a pack only prepares the decision. Review and apply the household preview to change the plan."))
-        }.accessibilityIdentifier("household.pack.selected")
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+        }
+        .monospacedDigit().fixedSize(horizontal: false, vertical: true)
+        .shopPaper().accessibilityIdentifier("household.pack.selected")
     }
 }

@@ -50,7 +50,10 @@ struct InStoreDisplayToggle: View {
     @Environment(\.shoppingListAuthorization) private var authorize
 
     var body: some View {
-        ScreenAwakeToggle(owner: owner, identifier: "inStoreKeepAwake", authorize: authorize)
+        ScreenAwakeToggle(owner: owner, identifier: "inStoreKeepAwake", authorize: authorize) { deadline in
+            String(format: cookCompletionText("Screen stays awake until %@"), locale: .current,
+                   deadline.formatted(date: .omitted, time: .shortened))
+        }
     }
 }
 

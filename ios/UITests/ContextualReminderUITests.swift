@@ -18,7 +18,7 @@ import XCTest
         tap(element("ledgerImport")); fill("1 coffee\n2 wraps", into: app.textViews["ledgerImportText"])
         tap(app.buttons["ledgerReviewImport"]); tap(element("ledgerCommitImport"))
         shopRoot(); tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"]); tap(app.buttons["Apply reviewed checkout copy"])
+        tap(app.buttons["checkoutReview.prepare"]); tap(app.buttons["checkoutReview.save"])
         tap(app.buttons["Review whole checkout"])
         enterCheckoutFields(additional: [
             ("Price for coffee", "4.00"), ("Price for wraps", "3.00"),
@@ -105,7 +105,7 @@ import XCTest
         tap(element("ledgerImport")); fill("2 wraps", into: app.textViews["ledgerImportText"])
         tap(app.buttons["ledgerReviewImport"]); tap(element("ledgerCommitImport"))
         shopRoot(); tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"]); tap(app.buttons["Apply reviewed checkout copy"])
+        tap(app.buttons["checkoutReview.prepare"]); tap(app.buttons["checkoutReview.save"])
         tap(app.buttons["Review whole checkout"])
         enterCheckoutFields()
         enableSwitch("Retailer total already includes all charges")
@@ -113,9 +113,9 @@ import XCTest
         tap(total)
         app.typeText("3.00")
         // Typing temporarily hides the decimal keypad and moves Done towards the tab bar.
-        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: "Done"))
-        app.buttons["Done"].tap()
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"))
+        XCTAssertTrue(app.waitForDoneAboveKeyboard(identifier: "pickup.checkout.keyboardDone"))
+        app.buttons["pickup.checkout.keyboardDone"].tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "pickup.checkout.keyboardDone"))
         XCTAssertEqual(try total.snapshot().value as? String, "3.00")
         tap(app.buttons["Save and evaluate checkout"])
         assertText("Saved checkout result")
@@ -247,7 +247,7 @@ import XCTest
     private func enterCheckoutFields(additional: [(String, String)] = []) {
         let fields = [("Store", "Family market"), ("Branch", "Main branch"),
                       ("Pickup or delivery slot", "Tuesday 5 PM"), ("Source of these prices", "Retailer preview")]
-        let done = app.buttons["Done"]
+        let done = app.buttons["pickup.checkout.keyboardDone"]
         // Move through the actual inputs in form order, as the checkout form allows.
         // Keep one keyboard session and confirm each field before moving focus.
         for (label, value) in fields + additional {
@@ -263,7 +263,7 @@ import XCTest
         }
         XCTAssertTrue(done.waitForExistence(timeout: 3) && done.isHittable)
         done.tap()
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"))
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "pickup.checkout.keyboardDone"))
     }
 
     private func fill(_ text: String, into field: XCUIElement, replacing: Bool = false, doneIdentifier: String? = nil) {
@@ -285,7 +285,8 @@ import XCTest
         let done = app.buttons.matching(NSPredicate(format: "label == %@", "Done")).firstMatch
         if done.exists && done.isHittable { done.tap() }
     }
-    private func reveal(_ target: XCUIElement, requiresHitTarget: Bool = true, above inputBar: XCUIElement? = nil) {
+    private func reveal(_ target: XCUIElement, requiresHitTarget: Bool = true, above inputBar: XCUIElement? = nil,
+                        initiallyUpward: Bool = true) {
         for attempt in 0..<64 {
             let area = scrollableArea()
             if target.exists && (!requiresHitTarget || target.isHittable) {
@@ -299,7 +300,7 @@ import XCTest
             let upward: Bool
             if target.exists && !target.frame.isEmpty {
                 upward = target.frame.midY > area.midY
-            } else { upward = attempt < 32 }
+            } else { upward = attempt < 32 ? initiallyUpward : !initiallyUpward }
             app.scrollForm(in: scrollableArea(), upward: upward, besideFields: inputBar != nil)
         }
         let area = touchableArea(above: inputBar)
@@ -346,7 +347,11 @@ import XCTest
         reveal(target, requiresHitTarget: false); XCTAssertTrue(target.exists, "Missing visible text: \(text)")
     }
     private func assertElementContains(_ id: String, _ text: String) {
-        let target = element(id); reveal(target, requiresHitTarget: false); XCTAssertTrue(target.label.contains(text), target.label)
+        // Current reminder precedes the editor. At the expiry and turn-off
+        // controls its status can be above the rows loaded by the form.
+        let target = element(id)
+        reveal(target, requiresHitTarget: false, initiallyUpward: id != "reminder.status")
+        XCTAssertTrue(target.label.contains(text), target.label)
     }
     private func choose(_ label: String, value: String) {
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch)

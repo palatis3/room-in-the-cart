@@ -4823,8 +4823,8 @@ import XCTest
         tap(element("ledgerCommitImport"))
         shopRoot()
         tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"])
-        let apply = app.buttons["Apply reviewed checkout copy"]
+        tap(app.buttons["checkoutReview.prepare"])
+        let apply = app.buttons["checkoutReview.save"]
         reveal(apply)
         if apply.frame.midY > scrollableArea().maxY { scrollContent(upward: true) }
         tap(apply)
@@ -4842,8 +4842,8 @@ import XCTest
             app.typeText(value)
             XCTAssertEqual(try field.snapshot().value as? String, value, name)
         }
-        tap(app.buttons["Done"])
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"),
+        tap(app.buttons["pickup.checkout.keyboardDone"])
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "pickup.checkout.keyboardDone"),
                       "Checkout fields must be committed before reviewing the retailer total")
         enableSwitch("Retailer total already includes all charges", diagnosticName: "Checkout-inclusive-switch")
         fill("3.00", into: "Inclusive total", requireDone: true)
@@ -4953,7 +4953,7 @@ import XCTest
         shopRoot()
         tap(app.shopToolButton("Pickup, repairs and handoffs"))
         tap(app.buttons["Close the pickup"])
-        tap(app.buttons["Close this pickup"])
+        tapVisibleFormRow(app.buttons["Close this pickup"], marker: "PICKUP_CLOSE")
         verifyFeedbackRemovalAndOptOut()
 
         restart()
@@ -5144,9 +5144,9 @@ import XCTest
         tap(app.buttons["ledgerPackDone"])
         shopRoot()
         tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"])
+        tap(app.buttons["checkoutReview.prepare"])
         assertText("Lunch")
-        tap(app.buttons["Apply reviewed checkout copy"])
+        tap(app.buttons["checkoutReview.save"])
         tap(app.buttons["Review whole checkout"])
         // The saved pack price belongs to the earlier retailer terms. Enter
         // the new terms before reviewing and replacing their pricing evidence.
@@ -5164,8 +5164,8 @@ import XCTest
             app.typeText(value)
             XCTAssertEqual(reviewedField(named: focused.identity, in: try app.snapshot())?.value as? String, value, name)
         }
-        tap(app.buttons["Done"])
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done", timeout: 5),
+        tap(app.buttons["pickup.checkout.keyboardDone"])
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "pickup.checkout.keyboardDone", timeout: 5),
                       "Done must leave the checkout unobscured and remove its input bar")
         assertText("Pricing details to preserve")
         assertText("Wraps")
@@ -5185,14 +5185,14 @@ import XCTest
         app.typeText("Retailer preview reviewed by shopper")
         XCTAssertEqual(reviewedField(named: focusedSource.identity, in: try app.snapshot())?.value as? String,
                        "Retailer preview reviewed by shopper", "Source of these prices")
-        tap(app.buttons["Done"])
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"),
+        tap(app.buttons["pickup.checkout.keyboardDone"])
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "pickup.checkout.keyboardDone"),
                       "Done must leave the checkout unobscured and remove its input bar")
         XCTAssertEqual(source.value as? String, "Retailer preview reviewed by shopper")
         enableSwitch("Retailer total already includes all charges")
         let total = app.textFields["Inclusive total"]
-        try fillReviewedFields([("Inclusive total", "3.00")])
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done", timeout: 10))
+        try fillReviewedFields([("Inclusive total", "3.00")], doneIdentifier: "pickup.checkout.keyboardDone")
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "pickup.checkout.keyboardDone", timeout: 10))
         XCTAssertEqual(try total.snapshot().value as? String, "3.00")
         func tapCheckoutAction(_ button: XCUIElement) throws {
             reveal(button)
@@ -5288,7 +5288,13 @@ import XCTest
         XCTAssertTrue(reviewedInstruction.contains("set aside first"))
         XCTAssertTrue(reviewedInstruction.contains("No sesame"))
         XCTAssertTrue(reviewedInstruction.contains("Set aside two lunch wraps first"))
-        tap(app.buttons["Save dated copy"])
+        // A partially exposed button under the tab bar can report as hittable.
+        // Require a visible center and a completed save before killing the app.
+        tapVisibleFormRow(app.buttons["Save dated copy"], marker: "COOK_SAVE_COPY")
+        let savedCopy = app.buttons["Share saved dated copy"]
+        XCTAssertTrue(savedCopy.waitForExistence(timeout: 10))
+        reveal(savedCopy)
+        XCTAssertFalse(app.buttons["Save dated copy"].exists)
         capture("Free-complete-cook-note")
         restart()
         shopRoot()
@@ -5327,7 +5333,7 @@ import XCTest
         tap(app.buttons["Save financial evidence"])
         assertText("2.00")
         XCTAssertFalse(app.buttons["Record how this pickup turned out"].exists)
-        tap(app.buttons["Close this pickup"])
+        tapVisibleFormRow(app.buttons["Close this pickup"], marker: "PICKUP_CLOSE")
         verifyFeedbackRemovalAndOptOut()
         capture("Free-settlement-keeps-food-separate")
         tap(app.buttons["Review next shop"])
@@ -5817,12 +5823,14 @@ import XCTest
         assertText("Wednesday supper")
         assertText("Tortillas")
         assertText("Required: 6")
-        assertText("Confirmed available: 3")
+        assertText("Initially observed available: 3 units")
+        assertText("Allocated: 3 · Still short: 3 units")
         capture("Free-urgent-Wednesday-after-restart")
         assertText("Thursday lunch")
         assertText("Beans")
         assertText("Required: 4")
-        assertText("Confirmed available: 1")
+        assertText("Initially observed available: 1 unit")
+        assertText("Allocated: 1 · Still short: 3 units")
         capture("Free-urgent-Thursday-after-restart")
     }
 

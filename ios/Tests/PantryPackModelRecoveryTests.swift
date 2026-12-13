@@ -801,6 +801,14 @@ extension PantryPackModelRecoveryTests {
             XCTAssertEqual(pending.map(\.servingsChanged), [true])
             XCTAssertEqual(Set(pending.flatMap { $0.lines.map(\.id) }), [rice, lentils])
             let status = ShoppingDinnerPantry.Status(atHome: afterEdit, pending: pending)
+            let finish = status.dinnerRowsBeforeLeaving(in: revised)
+            XCTAssertEqual(finish.flatMap(\.rows).map(\.name), ["Tomatoes"])
+            var reason = revised
+            try reason.setMainTripReason(rice, replacing: reason.mainTripReasonID, expectedRevision: reason.revisionID)
+            XCTAssertNil(status.mainReasonBeforeLeaving(in: reason))
+            let open = try XCTUnwrap(revised.lines.first { $0.name == "Tomatoes" })
+            try reason.setMainTripReason(open.id, replacing: rice, expectedRevision: reason.revisionID)
+            XCTAssertEqual(status.mainReasonBeforeLeaving(in: reason)?.id, open.id)
             let ready = TripHandoffRow.outstanding(in: revised, excluding: status.excludedFromBuying)
             XCTAssertEqual(Set(ready.map(\.name)), ["Coffee", "Tomatoes"])
             var layout = reopened.workspace.listLayout

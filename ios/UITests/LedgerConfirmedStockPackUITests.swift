@@ -21,15 +21,15 @@ import XCTest
         tap(element("ledgerPackChoice"))
         enterReviewedPacks()
         tap(element("ledgerReviewPacks"))
+        assertText("Confirmed food allocated to this need: 8 items")
         let count = element("ledgerPackCount-a"); reveal(count)
         XCTAssertTrue(count.label.contains("1"), count.label)
-        assertText("Confirmed food allocated to this need")
         capture("twelve-needed-eight-confirmed-one-eight-pack")
         tap(element("ledgerChoosePack-a")); tap(element("ledgerPackDone"))
-        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["checkoutReview.prepare"])
         assertText("Confirmed at home for this need: 8")
         assertText("Purchased usable amount: 8")
-        tap(app.buttons["Apply reviewed checkout copy"])
+        tap(app.buttons["checkoutReview.save"])
         app.terminate(); launch(reset: false); shopRoot()
         openSavedList()
         let preview = app.scrollViews["shopContentScroll"].buttons["Inspect wraps"]
@@ -63,7 +63,7 @@ import XCTest
         tap(element("ledgerPackDone"))
         shopRoot()
         tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"])
+        tap(app.buttons["checkoutReview.prepare"])
         assertText("Purchased usable amount: 8")
     }
 
@@ -73,7 +73,7 @@ import XCTest
         assertText("Use confirmed food at home · no purchase needed")
         XCTAssertFalse(element("ledgerChoosePack-a").exists)
         tap(element("ledgerUseAtHome")); tap(element("ledgerPackDone"))
-        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["checkoutReview.prepare"])
         tap(element("ledgerSaveAtHomePlan"))
         assertText("No retailer order was created.")
         assertText("Meal needs kept in this plan")
@@ -126,7 +126,7 @@ import XCTest
         assertText("Protected: School lunch")
 
         let visibility = app.switches["ledgerShowProtectedNeeds"]
-        reveal(visibility)
+        reveal(visibility, aboveTabs: true)
         XCTAssertEqual(visibility.value as? String, "1")
         // SwiftUI exposes a row-wide switch containing the actual trailing
         // control; tapping the row center can hit its noninteractive label.
@@ -149,9 +149,11 @@ import XCTest
         XCTAssertEqual(packs.label, "Whole packs to buy, 2")
         capture("hidden-lunch-still-needs-two-eight-packs")
         tap(app.buttons["Cancel"])
-        reveal(visibility)
+        // Dismissing the sheet can leave the trailing switch beneath the History tab.
+        reveal(visibility, aboveTabs: true)
         XCTAssertEqual(visibility.value as? String, "0")
         visibility.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(visibility.value as? String, "1")
         assertText("Protected: School lunch")
 
         app.terminate(); launch(reset: false); shopRoot()
@@ -186,8 +188,8 @@ import XCTest
 
     private func createListAndConfirmStock(amount: String) {
         createWrapList()
-        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
-        tap(app.buttons["Apply reviewed checkout copy"])
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["checkoutReview.prepare"])
+        tap(app.buttons["checkoutReview.save"])
         shopRoot(); openSavedList(); tap(app.fullListGrocery(labeled: "Inspect wraps"))
         tap(app.buttons["Confirm pantry or freezer food"])
         fill("Checked freezer wraps", into: "Actual food or freezer batch")
@@ -248,17 +250,20 @@ import XCTest
         done.tap()
     }
     private func enable(_ id: String) {
-        let control = app.switches[id]; reveal(control)
+        let control = app.switches[id]
+        // A row's leading label can be hittable while the trailing toggle is under History.
+        reveal(control, aboveTabs: true)
         if control.value as? String == "0" { control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() }
         XCTAssertEqual(control.value as? String, "1")
     }
-    private func reveal(_ target: XCUIElement, keyboardDone: XCUIElement? = nil) {
+    private func reveal(_ target: XCUIElement, keyboardDone: XCUIElement? = nil, aboveTabs: Bool = false) {
         for attempt in 0..<20 {
             let bounds = app.frame
-            let bottom = keyboardDone.flatMap { $0.exists ? $0.frame.minY : nil } ?? bounds.maxY
+            let obstruction = aboveTabs ? app.tabBars.firstMatch : keyboardDone
+            let bottom = obstruction.flatMap { $0.exists ? $0.frame.minY : nil } ?? bounds.maxY
             let height = bottom - bounds.minY
             let frame = target.exists ? target.frame : .zero
-            if !frame.isEmpty && target.isHittable && frame.midY < bottom { return }
+            if !frame.isEmpty && target.isHittable && (aboveTabs ? frame.maxY : frame.midY) < bottom { return }
             let upward = frame.isEmpty ? attempt < 13 : frame.midY > bounds.minY + height * 0.5
             let origin = app.coordinate(withNormalizedOffset: .zero)
             let start = origin.withOffset(CGVector(dx: bounds.width * 0.5, dy: height * (upward ? 0.78 : 0.28)))

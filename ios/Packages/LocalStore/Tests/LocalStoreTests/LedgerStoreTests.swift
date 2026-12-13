@@ -47,6 +47,44 @@ final class LedgerStoreTests: XCTestCase {
         XCTAssertEqual(stillEdited?.version, edit)
     }
 
+    func testFirstQuickAddMovesOnlyTheReplacementDraftAndReplayDoesNotTouchLaterTyping() async throws {
+        let store = try LedgerStore(url: url)
+        let person = Data(repeating: 7, count: 32), other = Data(repeating: 8, count: 32)
+        let shop = UUID(), operation = UUID()
+        let source = LedgerStore.quickGroceryDraftOwner(persona: person, shopID: nil)
+        let destination = LedgerStore.quickGroceryDraftOwner(persona: person, shopID: shop)
+        let separate = LedgerStore.quickGroceryDraftOwner(persona: other, shopID: nil)
+        let eggs = try await store.replaceFirstListDraft(owner: source, expected: nil, baseRevision: 0, payload: Data("Eggs".utf8))
+        let milk = try await store.replaceFirstListDraft(owner: source, expected: eggs, baseRevision: 0, payload: Data("Milk".utf8))
+        let tea = try await store.replaceFirstListDraft(owner: separate, expected: nil, baseRevision: 0, payload: Data("Tea".utf8))
+        let payload = Data("Eggs only".utf8)
+        func save(_ actor: Data) async throws -> LedgerRecord {
+            try await store.save(payload: payload, expectedRevision: 0, operationID: operation, savedAt: Date(),
+                                 clearingQuickDraft: eggs, firstShopForQuickDraft: shop, firstQuickPersona: actor)
+        }
+        do {
+            _ = try await save(other)
+            XCTFail("An unrelated person must not claim this first add.")
+        } catch { XCTAssertEqual(error as? LedgerStoreError, .operationConflict) }
+        let retained = try await store.firstListDraft(owner: source)
+        XCTAssertEqual(retained?.version, milk)
+        let first = try await save(person)
+        let moved = try await store.firstListDraft(owner: destination)
+        let vacated = try await store.firstListDraft(owner: source)
+        let untouched = try await store.firstListDraft(owner: separate)
+        XCTAssertEqual(first.payload, payload)
+        XCTAssertEqual(moved?.version.token, milk.token)
+        XCTAssertEqual(moved?.payload, Data("Milk".utf8))
+        XCTAssertNil(vacated)
+        XCTAssertEqual(untouched?.version, tea)
+        let revised = try await store.replaceFirstListDraft(owner: destination, expected: moved?.version,
+                                                            baseRevision: first.revision, payload: Data("Oat milk".utf8))
+        let replay = try await save(person)
+        let last = try await store.firstListDraft(owner: destination)
+        XCTAssertEqual(replay, first)
+        XCTAssertEqual(last?.version, revised)
+    }
+
     func testFirstListIsPrivateUntilAtomicCommitAndExactReplay() async throws {
         let owner = Data(repeating: 1, count: 32), other = Data(repeating: 2, count: 32)
         let store = try LedgerStore(url: url)

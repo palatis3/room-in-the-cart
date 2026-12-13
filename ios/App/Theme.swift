@@ -435,6 +435,8 @@ func workingTextField(_ title: String, text: Binding<String>, axis: Axis) -> Tex
 struct PrimaryActionLabel<Label: View>: View {
     let label: Label
     var isPressed = false
+    var journal = false
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isFocused) private var isFocused
 
@@ -445,15 +447,21 @@ struct PrimaryActionLabel<Label: View>: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 16).padding(.vertical, 10)
             .frame(minWidth: 44, maxWidth: .infinity, minHeight: 48)
-            .foregroundStyle(isEnabled ? Theme.onAction : Theme.ink)
+            .foregroundStyle(isEnabled ? Theme.onAction : journal ? Theme.secondary : Theme.ink)
             // Normalize label rendering only; the enclosing control keeps its disabled state.
             .environment(\.isEnabled, true)
-            .background(isEnabled ? Theme.action : Theme.surface, in: shape)
+            .background {
+                shape.fill(isEnabled ? Theme.action : Theme.surface)
+                if journal && !isEnabled {
+                    shape.fill(Theme.action.opacity(0.09))
+                }
+            }
             .contentShape(Rectangle())
             .overlay {
                 ZStack {
                     if !isEnabled {
-                        shape.strokeBorder(Theme.controlEdge, lineWidth: 1)
+                        let subtle = journal && contrast == .standard
+                        shape.strokeBorder(subtle ? Theme.divider : Theme.controlEdge, lineWidth: journal && !subtle ? 2 : 1)
                     } else if isPressed {
                         shape.inset(by: 3).strokeBorder(Theme.onAction, lineWidth: 1)
                     }
@@ -492,9 +500,44 @@ struct LabeledRowToggleStyle: ToggleStyle {
     }
 }
 
+/// Keep the binding and stationery details in the margin. Text can wrap
+/// or reflow at any size without a horizontal rule running through a glyph.
+struct MarketJournalPaper: ViewModifier {
+    var verticalInset: CGFloat = 14
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        let binding = contrast == .standard && !typeSize.isAccessibilitySize
+        content.padding(.vertical, verticalInset).padding(.trailing, 14).padding(.leading, binding ? 23 : 14)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 23, style: .continuous)
+                shape.fill(Theme.surface)
+                    .overlay { shape.fill(Theme.selection.opacity(0.12)) }
+                    .overlay(alignment: .leading) {
+                        if binding {
+                            Canvas { context, size in
+                                let margin = CGRect(x: 15, y: 0, width: 0.75, height: size.height)
+                                context.fill(Path(margin), with: .color(Theme.action.opacity(0.22)))
+                                for y in stride(from: CGFloat(24), through: size.height - 20, by: 24) {
+                                    let hole = CGRect(x: 6, y: y, width: 4, height: 4)
+                                    context.fill(Path(ellipseIn: hole), with: .color(Theme.action.opacity(0.25)))
+                                }
+                            }.frame(width: 16)
+                        }
+                    }
+                    .clipShape(shape)
+                    .accessibilityRepresentation { EmptyView() }
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
 struct PrimaryAction: ButtonStyle {
+    var journal = false
+
     func makeBody(configuration: Configuration) -> some View {
-        PrimaryActionLabel(label: configuration.label, isPressed: configuration.isPressed)
+        PrimaryActionLabel(label: configuration.label, isPressed: configuration.isPressed, journal: journal)
     }
 }
 

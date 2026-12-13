@@ -216,6 +216,7 @@ struct PickupRecipientSection: View {
     var body: some View {
         if allowed, let journey = model.journey, let copy = model.handoffCopy(channel: channel, versionID: versionID, language: language) {
             Section(pTr("Recipient and version")) {
+                Text(copy.heading).font(.headline).monospacedDigit()
                 WorkingField(recoveryText("Recipient for your records"), onTitleTap: { recipientFocused = true }) {
                     TextField("", text: $recipient)
                         .textFieldStyle(WorkingInputStyle())
@@ -223,39 +224,52 @@ struct PickupRecipientSection: View {
                         .focused($recipientFocused)
                         .onSubmit { recipientFocused = false }
                         .textInputAutocapitalization(.words).autocorrectionDisabled().submitLabel(.done)
+                        .privacySensitive()
                 }
                 let savedRecipients = Set((journey.recipientSends ?? []).filter { $0.channel == channel }.map(\.recipient)).sorted()
                 if !savedRecipients.isEmpty {
                     Menu(pTr("Choose a saved recipient")) {
-                        ForEach(savedRecipients, id: \.self) { saved in Button(saved) { recipient = saved } }
+                        ForEach(savedRecipients, id: \.self) { saved in
+                            Button(saved) { recipientFocused = false; recipient = saved }
+                        }
                     }
+                    .frame(minHeight: 44).privacySensitive()
                 }
                 let current = model.isCurrent(copy)
                 let last = journey.lastSend(channel, recipient: name)
                 let sent = journey.recipientSends?.first { $0.matches(copy, recipient: name) }
-                Text(copy.heading)
                 if let last, let previous = model.handoffCopy(channel: channel, versionID: last.versionID, language: last.language) {
                     let languageName = pTr(last.language.hasPrefix("es") ? "Español (EE. UU.)" : "English (US)")
                     Text("\(pTr("Last marked sent")) · \(last.recipient) · \(previous.heading) · \(languageName) · \(last.sentAt.formatted())")
+                        .font(.subheadline).foregroundStyle(Theme.secondary).monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true).privacySensitive()
                 }
                 if let sent {
-                    Text("\(pTr("This version was marked sent")) · \(sent.sentAt.formatted())")
-                    if let date = sent.acknowledgedAt { Text("\(pTr("Recipient acknowledgment reported")) · \(date.formatted())") }
-                    else {
-                        Text(pTr("Acknowledgment unknown"))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("\(pTr("This version was marked sent")) · \(sent.sentAt.formatted())")
+                            .font(.headline)
+                        if let date = sent.acknowledgedAt {
+                            Text("\(pTr("Recipient acknowledgment reported")) · \(date.formatted())")
+                        } else {
+                            Text(pTr("Acknowledgment unknown")).foregroundStyle(Theme.secondary)
+                        }
+                    }.monospacedDigit().fixedSize(horizontal: false, vertical: true)
+                    if sent.acknowledgedAt == nil {
                         Button(pTr("The recipient acknowledged this version")) {
                             recipientFocused = false
                             Task { if allowed { await model.markRecipient(copy, recipient: name, acknowledge: true, reviewedRevision: journey.revision) } }
-                        }
+                        }.frame(minHeight: 44)
                     }
                 } else if current {
                     Button(pTr("I sent this version to this recipient")) {
                         recipientFocused = false
                         Task { if allowed { await model.markRecipient(copy, recipient: name, acknowledge: false, reviewedRevision: journey.revision) } }
-                    }.disabled(name.isEmpty || name.utf8.count > 160)
+                    }.frame(minHeight: 44).disabled(name.isEmpty || name.utf8.count > 160)
                 }
                 Text(pTr("A sent version does not prove receipt or acknowledgment. Cancelling share does not mark it sent."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 if current {
+                    Text(shopText("Correct a copy")).font(.headline).accessibilityAddTraits(.isHeader)
                     if canCompareVersions, let last, let previous = model.handoffCopy(
                         channel: channel, versionID: last.versionID, language: last.language
                     ), previous.language == copy.language, !previous.needsPrivateReview, !copy.needsPrivateReview {
@@ -269,13 +283,21 @@ struct PickupRecipientSection: View {
                     if copy.needsPrivateReview {
                         Toggle(pTr("Include the saved custom or private wording in this correction"), isOn: $privateWordingConfirmed)
                     }
-                    Button(pTr("Review correction")) { reviewRevision = journey.revision; copied = false }
-                        .disabled(copy.needsPrivateReview && !privateWordingConfirmed)
+                    Button(pTr("Review correction")) {
+                        recipientFocused = false
+                        reviewRevision = journey.revision
+                        copied = false
+                    }
+                    .frame(minHeight: 44)
+                    .disabled(copy.needsPrivateReview && !privateWordingConfirmed)
                     if reviewRevision != nil {
                         TimelineView(.periodic(from: .now, by: 1)) { _ in
                             if let result = correction(copy) {
-                                if case .full = result { Text(pTr("Complete current instruction")) }
-                                Text(result.text(current: copy))
+                                if case .full = result { Text(pTr("Complete current instruction")).font(.headline) }
+                                Text(verbatim: result.text(current: copy))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .shopPaper().privacySensitive()
                                 Button(pTr("Copy reviewed correction")) {
                                     guard let fresh = correction(copy), fresh == result else {
                                         resetReview(); return
@@ -283,12 +305,15 @@ struct PickupRecipientSection: View {
                                     UIPasteboard.general.string = fresh.text(current: copy)
                                     privateWordingConfirmed = false
                                     reviewRevision = nil; copied = true
-                                }
-                            } else { Text(pTr("The source changed. Review this version again.")) }
+                                }.frame(minHeight: 44)
+                            } else { Text(pTr("The source changed. Review this version again.")).foregroundStyle(Theme.warning) }
                         }
                     }
-                    if copied { Text(pTr("Copied. Mark the version sent only after sending it.")) }
-                } else { Text(pTr("The source changed. Prepare and review the current instruction.")) }
+                    if copied {
+                        Text(pTr("Copied. Mark the version sent only after sending it."))
+                            .font(.subheadline.weight(.semibold))
+                    }
+                } else { Text(pTr("The source changed. Prepare and review the current instruction.")).foregroundStyle(Theme.warning) }
             }
             .onChange(of: canCompareVersions) { _, _ in
                 destinationConfirmed = false
@@ -322,13 +347,16 @@ struct HandoffPrintButton: View {
 
     var body: some View {
         let title = pTr(copy.channel == .cook ? "Print saved cook instruction" : "Print dated list")
-        Button(title) {
+        Button {
             if copy.needsPrivateReview {
                 reviewingPrivateText = true
             } else {
                 presentPrint()
             }
+        } label: {
+            ShopActionLabel(title, systemImage: "printer")
         }
+        .accessibilityLabel(title)
         .disabled(!allowed || printSession.active)
         .alert(pTr("Include the saved private or edited wording in this printout?"), isPresented: $reviewingPrivateText) {
             Button(pTr("Print this private copy")) { presentPrint() }

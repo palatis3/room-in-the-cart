@@ -72,6 +72,11 @@ enum ComparisonPack: String, Codable, Identifiable {
 enum ComparisonExclusion: String, Codable {
     case a, b, both
 
+    /// A positive choice in the interface, stored using the existing exclusion format.
+    static func keeping(_ pack: ComparisonPack) -> Self {
+        pack == .a ? .b : .a
+    }
+
     func excludes(_ offerID: String) -> Bool { self == .both || rawValue == offerID }
 }
 

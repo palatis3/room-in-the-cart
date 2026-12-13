@@ -137,8 +137,13 @@ struct PantrySetupView: View {
                             if !startsEmpty || destination != .home {
                                 VStack(alignment: .leading, spacing: 12) {
                                     if !startsEmpty && destination != .home { Text(pantryText("Set up My Pantry")).font(.title2.bold()) }
-                                    Text(pantryText(setupExplanation(startsEmpty: startsEmpty)))
-                                        .foregroundStyle(Theme.secondary)
+                                    if destination == .receipts {
+                                        Text(shopText("My Pantry keeps receipts on this iPhone and lets you review food before adding it."))
+                                            .foregroundStyle(Theme.secondary)
+                                    } else {
+                                        Text(pantryText(setupExplanation(startsEmpty: startsEmpty)))
+                                            .foregroundStyle(Theme.secondary)
+                                    }
                                     BrandScopeLabel(pantryText("Private · On this iPhone"), systemImage: "lock")
                                 }
                                 .padding(.vertical, 8)
@@ -148,6 +153,10 @@ struct PantrySetupView: View {
                                     HStack(alignment: .top, spacing: 20) { setupFigures(review) }.fixedSize(horizontal: true, vertical: false)
                                     VStack(alignment: .leading, spacing: 12) { setupFigures(review) }
                                 }
+                            }
+                            if destination == .receipts && review.reservationCount > 0 {
+                                Text(shopText("Reservations track food you plan to use. A saved draft can count here even before you place an order."))
+                                    .font(.footnote).foregroundStyle(Theme.secondary)
                             }
                             ForEach(issueRows(review), id: \.label) { row in
                                 LabeledContent(pantryText(row.label), value: row.count.formatted())
