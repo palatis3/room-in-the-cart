@@ -535,9 +535,13 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 HStack {
                     Text(dinnerText("This week")).marketJournalTitle(.title3).foregroundStyle(Theme.ink).fixedSize()
                     Spacer()
-                    Text(dinnerText("View week")).font(.subheadline.bold()).fixedSize()
+                    Label(dinnerText("View week"), systemImage: "chevron.forward").font(.subheadline.bold()).fixedSize()
                 }
-                Text(dinnerText("View the week")).font(.headline).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    Text(dinnerText("View the week")).font(.headline).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.forward").accessibilityHidden(true)
+                }
             }
             .foregroundStyle(Theme.action)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -693,7 +697,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
 
     private var startPickupButton: some View {
         Button(action: startPickup) {
-            WorkingRouteLabel(ledgerText("Start pickup"), detail: dinnerText("Create a shopping list without planning a meal."), systemImage: "cart.badge.plus")
+            WorkingRouteLabel(dinnerText("Create shopping list"), detail: dinnerText("Start a list now and choose dinners later."), systemImage: "cart.badge.plus")
         }
         .accessibilityIdentifier("dinnerStartPickup")
     }

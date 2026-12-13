@@ -13,6 +13,7 @@ struct DinnerWeekView<SaveStatus: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
     @ScaledMetric(relativeTo: .body) private var minimumColumn: CGFloat = 144
+    @ScaledMetric(relativeTo: .body) private var dayWidth: CGFloat = 44
     @State private var layoutWidth: CGFloat = 0
     @State private var today: MealDay?
     private enum Destination: Hashable { case meal(UUID), cooked(UUID), addMeal(MealDay), note(MealDay), reservation }
@@ -36,7 +37,9 @@ struct DinnerWeekView<SaveStatus: View>: View {
                 // Retain a stable scroll viewport when the inline navigation bar
                 // and tab bar negotiate safe areas at large text sizes.
                 VStack(spacing: 0) {
-                    weekList(shop, width: layoutWidth)
+                    ScrollViewReader { proxy in
+                        weekList(shop, width: layoutWidth, proxy: proxy)
+                    }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .clipped()
                     Theme.canvas.frame(height: 8)
@@ -72,7 +75,7 @@ struct DinnerWeekView<SaveStatus: View>: View {
         }
     }
 
-    private func weekList(_ shop: ShoppingLedger, width: CGFloat) -> some View {
+    private func weekList(_ shop: ShoppingLedger, width: CGFloat, proxy: ScrollViewProxy) -> some View {
         let start = try? MealDay(date: weekStart, timeZoneIdentifier: shop.basis.timeZoneIdentifier)
         let week = start.flatMap { try? model.week(start: $0) }
         let wideGrid = showWeekGrid && !dynamicTypeSize.isAccessibilitySize && width >= 2 * minimumColumn + 100
@@ -81,6 +84,10 @@ struct DinnerWeekView<SaveStatus: View>: View {
                 weekHeader(shop, start: start, end: week?.days.last?.day, zone: zone, width: width)
             }
             if let week, let current = try? model.currentMeals(pickup: pickup) {
+                if showWeekGrid && !wideGrid {
+                    // A day grid keeps the full-size agenda usable on narrow screens and with larger text.
+                    dayShortcuts(week.days, proxy: proxy)
+                }
                 Section {
                     if wideGrid {
                         weekGrid(week.days, in: shop, current: current)
@@ -89,6 +96,7 @@ struct DinnerWeekView<SaveStatus: View>: View {
                         ForEach(week.days, id: \.day) { day in
                             dayContent(day, in: shop, current: current,
                                        stacked: showWeekGrid || dynamicTypeSize.isAccessibilitySize || width < 375)
+                                .id(day.day)
                         }
                     }
                 }
@@ -161,6 +169,28 @@ struct DinnerWeekView<SaveStatus: View>: View {
         }
         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
         .listRowBackground(Color.clear)
+    }
+
+    private func dayShortcuts(_ days: [DinnerMealWeek.Day], proxy: ScrollViewProxy) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(dinnerText("Jump to a day")).font(.subheadline.bold())
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: max(44, dayWidth)), spacing: 8)], spacing: 8) {
+                ForEach(days, id: \.day) { entry in
+                    Button { proxy.scrollTo(entry.day, anchor: .top) } label: {
+                        Text(verbatim: entry.day.day.formatted()).font(.body.bold().monospacedDigit())
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .padding(.vertical, 3)
+                            .foregroundStyle(entry.day == today ? Theme.onAction : Theme.action)
+                            .background(entry.day == today ? Theme.action : DinnerTint.lavender,
+                                        in: RoundedRectangle(cornerRadius: 14))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(DinnerWeekDate.label(entry.day, locale: locale))
+                    .accessibilityIdentifier("dinner.jumpDay." + entry.day.iso8601)
+                }
+            }
+        }
     }
 
     private func rangeTitle(_ start: MealDay, _ end: MealDay?, calendar: Calendar) -> String {

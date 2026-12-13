@@ -1,6 +1,8 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Jump to a day": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Jump to a day"}}, "es": {"stringUnit": {"state": "translated", "value": "Ir a un día"}}}},
+    "Start a list now and choose dinners later.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Start a list now and choose dinners later."}}, "es": {"stringUnit": {"state": "translated", "value": "Empieza una lista y elige las cenas después."}}}},
     "Compare dinner costs": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Compare dinner costs"}}, "es": {"stringUnit": {"state": "translated", "value": "Comparar costos de cenas"}}}},
     "Try tacos or soup with sample prices. Your list won’t change.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Try tacos or soup with sample prices. Your list won’t change."}}, "es": {"stringUnit": {"state": "translated", "value": "Prueba tacos o sopa con precios de ejemplo. Tu lista no cambiará."}}}},
     "Already have it? Choose “Use without a measured amount”, then mark it as already at home.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Already have it? Choose “Use without a measured amount”, then mark it as already at home."}}, "es": {"stringUnit": {"state": "translated", "value": "¿Ya lo tienes? Elige «Usar sin medir» y marca que ya lo tienes en casa."}}}},
