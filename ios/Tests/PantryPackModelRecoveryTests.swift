@@ -126,6 +126,19 @@ import SQLite3
                        dinnerFormat("Previously %@ · Adding %@ · Total %@", "2 slices", "2 slices", dinnerQuantity(q(4))))
     }
 
+    func testReusableCookingUsesReviewedValuesAfterEditingSource() {
+        let source = "2 slices bread"
+        let bread = ImportedRecipe.ingredientDraft(source)
+        XCTAssertEqual(bread.reusableCookingLabel, "bread · 2 slices")
+        let edited = MealIngredient(name: "bread", quantity: q(3), originalWording: source)
+        XCTAssertEqual(edited.reusableCookingLabel, "bread · " + ledgerQuantity(q(3)))
+        let renamed = MealIngredient(name: "pita", quantity: bread.quantity, originalWording: source)
+        XCTAssertEqual(renamed.reusableCookingLabel, "pita · " + ledgerQuantity(bread.quantity))
+        let unmeasured = MealIngredient(name: "bread", quantity: nil, originalWording: source, checkedWithoutAmount: true)
+        XCTAssertEqual(unmeasured.reusableCookingLabel, "bread · " + tonightText("Checked by hand · unmeasured"))
+        XCTAssertEqual(unmeasured.originalWording, source)
+    }
+
     func testDinnerCountWordingRequiresMatchingQuantityAndIngredient() throws {
         let spanish = Quantity(amount: try Rational(2), unit: .count, originalLiteral: "2 rebanadas de pan")
         XCTAssertEqual(dinnerQuantity(spanish, named: "pan"), "2 rebanadas")

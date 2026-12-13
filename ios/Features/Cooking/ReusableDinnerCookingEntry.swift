@@ -14,6 +14,14 @@ extension CookingSessionContext {
     }
 }
 
+extension MealIngredient {
+    /// A saved source may describe a different amount or food from the approved recipe.
+    /// Keep it as evidence in recipe review, never as the instruction for cooking.
+    var reusableCookingLabel: String {
+        [name, reviewedAmountLabel].joined(separator: " · ")
+    }
+}
+
 struct ReusableDinnerCookingEntry: View {
     @ObservedObject var ledger: LedgerModel
     let recipe: MealTemplate
@@ -43,10 +51,8 @@ struct ReusableDinnerCookingEntry: View {
            let noteKey = try? CookingSessionContext.recipeNotesKey(workspace: workspace, actor: actor, templateID: recipe.id,
                 revision: recipe.revision, steps: recipe.recipeSteps ?? []) {
             CookingSessionView(title: recipe.title, steps: recipe.recipeSteps ?? [],
-                ingredients: recipe.ingredients.map { ingredient in
-                    ingredient.originalWording ?? [ingredient.name, ingredient.quantity.map { dinnerQuantity($0, named: ingredient.name) }]
-                        .compactMap { $0 }.joined(separator: " · ")
-                }, legacyNotes: recipe.notes, yieldText: dinnerFormat("Servings: %@", recipe.servings.description),
+                ingredients: recipe.ingredients.map(\.reusableCookingLabel),
+                legacyNotes: recipe.notes, yieldText: dinnerFormat("Servings: %@", recipe.servings.description),
                 context: .init(key: key, authorize: { identity == actor && ledger.sourceWorkspaceID == workspace }, sourceNoteKey: noteKey)) { EmptyView() }
                 .id(key)
         } else {
