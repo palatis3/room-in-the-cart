@@ -24,8 +24,12 @@ import XCTest
         let textInputs = app.descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@",
             [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]))
         fill(textInputs["ledgerShopName"], "Cooking review")
-        tap(app.buttons["ledgerCreateShop"])
-        tap(app.buttons["dinnerManual"])
+        let create = app.buttons["ledgerCreateShop"]
+        tap(create)
+        XCTAssertTrue(create.waitForNonExistence(timeout: 10))
+        // The compact list can keep the setup row's offset when the agenda appears.
+        // The manual action is in Tonight, above that row.
+        tapVisibleFormControl(app.buttons["dinnerManual"], in: "Dinners", towardTopWhenAbsent: true)
         let dinnerName = app.textFields["ledgerDinnerTitle"]
         // Use screen coordinates after the sheet settles. Older XCTest versions resolve
         // a form text field's activation point independently from its visible caption.
@@ -50,7 +54,11 @@ import XCTest
         XCTAssertEqual(dinnerName.value as? String, "Actual rice dinner")
         fill(app.textFields["ledgerDinnerServings"], "2", at: CGVector(dx: 0.75, dy: 0.72))
         let ingredient = textInputs.matching(NSPredicate(format: "identifier BEGINSWITH 'ingredient.' AND identifier ENDSWITH '.name'")).firstMatch
-        fill(ingredient, "Rice")
+        tapVisibleFormControl(ingredient, in: "Manual dinner")
+        ingredient.typeText("Rice")
+        XCTAssertTrue(focusedDone.waitForExistence(timeout: 4))
+        focusedDone.tap()
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "dinnerFocusedKeyboardDoneBar"))
         // Review follows the ingredients, below the field we just edited.
         tapVisibleFormControl(app.buttons["ledgerReviewDinner"], in: "Manual dinner", towardTopWhenAbsent: false,
                               captureName: "Manual dinner Review above tab bar")
@@ -80,6 +88,8 @@ import XCTest
             XCTAssertTrue(dinnerSaved.waitForNonExistence(timeout: 8), app.debugDescription)
         }
         XCTAssertTrue(dinnersBar.waitForExistence(timeout: 4), app.debugDescription)
+        tap(app.buttons["dinner.sections"])
+        tap(app.buttons["Earlier plans"])
         tapVisibleFormControl(app.buttons["All chosen dinners, including earlier dates"], in: "Dinners")
         tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dinnerOccurrence-' AND label CONTAINS 'Actual rice dinner'")).firstMatch)
         tap(app.buttons["cooking.openDinner"])
@@ -108,9 +118,9 @@ import XCTest
         tap(app.buttons["The planned ingredient"])
         tapVisibleFormControl(app.buttons["cook.leftoverChoice"].staticTexts["Choose what remains"], in: "Record cooking")
         tap(app.buttons["No leftovers"])
-        tap(app.buttons["cook.review"])
+        tapVisibleFormControl(app.buttons["cook.review"], in: "Record cooking")
         XCTAssertTrue(app.navigationBars["Confirm cooking"].waitForExistence(timeout: 10), app.debugDescription)
-        tap(app.buttons["cook.confirm"])
+        tapVisibleFormControl(app.buttons["cook.confirm"], in: "Confirm cooking")
         let saved = app.staticTexts["cook.saved"]
         XCTAssertTrue(saved.waitForExistence(timeout: 12), app.debugDescription)
         let receiptBar = app.navigationBars["Record cooking"]
