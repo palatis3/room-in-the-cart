@@ -589,19 +589,22 @@ import UIKit
             // A growing editor can expose both a caption and an input with
             // the same name. Scroll beside the fields and verify the input.
             let editors = [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]
-            let done = app.buttons["ledgerFactsKeyboardDone"]
-            for (id, value) in entries {
+            let doneID = "ledgerFactsKeyboardDone"
+            let done = app.buttons[doneID]
+            for (index, entry) in entries.enumerated() {
+                let (id, value) = entry
                 let field = app.descendants(matching: .any).matching(NSPredicate(
                     format: "identifier == %@ AND elementType IN %@", id, editors)).element
                 revealContent(field, above: done)
                 field.tap()
                 XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), id)
                 field.typeText(value)
-                XCTAssertEqual(field.value as? String, value, id)
+                if index == entries.count - 1 {
+                    app.finishKeyboardEntry(field, expected: value, doneID: doneID)
+                } else {
+                    XCTAssertEqual(field.value as? String, value, id)
+                }
             }
-            XCTAssertTrue(done.waitForExistence(timeout: 5) && done.isHittable)
-            done.tap()
-            XCTAssertTrue(done.waitForNonExistence(timeout: 5))
         }
         openFacts()
         enterFacts([("ledgerBranch", "West Market")])
@@ -609,7 +612,7 @@ import UIKit
         // Keep the keyboard open through the two amounts and their source.
         enterFacts([("Known fees (USD, unknown if blank)", "2.40"),
                     ("Retailer total (USD, unknown if blank)", "37.20"),
-                    ("Source of the retailer preview", "West retailer page")])
+                    ("ledgerRetailerPreviewSource", "West retailer page")])
         tap(element("ledgerReviewFacts"))
         assertText("Retailer preview: $37.20")
         saveFacts()
