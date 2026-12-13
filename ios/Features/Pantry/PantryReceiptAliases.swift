@@ -23,9 +23,14 @@ struct PantryReceiptAliasEntry: View {
     @State private var saving = false
     @Environment(\.dismiss) private var dismiss
 
+    private var matchesPrintedLine: Bool {
+        wording.unicodeScalars.contains(where: CharacterSet.letters.contains) &&
+            ReceiptImportDraft.containsWording(wording, in: source.originalLine)
+    }
+
     var body: some View {
         WorkingForm {
-            if let message { Text(message) }
+            if let message { Text(message).foregroundStyle(Theme.warning) }
             Section(pantryText("Confirmed receipt line")) {
                 ReceiptPaperLine(wording: source.originalLine, provenance: source.documentLine.map(receiptProvenance))
                 LabeledContent(pantryText("Store or branch"), value: source.merchant)
@@ -39,8 +44,12 @@ struct PantryReceiptAliasEntry: View {
                         .receiptInputChrome()
                         .autocorrectionDisabled().textInputAutocapitalization(.never).focused($editingWording)
                 }
+                if !wording.isEmpty && !matchesPrintedLine {
+                    Text(pantryText("Use the letters or words as they appear on the printed line."))
+                        .font(.subheadline).foregroundStyle(Theme.warning)
+                }
                 Text(pantryText("Future receipts can suggest this food for the same store and language. You choose whether to use it each time."))
-                Text(pantryText("Saved spellings are private to your profile on this device and are excluded from pantry recovery copies."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 Button(pantryText("Save receipt spelling")) {
                     guard let basis else { return }
                     saving = true
@@ -55,9 +64,12 @@ struct PantryReceiptAliasEntry: View {
                             message = pantryText("Check the printed wording and your saved spellings before trying again.")
                         }
                     }
-                }.disabled(saving || !model.canEdit || basis == nil ||
-                    !wording.unicodeScalars.contains(where: CharacterSet.letters.contains) ||
-                    !ReceiptImportDraft.containsWording(wording, in: source.originalLine))
+                }
+                .buttonStyle(PrimaryAction())
+                .disabled(saving || !model.canEdit || basis == nil || !matchesPrintedLine)
+            } footer: {
+                Text(pantryText("Saved spellings are private to your profile on this device and are excluded from pantry recovery copies."))
+                    .foregroundStyle(Theme.secondary)
             }
         }
         .navigationTitle(pantryText("Remember this product spelling"))
@@ -90,12 +102,19 @@ struct PantryReceiptAliasList: View {
                 Text(pantryText("Saved spellings are private to your profile on this device and are excluded from pantry recovery copies."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
                 if let message { Text(message) }
-                if basis != nil && aliases.isEmpty { Text(pantryText("No saved receipt spellings.")) }
+                if basis != nil && aliases.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(pantryText("No saved receipt spellings.")).marketJournalTitle(.title3)
+                        Text(pantryText("In Receipt history, choose “Remember this product spelling” below a food."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                    .pantryPaper()
+                }
             }.listRowBackground(Theme.surface)
             ForEach(aliases) { alias in
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(verbatim: alias.product).font(.headline)
+                        Text(verbatim: alias.product).marketJournalTitle(.title3)
                         Text(alias.merchant + " · " + pantryText(alias.language == "es" ? "Spanish" : "English"))
                             .font(.subheadline).foregroundStyle(Theme.secondary)
                         ReceiptPaperLine(wording: alias.wording, title: pantryText("Product wording from the printed line"))

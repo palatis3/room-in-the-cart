@@ -4,6 +4,30 @@ import LocalStore
 import HouseholdClient
 import SwiftUI
 
+struct ReceiptSelectionSummary: View {
+    let selected: Int
+    let total: Int
+    let detail: String
+    let identifier: String
+    var forPutaway = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(pantryFormat(forPutaway ? "On receipt · %@ of %@" : "Lines selected · %@ of %@",
+                              selected.formatted(), total.formatted()))
+                .marketJournalTitle(.title3).monospacedDigit()
+                .accessibilityIdentifier(identifier)
+            if forPutaway && selected > ReceiptImportDraft.selectionLimit {
+                Text(pantryText("Select up to 50 lines. Skip other lines before previewing."))
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
+            }
+            Text(verbatim: detail).font(.subheadline).foregroundStyle(Theme.secondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .pantryPaper()
+    }
+}
+
 struct PantryReceiptEntry: View {
     @ObservedObject var model: PantryModel
     var didFinishWithLot: (UUID) -> Void = { _ in }
@@ -60,6 +84,8 @@ struct PantryReceiptEntry: View {
     @State private var expandedLines = Set<UUID>()
     @State private var discardDraft = false
     @State private var missingPlace: Int?
+    @State private var missingPack: Int?
+    @AccessibilityFocusState private var focusedPack: Int?
     @State private var amountCorrection: ReceiptAmountCorrection?
     @State private var correctionRequest: UUID?
     @State private var storeFocusRequest: UUID?
@@ -92,11 +118,6 @@ struct PantryReceiptEntry: View {
     @AccessibilityFocusState private var dateConfirmationFocused: Bool
     @Environment(\.dismiss) private var dismiss
     private(set) var dates = ReceiptDateDisplay()
-
-    private var captureGuidance: some View {
-        Text(putawayText("Check the printed lines, then choose what to record or put away."))
-            .foregroundStyle(Theme.secondary)
-    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -158,6 +179,8 @@ struct PantryReceiptEntry: View {
 
     private func status(_ text: String) -> some View {
         Text(verbatim: text)
+            .font(.body.weight(.medium))
+            .foregroundStyle(savedLots == nil ? Theme.warning : Theme.ink)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityFocused($resultFocused)
             .accessibilityIdentifier("receipt.status")
@@ -221,8 +244,10 @@ struct PantryReceiptEntry: View {
                         }
                     }
                     if model.permitsReceiptCopy(savedHeader), let savedGeneration {
-                        Button(putawayText("Open saved receipt")) {
+                        Button {
                             openedReceipt = CommittedReceiptReference(id: savedHeader.id, generation: savedGeneration)
+                        } label: {
+                            JournalActionLabel(putawayText("Open saved receipt"), systemImage: pantryReceiptSymbol)
                         }
                         .accessibilityIdentifier("receipt.openCommitted")
                     }
@@ -235,6 +260,7 @@ struct PantryReceiptEntry: View {
                     if savedGeneration == model.generation, model.permitsReceiptSource, let lot = lots.first { didFinishWithLot(lot.id) }
                     dismiss()
                 }
+                .buttonStyle(PrimaryAction())
                 if model.permitsReceiptSource, model.generation == savedGeneration,
                    let savedScope, digestAccess?.scope == savedScope, digestAccess?.authorized() == true {
                     ForEach(savedLots) { row in
@@ -260,11 +286,12 @@ struct PantryReceiptEntry: View {
                         putawayPreview(putaway, review: review)
                     } else if let first = review.facts.first {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(first.merchant).font(.headline)
+                            Text(first.merchant).marketJournalTitle(.title2)
                             Text(dates.purchaseDay(first))
                                 .font(.subheadline).foregroundStyle(Theme.secondary)
                             if let reference = first.transactionReference { Text(reference).font(.subheadline) }
                         }
+                        .receiptSlip()
                         .accessibilityElement(children: .combine)
                         ForEach(review.facts) { row in confirmationLine(row, review: review) }
                     }
@@ -396,9 +423,7 @@ struct PantryReceiptEntry: View {
                     Text(receiptJourneyText("Your draft remembers that you opened the comparison. Choose the trip and check matches again, or continue reviewing just the receipt."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
-                Text(displayed.tracksPutaway
-                     ? captureText("Select food to put away. Use each line’s options to keep it only on the receipt or leave it out.")
-                     : pantryText("Select only food you received. Leave fees, discounts, nonfood and unreadable lines skipped."))
+                selectionSummary(displayed)
                 let lots = model.snapshot?.lots ?? []
                 let eligible = displayed.tracksPutaway ? displayed.lines.filter { $0.permitsIntactSelection(deliveries: lots) } : []
                 let grouped = eligible.count > 1
@@ -455,75 +480,7 @@ struct PantryReceiptEntry: View {
                     .disabled(working)
                 }
             } else {
-                if initialSource == nil, model.permitsPrivateReceiptDraft {
-                    if let saved = draftSession.saved {
-                        Section(pantryText("Saved draft on this iPhone")) {
-                            Text(saved.payload.resumeStage).font(.headline)
-                            Text(saved.payload.resumeProgress)
-                            if !saved.payload.merchantName.isEmpty { Text(verbatim: saved.payload.merchantName) }
-                            Text(pantryText("Resume to review it. Nothing has been added to the pantry by saving a draft."))
-                                .font(.subheadline)
-                            Button {
-                                Task { await resume(revision: saved.revision) }
-                            } label: {
-                                JournalActionLabel(pantryText("Resume saved receipt draft"), systemImage: "doc.text")
-                            }
-                                .disabled(!draftSession.ready)
-                                .accessibilityIdentifier("receipt.draft.resume")
-                            Button(pantryText("Discard saved draft"), role: .destructive) { discardVersion = saved.revision }
-                                .accessibilityIdentifier("receipt.draft.discard")
-                        }
-                    }
-                    if let problem = draftSession.problem {
-                        Text(verbatim: problem).foregroundStyle(Theme.warning)
-                        Button(pantryText("Try again")) { Task { await draftSession.load(model) } }
-                    }
-                }
-                if let inboxScope, waitingScope == inboxScope {
-                    ForEach(waitingFiles) { item in
-                        Button {
-                            guard self.inboxScope == inboxScope else { return }
-                            selectedSharedFile = item
-                            fileSource = true
-                        } label: {
-                            WorkingRouteLabel(pantryText("Shared receipt waiting for review"),
-                                              detail: item.receipt.createdAt.formatted(date: .abbreviated, time: .shortened),
-                                              systemImage: "tray.and.arrow.down")
-                        }.accessibilityIdentifier("receipt.sharedWaiting." + item.id.uuidString)
-                    }
-                }
-                Section(captureText("Photo or screenshot")) {
-                    if let state = model.snapshot?.state {
-                        ReceiptPhotoShortcuts(target: .init(workspaceID: state.workspaceID, containerID: targetID, objectID: targetID,
-                            revision: state.revision, kind: .receiptEvidence), authorize: {
-                                model.permitsReceiptSource && model.snapshot?.state.workspaceID == state.workspaceID
-                            }, reviewsPrivateReceipt: true) { source, printedTotal in
-                                accept(source, printedPaidTotal: printedTotal)
-                            }
-                    }
-                }
-                Section {
-                    Button { fileSource = true } label: {
-                        WorkingRouteLabel(pantryText("Read a receipt file"), detail: captureText("Choose a PDF, image or text file from Files."), systemImage: "doc")
-                    }
-                    .disabled(model.snapshot == nil || !model.permitsReceiptSource)
-                    .accessibilityIdentifier("receipt.document")
-                    Button { scan = true } label: {
-                        WorkingRouteLabel(captureText("Type or paste receipt lines"), detail: captureText("Use the item text you copied from a receipt or store email."), systemImage: "text.cursor")
-                    }
-                    .disabled(model.snapshot == nil || !model.canEdit)
-                    .accessibilityIdentifier("receipt.scan")
-                } header: {
-                    Text(captureText("File or text"))
-                } footer: {
-                    captureGuidance
-                }
-                if model.supportsReceiptAliases {
-                    Section(captureText("Delivery receipts")) {
-                        Button(pantryText("My delivery receipts")) { deliveryPurchases = true }
-                            .accessibilityIdentifier("receipt.deliveryPurchases")
-                    }
-                }
+                captureOptions
             }
             if working { ProgressView() }
         }
@@ -537,6 +494,16 @@ struct PantryReceiptEntry: View {
                 previewButton(draft)
                     .padding(.horizontal).padding(.vertical, 6).background(Theme.canvas)
             }
+        }
+        .task(id: missingPack) {
+            guard let ordinal = missingPack else { return }
+            defer { if missingPack == ordinal { missingPack = nil } }
+            await Task.yield()
+            guard !Task.isCancelled, model.permitsReceiptSource, draft?.firstUncheckedPack?.ordinal == ordinal else { return }
+            proxy.scrollTo("receipt.packCheck.\(ordinal)", anchor: .center)
+            await Task.yield()
+            guard !Task.isCancelled, model.permitsReceiptSource, draft?.firstUncheckedPack?.ordinal == ordinal else { return }
+            focusedPack = ordinal
         }
         .onChange(of: missingPlace) { _, ordinal in
             guard let ordinal else { return }
@@ -679,6 +646,100 @@ struct PantryReceiptEntry: View {
         }
     }
 
+    private func selectionSummary(_ displayed: ReceiptImportDraft) -> some View {
+        let detail = displayed.tracksPutaway
+            ? captureText("Select food to put away. Use each line’s options to keep it only on the receipt or leave it out.")
+            : pantryText("Select only food you received. Leave fees, discounts, nonfood and unreadable lines skipped.")
+        return ReceiptSelectionSummary(selected: displayed.selectedLines.count, total: displayed.lines.count,
+                                       detail: detail, identifier: "receipt.selectedCount", forPutaway: displayed.tracksPutaway)
+    }
+
+    @ViewBuilder private var captureOptions: some View {
+        if initialSource == nil, model.permitsPrivateReceiptDraft {
+            if let saved = draftSession.saved {
+                Section(pantryText("Saved draft on this iPhone")) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if !saved.payload.merchantName.isEmpty {
+                            Text(verbatim: saved.payload.merchantName).marketJournalTitle(.title3)
+                        }
+                        Text(saved.payload.resumeStage).font(.headline)
+                        Text(saved.payload.resumeProgress).font(.subheadline).monospacedDigit()
+                        Text(pantryText("Resume to review it. Nothing has been added to the pantry by saving a draft."))
+                            .font(.footnote).foregroundStyle(Theme.secondary)
+                    }
+                    .pantryPaper()
+                    Button {
+                        Task { await resume(revision: saved.revision) }
+                    } label: {
+                        Label(pantryText("Resume saved receipt draft"), systemImage: "lock.doc")
+                    }
+                    .buttonStyle(PrimaryAction())
+                    .disabled(!draftSession.ready)
+                    .accessibilityIdentifier("receipt.draft.resume")
+                    Button(pantryText("Discard saved draft"), role: .destructive) { discardVersion = saved.revision }
+                        .accessibilityIdentifier("receipt.draft.discard")
+                }
+            }
+            if let problem = draftSession.problem {
+                Text(verbatim: problem).foregroundStyle(Theme.warning)
+                Button(pantryText("Try again")) { Task { await draftSession.load(model) } }
+            }
+        }
+        if let inboxScope, waitingScope == inboxScope {
+            ForEach(waitingFiles) { item in
+                Button {
+                    guard self.inboxScope == inboxScope else { return }
+                    selectedSharedFile = item
+                    fileSource = true
+                } label: {
+                    PantryRouteLabel(pantryText("Shared receipt waiting for review"),
+                                      detail: item.receipt.createdAt.formatted(date: .abbreviated, time: .shortened),
+                                      systemImage: "tray.and.arrow.down")
+                }.accessibilityIdentifier("receipt.sharedWaiting." + item.id.uuidString)
+            }
+        }
+        Section {
+            if let state = model.snapshot?.state {
+                ReceiptPhotoShortcuts(target: .init(workspaceID: state.workspaceID, containerID: targetID, objectID: targetID,
+                    revision: state.revision, kind: .receiptEvidence), authorize: {
+                        model.permitsReceiptSource && model.snapshot?.state.workspaceID == state.workspaceID
+                    }, reviewsPrivateReceipt: true) { source, printedTotal in
+                        accept(source, printedPaidTotal: printedTotal)
+                    }
+            }
+        } header: {
+            Text(captureText("Photo or screenshot")).marketJournalTitle(.title3)
+        } footer: {
+            Text(putawayText("Check the printed lines, then choose what to record or put away."))
+                .foregroundStyle(Theme.secondary)
+        }
+        Section {
+            Button { fileSource = true } label: {
+                PantryRouteLabel(pantryText("Read a receipt file"), detail: captureText("Choose a PDF, image or text file from Files."), systemImage: "doc")
+            }
+            .disabled(model.snapshot == nil || !model.permitsReceiptSource)
+            .accessibilityIdentifier("receipt.document")
+            Button { scan = true } label: {
+                PantryRouteLabel(captureText("Type or paste receipt lines"), detail: captureText("Use the item text you copied from a receipt or store email."), systemImage: "text.cursor")
+            }
+            .disabled(model.snapshot == nil || !model.canEdit)
+            .accessibilityIdentifier("receipt.scan")
+        } header: {
+            Text(captureText("File or text")).marketJournalTitle(.title3)
+        }
+        if model.supportsReceiptAliases {
+            Section {
+                Button { deliveryPurchases = true } label: {
+                    PantryRouteLabel(pantryText("My delivery receipts"), detail: pantryText("Open a saved order or import a final Uber Eats PDF."),
+                                      systemImage: "bag")
+                }
+                .accessibilityIdentifier("receipt.deliveryPurchases")
+            } header: {
+                Text(captureText("Delivery receipts")).marketJournalTitle(.title3)
+            }
+        }
+    }
+
     private func closeReview() {
         guard !working, !draftSession.busy else { return }
         guard let opened = draft else { dismiss(); return }
@@ -747,7 +808,8 @@ struct PantryReceiptEntry: View {
                                displayed: ReceiptImportDraft, grouped: Bool) -> some View {
         PantryReceiptLineEditor(line: captureDraftBinding(line, in: value.lines), lots: model.snapshot?.lots ?? [], purchases: model.recentPurchases, aliases: aliases.filter {
             InventoryReceiptAlias.key($0.merchant) == InventoryReceiptAlias.key(displayed.merchant) && $0.language == displayed.language && ReceiptImportDraft.containsWording($0.wording, in: line.original)
-        }, receiptLanguage: displayed.language, currency: displayed.currency, matchesCurrent: {
+        }, receiptLanguage: displayed.language, destinationTitle: putawayText("Destination in My Pantry"),
+           currency: displayed.currency, matchesCurrent: {
             model.permitsReceiptSource && draft?.draftID == displayed.draftID &&
                 draft?.merchant == displayed.merchant && draft?.language == displayed.language && draft?.currency == displayed.currency &&
                 draft?.lines.first(where: { $0.id == line.id }) == line
@@ -759,7 +821,7 @@ struct PantryReceiptEntry: View {
                 assistance = AssistanceReview(id: displayed.draftID, state: state, line: line)
             }
         }, allowsNamedPlaces: true, permitsPutaway: displayed.tracksPutaway, grouped: grouped,
-           correction: amountCorrection?.lineID == line.id ? amountCorrection : nil,
+           packFocus: $focusedPack, correction: amountCorrection?.lineID == line.id ? amountCorrection : nil,
            correctionRequest: correctionRequest, correctionViewport: receiptViewport, focusCorrection: { request in
             guard correctionRequest == request, let issue = amountCorrection, issue.lineID == line.id,
                   field == nil, draft?.draftID == displayed.draftID, model.permitsReceiptSource else { return }
@@ -827,7 +889,7 @@ struct PantryReceiptEntry: View {
     private func confirmationLine(_ row: ReceiptAcquisition, review: PantryReceiptReview) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(verbatim: row.name).font(.title3.weight(.semibold))
+                Text(verbatim: row.name).marketJournalTitle(.title3)
                 if let match = row.orderMatch, let trip = receiptTripReview.trip {
                     ForEach(match.portions, id: \.lineID) { part in
                         if let line = trip.lines.first(where: { $0.id == part.lineID }) {
@@ -894,6 +956,16 @@ struct PantryReceiptEntry: View {
         var proposed = input
         guard !working else { return }
         field = nil
+        if input.selectedLines.count > ReceiptImportDraft.selectionLimit {
+            message = pantryText("Select up to 50 lines. Skip other lines before previewing.")
+            previewFailureRequest = UUID()
+            return
+        }
+        if input.firstAmountCorrection == nil, let row = input.firstUncheckedPack {
+            expandedLines.insert(row.id)
+            missingPack = row.ordinal
+            return
+        }
         if input.firstAmountCorrection == nil,
            let row = input.stockLines.first(where: { ($0.treatment == .add || $0.treatment == .keptSome) && $0.place == nil }) {
             expandedLines.insert(row.id)
@@ -1286,6 +1358,8 @@ struct PantryReceiptLineEditor: View {
     let purchases: [PantryRecentPurchase]
     let aliases: [InventoryReceiptAlias]
     let receiptLanguage: String
+    let destinationTitle: String
+    var locationTitle: (InventoryLocation) -> String = pantryLocationName
     var currency: Currency = .usd
     var supportsPaidPrice = true
     let matchesCurrent: @MainActor () -> Bool
@@ -1295,6 +1369,8 @@ struct PantryReceiptLineEditor: View {
     var allowsNamedPlaces = false
     var permitsPutaway = false
     var grouped = false
+    var packFocus: AccessibilityFocusState<Int?>.Binding? = nil
+    @AccessibilityFocusState private var localPackFocus: Int?
     var correction: ReceiptAmountCorrection? = nil
     var correctionRequest: UUID? = nil
     var correctionViewport: CGRect = .null
@@ -1358,7 +1434,7 @@ struct PantryReceiptLineEditor: View {
 
     @ViewBuilder private var content: some View {
         if ReceiptPrintedEvidence.isStandaloneAmount(line.original) {
-            Text(line.original).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+            ReceiptPaperLine(wording: line.original, provenance: line.documentLine.map(receiptProvenance))
             Text(putawayText("This amount has no linked item. Check the original receipt before using it."))
                 .font(.subheadline).foregroundStyle(Theme.secondary)
         } else {
@@ -1376,7 +1452,7 @@ struct PantryReceiptLineEditor: View {
                     line.startDocumentPutaway(deliveries: lots)
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: line.name).font(.headline).foregroundStyle(Theme.ink)
+                        Text(verbatim: line.name).font(Theme.editorialFont(.title3)).foregroundStyle(Theme.ink)
                         Label(putawayText("Put this food away"), systemImage: "shippingbox")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
                     }
@@ -1384,7 +1460,7 @@ struct PantryReceiptLineEditor: View {
                     .contentShape(Rectangle())
                 }
                 .accessibilityIdentifier("receipt.putAway.\(line.ordinal)")
-            } else if !grouped { Text(verbatim: line.name).font(.headline) }
+            } else if !grouped { Text(verbatim: line.name).marketJournalTitle(.title3) }
         }
         let rateWording = permitsPutaway ? line.printed?.reviewedRateLine : nil
         if let wording = rateWording {
@@ -1574,16 +1650,15 @@ struct PantryReceiptLineEditor: View {
             Picker(pantryText("Unit"), selection: $line.unit) { ForEach(UnitOfMeasure.allCases, id: \.self) { Text(pantryUnit($0)).tag($0) } }
             if !line.selectedIntact, line.treatment == .add || line.treatment == .keptSome {
                 if let storage = line.printed?.storage {
-                    LabeledContent(pantryText("Suggested storage to check"), value: pantryLocationName(storage))
+                    LabeledContent(pantryText("Suggested storage to check"), value: locationTitle(storage))
                 } else if line.treatment == .keptSome { Text(putawayText("Choose where you stored the portion you kept.")).font(.caption) }
-                let destination = putawayText("Destination in My Pantry")
                 if allowsNamedPlaces {
-                    PantryPlacePicker(selection: $line.place, lots: lots, id: "receipt.storage.\(line.ordinal)", title: destination)
+                    PantryPlacePicker(selection: $line.place, lots: lots, id: "receipt.storage.\(line.ordinal)", title: destinationTitle)
                         .id("receipt.place.\(line.ordinal)")
                 } else {
-                    journalStackedMenu(destination, value: pantryLocationName(line.location), id: "receipt.storage.\(line.ordinal)") {
-                        Picker(destination, selection: $line.location) {
-                            ForEach(InventoryLocation.allCases, id: \.self) { Text(pantryLocationName($0)).tag($0) }
+                    journalStackedMenu(destinationTitle, value: locationTitle(line.location), id: "receipt.storage.\(line.ordinal)") {
+                        Picker(destinationTitle, selection: $line.location) {
+                            ForEach(InventoryLocation.allCases, id: \.self) { Text(locationTitle($0)).tag($0) }
                         }
                         .pickerStyle(.inline)
                     }
@@ -1598,7 +1673,17 @@ struct PantryReceiptLineEditor: View {
                 .accessibilityIdentifier("receipt.allReceivedUsable.\(line.ordinal)")
             }
             if permitsPutaway && line.needsPackReview {
-                Toggle(putawayText("I checked the number of packs and the unit for these amounts."), isOn: $line.checkedPack)
+                if !line.checkedPack {
+                    Text(pantryText("Check the pack count and unit before previewing."))
+                        .font(.subheadline).foregroundStyle(Theme.warning)
+                }
+                let title = putawayText("I checked the number of packs and the unit for these amounts.")
+                let position = line.documentLine.map(receiptProvenance) ?? pantryFormat("Row %lld", Int64(line.ordinal + 1))
+                Toggle(title, isOn: $line.checkedPack)
+                    .accessibilityLabel(Text(verbatim: [position, line.name, title].filter { !$0.isEmpty }.joined(separator: ", ")))
+                    .accessibilityIdentifier("receipt.packCheck.\(line.ordinal)")
+                    .accessibilityFocused(packFocus ?? $localPackFocus, equals: line.ordinal)
+                    .id("receipt.packCheck.\(line.ordinal)")
                     .onChange(of: line.received) { _, _ in line.checkedPack = false }
                     .onChange(of: line.unit) { _, _ in line.checkedPack = false }
                     .onChange(of: line.usable) { _, _ in line.checkedPack = false }
@@ -1703,14 +1788,14 @@ struct PantryReceiptHistory: View {
                 NavigationLink {
                     PutawayHistory(model: model, isReadOnly: isReadOnly)
                 } label: {
-                    WorkingRouteLabel(putawayText("Reviewed purchases"),
+                    PantryRouteLabel(putawayText("Reviewed purchases"),
                                       detail: putawayText("Receipt totals and decisions, including food you ate"),
                                       systemImage: pantryReceiptSymbol)
                 }.accessibilityIdentifier("receipt.putawayHistory")
             }
             if facts.isEmpty && !hasPutaway && !loading && !hasMore && model.phase == .ready {
                 Section {
-                    Text(pantryText("No confirmed receipt lines yet.")).font(.headline)
+                    Text(pantryText("No confirmed receipt lines yet.")).marketJournalTitle(.title3)
                     if !isReadOnly, receiptID == nil, permittedLines == nil, model.permitsPrivateReceiptDraft {
                         ReceiptDraftHelpLink()
                     }
@@ -1782,29 +1867,35 @@ struct PantryReceiptHistory: View {
     }
 
     private func confirmedLine(_ row: ReceiptAcquisition) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(row.name).marketJournalTitle(.headline)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(row.name).marketJournalTitle(.title3)
             Text(row.merchant + " · " + dates.purchaseDay(row))
                 .font(.subheadline).foregroundStyle(Theme.secondary)
-            ReceiptPaperLine(wording: row.originalLine, provenance: row.documentLine.map(receiptProvenance),
-                             sourceKind: row.documentLine?.stage == .receipt ? .receipt : nil)
-            Text(pantryFormat("Received %@", pantryQuantity(row.received))).monospacedDigit()
-            Text(pantryFormat("Usable %@", pantryQuantity(row.usable))).monospacedDigit()
+            let received = Text(pantryFormat("Received %@", pantryQuantity(row.received)))
+            let usable = Text(pantryFormat("Usable %@", pantryQuantity(row.usable))).fontWeight(.semibold)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { received; usable }.fixedSize()
+                VStack(alignment: .leading, spacing: 4) { received; usable }
+            }
+            .monospacedDigit()
             if case .added(let location) = row.stock {
                 // The purchase record only carries the physical type. A later move cannot change it.
                 LabeledContent(putawayText("Destination in My Pantry"), value: pantryStorageTypeName(location))
             } else {
                 Text(putawayText("Linked to prior delivery"))
             }
-            if let paid = row.paidLineTotal { Text(pantryFormat("Paid line total %@", receiptMoney(paid))) }
-            else { Text(pantryText("Paid price unknown")) }
+            if let paid = row.paidLineTotal {
+                Text(pantryFormat("Paid line total %@", receiptMoney(paid))).fontWeight(.semibold).monospacedDigit()
+            } else { Text(pantryText("Paid price unknown")).foregroundStyle(Theme.secondary) }
+            ReceiptPaperLine(wording: row.originalLine, provenance: row.documentLine.map(receiptProvenance),
+                             sourceKind: row.documentLine?.stage == .receipt ? .receipt : nil)
             let revision = pantryFormat("Receipt revision %@", String(row.revision))
-            Text(revision)
+            Text(revision).font(.caption).foregroundStyle(Theme.secondary)
             if !isReadOnly {
                 let actionValue = [row.name, row.merchant, dates.purchaseDay(row), revision].joined(separator: ", ")
                 if model.supportsReceiptAliases {
                     Button { learning = row } label: {
-                        receiptLineAction(pantryText("Remember this product spelling"))
+                        receiptLineAction(pantryText("Remember this product spelling"), symbol: "text.book.closed")
                     }.buttonStyle(.borderless).disabled(!model.canEdit || busy)
                         .accessibilityValue(Text(verbatim: actionValue))
                 }
@@ -1816,15 +1907,16 @@ struct PantryReceiptHistory: View {
                         } catch { message = receiptError(error) }
                     }
                 } label: {
-                    receiptLineAction(pantryText("Correct this paid total"))
+                    receiptLineAction(pantryText("Correct this paid total"), symbol: "pencil")
                 }.buttonStyle(.borderless).disabled(!model.canEdit || busy)
                     .accessibilityValue(Text(verbatim: actionValue))
             }
         }
     }
 
-    private func receiptLineAction(_ title: String) -> some View {
-        Text(verbatim: title)
+    private func receiptLineAction(_ title: String, symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .font(.body.weight(.medium))
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -1904,7 +1996,7 @@ private struct ReceiptPriceCorrection: View {
         WorkingForm {
             if let correctionMessage { Text(correctionMessage) }
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: original.name).font(.title3.weight(.semibold))
+                Text(verbatim: original.name).marketJournalTitle(.title3)
                 Text(original.merchant + " · " + dates.purchaseDay(original, style: .abbreviated))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
             }
@@ -1914,14 +2006,17 @@ private struct ReceiptPriceCorrection: View {
             else { Text(pantryText("Paid price unknown")) }
             WorkingField(pantryFormat("Corrected paid line total in %@", original.currency.rawValue)) {
                 TextField(pantryFormat("Corrected paid line total in %@", original.currency.rawValue), text: $price, prompt: Text(""))
-                    .keyboardType(.decimalPad).focused($priceFocused)
+                    .keyboardType(.decimalPad).receiptInputChrome().focused($priceFocused)
             }
             Text(pantryText("A correction adds a price revision. Pantry quantities and posted spending stay the same."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             Button(pantryText("Save price correction")) {
                 guard let total = enteredTotal else { return }
                 priceFocused = false
                 save(total)
-            }.disabled(busy || enteredTotal == nil || enteredTotal == original.paidLineTotal)
+            }
+            .buttonStyle(PrimaryAction())
+            .disabled(busy || enteredTotal == nil || enteredTotal == original.paidLineTotal)
             if original.paidLineTotal != nil {
                 Button(pantryText("Mark paid total as unknown")) {
                     priceFocused = false

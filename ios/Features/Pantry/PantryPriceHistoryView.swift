@@ -91,7 +91,7 @@ struct PantryPriceHistoryView: View {
             }
         } header: {
             Text(recordsText("Prices recorded on this iPhone"))
-                .textCase(nil).fixedSize(horizontal: false, vertical: true)
+                .marketJournalTitle(.title3).fixedSize(horizontal: false, vertical: true)
         }
         Section {
             Button(pantryText("Record a price")) { editing = true }
@@ -101,7 +101,7 @@ struct PantryPriceHistoryView: View {
                 NavigationLink {
                     PutawayHistory(model: model)
                 } label: {
-                    WorkingRouteLabel(putawayText("Reviewed purchases"),
+                    PantryRouteLabel(putawayText("Reviewed purchases"),
                                       detail: recordsText("Find receipt totals, including food kept out of Pantry"),
                                       systemImage: pantryReceiptSymbol)
                 }.accessibilityIdentifier("prices.reviewedPurchases")
@@ -126,7 +126,11 @@ struct PantryPriceHistoryView: View {
                                     amount(row)
                                 }.fixedSize(horizontal: false, vertical: true)
                             }
-                            priceSourceLabel(row).font(.subheadline).foregroundStyle(Theme.secondary)
+                            let package = [row.variant, row.pack.map(packageLabel)].compactMap { $0 }.joined(separator: " · ")
+                            if !package.isEmpty {
+                                Text(verbatim: package).font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
+                            }
+                            priceSourceLabel(row).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
                             Text(verbatim: row.store + " · " + dates.purchaseDay(row))
                                 .font(.footnote).foregroundStyle(Theme.secondary)
                         }
@@ -145,6 +149,7 @@ struct PantryPriceHistoryView: View {
 
     private func amount(_ row: PrivatePriceEvidence) -> some View {
         Text(verbatim: priceAmount(row)).font(.headline).monospacedDigit()
+            .foregroundStyle(row.amountMinor == nil ? Theme.secondary : Theme.ink)
     }
 
     @ViewBuilder private func priceExplanation(_ reason: ItemPriceListing.Empty) -> some View {
@@ -162,7 +167,8 @@ struct PantryPriceHistoryView: View {
             }
         }
         .font(.subheadline).foregroundStyle(Theme.ink)
-        .fixedSize(horizontal: false, vertical: true).padding(.vertical, 4)
+        .fixedSize(horizontal: false, vertical: true)
+        .pantryPaper()
         .accessibilityElement(children: .combine).accessibilityIdentifier("prices.empty")
         if onlyPaid {
             Button(recordsText("Show all item prices")) { onlyPaid = false }
@@ -199,6 +205,26 @@ struct PantryPriceHistoryView: View {
     }
 }
 
+/// Keep the source, amount and package basis together in review, history and corrections.
+private struct PantryPriceSummary: View {
+    let row: PrivatePriceEvidence
+    let date: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: row.name).marketJournalTitle(.title3)
+            if let variant = row.variant { Text(verbatim: variant).font(.subheadline) }
+            Text(verbatim: [row.store, row.branch, date].compactMap { $0 }.joined(separator: " · "))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+            ReceiptPerforation()
+            priceSourceLabel(row).font(.subheadline.weight(.semibold))
+            Text(verbatim: priceAmount(row)).font(.title2.weight(.bold)).monospacedDigit()
+            if let pack = row.pack { Text(verbatim: packageLabel(pack)).monospacedDigit() }
+        }
+        .receiptSlip()
+    }
+}
+
 private struct PantryPriceDetail: View {
     @ObservedObject var model: PantryModel
     private(set) var dates = ReceiptDateDisplay()
@@ -220,31 +246,20 @@ private struct PantryPriceDetail: View {
         JournalList {
             if current {
                 Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        priceSourceLabel(row).font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.secondary)
-                        Text(verbatim: priceAmount(row)).font(.largeTitle.bold()).monospacedDigit()
-                        if let pack = row.pack { Text(verbatim: packageLabel(pack)) }
-                    }
-                    .fixedSize(horizontal: false, vertical: true).padding(.vertical, 5)
-                    .listRowBackground(Theme.surface)
+                    PantryPriceSummary(row: row, date: dates.purchaseDay(row))
                     if let image = row.shelfImage {
                         if !image.printed.wording.isEmpty { LabeledContent(pantryText("Printed wording"), value: image.printed.wording) }
                         if let reading = image.printed.reviewedReading { ReviewedImageWordingLabel(reading: reading) }
                         Text(shelfBasisName(image.basis))
                     }
-                    if let variant = row.variant { Text(verbatim: variant) }
-                    Text(verbatim: [row.store, row.branch].compactMap { $0 }.joined(separator: " · "))
                     if let mode = row.mode { Text(mode.ledgerLabel) }
-                    Text(verbatim: dates.purchaseDay(row))
                     if let eligibility = row.eligibility { Text(verbatim: eligibility) }
                     if let tax = row.taxTreatment { Text(shelfTaxLabel(tax)) }
                     if case .paidReceipt(let source) = row.source {
-                        LabeledContent(pantryText("Receipt line"), value: source.originalLine)
-                        Text(verbatim: source.receiptID.uuidString).font(.caption)
-                        if let line = source.documentLine {
-                            LabeledContent(pantryText("Page"), value: String(line.page))
-                            LabeledContent(pantryText("Line"), value: String(line.line))
+                        ReceiptPaperLine(wording: source.originalLine, provenance: source.documentLine.map(receiptProvenance),
+                                         title: pantryText("Receipt line"), sourceKind: .receipt)
+                        DisclosureGroup(pantryText("Receipt ID")) {
+                            Text(verbatim: source.receiptID.uuidString).font(.system(.caption, design: .monospaced))
                         }
                     } else if !row.sourceText.isEmpty, row.sourceText != priceSource(row) {
                         Text(verbatim: row.sourceText).accessibilityIdentifier("prices.sourceNote")
@@ -326,15 +341,12 @@ private struct PantryPriceRevisionView: View {
                     }
                 }
                 if let record, record.revision == revision {
-                    Text(verbatim: record.name)
-                    if let variant = record.variant { Text(verbatim: variant) }
-                    Text(verbatim: priceSource(record) + " · " + priceAmount(record))
-                    Text(verbatim: [record.store, record.branch].compactMap { $0 }.joined(separator: " · "))
+                    PantryPriceSummary(row: record, date: dates.purchaseDay(record))
                     if let mode = record.mode { Text(mode.ledgerLabel) }
-                    Text(verbatim: dates.purchaseDay(record))
-                    if let pack = record.pack { Text(verbatim: packageLabel(pack)) }
                     if let terms = record.eligibility { Text(verbatim: terms) }
-                    Text(verbatim: record.sourceText)
+                    if !record.sourceText.isEmpty, record.sourceText != priceSource(record) {
+                        Text(verbatim: record.sourceText)
+                    }
                 } else if failed { Text(pantryText("Prices changed. Reopen the price history.")) }
                 else { ProgressView() }
             }
@@ -366,11 +378,14 @@ private struct PantryComparablePrice: View {
     var body: some View {
         VStack(alignment: .leading) {
             Text(verbatim: price.store + " · " + dates.purchaseDay(price))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             if let rate {
                 Text(verbatim: (Decimal(rate.numerator) / Decimal(rate.denominator) / 100).formatted(
                     .currency(code: price.currencyCode).presentation(.isoCode).precision(.fractionLength(2...4))) + " / " + pantryUnit(unit))
+                    .font(.headline).monospacedDigit()
             } else { Text(pantryText("Unit price unavailable")) }
         }
+        .accessibilityElement(children: .combine)
         .task(id: state.revision) {
             do {
                 let adjustments = try await model.priceAdjustments(for: price.id, expected: state)
@@ -387,6 +402,9 @@ private struct PantryPriceCreditEditor: View {
     let state: InventoryState
     let didSave: () -> Void
     @Environment(\.locale) private var locale
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: String?
+    private(set) var dates = ReceiptDateDisplay()
     @State private var kind = PrivatePriceEvidence.AdjustmentKind.refund
     @State private var amount = ""
     @State private var wording = ""
@@ -396,8 +414,8 @@ private struct PantryPriceCreditEditor: View {
 
     var body: some View {
         WorkingForm {
-            if let notice { Text(verbatim: notice) }
-            Text(verbatim: price.name + " · " + priceAmount(price))
+            if let notice { Text(verbatim: notice).foregroundStyle(Theme.warning) }
+            PantryPriceSummary(row: price, date: dates.purchaseDay(price))
             if let review {
                 Text(verbatim: priceAmount(review) + " · " + priceCreditKind(kind))
                 Text(verbatim: review.sourceText)
@@ -408,14 +426,20 @@ private struct PantryPriceCreditEditor: View {
                         do { try await model.writePrice(review, expected: state); didSave() }
                         catch { notice = pantryText("Prices changed. Reopen the price history to review the current records.") }
                     }
-                }.disabled(saving)
+                }.buttonStyle(PrimaryAction()).disabled(saving)
                 Button(pantryText("Edit price")) { self.review = nil }.disabled(saving)
             } else {
                 Picker(pantryText("Adjustment type"), selection: $kind) {
                     ForEach(PrivatePriceEvidence.AdjustmentKind.allCases, id: \.self) { Text(priceCreditKind($0)).tag($0) }
                 }
-                TextField(pantryText("Credit amount"), text: $amount).keyboardType(.decimalPad)
-                TextField(pantryText("Price source wording"), text: $wording, axis: .vertical)
+                WorkingField(pantryText("Credit amount")) {
+                    TextField(pantryText("Credit amount"), text: $amount, prompt: Text(""))
+                        .keyboardType(.decimalPad).monospacedDigit().receiptInputChrome().focused($focused, equals: "amount")
+                }
+                WorkingField(pantryText("Price source wording")) {
+                    TextField(pantryText("Price source wording"), text: $wording, prompt: Text(""), axis: .vertical)
+                        .receiptInputChrome().focused($focused, equals: "wording")
+                }
                 Button(pantryText("Review price")) {
                     do {
                         let minor = try Money.minorUnits(decimal: amount.replacingOccurrences(of: locale.decimalSeparator ?? ".", with: "."))
@@ -428,9 +452,16 @@ private struct PantryPriceCreditEditor: View {
                         notice = nil
                     } catch { notice = pantryText("Review the amount and source wording.") }
                 }
+                .buttonStyle(PrimaryAction())
             }
         }
         .navigationTitle(pantryText("Review a credit or refund"))
+        .keyboardDoneAction(visible: focused != nil, title: pantryText("Done")) { focused = nil }
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(pantryText("Cancel")) { dismiss() }.disabled(saving)
+            }
+        }
         .interactiveDismissDisabled(saving)
         .privacySensitive()
     }
@@ -501,6 +532,13 @@ private enum PriceEntryKind: CaseIterable {
         case .paid: .paidManual
         case .shelf: .shelf
         case .quote: .currentQuote
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .paid: "creditcard"
+        case .shelf: "tag"
+        case .quote: "cart"
         }
     }
     var label: String {
@@ -581,14 +619,10 @@ private struct PantryPriceEditor: View {
 
     var body: some View {
         WorkingForm {
-            if let notice { Text(notice) }
+            if let notice { Text(notice).foregroundStyle(Theme.warning) }
             if let review {
-                Text(verbatim: review.name).font(.headline)
-                Text(verbatim: priceSource(review) + " · " + priceAmount(review))
-                Text(verbatim: [review.store, review.branch].compactMap { $0 }.joined(separator: " · "))
+                PantryPriceSummary(row: review, date: dates.purchaseDay(review))
                 if let mode = review.mode { Text(mode.ledgerLabel) }
-                Text(verbatim: dates.purchaseDay(review))
-                if let pack = review.pack { Text(verbatim: packageLabel(pack)) }
                 if let eligibility = review.eligibility { Text(verbatim: eligibility) }
                 if let tax = review.taxTreatment { Text(shelfTaxLabel(tax)) }
                 if let shelf = review.shelfImage {
@@ -596,7 +630,9 @@ private struct PantryPriceEditor: View {
                     if !shelf.printed.wording.isEmpty { Text(verbatim: shelf.printed.wording) }
                     if let reading = shelf.printed.reviewedReading { ReviewedImageWordingLabel(reading: reading) }
                 }
-                Text(verbatim: review.sourceText)
+                if !review.sourceText.isEmpty, review.sourceText != priceSource(review) {
+                    Text(verbatim: review.sourceText)
+                }
                 Button(pantryText("Save reviewed price")) {
                     guard !saving else { return }
                     saving = true
@@ -609,10 +645,18 @@ private struct PantryPriceEditor: View {
                 }.buttonStyle(PrimaryAction()).disabled(saving).accessibilityIdentifier("prices.confirm")
                 Button(pantryText("Edit price")) { self.review = nil }.disabled(saving)
             } else if entryKind == nil {
-                Section(pantryText("Price source")) {
+                Section {
                     ForEach(PriceEntryKind.allCases, id: \.self) { kind in
-                        Button(kind.label) { entryKind = kind }
+                        Button { entryKind = kind } label: {
+                            PantryRouteLabel(kind.label, systemImage: kind.symbol)
+                        }
+                        .accessibilityLabel(kind.label)
                     }
+                } header: {
+                    Text(pantryText("Price source")).marketJournalTitle(.title3)
+                } footer: {
+                    Text(pantryText("Shelf prices and checkout quotes stay out of paid price comparisons. Recording a price leaves Pantry quantities unchanged."))
+                        .foregroundStyle(Theme.secondary)
                 }
             } else {
                 PriceChoice("Price source", value: entryKind?.label ?? "", selection: $entryKind) {
@@ -633,10 +677,10 @@ private struct PantryPriceEditor: View {
                         }
                     }
                 }
-                TextField(pantryText("Product"), text: $name).accessibilityIdentifier("prices.name").focused($focused, equals: "name")
-                TextField(pantryText("Brand or variant"), text: $variant).accessibilityIdentifier("prices.variant").focused($focused, equals: "variant")
-                TextField(pantryText("Store"), text: $store).accessibilityIdentifier("prices.store").focused($focused, equals: "store")
-                TextField(pantryText("Branch"), text: $branch).focused($focused, equals: "branch")
+                priceField(pantryText("Product"), text: $name, key: "name", id: "prices.name")
+                priceField(pantryText("Brand or variant"), text: $variant, key: "variant", id: "prices.variant")
+                priceField(pantryText("Store"), text: $store, key: "store", id: "prices.store")
+                priceField(pantryText("Branch"), text: $branch, key: "branch")
                 PriceChoice("Shopping mode", value: mode?.ledgerLabel ?? pantryText("Not recorded"), selection: $mode) {
                     Text(pantryText("Not recorded")).tag(nil as FulfillmentMode?)
                     ForEach(FulfillmentMode.allCases, id: \.self) { value in Text(value.ledgerLabel).tag(Optional(value)) }
@@ -654,22 +698,21 @@ private struct PantryPriceEditor: View {
                             ForEach(currencies, id: \.self) { Text(verbatim: $0).tag($0) }
                         }
                     }
-                    TextField(entryKind == .shelf && printed != nil ? pantryText("Printed price amount") : pantryText("Total for all packages"), text: $amount)
-                        .keyboardType(.decimalPad).accessibilityIdentifier("prices.total").focused($focused, equals: "amount")
+                    let title = entryKind == .shelf && printed != nil ? pantryText("Printed price amount") : pantryText("Total for all packages")
+                    priceField(title, text: $amount, key: "amount", id: "prices.total", keyboard: .decimalPad)
                 }
                 Section(pantryText("Package basis")) {
                     if entryKind != .shelf || printed == nil || priceBasis != .unit {
-                        WorkingField(pantryText("Number of packages")) {
-                            TextField(pantryText("Number of packages"), text: $packages).keyboardType(.numberPad)
-                                .focused($focused, equals: "packages").accessibilityIdentifier("prices.packages")
-                        }
+                        priceField(pantryText("Number of packages"), text: $packages, key: "packages", id: "prices.packages", keyboard: .numberPad)
                     }
-                    TextField(entryKind == .shelf && printed != nil && priceBasis == .unit ? pantryText("Printed unit-price quantity") : pantryText("Quantity per package"), text: $quantity).keyboardType(.decimalPad).accessibilityIdentifier("prices.quantity").focused($focused, equals: "quantity")
+                    let unitLabel = entryKind == .shelf && printed != nil && priceBasis == .unit
+                    priceField(unitLabel ? pantryText("Printed unit-price quantity") : pantryText("Quantity per package"),
+                               text: $quantity, key: "quantity", id: "prices.quantity", keyboard: .decimalPad)
                     PriceChoice("Unit", value: pantryUnit(unit), selection: $unit) {
                         ForEach(UnitOfMeasure.allCases, id: \.self) { Text(pantryUnit($0)).tag($0) }
                     }
                 }
-                TextField(pantryText("Promotion or membership conditions"), text: $eligibility).focused($focused, equals: "eligibility")
+                priceField(pantryText("Promotion or membership conditions"), text: $eligibility, key: "eligibility", axis: .vertical)
                 ShelfTaxPicker(tax: $tax)
                 if entryKind == .shelf {
                     let entered = try? reviewed()
@@ -678,7 +721,7 @@ private struct PantryPriceEditor: View {
                         asOf: date, store: [store, branch].filter { !$0.isEmpty }.joined(separator: " · "),
                         isUnitLabel: printed != nil && priceBasis == .unit)
                 }
-                TextField(pantryText("Price source wording"), text: $source, axis: .vertical).focused($focused, equals: "source")
+                priceField(pantryText("Price source wording"), text: $source, key: "source", axis: .vertical)
                 Button(pantryText("Review price")) {
                     do { review = try reviewed(); notice = nil }
                     catch { notice = pantryText("Review the product, store, price and package quantities.") }
@@ -723,6 +766,17 @@ private struct PantryPriceEditor: View {
         .keyboardDoneAction(visible: focused != nil, title: pantryText("Done"), identifier: "prices.done") { focused = nil }
         .interactiveDismissDisabled(saving)
         .privacySensitive()
+    }
+
+    private func priceField(_ title: String, text: Binding<String>, key: String, id: String? = nil,
+                            keyboard: UIKeyboardType = .default, axis: Axis = .horizontal) -> some View {
+        WorkingField(title, onTitleTap: { focused = key }) {
+            TextField(title, text: text, prompt: Text(""), axis: axis)
+                .keyboardType(keyboard)
+                .receiptInputChrome()
+                .focused($focused, equals: key)
+                .accessibilityIdentifier(id ?? title)
+        }
     }
 
     private func reviewed() throws -> PrivatePriceEvidence {

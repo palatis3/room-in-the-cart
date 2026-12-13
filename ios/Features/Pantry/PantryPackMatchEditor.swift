@@ -20,17 +20,25 @@ struct PantryPackMatchEditor: View {
             Section {
                 if code.lookupScope == .retailer {
                     TextField(pantryText("Retailer for this code"), text: $row.retailer)
+                        .textFieldStyle(WorkingInputStyle())
                         .accessibilityIdentifier("pack.retailer")
                 }
                 if let savedMatch {
-                    Text(savedMatch.label)
+                    PantryRouteLabel(savedMatch.name, detail: pantryQuantity(savedMatch.size), systemImage: "barcode")
+                        .accessibilityLabel(savedMatch.label)
                     if row.confirmedPackID != savedMatch.id && source == nil {
                         Button(pantryText("Use this confirmed pack")) { row.use(savedMatch); status = nil }
                     }
                 }
                 if let source {
-                    Text(verbatim: source.originalLine)
-                    Text(source.merchant + " · " + dates.purchaseDay(source, style: .abbreviated))
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(verbatim: source.originalLine)
+                            .font(.body.weight(.medium))
+                        Text(source.merchant + " · " + dates.purchaseDay(source, style: .abbreviated))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .pantryPaper()
                     if row.receiptLinkSaved {
                         Text(pantryText("Linked to the saved receipt line. Stock stays the same."))
                     } else {
@@ -41,18 +49,32 @@ struct PantryPackMatchEditor: View {
                         }
                     }
                 } else {
-                    Button(pantryText("This purchase is already recorded")) { showingReceipts = true }
+                    Button {
+                        showingReceipts = true
+                    } label: {
+                        Label(pantryText("This purchase is already recorded"), systemImage: pantryReceiptSymbol)
+                            .frame(minHeight: 44)
+                    }
                 }
                 if code.associationKey(retailer: row.retailer) != nil {
                     if source != nil {
                         TextField(pantryText("Amount in each package"), text: $row.perPack)
+                            .textFieldStyle(WorkingInputStyle()).monospacedDigit()
                         Picker(pantryText("Unit"), selection: $row.unit) {
                             ForEach(UnitOfMeasure.allCases, id: \.self) { Text(pantryUnit($0)).tag($0) }
                         }
                     }
-                    Button(pantryText(savedMatch == nil ? "Remember this exact pack" : "Correct remembered pack")) {
+                    let title = pantryText(savedMatch == nil ? "Remember this exact pack" : "Correct remembered pack")
+                    Button {
                         Task { await remember(code) }
+                    } label: {
+                        Label(title, systemImage: savedMatch == nil ? "bookmark" : "pencil")
+                            .font(.body.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(title)
                     .disabled(loading || (size?.amount ?? .zero) <= .zero || row.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
                               (row.confirmedPackID == savedMatch?.id && savedMatch != nil && source == nil && row.linkedDelivery == nil))
                     .accessibilityIdentifier("pack.remember")
@@ -69,7 +91,7 @@ struct PantryPackMatchEditor: View {
                 if let status { Text(status) }
             } header: {
                 if code.lookupScope == .global || code.lookupScope == .retailer {
-                    Text(pantryText("Recognize this pack next time"))
+                    Text(pantryText("Recognize this pack next time")).marketJournalTitle(.headline)
                 }
             } footer: {
                 if code.lookupScope == .global || code.lookupScope == .retailer {
@@ -154,12 +176,17 @@ private struct PackReceiptPicker: View {
                     Button {
                         if authorized() { select(line) }
                     } label: {
-                        VStack(alignment: .leading) {
-                            Text(line.name).font(.headline)
-                            Text(verbatim: line.originalLine)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(line.name).font(Theme.editorialFont(.title3)).foregroundStyle(Theme.ink)
+                            Text(verbatim: line.originalLine).foregroundStyle(Theme.ink)
                             Text(line.merchant + " · " + dates.purchaseDay(line, style: .abbreviated))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
                             Text(pantryQuantity(line.received))
+                                .font(.headline).monospacedDigit()
                         }
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .padding(.vertical, 4)
                     }
                 }
                 if cursor != nil { Button(pantryText("More receipt lines")) { Task { await load() } } }

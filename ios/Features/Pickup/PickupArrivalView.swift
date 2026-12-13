@@ -88,6 +88,36 @@ func arrivalLineLabel(_ line: PickupOrderLine, in order: [PickupOrderLine], lang
     return label + " · " + String(format: format, Int64(offset + 1))
 }
 
+/// Short values line up like a receipt. Longer values keep their full names and units.
+struct PickupAmountRow: View {
+    let label: String
+    let amount: String
+
+    init(_ label: String, _ amount: String) {
+        self.label = label
+        self.amount = amount
+    }
+
+    var body: some View {
+        let name = Text(verbatim: label).font(.subheadline).foregroundStyle(Theme.secondary)
+        let value = Text(verbatim: amount).font(.body.weight(.medium)).monospacedDigit().foregroundStyle(Theme.ink)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                name.fixedSize()
+                Spacer(minLength: 0)
+                value.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                name
+                value
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityRepresentation { Text(verbatim: "\(label): \(amount)") }
+    }
+}
+
 struct PickupArrivalView: View {
     private enum Field: Hashable { case item, received, usable, evidence, segment }
     @FocusState private var focused: Field?
@@ -95,6 +125,8 @@ struct PickupArrivalView: View {
     @State private var entry = ArrivalLineEntry()
     @State private var initialEntry = ArrivalLineEntry()
     @State private var confirmingNoFill = false
+    @State private var previousDisposition: ReceiptDisposition?
+    @AccessibilityFocusState private var lineFocused: Bool
     @State private var editingGeneration: UUID?
     @State private var showingReferences = false
     @State private var entryOrderID: UUID?
@@ -102,112 +134,26 @@ struct PickupArrivalView: View {
 
     private var orderLines: [PickupOrderLine] { model.journey?.pickup?.orderLines ?? [] }
     private var selectedLine: PickupOrderLine? { orderLines.first { $0.id == entry.lineID } }
+    private var outstanding: [PickupOrderLine] {
+        model.journey?.unobservedRetailerLines(at: model.stockReviewDate) ?? []
+    }
+
     var body: some View {
-        WorkingForm {
-            PickupSaveStatus(model: model)
-            Section {
-                Picker(pTr("Original order line"), selection: Binding(get: { entry.lineID }, set: { id in
-                    guard id != entry.lineID else { return }
-                    keepDraft()
-                    var shared = ArrivalDeliveryReferences()
-                    shared.receipt = entry.references.receipt
-                    shared.segment = entry.references.segment
-                    select(id, references: shared)
-                    formError = nil
-                })) {
-                    Text(pTr("Choose a line")).tag(UUID?.none)
-                    ForEach(orderLines) { line in Text(verbatim: arrivalLineLabel(line, in: orderLines)).tag(Optional(line.id)) }
-                }
+        ScrollViewReader { scroll in
+            WorkingForm {
+                PickupSaveStatus(model: model)
+                lineSelection
                 if let line = selectedLine {
-                    WorkingRecordHeading(pQuantity(line.ordered), detail: pTr("Confirmed ordered amount"),
-                                         systemImage: "shippingbox")
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(pTr("Confirmed ordered amount"))
-                        .accessibilityValue(pQuantity(line.ordered))
+                    deliveryEditor(line: line, scroll: scroll)
                 }
-            } header: {
-                Text(pTr("Review discrepancies"))
-            } footer: {
-                Text(pTr("Unchecked lines remain unverified. Received food and confirmed usable food are separate."))
+                savedArrivals
+                NavigationLink {
+                    PickupRepairView(model: model)
+                } label: {
+                    ShopActionLabel(pTr("Review protected portions and repair meals"), systemImage: "fork.knife")
+                }
+                .accessibilityLabel(pTr("Review protected portions and repair meals"))
             }
-            Section {
-                Picker(pTr("What happened"), selection: Binding(get: { entry.disposition }, set: { next in
-                    if next == .noFill && (!entry.received.isEmpty || !entry.usable.isEmpty) {
-                        confirmingNoFill = true
-                    } else { entry.disposition = next }
-                })) {
-                    Text(pTr("Received")).tag(ReceiptDisposition.received)
-                    Text(pTr("None arrived")).tag(ReceiptDisposition.noFill)
-                    Text(pTr("Partial fill")).tag(ReceiptDisposition.partial)
-                    Text(pTr("Wrong item")).tag(ReceiptDisposition.wrongItem)
-                    Text(pTr("Late arrival")).tag(ReceiptDisposition.late)
-                }
-                if entry.disposition == .noFill {
-                    if let line = selectedLine {
-                        LabeledContent(arrivalLineLabel(line, in: orderLines), value: pTr("Received") + " · " + pQuantity(.zero, unit: line.ordered.unit))
-                            .accessibilityIdentifier("arrival.zeroPreview")
-                        Text(pTr("Usable amount unverified"))
-                    }
-                } else {
-                    WorkingField(pTr("Actual item name")) {
-                        TextField("", text: $entry.item)
-                            .textFieldStyle(WorkingInputStyle())
-                            .focused($focused, equals: .item)
-                    }
-                    quantityField(pTr("Physical amount received"), text: $entry.received, field: .received)
-                    quantityField(pTr("Confirmed usable amount (optional)"), text: $entry.usable, field: .usable)
-                    Picker(pTr("Unit"), selection: $entry.unit) { ForEach(UnitOfMeasure.allCases, id: \.self) { Text(pTr($0.rawValue)).tag($0) } }
-                    Toggle(pTr("I checked the identity, units and meal constraints"), isOn: $entry.matched)
-                }
-                DisclosureGroup(pTr("Delivery references (optional)"), isExpanded: $showingReferences) {
-                    Text(pTr("Use the receipt number or a label for this part of a split delivery if you have one."))
-                    TextField(pTr("Receipt or delivery reference"), text: receiptField($entry.references.receipt))
-                        .focused($focused, equals: .evidence)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    TextField(pTr("Split delivery reference"), text: receiptField($entry.references.segment))
-                        .focused($focused, equals: .segment)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                }.accessibilityIdentifier("arrival.references")
-                DatePicker(pTr("Actual arrival"), selection: $entry.occurred, in: ...model.stockReviewDate)
-                Button(pTr("Save observed arrival")) { save() }.buttonStyle(PrimaryAction())
-                    .disabled(model.hasPendingSave || needsAnotherDelivery)
-                if needsAnotherDelivery {
-                    Text(pTr("An arrival is already saved for this item. Start another delivery to record more, or review the saved arrival below."))
-                }
-                if let formError { Text(formError).foregroundStyle(Theme.error) }
-                Button(pTr("Start another delivery for this item")) {
-                    var next = entry.references
-                    next.startAnother()
-                    entry = ArrivalLineEntry(line: selectedLine, references: next, occurred: model.stockReviewDate)
-                    formError = nil
-                }.disabled(selectedLine == nil || model.hasPendingSave)
-            }
-            Section(pTr("Saved arrivals and usable corrections")) {
-                ForEach(Array((model.journey?.pickup?.receipts ?? []).enumerated()), id: \.offset) { _, receipt in
-                    VStack(alignment: .leading) {
-                        Text(receipt.itemName).marketJournalTitle(.title3)
-                        Text("\(pTr("Received")): \(pQuantity(receipt.received)) · \(pTr(receipt.disposition.rawValue))")
-                            .monospacedDigit()
-                        DisclosureGroup(pTr("Saved delivery references")) {
-                            LabeledContent(pTr("Receipt or delivery reference"), value: receipt.key.sourceEventID)
-                            LabeledContent(pTr("Split delivery reference"), value: receipt.key.segmentID)
-                        }
-                        LabeledContent(pTr("Actual arrival")) {
-                            Text(receipt.receivedAt, format: .dateTime.month().day().year().hour().minute())
-                        }
-                        if let observation = model.journey?.pickup?.usableObservations.last(where: { $0.receipt == receipt.key }) {
-                            Text("\(pTr("Usable")): \(pQuantity(observation.usable))")
-                            if receipt.receivedAt > model.stockReviewDate || observation.confirmedAt > model.stockReviewDate {
-                                Text(pTr("Future-dated evidence is not counted as available food."))
-                            }
-                        } else { Text(pTr("Usable amount unverified")) }
-                        NavigationLink(pTr("Correct usable amount")) {
-                            PickupUsableCorrectionView(model: model, receipt: receipt).id(receipt.key)
-                        }
-                    }
-                }
-            }
-            NavigationLink(pTr("Review protected portions and repair meals")) { PickupRepairView(model: model) }
         }
         .onChange(of: model.journey?.pickup?.orderID, initial: true) { _, orderID in
             guard orderID != entryOrderID else { return }
@@ -222,14 +168,220 @@ struct PickupArrivalView: View {
         }
         .onDisappear { keepDraft() }
         .alert(pTr("Record that none arrived?"), isPresented: $confirmingNoFill) {
-            Button(pTr("Use zero received")) { entry.disposition = .noFill }
+            Button(pTr("Use zero received")) { changeDisposition(.noFill) }
             Button(pTr("Cancel"), role: .cancel) { }
         } message: {
             Text(pTr("Saving will record zero received. Your typed amounts are kept if you switch back before saving."))
         }
+        .scrollDismissesKeyboard(.interactively)
         .keyboardDoneAction(visible: focused != nil, title: pTr("Done"), identifier: "arrival.keyboardDone") { focused = nil }
         .navigationTitle(pTr("What came home"))
         .disabled(model.saving)
+    }
+
+    private var lineSelection: some View {
+        Section {
+            Picker(pTr("Original order line"), selection: Binding(get: { entry.lineID }, set: chooseLine)) {
+                Text(pTr("Choose a line")).tag(UUID?.none)
+                ForEach(orderLines) { line in
+                    Text(verbatim: arrivalLineLabel(line, in: orderLines)).tag(Optional(line.id))
+                }
+            }
+            .accessibilityFocused($lineFocused)
+            .id("arrival.linePicker")
+            if let line = selectedLine {
+                PickupAmountRow(pTr("Confirmed ordered amount"), pQuantity(line.ordered))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(pTr("Confirmed ordered amount"))
+                    .accessibilityValue(pQuantity(line.ordered))
+            }
+        } header: {
+            if let journey = model.journey, journey.closedAt == nil, journey.basket?.phase == .reportedPlaced {
+                let total = journey.retailerOrderLines.count
+                if total > 0 {
+                    Text(shopFormat("Items checked at pickup · %lld of %lld", Int64(total - outstanding.count), Int64(total)))
+                        .textCase(nil).font(.subheadline.weight(.semibold)).monospacedDigit()
+                        .accessibilityIdentifier("arrival.progress")
+                } else {
+                    Text(pTr("All ordered items were cancelled."))
+                }
+            } else {
+                Text(pTr("Review discrepancies"))
+            }
+        } footer: {
+            Text(pTr("Unchecked lines remain unverified. Received food and confirmed usable food are separate."))
+        }
+    }
+
+    private func deliveryEditor(line: PickupOrderLine, scroll: ScrollViewProxy) -> some View {
+        let saved = model.journey?.pickup.flatMap { pickup in
+            let key = entry.references.key(orderID: pickup.orderID, line: line)
+            return pickup.receipts.first { $0.key == key }
+        }
+        return Section {
+            Picker(pTr("What happened"), selection: Binding(get: { entry.disposition }, set: { next in
+                if next == .noFill && (!entry.received.isEmpty || !entry.usable.isEmpty) {
+                    confirmingNoFill = true
+                } else { changeDisposition(next) }
+            })) {
+                Text(pTr("Received")).tag(ReceiptDisposition.received)
+                Text(pTr("None arrived")).tag(ReceiptDisposition.noFill)
+                Text(pTr("Partial fill")).tag(ReceiptDisposition.partial)
+                Text(pTr("Wrong item")).tag(ReceiptDisposition.wrongItem)
+                Text(pTr("Late arrival")).tag(ReceiptDisposition.late)
+            }
+            if entry.disposition == .noFill {
+                VStack(alignment: .leading, spacing: 6) {
+                    PickupAmountRow(arrivalLineLabel(line, in: orderLines), pTr("Received") + " · " + pQuantity(.zero, unit: line.ordered.unit))
+                        .accessibilityIdentifier("arrival.zeroPreview")
+                    Text(pTr("Usable amount unverified")).font(.subheadline)
+                }
+                if let previousDisposition, saved == nil {
+                    Button {
+                        changeDisposition(previousDisposition)
+                    } label: {
+                        ShopActionLabel(shopText("Undo “None arrived”"), systemImage: "arrow.uturn.backward")
+                    }
+                    .disabled(model.hasPendingSave)
+                }
+            } else {
+                if entry.disposition == .partial {
+                    Text(shopText("Enter just what arrived in this delivery. You can add the rest when it comes."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+                WorkingField(pTr("Actual item name"), onTitleTap: { focused = .item }) {
+                    TextField("", text: $entry.item)
+                        .textFieldStyle(WorkingInputStyle())
+                        .focused($focused, equals: .item)
+                        .submitLabel(.next).onSubmit { focused = .received }
+                }
+                quantityField(pTr("Physical amount received"), text: $entry.received, field: .received)
+                quantityField(pTr("Confirmed usable amount (optional)"), text: $entry.usable, field: .usable)
+                Picker(pTr("Unit"), selection: $entry.unit) {
+                    ForEach(UnitOfMeasure.allCases, id: \.self) { Text(pTr($0.rawValue)).tag($0) }
+                }
+                Toggle(pTr("I checked the identity, units and meal constraints"), isOn: $entry.matched)
+            }
+            DisclosureGroup(pTr("Delivery references (optional)"), isExpanded: $showingReferences) {
+                Text(pTr("Use the receipt number or a label for this part of a split delivery if you have one."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                referenceField(pTr("Receipt or delivery reference"), text: $entry.references.receipt, field: .evidence)
+                referenceField(pTr("Split delivery reference"), text: $entry.references.segment, field: .segment)
+            }.disclosureGroupStyle(LabeledFormDisclosureStyle(identifier: "arrival.references"))
+            DatePicker(pTr("Actual arrival"), selection: $entry.occurred, in: ...model.stockReviewDate)
+            Button(pTr("Save observed arrival")) { save() }.buttonStyle(PrimaryAction())
+                .disabled(model.hasPendingSave || needsAnotherDelivery)
+            if let saved {
+                Text(shopFormat("Saved for this delivery · %@", pQuantity(saved.received)))
+                    .font(.headline).monospacedDigit()
+                    .accessibilityIdentifier("arrival.savedAmount")
+            }
+            if needsAnotherDelivery {
+                Text(pTr("An arrival is already saved for this item. Start another delivery to record more, or review the saved arrival below."))
+            }
+            if let formError { Text(formError).foregroundStyle(Theme.error) }
+            if let next = nextUncheckedLine(after: line) {
+                Button {
+                    chooseLine(next.id)
+                    scroll.scrollTo("arrival.linePicker", anchor: .top)
+                    lineFocused = true
+                } label: {
+                    ShopActionLabel(shopFormat("Check next · %@", arrivalLineLabel(next, in: orderLines)), systemImage: "arrow.right.circle")
+                }
+                .accessibilityIdentifier("arrival.checkNext")
+                .disabled(model.hasPendingSave)
+            }
+            Button {
+                var next = entry.references
+                next.startAnother()
+                entry = ArrivalLineEntry(line: line, references: next, occurred: model.stockReviewDate)
+                previousDisposition = nil
+                formError = nil
+            } label: {
+                ShopActionLabel(pTr("Start another delivery for this item"), systemImage: "shippingbox")
+            }
+            .accessibilityLabel(pTr("Start another delivery for this item"))
+            .disabled(model.hasPendingSave)
+        } header: {
+            Text(verbatim: line.name).marketJournalTitle(.title3)
+        }
+    }
+
+    @ViewBuilder private var savedArrivals: some View {
+        if let pickup = model.journey?.pickup, !pickup.receipts.isEmpty {
+            Section(pTr("Saved arrivals and usable corrections")) {
+                ForEach(pickup.receipts, id: \.key) { receipt in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(receipt.itemName).marketJournalTitle(.title3)
+                        if let line = orderLines.first(where: { $0.id == receipt.key.orderLineID }) {
+                            Text(verbatim: pTr("Original order line") + " · " + arrivalLineLabel(line, in: orderLines))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
+                        Text("\(pTr("Received")): \(pQuantity(receipt.received)) · \(pTr(receipt.disposition.rawValue))")
+                            .font(.headline).monospacedDigit()
+                        if let observation = pickup.usableObservations.last(where: { $0.receipt == receipt.key }) {
+                            Text("\(pTr("Usable")): \(pQuantity(observation.usable))").monospacedDigit()
+                            if !observation.confirmedMatchToOrderLine {
+                                Text(pTr("identityMatchUnconfirmed")).font(.subheadline).foregroundStyle(Theme.warning)
+                            }
+                            if receipt.receivedAt > model.stockReviewDate || observation.confirmedAt > model.stockReviewDate {
+                                Text(pTr("Future-dated evidence is not counted as available food."))
+                            }
+                        } else { Text(pTr("Usable amount unverified")).foregroundStyle(Theme.secondary) }
+                        LabeledContent(pTr("Actual arrival")) {
+                            Text(receipt.receivedAt, format: .dateTime.month().day().year().hour().minute())
+                        }
+                        .font(.subheadline)
+                        DisclosureGroup(pTr("Saved delivery references")) {
+                            LabeledContent(pTr("Receipt or delivery reference"), value: receipt.key.sourceEventID)
+                            LabeledContent(pTr("Split delivery reference"), value: receipt.key.segmentID)
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    NavigationLink {
+                        PickupUsableCorrectionView(model: model, receipt: receipt).id(receipt.key)
+                    } label: {
+                        ShopActionLabel(pTr("Correct usable amount"), systemImage: "pencil")
+                    }
+                    .accessibilityLabel(pTr("Correct usable amount"))
+                    .accessibilityValue(receipt.itemName + " · " + receipt.receivedAt.formatted())
+                }
+            }
+        }
+    }
+
+    private func referenceField(_ title: String, text: Binding<String>, field: Field) -> some View {
+        WorkingField(title, onTitleTap: { focused = field }) {
+            TextField("", text: receiptField(text))
+                .textFieldStyle(WorkingInputStyle())
+                .focused($focused, equals: field)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+        }
+    }
+
+    private func nextUncheckedLine(after line: PickupOrderLine) -> PickupOrderLine? {
+        guard let pickup = model.journey?.pickup,
+              pickup.receipts.contains(where: { $0.key.orderLineID == line.id && $0.receivedAt <= model.stockReviewDate })
+        else { return nil }
+        return outstanding.first
+    }
+
+    private func chooseLine(_ id: UUID?) {
+        guard id != entry.lineID else { return }
+        focused = nil
+        keepDraft()
+        var shared = ArrivalDeliveryReferences()
+        shared.receipt = entry.references.receipt
+        shared.segment = entry.references.segment
+        select(id, references: shared)
+        formError = nil
+    }
+
+    private func changeDisposition(_ disposition: ReceiptDisposition) {
+        guard entry.disposition != disposition else { return }
+        previousDisposition = disposition == .noFill ? entry.disposition : nil
+        entry.disposition = disposition
     }
 
     private func quantityField(_ title: String, text: Binding<String>, field: Field) -> some View {
@@ -268,6 +420,7 @@ struct PickupArrivalView: View {
     private func select(_ id: UUID?, references: ArrivalDeliveryReferences = .init()) {
         let line = orderLines.first { $0.id == id }
         let fresh = ArrivalLineEntry(line: line, references: references, occurred: model.stockReviewDate)
+        previousDisposition = nil
         initialEntry = fresh
         entry = line.flatMap { model.arrivalDrafts.entries[$0.id] } ?? fresh
     }
@@ -283,6 +436,7 @@ struct PickupArrivalView: View {
     }
 
     private func save() {
+        focused = nil
         do {
             guard let line = selectedLine, let pickup = model.journey?.pickup, pickup.orderID == entryOrderID else {
                 throw CocoaError(.validationMissingMandatoryProperty)
@@ -296,15 +450,18 @@ struct PickupArrivalView: View {
                     formError = nil
                     model.arrivalDrafts.entries[line.id] = nil
                     if model.arrivalDrafts.lastEdited == line.id { model.arrivalDrafts.lastEdited = nil }
+                    previousDisposition = nil
                     initialEntry = reviewed
                 }
             }
         } catch { formError = pTr("Choose an order line and check the arrival details.") }
     }
 }
+
 struct PickupOfferView: View {
     @ObservedObject var model: PickupModel
     @State private var editor: OfferEditorSelection?
+    @State private var copiedOfferID: UUID?
     private struct OfferEditorSelection: Identifiable {
         let id = UUID()
         let journey: PickupJourney
@@ -314,29 +471,51 @@ struct PickupOfferView: View {
         WorkingForm {
             PickupSaveStatus(model: model)
             if let journey = model.journey {
-                Section(pTr("Store offer")) {
-                    Button(pTr("New store offer")) {
-                        editor = OfferEditorSelection(journey: journey, original: nil)
-                    }.accessibilityIdentifier("pickup.offer.new").frame(minHeight: 44)
-                        .disabled(model.saving || model.hasPendingSave || (journey.pickup?.orderLines.isEmpty ?? true))
-                    Text(pTr("Open a saved offer to update its pending household preference or retailer response. A new offer creates a separate record."))
+                Section {
+                    if journey.retailerOrderLines.isEmpty {
+                        Text(pTr("All ordered items were cancelled.")).foregroundStyle(Theme.secondary)
+                    } else {
+                        Button {
+                            editor = OfferEditorSelection(journey: journey, original: nil)
+                        } label: {
+                            ShopActionLabel(pTr("New store offer"), systemImage: "tag")
+                        }
+                        .accessibilityLabel(pTr("New store offer"))
+                        .accessibilityIdentifier("pickup.offer.new")
+                        .disabled(model.saving || model.hasPendingSave)
+                    }
+                } footer: {
+                    if !journey.offers.isEmpty && !journey.retailerOrderLines.isEmpty {
+                        Text(pTr("Open a saved offer to update its pending household preference or retailer response. A new offer creates a separate record."))
+                    }
                 }
                 ForEach(journey.offers) { offer in
                     Section {
-                        PickupOfferFacts(offer: offer, journey: journey)
+                        PickupOfferSummary(offer: offer, journey: journey)
+                            .accessibilityElement(children: .contain)
                             .accessibilityIdentifier("pickup.offer.saved.\(offer.id.uuidString)")
-                        Button(pTr("Review or edit saved offer")) {
+                        Button {
                             editor = OfferEditorSelection(journey: journey, original: offer)
-                        }.accessibilityIdentifier("pickup.offer.edit.\(offer.id.uuidString)")
-                            .frame(minHeight: 44).disabled(model.saving || model.hasPendingSave)
+                        } label: {
+                            ShopActionLabel(pTr("Review or edit saved offer"), systemImage: "pencil")
+                        }
+                        .accessibilityLabel(pTr("Review or edit saved offer"))
+                        .accessibilityValue(offer.replacement)
+                        .accessibilityIdentifier("pickup.offer.edit.\(offer.id.uuidString)")
+                        .disabled(model.saving || model.hasPendingSave)
                         if let workspaceID = model.sourceWorkspaceID {
                             ContextualReminderLink(request: .init(target: .offer(workspaceID: workspaceID, journeyID: journey.id, offerID: offer.id),
                                 sourceRevision: journey.revision, sourceSavedAt: journey.savedAt))
                                 .disabled(model.saving || model.hasPendingSave)
                         }
+                        PickupOfferFacts(offer: offer, journey: journey)
                         let copyCurrent = offer.evaluation == nil || (try? PickupOfferEvaluation.isCurrent(offer: offer, journey: journey)) == true
                         if copyCurrent {
-                            Text(pickupOfferRetailerNote(offer)).textSelection(.enabled)
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(shopText("Retailer note")).marketJournalTitle(.title3)
+                                Text(pickupOfferRetailerNote(offer)).textSelection(.enabled)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
                         } else {
                             Text(pTr("Review the changed forecast before previewing or copying its retailer note."))
                         }
@@ -349,10 +528,16 @@ struct PickupOfferView: View {
                                   !model.saving, !model.hasPendingSave,
                                   offer.evaluation == nil || (try? PickupOfferEvaluation.isCurrent(offer: offer, journey: model.journey ?? journey)) == true else { return }
                             UIPasteboard.general.string = note
+                            copiedOfferID = offer.id
                             let copied = PickupOfferAction(id: UUID(), offerID: offer.id, kind: .copied, occurredAt: Date())
                             await model.recordReviewedOfferAction(copied, offer: offer, journeyID: journey.id)
                         } }.accessibilityIdentifier("pickup.offer.copy.\(offer.id.uuidString)")
                             .frame(minHeight: 44).disabled(model.saving || model.hasPendingSave || !copyCurrent)
+                        if copyCurrent, copiedOfferID == offer.id {
+                            Text(shopText("Note copied. Nothing was sent to the store."))
+                                .font(.subheadline.weight(.medium))
+                                .accessibilityIdentifier("pickup.offer.copied.\(offer.id.uuidString)")
+                        }
                     }
                 }
             }
@@ -361,6 +546,7 @@ struct PickupOfferView: View {
         .sheet(item: $editor) { selected in
             NavigationStack { PickupOfferEditorView(model: model, journey: selected.journey, original: selected.original) }
         }
-        .onChange(of: model.selectedID) { _, _ in editor = nil }
+        .onChange(of: model.selectedID) { _, _ in editor = nil; copiedOfferID = nil }
+        .onChange(of: model.journey?.offers) { _, _ in copiedOfferID = nil }
     }
 }

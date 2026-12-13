@@ -1,6 +1,907 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "On receipt · %@ of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On receipt · %@ of %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el recibo · %@ de %@"
+          }
+        }
+      }
+    },
+    "Select up to 50 lines. Skip other lines before previewing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select up to 50 lines. Skip other lines before previewing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecciona hasta 50 líneas. Omite las demás antes de ver la vista previa."
+          }
+        }
+      }
+    },
+    "Check the pack count and unit before previewing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the pack count and unit before previewing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifica el número de paquetes y la unidad antes de ver la vista previa."
+          }
+        }
+      }
+    },
+    "Searches all locations": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searches all locations"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca en todos los lugares"
+          }
+        }
+      }
+    },
+    "Find by food name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find by food name"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar por nombre del alimento"
+          }
+        }
+      }
+    },
+    "This minimum changed while you were editing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This minimum changed while you were editing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este mínimo cambió mientras lo editabas."
+          }
+        }
+      }
+    },
+    "Reload minimum": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload minimum"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a cargar el mínimo"
+          }
+        }
+      }
+    },
+    "Add one": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add one"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sumar uno"
+          }
+        }
+      }
+    },
+    "Subtract one": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtract one"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restar uno"
+          }
+        }
+      }
+    },
+    "Apples": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apples"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manzanas"
+          }
+        }
+      }
+    },
+    "e.g. 2": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. 2"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ej. 2"
+          }
+        }
+      }
+    },
+    "Whole batch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whole batch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lote completo"
+          }
+        }
+      }
+    },
+    "Move only what’s available and leave some in this batch.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move only what’s available and leave some in this batch."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mueve solo lo que esté disponible y deja una parte en este lote."
+          }
+        }
+      }
+    },
+    "Enter more than zero and no more than the recorded amount.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter more than zero and no more than the recorded amount."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe una cantidad mayor que cero, sin superar la cantidad registrada."
+          }
+        }
+      }
+    },
+    "Shorten the reason to continue.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shorten the reason to continue."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acorta el motivo para continuar."
+          }
+        }
+      }
+    },
+    "Available to reserve · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available to reserve · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disponible para reservar · %@"
+          }
+        }
+      }
+    },
+    "Shorten the reservation purpose to continue.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shorten the reservation purpose to continue."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acorta el motivo de la reserva para continuar."
+          }
+        }
+      }
+    },
+    "1 batch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 batch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 lote"
+          }
+        }
+      }
+    },
+    "No matching food here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching food here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay alimentos que coincidan aquí."
+          }
+        }
+      }
+    },
+    "Search all locations": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search all locations"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar en todos los lugares"
+          }
+        }
+      }
+    },
+    "Search food or places": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search food or places"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar alimentos o lugares"
+          }
+        }
+      }
+    },
+    "Clear search": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear search"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar búsqueda"
+          }
+        }
+      }
+    },
+    "Adults with pantry access can see and update this food.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adults with pantry access can see and update this food."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los adultos con acceso a la despensa pueden ver y actualizar estos alimentos."
+          }
+        }
+      }
+    },
+    "Storage details": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage details"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detalles de almacenamiento"
+          }
+        }
+      }
+    },
+    "For this shop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For this shop"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para esta compra"
+          }
+        }
+      }
+    },
+    "%1$lld of %2$lld reviewed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld reviewed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld de %2$lld revisados"
+          }
+        }
+      }
+    },
+    "Add food as you find it on this shelf.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add food as you find it on this shelf."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade los alimentos que encuentres en este estante."
+          }
+        }
+      }
+    },
+    "Choose a shorter shelf name.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a shorter shelf name."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige un nombre más corto para el estante."
+          }
+        }
+      }
+    },
+    "Start an empty count and add food as you find it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start an empty count and add food as you find it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia un recuento vacío y añade los alimentos que encuentres."
+          }
+        }
+      }
+    },
+    "Select up to 64 batches of the same storage type.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select up to 64 batches of the same storage type."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecciona hasta 64 lotes del mismo tipo de almacenamiento."
+          }
+        }
+      }
+    },
+    "Choose a file with one row per batch. You can review the columns before saving.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a file with one row per batch. You can review the columns before saving."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige un archivo con una fila por lote. Puedes revisar las columnas antes de guardar."
+          }
+        }
+      }
+    },
+    "Match the columns": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Match the columns"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asocia las columnas"
+          }
+        }
+      }
+    },
+    "Enter an amount greater than zero, like 2 or 1/2.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an amount greater than zero, like 2 or 1/2."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce una cantidad mayor que cero, como 2 o 1/2."
+          }
+        }
+      }
+    },
+    "Add food to My Pantry before setting a minimum.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add food to My Pantry before setting a minimum."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade alimentos a Mi despensa antes de fijar un mínimo."
+          }
+        }
+      }
+    },
+    "Check now": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check now"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar ahora"
+          }
+        }
+      }
+    },
+    "Fit photo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fit photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar foto"
+          }
+        }
+      }
+    },
+    "Check the date against the package. If you’re unsure, save just the wording.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the date against the package. If you’re unsure, save just the wording."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compara la fecha con el envase. Si tienes dudas, guarda solo el texto."
+          }
+        }
+      }
+    },
+    "Lines selected · %@ of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lines selected · %@ of %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Líneas seleccionadas · %@ de %@"
+          }
+        }
+      }
+    },
+    "Shelf prices and checkout quotes stay out of paid price comparisons. Recording a price leaves Pantry quantities unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shelf prices and checkout quotes stay out of paid price comparisons. Recording a price leaves Pantry quantities unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los precios de estante y las cotizaciones al pagar se excluyen al comparar precios pagados. Registrar un precio no cambia las cantidades de la despensa."
+          }
+        }
+      }
+    },
+    "Save a reviewed receipt to see its total and what you put away.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a reviewed receipt to see its total and what you put away."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda un recibo revisado para ver el total y los alimentos que guardaste."
+          }
+        }
+      }
+    },
+    "Receipt ID": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receipt ID"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ID del recibo"
+          }
+        }
+      }
+    },
+    "Open a saved order or import a final Uber Eats PDF.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a saved order or import a final Uber Eats PDF."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre un pedido guardado o importa el recibo final de Uber Eats en PDF."
+          }
+        }
+      }
+    },
+    "In Receipt history, choose “Remember this product spelling” below a food.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Receipt history, choose “Remember this product spelling” below a food."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En Historial de recibos, elige “Recordar este nombre de producto” debajo de un alimento."
+          }
+        }
+      }
+    },
+    "Use the letters or words as they appear on the printed line.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the letters or words as they appear on the printed line."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa las letras o palabras tal como aparecen en la línea impresa."
+          }
+        }
+      }
+    },
+    "Food %1$@ of %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Food %1$@ of %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alimento %1$@ de %2$@"
+          }
+        }
+      }
+    },
+    "Check food %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check food %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar el alimento %@"
+          }
+        }
+      }
+    },
+    "Name and count your packages before saving.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name and count your packages before saving."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponles nombre a los productos y cuenta los paquetes antes de guardar."
+          }
+        }
+      }
+    },
+    "%1$@ of %2$@ products ready": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ of %2$@ products ready"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ de %2$@ productos listos"
+          }
+        }
+      }
+    },
+    "Check product %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check product %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar el producto %@"
+          }
+        }
+      }
+    },
+    "Hold one barcode in view.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold one barcode in view."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantén un solo código de barras a la vista."
+          }
+        }
+      }
+    },
+    "Search your pantry by name or barcode.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search your pantry by name or barcode."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca en tu despensa por nombre o código de barras."
+          }
+        }
+      }
+    },
+    "Clear product name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear product name"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar nombre del producto"
+          }
+        }
+      }
+    },
+    "Product %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Product %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Producto %@"
+          }
+        }
+      }
+    },
     "Go to package confirmation": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Go to package confirmation"}}, "es": {"stringUnit": {"state": "translated", "value": "Ir a confirmar los paquetes"}}}},
     "Your private pantry stays on this iPhone. Open Household to continue with your account.": {
       "extractionState": "manual",
@@ -5176,7 +6077,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Indica una cantidad o deja el contenido como desconocido."
+            "value": "Indica la cantidad si la sabes."
           }
         }
       }
@@ -7068,13 +7969,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Edit your words"
+            "value": "Edit original text"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Editar lo que dijiste"
+            "value": "Editar el texto original"
           }
         }
       }

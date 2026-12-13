@@ -1,4 +1,5 @@
 import XCTest
+import SQLite3
 import CoreDomain
 import LocalStore
 @testable import RoomInTheCart
@@ -163,6 +164,104 @@ final class PickupOfferReviewTests: XCTestCase {
         XCTAssertNotEqual(refs.key(orderID: order, line: apples), next)
         XCTAssertEqual(ledger.receipts.count, 4)
         XCTAssertTrue(ledger.usableObservations.isEmpty)
+    }
+
+    @MainActor func testSettlementDraftCannotMoveToAnotherPickupOrPrivateSession() async throws {
+        let url = location()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = try await placed(store: ComparisonStore(url: url))
+        let original = try XCTUnwrap(model.journey)
+        let source = try XCTUnwrap(PickupOrderSource(model: model))
+        var draft = PickupSettlementDraft(source: source, date: now)
+        draft.amount = "12.50"
+        draft.evidence = "statement-A"
+        let entry = try draft.entry()
+        XCTAssertEqual(entry.amount, Money(minorUnits: 1250, currency: .usd))
+
+        // Another tab can select a different order before the button's Task starts.
+        for currency in [Currency.usd, .mxn] {
+            let id = UUID()
+            let context = CheckoutContext(storeID: "Other", branchID: "Second", mode: .pickup, slot: "Later",
+                commitmentsID: id, observedAt: now, source: "Reviewed", currency: currency)
+            let price = Money(minorUnits: 700, currency: currency)
+            let line = BasketLine(id: UUID(), name: "Rice", quantity: quantity(1), expectedCost: .exact(price))
+            let started = await model.start(from: [line], shopID: id, context: context)
+            let quoted = await model.setQuote(CheckoutQuote(scope: .wholeCheckout, context: context,
+                pricing: .inclusiveTotal(.exact(price))), cap: nil)
+            let frozen = await model.freeze(), reported = await model.reportPlaced()
+            XCTAssertTrue(started && quoted && frozen && reported)
+            let other = try XCTUnwrap(model.journey)
+            XCTAssertEqual(other.id, id)
+            XCTAssertEqual(other.currency, currency)
+            XCTAssertFalse(source.matches(model))
+            XCTAssertEqual(try draft.entry(), entry, "An inactive editor must not reinterpret a typed amount")
+            let saved = await model.settle(entry, source: source)
+            XCTAssertFalse(saved)
+            XCTAssertEqual(model.journey, other)
+            XCTAssertEqual(source.original(in: model), original)
+            XCTAssertFalse(model.hasPendingSave)
+        }
+
+        let reopened = PickupModel(databaseURL: url, clock: { self.now })
+        await reopened.load()
+        reopened.selectedID = source.journeyID
+        XCTAssertEqual(reopened.sourceWorkspaceID, source.workspaceID)
+        XCTAssertFalse(source.matches(reopened))
+        let stale = await reopened.settle(entry, source: source)
+        XCTAssertFalse(stale)
+        XCTAssertEqual(reopened.journey, original)
+
+        model.selectedID = source.journeyID
+        XCTAssertTrue(source.matches(model))
+        let saved = await model.settle(entry, source: source)
+        XCTAssertTrue(saved)
+        XCTAssertEqual(model.journey?.settlement.entries, [entry])
+        XCTAssertTrue(model.journeys.filter { $0.id != original.id }.allSatisfy { $0.settlement.entries.isEmpty })
+    }
+
+    @MainActor func testOnlyTheCommittedSettlementDraftResetsAfterRetry() async throws {
+        let url = location()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = try await placed(store: ComparisonStore(url: url))
+        let source = try XCTUnwrap(PickupOrderSource(model: model))
+        var draft = PickupSettlementDraft(source: source, date: now)
+        draft.amount = "12.50"
+        draft.evidence = "  statement-A  "
+        let entry = try draft.entry()
+        var unrelated = draft
+        unrelated.entryID = UUID()
+        var edited = draft
+        edited.amount = "12.51"
+
+        var lock: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &lock), SQLITE_OK)
+        defer { sqlite3_close(lock) }
+        XCTAssertEqual(sqlite3_exec(lock, "BEGIN IMMEDIATE", nil, nil, nil), SQLITE_OK)
+        let interrupted = await model.settle(entry, source: source)
+        XCTAssertFalse(interrupted)
+        XCTAssertTrue(model.hasPendingSave)
+        XCTAssertNil(draft.recordedID(in: model))
+        XCTAssertEqual(try draft.entry(), entry)
+        XCTAssertEqual(sqlite3_exec(lock, "ROLLBACK", nil, nil, nil), SQLITE_OK)
+
+        // The model can be retried outside the originating editor.
+        let retried = await model.retrySave()
+        XCTAssertTrue(retried)
+        XCTAssertFalse(model.hasPendingSave)
+        XCTAssertEqual(model.journey?.settlement.entries.first?.evidenceKey, "statement-A")
+        XCTAssertNil(unrelated.recordedID(in: model))
+        XCTAssertNil(edited.recordedID(in: model))
+        let recorded = try XCTUnwrap(draft.recordedID(in: model))
+        XCTAssertTrue(draft.finish(recorded, at: now))
+        XCTAssertFalse(draft.hasDraft)
+        XCTAssertNotEqual(draft.entryID, entry.id)
+        XCTAssertFalse(draft.finish(recorded, at: now))
+        draft.amount = "1.75"
+        draft.evidence = "statement-B"
+        let next = try draft.entry()
+        let saved = await model.settle(next, source: source)
+        XCTAssertTrue(saved)
+        XCTAssertEqual(model.journey?.settlement.entries.map(\.id), [entry.id, next.id])
     }
 
     @MainActor func testFutureChargeDoesNotChangePaidTotalBeforeItsEvidenceDate() async throws {

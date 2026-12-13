@@ -39,15 +39,7 @@ struct ShopperInboxContent: View {
                                         confirmedReturnID = nil; focusedOutcome = nil
                                         lastRequestID = request.id; decisionRequest = request
                                     } label: {
-                                        VStack(alignment: .leading, spacing: 6) {
-                                            Text(request.originalItem).font(.headline)
-                                            if let alias = request.authorAlias { Text(alias).font(.subheadline) }
-                                            if let quantity = request.ownQuantity { Text(quantity) }
-                                            if request.fromPreviousShop == true { Text(ht("From an earlier pickup")) }
-                                            Text(householdTime(request.receivedAt)).font(.caption)
-                                            RequestReadTimeLabel(asOf: model.requestReadTimes.rows[request.id])
-                                        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                            .contentShape(Rectangle())
+                                        requestLabel(request)
                                     }.disabled(model.busy || model.pending != nil)
                                         .accessibilityIdentifier("household.request.\(request.id)")
                                         .accessibilityFocused($focusedRequest, equals: request.id)
@@ -55,7 +47,10 @@ struct ShopperInboxContent: View {
                                         SharedSafetyButton(channel: model.sharedSafetyChannel, fields: SharedMessageField.request(request))
                                     }
                                     if let household { AdultProductReferenceLink(household: household, request: request) }
-                                    Text(shopperRequestStatus(request)).foregroundStyle(Theme.secondary)
+                                    Text(shopperRequestStatus(request))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(request.status == "pending" ? Theme.action : Theme.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
                                         .accessibilityIdentifier("household.request.outcome.\(request.id)")
                                         .accessibilityFocused($focusedOutcome, equals: request.id)
                                 }.accessibilityElement(children: .contain)
@@ -70,12 +65,14 @@ struct ShopperInboxContent: View {
                         if model.nextCursor != nil { Button(ht("Load more requests")) { Task { await model.load(more: true) } }.disabled(model.busy) }
                     }
                     if model.trackingAllowed, model.pending == nil {
-                        NavigationLink(ru("Accepted request changes")) { SharedRequestUndoInboxView(owner: model) }
-                            .accessibilityIdentifier("household.requests.acceptedChanges")
+                        NavigationLink { SharedRequestUndoInboxView(owner: model) } label: {
+                            ShopActionLabel(ru("Accepted request changes"), systemImage: "clock.arrow.circlepath")
+                        }.accessibilityIdentifier("household.requests.acceptedChanges")
                     }
                     if model.canReviewDeferred, model.pending == nil {
-                        NavigationLink(ht("Saved from earlier pickups")) { DeferredRequestsView(model: model) }
-                            .accessibilityIdentifier("household.deferred.open")
+                        NavigationLink { DeferredRequestsView(model: model) } label: {
+                            ShopActionLabel(ht("Saved from earlier pickups"), systemImage: "tray.full")
+                        }.accessibilityIdentifier("household.deferred.open")
                     }
                     Section {
                         Button(ht("Refresh requests")) { Task { await model.load() } }.disabled(model.busy)
@@ -103,6 +100,28 @@ struct ShopperInboxContent: View {
             }
             .onChange(of: model.authorized) { _, allowed in if !allowed { decisionRequest = nil } }
         }
+    }
+
+    private func requestLabel(_ request: OwnRequest) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(verbatim: request.originalItem).font(Theme.editorialFont(.title3)).foregroundStyle(Theme.ink)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.forward").font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.action).accessibilityHidden(true)
+            }
+            if let alias = request.authorAlias {
+                Text(verbatim: alias).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+            }
+            if let quantity = request.ownQuantity { Text(verbatim: quantity).foregroundStyle(Theme.ink) }
+            if request.fromPreviousShop == true { Text(ht("From an earlier pickup")).font(.subheadline) }
+            LabeledContent(ht("Received"), value: householdTime(request.receivedAt))
+                .font(.caption).foregroundStyle(Theme.secondary)
+            RequestReadTimeLabel(asOf: model.requestReadTimes.rows[request.id])
+        }
+        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }
 private struct DeferredRequestsView: View {
@@ -182,8 +201,8 @@ struct HouseholdRequestDecisionView: View {
                         LabeledContent(ht("Pickup"), value: String(selected.shopId.prefix(8)))
                         RequestReadTimeLabel(asOf: model.requestReadTimes.rows[selected.id])
                         if let alias = selected.authorAlias { LabeledContent(ht("Requested by"), value: alias) }
-                        if let quantity = selected.ownQuantity { Text(quantity) }
-                        Text(shopperRequestStatus(selected)).font(.body.weight(.semibold))
+                        if let quantity = selected.ownQuantity { Text(verbatim: quantity).fixedSize(horizontal: false, vertical: true) }
+                        Text(shopperRequestStatus(selected)).font(.body.weight(.semibold)).foregroundStyle(Theme.action)
                         if let household { TripSubstitutionLink(household: household, request: selected) }
                         LabeledContent(ht("Received"), value: householdTime(selected.receivedAt))
                         if let clarification = selected.clarification { Text(clarification) }
@@ -202,8 +221,12 @@ struct HouseholdRequestDecisionView: View {
                                 if model.choice == .add {
                                     HouseholdRequestPackReviewView(model: model)
                                     if let selection = model.packSelection { HouseholdChosenPackSummary(selection: selection) }
-                                    TextField(ht("Pack or item name"), text: $model.lineItem).accessibilityIdentifier("household.decision.item")
-                                        .focused($inputFocus, equals: "item")
+                                    WorkingField(ht("Pack or item name")) {
+                                        TextField(ht("Pack or item name"), text: $model.lineItem, prompt: Text(verbatim: ""))
+                                            .textFieldStyle(WorkingInputStyle())
+                                            .accessibilityIdentifier("household.decision.item")
+                                            .focused($inputFocus, equals: "item")
+                                    }
                                     Stepper(value: $model.packs, in: 1...10_000) {
                                         LabeledContent(ht("Whole packs"), value: model.packs.formatted())
                                     }
@@ -256,7 +279,10 @@ struct HouseholdRequestDecisionView: View {
                                     } else if preview.choice == "undoSameItem" {
                                         Text(requestDuplicateText("Reopen this request for review")).font(.title2)
                                     } else {
-                                        Text(model.choice.title).font(.title2)
+                                        Text(model.choice.title).marketJournalTitle(.title2)
+                                        if preview.choice == "link" || preview.choice == "add" {
+                                            reviewedItem(selected, shop: shop)
+                                        }
                                     }
                                     if let selection = model.packSelection { HouseholdChosenPackSummary(selection: selection) }
                                     VStack(alignment: .leading, spacing: 8) {
@@ -266,6 +292,7 @@ struct HouseholdRequestDecisionView: View {
                                             .accessibilityIdentifier("household.decision.after-total")
                                         if preview.after.status == "overCap" {
                                             HouseholdDecisionFact(ht("Over cap"), value: householdMoney(preview.after.overCapMinor, currency: preview.after.currency))
+                                                .fontWeight(.semibold)
                                                 .accessibilityElement(children: .combine)
                                                 .accessibilityIdentifier("household.decision.over-cap")
                                         }
@@ -365,6 +392,26 @@ struct HouseholdRequestDecisionView: View {
         .task { model.select(request) }
     }
 
+    @ViewBuilder private func reviewedItem(_ request: OwnRequest, shop: ShopperShop) -> some View {
+        let linked = model.choice == .link ? shop.lines.first(where: { $0.id == model.linkedLineID }) : nil
+        let name = linked?.originalItem ?? model.lineItem.trimmingCharacters(in: .whitespacesAndNewlines)
+        if model.packSelection == nil, model.choice == .add || linked != nil {
+            VStack(alignment: .leading, spacing: 6) {
+                if name != request.originalItem {
+                    LabeledContent(requestDuplicateText("Original request"), value: request.originalItem)
+                }
+                LabeledContent(linked == nil ? ht("Pack or item name") : ht("Existing line"), value: name)
+                    .font(.body.weight(.semibold))
+                LabeledContent(ht("Whole packs"), value: (linked?.packs ?? model.packs).formatted())
+                if linked != nil {
+                    Text(ht("Each request keeps its own outcome. Linking a line does not add another pack."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private var reviewButton: some View {
         Button(ht("Review decision")) { Task { await model.review() } }
             .accessibilityIdentifier("household.decision.review")
@@ -396,6 +443,7 @@ struct ShopperDeliverySection: View {
         case .waiting, .needsReview:
             Section(ht("Pending decision")) {
                 Text(ht("The result is not confirmed. Refresh current requests before creating another decision."))
+                    .font(.body.weight(.medium)).foregroundStyle(Theme.warning)
                 if model.delivery == .waiting {
                     Button(ht("Retry the same decision")) { Task { await model.retry() } }
                         .disabled(model.busy || (reachedRetryDeadline != model.retryAfter && Date.now < model.retryAfter))
@@ -424,7 +472,8 @@ struct ShopperDeliverySection: View {
             }
         case .confirmed(let receipt):
             Section {
-                Label(ht("Decision confirmed by the household"), systemImage: "checkmark.circle")
+                Label(ht("Decision confirmed by the household"), systemImage: "checkmark.circle.fill")
+                    .font(.headline).foregroundStyle(Theme.action)
                 if receipt.kind == "request.carry" {
                     Text(ht("Ready for review in this pickup"))
                 } else if receipt.kind != "request.confirmPurchase" {

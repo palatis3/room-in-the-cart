@@ -145,9 +145,15 @@ private struct ReceiptRestockEditor: View {
                 }
             } else if authorized() {
                 Section {
-                    Label(header.merchant, systemImage: "receipt")
-                    Text(dates.storedPurchaseDay(header.purchaseDay, recordedAt: header.date))
-                    Text(restockText("Choose food names for a new shopping need. Set amounts on your list.")).foregroundStyle(Theme.secondary)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(verbatim: header.merchant).marketJournalTitle(.title3)
+                        Text(dates.storedPurchaseDay(header.purchaseDay, recordedAt: header.date))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                        ReceiptPerforation()
+                        Text(restockText("Choose food names for a new shopping need. Set amounts on your list."))
+                            .font(.subheadline)
+                    }
+                    .receiptSlip()
                 }
                 if loading {
                     ProgressView(pantryText("Working…"))
@@ -168,6 +174,7 @@ private struct ReceiptRestockEditor: View {
                         .disabled(applying || ledger.hasPendingSave)
                     if preview.draft != nil {
                         Button(restockText("Add to shopping list")) { Task { await apply(preview) } }
+                            .buttonStyle(PrimaryAction())
                             .disabled(applying || ledger.saving || ledger.hasPendingSave || pickup.saving || pickup.hasPendingSave)
                             .accessibilityIdentifier("receipt.restock.apply")
                     }
@@ -190,7 +197,9 @@ private struct ReceiptRestockEditor: View {
                             guard let target, authorized() else { return }
                             do { preview = try .make(rows: rows, selected: selected, shop: target); problem = nil }
                             catch { problem = restockText("The selection changed. Review the items again.") }
-                        }.disabled(selected.isEmpty || target == nil).accessibilityIdentifier("receipt.restock.review")
+                        }
+                        .buttonStyle(PrimaryAction())
+                        .disabled(selected.isEmpty || target == nil).accessibilityIdentifier("receipt.restock.review")
                     }
                 } else if problem == nil {
                     Text(restockText("This receipt has no food names to add to a shopping list."))

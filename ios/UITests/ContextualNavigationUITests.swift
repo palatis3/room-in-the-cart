@@ -90,15 +90,22 @@ import UIKit
         func verifyComparison() {
             assertText("North Market West")
             assertText("Retailer app")
+            let delta = element("oneChange.difference")
+            reveal(delta)
+            XCTAssertTrue(delta.label.contains("-$4.60") || (delta.value as? String)?.contains("-$4.60") == true, delta.debugDescription)
+            if app.frame.height >= 850 && app.frame.width >= 390 {
+                for total in ["$40.90", "$36.30"] {
+                    let value = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", total)).firstMatch
+                    XCTAssertTrue(value.exists && value.isHittable, "Both estimates should fit alongside the difference.")
+                }
+            }
             assertText("$40.90")
             assertText("$2.90")
             assertText("$36.30")
             assertText("$1.70")
-            let delta = element("oneChange.difference")
-            reveal(delta)
-            XCTAssertTrue(delta.label.contains("-$4.60") || (delta.value as? String)?.contains("-$4.60") == true, delta.debugDescription)
         }
         verifyComparison()
+        capture("Shop - See both retailer previews")
         tap(app.buttons["Cancel preview"])
         tap(element("oneChange.review"))
         tap(element("oneChange.save"))
@@ -108,6 +115,9 @@ import UIKit
         restart()
         XCTAssertTrue(shortcut.label.contains("Review checkout"))
         tap(shortcut)
+        XCTAssertTrue(app.buttons["oneChange.savedReview"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["checkoutReview.prepare"].exists)
+        capture("Shop - Saved comparison before the first grocery")
         tap(element("oneChange.savedReview"))
         verifyComparison()
         capture("S01-reopened-private-change-evidence")
@@ -575,12 +585,34 @@ import UIKit
             tap(element("ledgerCommitFacts"))
             XCTAssertTrue(app.navigationBars["Describe this pickup"].waitForNonExistence(timeout: 8))
         }
+        func enterFacts(_ entries: [(String, String)]) {
+            // A growing editor can expose both a caption and an input with
+            // the same name. Scroll beside the fields and verify the input.
+            let editors = [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]
+            let doneID = "ledgerFactsKeyboardDone"
+            let done = app.buttons[doneID]
+            for (index, entry) in entries.enumerated() {
+                let (id, value) = entry
+                let field = app.descendants(matching: .any).matching(NSPredicate(
+                    format: "identifier == %@ AND elementType IN %@", id, editors)).element
+                revealContent(field, above: done)
+                field.tap()
+                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), id)
+                field.typeText(value)
+                if index == entries.count - 1 {
+                    app.finishKeyboardEntry(field, expected: value, doneID: doneID)
+                } else {
+                    XCTAssertEqual(field.value as? String, value, id)
+                }
+            }
+        }
         openFacts()
-        fill("West Market", into: "ledgerBranch", fieldType: .any, doneID: "ledgerFactsKeyboardDone")
-        fill("2.40", into: "Known fees (USD, unknown if blank)", doneID: "ledgerFactsKeyboardDone")
+        enterFacts([("ledgerBranch", "West Market")])
         enableSwitch("Record a retailer preview")
-        fill("37.20", into: "Retailer total (USD, unknown if blank)", doneID: "ledgerFactsKeyboardDone")
-        fill("West retailer page", into: "ledgerRetailerPreviewSource", fieldType: .any, doneID: "ledgerFactsKeyboardDone")
+        // Keep the keyboard open through the two amounts and their source.
+        enterFacts([("Known fees (USD, unknown if blank)", "2.40"),
+                    ("Retailer total (USD, unknown if blank)", "37.20"),
+                    ("ledgerRetailerPreviewSource", "West retailer page")])
         tap(element("ledgerReviewFacts"))
         assertText("Retailer preview: $37.20")
         saveFacts()
@@ -610,14 +642,14 @@ import UIKit
         shopRoot(); tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
-        let apply = app.buttons["Apply reviewed checkout copy"]
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["checkoutReview.prepare"])
+        let apply = app.buttons["checkoutReview.save"]
         revealContent(apply)
         apply.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let checkout = app.buttons["Review whole checkout"]
         XCTAssertTrue(checkout.waitForExistence(timeout: 8), "Applying the reviewed copy should open the pickup")
         tap(checkout)
-        let done = app.buttons["Done"]
+        let done = app.buttons["pickup.checkout.keyboardDone"]
         enterCheckoutTerms([("Store", "Family market"), ("Branch", "Main branch"),
                             ("Pickup or delivery slot", "Tuesday 5 PM"), ("Source of these prices", "Retailer quote"),
                             ("Spending cap (USD)", "38")], above: done)
@@ -673,9 +705,9 @@ import UIKit
         shopRoot(); tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
-        tap(app.buttons["Apply reviewed checkout copy"]); tap(app.buttons["Review whole checkout"])
-        let done = app.buttons["Done"]
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["checkoutReview.prepare"])
+        tap(app.buttons["checkoutReview.save"]); tap(app.buttons["Review whole checkout"])
+        let done = app.buttons["pickup.checkout.keyboardDone"]
         enterCheckoutTerms([("Store", "Market"), ("Branch", "West branch"),
                             ("Pickup or delivery slot", "Tuesday 5 PM")], above: done)
         replaceRetailerField(app.textFields["Source of these prices"], with: "West checkout", above: done)
@@ -694,10 +726,10 @@ import UIKit
         }
         saveInclusiveTotal("37.20")
         assertText("Saved checkout result")
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"))
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "pickup.checkout.keyboardDone"))
 
         for _ in 0..<4 where !app.textFields["Branch"].isHittable { app.scrollForm(in: scrollableArea(), upward: false) }
-        replaceRetailerField(app.textFields["Branch"], with: "East")
+        replaceRetailerField(app.textFields["Branch"], with: "East", above: done)
         revealContent(save)
         XCTAssertFalse(save.isEnabled)
         tap(app.buttons["Replace pricing after review"])
@@ -714,7 +746,7 @@ import UIKit
         tap(app.buttons["Save reviewed checkout"])
         XCTAssertTrue(app.navigationBars["Review checkout changes"].waitForNonExistence(timeout: 8))
         assertText("Saved checkout result"); assertText("$39.05")
-        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "Done"))
+        XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "pickup.checkout.keyboardDone"))
         openHistoryDisclosure("checkout.earlierQuotes", label: "Earlier checkout quotes")
         assertText("Market · West branch"); assertText("West checkout"); assertText("$37.20")
         capture("S05-original-and-reviewed-replacement-checkout")
@@ -739,9 +771,9 @@ import UIKit
         shopRoot(); tap(element("openPickupList"))
         tap(element("ledgerImport")); fill("1 apples\n1 rice", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
-        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["Continue to checkout review"])
-        tap(app.buttons["Apply reviewed checkout copy"]); tap(app.buttons["Review whole checkout"])
-        let done = app.buttons["Done"]
+        shopRoot(); tap(app.shopToolButton("Review checkout")); tap(app.buttons["checkoutReview.prepare"])
+        tap(app.buttons["checkoutReview.save"]); tap(app.buttons["Review whole checkout"])
+        let done = app.buttons["pickup.checkout.keyboardDone"]
         let terms = [("Store", "Family market"), ("Branch", "Main branch"),
                      ("Pickup or delivery slot", "Tuesday 5 PM"), ("Source of these prices", "Retailer quote"),
                      ("Spending cap (USD)", "38")]
@@ -772,6 +804,7 @@ import UIKit
         tap(element("checkout.weightReview"))
         tap(element("checkout.weightLine")); tap(app.buttons["apples"])
         func enterWeightTerms(rate: String, increment: String, replacing: Bool = false) {
+            let done = app.buttons["Done"]
             let price = app.textFields["checkout.weightRate"]
             let step = app.textFields["checkout.weightIncrement"]
             revealContent(price, above: done)
@@ -846,14 +879,14 @@ import UIKit
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
         shopRoot(); tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"]); tap(app.buttons["Apply reviewed checkout copy"])
+        tap(app.buttons["checkoutReview.prepare"]); tap(app.buttons["checkoutReview.save"])
         tap(app.buttons["Review whole checkout"])
         tap(element("checkout.twoStoreQuotes"))
         XCTAssertTrue(app.navigationBars["Two store trips"].waitForExistence(timeout: 8))
         assertText("Same commitments at both stores")
         capture("Checkout-direct-two-store-quotes")
         backOnce(from: "Two store trips", to: "Whole checkout")
-        let done = app.buttons["Done"]
+        let done = app.buttons["pickup.checkout.keyboardDone"]
         enterCheckoutTerms([("Store", "Family market"), ("Branch", "Main branch"),
                             ("Pickup or delivery slot", "Tuesday 5 PM"), ("Source of these prices", "Retailer preview")],
                            above: done)
@@ -913,7 +946,7 @@ import UIKit
         tap(element("ledgerImport")); fill("2 wraps", into: "ledgerImportText", fieldType: .textView)
         tap(element("ledgerReviewImport")); tap(element("ledgerCommitImport"))
         shopRoot(); tap(app.shopToolButton("Review checkout"))
-        tap(app.buttons["Continue to checkout review"]); tap(app.buttons["Apply reviewed checkout copy"])
+        tap(app.buttons["checkoutReview.prepare"]); tap(app.buttons["checkoutReview.save"])
         tap(app.buttons["Review whole checkout"]); tap(element("checkout.twoStoreQuotes"))
 
         enterQuoteFields([("Commitment name", "Dinner and protected lunch"), ("Required portions", "3")])
@@ -1194,21 +1227,16 @@ import UIKit
             app.typeText(text)
             XCTAssertEqual(field.value as? String, text)
         }
-        let done = app.buttons["Done"]
+        let done = inputBar ?? app.buttons["Done"]
         if done.isHittable { done.tap() }
     }
-    private func fill(_ text: String, into id: String, replacing: Bool = false,
-                      fieldType: XCUIElement.ElementType = .textField, doneID: String? = nil) {
+    private func fill(_ text: String, into id: String, replacing: Bool = false, fieldType: XCUIElement.ElementType = .textField) {
         let field = app.descendants(matching: fieldType).matching(identifier: id).firstMatch
         revealContent(field)
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "The field must have keyboard focus: \(id)")
         if replacing, let old = field.value as? String, old != field.placeholderValue { app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
         app.typeText(text)
-        if let doneID {
-            app.finishKeyboardEntry(field, expected: text, doneID: doneID)
-            return
-        }
         let done = app.buttons.matching(NSPredicate(format: "label == %@", "Done")).firstMatch
         if done.exists && done.isHittable { done.tap() }
     }
