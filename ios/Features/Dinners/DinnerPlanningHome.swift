@@ -235,6 +235,9 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                     pantryIdeas
                     Section {
                         DinnerUpcomingNights(model: model, shop: shop, open: openDinner)
+                        if model.budgetVisible, !model.paid, model.localIdeaWorkspaceID != nil, model.basketPrepAccess() {
+                            costExample
+                        }
                     } header: {
                         weekEntry(shop)
                     }.id(Anchor.week)
@@ -475,6 +478,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         }
         Section {
             startPickupButton
+            if privateRecipeLibrary != nil, model.workspace.shops.isEmpty { costExample }
             if let household { HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.planTogether") }
             if let liveLedger, liveLedger.ready, model.store === liveLedger {
                 RecordsRecoveryLink(accessibilityID: "dinner.recipeFiles", dinnerModel: model)
@@ -675,6 +679,16 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
     private var privateRecipeLibrary: LedgerModel? {
         guard let liveLedger, model.store === liveLedger, model.basketPrepAccess() else { return nil }
         return liveLedger
+    }
+
+    private var costExample: some View {
+        NavigationLink {
+            MembershipDinnerSampleView(household: household)
+        } label: {
+            WorkingRouteLabel(dinnerText("Compare dinner costs"),
+                              detail: dinnerText("Try tacos or soup with sample prices. Your list won’t change."), systemImage: "basket")
+        }
+        .accessibilityIdentifier("dinner.costExample")
     }
 
     private var startPickupButton: some View {

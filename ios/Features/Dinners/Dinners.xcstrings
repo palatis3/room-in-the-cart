@@ -1,6 +1,8 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Compare dinner costs": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Compare dinner costs"}}, "es": {"stringUnit": {"state": "translated", "value": "Comparar costos de cenas"}}}},
+    "Try tacos or soup with sample prices. Your list won’t change.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Try tacos or soup with sample prices. Your list won’t change."}}, "es": {"stringUnit": {"state": "translated", "value": "Prueba tacos o sopa con precios de ejemplo. Tu lista no cambiará."}}}},
     "Already have it? Choose “Use without a measured amount”, then mark it as already at home.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Already have it? Choose “Use without a measured amount”, then mark it as already at home."}}, "es": {"stringUnit": {"state": "translated", "value": "¿Ya lo tienes? Elige «Usar sin medir» y marca que ya lo tienes en casa."}}}},
     "Save before closing or restarting the app.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Save before closing or restarting the app."}}, "es": {"stringUnit": {"state": "translated", "value": "Guarda la receta antes de cerrar o reiniciar la app."}}}},
     "e.g. Bean tacos": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "e.g. Bean tacos"}}, "es": {"stringUnit": {"state": "translated", "value": "Ej. Tacos de frijoles"}}}},
