@@ -87,7 +87,7 @@ import XCTest
         tap(discover)
         tap(bowl)
         let cornID = "60FAD324-EDB2-472A-B387-829051D60103"
-        tap(app.buttons["tonight.match." + cornID])
+        tapVisibleRecipeControl(app.buttons["tonight.match." + cornID])
         tap(app.buttons[corn])
         let evidence = app.staticTexts["pantryMeals.evidence." + cornID]
         reveal(evidence)
@@ -225,24 +225,28 @@ import XCTest
     }
 
     private func confirmVisibleEquipment() {
-        // On iOS 17 an action behind the pinned planning button can report a hit point.
-        // Bring the center into the recipe itself before sending the tap.
         let equipment = app.buttons["pantryMeals.confirmEquipment"]
+        tapVisibleRecipeControl(equipment)
+        XCTAssertTrue(equipment.waitForNonExistence(timeout: 8))
+    }
+
+    private func tapVisibleRecipeControl(_ control: XCUIElement) {
+        // A partially obscured row behind the pinned planning button can report a hit point.
+        // Bring the whole control into the recipe before tapping its center.
         let plan = app.buttons.matching(NSPredicate(format: "identifier IN %@",
             ["pantryMeals.plan", "pantryMeals.planByDate"])).firstMatch
         for _ in 0..<16 {
             let top = app.navigationBars.firstMatch.frame.maxY
             let bottom = plan.exists && plan.isHittable ? plan.frame.minY : app.tabBars.firstMatch.frame.minY
             let visible = CGRect(x: app.frame.minX, y: top, width: app.frame.width, height: bottom - top)
-            if equipment.exists && equipment.isHittable && visible.contains(equipment.frame) {
-                equipment.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-                XCTAssertTrue(equipment.waitForNonExistence(timeout: 8))
+            if control.exists && control.isHittable && visible.contains(control.frame) {
+                control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
                 return
             }
-            let upward = !equipment.exists || equipment.frame.midY > visible.midY
+            let upward = !control.exists || control.frame.midY > visible.midY
             app.scrollForm(in: visible, upward: upward, besideFields: true)
         }
-        XCTFail("Could not reach the equipment check above the planning action.")
+        XCTFail("Could not reach the recipe control above the planning action.")
     }
 
     private func recountUnknownBeans(spanish: Bool) {
