@@ -1552,13 +1552,15 @@ struct LedgerNewShopView: View {
         WorkingForm {
             if dinnerPlanning {
                 Section {
-                    WorkingField(dinnerText("Shopping list name (required)"), onTitleTap: { editingName = true }) {
+                    WorkingField(dinnerText("Shopping list name (required)")) {
                         TextField("", text: $title, prompt: Text(dinnerText("For example, Weekend groceries")).foregroundStyle(Theme.secondary))
                             .submitLabel(.done)
                             .onSubmit { editingName = false }
                             .textFieldStyle(WorkingInputStyle())
                             .focused($editingName).accessibilityIdentifier("ledgerShopName")
                     }
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(TapGesture().onEnded { editingName = true })
                     .disabled(model.saving || model.hasPendingSave)
                 } header: {
                     DinnerSectionTitle(dinnerText("Where should the groceries go?"), symbol: "basket")

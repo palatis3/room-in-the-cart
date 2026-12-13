@@ -614,6 +614,19 @@ import XCTest
         tap(app.tabBars.buttons["Cenas"])
         let addRecipe = app.buttons["dinner.saveFirstRecipe"]
         reveal(addRecipe)
+        // A sliver above the tab bar counts as hittable. OCR needs the entire action in view.
+        let window = app.windows.firstMatch.frame
+        let top = app.navigationBars.firstMatch.frame.maxY
+        let bottom = app.tabBars.firstMatch.frame.minY
+        let visible = CGRect(x: window.minX, y: top, width: window.width, height: bottom - top)
+        for _ in 0..<6 {
+            if visible.contains(addRecipe.frame) { break }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let offset = addRecipe.frame.midY < visible.midY ? visible.height * 0.24 : -visible.height * 0.24
+            start.press(forDuration: 0.08, thenDragTo: start.withOffset(CGVector(dx: 0, dy: offset)),
+                        withVelocity: .slow, thenHoldForDuration: 0)
+        }
+        XCTAssertTrue(visible.contains(addRecipe.frame), "Show the whole recipe shortcut before reading it.")
         let shot = addRecipe.screenshot()
         let attachment = XCTAttachment(screenshot: shot)
         attachment.name = "Guardar una receta at accessibility large"
