@@ -1106,25 +1106,36 @@ struct PantryEntryPresentation: ViewModifier {
             lotToReveal = nil
         }) {
             NavigationStack {
-                Group {
-                    if let value = sheet {
-                        sheetContent(value)
-                    }
-                }
-                // The scan can open a batch and record a use inside this editor.
-                // Only a manual stock edit belongs on the editor's review screen.
-                .navigationDestination(isPresented: Binding(get: {
-                    guard accessAllowed, sheet?.isFoodEditor == true else { return false }
-                    if let pending = model.pending { return pending.consumption == nil }
-                    return model.review != nil
-                }, set: { shown in
-                    if !shown && sheet?.isFoodEditor == true { model.cancelReview() }
-                })) {
-                    PantryReviewView(model: model, accessAllowed: accessAllowed, availabilityNeedsReview: availabilityNeedsReview,
-                                     returnsToFoodEditor: true, recipePreview: recipePreview)
+                if #available(iOS 18, *) {
+                    sheetRoot.navigationDestination(isPresented: reviewingEntry) { entryReview }
+                } else {
+                    // On iOS 17 a push between the two observed forms can spin in layout.
+                    // Present review separately to preserve the draft beneath it.
+                    sheetRoot.sheet(isPresented: reviewingEntry) { NavigationStack { entryReview } }
                 }
             }
         }
+    }
+
+    @ViewBuilder private var sheetRoot: some View {
+        if let value = sheet { sheetContent(value) }
+    }
+
+    // The scan can open a batch and record a use inside this editor.
+    // Only a manual stock edit belongs on the editor's review screen.
+    private var reviewingEntry: Binding<Bool> {
+        Binding(get: {
+            guard accessAllowed, sheet?.isFoodEditor == true else { return false }
+            if let pending = model.pending { return pending.consumption == nil }
+            return model.review != nil
+        }, set: { shown in
+            if !shown && sheet?.isFoodEditor == true { model.cancelReview() }
+        })
+    }
+
+    private var entryReview: some View {
+        PantryReviewView(model: model, accessAllowed: accessAllowed, availabilityNeedsReview: availabilityNeedsReview,
+                         returnsToFoodEditor: true, recipePreview: recipePreview)
     }
 
     @ViewBuilder private func sheetContent(_ value: PantrySheet) -> some View {
