@@ -224,6 +224,27 @@ import XCTest
         recountUnknownBeans(spanish: true)
     }
 
+    private func confirmVisibleEquipment() {
+        // On iOS 17 an action behind the pinned planning button can report a hit point.
+        // Bring the center into the recipe itself before sending the tap.
+        let equipment = app.buttons["pantryMeals.confirmEquipment"]
+        let plan = app.buttons.matching(NSPredicate(format: "identifier IN %@",
+            ["pantryMeals.plan", "pantryMeals.planByDate"])).firstMatch
+        for _ in 0..<16 {
+            let top = app.navigationBars.firstMatch.frame.maxY
+            let bottom = plan.exists && plan.isHittable ? plan.frame.minY : app.tabBars.firstMatch.frame.minY
+            let visible = CGRect(x: app.frame.minX, y: top, width: app.frame.width, height: bottom - top)
+            if equipment.exists && equipment.isHittable && visible.contains(equipment.frame) {
+                equipment.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                XCTAssertTrue(equipment.waitForNonExistence(timeout: 8))
+                return
+            }
+            let upward = !equipment.exists || equipment.frame.midY > visible.midY
+            app.scrollForm(in: visible, upward: upward, besideFields: true)
+        }
+        XCTFail("Could not reach the equipment check above the planning action.")
+    }
+
     private func recountUnknownBeans(spanish: Bool) {
         app.launchArguments = ["--ui-testing", "--reset-test-workspace", "-AppleLanguages", spanish ? "(es-MX)" : "(en)",
                                "-AppleLocale", spanish ? "es_MX" : "en_US"]
@@ -238,8 +259,11 @@ import XCTest
         let bowl = "60FAD324-EDB2-472A-B387-829051D60100"
         tap(app.buttons["pantryMeals.idea." + bowl])
         tap(app.buttons["pantryMeals.confirmMatches"])
-        tap(app.buttons["pantryMeals.confirmEquipment"])
-        tap(app.navigationBars.buttons.firstMatch)
+        confirmVisibleEquipment()
+        // iOS 17 may expose the recipe title as the first navigation button.
+        let back = app.navigationBars.buttons.matching(NSPredicate(format: "identifier == %@ OR label IN %@",
+            "BackButton", spanish ? ["¿Qué puedo preparar?", "Atrás"] : ["What can I make?", "Back"])).firstMatch
+        tap(back)
         let card = app.buttons["pantryMeals.idea." + bowl]
         reveal(card)
         XCTAssertTrue(card.label.contains(spanish ? "1 taza" : "1 cup"), card.label)
@@ -273,7 +297,7 @@ import XCTest
         let state = app.descendants(matching: .any).matching(identifier: "pantryMeals.state." + bowl).firstMatch
         let short = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS[c] %@", "¼", spanish ? "frijoles" : "beans")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: short, object: state)], timeout: 15), .completed)
-        tap(app.navigationBars.buttons.firstMatch)
+        tap(back)
         reveal(card)
         XCTAssertTrue(card.label.contains("¼") && card.label.contains("¾"), card.label)
         XCTAssertTrue(card.label.contains(spanish ? "1 taza" : "1 cup"), card.label)
@@ -384,7 +408,7 @@ import XCTest
         tap(app.buttons["pantry.discoverMeals"])
         tap(bowlCard)
         tap(app.buttons["pantryMeals.confirmMatches"])
-        tap(app.buttons["pantryMeals.confirmEquipment"])
+        confirmVisibleEquipment()
         reveal(shoppingAction)
         XCTAssertEqual(shoppingAction.label, "View what you added")
         capture("Recipe reopens the recorded addition after relaunch")
@@ -396,6 +420,7 @@ import XCTest
         let undone = NSPredicate(format: "label CONTAINS %@", "Addition undone")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: undone, object: saved)], timeout: 10), .completed)
         XCTAssertFalse(undo.exists)
+        XCTAssertTrue(amount.label.hasPrefix("Removed ¼ cup of Corn kernels from "), amount.label)
         tap(app.buttons["dinner.handoff.openList"])
         let coffee = app.fullListCheck(labeled: "Check Coffee")
         reveal(coffee)

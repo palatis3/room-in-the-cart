@@ -6383,6 +6383,7 @@ import XCTest
     func testEnglishMealWeekListAndGridShowDatedProtectedLunch() { verifyDatedMealWeek(spanish: false) }
     func testSpanishMealWeekListAndGridShowDatedProtectedLunch() { verifyDatedMealWeek(spanish: true) }
     func testFreeSingleDinnerSwapReopensItsReplacementAndRestoresTheOriginalOnUndo() {
+        avoidIOS17SnapshotLoggingCrash()
         func reopenDinners() {
             app.terminate()
             launch(reset: false)

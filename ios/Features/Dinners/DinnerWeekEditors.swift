@@ -182,11 +182,19 @@ struct DinnerOccurrenceView: View {
                 cookingLink(meal, shop: shop)
             }
             if let shop = model.shop, model.phaseProvider(shop.id) == .draft {
-                NavigationLink {
-                    DinnerManualAdjustmentView(model: model, meal: meal, editsPlan: true)
-                } label: {
-                    Label(dinnerText("Change day and servings"), systemImage: "calendar.badge.clock")
-                }.disabled(!model.editable).accessibilityIdentifier("dinner.occurrence.editPlan")
+                let label = Label(dinnerText("Change day and servings"), systemImage: "calendar.badge.clock")
+                if #available(iOS 18, *) {
+                    NavigationLink {
+                        DinnerManualAdjustmentView(model: model, meal: meal, editsPlan: true)
+                    } label: { label }
+                    .disabled(!model.editable).accessibilityIdentifier("dinner.occurrence.editPlan")
+                } else {
+                    // Avoid pushing a second observed form during an iOS 17 handoff.
+                    DinnerToolSheetButton(identifier: "dinner.occurrence.editPlan", label: { label }) {
+                        DinnerManualAdjustmentView(model: model, meal: meal, editsPlan: true)
+                            .dinnerAccess(model, keepsOrigin: true)
+                    }.disabled(!model.editable)
+                }
             }
         }
         if model.store === ledger, model.localIdeaWorkspaceID == ledger.sourceWorkspaceID, let shop = model.shop {
