@@ -169,7 +169,7 @@ struct DinnerHomeTonight: View {
     private var listName: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: "list.bullet").accessibilityHidden(true)
-            Text(verbatim: shop.title).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: dinnerListCaption(shop.title)).fixedSize(horizontal: false, vertical: true)
         }
         .font(.subheadline).foregroundStyle(Theme.secondary)
         .accessibilityElement(children: .combine)

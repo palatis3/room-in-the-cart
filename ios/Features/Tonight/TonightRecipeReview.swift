@@ -30,6 +30,7 @@ struct TonightRecipeReview: View {
     @State private var lineReview = FamilyRecipeLineReview()
     let currentIdentity: @MainActor () -> CapturePrivateIdentity?
     var matchSavedRecipe: ((MealTemplate) -> Void)? = nil
+    var canCookSaved: (() -> Bool)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var identity: CapturePrivateIdentity?
     @State private var origin: UUID?
@@ -307,6 +308,16 @@ struct TonightRecipeReview: View {
                 .accessibilityIdentifier("tonight.recipe.returnToMatches")
             }
             SavedDinnerHandoffLink.actions { savedDinnerDestination = $0 }
+            if let canCookSaved, canCookSaved(), ledger.workspace.mealTemplates.first == savedRecipe,
+               savedRecipe.recipeSteps?.isEmpty == false {
+                NavigationLink {
+                    ReusableDinnerCookingEntry(ledger: ledger, recipe: savedRecipe) {
+                        authorized && canCookSaved() && ledger.workspace.mealTemplates.first == savedRecipe
+                    }
+                } label: {
+                    WorkingRouteLabel(recordsText("Cook this recipe"), systemImage: "frying.pan")
+                }.accessibilityIdentifier("tonight.recipe.cookSaved")
+            }
             Button(ledgerText("Done")) { dismiss() }.frame(minHeight: 44)
                 .accessibilityIdentifier("tonight.recipe.done")
         }

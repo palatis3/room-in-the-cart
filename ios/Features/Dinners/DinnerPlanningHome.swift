@@ -373,8 +373,11 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         }
         .sheet(item: $editingRecipe) { editor in
             if let library = privateRecipeLibrary {
-                NavigationStack { DinnerPrivateRecipeEditor(ledger: library, recipe: editor.recipe, pasteEntry: editor.pasteEntry) }
-                    .presentationDetents([.large])
+                NavigationStack {
+                    DinnerPrivateRecipeEditor(ledger: library, recipe: editor.recipe, pasteEntry: editor.pasteEntry,
+                        canCookSaved: { model.store === library && model.basketPrepAccess() })
+                }
+                .presentationDetents([.large])
             }
         }
         .sheet(item: $handoff) { recipe in NavigationStack { SavedDinnerHandoffView(recipe: recipe) } }
@@ -1017,6 +1020,7 @@ private struct DinnerPrivateRecipeEditor: View {
     @ObservedObject var ledger: LedgerModel
     let recipe: MealTemplate?
     var pasteEntry = false
+    var canCookSaved: (() -> Bool)? = nil
     @EnvironmentObject private var access: WorkspaceAccess
     @EnvironmentObject private var household: HouseholdModel
     @Environment(\.guardianChildCoordinator) private var child
@@ -1027,6 +1031,6 @@ private struct DinnerPrivateRecipeEditor: View {
             guard scene == .active, UIApplication.shared.isProtectedDataAvailable,
                   child?.presented != true, household.projection?.grantId == nil else { return nil }
             return CapturePrivateIdentity.current(access: access, household: household)
-        })
+        }, canCookSaved: canCookSaved)
     }
 }

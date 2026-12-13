@@ -313,7 +313,7 @@ struct DinnerOccurrenceView: View {
             ForEach(meal.ingredientContributionIDs, id: \.self) { id in
                 if let source = model.shop?.contributions.first(where: { $0.id == id && $0.removedAt == nil }) {
                     let amount = source.checkedWithoutAmount == true && source.quantity == nil
-                        ? tonightText("Checked by hand · unmeasured") : dinnerQuantity(source.quantity)
+                        ? tonightText("Checked by hand · unmeasured") : dinnerQuantity(source.quantity, named: source.productName)
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Text(verbatim: source.productName).fixedSize()
@@ -486,7 +486,7 @@ struct DinnerManualAdjustmentView: View {
                             Text(groups.first { $0.id == snapshot.groupID }?.name ?? snapshot.group.name)
                             if snapshot.group.isProtected {
                                 Text(dinnerText("Protected group"))
-                                Text(dinnerQuantity(snapshot.protectedQuantity))
+                                Text(dinnerQuantity(snapshot.protectedQuantity, named: snapshot.product))
                             } else {
                                 Text(dinnerText("Resulting amount for this group")).font(.caption).foregroundStyle(Theme.secondary)
                                 TextField(dinnerText("Resulting amount for this group"), text: row.amount)
@@ -822,7 +822,7 @@ struct DinnerReservationView: View {
                 Picker(dinnerText("Existing source"), selection: $parent) {
                     Text(dinnerText("Add a separate grocery need")).tag(UUID?.none)
                     ForEach((model.shop?.contributions ?? []).filter { $0.removedAt == nil && $0.source.canSupplyExistingQuantity }) { source in
-                        Text(dinnerFormat("%@ · %@", source.productName, dinnerQuantity(source.quantity))).tag(Optional(source.id))
+                        Text(dinnerFormat("%@ · %@", source.productName, dinnerQuantity(source.quantity, named: source.productName))).tag(Optional(source.id))
                     }
                 }
                 Text(dinnerText(parent == nil ? "This adds the amount below to the grocery list." : "This sets aside part of the selected grocery amount. Check that it is the same food."))

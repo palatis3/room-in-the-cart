@@ -43,8 +43,9 @@ struct ReusableDinnerCookingEntry: View {
            let noteKey = try? CookingSessionContext.recipeNotesKey(workspace: workspace, actor: actor, templateID: recipe.id,
                 revision: recipe.revision, steps: recipe.recipeSteps ?? []) {
             CookingSessionView(title: recipe.title, steps: recipe.recipeSteps ?? [],
-                ingredients: recipe.ingredients.map {
-                    $0.originalWording ?? [$0.name, $0.quantity.map { dinnerQuantity($0) }].compactMap { $0 }.joined(separator: " · ")
+                ingredients: recipe.ingredients.map { ingredient in
+                    ingredient.originalWording ?? [ingredient.name, ingredient.quantity.map { dinnerQuantity($0, named: ingredient.name) }]
+                        .compactMap { $0 }.joined(separator: " · ")
                 }, legacyNotes: recipe.notes, yieldText: dinnerFormat("Servings: %@", recipe.servings.description),
                 context: .init(key: key, authorize: { identity == actor && ledger.sourceWorkspaceID == workspace }, sourceNoteKey: noteKey)) { EmptyView() }
                 .id(key)

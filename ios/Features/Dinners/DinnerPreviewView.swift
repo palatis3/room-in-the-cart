@@ -83,7 +83,7 @@ struct DinnerPreviewView: View {
             let changed = Set(preview.changedContributionIDs)
             let affected = Set(preview.projectedContributions.filter { changed.contains($0.id) }.map(\.lineID))
             let before = shop.lines.filter { affected.contains($0.id) }.reduce(into: [UUID: String]()) { result, line in
-                result[line.id] = lineAmount(try? shop.quantity(forLineID: line.id), name: line.name)
+                result[line.id] = dinnerQuantity(try? shop.quantity(forLineID: line.id), named: line.name)
             }
             saved = SavedSchedule(identity: identity, reviewID: preview.proposal.id, mealIDs: mealIDs,
                                   lineIDs: affected, before: before)
@@ -187,7 +187,7 @@ struct DinnerPreviewView: View {
                         let sources = shop.contributions(forLineID: line.id)
                         let amount = !sources.isEmpty && sources.allSatisfy(\.isHandCheckedUnmeasuredIngredient)
                             ? dinnerText("No amount specified")
-                            : lineAmount(try? shop.quantity(forLineID: line.id), name: line.name)
+                            : dinnerQuantity(try? shop.quantity(forLineID: line.id), named: line.name)
                         Text(dinnerFormat("After: %@", amount)).fontWeight(.semibold).monospacedDigit()
                     }.accessibilityElement(children: .combine).accessibilityIdentifier("dinner.schedule.line." + line.id.uuidString)
                 }
@@ -337,13 +337,9 @@ struct DinnerPreviewView: View {
         }.accessibilityElement(children: .combine).accessibilityIdentifier("dinnerPreviewMeal-\(meal.id)")
     }
 
-    private func lineAmount(_ quantity: Quantity?, name: String) -> String {
-        quantity?.reviewedGroceryCountLabel(named: name) ?? dinnerQuantity(quantity)
-    }
-
     private func amount(_ source: LedgerContribution) -> String {
         source.isHandCheckedUnmeasuredIngredient ? dinnerText("No amount specified")
-            : lineAmount(source.quantity, name: source.productName)
+            : dinnerQuantity(source.quantity, named: source.productName)
     }
 
     @ViewBuilder private func groceries(_ preview: DinnerPreview, shop: ShoppingLedger) -> some View {
@@ -424,7 +420,7 @@ struct DinnerPreviewView: View {
                 } else if let other = separate.first {
                     Text(dinnerFormat("Amount for this need: %@", amount(source))).monospacedDigit()
                     if separate.count == 1, let existing = try? shop.quantity(forLineID: other.id) {
-                        Text(dinnerFormat("Already on a separate row: %@", lineAmount(existing, name: other.name)))
+                        Text(dinnerFormat("Already on a separate row: %@", dinnerQuantity(existing, named: other.name)))
                     } else {
                         Text(dinnerText("A separate row has the same name."))
                     }
@@ -448,11 +444,11 @@ struct DinnerPreviewView: View {
                 // for other dinners, manual items and food protected within a line.
                 if !members.isEmpty, line != nil || members.count > 1 {
                     if let line {
-                        Text(dinnerFormat("List before: %@", lineAmount(try? shop.quantity(forLineID: line.id), name: line.name)))
+                        Text(dinnerFormat("List before: %@", dinnerQuantity(try? shop.quantity(forLineID: line.id), named: line.name)))
                     }
                     let total = members.allSatisfy(\.isHandCheckedUnmeasuredIngredient)
                         ? dinnerText("No amount specified")
-                        : lineAmount(try? preview.projectedQuantity(forLineID: source.lineID), name: line?.name ?? source.productName)
+                        : dinnerQuantity(try? preview.projectedQuantity(forLineID: source.lineID), named: line?.name ?? source.productName)
                     Text(dinnerFormat("List after: %@", total)).fontWeight(.semibold)
                 }
             }

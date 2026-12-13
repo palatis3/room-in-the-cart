@@ -722,20 +722,18 @@ struct SavedDinnerHandoffView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: row.name).font(.headline)
-                        if let before = row.before, let added = row.added, let after = row.after {
-                            Text(dinnerFormat("Previously %@ · Added %@ · Total at save %@", dinnerQuantity(before), dinnerQuantity(added), dinnerQuantity(after)))
-                        } else { Text(missingAmountLabel(row)) }
+                        Text(row.dinnerAmountSummary(saved: true) ?? missingAmountLabel(row))
                     }
                 }.accessibilityIdentifier("dinner.handoff.amount." + row.id.uuidString)
             } else {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: row.name).font(.headline)
-                    if let before = row.before, let added = row.added, let after = row.after {
+                    if let summary = row.dinnerAmountSummary(saved: false) {
                         if let id = row.lineID {
                             Text(dinnerText(destination?.lines.contains(where: { $0.id == id }) == true ? "Adds to an existing item" : "New shopping item"))
                                 .font(.subheadline).foregroundStyle(Theme.secondary)
                         }
-                        Text(dinnerFormat("Previously %@ · Adding %@ · Total %@", dinnerQuantity(before), dinnerQuantity(added), dinnerQuantity(after)))
+                        Text(summary)
                     } else { Text(missingAmountLabel(row)) }
                 }.accessibilityElement(children: .combine).accessibilityIdentifier("dinner.handoff.amount." + row.id.uuidString)
             }
@@ -826,7 +824,7 @@ struct SavedDinnerHandoffView: View {
             }
         }
         if let after = row.after {
-            Text(groceryReceiptText("This grocery row after adding · %@", groceryReceiptAmount(after)))
+            Text(groceryReceiptText("This grocery row after adding · %@", row.reviewedTotalCountLabel ?? groceryReceiptAmount(after)))
         }
     }
 
@@ -857,12 +855,12 @@ struct SavedDinnerHandoffView: View {
                     Text(groceryReceiptText("Previous addition. Opening this receipt adds nothing."))
                 }
                 if let after = row.after {
-                    Text(groceryReceiptText("Grocery row total at save · %@", groceryReceiptAmount(after)))
+                    Text(groceryReceiptText("Grocery row total at save · %@", row.reviewedTotalCountLabel ?? groceryReceiptAmount(after)))
                 }
                 if let source = shop.contributions.first(where: { $0.id == row.contributionID }),
                    let line = shop.lines.first(where: { $0.id == source.lineID && !$0.isTrashed }),
                    let total = try? shop.quantity(forLineID: line.id) {
-                    Text(groceryReceiptText("Current grocery row total · %@", groceryReceiptAmount(total)))
+                    Text(groceryReceiptText("Current grocery row total · %@", groceryReceiptAmount(total, named: line.name)))
                 }
                 if status == .available {
                     Button(groceryReceiptText("Undo this addition")) {
@@ -995,6 +993,27 @@ func dinnerGroceryOrigin(_ source: LedgerContribution, in shop: ShoppingLedger, 
     return groceryReceiptText("Earlier recipe addition")
 }
 
+extension DinnerGroceryReceipt.Change {
+    // Calculated receipt totals have numeric literals. A zero opening balance and
+    // one unchanged addition make that total exactly the reviewed ingredient.
+    // For any other total, use only a measure recorded on the total itself.
+    var reviewedTotalCountLabel: String? {
+        guard let after, after.unit == .count else { return nil }
+        if let label = after.reviewedGroceryCountLabel(named: name) { return label }
+        guard let before, before.unit == .count, before.amount == .zero, before.originalLiteral == "0",
+              let added, added.unit == .count, added.amount == after.amount,
+              after.originalLiteral == after.amount.description else { return nil }
+        return added.reviewedGroceryCountLabel(named: name)
+    }
+
+    func dinnerAmountSummary(saved: Bool) -> String? {
+        guard let before, let added, let after else { return nil }
+        return dinnerFormat(saved ? "Previously %@ · Added %@ · Total at save %@" : "Previously %@ · Adding %@ · Total %@",
+                            dinnerQuantity(before, named: name), dinnerQuantity(added, named: name),
+                            reviewedTotalCountLabel ?? dinnerQuantity(after))
+    }
+}
+
 func groceryReceiptSourceAmount(_ source: LedgerContribution) -> String {
     guard source.reviewedPackages == nil, let amount = source.quantity else { return source.sourceQuantityLabel }
     return groceryReceiptAmount(amount, named: source.productName)
@@ -1041,14 +1060,14 @@ private struct SavedDinnerGroceryDetail: View {
             if let detail, let shop = ledger.workspace.shops.first(where: { $0.id == shopID }) {
                 Section(dinnerText("Saved addition")) {
                     Text(verbatim: detail.saved.name).font(.headline)
-                    Text(verbatim: dinnerQuantity(detail.saved.added))
+                    Text(verbatim: dinnerQuantity(detail.saved.added, named: detail.saved.name))
                 }
                 Section(shop.title) {
                     if let line = detail.line {
                         Text(verbatim: line.name).font(.headline)
-                        Text(dinnerFormat("Current list total · %@", dinnerQuantity(detail.total)))
+                        Text(dinnerFormat("Current list total · %@", dinnerQuantity(detail.total, named: line.name)))
                         if let source = detail.contribution {
-                            Text(dinnerFormat("Current contribution · %@", dinnerQuantity(source.quantity)))
+                            Text(dinnerFormat("Current contribution · %@", dinnerQuantity(source.quantity, named: source.productName)))
                         } else {
                             Text(dinnerText("The saved contribution is no longer linked to this grocery."))
                         }

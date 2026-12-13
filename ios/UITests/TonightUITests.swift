@@ -537,6 +537,31 @@ import XCTest
         tap(saved)
         XCTAssertEqual(app.textFields["tonight.recipe.title"].value as? String, "Corn and beans")
         tap(app.buttons["Cancel"])
+        XCTAssertTrue(saved.waitForExistence(timeout: 8))
+
+        // Editing only a previously saved measure must count as an unsaved change.
+        tap(saved)
+        tap(amount)
+        amount.typeText(XCUIKeyboardKey.delete.rawValue + "3")
+        dismissRecipeKeyboard()
+        let cancelEdit = app.buttons["tonight.recipe.cancel"]
+        let editBar = app.navigationBars["Edit recipe"]
+        let drag = editBar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        drag.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        XCTAssertTrue(cancelEdit.isHittable)
+        tap(cancelEdit)
+        let discard = app.alerts["Discard changes to this recipe?"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        discard.buttons["Keep editing"].tap()
+        XCTAssertTrue(discard.waitForNonExistence(timeout: 5))
+        reveal(amount)
+        XCTAssertEqual(amount.value as? String, "3")
+        tap(cancelEdit)
+        discard.buttons["Discard changes"].tap()
+        tap(saved)
+        reveal(amount)
+        XCTAssertEqual(amount.value as? String, "1")
+        tap(cancelEdit)
         XCTAssertEqual(app.buttons["dinner.saveFirstRecipe"].label, "Replace Free reusable dinner")
         XCTAssertTrue(saved.exists)
         verifyNoPickupAfterRecipeReview()

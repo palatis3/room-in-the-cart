@@ -1,6 +1,7 @@
 import XCTest
 import CoreDomain
 import LocalStore
+import RecordArchive
 import SQLite3
 @testable import RoomInTheCart
 
@@ -85,6 +86,56 @@ import SQLite3
                 }
             }
         }
+    }
+
+    func testReviewedBreadSlicesCarryThroughDinnerPreviewReceiptAndCooking() throws {
+        let shop = ShoppingLedger(title: "Groceries")
+        let bread = ImportedRecipe.ingredientDraft("2 slices bread")
+        let recipe = MealTemplate(title: "Tomato toast", servings: try Rational(2),
+            ingredients: [bread, ImportedRecipe.ingredientDraft("1 tomato")])
+        let access = DinnerAccessContext(scope: .local(workspaceID: UUID()), actorID: "adult",
+            receiptOwner: String(repeating: "a", count: 64), shopID: shop.id, assignedShopperID: "adult",
+            canPlan: true, canReadBudget: false, hasPaidTools: false, roleRevision: 0,
+            verifiedAt: now, validUntil: now.addingTimeInterval(30))
+        var data = LedgerWorkspace(shops: [shop], mealTemplates: [recipe], selectedShopID: shop.id)
+        let review = try SavedDinnerReview(recipe: recipe, action: .planTonight, workspace: data,
+            access: access, phase: .draft, at: now)
+        let preview = try XCTUnwrap(review.receipt.changes.first { $0.id == bread.id })
+        XCTAssertEqual(preview.dinnerAmountSummary(saved: false),
+                       dinnerFormat("Previously %@ · Adding %@ · Total %@", dinnerQuantity(q(0)), "2 slices", "2 slices"))
+        try review.apply(to: &data, access: access, phase: .draft, at: now)
+        let saved = try XCTUnwrap(data.shops.first)
+        let receipt = try XCTUnwrap(saved.revisions.last?.savedDinnerReceipt)
+        let added = try XCTUnwrap(receipt.changes.first { $0.id == bread.id })
+        XCTAssertEqual(added.dinnerAmountSummary(saved: true),
+                       dinnerFormat("Previously %@ · Added %@ · Total at save %@", dinnerQuantity(q(0)), "2 slices", "2 slices"))
+        let meal = try XCTUnwrap(saved.mealOccurrences.first)
+        let contribution = try XCTUnwrap(saved.contributions.first { $0.id == added.contributionID })
+        XCTAssertEqual(dinnerQuantity(contribution.quantity, named: contribution.productName), "2 slices")
+        let page = try DinnerCookingPage(original: meal, shop: saved, planning: data.dinnerPlanning)
+        XCTAssertEqual(page.ingredients.first?.label, "bread · 2 slices")
+
+        // A new addition can prove its own measure, but a running total with a
+        // separate opening balance must not inherit the last addition's wording.
+        let more = try SavedDinnerReview(recipe: recipe, action: .groceries([bread.id]), workspace: data,
+            access: access, phase: .draft, at: now)
+        let combined = try XCTUnwrap(more.receipt.changes.first)
+        XCTAssertEqual(combined.before?.amount, q(2).amount)
+        XCTAssertNil(combined.reviewedTotalCountLabel)
+        XCTAssertEqual(combined.dinnerAmountSummary(saved: false),
+                       dinnerFormat("Previously %@ · Adding %@ · Total %@", "2 slices", "2 slices", dinnerQuantity(q(4))))
+    }
+
+    func testDinnerCountWordingRequiresMatchingQuantityAndIngredient() throws {
+        let spanish = Quantity(amount: try Rational(2), unit: .count, originalLiteral: "2 rebanadas de pan")
+        XCTAssertEqual(dinnerQuantity(spanish, named: "pan"), "2 rebanadas")
+        XCTAssertEqual(dinnerQuantity(spanish, named: "queso"), dinnerQuantity(spanish))
+        let stale = Quantity(amount: .one, unit: .count, originalLiteral: "2 slices bread")
+        XCTAssertEqual(dinnerQuantity(stale, named: "bread"), dinnerQuantity(stale))
+        XCTAssertEqual(dinnerQuantity(q(2), named: "bread"), dinnerQuantity(q(2)))
+        XCTAssertEqual(dinnerQuantity(nil, named: "bread"), dinnerText("Quantity unresolved"))
+        let scaled = DinnerCookingPage.Ingredient(name: "bread", amount: q(1), group: "Lunch", protected: true)
+        XCTAssertEqual(scaled.label, ["bread", dinnerQuantity(q(1)), "Lunch", ledgerText("Protected")].joined(separator: " · "))
     }
 
     func testGroceryReviewShowsOnlyTheCountMeasurePresentInItsSource() throws {

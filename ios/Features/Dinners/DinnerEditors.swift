@@ -492,7 +492,7 @@ struct DinnerTemplateEditor: View {
                     ForEach(entered) { row in
                         let home = row.checkedWithoutAmount && atHome[row.id] == row.name
                         let amount = row.checkedWithoutAmount ? dinnerText("No amount specified") :
-                            dinnerQuantity(try? row.reviewedQuantity())
+                            dinnerQuantity(try? row.reviewedQuantity(), named: row.name)
                         VStack(alignment: .leading, spacing: 4) {
                             GroceryNameAndAmount(name: row.name, amount: amount)
                             if home {
@@ -545,7 +545,8 @@ struct DinnerTemplateEditor: View {
                         .marketJournalTitle(.title3)
                         .accessibilityIdentifier("dinner.manual.groceryResult")
                     ForEach(groceries) { item in
-                        let amount = item.isHandCheckedUnmeasuredIngredient ? dinnerText("No amount specified") : dinnerQuantity(item.quantity)
+                        let amount = item.isHandCheckedUnmeasuredIngredient ? dinnerText("No amount specified")
+                            : dinnerQuantity(item.quantity, named: item.productName)
                         GroceryNameAndAmount(name: item.productName, amount: amount)
                             .accessibilityElement(children: .combine)
                     }
