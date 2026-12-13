@@ -1863,7 +1863,8 @@ struct LedgerFactsView: View {
                         } else {
                             input(ledgerFormat("Retailer total (%@, unknown if blank)", basis.currency.rawValue),
                                   text: $retailerTotal, field: .retailerTotal)
-                            input(ledgerText("Source of the retailer preview"), text: $retailerSource, field: .retailerSource)
+                            input(ledgerText("Source of the retailer preview"), text: $retailerSource,
+                                  field: .retailerSource, identifier: "ledgerRetailerPreviewSource")
                             DatePicker(ledgerText("When this preview was shown"), selection: $retailerDate)
                                 .environment(\.timeZone, TimeZone(identifier: basis.timeZoneIdentifier) ?? .current)
                             input(ledgerText("Included charges, separated by commas"), text: $includedCharges, field: .includedCharges)
