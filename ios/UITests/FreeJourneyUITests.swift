@@ -6528,7 +6528,7 @@ import XCTest
         drag.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
         XCTAssertTrue(cancelRepeat.isHittable, "The swipe must preserve the edited week.")
         tap(cancelRepeat)
-        let keepEditing = app.buttons["Keep editing"]
+        let keepEditing = app.alerts["Discard changes to this week?"].buttons["Keep editing"]
         XCTAssertTrue(keepEditing.waitForExistence(timeout: 5))
         keepEditing.tap()
         XCTAssertTrue(keepEditing.waitForNonExistence(timeout: 5))

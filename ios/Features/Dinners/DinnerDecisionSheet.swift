@@ -62,8 +62,8 @@ private struct DinnerDecisionContent<Decision: View>: View {
         .onPreferenceChange(DinnerRepeatEditsVisible.self) { hasRepeatEdits = $0 }
         .onPreferenceChange(DinnerManualPreviewVisible.self) { showingManualPreview = $0 }
         .interactiveDismissDisabled(hasEdits || model.busy)
-        .confirmationDialog(dinnerText(hasRepeatEdits ? "Discard changes to this week?" : "Discard this dinner?"),
-                            isPresented: $confirmDiscard, titleVisibility: .visible) {
+        .alert(dinnerText(hasRepeatEdits ? "Discard changes to this week?" : "Discard this dinner?"),
+               isPresented: $confirmDiscard) {
             Button(dinnerText(hasRepeatEdits ? "Discard changes" : "Discard dinner"), role: .destructive, action: close)
             Button(dinnerText("Keep editing"), role: .cancel) {}
         }
