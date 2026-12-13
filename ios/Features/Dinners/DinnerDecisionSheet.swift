@@ -24,6 +24,11 @@ struct DinnerManualEditsVisible: PreferenceKey {
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
+struct DinnerRepeatEditsVisible: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 struct DinnerManualPreviewVisible: PreferenceKey {
     static let defaultValue = false
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
@@ -40,7 +45,9 @@ private struct DinnerDecisionContent<Decision: View>: View {
     @State private var showingReceipt = false
     @State private var showingManualPreview = false
     @State private var hasManualEdits = false
+    @State private var hasRepeatEdits = false
     @State private var confirmDiscard = false
+    private var hasEdits: Bool { hasManualEdits || hasRepeatEdits }
     let close: () -> Void
     @ViewBuilder let decision: () -> Decision
     var body: some View {
@@ -52,10 +59,12 @@ private struct DinnerDecisionContent<Decision: View>: View {
             }
         }
         .onPreferenceChange(DinnerManualEditsVisible.self) { hasManualEdits = $0 }
+        .onPreferenceChange(DinnerRepeatEditsVisible.self) { hasRepeatEdits = $0 }
         .onPreferenceChange(DinnerManualPreviewVisible.self) { showingManualPreview = $0 }
-        .interactiveDismissDisabled(hasManualEdits || model.busy)
-        .confirmationDialog(dinnerText("Discard this dinner?"), isPresented: $confirmDiscard, titleVisibility: .visible) {
-            Button(dinnerText("Discard dinner"), role: .destructive, action: close)
+        .interactiveDismissDisabled(hasEdits || model.busy)
+        .confirmationDialog(dinnerText(hasRepeatEdits ? "Discard changes to this week?" : "Discard this dinner?"),
+                            isPresented: $confirmDiscard, titleVisibility: .visible) {
+            Button(dinnerText(hasRepeatEdits ? "Discard changes" : "Discard dinner"), role: .destructive, action: close)
             Button(dinnerText("Keep editing"), role: .cancel) {}
         }
         .onPreferenceChange(DinnerScheduleReceiptVisible.self) { showingReceipt = $0 }
@@ -72,7 +81,7 @@ private struct DinnerDecisionContent<Decision: View>: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button(dinnerText("Cancel")) {
                     guard !model.busy else { return }
-                    if hasManualEdits { confirmDiscard = true } else { close() }
+                    if hasEdits { confirmDiscard = true } else { close() }
                 }.disabled(model.busy).accessibilityIdentifier("dinnerDecisionCancel")
             }
         }

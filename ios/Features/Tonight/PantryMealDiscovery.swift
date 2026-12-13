@@ -191,6 +191,81 @@ struct MealIngredientLine: View {
     }
 }
 
+enum MealReadingAnchor: Hashable {
+    case summary, step(Int)
+}
+
+/// Both reading routes use the same jump targets and respect the system's motion preference.
+struct MealReadingActions: View {
+    let recipe: MealTemplate
+    let showsBookmark: Bool
+    let hasSteps: Bool
+    let scroll: ScrollViewProxy
+    let identifier: String
+    let focusFirstStep: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let layout = typeSize > .large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        layout {
+            if showsBookmark { CatalogRecipeBookmarkButton(recipe: recipe) }
+            if hasSteps {
+                Button {
+                    if reduceMotion { scroll.scrollTo(MealReadingAnchor.step(0), anchor: .top) }
+                    else { withAnimation { scroll.scrollTo(MealReadingAnchor.step(0), anchor: .top) } }
+                    if UIAccessibility.isVoiceOverRunning {
+                        Task { @MainActor in await Task.yield(); focusFirstStep() }
+                    }
+                } label: {
+                    Text(pantryMealText("View cooking steps"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.action)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }.buttonStyle(.borderless).accessibilityIdentifier(identifier)
+            }
+        }
+    }
+}
+
+struct MealReturnToRecipe: View {
+    let scroll: ScrollViewProxy
+    let complete: Bool
+    let focusTitle: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Button {
+                if reduceMotion { scroll.scrollTo(MealReadingAnchor.summary, anchor: .top) }
+                else { withAnimation { scroll.scrollTo(MealReadingAnchor.summary, anchor: .top) } }
+                if UIAccessibility.isVoiceOverRunning {
+                    Task { @MainActor in await Task.yield(); focusTitle() }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.up").accessibilityHidden(true)
+                    Text(pantryMealText("Back to recipe summary"))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .multilineTextAlignment(.leading).contentShape(Rectangle())
+            }.buttonStyle(.borderless)
+                .accessibilityIdentifier("pantryMeals.backToSummary")
+            if complete {
+                Text(pantryMealText("These checkmarks reset when you leave the recipe."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
 struct MealMethodHeading: View {
     let total: Int
     let checked: Int
@@ -201,15 +276,17 @@ struct MealMethodHeading: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(pantryMealText("Method")).marketJournalTitle(.title3)
                 if total > 0 {
-                    Text(verbatim: checked == 0 ? pantryMealText("Tap each step as you go.") :
-                            mealFormat("Steps checked · %1$lld of %2$lld", Int64(checked), Int64(total)))
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                    Text(verbatim: checked == total ? pantryMealText("All steps checked. Enjoy!") :
+                         checked == 0 ? pantryMealText("Tap each step as you go.") :
+                         mealFormat("Steps checked · %1$lld of %2$lld", Int64(checked), Int64(total)))
+                        .font(.subheadline).foregroundStyle(checked == total ? Theme.action : Theme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 0)
-            if total > 0 && !typeSize.isAccessibilitySize {
-                DinnerPear(.cook, size: 52, acknowledgement: checked)
+            if total > 0 {
+                DinnerPear(checked == total ? .checked : .cook, size: typeSize.isAccessibilitySize ? 40 : 52,
+                           acknowledgement: checked)
             }
         }.textCase(nil).accessibilityElement(children: .combine)
     }
@@ -352,11 +429,10 @@ struct PantryMealIdeaDetail<Memory: View>: View {
     let inspectFood: (TonightMealModel.Food) -> Void
     let recount: (InventoryLot, MealIngredient) -> Void
     @ViewBuilder let memory: (MealIngredient) -> Memory
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.verticalSizeClass) private var heightClass
     @AccessibilityFocusState private var focusedStep: Int?
     @AccessibilityFocusState private var summaryFocused: Bool
-    private enum Anchor: Hashable { case summary, step(Int) }
+    @AccessibilityFocusState private var titleFocused: Bool
     @EnvironmentObject private var pickup: PickupModel
     @EnvironmentObject private var ledger: LedgerModel
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -395,6 +471,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .accessibilityAddTraits(.isHeader).accessibilityIdentifier("pantryMeals.detail." + recipe.id.uuidString)
+                                    .accessibilityFocused($titleFocused)
                                 MealFacts(recipe: recipe)
                                 if pantryMealHasPhoto(recipe, bundled: bundled) {
                                     MealPhoto(height: current.map(equipmentIsNext) == true ? 88 : 132)
@@ -417,8 +494,9 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                     Text(pantryMealText("This recipe lists the main ingredients. Check the labels on your packages for your saved food restrictions before cooking."))
                                         .font(.subheadline).foregroundStyle(Theme.secondary)
                                 }
-                                readingActions(scroll)
-                            }.padding(.vertical, 4).id(Anchor.summary)
+                                MealReadingActions(recipe: recipe, showsBookmark: bundled, hasSteps: !instructions.isEmpty,
+                                                   scroll: scroll, identifier: "pantryMeals.viewMethod") { focusedStep = 0 }
+                            }.padding(.vertical, 4).id(MealReadingAnchor.summary)
                             if let lot = model.selectedLot, let use = current?.review.projectedUse(from: lot) {
                                 LabeledContent(tonightText("Would use from this batch"), value: mealBatchQuantity(use.used))
                                 LabeledContent(tonightText("Unreserved amount left afterward"), value: mealBatchQuantity(use.remaining))
@@ -439,7 +517,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                 Text(pantryMealText("Set up My Pantry to check what’s available for this meal."))
                             }
                         }
-                        method
+                        method(scroll)
                         if let current { pantryEvidence(current) }
                         if current != nil, let actionIssue {
                             if actionIssue == .paidAccessRequired {
@@ -538,31 +616,6 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                 NavigationLink(pantryMealText("Plan this dinner")) {
                     SavedDinnerHandoffView(recipe: recipe, isCatalog: true)
                 }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantryMeals.planByDate")
-            }
-        }
-    }
-
-    private func readingActions(_ scroll: ScrollViewProxy) -> some View {
-        let layout = typeSize > .large
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
-        return layout {
-            if bundled { CatalogRecipeBookmarkButton(recipe: recipe) }
-            if !instructions.isEmpty {
-                Button {
-                    if reduceMotion { scroll.scrollTo(Anchor.step(0), anchor: .top) }
-                    else { withAnimation { scroll.scrollTo(Anchor.step(0), anchor: .top) } }
-                    if UIAccessibility.isVoiceOverRunning {
-                        Task { await Task.yield(); focusedStep = 0 }
-                    }
-                } label: {
-                    Text(pantryMealText("View cooking steps"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.action)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(minHeight: 44).contentShape(Rectangle())
-                }.buttonStyle(.borderless).accessibilityIdentifier("pantryMeals.viewMethod")
             }
         }
     }
@@ -862,15 +915,16 @@ struct PantryMealIdeaDetail<Memory: View>: View {
         }
     }
 
-    @ViewBuilder private var method: some View {
+    @ViewBuilder private func method(_ scroll: ScrollViewProxy) -> some View {
         Section {
             if !instructions.isEmpty {
                 ForEach(Array(instructions.enumerated()), id: \.offset) { i, instruction in
                     MealInstructionRow(index: i, instruction: instruction, checked: $checkedSteps)
-                        .id(Anchor.step(i))
+                        .id(MealReadingAnchor.step(i))
                         .accessibilityFocused($focusedStep, equals: i)
                         .accessibilityIdentifier("pantryMeals.step." + String(i))
                 }
+                MealReturnToRecipe(scroll: scroll, complete: checkedSteps.count == instructions.count) { titleFocused = true }
             } else { Text(pantryMealText("No cooking steps saved.")) }
         } header: {
             MealMethodHeading(total: instructions.count, checked: checkedSteps.count)
@@ -893,7 +947,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
         Task { @MainActor in
             await Task.yield()
             guard !refreshing, idea != nil else { return }
-            scroll.scrollTo(Anchor.summary, anchor: .top)
+            scroll.scrollTo(MealReadingAnchor.summary, anchor: .top)
             if UIAccessibility.isVoiceOverRunning { summaryFocused = true }
         }
     }

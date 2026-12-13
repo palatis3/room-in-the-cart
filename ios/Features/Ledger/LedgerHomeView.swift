@@ -1553,7 +1553,9 @@ struct LedgerNewShopView: View {
             if dinnerPlanning {
                 Section {
                     WorkingField(dinnerText("Shopping list name (required)"), onTitleTap: { editingName = true }) {
-                        TextField("", text: $title, prompt: Text(dinnerText("For example, Weekend groceries")), axis: .vertical)
+                        TextField("", text: $title, prompt: Text(dinnerText("For example, Weekend groceries")).foregroundStyle(Theme.secondary))
+                            .submitLabel(.done)
+                            .onSubmit { editingName = false }
                             .textFieldStyle(WorkingInputStyle())
                             .focused($editingName).accessibilityIdentifier("ledgerShopName")
                     }
@@ -1566,11 +1568,11 @@ struct LedgerNewShopView: View {
                 }
             } else {
                 WorkingField(namingShoppingList ? dinnerText("Shopping list name (required)") : ledgerText("Pickup name (required)")) {
-                TextField(namingShoppingList ? dinnerText("Shopping list name (required)") : ledgerText("Pickup name"), text: $title, prompt: Text(verbatim: "—"), axis: .vertical)
-                    .focused($editingName).accessibilityIdentifier("ledgerShopName")
-            }.contentShape(Rectangle())
-                .simultaneousGesture(TapGesture().onEnded { editingName = true })
-                .disabled(model.saving || model.hasPendingSave)
+                    TextField(namingShoppingList ? dinnerText("Shopping list name (required)") : ledgerText("Pickup name"), text: $title, prompt: Text(verbatim: "—"), axis: .vertical)
+                        .focused($editingName).accessibilityIdentifier("ledgerShopName")
+                }.contentShape(Rectangle())
+                    .simultaneousGesture(TapGesture().onEnded { editingName = true })
+                    .disabled(model.saving || model.hasPendingSave)
             }
             if let currencyList {
                 Text(shelfFormat("List currency · %@", currencyList.currency.rawValue))

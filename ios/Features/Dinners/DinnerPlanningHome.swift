@@ -374,6 +374,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         .sheet(item: $editingRecipe) { editor in
             if let library = privateRecipeLibrary {
                 NavigationStack { DinnerPrivateRecipeEditor(ledger: library, recipe: editor.recipe, pasteEntry: editor.pasteEntry) }
+                    .presentationDetents([.large])
             }
         }
         .sheet(item: $handoff) { recipe in NavigationStack { SavedDinnerHandoffView(recipe: recipe) } }
@@ -703,6 +704,7 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
         }
         .buttonStyle(DinnerPress())
         .accessibilityLabel(pantryText("What can I make?"))
+        .accessibilityInputLabels([Text(pantryText("What can I make?")), Text(dinnerText("Find dinner ideas"))])
         .accessibilityHint(discoveryHint)
         .accessibilityIdentifier("dinner.tonight")
     }
@@ -791,7 +793,7 @@ private struct DinnerFirstListPicker: View {
                 WorkingForm {
                     Section {
                         ForEach(ledger.workspace.shops) { shop in
-                            Button(shop.title) {
+                            Button(dinnerDestinationLabel(shop, in: ledger.workspace)) {
                                 Task {
                                     await ledger.selectShop(shop.id, authorize: canChooseList,
                                         onSelected: { id in continueWithList(id); dismiss() })

@@ -355,7 +355,7 @@ private struct ServeScheduleRows: View {
 
     var body: some View {
         if let first = sequence.first {
-            Label(dinnerFormat("Start cooking at %@", time(first.start)), systemImage: "timer")
+            Label(dinnerFormat("Start cooking · %@", time(first.start)), systemImage: "timer")
                 .font(.headline).foregroundStyle(Theme.action).listRowBackground(DinnerTint.lavender)
             if first.start < schedule.earliestStart {
                 Label(dinnerPlanFormat("This sequence needs %lld more minutes than you have.", Int64(ceil(schedule.earliestStart.timeIntervalSince(first.start) / 60))),

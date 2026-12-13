@@ -1,6 +1,57 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Back to recipe summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to recipe summary"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver al resumen de la receta"
+          }
+        }
+      }
+    },
+    "All steps checked. Enjoy!": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All steps checked. Enjoy!"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los pasos marcados. ¡Buen provecho!"
+          }
+        }
+      }
+    },
+    "These checkmarks reset when you leave the recipe.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These checkmarks reset when you leave the recipe."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las marcas se borran cuando sales de la receta."
+          }
+        }
+      }
+    },
     "Title or ingredient": {
       "extractionState": "manual",
       "localizations": {

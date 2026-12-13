@@ -1,6 +1,14 @@
 import SwiftUI
 import CoreDomain
 
+extension DinnerRepeatChoice {
+    func hasEdits(included: Bool, servingsText: String?) -> Bool {
+        guard included, day == candidate.targetDay else { return true }
+        guard let servingsText, servingsText != amountText(servings) else { return false }
+        return (try? DinnerEntry.rational(servingsText)) != servings
+    }
+}
+
 struct DinnerRepeatWeekView: View {
     @Environment(\.locale) private var locale
     @ObservedObject var model: DinnerFeatureModel
@@ -34,8 +42,11 @@ struct DinnerRepeatWeekView: View {
     @FocusState private var editingServings: RepeatWeek.Source?
 
     private var hasEdits: Bool {
-        selected.count != choices.count || !portions.isEmpty || !ingredientAmounts.isEmpty ||
-            !staples.isEmpty || !stapleAmounts.isEmpty || choices.contains { $0.day != $0.candidate.targetDay }
+        // Ingredient and staple amounts only apply while servings differ or
+        // a staple choice is active. Restoring either leaves its cached fields inert.
+        !staples.isEmpty || choices.contains {
+            $0.hasEdits(included: selected.contains($0.id), servingsText: portions[$0.id])
+        }
     }
 
     private var zone: TimeZone {
@@ -84,6 +95,7 @@ struct DinnerRepeatWeekView: View {
         .navigationTitle(dinnerText("Repeat last week"))
         .environment(\.timeZone, zone)
         .dinnerAccess(model)
+        .preference(key: DinnerRepeatEditsVisible.self, value: hasEdits)
         .scrollDismissesKeyboard(.interactively)
         .keyboardDoneAction(visible: editingServings != nil, title: dinnerText("Done")) { editingServings = nil }
         .alert(dinnerText("Discard changes to this week?"), isPresented: Binding(
@@ -185,8 +197,12 @@ struct DinnerRepeatWeekView: View {
                             }), in: bounds, displayedComponents: .date)
                         }
                         LabeledContent(dinnerText("Servings")) {
-                            TextField(dinnerText("Servings"), text: Binding(get: { portions[id] ?? amountText(meal.servings) },
-                                                                        set: { portions[id] = $0; confirmedAmounts.remove(id) }))
+                            TextField(dinnerText("Servings"), text: Binding(
+                                get: { portions[id] ?? amountText(meal.servings) },
+                                set: { value in
+                                    portions[id] = value == amountText(meal.servings) ? nil : value
+                                    confirmedAmounts.remove(id)
+                                }))
                                 .multilineTextAlignment(.trailing).keyboardType(.numbersAndPunctuation)
                                 .focused($editingServings, equals: id)
                                 .accessibilityIdentifier("repeatWeek.servings." + id.shopID.uuidString + "." + id.occurrenceID.uuidString)

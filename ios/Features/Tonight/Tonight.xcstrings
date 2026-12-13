@@ -375,6 +375,23 @@
         }
       }
     },
+    "Discard changes to this recipe?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard changes to this recipe?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Descartar los cambios de esta receta?"
+          }
+        }
+      }
+    },
     "Discard this unsaved recipe?": {
       "extractionState": "manual",
       "localizations": {

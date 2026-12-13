@@ -502,17 +502,17 @@ struct DinnerPreviewView: View {
             cancelButton
         }
         Section {
-            Button(dinnerText("Save proposal on this device")) {
+            Button(dinnerText("Save as draft")) {
                 Task {
                     guard let shop = model.shop, current(preview, in: shop), model.editable else { return }
                     _ = await model.savePreviewAsProposal()
                 }
             }.disabled(!model.editable || preview.proposal.isIsolatedPreview)
-                .accessibilityHint(dinnerText("The preview closes when you quit the app. Save a proposal to keep a copy on this device without changing dinner or groceries."))
+                .accessibilityHint(dinnerText("Find this draft in Saved dinner proposals on this device. Your plan and groceries stay the same."))
                 .accessibilityIdentifier("dinner.preview.saveProposal")
         } footer: {
             if !preview.proposal.isIsolatedPreview && model.editable {
-                Text(dinnerText("The preview closes when you quit the app. Save a proposal to keep a copy on this device without changing dinner or groceries."))
+                Text(dinnerText("Find this draft in Saved dinner proposals on this device. Your plan and groceries stay the same."))
                     .accessibilityIdentifier("dinner.preview.keepCopy")
             } else {
                 Text(dinnerText("A proposal leaves dinners and groceries unchanged. Nothing is sent."))

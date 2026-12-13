@@ -13,6 +13,36 @@ private struct BatchWeekReview {
     let evidence: BatchWeekEvidence
 }
 
+/// Cooking can supply later dates. Reheating and missing-session warnings
+/// only apply to portions that still need a batch on this particular day.
+enum BatchCookingDayAction: Equatable {
+    case cook(Int), reheat(Int), noSession, none
+
+    init(day: Int, offsets: [Int], diners: Int, lunches: Int, covered: Int?) {
+        guard offsets.count == 2, offsets[0] < offsets[1] else { self = .none; return }
+        if let session = offsets.firstIndex(of: day) {
+            self = .cook(session)
+        } else if lunches > 0 || covered.map({ diners > $0 }) == true {
+            self = offsets.lastIndex(where: { $0 <= day }).map(Self.reheat) ?? .noSession
+        } else {
+            self = .none
+        }
+    }
+
+    @MainActor @ViewBuilder func label(recipe: (Int) -> String?) -> some View {
+        switch self {
+        case .cook(let index):
+            if let name = recipe(index) { Label(dinnerFormat("Cook: %@", name), systemImage: "frying.pan") }
+        case .reheat(let index):
+            if let name = recipe(index) { Label(dinnerFormat("Reheat: %@", name), systemImage: "microwave") }
+        case .noSession:
+            Text(dinnerText("No cooking session yet")).font(.subheadline).foregroundStyle(Theme.warning)
+        case .none:
+            EmptyView()
+        }
+    }
+}
+
 struct BatchCookingWeekView: View {
     @ObservedObject var model: DinnerFeatureModel
     @EnvironmentObject private var pickup: PickupModel
@@ -146,6 +176,7 @@ struct BatchCookingWeekView: View {
 
     @ViewBuilder private func portionInputs(_ weekDays: [MealDay]) -> some View {
         let current = try? model.currentMeals(pickup: pickup)
+        let backed = try? portionCoverage(days: weekDays).covered
         Section {
             Text(dinnerText("Choose the same number of dinner portions for all seven days. You can adjust each day below."))
                 .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -155,22 +186,21 @@ struct BatchCookingWeekView: View {
             }
             .disabled(diners.allSatisfy { $0 == nightlyPortions })
             .accessibilityIdentifier("dinner.batch.useForWeek")
+            if backed == nil {
+                Text(dinnerText("Refresh the pantry to check current portion coverage."))
+                    .font(.subheadline).foregroundStyle(Theme.warning)
+            }
         } header: {
             DinnerSectionTitle(dinnerText("Eating days"), symbol: "calendar")
         }
         ForEach(weekDays.indices, id: \.self) { i in
             let day = weekDays[i]
             Section {
-                if offsets[0] < offsets[1] {
-                    if let j = offsets.lastIndex(where: { $0 <= i }),
-                       let recipe = model.state.acceptedDinners.first(where: { $0.id == recipes[j] }) {
-                        Label(dinnerFormat(offsets[j] == i ? "Cook: %@" : "Reheat: %@", recipe.template.title),
-                              systemImage: offsets[j] == i ? "frying.pan" : "microwave")
-                            .font(.subheadline.weight(.semibold))
-                    } else if i < offsets[0], diners[i] + lunches[i] > 0 {
-                        Text(dinnerText("No cooking session yet")).font(.subheadline).foregroundStyle(Theme.warning)
+                BatchCookingDayAction(day: i, offsets: offsets, diners: diners[i], lunches: lunches[i], covered: backed?[i])
+                    .label { index in
+                        model.state.acceptedDinners.first { $0.id == recipes[index] }?.template.title
                     }
-                }
+                    .font(.subheadline.weight(.semibold))
                 if let current {
                     DinnerNightContext(day: day, current: current, away: model.state.weekNotes.contains {
                         $0.shopID == editor.shopID && $0.kind == .away && $0.day.hasSameCivilDate(as: day)
@@ -194,10 +224,11 @@ struct BatchCookingWeekView: View {
         return Set(records.filter { $0.draft.ledgerID == model.localIdeaWorkspaceID && occurrences.contains($0.draft.meal.id) }.map { $0.draft.id })
     }
 
-    private func evidence(days: [MealDay], excluding cookIDs: Set<UUID> = []) throws -> BatchWeekEvidence {
+    private func portionCoverage(days: [MealDay], excluding cookIDs: Set<UUID> = []) throws
+        -> (context: PantryPackStockReview.Context?, covered: [Int]) {
         guard authorized, days.count == 7, model.store === pickup.recoveryLedger, pickup.ready,
               !pickup.hasPendingSave, !pickup.saving else { throw DinnerPlanningError.forbidden }
-        guard let context = try pickup.pantryReviewContext() else { return .init(basis: nil, covered: Array(repeating: 0, count: 7)) }
+        guard let context = try pickup.pantryReviewContext() else { return (nil, Array(repeating: 0, count: 7)) }
         let snapshot = context.snapshot
         let covered = Dictionary(uniqueKeysWithValues: snapshot.availability.reservations.map { ($0.id, $0) })
         var byDay = Array(repeating: 0, count: 7)
@@ -210,8 +241,13 @@ struct BatchCookingWeekView: View {
             // Only whole portions of this fully backed, date-specific dinner can displace diners.
             byDay[i] = min(100, byDay[i] + Int(min(100, amount.amount.numerator / amount.amount.denominator)))
         }
-        let canonical = try DinnerPantrySupply.build(context: context, shopID: editor.shopID)
-        return .init(basis: canonical.basis, covered: byDay)
+        return (context, byDay)
+    }
+
+    private func evidence(days: [MealDay], excluding cookIDs: Set<UUID> = []) throws -> BatchWeekEvidence {
+        let coverage = try portionCoverage(days: days, excluding: cookIDs)
+        let canonical = try coverage.context.map { try DinnerPantrySupply.build(context: $0, shopID: editor.shopID) }
+        return .init(basis: canonical?.basis, covered: coverage.covered)
     }
 
     private func prepare() {
@@ -385,12 +421,11 @@ private struct BatchWeekResult: View {
                     if let day = try? week.date(i) {
                         VStack(alignment: .leading) {
                             Text(dinnerDay(day)).font(.headline)
-                            if let j = week.sessionIndex(on: i),
-                               week.sessions[j].offset == i || week.days[i].diners > week.days[i].covered || week.days[i].lunches > 0 {
-                                let cooking = week.sessions[j].offset == i
-                                Label(dinnerFormat(cooking ? "Cook: %@" : "Reheat: %@", meals[j].template.title),
-                                      systemImage: cooking ? "frying.pan" : "microwave").foregroundStyle(Theme.action)
-                            }
+                            let portions = week.days[i]
+                            BatchCookingDayAction(day: i, offsets: week.sessions.map(\.offset), diners: portions.diners,
+                                                  lunches: portions.lunches, covered: portions.covered)
+                                .label { meals[$0].template.title }
+                                .foregroundStyle(Theme.action)
                             Text(dinnerFormat("Dinner portions: %d", week.days[i].diners))
                             Text(dinnerFormat("Promised lunch portions: %d", week.days[i].lunches))
                             if let coverage = status?.covered, coverage[i] > 0 {

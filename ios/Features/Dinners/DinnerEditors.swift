@@ -733,7 +733,7 @@ struct DinnerTemplateFields<Night: View>: View {
     var body: some View {
         Section {
             DinnerNamedInput(title: dinnerText("Dinner name"), activate: { focus.wrappedValue = "title" }) {
-                TextField(dinnerText("Dinner name"), text: $draft.title, prompt: Text(dinnerText("For example, bean tacos")))
+                TextField(dinnerText("Dinner name"), text: $draft.title, prompt: Text(dinnerText("For example, bean tacos")).foregroundStyle(Theme.secondary))
                     .focused(focus, equals: "title")
                     .submitLabel(.next)
                     .onSubmit { focus.wrappedValue = "servings" }
@@ -743,7 +743,7 @@ struct DinnerTemplateFields<Night: View>: View {
                 Text(dinnerText("Enter a dinner name.")).foregroundStyle(Theme.error).accessibilityIdentifier("dinner.manual.nameError")
             }
             DinnerNamedInput(title: dinnerText("Total servings"), activate: { focus.wrappedValue = "servings" }) {
-                TextField(dinnerText("Total servings"), text: $draft.servings, prompt: Text(dinnerText("For example, 2")))
+                TextField(dinnerText("Total servings"), text: $draft.servings, prompt: Text(dinnerText("For example, 2")).foregroundStyle(Theme.secondary))
                     .focused(focus, equals: "servings")
                     .submitLabel(.done).onSubmit { focus.wrappedValue = nil }
                     .accessibilityIdentifier("ledgerDinnerServings")
@@ -758,7 +758,7 @@ struct DinnerTemplateFields<Night: View>: View {
         night()
         if !manual { recipeDetails }
         Section {
-            Text(dinnerText(manual ? "Leave this blank to plan just the dinner. For an ingredient you won’t measure, turn on “Use without a measured amount”." : "Enter exact amounts or leave them unresolved. Count means individual units, not packs."))
+            Text(dinnerText(manual ? "Skip this section for dinner only. To add an ingredient, enter an amount or choose “Use without a measured amount”." : "Enter exact amounts or leave them unresolved. Count means individual units, not packs."))
                 .font(.subheadline).foregroundStyle(Theme.secondary)
             ForEach(draft.ingredients) { ingredient in
                 ingredientRow(ingredient)
@@ -768,7 +768,7 @@ struct DinnerTemplateFields<Night: View>: View {
                 draft.ingredients.append(added)
                 newIngredient = added.id
             } label: {
-                Label(dinnerText("Add ingredient"), systemImage: "plus")
+                Label(dinnerText(draft.ingredients.isEmpty ? "Add ingredient" : "Add another ingredient"), systemImage: "plus")
                     .font(.body.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
@@ -847,6 +847,12 @@ struct DinnerTemplateFields<Night: View>: View {
                 .toggleStyle(LabeledRowToggleStyle())
                 .accessibilityLabel(ingredient.name.isEmpty ? tonightText("Use without a measured amount") :
                     ingredient.name + ", " + tonightText("Use without a measured amount"))
+            if offersAtHome, !ingredient.checkedWithoutAmount, ingredient.amount.isEmpty,
+               !ingredient.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(dinnerText("Already have it? Choose “Use without a measured amount”, then mark it as already at home."))
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if offersAtHome, ingredient.checkedWithoutAmount,
                !ingredient.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Toggle(dinnerText("I have this at home. Leave it off this shopping list."), isOn: Binding(
@@ -876,7 +882,7 @@ struct DinnerTemplateFields<Night: View>: View {
                 }
                 .buttonStyle(.borderless).foregroundStyle(Theme.error)
                 .accessibilityIdentifier(prefix + "remove")
-                .accessibilityHint(Text(verbatim: ingredient.name))
+                .accessibilityValue(Text(verbatim: ingredient.name))
             }
         }.padding(.vertical, 6)
         .id(ingredient.id)

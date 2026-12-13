@@ -2,6 +2,19 @@ import SwiftUI
 import CoreDomain
 import RecordArchive
 
+/// Show a pasted ordinal just once beside the review's own step number.
+/// Keep the source, decimal measurements and nonmatching numbers intact.
+func dinnerStepBody(_ instruction: String, number: Int) -> String {
+    for prefix in ["\(number).", "\(number))"] {
+        guard instruction.hasPrefix(prefix) else { continue }
+        let suffix = instruction.dropFirst(prefix.count)
+        guard suffix.first?.isWhitespace == true else { continue }
+        let body = suffix.drop(while: { $0.isWhitespace })
+        if !body.isEmpty { return String(body) }
+    }
+    return instruction
+}
+
 /// Explicitly approves numeric facts from a source. The original imported text
 /// remains in Records; this saves the existing Free reusable dinner slot.
 struct TonightRecipeReview: View {
@@ -48,7 +61,9 @@ struct TonightRecipeReview: View {
     @FocusState private var focusedInput: String?
     @State private var busy = false
     @State private var confirmDiscard = false
-    private struct Ingredient: Identifiable {
+    @State private var initialDraft: RecipeDraft?
+
+    private struct Ingredient: Identifiable, Equatable {
         var id = UUID()
         var name = ""
         var amount = ""
@@ -69,14 +84,34 @@ struct TonightRecipeReview: View {
             return quantity
         }
     }
+
+    /// Compare the actual form values, including an unfinished amount like "1/".
+    /// Review, validation and keyboard state alone never change the draft.
+    private struct RecipeDraft: Equatable {
+        let title, servings, minutes, instructions: String
+        let ingredients: [Ingredient]
+        let details, appliances, brands: String
+        let detailsReviewed, appliancesReviewed, brandsReviewed: Bool
+        let effort: MealEffort?
+    }
+
+    private var draft: RecipeDraft {
+        RecipeDraft(title: title, servings: servings, minutes: minutes, instructions: sourceInstructions,
+                    ingredients: ingredients, details: details, appliances: appliances, brands: brands,
+                    detailsReviewed: detailsReviewed, appliancesReviewed: appliancesReviewed,
+                    brandsReviewed: brandsReviewed, effort: effort)
+    }
+
     private var authorized: Bool {
         identity != nil && currentIdentity() == identity && ledger.sourceWorkspaceID == origin
     }
     private var isNewManualRecipe: Bool { source == nil && template == nil && !pasteEntry }
+    private var editingExistingRecipe: Bool { template != nil || source != nil }
 
     private var hasUnsavedRecipe: Bool {
         guard savedRecipe == nil, authorized else { return false }
         if pasteEntry { return !sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if let initialDraft { return draft != initialDraft }
         guard isNewManualRecipe else { return false }
         func hasText(_ text: String) -> Bool { text.contains { !$0.isWhitespace } }
         return [title, servings, minutes, sourceInstructions].contains(where: hasText)
@@ -193,10 +228,12 @@ struct TonightRecipeReview: View {
         }.navigationTitle(screenTitle)
             .navigationBarTitleDisplayMode(.inline)
             .privacySensitive()
-            .interactiveDismissDisabled(hasUnsavedRecipe || ((isNewManualRecipe || pasteEntry) && busy))
-            .alert(tonightText("Discard this unsaved recipe?"), isPresented: $confirmDiscard) {
+            .interactiveDismissDisabled(hasUnsavedRecipe || busy)
+            .alert(tonightText(editingExistingRecipe ? "Discard changes to this recipe?" : "Discard this unsaved recipe?"),
+                   isPresented: $confirmDiscard) {
                 Button(tonightText("Keep editing"), role: .cancel) {}
-                Button(tonightText("Discard recipe"), role: .destructive) { dismiss() }
+                Button(editingExistingRecipe ? dinnerText("Discard changes") : tonightText("Discard recipe"),
+                       role: .destructive) { dismiss() }
             }
             .toolbar {
                 if savedRecipe == nil || !authorized {
@@ -209,6 +246,10 @@ struct TonightRecipeReview: View {
             }
             .onAppear {
                 guard identity == nil else { return }
+                // Capture the prefilled values once. Parsing an import again would generate new row IDs.
+                defer {
+                    if editingExistingRecipe || startsWithExample { initialDraft = draft }
+                }
                 identity = currentIdentity(); origin = ledger.sourceWorkspaceID; original = ledger.workspace
                 title = template?.title ?? source?.recipe.title ?? ""
                 if let template {
@@ -389,14 +430,16 @@ struct TonightRecipeReview: View {
             }
             if isNewManualRecipe {
                 HStack(spacing: 10) {
-                    Text(tonightText("Review the recipe, then save it on this iPhone. Closing the editor or restarting the app clears unsaved entries."))
+                    Text(typeSize.isAccessibilitySize ? dinnerText("Save before closing or restarting the app.") :
+                         tonightText("Review the recipe, then save it on this iPhone. Closing the editor or restarting the app clears unsaved entries."))
                         .font(.subheadline).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("tonight.recipe.saveNotice")
                     if !typeSize.isAccessibilitySize { DinnerPear(.book, size: 64) }
                 }.dinnerPaper().listRowInsets(EdgeInsets())
             }
             WorkingField(ledgerText("Dinner title")) {
-                TextField(ledgerText("Dinner title"), text: $title, prompt: Text(verbatim: ""))
+                TextField(ledgerText("Dinner title"), text: $title,
+                          prompt: Text(dinnerText("e.g. Bean tacos")).foregroundStyle(Theme.secondary))
                     .focused($focusedInput, equals: "title")
                     .submitLabel(.next)
                     .onSubmit { advance(to: "servings", using: scroll) }
@@ -407,7 +450,8 @@ struct TonightRecipeReview: View {
             .id("title")
             inputIssue("title")
             WorkingField(tonightText("Servings (required)")) {
-                TextField(ledgerText("Servings"), text: $servings, prompt: Text(verbatim: ""))
+                TextField(ledgerText("Servings"), text: $servings,
+                          prompt: Text(dinnerText("e.g. 2")).foregroundStyle(Theme.secondary))
                     .keyboardType(.numbersAndPunctuation)
                     .focused($focusedInput, equals: "servings")
                     .submitLabel(.next)
@@ -663,7 +707,7 @@ struct TonightRecipeReview: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(verbatim: (index + 1).formatted() + ".").fontWeight(.semibold)
                         .foregroundStyle(Theme.action).monospacedDigit()
-                    Text(verbatim: step.instruction)
+                    Text(verbatim: dinnerStepBody(step.instruction, number: index + 1))
                 }
             }
         }.fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)

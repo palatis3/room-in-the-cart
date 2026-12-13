@@ -52,7 +52,8 @@ struct PrivateRecipeSearchField: View {
             if !typeSize.isAccessibilitySize {
                 Image(systemName: "magnifyingglass").foregroundStyle(Theme.action).accessibilityHidden(true)
             }
-            TextField(pantryMealText("Title or ingredient"), text: $query)
+            let title = pantryMealText("Title or ingredient")
+            TextField(title, text: $query, prompt: Text(verbatim: title).foregroundStyle(Theme.secondary))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
@@ -71,6 +72,8 @@ struct PrivateRecipeSearchField: View {
                 .accessibilityIdentifier(identifier + ".clear")
             }
         }
+        .padding(.leading, 12).padding(.trailing, query.isEmpty ? 12 : 0)
+        .modifier(WorkingInputBorder(isFocused: focused))
         .privacySensitive()
     }
 }

@@ -26,6 +26,11 @@ private struct BookmarkScope: Equatable {
               let adult = CapturePrivateIdentity.current(access: access, household: household) else { return nil }
         return BookmarkScope(adult: adult, workspace: workspace, generation: access.generation)
     }
+
+    func bookmarks(for origin: BookmarkScope) -> [CatalogRecipeBookmark] {
+        guard scope == origin else { return [] }
+        return ledger.workspace.catalogRecipeBookmarks.filter { $0.owner == origin.adult.mealFeedbackOwner }
+    }
 }
 
 struct CatalogRecipeBookmarkButton: View {
@@ -69,6 +74,7 @@ struct CatalogRecipeBookmarkButton: View {
                         .contentShape(Rectangle())
                     }.buttonStyle(.borderless)
                         .accessibilityAddTraits(saved ? [.isSelected] : [])
+                        .accessibilityValue(Text(verbatim: recipe.title))
                         .accessibilityHint(saved ? bookmarkText("Remove this idea from Bookmarked ideas.") : bookmarkText("Keep the original recipe privately without planning a dinner or using your Free recipe slot."))
                         .accessibilityIdentifier("dinner.bookmark." + recipe.id.uuidString)
                         .disabled(saving || access.ledger.saving || access.ledger.hasPendingSave)
@@ -115,13 +121,24 @@ struct CatalogRecipeBookmarkButton: View {
 
 struct SavedCatalogRecipesLink: View {
     private var access = BookmarkAccess()
+
+    private func detail(_ count: Int) -> String {
+        switch count {
+        case 0: bookmarkText("Keep dinner ideas here for later.")
+        case 1: bookmarkText("1 dinner idea saved privately")
+        default: String(format: bookmarkText("%lld dinner ideas saved privately"), locale: .current, Int64(count))
+        }
+    }
+
     var body: some View {
         if let origin = access.scope {
+            let count = access.ledger.saving || access.ledger.hasPendingSave ? 0 : access.bookmarks(for: origin).count
             NavigationLink {
                 SavedCatalogRecipesView(origin: origin)
             } label: {
-                WorkingRouteLabel(bookmarkText("Bookmarked ideas"), detail: bookmarkText("Original recipes kept privately, without using your Free recipe slot."), systemImage: "bookmark")
-            }.accessibilityIdentifier("dinner.savedRecipes")
+                WorkingRouteLabel(bookmarkText("Bookmarked ideas"), detail: detail(count),
+                                  systemImage: count > 0 ? "bookmark.fill" : "bookmark")
+            }.privacySensitive().accessibilityIdentifier("dinner.savedRecipes")
         }
     }
 }
@@ -139,7 +156,7 @@ private struct SavedCatalogRecipesView: View {
     var body: some View {
         Group {
             if access.scope == origin {
-                let rows = access.ledger.workspace.catalogRecipeBookmarks.filter { $0.owner == origin.adult.mealFeedbackOwner }
+                let rows = access.bookmarks(for: origin)
                 let visible = rows.filter { reference in
                     query.isEmpty || reference.recipe(in: DinnerPatternCatalog.readableEditions, workspace: access.ledger.workspace)?
                         .matchesRecipeSearch(query) == true
@@ -253,6 +270,8 @@ struct SavedCatalogRecipeDetail: View {
     @EnvironmentObject private var ledger: LedgerModel
     @State private var planning = false
     @State private var checkedSteps = Set<Int>()
+    @AccessibilityFocusState private var focusedStep: Int?
+    @AccessibilityFocusState private var titleFocused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var heightClass
 
@@ -263,12 +282,19 @@ struct SavedCatalogRecipeDetail: View {
     }
 
     var body: some View {
+        ScrollViewReader { scroll in
+            recipeContent(scroll)
+        }
+    }
+
+    private func recipeContent(_ scroll: ScrollViewProxy) -> some View {
         let preferences = MealEligibilityPolicy.evaluate(profile: ledger.workspace.dinnerPlanning.privateMealPreferences, template: recipe)
         let steps = recipe.recipeSteps ?? []
-        JournalList(sectionSpacing: 14) {
+        return JournalList(sectionSpacing: 14) {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(verbatim: recipe.title).marketJournalTitle(.title).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityFocused($titleFocused)
                     MealFacts(recipe: recipe)
                     if pantryMealHasPhoto(recipe, bundled: currentEdition) {
                         MealPhoto(height: 132)
@@ -279,8 +305,9 @@ struct SavedCatalogRecipeDetail: View {
                     } else {
                         PantryMealStatusView(idea: idea)
                     }
-                    CatalogRecipeBookmarkButton(recipe: recipe)
-                }
+                    MealReadingActions(recipe: recipe, showsBookmark: true, hasSteps: !steps.isEmpty,
+                                       scroll: scroll, identifier: "dinner.bookmark.viewMethod") { focusedStep = 0 }
+                }.id(MealReadingAnchor.summary)
                 if idea != nil {
                     Button(bookmarkText("Review pantry amounts"), action: checkPantry)
                         .frame(minHeight: 44)
@@ -296,7 +323,12 @@ struct SavedCatalogRecipeDetail: View {
             Section {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                     MealInstructionRow(index: index, instruction: step.instruction, checked: $checkedSteps)
+                        .id(MealReadingAnchor.step(index))
+                        .accessibilityFocused($focusedStep, equals: index)
                         .accessibilityIdentifier("dinner.bookmark.step." + String(index))
+                }
+                if !steps.isEmpty {
+                    MealReturnToRecipe(scroll: scroll, complete: checkedSteps.count == steps.count) { titleFocused = true }
                 }
             } header: {
                 MealMethodHeading(total: steps.count, checked: checkedSteps.count)
