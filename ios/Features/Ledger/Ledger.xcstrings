@@ -722,7 +722,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añadir y abrir lista"
+            "value": "Agregar y abrir lista"
           }
         }
       }
@@ -738,7 +738,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añadir %lld y abrir lista"
+            "value": "Agregar %lld y abrir lista"
           }
         }
       }
@@ -8586,7 +8586,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restores to %@."
+            "value": "Returns to “%@”."
           }
         },
         "es": {

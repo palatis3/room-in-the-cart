@@ -75,7 +75,7 @@ struct InStorePlaceActions: View {
         Section {
             if marked {
                 Button { confirmingClear = true } label: {
-                    Label(savedPlaceText("Clear saved place"), systemImage: "bookmark.slash")
+                    ShopActionLabel(savedPlaceText("Clear saved place"), systemImage: "bookmark.slash")
                 }
                 .accessibilityIdentifier("inStorePlace.clear")
                 .alert(savedPlaceText("Clear this saved place?"), isPresented: $confirmingClear) {
@@ -84,14 +84,17 @@ struct InStorePlaceActions: View {
                 }
             } else {
                 Button { if replacing { confirmingMove = true } else { save() } } label: {
-                    Label(savedPlaceText(replacing ? "Move my saved place here" : "Keep my place here"), systemImage: "bookmark")
+                    ShopActionLabel(savedPlaceText(replacing ? "Move my saved place here" : "Keep my place here"), systemImage: "bookmark")
                 }.accessibilityIdentifier("inStorePlace.save")
                  .alert(savedPlaceText("Replace the saved place at this stop?"), isPresented: $confirmingMove) {
                      Button(savedPlaceText("Move my saved place here"), action: save)
                      Button(ledgerText("Cancel"), role: .cancel) {}
                  }
             }
-            if failed { Text(savedPlaceText("Your saved place could not be updated. Try again.")) }
+            if failed {
+                Text(savedPlaceText("Your saved place could not be updated. Try again."))
+                    .font(.subheadline).foregroundStyle(Theme.error)
+            }
         } footer: {
             Text(savedPlaceText("Saved for up to 24 hours on this device."))
         }.disabled(busy)

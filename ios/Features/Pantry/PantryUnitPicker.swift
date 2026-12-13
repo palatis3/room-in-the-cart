@@ -7,16 +7,19 @@ struct PantryUnitPicker: View {
     let id: String
     let choose: () -> Void
 
+    private var symbol: String {
+        switch selection {
+        case .count: "number"
+        case .pound, .ounce, .gram, .kilogram: "scalemass"
+        case .cup, .fluidOunce, .milliliter, .liter: "drop"
+        }
+    }
+
     var body: some View {
         Button(action: choose) {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(pantryText("Unit")).font(.subheadline).foregroundStyle(Theme.secondary)
-                    Text(pantryEntryUnit(selection)).font(.headline).foregroundStyle(Theme.action)
-                }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Theme.secondary)
+                PantryRouteLabel(pantryText("Unit"), detail: pantryEntryUnit(selection), systemImage: symbol)
+                Image(systemName: "chevron.forward").font(.footnote.bold()).foregroundStyle(Theme.secondary)
                     .accessibilityHidden(true)
             }.contentShape(Rectangle())
         }
@@ -60,18 +63,18 @@ struct PantryUnitChoices: View {
 
     var body: some View {
         JournalList {
-            choices(pantryText("Count"), units: [.count])
-            choices(pantryText("Weight"), units: [.pound, .ounce, .gram, .kilogram])
-            choices(pantryText("Volume"), units: [.cup, .fluidOunce, .milliliter, .liter])
+            choices(pantryText("Count"), symbol: "number", units: [.count])
+            choices(pantryText("Weight"), symbol: "scalemass", units: [.pound, .ounce, .gram, .kilogram])
+            choices(pantryText("Volume"), symbol: "drop", units: [.cup, .fluidOunce, .milliliter, .liter])
             Text(pantryText("Ounces measure weight. Fluid ounces measure volume."))
                 .font(.subheadline).foregroundStyle(Theme.secondary)
                 .listRowBackground(Color.clear)
         }
         .navigationTitle(pantryText("Choose a unit"))
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func choices(_ title: String, units: [UnitOfMeasure]) -> some View {
+    private func choices(_ title: String, symbol: String, units: [UnitOfMeasure]) -> some View {
         Section {
             ForEach(units, id: \.self) { unit in
                 let selected = selection == unit
@@ -88,8 +91,9 @@ struct PantryUnitChoices: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
-                        Image(systemName: selected ? "checkmark" : "chevron.forward")
-                            .foregroundStyle(selected ? Theme.onSelection : Theme.action)
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .foregroundStyle(selected ? Theme.onSelection : Theme.controlEdge)
                             .accessibilityHidden(true)
                     }
                     .foregroundStyle(selected ? Theme.onSelection : Theme.ink)
@@ -105,7 +109,11 @@ struct PantryUnitChoices: View {
                 .accessibilityIdentifier("pantry.unit." + unit.rawValue)
             }
         } header: {
-            Text(title).font(.title3.bold()).foregroundStyle(Theme.ink).textCase(nil)
+            Label {
+                Text(verbatim: title).marketJournalTitle(.title3)
+            } icon: {
+                Image(systemName: symbol).foregroundStyle(Theme.action).accessibilityHidden(true)
+            }
         }
     }
 }

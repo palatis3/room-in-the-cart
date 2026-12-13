@@ -9,6 +9,20 @@ func shelfFormat(_ key: String, _ args: CVarArg...) -> String {
     String(format: shelfText(key), locale: .current, arguments: args)
 }
 
+extension ShoppingLedger {
+    /// A price applies to the cumulative pick, even when part of the order is still outstanding.
+    func pricedPickQuantity(_ line: ShoppingLine) -> String? {
+        if let packages = packagePickSummary(line) { return packages }
+        guard let picked = try? pickedQuantity(forLineID: line.id) else { return nil }
+        if !line.isChecked, let requested = try? quantity(forLineID: line.id),
+           let remaining = try? outstandingQuantity(forLineID: line.id) {
+            return tripFormat("%@ of %@ picked · %@ still needed", ledgerQuantity(picked),
+                              ledgerQuantity(requested), ledgerQuantity(remaining))
+        }
+        return shelfFormat("Picked · %@", ledgerQuantity(picked))
+    }
+}
+
 extension PickedShelfPrice {
     /// A weight rate already specifies a physical quantity. A per-pack count alone
     /// cannot establish what that pack contains.
@@ -87,12 +101,25 @@ struct InStorePriceEditor: View {
         _confirmed = State(initialValue: price?.conditionsConfirmed ?? false)
     }
 
-    private func entry() throws -> (total: Money?, shelf: PickedShelfPrice?, discount: Money?, net: Money?) {
+    private struct Entry {
+        let total: Money?
+        let shelf: PickedShelfPrice?
+        let discount: Money?
+        let net: Money?
+    }
+
+    private var needsConfirmation: Bool { membership || mode == .total && weighted }
+
+    private func entry(ignoringDiscount: Bool = false) throws -> Entry {
         let separator = Locale.current.decimalSeparator ?? "."
         let value = try ComparisonModel.money(amount.replacingOccurrences(of: separator, with: "."), currency: shop.basis.currency)
         if let value, !(0...1_000_000_000).contains(value.minorUnits) { throw LedgerError.invalid("pickedPrice") }
-        let reduction = try ComparisonModel.money(discount.replacingOccurrences(of: separator, with: "."), currency: shop.basis.currency)
-        guard mode != .total else { return try (value, nil, reduction, PickedLinePrice.netPrice(total: value, discount: reduction)) }
+        let reduction = try ComparisonModel.money(
+            ignoringDiscount ? "" : discount.replacingOccurrences(of: separator, with: "."), currency: shop.basis.currency)
+        guard mode != .total else {
+            return try Entry(total: value, shelf: nil, discount: reduction,
+                             net: PickedLinePrice.netPrice(total: value, discount: reduction))
+        }
         guard let value else { throw LedgerError.invalid("shelfRate") }
         let basis = mode == .pack ? UnitOfMeasure.count : unit
         let literal = measurement.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -105,7 +132,8 @@ struct InStorePriceEditor: View {
         }
         let shelf = PickedShelfPrice(rate: value, unit: basis, measured: measured)
         let total = try shelf.lineTotal()
-        return try (total, shelf, reduction, PickedLinePrice.netPrice(total: total, discount: reduction))
+        return try Entry(total: total, shelf: shelf, discount: reduction,
+                         net: PickedLinePrice.netPrice(total: total, discount: reduction))
     }
 
     var body: some View {
@@ -120,29 +148,16 @@ struct InStorePriceEditor: View {
     }
 
     private var priceForm: some View {
-        WorkingForm {
+        let draft = try? entry()
+        return WorkingForm {
             Section {
-                if let summary = shop.packagePickSummary(line) {
-                    Text(summary)
-                } else if let quantity = try? shop.quantity(forLineID: line.id) {
-                    Text(shelfFormat("Requested · %@", ledgerQuantity(quantity)))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: line.name).marketJournalTitle(.title2)
+                    if let quantity = shop.pricedPickQuantity(line) {
+                        Text(verbatim: quantity).font(.subheadline.weight(.medium)).monospacedDigit()
+                    }
                 }
-                if !line.isChecked, let actual = try? shop.pickedQuantity(forLineID: line.id) {
-                    Text(shelfFormat("Picked · %@", ledgerQuantity(actual)))
-                        .font(.headline).monospacedDigit()
-                }
-                Button {
-                    field = nil
-                    showingNewList = true
-                } label: {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(shelfFormat("List currency · %@", shop.basis.currency.rawValue))
-                            .font(.subheadline).foregroundStyle(Theme.secondary)
-                        Text(shelfFormat("Start a list in %@", alternateCurrency.rawValue))
-                    }.frame(minHeight: 44, alignment: .leading)
-                }
-                .accessibilityIdentifier("inStorePrice.otherCurrency")
-                .disabled(model.saving || model.hasPendingSave)
+                .fixedSize(horizontal: false, vertical: true)
                 Picker(shelfText("Price basis"), selection: $mode) {
                     ForEach(PickPriceMode.allCases, id: \.self) { Text($0.label).tag($0) }
                 }.accessibilityIdentifier("inStorePriceBasis")
@@ -151,48 +166,34 @@ struct InStorePriceEditor: View {
                         ForEach([UnitOfMeasure.pound, .ounce, .kilogram, .gram], id: \.self) { Text($0.displayName).tag($0) }
                     }
                 }
-                WorkingField(amountLabel) {
-                    workingTextField(amountLabel, text: $amount).keyboardType(.decimalPad)
-                        .focused($field, equals: .amount).accessibilityIdentifier("inStoreAmount")
-                }
-                .contentShape(Rectangle())
-                .simultaneousGesture(TapGesture().onEnded { field = .amount })
+                priceInput(amountLabel, text: $amount, field: .amount, id: "inStoreAmount")
                 if mode != .total {
                     let label = mode == .pack ? shelfText("Packs picked") : shelfFormat("Measured weight (%@)", unit.displayName)
-                    WorkingField(label) {
-                        workingTextField(label, text: $measurement).keyboardType(mode == .pack ? .numberPad : .decimalPad)
-                            .focused($field, equals: .measurement).accessibilityIdentifier("inStoreMeasuredAmount")
-                    }
-                    if measurement.isEmpty { Text(shelfText("This pick stays unpriced until you enter the measured amount.")).font(.footnote) }
+                    priceInput(label, text: $measurement, field: .measurement, id: "inStoreMeasuredAmount")
                 } else {
                     Toggle(shoppingText("Sold by weight"), isOn: $weighted)
                 }
-                let discountLabel = shelfFormat("Confirmed discount to subtract (%@, optional)", shop.basis.currency.rawValue)
-                WorkingField(discountLabel) {
-                    workingTextField(discountLabel, text: $discount).keyboardType(.decimalPad)
-                        .focused($field, equals: .discount).accessibilityIdentifier("inStoreDiscount")
-                }
-                if mode != .total || !discount.isEmpty, let net = (try? entry())?.net {
-                    Text(shelfFormat("Picked line total · %@", moneyText(net))).monospacedDigit()
+                priceInput(shelfFormat("Confirmed discount to subtract (%@, optional)", shop.basis.currency.rawValue),
+                           text: $discount, field: .discount, id: "inStoreDiscount")
+                if line.pinnedCoupon != nil {
+                    Text(shopText("A pinned coupon won’t change the price. Enter the discount once for the whole line."))
+                        .font(.footnote).foregroundStyle(Theme.secondary)
                 }
                 Toggle(shoppingText("Member price"), isOn: $membership)
-                if membership || mode == .total && weighted {
+                if needsConfirmation {
                     Toggle(shoppingText("I confirmed the applicable total"), isOn: $confirmed)
                 }
-            } header: {
-                Text(verbatim: line.name).marketJournalTitle(.title2).foregroundStyle(Theme.ink).textCase(nil)
-            }
-            if (try? entry()) == nil && !discount.isEmpty {
-                Text(shelfText("Enter a discount that fits within the picked line price."))
-            } else if (try? entry()) == nil && !amount.isEmpty {
-                Text(shelfText("Check the shelf price and picked amount. Use a whole number for packs."))
+                priceReview(draft)
             }
             if authorize(), model.shop?.revisionID == revision, priceAccess?.authorized() == true,
                enteredRate, mode == .weight, !membership, discount.isEmpty, line.pinnedCoupon == nil,
-               let value = try? entry(), let offer = value.shelf?.comparisonOffer(product: line.name) {
-                Button(pantryText("Compare with my last purchase")) {
+               let offer = draft?.shelf?.comparisonOffer(product: line.name) {
+                Button {
+                    field = nil
                     comparisonDate = Date()
                     comparing = true
+                } label: {
+                    ShopActionLabel(pantryText("Compare with my last purchase"), systemImage: "clock.arrow.circlepath")
                 }.accessibilityIdentifier("inStorePrice.comparePurchase")
                 .sheet(isPresented: $comparing) {
                     NavigationStack {
@@ -209,10 +210,12 @@ struct InStorePriceEditor: View {
             if model.hasPendingSave || model.error != nil {
                 LedgerSaveStatus(model: model, showsLastSave: false, onRetried: { dismiss() })
             }
-            Button(shoppingText("Save price"), action: savePrice)
+            Button(saveTitle(draft), action: savePrice)
                 .buttonStyle(PrimaryAction())
-                .disabled((try? entry()) == nil || model.hasPendingSave || model.saving)
+                .disabled(draft == nil || model.hasPendingSave || model.saving)
+            Section { currencyButton }
         }
+        .privacySensitive()
         .navigationTitle(shoppingText("Picked item price")).navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom, spacing: 0) { keyboardActions }
         .onChange(of: mode) { _, _ in amount = ""; measurement = ""; discount = ""; confirmed = false }
@@ -223,6 +226,81 @@ struct InStorePriceEditor: View {
         .onChange(of: measurement) { _, _ in confirmed = false }
         .onChange(of: unit) { _, _ in amount = ""; measurement = ""; confirmed = false }
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ledgerText("Cancel")) { dismiss() } } }
+    }
+
+    private var currencyButton: some View {
+        let current = shelfFormat("List currency · %@", shop.basis.currency.rawValue)
+        let other = shelfFormat("Start a list in %@", alternateCurrency.rawValue)
+        return Button {
+            field = nil
+            showingNewList = true
+        } label: {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text(current).foregroundStyle(Theme.secondary).fixedSize()
+                    Spacer(minLength: 8)
+                    Text(other).fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(current).foregroundStyle(Theme.secondary)
+                    Text(other)
+                }
+            }
+            .font(.subheadline).multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(other).accessibilityValue(current)
+        .accessibilityIdentifier("inStorePrice.otherCurrency")
+        .disabled(model.saving || model.hasPendingSave)
+    }
+
+    private func priceInput(_ title: String, text: Binding<String>, field target: Field, id: String) -> some View {
+        WorkingField(title, onTitleTap: { field = target }) {
+            TextField(title, text: text, prompt: Text(verbatim: ""))
+                .textFieldStyle(WorkingInputStyle()).monospacedDigit()
+                .keyboardType(target == .measurement && mode == .pack ? .numberPad : .decimalPad)
+                .focused($field, equals: target).accessibilityIdentifier(id)
+        }
+    }
+
+    @ViewBuilder private func priceReview(_ draft: Entry?) -> some View {
+        if let draft, let net = draft.net {
+            VStack(alignment: .leading, spacing: 5) {
+                if let discount = draft.discount, let total = draft.total {
+                    Text(shopFormat("Before discount · %@", moneyText(total)))
+                    Text(shelfFormat("Line discount · %@", moneyText(discount)))
+                    Divider()
+                }
+                Text(shelfFormat("Picked line total · %@", moneyText(net)))
+                    .font(.headline).foregroundStyle(Theme.ink)
+                if needsConfirmation && !confirmed {
+                    Text(shopText("Excluded from the subtotal until you confirm the total."))
+                        .foregroundStyle(Theme.warning)
+                } else {
+                    Text(shopText("Included in the basket estimate when saved."))
+                }
+            }
+            .font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .shopPaper()
+        } else if !discount.isEmpty, (try? entry(ignoringDiscount: true)) != nil {
+            Text(shelfText("Enter a discount that fits within the picked line price.")).foregroundStyle(Theme.error)
+        } else if mode != .total && amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Text(shopText("Enter the shelf price first.")).font(.footnote).foregroundStyle(Theme.secondary)
+        } else if draft == nil {
+            Text(shelfText("Check the shelf price and picked amount. Use a whole number for packs."))
+                .foregroundStyle(Theme.error)
+        } else {
+            Text(mode == .total ? shoppingText("Enter the total for all packs or the weighed amount. Leave blank for unknown.")
+                 : shelfText("This pick stays unpriced until you enter the measured amount."))
+                .font(.footnote).foregroundStyle(Theme.secondary)
+        }
+    }
+
+    private func saveTitle(_ draft: Entry?) -> String {
+        guard let draft, draft.net == nil else { return shoppingText("Save price") }
+        return draft.shelf == nil ? shopText("Save as unpriced") : shopText("Save unit price only")
     }
 
     @ViewBuilder private var keyboardActions: some View {
@@ -241,6 +319,11 @@ struct InStorePriceEditor: View {
                     .accessibilityLabel(title)
                     .disabled(model.hasPendingSave || model.saving)
                     .accessibilityIdentifier("inStoreSaveLineTotal")
+                } else if field == .amount, mode != .total {
+                    Button { field = .measurement } label: {
+                        Text(mode == .pack ? shelfText("Packs picked") : shelfText("Measured weight"))
+                            .frame(minHeight: 44)
+                    }
                 }
                 Spacer(minLength: 4)
                 Button { field = nil } label: {

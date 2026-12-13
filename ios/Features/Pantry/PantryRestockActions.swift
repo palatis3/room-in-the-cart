@@ -166,7 +166,10 @@ struct PantryRestockActions: View {
 
     // A Form expands the Group above into several rows. Only the tapped grocery row presents this sheet.
     private func reviewButton(_ title: String, _ choice: PantryRestockReview) -> some View {
-        Button(title) { open(choice) }
+        Button { open(choice) } label: {
+            PantryRouteLabel(title, systemImage: "basket")
+        }
+            .accessibilityLabel(title)
             .disabled(ledger.saving || ledger.hasPendingSave)
             .accessibilityIdentifier("pantry.restock.review")
             .sheet(item: $grocery) { review in
@@ -202,10 +205,13 @@ private struct PantryRestockDigestButton<Destination: View>: View {
     }
 
     var body: some View {
-        Button(title) {
+        Button {
             guard let access = resolve() else { return }
             presentation = Presentation(access: access)
+        } label: {
+            PantryRouteLabel(title, systemImage: identifier == "pantry.restock.checkDate" ? "calendar" : "bell")
         }
+        .accessibilityLabel(title)
         .accessibilityIdentifier(identifier)
         .sheet(item: $presentation) { review in
             NavigationStack {

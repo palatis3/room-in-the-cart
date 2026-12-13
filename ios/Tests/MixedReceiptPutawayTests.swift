@@ -1000,6 +1000,7 @@ import XCTest
         draft.lines[1].selectIntact(deliveries: [])
         XCTAssertEqual(draft.lines[1].treatment, .skip)
         let state = try await store.inventoryState()
+        XCTAssertNil(draft.firstUncheckedPack)
         let noStock = try await repo.reviewReceipt(draft, expected: state, at: now)
         XCTAssertNil(noStock.putaway?.header.totalMinor)
         XCTAssertTrue(noStock.facts.isEmpty)
@@ -1008,9 +1009,11 @@ import XCTest
         XCTAssertTrue(after.lots.isEmpty)
         draft.lines[1].treatment = .add
         draft.lines[1].received = "2"; draft.lines[1].usable = "2"
+        XCTAssertEqual(draft.firstUncheckedPack?.id, draft.lines[1].id)
         do { _ = try await repo.reviewReceipt(draft, expected: after.state, at: now); XCTFail("Confirm package unit first") }
         catch PantryReceiptError.invalid {}
         draft.lines[1].checkedPack = true
+        XCTAssertNil(draft.firstUncheckedPack)
         let packs = try await repo.reviewReceipt(draft, expected: after.state, at: now)
         XCTAssertEqual(packs.facts.first?.usable.amount, try Rational(2))
     }

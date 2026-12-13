@@ -134,12 +134,18 @@ public actor LedgerStore {
     @discardableResult
     public func save(payload: Data, expectedRevision: Int64, operationID: UUID, savedAt: Date,
                      consuming draft: FirstListDraftVersion? = nil, clearingQuickDraft: FirstListDraftVersion? = nil,
-                     firstShopForQuickDraft: UUID? = nil) throws -> LedgerRecord {
+                     firstShopForQuickDraft: UUID? = nil, firstQuickPersona: Data? = nil) throws -> LedgerRecord {
         guard payload.count <= Self.maximumPayloadBytes else { throw LedgerStoreError.payloadTooLarge }
         guard expectedRevision >= 0, savedAt.timeIntervalSinceReferenceDate.isFinite
         else { throw LedgerStoreError.invalidInput }
         return try database.transaction {
             guard try !database.hasInventoryProjectionOperation(operationID) else { throw LedgerStoreError.operationConflict }
+            if let firstQuickPersona {
+                guard draft == nil, firstShopForQuickDraft != nil, firstQuickPersona.count == 32,
+                      let clearingQuickDraft, clearingQuickDraft.workspaceID == workspaceID,
+                      clearingQuickDraft.owner == Self.quickGroceryDraftOwner(persona: firstQuickPersona, shopID: nil)
+                else { throw LedgerStoreError.operationConflict }
+            }
             if let draft {
                 guard draft.token == operationID, draft.workspaceID == workspaceID else { throw LedgerStoreError.operationConflict }
                 if try database.record(operationID: operationID, workspaceID: workspaceID) == nil {
@@ -151,11 +157,13 @@ public actor LedgerStore {
                 // only if another editor hasn't replaced that exact draft in the meantime.
                 try deleteMatchingDraft(clearingQuickDraft)
             }
-            if let draft, let firstShopForQuickDraft, try database.record(operationID: operationID, workspaceID: workspaceID) == nil {
-                // A separate unsent quick entry targets this person's first list. Move its
-                // owner key with the list commit so reopening finds it without adding a row.
-                let source = Self.quickGroceryDraftOwner(persona: draft.owner, shopID: nil)
-                let target = Self.quickGroceryDraftOwner(persona: draft.owner, shopID: firstShopForQuickDraft)
+            if let persona = draft?.owner ?? firstQuickPersona, let firstShopForQuickDraft,
+               try database.record(operationID: operationID, workspaceID: workspaceID) == nil {
+                // Move only the unsent text left after clearing the submitted token.
+                // A retry can find newer typing. It belongs to this person's first
+                // list, but must never become another grocery without a separate Add.
+                let source = Self.quickGroceryDraftOwner(persona: persona, shopID: nil)
+                let target = Self.quickGroceryDraftOwner(persona: persona, shopID: firstShopForQuickDraft)
                 try database.run("UPDATE first_list_draft SET owner=? WHERE workspace_id=? AND owner=?",
                     [.blob(target), .text(workspaceID.uuidString), .blob(source)])
             }

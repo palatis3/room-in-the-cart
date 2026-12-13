@@ -19,10 +19,14 @@ struct PantryPackageDateSection: View {
                 LabeledContent(current.meaningLabel, value: current.meaning.label)
                 if let lot = current.encodedSource?.gs1?.lot { LabeledContent(pantryText("Package lot number"), value: lot) }
                 if let day = current.verifiedDay { LabeledContent(current.sourceLabel, value: dinnerDay(day)) }
-                if current.yearNeedsReview { Text(pantryText("Confirm the year from the package before saving.")) }
+                if current.yearNeedsReview {
+                    Text(pantryText("Confirm the year from the package before saving.")).foregroundStyle(Theme.warning)
+                }
             }
-            NavigationLink(pantryText(saved == nil ? "Add the package date" : "Edit the package date")) {
+            NavigationLink {
                 PantryPackageDateEditor(model: model, lot: lot, access: access, store: store)
+            } label: {
+                Label(pantryText(saved == nil ? "Add the package date" : "Edit the package date"), systemImage: "tag")
             }.accessibilityIdentifier("pantry.packageDate")
         }
     }
@@ -112,17 +116,21 @@ struct PantryPackageDateSection: View {
                 let reviewingSource = gs1 != nil || preview != nil || busy
                 Section {
                     PantryBatchHeading(lot: lot)
+                        .listRowSeparator(.hidden)
                     Text(pantryText("Copy the date as printed, even if it only gives a month and year. You can choose a check day separately."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Section(pantryText("Review the label")) {
+                Section {
                     WorkingField(pantryText("Original printed wording")) {
                         workingTextField(pantryText("Printed wording"), text: Binding(get: { wording }, set: { text in
                             guard text != wording else { return }
                             wording = text; pendingMonthDay = nil; printedYear = ""
                             if selectedAI == nil { hasDay = false; confirmingCalendar = false }
                         }), axis: .vertical)
+                        .autocorrectionDisabled()
                         .focused($editing, equals: .wording)
-                        .frame(minHeight: 44)
+                        .textFieldStyle(WorkingInputStyle())
                         .accessibilityLabel(pantryText("Original printed wording"))
                         .accessibilityIdentifier("packageDate.wording")
                     }
@@ -139,6 +147,8 @@ struct PantryPackageDateSection: View {
                     if let photoText {
                         LabeledContent(pantryText("Selected text from your photo"), value: photoText)
                     }
+                } header: {
+                    Text(pantryText("Review the label")).marketJournalTitle(.title3)
                 }
                 if !reviewingSource {
                     Section { saveButton }
@@ -182,7 +192,9 @@ struct PantryPackageDateSection: View {
             } else {
                 Text(pantryText("Reopen this pantry batch to review its current package label."))
             }
-            if currentAccess, let status { Text(status).accessibilityIdentifier("packageDate.status") }
+            if currentAccess, let status {
+                Text(status).foregroundStyle(Theme.warning).accessibilityIdentifier("packageDate.status")
+            }
         }
         .privacySensitive()
         .navigationTitle(pantryText(proposal?.selectedAI == nil ? "Package date" : "Encoded package date"))
@@ -272,10 +284,18 @@ struct PantryPackageDateSection: View {
     }
 
     @ViewBuilder private func printedControls(suggestedDay: MealDay?) -> some View {
-        ForEach(PrintedPackageDate.monthDayChoices(in: wording), id: \.self) { choice in
+        let choices = PrintedPackageDate.monthDayChoices(in: wording)
+        if !choices.isEmpty && !hasDay && pendingMonthDay == nil {
+            Text(pantryText("Check the date against the package. If you’re unsure, save just the wording."))
+                .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                .pantryPaper()
+        }
+        ForEach(choices, id: \.self) { choice in
             Button(choice.label(locale: locale)) {
                 hasDay = false; selectedAI = nil; pendingMonthDay = choice; printedYear = ""; confirmingCalendar = false
+                editing = nil
             }
+            .accessibilityAddTraits(pendingMonthDay == choice ? .isSelected : [])
         }
         if typeSize.isAccessibilitySize {
             Menu {
@@ -302,7 +322,7 @@ struct PantryPackageDateSection: View {
                 TextField(pantryText("Four-digit year"), text: $printedYear)
                     .keyboardType(.numberPad)
                     .focused($editing, equals: .year)
-                    .frame(minHeight: 44)
+                    .textFieldStyle(WorkingInputStyle())
                     .accessibilityIdentifier("packageDate.year")
             }
             .contentShape(Rectangle())
@@ -349,7 +369,7 @@ struct PantryPackageDateSection: View {
     }
 
     private var source: some View {
-        Section(pantryText("Label photo")) {
+        Section {
             if let photoStatus {
                 Label(photoStatus, systemImage: "exclamationmark.circle")
                     .foregroundStyle(Theme.warning)
@@ -357,6 +377,8 @@ struct PantryPackageDateSection: View {
                     .accessibilityIdentifier("packageDate.photoStatus")
             } else {
                 Text(pantryText("Text recognition runs on this iPhone. Only the wording you select is saved."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             PhotosPicker(selection: $photo, matching: .images, preferredItemEncoding: .current) {
                 Label(pantryText("Choose a label photo"), systemImage: "photo")
@@ -368,7 +390,7 @@ struct PantryPackageDateSection: View {
                     return try input.data
                 }
             }
-            Button(pantryText("Photograph the printed date")) {
+            Button {
                 guard authorized, !requestingCamera else { return }
                 requestingCamera = true
                 Task {
@@ -378,9 +400,13 @@ struct PantryPackageDateSection: View {
                         if authorized { camera = true }
                     } catch { reportPhotoError(pantryText("Camera unavailable. Choose a photo or type the printed wording.")) }
                 }
-            }.disabled(requestingCamera)
+            } label: {
+                Label(pantryText("Photograph the printed date"), systemImage: "camera")
+            }
+            .disabled(requestingCamera)
             if let preview {
                 Image(uiImage: preview).resizable().scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: 300)
                     .accessibilityLabel(pantryText("Selected package label photo"))
             }
             if busy { ProgressView(pantryText("Reading the package label…")) }
@@ -392,11 +418,17 @@ struct PantryPackageDateSection: View {
                     } label: {
                         HStack {
                             Image(systemName: selected.contains(index) ? "checkmark.circle.fill" : "circle")
+                                .font(.title3).foregroundStyle(Theme.action).accessibilityHidden(true)
                             VStack(alignment: .leading) {
-                                Text(verbatim: rows[index])
-                                if uncertain.contains(rows[index]) { Text(pantryText("Unclear text")).font(.caption) }
+                                Text(verbatim: rows[index]).foregroundStyle(Theme.ink)
+                                if uncertain.contains(rows[index]) {
+                                    Text(pantryText("Unclear text")).font(.subheadline).foregroundStyle(Theme.warning)
+                                }
                             }
                         }
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }.accessibilityAddTraits(selected.contains(index) ? .isSelected : [])
                 }
                 Button(pantryText("Use selected wording")) {
@@ -412,8 +444,10 @@ struct PantryPackageDateSection: View {
                     hasDay = draft.day != nil
                     if let value = draft.day?.date { date = value }
                     clearPhoto(); status = nil; photoStatus = nil
-                }.disabled(selected.isEmpty)
+                }.buttonStyle(PrimaryAction()).disabled(selected.isEmpty)
             }
+        } header: {
+            Text(pantryText("Label photo")).marketJournalTitle(.title3)
         }
     }
     private func load() {

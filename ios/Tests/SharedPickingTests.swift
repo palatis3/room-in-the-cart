@@ -4,6 +4,39 @@ import XCTest
 @testable import RoomInTheCart
 
 @MainActor final class SharedPickingTests: XCTestCase {
+    func testRosterRefreshRetainsOnlySelectedAvailableGroceriesAndRequiresANewAdultChoice() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000), until = now.addingTimeInterval(3600)
+        let first = UUID(), second = UUID(), milk = UUID(), bread = UUID(), eggs = UUID()
+        func page(_ adults: [UUID], _ groceries: [UUID], managed: Bool = true) throws -> SharedPickingPage {
+            let values: [String: Any] = [
+                "managed": managed, "authorityEpoch": 1, "shopRevision": 2,
+                "members": adults.map { ["id": $0.uuidString, "label": "Jo"] },
+                "availableRows": groceries.map { ["id": $0.uuidString, "label": "Groceries", "packs": 1] as [String: Any] },
+                "rows": []
+            ]
+            return try JSONDecoder().decode(SharedPickingPage.self, from: JSONSerialization.data(withJSONObject: values))
+        }
+        let initial = try page([first], [milk, bread])
+        let selection = SharedPickingSelection(recipient: first, rowIDs: [milk, bread])
+        XCTAssertTrue(selection.canShare(on: initial, until: until, now: now))
+        let fewer = try page([first], [milk, eggs])
+        XCTAssertFalse(selection.canShare(on: fewer, until: until, now: now))
+        let remaining = selection.available(on: fewer)
+        XCTAssertEqual(remaining.rowIDs, [milk])
+        XCTAssertTrue(remaining.canShare(on: fewer, until: until, now: now))
+        let replacement = try page([second], [milk, bread, eggs])
+        XCTAssertFalse(remaining.canShare(on: replacement, until: until, now: now))
+        var refreshed = remaining.available(on: replacement)
+        XCTAssertNil(refreshed.recipient)
+        XCTAssertEqual(refreshed.rowIDs, [milk])
+        XCTAssertEqual(refreshed.available(on: initial), refreshed)
+        refreshed.recipient = second
+        XCTAssertTrue(refreshed.canShare(on: replacement, until: until, now: now))
+        XCTAssertFalse(refreshed.canShare(on: replacement, until: now, now: now))
+        XCTAssertFalse(refreshed.canShare(on: replacement, until: now.addingTimeInterval(86_401), now: now))
+        XCTAssertEqual(refreshed.available(on: try page([], [], managed: false)), SharedPickingSelection())
+    }
+
     func testDepartmentProjectionUsesOnlyGrantedRowsAndRetainsPendingAndUndo() throws {
         let grant = UUID(), milk = UUID(), fruit = UUID(), unknown = UUID(), outside = UUID()
         let now = Date(timeIntervalSince1970: 1_800_000_000)

@@ -381,6 +381,9 @@ import XCTest
             amount.typeText(usable + XCUIKeyboardKey.return.rawValue)
             XCTAssertTrue(app.waitForKeyboardDismissal(doneIdentifier: "householdReceipt.keyboardDone"), app.debugDescription)
             XCTAssertEqual(amount.value as? String, usable)
+            let destination = app.buttons["receipt.storage.\(ordinal)"]
+            reveal(destination)
+            XCTAssertEqual(destination.label, "Shared pantry destination")
             if ordinal == 0 {
                 let paid = app.buttons["receipt.printedPrice.0"]
                 reveal(paid, fullyVisible: true)

@@ -6,6 +6,7 @@ final class PantryVoiceParserTests: XCTestCase {
     func testReadOnlyBalanceWithTrailingPlaceKeepsFoodAndStorageWithoutAUseIntent() {
         for (text, target, locale) in [
             ("¿Cuánto ajonjolí me queda en el refrigerador?", "ajonjolí en el refrigerador", "es_MX"),
+            ("¿Cuánto ajonjolí me queda en el refri?", "ajonjolí en el refri", "es_MX"),
             ("How much sesame do I have left in the fridge?", "sesame in the fridge", "en_US"),
             ("How much sesame in the cupboard is left?", "sesame in the cupboard", "en_US"),
             ("¿Cuántas manzanas nos quedan en la alacena?", "manzanas en la alacena", "es_MX")
@@ -24,6 +25,7 @@ final class PantryVoiceParserTests: XCTestCase {
         XCTAssertEqual(PantryVoiceParser.parse("How much sesame do I have left?", localeIdentifier: "en_US"), .balanceQuery("sesame"))
         for (command, food, locale) in [
             ("Usé un poco de ajonjolí del refrigerador", "ajonjolí del refrigerador", "es_MX"),
+            ("Usé un poco de ajonjolí del refri", "ajonjolí del refri", "es_MX"),
             ("I used some sesame from the fridge", "sesame from the fridge", "en_US")
         ] {
             guard case .consume(let items) = PantryVoiceParser.parse(command, localeIdentifier: locale) else {

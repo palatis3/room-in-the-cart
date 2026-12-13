@@ -9,6 +9,7 @@ struct LivePackageResult {
     }
     struct CountControls {
         let count: String
+        let alternateCount: String
         let canIncrement: Bool
         let canUndo: Bool
         let update: (_ undo: Bool) -> LivePackageResult?
@@ -29,7 +30,8 @@ struct PackageCountActions: View {
         Button {
             if let next = controls.update(false) { updated(next) }
         } label: {
-            Text(pantryText("Count one more package")).frame(maxWidth: .infinity, minHeight: 44)
+            Label(pantryText("Count one more package"), systemImage: "plus.circle")
+                .frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(PrimaryAction())
         .disabled(!controls.canIncrement)
@@ -38,7 +40,8 @@ struct PackageCountActions: View {
         Button {
             if let next = controls.update(true) { updated(next) }
         } label: {
-            Text(pantryText("Undo last package")).frame(maxWidth: .infinity, minHeight: 44)
+            Label(pantryText("Undo last package"), systemImage: "arrow.uturn.backward")
+                .frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(PrimaryAction())
         .disabled(!controls.canUndo)
@@ -79,7 +82,7 @@ struct LivePackageButton: View {
     @Environment(\.pantryDigestPermissionPrompt) private var permissionPrompt
     @State private var requesting = false
     var body: some View {
-        Button {
+        let scan = Button {
             Task {
                 guard scene == .active, authorized(), !requesting else { return }
                 #if DEBUG && targetEnvironment(simulator)
@@ -99,10 +102,18 @@ struct LivePackageButton: View {
             }
         } label: {
             Label(pantryText(scanNext ? "Scan next barcode" : "Scan a live barcode"), systemImage: "barcode.viewfinder")
-                .font(.headline).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 32)
+                .contentShape(Rectangle())
         }
         .disabled(requesting)
         .accessibilityIdentifier("productBatch.live")
+        if scanNext || session.unavailable {
+            scan.buttonStyle(.bordered).controlSize(.large)
+        } else {
+            scan.buttonStyle(PrimaryAction())
+        }
         if session.unavailable {
             Text(pantryText(acceptsTypedLabel ? "Live scanning is unavailable. Choose a photo, or type the product name, label or code." :
                                 "Live scanning is unavailable. Choose a photo or type the code."))
@@ -163,22 +174,34 @@ private struct LivePackageCapture: View {
             if authorized(), scene == .active {
                 Group {
                     if let result, typeSize.isAccessibilitySize || verticalSize == .compact {
-                        ScrollView { resultPanel(result) }
+                        ScrollView { resultPanel(result) }.background(Theme.canvas)
                     } else {
-                        camera.safeAreaInset(edge: .bottom) {
-                            if let result { resultPanel(result).background(.regularMaterial) }
-                            else {
-                                VStack {
+                        camera.safeAreaInset(edge: .bottom, spacing: 0) {
+                            if let result {
+                                ViewThatFits(in: .vertical) {
+                                    resultPanel(result)
+                                    ScrollView { resultPanel(result) }
+                                }
+                                .background(Theme.canvas)
+                            } else {
+                                VStack(spacing: 8) {
                                     if rejectedRead {
                                         Text(putawayText("Code removed. Scan the next package."))
                                             .accessibilityFocused($rejectionFocused)
+                                    } else if verticalSize != .compact && !typeSize.isAccessibilitySize {
+                                        Label(pantryText("Hold one barcode in view."), systemImage: "viewfinder")
+                                            .font(.subheadline.weight(.medium))
                                     }
                                     typeInCamera
-                                }.background(.regularMaterial)
+                                }
+                                .foregroundStyle(Theme.ink)
+                                .padding(.horizontal).padding(.vertical, 10)
+                                .background(Theme.canvas)
                             }
                         }
                     }
                 }
+                .privacySensitive()
                 .navigationTitle(pantryText("Scan a live barcode"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -230,18 +253,36 @@ private struct LivePackageCapture: View {
             Label(pantryText("Type barcode"), systemImage: "keyboard")
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .buttonStyle(.bordered).padding().background(.regularMaterial)
+        .buttonStyle(.bordered)
         .accessibilityIdentifier("productBatch.cameraTypeBarcode")
     }
 
     private func resultPanel(_ result: LivePackageResult) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(result.title).font(.headline)
-                ForEach(result.details.indices, id: \.self) { index in
-                    Text(verbatim: result.details[index]).font(.subheadline)
+            HStack(alignment: .top, spacing: 12) {
+                if !typeSize.isAccessibilitySize {
+                    PantrySectionIcon("barcode")
                 }
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(result.title).marketJournalTitle(.title2)
+                    ForEach(result.details.indices, id: \.self) { index in
+                        let detail = result.details[index]
+                        let isCount = detail == result.counting?.count
+                        ZStack(alignment: .leading) {
+                            if isCount, let counting = result.counting {
+                                // Reserve both line wraps so the controls stay in place for Undo.
+                                Text(verbatim: counting.alternateCount).hidden().accessibilityHidden(true)
+                            }
+                            Text(verbatim: detail)
+                        }
+                        .font(isCount ? .headline : .subheadline)
+                        .monospacedDigit()
+                        .foregroundStyle(isCount ? Theme.action : Theme.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .pantryPaper()
             .accessibilityElement(children: .combine)
             .accessibilityFocused($resultFocused)
             .accessibilityIdentifier("productBatch.cameraResult")
@@ -251,13 +292,13 @@ private struct LivePackageCapture: View {
             if let separate = result.separate {
                 Button {
                     session.finish(.review(separate))
-                } label: { Text(separate.label).frame(maxWidth: .infinity, minHeight: 44) }
+                } label: { Label(separate.label, systemImage: "square.split.2x1").frame(maxWidth: .infinity, minHeight: 44) }
                     .buttonStyle(.bordered).accessibilityIdentifier("productBatch.cameraSeparate")
             }
             if let review = result.review {
                 Button {
                     session.finish(.review(review))
-                } label: { Text(review.label).frame(maxWidth: .infinity, minHeight: 44) }
+                } label: { Label(review.label, systemImage: "pencil").frame(maxWidth: .infinity, minHeight: 44) }
                     .buttonStyle(.bordered).accessibilityIdentifier("productBatch.cameraReview")
             }
             if let reject = result.rejectNewRead {
@@ -273,7 +314,7 @@ private struct LivePackageCapture: View {
                         self.result = LivePackageResult(title: putawayText("The scan changed. Review the current batch."))
                     }
                 }
-                .frame(minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .accessibilityIdentifier("productBatch.cameraReject")
             }
             let scanNext = Button {

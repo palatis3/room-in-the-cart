@@ -33,28 +33,34 @@ struct SharedPantryLotView: View {
             if let record {
                 let lot = record.lot
                 Section {
-                    LabeledContent(ht("Storage location"), value: pantryLocation(lot.location))
-                    LabeledContent(ht("Batch reference"), value: String(lotID.uuidString.suffix(8)))
-                    LabeledContent(ht("Confirmed usable quantity"), value: deliveryQuantityText(lot.observation?.quantity))
+                    HouseholdBatchHeading(name: lot.foodName, location: lot.location,
+                                          quantity: lot.observation?.quantity, selected: lot.selected)
+                        .accessibilityElement(children: .combine)
                     if let date = lot.observation.flatMap({ serviceDate($0.confirmedAt) }) {
                         LabeledContent(ht("Confirmed at"), value: date.formatted())
+                    }
+                    if let date = lot.useFirstAt.flatMap(serviceDate) {
+                        LabeledContent(ht("Use first by"), value: date.formatted()).font(.headline)
                     }
                     if let date = lot.storedAt.flatMap(serviceDate) {
                         LabeledContent(ht("Stored at"), value: date.formatted())
                     }
-                    if let date = lot.useFirstAt.flatMap(serviceDate) {
-                        LabeledContent(ht("Use first by"), value: date.formatted())
-                    }
                     if !lot.exclusionTags.isEmpty {
                         LabeledContent(ht("Food exclusions"), value: lot.exclusionTags.joined(separator: ", "))
                     }
+                    LabeledContent(ht("Batch reference"), value: String(lotID.uuidString.suffix(8)))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
+                .monospacedDigit()
+                .privacySensitive()
                 if model.shop?.phase == "placed" && model.pending == nil {
                     if lot.origin == "manual" {
                         Button(ht("Review usable stock")) { observing = true }
+                            .buttonStyle(PrimaryAction())
                             .accessibilityIdentifier("pantry.observe")
                     } else {
                         Text(ht("This batch follows its original delivery. Correct its usable quantity in What came home for that order."))
+                            .font(.subheadline).fixedSize(horizontal: false, vertical: true).pantryPaper()
                     }
                     Section {
                         Button(lot.selected ? ht("Remove from this shop") : ht("Use this batch for this shop")) {
@@ -67,21 +73,26 @@ struct SharedPantryLotView: View {
                         .disabled(model.busy || (lot.selected && !lot.matches.isEmpty))
                         .accessibilityIdentifier("pantry.select")
                         if lot.selected {
-                            NavigationLink(ht("Meal ingredient matches")) {
+                            NavigationLink {
                                 SharedPantryMatches(model: model, shopID: shopID, lotID: lotID)
+                            } label: {
+                                PantryRouteLabel(ht("Meal ingredient matches"), systemImage: "fork.knife")
                             }
                             .accessibilityIdentifier("pantry.matches")
                         }
+                    } header: {
+                        Text(pantryText("For this shop")).marketJournalTitle(.title3)
                     } footer: {
                         if lot.selected && !lot.matches.isEmpty {
                             Text(ht("Release reservations and remove this shop’s ingredient matches before removing the batch."))
                         }
                     }
                 }
-                if let error { Text(error) }
+                if let error { Text(error).foregroundStyle(Theme.error) }
             } else { Text(ht("Refresh deliveries and review the current record.")) }
         }
         .navigationTitle(record?.lot.foodName ?? ht("Pantry and freezer"))
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $observing) {
             if let record { SharedPantryObservationView(model: model, record: record) }
         }
@@ -97,7 +108,7 @@ private struct SharedPantryObservationView: View {
     @State private var checked: Checked?
     @State private var previewing = false
     @State private var error: String?
-    @FocusState private var editing: Bool
+    @FocusState private var editing: HouseholdStockField?
 
     private struct Checked {
         let edit: SharedPantryEdit
@@ -118,59 +129,47 @@ private struct SharedPantryObservationView: View {
     var body: some View {
         NavigationStack {
             WorkingForm {
-                Section(record.lot.foodName) {
-                    LabeledContent(ht("Storage location"), value: pantryLocation(record.lot.location))
+                Section {
+                    WorkingRecordHeading(record.lot.foodName, detail: pantryLocation(record.lot.location),
+                                         systemImage: householdPantrySymbol(record.lot.location))
                     LabeledContent(ht("Previously confirmed"), value: deliveryQuantityText(record.lot.observation?.quantity))
+                    if let checked {
+                        LabeledContent(ht("New usable quantity"), value: deliveryQuantityText(checked.quantity))
+                            .font(.headline)
+                    }
+                } header: {
+                    BrandScopeLabel(householdPantryText("Household pantry"), systemImage: "person.2").textCase(nil)
                 }
+                .monospacedDigit()
+                .privacySensitive()
                 if let checked {
-                    LabeledContent(ht("New usable quantity"), value: deliveryQuantityText(checked.quantity))
-                    Section(ht("Effect on linked meals")) {
-                        ForEach(Array(checked.preview.needs.enumerated()), id: \.offset) { _, row in
-                            if let meal = record.delivery.meals?.first(where: { $0.id == row.occurrenceId && $0.revision == row.mealRevision }),
-                               let plan = meal.meal.planning, let ingredient = plan.ingredients.first(where: { $0.id == row.ingredientId }) {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(meal.meal.title + " · " + sharedMealScheduleText(meal.meal.day)).font(.headline)
-                                    Text(ingredient.name)
-                                    Text(plan.groups.filter { row.groupIds.contains($0.id) }.map(\.name).joined(separator: ", "))
-                                    impact(ht("Covered before"), row.beforeCovered, row.required)
-                                    impact(ht("Covered after"), row.afterCovered, row.required)
-                                    impact(ht("Missing before"), row.beforeMissing, row.required)
-                                    impact(ht("Missing after"), row.afterMissing, row.required)
-                                    ForEach(row.afterReservations, id: \.reservationId) { promise in
-                                        if let before = row.beforeReservations.first(where: { $0.reservationId == promise.reservationId }) {
-                                            let source = record.pantry.lots.first(where: { $0.id == promise.sourceId })?.foodName
-                                                ?? record.delivery.sources.first(where: { $0.id == promise.sourceId })?.foodName
-                                            if let source { Text(source).font(.subheadline.bold()) }
-                                            impact(ht("Reserved quantity"), promise.requested, row.required)
-                                            impact(ht("Available for this reservation before"), before.backed, row.required)
-                                            impact(ht("Available for this reservation after"), promise.backed, row.required)
-                                        }
-                                    }
-                                }
-                                .accessibilityElement(children: .contain)
-                                .accessibilityIdentifier("pantry.impact." + ([row.occurrenceId, row.ingredientId] + row.groupIds).map(\.uuidString).joined(separator: "."))
-                            }
-                        }
-                        if checked.preview.needs.isEmpty { Text(ht("This batch has no linked needs in this shop.")) }
+                    Section {
                         if checked.preview.otherShopsAffected {
-                            Text(ht("This change also affects food committed to another shop."))
+                            Label(ht("This change also affects food committed to another shop."), systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
                         } else if checked.preview.otherShopsCommitted {
                             Text(ht("Another shop uses this batch. Its covered quantities stay the same."))
+                                .foregroundStyle(Theme.secondary)
                         }
+                        ForEach(Array(checked.preview.needs.enumerated()), id: \.offset) { _, row in
+                            mealImpact(row)
+                        }
+                        if checked.preview.needs.isEmpty {
+                            Text(ht("This batch has no linked needs in this shop.")).foregroundStyle(Theme.secondary)
+                        }
+                    } header: {
+                        Text(ht("Effect on linked meals")).marketJournalTitle(.title2)
                     }
-                    Button(ht("Edit quantity")) { self.checked = nil; error = nil }
+                    Button(ht("Edit quantity"), systemImage: "pencil") { self.checked = nil; error = nil }
                         .disabled(model.busy)
                 } else {
-                    Section {
-                        TextField(ht("New usable quantity"), text: $literal).focused($editing)
-                            .accessibilityIdentifier("pantry.amount")
-                        Picker(ht("Unit"), selection: $unit) {
-                            ForEach(UnitOfMeasure.allCases, id: \.self) { Text(dinnerUnit($0)).tag($0) }
-                        }
-                    } footer: { Text(ht("Leave the quantity blank if it is unknown. Enter 0 for a confirmed zero.")) }
+                    HouseholdStockQuantity(title: ht("New usable quantity"), identifier: "pantry.amount",
+                                           literal: $literal, unit: $unit, focus: $editing)
+                    if previewing { ProgressView(ht("Checking service…")) }
                 }
-                if let error { Text(error) }
+                if let error { Text(error).foregroundStyle(Theme.error) }
             }
+            .keyboardDoneAction(visible: editing != nil, title: tr("Done")) { editing = nil }
             .navigationTitle(ht("Review usable stock"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(ht("Cancel")) { dismiss() }.disabled(model.busy) }
@@ -179,12 +178,49 @@ private struct SharedPantryObservationView: View {
                         Button(ht("Confirm")) { Task { await confirm(checked) } }
                             .disabled(model.busy).accessibilityIdentifier("pantry.confirmObservation")
                     } else {
-                        Button(ht("Preview")) { editing = false; Task { await preview() } }
+                        Button(ht("Preview")) { editing = nil; Task { await preview() } }
                             .disabled(model.busy || previewing).accessibilityIdentifier("pantry.preview")
                     }
                 }
             }
             .interactiveDismissDisabled(model.busy)
+        }
+    }
+
+    @ViewBuilder
+    private func mealImpact(_ row: SharedPantryObservationPreview.Need) -> some View {
+        if let meal = record.delivery.meals?.first(where: { $0.id == row.occurrenceId && $0.revision == row.mealRevision }),
+           let plan = meal.meal.planning, let ingredient = plan.ingredients.first(where: { $0.id == row.ingredientId }) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text(verbatim: meal.meal.title).marketJournalTitle(.title3)
+                Text(sharedMealScheduleText(meal.meal.day)).font(.subheadline).foregroundStyle(Theme.secondary)
+                Text(verbatim: ingredient.name).font(.headline)
+                let groups = plan.groups.filter { row.groupIds.contains($0.id) }.map(\.name)
+                if !groups.isEmpty {
+                    Text(groups.joined(separator: ", ")).font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+                Divider()
+                impact(ht("Covered before"), row.beforeCovered, row.required)
+                impact(ht("Covered after"), row.afterCovered, row.required).fontWeight(.semibold)
+                impact(ht("Missing before"), row.beforeMissing, row.required)
+                impact(ht("Missing after"), row.afterMissing, row.required).fontWeight(.semibold)
+                ForEach(row.afterReservations, id: \.reservationId) { promise in
+                    if let before = row.beforeReservations.first(where: { $0.reservationId == promise.reservationId }) {
+                        let source = record.pantry.lots.first(where: { $0.id == promise.sourceId })?.foodName
+                            ?? record.delivery.sources.first(where: { $0.id == promise.sourceId })?.foodName
+                        Divider()
+                        if let source { Text(verbatim: source).font(.headline) }
+                        impact(ht("Reserved quantity"), promise.requested, row.required)
+                        impact(ht("Available for this reservation before"), before.backed, row.required)
+                        impact(ht("Available for this reservation after"), promise.backed, row.required).fontWeight(.semibold)
+                    }
+                }
+            }
+            .monospacedDigit()
+            .padding(.vertical, 6)
+            .privacySensitive()
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("pantry.impact." + ([row.occurrenceId, row.ingredientId] + row.groupIds).map(\.uuidString).joined(separator: "."))
         }
     }
 

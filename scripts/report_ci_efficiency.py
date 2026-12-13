@@ -92,6 +92,52 @@ def occupancy(rows):
     return families
 
 
+def bitrise_ui_queue(jobs):
+    """Observe this run's pool activity during measured core UI waits, in wall minutes."""
+    pools = defaultdict(list)
+    for job in jobs:
+        family = runner_family(job)
+        if family.startswith("bitrise-runner-") and job.get("conclusion") != "skipped":
+            pools[family].append(job)
+
+    results = {}
+    for pool, members in pools.items():
+        waits = []
+        active = []
+        pending = 0
+        complete_activity = True
+        for job in members:
+            interval = occupied_interval(job)
+            if interval:
+                active.append(interval)
+            if job.get("status") == "in_progress" or (job.get("runner_id") and not interval):
+                complete_activity = False
+            if UI.fullmatch(leaf(job)):
+                created = time(job.get("created_at"))
+                if created and interval and created <= interval[0]:
+                    waits.append((created, interval[0]))
+                elif job.get("status") == "queued":
+                    pending += 1
+        if not waits and not pending:
+            continue
+        endpoints = sorted({point for interval in waits + active for point in interval})
+        busy_wait = idle_wait = 0
+        for start, end in zip(endpoints, endpoints[1:]):
+            if any(a <= start < b for a, b in waits):
+                if any(a <= start < b for a, b in active):
+                    busy_wait += (end - start).total_seconds()
+                else:
+                    idle_wait += (end - start).total_seconds()
+        results[pool] = {
+            "measured_ui_assignments": len(waits),
+            "currently_queued_ui_jobs": pending,
+            "longest_assignment_wait_minutes": max((minutes(a, b) for a, b in waits), default=None),
+            "wall_minutes_waiting_for_assignment": round((busy_wait + idle_wait) / 60, 2),
+            "wall_minutes_waiting_without_observed_pool_work": round(idle_wait / 60, 2) if complete_activity else None,
+        }
+    return results
+
+
 def first_failure(rows, origin):
     candidates = []
     for run, job in rows:
@@ -126,7 +172,9 @@ def consumer_waits(run, jobs, producers):
             ready = max(ready, retry) if retry else None
         interval = occupied_interval(job)
         start = interval[0] if interval else None
-        entry = {"job": job["name"], "job_id": job["id"], "producer_job_id": source["id"] if source else None,
+        entry = {"job": job["name"], "job_id": job["id"], "runner_pool": runner_family(job),
+                 "job_created_at": job.get("created_at"), "runner_started_at": job.get("started_at") if interval else None,
+                 "producer_job_id": source["id"] if source else None,
                  "ready_to_start_minutes": minutes(ready, start), "conclusion": job.get("conclusion")}
         if name in STOREKIT:
             locales = {}
@@ -201,6 +249,7 @@ def summarize(snapshot):
                             if gate.get("conclusion") != "skipped" else None,
                         "missing_core_jobs": missing_core if core else None,
                         "consumer_waits": waits,
+                        "bitrise_ui_queue": bitrise_ui_queue(current),
                         "ui_job_metadata_present": any(UI.fullmatch(leaf(j)) for j in current),
                         "storekit_locales_with_step_metadata": sorted({locale for entry in waits
                             for locale, info in entry.get("locales", {}).items() if info["conclusion"] is not None}),

@@ -1,6 +1,16 @@
 import SwiftUI
 import HouseholdClient
 
+func shopPhaseSymbol(_ phase: String) -> String {
+    switch phase {
+    case "draft": "square.and.pencil"
+    case "frozen": "lock"
+    case "placed": "shippingbox"
+    case "closed": "checkmark.seal"
+    default: "questionmark.circle"
+    }
+}
+
 struct HouseholdShopSelector: View {
     @ObservedObject var household: HouseholdModel
     @Environment(\.dismiss) private var dismiss
@@ -45,13 +55,14 @@ struct HouseholdShopSelector: View {
                         }
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(phaseName(shop.phase)).font(.headline).foregroundStyle(Theme.ink)
+                            Label(phaseName(shop.phase), systemImage: shopPhaseSymbol(shop.phase))
+                                .font(.headline).foregroundStyle(Theme.ink)
                             if let date = serviceDate(shop.createdAt) {
                                 Text(String(format: ht("Created %@"), date.formatted(date: .abbreviated, time: .shortened)))
                             }
                             Text(shop.role == "shopper" ? ht("Assigned shopper") : ht("Contributor"))
                             Text(verbatim: reference(for: shop.id)).font(.caption.monospaced())
-                            if selected { Label(ht("Selected pickup"), systemImage: "checkmark").foregroundStyle(Theme.action) }
+                            if selected { BrandScopeLabel(ht("Selected pickup"), systemImage: "checkmark", showsSelection: true) }
                         }
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -60,6 +71,7 @@ struct HouseholdShopSelector: View {
                         .accessibilityElement(children: .combine)
                     }
                     .privacySensitive()
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                     .accessibilityIdentifier("household.shopChoice." + shop.id.uuidString.lowercased())
                 }
                 if failed { Button(ht("Retry loading shops")) { Task { await load(more: false) } } }
@@ -67,9 +79,10 @@ struct HouseholdShopSelector: View {
                 if cursor != nil { Button(ht("Load more shops")) { Task { await load(more: true) } } }
                 if busy { ProgressView() }
                 Section {
-                    Button(ht("Use household overview")) { Task { await choose(nil) } }
-                        .frame(minHeight: 44)
-                        .accessibilityValue(ht("Clears the shared shop selection throughout the app."))
+                    Button { Task { await choose(nil) } } label: {
+                        ShopActionLabel(ht("Use household overview"), systemImage: "house")
+                    }
+                    .accessibilityValue(ht("Clears the shared shop selection throughout the app."))
                 } footer: {
                     Text(ht("Clears the shared shop selection throughout the app."))
                 }
@@ -153,6 +166,7 @@ struct SharedShopAssignmentView: View {
                 Section { HouseholdScopeHeading(scope: model.scope) }
                 if let current = assignment.adults.first(where: { $0.id == assignment.shopperId }) {
                     LabeledContent(ht("Current shopper"), value: current.label)
+                        .font(.headline).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("household.currentShopper")
                 }
                 if allowsTransfer, assignment.phase != "closed" {

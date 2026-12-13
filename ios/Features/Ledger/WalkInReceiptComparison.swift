@@ -59,7 +59,9 @@ struct WalkInReceiptComparisonLink: View {
                     failed = false
                     session = Session(adult: adult, accessGeneration: access.generation, householdGeneration: household.generation,
                         ledgerID: ledgerID, pantryID: pantryID, basis: .init(shop: shop), pantry: pantry)
-                } label: { Label(receiptJourneyText("Compare a saved receipt with this list"), systemImage: "receipt") }
+                } label: {
+                    ShopActionLabel(receiptJourneyText("Compare a saved receipt with this list"), systemImage: "receipt")
+                }
                 .accessibilityIdentifier("trip.receipt.compare")
                 if failed { Text(putawayText("This receipt is unavailable.")) }
             }
@@ -67,7 +69,7 @@ struct WalkInReceiptComparisonLink: View {
         .sheet(item: $session) { value in
             NavigationStack {
                 if valid(value) {
-                    WalkInReceiptReview(model: value.pantry, basis: value.basis, title: shop.title, authorize: { valid(value) })
+                    WalkInReceiptReview(model: value.pantry, basis: value.basis, shop: shop, authorize: { valid(value) })
                 } else { Text(receiptJourneyText("The stop or access changed. Return to the list to start again.")) }
             }
         }
@@ -79,7 +81,7 @@ struct WalkInReceiptComparisonLink: View {
 private struct WalkInReceiptReview: View {
     @ObservedObject var model: PantryModel
     let basis: WalkInReceiptBasis
-    let title: String
+    let shop: ShoppingLedger
     let authorize: @MainActor () -> Bool
     @Environment(\.dismiss) private var dismiss
     @State private var headers: [ReviewedReceiptHeader] = []
@@ -96,55 +98,17 @@ private struct WalkInReceiptReview: View {
         JournalList {
             if authorize() {
                 Section {
-                    Text(verbatim: basis.stop.name.isEmpty ? title : title + " · " + basis.stop.name).font(.headline)
-                    Text(receiptJourneyText("This is a private comparison. Your list can include items picked at earlier stops. Closing clears the comparison."))
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(verbatim: shop.title).marketJournalTitle(.title2)
+                        if !basis.stop.name.isEmpty {
+                            Text(tripFormat("Store · %@", basis.stop.name)).font(.subheadline.weight(.medium))
+                        }
+                        Text(receiptJourneyText("This is a private comparison. Your list can include items picked at earlier stops. Closing clears the comparison."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }.fixedSize(horizontal: false, vertical: true)
                 }
                 if let header = selection, model.permitsReceiptCopy(header), let loadedState, model.snapshot?.state == loadedState {
-                    Section {
-                        ReviewedReceiptHeading(header: header)
-                        Button(receiptJourneyText("Choose a different receipt")) { selection = nil; comparisons = [:]; lines = []; failed = false }
-                    }
-                    Section(receiptJourneyText("Picked on your list")) {
-                        ForEach(basis.picked) { picked in
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(verbatim: picked.name).font(.headline)
-                                if let quantity = picked.tripPick?.amount { Text(verbatim: pantryQuantity(quantity)) }
-                                if let shelf = picked.pickedPrice?.shelf {
-                                    let label = shelf.unit == .count ? shelfText("Price per pack")
-                                        : shelfFormat("Shelf price per %@", shelf.unit.comparisonLabel(for: .one))
-                                    LabeledContent(label, value: receiptMoney(shelf.rate))
-                                }
-                                if let amount = picked.pickedPrice?.includedTotal {
-                                    LabeledContent(receiptJourneyText("Picked price on your list"), value: receiptMoney(amount))
-                                }
-                                Picker(receiptJourneyText("Receipt line to compare"), selection: Binding<UUID?>(
-                                    get: { comparisons[picked.id] }, set: { comparisons[picked.id] = $0 })) {
-                                    Text(receiptJourneyText("No confirmed match")).tag(UUID?.none)
-                                    ForEach(lines.filter { line in
-                                        line.selectableItemName != nil && (comparisons[picked.id] == line.id || !comparisons.values.contains(line.id))
-                                    }) { line in
-                                        Text(verbatim: "#\(line.ordinal + 1) · " + line.name).tag(Optional(line.id))
-                                    }
-                                }
-                                if let id = comparisons[picked.id], let row = lines.first(where: { $0.id == id }) {
-                                    if let cents = row.paidMinor {
-                                        LabeledContent(receiptJourneyText("Paid line total"), value: receiptMoney(cents, currencyCode: header.currencyCode))
-                                    } else { Text(pantryText("Paid price unknown")) }
-                                }
-                            }
-                        }
-                    }
-                    if !basis.unresolvedHere.isEmpty {
-                        Section(receiptJourneyText("Left for another decision at this stop")) {
-                            ForEach(basis.unresolvedHere) { line in Text(verbatim: line.name) }
-                        }
-                    }
-                    let unmatched = lines.filter { !comparisons.values.contains($0.id) }
-                    if !unmatched.isEmpty {
-                        Section(receiptJourneyText("Other receipt lines")) {
-                            ForEach(unmatched) { line in Text(verbatim: line.name) }
-                        }
-                    }
+                    comparisonSections(header)
                 } else if selection != nil {
                     Text(receiptJourneyText("The receipt changed. Open it again from your list."))
                 } else {
@@ -153,19 +117,164 @@ private struct WalkInReceiptReview: View {
                             Button { Task { await select(header) } } label: { ReviewedReceiptHeading(header: header) }.disabled(busy)
                         }
                         if !hasMore && headers.isEmpty { Text(receiptJourneyText("No dated receipts yet. Save a receipt in Pantry, then return here.")) }
-                        if hasMore { Button(receiptJourneyText("Load more receipts")) { Task { await loadHeaders() } }.disabled(busy) }
+                        if hasMore && model.permitsReceiptSource && !busy {
+                            Button(receiptJourneyText("Load more receipts")) { Task { await loadHeaders() } }
+                        }
                     }
                 }
                 if busy { ProgressView(pantryText("Working…")) }
                 if failed { Text(putawayText("Could not load receipt decisions.")) }
             }
         }
-        .privacySensitive().navigationTitle(receiptJourneyText("Compare this shop"))
+        .privacySensitive().navigationTitle(receiptJourneyText("Compare this shop")).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(pantryText("Done")) { dismiss() } } }
         .task {
             await model.loadForReceiptComparison()
             if model.permitsReceiptSource { await loadHeaders() } else if authorize() { failed = true }
         }
+    }
+
+    @ViewBuilder private func comparisonSections(_ header: ReviewedReceiptHeader) -> some View {
+        let matchedIDs = Set(comparisons.values)
+        let remaining = lines.filter { !matchedIDs.contains($0.id) }
+        let options = lines.filter { $0.selectableItemName != nil }
+        Section {
+            ReviewedReceiptHeading(header: header)
+            Button {
+                selection = nil
+                loadedState = nil
+                comparisons = [:]
+                lines = []
+                failed = false
+            } label: {
+                ShopActionLabel(receiptJourneyText("Choose a different receipt"), systemImage: "arrow.triangle.2.circlepath")
+            }
+        }
+        Section(receiptJourneyText("Picked on your list")) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(shopFormat("Matched picks · %lld of %lld", Int64(comparisons.count), Int64(basis.picked.count)))
+                    .font(.headline).monospacedDigit()
+                Text(options.isEmpty ? shopText("This receipt has no item lines to match.")
+                     : shopText("Match each pick to one receipt line. This won’t change your list or receipt."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                if shop.basis.currency.rawValue != header.currencyCode {
+                    Text(shopFormat("List prices in %@ · Receipt in %@", shop.basis.currency.rawValue, header.currencyCode))
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
+                }
+            }
+            ForEach(basis.picked) { picked in
+                let currentID = comparisons[picked.id]
+                let matched = options.first { $0.id == currentID }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: picked.name).marketJournalTitle(.title3)
+                    if let quantity = shop.pricedPickQuantity(picked) {
+                        Text(verbatim: quantity).font(.subheadline).monospacedDigit()
+                    }
+                    estimate(for: picked)
+                    if !options.isEmpty {
+                        let choices = options.filter { $0.id == currentID || !matchedIDs.contains($0.id) }
+                        if choices.isEmpty {
+                            Text(shopText("All receipt items are matched. Clear a match to reuse a line."))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        } else {
+                            matchMenu(picked, matched: matched, options: choices, header: header)
+                        }
+                    }
+                    if let matched {
+                        if let paid = matched.paidMinor {
+                            priceRow(receiptJourneyText("Paid line total"), receiptMoney(paid, currencyCode: header.currencyCode))
+                        } else {
+                            Text(pantryText("Paid price unknown")).foregroundStyle(Theme.secondary)
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+        if !basis.unresolvedHere.isEmpty {
+            Section(receiptJourneyText("Left for another decision at this stop")) {
+                ForEach(basis.unresolvedHere) { line in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: line.name)
+                        if let status = shop.stopOutcomeLabel(for: line) {
+                            Text(verbatim: status).font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
+                    }.accessibilityElement(children: .combine)
+                }
+            }
+        }
+        if !remaining.isEmpty {
+            Section(receiptJourneyText("Other receipt lines")) {
+                ForEach(remaining) { row in
+                    Text(verbatim: receiptLabel(row, currency: header.currencyCode)).monospacedDigit()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func estimate(for picked: ShoppingLine) -> some View {
+        // Use the same evidence as the basket. A previous price can survive a change to the list.
+        let price = shop.priceForCurrentPick(lineID: picked.id)
+        if let shelf = price?.shelf {
+            let label = shelf.unit == .count ? shelfText("Price per pack")
+                : shelfFormat("Shelf price per %@", shelf.unit.comparisonLabel(for: .one))
+            priceRow(label, receiptMoney(shelf.rate))
+        }
+        if let amount = price?.includedTotal {
+            if let discount = price?.discount {
+                Text(shelfFormat("Line discount · %@", receiptMoney(discount)))
+                    .font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
+            }
+            priceRow(shopText("Estimated line total"), receiptMoney(amount))
+        } else {
+            Text(price?.total == nil ? shopText("List price unknown") : shoppingText("Excluded from subtotal"))
+                .font(.subheadline.weight(.medium)).foregroundStyle(Theme.warning)
+        }
+    }
+
+    private func priceRow(_ label: String, _ value: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(verbatim: label).foregroundStyle(Theme.secondary).fixedSize()
+                Spacer(minLength: 8)
+                Text(verbatim: value).font(.headline).fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: label).foregroundStyle(Theme.secondary)
+                Text(verbatim: value).font(.headline)
+            }
+        }
+        .monospacedDigit().fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func receiptLabel(_ row: ReviewedReceiptDecision, currency: String) -> String {
+        let price = row.paidMinor.map { receiptMoney($0, currencyCode: currency) }
+        return ["#\(row.ordinal + 1)", row.name, price].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func matchMenu(_ picked: ShoppingLine, matched: ReviewedReceiptDecision?,
+                           options: [ReviewedReceiptDecision], header: ReviewedReceiptHeader) -> some View {
+        let title = receiptJourneyText("Receipt line to compare")
+        let none = receiptJourneyText("No confirmed match")
+        let value = matched.map { "#\($0.ordinal + 1) · " + $0.name } ?? none
+        let binding = Binding<UUID?>(get: { comparisons[picked.id] }, set: { selected in
+            guard authorize(), selection == header, model.permitsReceiptCopy(header),
+                  let loadedState, model.snapshot?.state == loadedState else { return }
+            if let selected {
+                guard options.contains(where: { $0.id == selected }),
+                      !comparisons.contains(where: { $0.key != picked.id && $0.value == selected }) else { return }
+            }
+            comparisons[picked.id] = selected
+        })
+        return journalStackedMenu(title, value: value, id: "trip.receipt.match-\(picked.id)") {
+            Picker(title, selection: binding) {
+                Text(none).tag(UUID?.none)
+                ForEach(options) { row in
+                    Text(verbatim: receiptLabel(row, currency: header.currencyCode)).tag(Optional(row.id))
+                }
+            }.pickerStyle(.inline)
+        }.accessibilityLabel(Text(verbatim: title + ", " + picked.name))
     }
 
     private func loadHeaders() async {
