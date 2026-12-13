@@ -1521,6 +1521,7 @@ struct LedgerNewShopView: View {
     @State private var currency: Currency
     private let currencyList: CurrencyList?
     private let namingShoppingList: Bool
+    private let dinnerPlanning: Bool
     private let originalTitle: String
     private let onShopSelected: ((UUID) -> Void)?
     private let proposeList: ((String, Currency) -> Void)?
@@ -1528,12 +1529,13 @@ struct LedgerNewShopView: View {
     @FocusState private var editingName: Bool
     @State private var title: String
 
-    init(model: LedgerModel, shopID: UUID? = nil, title: String = "", namingShoppingList: Bool = false,
+    init(model: LedgerModel, shopID: UUID? = nil, title: String = "", namingShoppingList: Bool = false, dinnerPlanning: Bool = false,
          currencyList: CurrencyList? = nil, proposeList: ((String, Currency) -> Void)? = nil, authorize: (@MainActor () -> Bool)? = nil, onShopSelected: ((UUID) -> Void)? = nil) {
         self.model = model
         self.currencyList = currencyList
         _currency = State(initialValue: currencyList?.currency ?? .groceryDefault())
         self.namingShoppingList = namingShoppingList
+        self.dinnerPlanning = dinnerPlanning
         self.onShopSelected = onShopSelected
         self.proposeList = proposeList
         self.authorize = authorize
@@ -1548,12 +1550,28 @@ struct LedgerNewShopView: View {
 
     var body: some View {
         WorkingForm {
-            WorkingField(namingShoppingList ? dinnerText("Shopping list name (required)") : ledgerText("Pickup name (required)")) {
+            if dinnerPlanning {
+                Section {
+                    WorkingField(dinnerText("Shopping list name (required)"), onTitleTap: { editingName = true }) {
+                        TextField("", text: $title, prompt: Text(dinnerText("For example, Weekend groceries")), axis: .vertical)
+                            .textFieldStyle(WorkingInputStyle())
+                            .focused($editingName).accessibilityIdentifier("ledgerShopName")
+                    }
+                    .disabled(model.saving || model.hasPendingSave)
+                } header: {
+                    DinnerSectionTitle(dinnerText("Where should the groceries go?"), symbol: "basket")
+                } footer: {
+                    Text(dinnerText("You’ll choose the night and review ingredients next. The list stays even if you cancel the dinner."))
+                        .foregroundStyle(Theme.secondary)
+                }
+            } else {
+                WorkingField(namingShoppingList ? dinnerText("Shopping list name (required)") : ledgerText("Pickup name (required)")) {
                 TextField(namingShoppingList ? dinnerText("Shopping list name (required)") : ledgerText("Pickup name"), text: $title, prompt: Text(verbatim: "—"), axis: .vertical)
                     .focused($editingName).accessibilityIdentifier("ledgerShopName")
             }.contentShape(Rectangle())
                 .simultaneousGesture(TapGesture().onEnded { editingName = true })
                 .disabled(model.saving || model.hasPendingSave)
+            }
             if let currencyList {
                 Text(shelfFormat("List currency · %@", currencyList.currency.rawValue))
                     .accessibilityIdentifier("ledger.fixedCurrency")

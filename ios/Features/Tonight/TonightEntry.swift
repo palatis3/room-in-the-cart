@@ -47,6 +47,7 @@ struct TonightEntry: View {
     @State private var savedRecount: (RecountRoute, Int64)?
     @State private var returnToIdea: UUID?
     @State private var showAllIdeas = false
+    @State private var ideaQuery = ""
     private static let initialIdeaCount = 4
     @AccessibilityFocusState private var focusedIdea: UUID?
     @State private var loadedScope: Scope?
@@ -330,6 +331,7 @@ struct TonightEntry: View {
             .navigationDestination(item: $discoveryRecipeID) { id in discoveryDetail(id) }
             .privacySensitive()
             .onChange(of: query) { _, _ in closeRecipe() }
+            .onChange(of: ideaQuery) { _, _ in showAllIdeas = false }
             .onChange(of: pinnedOnly) { _, _ in closeRecipe() }
             .onChange(of: showsEmptyLibrary) { _, empty in
                 if empty { query = ""; pinnedOnly = false }
@@ -351,6 +353,7 @@ struct TonightEntry: View {
                 refreshQueued = false
                 readInterrupted = false
                 showAllIdeas = false
+                ideaQuery = ""
                 closeRecipe()
                 recipeToMatch = nil
                 groceryRoute = nil; groceryReturn = nil
@@ -389,14 +392,12 @@ struct TonightEntry: View {
     }
 
     private var pantrySetupContent: some View {
-        JournalList {
+        JournalList(sectionSpacing: pantryDiscovery ? 13 : nil) {
             if pantryDiscovery {
                 discoveryList(catalogOnly: true)
             } else {
                 if showDiscoveryLink { discoveryLink }
-                Section(pantryMealText("My recipes")) {
-                    firstRecipeActions
-                }.listRowBackground(Theme.surface)
+                firstRecipeSection
                 if scope != nil {
                     plannedMeals
                     Section {
@@ -405,7 +406,7 @@ struct TonightEntry: View {
                     }.listRowBackground(Theme.surface)
                 }
             }
-        }
+        }.scrollDismissesKeyboard(.interactively)
     }
 
     private var scrollableRecipeContent: some View {
@@ -477,7 +478,7 @@ struct TonightEntry: View {
     }
 
     private var content: some View {
-        JournalList {
+        JournalList(sectionSpacing: pantryDiscovery && choosing == nil ? 13 : nil) {
             Group {
                 if let message {
                     Section {
@@ -521,6 +522,7 @@ struct TonightEntry: View {
                 Section { LedgerSaveStatus(model: ledger) }
             }.listRowBackground(Theme.surface)
         }.listStyle(.insetGrouped)
+            .scrollDismissesKeyboard(.interactively)
     }
 
     @ViewBuilder private var recipeBrowser: some View {
@@ -542,10 +544,7 @@ struct TonightEntry: View {
             }
         }
         if showsEmptyLibrary {
-            Section(pantryMealText("My recipes")) {
-                Text(tonightText("Save a recipe you cook. You can then see which ingredients are in My Pantry and which you need."))
-                firstRecipeActions
-            }
+            firstRecipeSection
             plannedMeals
             Section {
                 RecordsRecoveryLink(accessibilityID: "tonight.records")
@@ -629,7 +628,8 @@ struct TonightEntry: View {
     @ViewBuilder private func discoveryList(catalogOnly: Bool) -> some View {
         if catalogOnly || currentDiscoveryRead {
             let ideas = discoveryCollection == .cookbook ? model.pantryIdeas : model.discoveryIdeas
-            let recipes = catalogOnly ? recipesBeforePantrySetup : ideas.map { $0.review.recipe }
+            let collection = catalogOnly ? recipesBeforePantrySetup : ideas.map { $0.review.recipe }
+            let recipes = collection.filter { $0.matchesRecipeSearch(ideaQuery) }
             if model.batch != nil {
                 Section(tonightText("Selected batch")) {
                     if let lot = model.selectedLot {
@@ -646,47 +646,60 @@ struct TonightEntry: View {
                     }
                 }.listRowBackground(Theme.surface)
             }
-            let longList = recipes.count > Self.initialIdeaCount
-            let limit = showAllIdeas ? recipes.count : Self.initialIdeaCount
-            if catalogOnly || model.batch != nil {
+            if !collection.isEmpty || !ideaQuery.isEmpty {
                 Section {
-                    ForEach(recipes.prefix(limit)) { recipe in
-                        ideaButton(recipe, idea: catalogOnly ? nil : ideas.first { $0.id == recipe.id }, first: recipe.id == recipes.first?.id, catalogOnly: catalogOnly)
-                    }
-                    if recipes.isEmpty {
-                        Text(pantryMealText("No meals match the current pantry and preferences."))
-                    }
-                } header: {
-                    Text(pantryMealText("Meal ideas")).accessibilityIdentifier("pantryMeals.heading")
-                } footer: {
-                    if catalogOnly { Text(pantryMealText("Browse the recipes now. Set up My Pantry to check your ingredients.")) }
-                }.listRowBackground(Theme.surface)
-            } else {
-                let visible = Array(ideas.prefix(limit))
-                let order = visible.map(\.readiness).reduce(into: [TonightMealModel.PantryIdeaReadiness]()) {
-                    if !$0.contains($1) { $0.append($1) }
+                    PrivateRecipeSearchField(query: $ideaQuery, identifier: "pantryMeals.search")
+                        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 8))
                 }
-                ForEach(order, id: \.rawValue) { readiness in
+            }
+            if recipes.isEmpty && !ideaQuery.isEmpty {
+                Section {
+                    DinnerBanner(tonightText("No matching recipes"),
+                                 detail: pantryMealText("Try one ingredient or clear your search."), pose: .search)
+                        .listRowInsets(EdgeInsets())
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("pantryMeals.heading")
+                    Button(pantryMealText("Clear search")) { ideaQuery = "" }
+                        .frame(minHeight: 44).accessibilityIdentifier("pantryMeals.clearSearch")
+                }
+            } else if recipes.isEmpty && (catalogOnly || model.batch != nil) {
+                Section {
+                    Text(pantryMealText("No meals match the current pantry and preferences."))
+                } header: {
+                    ideaHeading(nil, first: true)
+                }
+            } else {
+                let limit = showAllIdeas ? recipes.count : Self.initialIdeaCount
+                let matches = Dictionary(ideas.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                ForEach(Array(recipes.prefix(limit).enumerated()), id: \.element.id) { index, recipe in
+                    let idea = catalogOnly ? nil : matches[recipe.id]
                     Section {
-                        ForEach(visible.filter { $0.readiness == readiness }) { idea in
-                            ideaButton(idea.review.recipe, idea: idea, first: idea.id == ideas.first?.id, catalogOnly: false)
-                        }
+                        ideaButton(recipe, idea: idea, catalogOnly: catalogOnly)
                     } header: {
-                        Text(groupTitle(readiness))
-                            .accessibilityIdentifier(readiness == order.first ? "pantryMeals.heading" : "pantryMeals.group." + String(readiness.rawValue))
+                        if index == 0 {
+                            ideaHeading(model.batch == nil ? idea?.readiness : nil, first: true)
+                        } else if !catalogOnly, model.batch == nil, let idea,
+                                  idea.readiness != matches[recipes[index - 1].id]?.readiness {
+                            ideaHeading(idea.readiness, first: false)
+                        }
                     }.listRowBackground(Theme.surface)
                 }
             }
-            if longList {
+            if recipes.count > Self.initialIdeaCount {
                 Section {
-                    Button(pantryMealText(showAllIdeas ? "Show fewer dinners" : "See more dinners")) { showAllIdeas.toggle() }
-                        .accessibilityIdentifier("pantryMeals.more")
+                    Button { showAllIdeas.toggle() } label: {
+                        Label(pantryMealText(showAllIdeas ? "Show fewer dinners" : "See more dinners"),
+                              systemImage: showAllIdeas ? "chevron.up" : "chevron.down")
+                            .font(.headline).foregroundStyle(Theme.action)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }.accessibilityIdentifier("pantryMeals.more")
                 }.listRowBackground(Theme.surface)
             }
             if model.batch == nil, !catalogOnly {
                 PantryIdeaAssistance(model: model, current: { currentDiscoveryRead && scope != nil },
-                                     open: { discoveryRecipeID = $0 }) {
-                    discoveryActions(empty: recipes.isEmpty)
+                                     open: { ideaQuery = ""; discoveryRecipeID = $0 }) {
+                    discoveryActions(empty: collection.isEmpty && ideaQuery.isEmpty)
                 }
             }
             libraryLink
@@ -695,7 +708,11 @@ struct TonightEntry: View {
                     preferencesLink
                     refreshButton
                 } else if scope != nil {
-                    NavigationLink(tonightText("Open My Pantry")) { PantrySetupView(pickup: pickup, ledger: ledger) }
+                    NavigationLink { PantrySetupView(pickup: pickup, ledger: ledger) } label: {
+                        WorkingRouteLabel(tonightText("Open My Pantry"),
+                            detail: pantryMealText("Browse the recipes now. Set up My Pantry to check your ingredients."),
+                            systemImage: "cabinet")
+                    }
                 }
             } footer: {
                 if !catalogOnly && model.batch == nil {
@@ -713,17 +730,28 @@ struct TonightEntry: View {
         }
     }
 
+    private func ideaHeading(_ readiness: TonightMealModel.PantryIdeaReadiness?, first: Bool) -> some View {
+        let title = readiness.map(groupTitle) ?? pantryMealText("Meal ideas")
+        let symbol: String = switch readiness {
+        case .ready: "checkmark.circle"
+        case .missingOne, .missingSeveral: "basket"
+        case .needsReview: "checklist"
+        case nil: "fork.knife"
+        }
+        return DinnerSectionTitle(title, symbol: symbol)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(first ? "pantryMeals.heading" : "pantryMeals.group." + String(readiness?.rawValue ?? 0))
+    }
+
     private func discoveryActions(empty: Bool) -> some View {
         Section {
             if empty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(pantryMealText(discoveryCollection == .pantry
-                        ? "No matching ideas yet" : "No meals match the current pantry and preferences."))
-                        .marketJournalTitle(.title2)
-                        .accessibilityIdentifier("pantryMeals.heading")
-                    Text(pantryMealText("Only confirmed amounts left after reservations count toward a meal."))
-                        .foregroundStyle(Theme.secondary)
-                }.fixedSize(horizontal: false, vertical: true).padding(.vertical, 4)
+                DinnerBanner(pantryMealText(discoveryCollection == .pantry
+                    ? "No matching ideas yet" : "No meals match the current pantry and preferences."),
+                    detail: pantryMealText("Only confirmed amounts left after reservations count toward a meal."), pose: .search)
+                    .listRowInsets(EdgeInsets())
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("pantryMeals.heading")
             }
             let browse = Button(pantryMealText(discoveryCollection == .cookbook ? "Back to pantry ideas" : "Browse recipes")) {
                 discoveryCollection = discoveryCollection == .cookbook ? .pantry : .cookbook
@@ -761,11 +789,11 @@ struct TonightEntry: View {
         }.listRowBackground(Theme.surface)
     }
 
-    private func ideaButton(_ recipe: MealTemplate, idea: TonightMealModel.PantryIdea?, first: Bool, catalogOnly: Bool) -> some View {
+    private func ideaButton(_ recipe: MealTemplate, idea: TonightMealModel.PantryIdea?, catalogOnly: Bool) -> some View {
         let bundled = catalogOnly ? !isCurrentRecipe(recipe) : model.isBundledRecipe(recipe)
         return VStack(alignment: .leading, spacing: 6) {
             PantryMealIdeaRow(recipe: recipe, idea: idea, pantryHint: pantryHint(for: idea),
-                showsPhoto: first && pantryMealHasPhoto(recipe, bundled: bundled)) {
+                showsPhoto: pantryMealHasPhoto(recipe, bundled: bundled)) {
                     guard catalogOnly ? !pickup.pantryIsActive : (currentDiscoveryRead && !model.busy &&
                         model.pantryIdeas.contains(where: { $0.review.recipe == recipe })) else { return }
                     discoveryRecipeID = recipe.id
@@ -781,6 +809,7 @@ struct TonightEntry: View {
             }
             if bundled { CatalogRecipeBookmarkButton(recipe: recipe) }
         }.id(recipe.id)
+            .listRowInsets(EdgeInsets(top: 10, leading: 15, bottom: 8, trailing: 15))
     }
 
     private func groupTitle(_ readiness: TonightMealModel.PantryIdeaReadiness) -> String {
@@ -940,42 +969,60 @@ struct TonightEntry: View {
     }
 
     private var refreshButton: some View {
-        Button(tonightText("Refresh recipes and pantry")) { Task { await refresh() } }
-            .disabled(model.busy || applying).accessibilityIdentifier("tonight.refresh")
+        Button { Task { await refresh() } } label: {
+            Label(tonightText("Refresh recipes and pantry"), systemImage: "arrow.clockwise")
+                .frame(minHeight: 44)
+        }.disabled(model.busy || applying).accessibilityIdentifier("tonight.refresh")
     }
 
     @ViewBuilder private var dinnerChoice: some View {
         if let preview {
             Section(tonightText("Review dinner choice")) {
-                Text(preview.recipe.title).font(Theme.editorialFont(.title2))
-                    .id(ChoiceSection.review)
-                    .accessibilityFocused($focusedSection, equals: .review)
-                Text(verbatim: ledger.workspace.shops.first { $0.id == preview.preview.proposal.shopID }
-                    .map { dinnerDestinationLabel($0, in: ledger.workspace) } ?? preview.destinationTitle)
-                Text(ledgerMealDay(preview.plannedDay))
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(ledgerMealDay(preview.plannedDay), systemImage: "calendar")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                    Text(verbatim: preview.recipe.title).marketJournalTitle(.title2)
+                        .accessibilityFocused($focusedSection, equals: .review)
+                    MealFacts(recipe: preview.recipe)
+                    Label(ledger.workspace.shops.first { $0.id == preview.preview.proposal.shopID }
+                        .map { dinnerDestinationLabel($0, in: ledger.workspace) } ?? preview.destinationTitle,
+                          systemImage: "basket")
+                }.fixedSize(horizontal: false, vertical: true)
+                    .dinnerPaper().listRowInsets(EdgeInsets()).id(ChoiceSection.review)
                 Text(tonightText(preview.createsPickup ? "Apply creates a new pickup and one dinner. Cancel creates neither." : "Apply adds one dinner to this pickup."))
-                if let purchase = preview.purchaseReview {
-                    Label(dinnerText("Still to buy or check"), systemImage: "cart")
-                        .font(.headline).accessibilityAddTraits(.isHeader)
+            }
+            if let purchase = preview.purchaseReview {
+                Section {
                     if purchase.remaining.isEmpty {
                         Text(dinnerText("No additional amount needed for this dinner."))
                     }
                     ForEach(purchase.remaining) { ingredient in
-                        LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
+                        MealIngredientLine(ingredient: ingredient)
                     }
-                    if !purchase.matched.isEmpty {
-                        Label(tonightText("Matched at home for purchase review"), systemImage: "cabinet")
-                            .font(.headline).accessibilityAddTraits(.isHeader)
+                } header: {
+                    DinnerSectionTitle(dinnerText("Still to buy or check"), symbol: "cart")
+                }
+                if !purchase.matched.isEmpty {
+                    Section {
                         ForEach(purchase.matched) { ingredient in
-                            LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
+                            MealIngredientLine(ingredient: ingredient)
                         }
-                    }
-                    Text(tonightText("After planning, open Review pantry purchases to confirm which groceries to leave off your list."))
-                } else {
-                    ForEach(preview.recipe.ingredients) { ingredient in
-                        LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
+                    } header: {
+                        DinnerSectionTitle(tonightText("Matched at home for purchase review"), symbol: "cabinet")
                     }
                 }
+                Text(tonightText("After planning, open Review pantry purchases to confirm which groceries to leave off your list."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            } else {
+                Section {
+                    ForEach(preview.recipe.ingredients) { ingredient in
+                        MealIngredientLine(ingredient: ingredient)
+                    }
+                } header: {
+                    DinnerSectionTitle(ledgerText("Ingredients"), symbol: "list.bullet")
+                }
+            }
+            Section {
                 TonightPricesView(estimate: preview.estimate, hasHandCheckedIngredients: preview.recipe.ingredients.contains { $0.checkedWithoutAmount == true })
                 Text(tonightText("Choosing records the full recipe need. It does not consume pantry food or reserve the matched batches."))
                 Text(pantryMealText("To reuse a match next time, choose “Remember for this recipe” on the ingredient. Planning alone saves only this dinner."))
@@ -986,9 +1033,15 @@ struct TonightEntry: View {
             }
         } else if let choosing {
             Section(tonightText("Choose a destination")) {
-                Text(choosing.title).font(Theme.editorialFont(.title2))
-                    .id(ChoiceSection.destination)
-                    .accessibilityFocused($focusedSection, equals: .destination)
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(verbatim: choosing.title).marketJournalTitle(.title2)
+                            .accessibilityFocused($focusedSection, equals: .destination)
+                        MealFacts(recipe: choosing)
+                    }.fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if !typeSize.isAccessibilitySize { DinnerPear(.date, size: 64) }
+                }.dinnerPaper().listRowInsets(EdgeInsets()).id(ChoiceSection.destination)
                 Picker(tonightText("Pickup"), selection: $destination) {
                     Text(tonightText("Start a new pickup")).tag(UUID?.none)
                     ForEach(ledger.workspace.shops) { shop in Text(verbatim: dinnerDestinationLabel(shop, in: ledger.workspace)).tag(Optional(shop.id)) }
@@ -1000,10 +1053,14 @@ struct TonightEntry: View {
                         .accessibilityIdentifier("tonight.includeMatchedProducts")
                 }
                 if destination == nil {
-                    TextField(tonightText("New pickup name"), text: $newTitle)
+                    WorkingField(tonightText("New pickup name")) {
+                        TextField(tonightText("New pickup name"), text: $newTitle, prompt: Text(verbatim: ""))
+                            .textFieldStyle(WorkingInputStyle()).submitLabel(.done)
+                    }
                     GroceryCurrencyPicker(selection: $newShopCurrency)
                 }
                 Button(tonightText("Preview dinner choice")) { Task { await prepareChoice(choosing) } }
+                    .buttonStyle(PrimaryAction(journal: true))
                     .disabled(model.busy || (destination == nil && newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                 Button(tonightText("Cancel")) { self.choosing = nil }
             }
@@ -1019,12 +1076,21 @@ struct TonightEntry: View {
         return !model.savedRecipes.isEmpty || !input.sources.isEmpty
     }
 
-    @ViewBuilder private var firstRecipeActions: some View {
-        addRecipeButton.buttonStyle(PrimaryAction())
-        Button(dinnerText("Paste a recipe")) { recipeEntry = .paste }
-            .accessibilityIdentifier("tonight.pasteRecipe")
-        Button(tonightText("Explore an editable example")) { recipeEntry = .example }
-            .accessibilityIdentifier("tonight.exampleRecipe")
+    private var firstRecipeSection: some View {
+        Section {
+            DinnerBanner(pantryMealText("My recipes"),
+                         detail: tonightText("Save a recipe you cook. You can then see which ingredients are in My Pantry and which you need."), pose: .book)
+                .listRowInsets(EdgeInsets())
+            addRecipeButton.buttonStyle(PrimaryAction())
+            Button { recipeEntry = .paste } label: {
+                Label(dinnerText("Paste a recipe"), systemImage: "doc.on.clipboard")
+                    .frame(minHeight: 44)
+            }.accessibilityIdentifier("tonight.pasteRecipe")
+            Button { recipeEntry = .example } label: {
+                Label(tonightText("Explore an editable example"), systemImage: "square.and.pencil")
+                    .frame(minHeight: 44)
+            }.accessibilityIdentifier("tonight.exampleRecipe")
+        }.listRowBackground(Theme.surface)
     }
 
     private var addRecipeButton: some View {
@@ -1244,6 +1310,7 @@ struct TonightEntry: View {
         } label: {
             VStack(alignment: .leading, spacing: 5) {
                 Text(review.recipe.title).font(Theme.editorialFont(.title3))
+                MealFacts(recipe: review.recipe)
                 if let lot = model.selectedLot, let use = review.projectedUse(from: lot) {
                     Text(String(format: tonightText("Would use %1$@ of %2$@ available"), locale: Locale.current,
                                 amountText(use.used.amount), mealBatchQuantity(lot.usable)))

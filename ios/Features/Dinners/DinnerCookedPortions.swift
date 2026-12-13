@@ -22,10 +22,15 @@ struct DinnerCookedPortionsLabel: View {
     let claim: InventoryReservation
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: claim.name).font(.headline)
-            Text(cookCompletionText(claim.cookedDinner?.servedAt == nil ? "Reserved cooked portions" : "Cooked portions served") +
-                " · " + (claim.amount?.amount.description ?? "—"))
-                .foregroundStyle(Theme.secondary)
+            Text(verbatim: claim.name).font(Theme.editorialFont(.title3)).foregroundStyle(Theme.ink)
+            let served = claim.cookedDinner?.servedAt != nil
+            Label(cookCompletionText(served ? "Cooked portions served" : "Reserved cooked portions") +
+                  " · " + (claim.amount?.amount.description ?? "—"),
+                  systemImage: served ? "checkmark.circle.fill" : "takeoutbag.and.cup.and.straw")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(served ? Theme.onSelection : Theme.action)
+                .padding(.horizontal, 8).padding(.vertical, 5)
+                .background(served ? Theme.selection : Theme.action.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -48,6 +53,7 @@ struct DinnerCookedPortionsView: View {
         let generation: UUID
     }
     @State private var pending: Pending?
+    @State private var cancellation: InventoryReservation?
     private enum Feedback {
         case moved(MealDay), served, cancelled, shortfall, changed, unconfirmed, needsRefresh
 
@@ -82,14 +88,18 @@ struct DinnerCookedPortionsView: View {
     private var claim: InventoryReservation? { try? model.cookedDinners(pickup: pickup).first { $0.id == id } }
     var body: some View {
         WorkingForm {
+            if saving { ProgressView(ledgerText("Saving…")) }
             if let feedback {
-                Text(feedback.text).foregroundStyle(feedback.needsRecovery ? Theme.error : Theme.ink)
+                Label(feedback.text, systemImage: feedback.needsRecovery ? "exclamationmark.triangle" : "checkmark.circle.fill")
+                    .foregroundStyle(feedback.needsRecovery ? Theme.error : Theme.onSelection)
+                    .listRowBackground(feedback.needsRecovery ? Theme.errorSurface : Theme.selection)
                     .accessibilityIdentifier("leftover.result")
             }
             if actor != nil, let claim, let dinner = claim.cookedDinner {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(cookCompletionText(dinner.servedAt == nil ? "Reserved cooked portions" : "Cooked portions served"))
+                        Label(cookCompletionText(dinner.servedAt == nil ? "Reserved cooked portions" : "Cooked portions served"),
+                              systemImage: dinner.servedAt == nil ? "takeoutbag.and.cup.and.straw" : "checkmark.circle.fill")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onSelection)
                             .padding(.horizontal, 9).padding(.vertical, 5)
                             .background(Theme.selection, in: RoundedRectangle(cornerRadius: 7))
@@ -100,13 +110,15 @@ struct DinnerCookedPortionsView: View {
                     if let served = dinner.servedAt {
                         LabeledContent(cookCompletionText("Served"), value: served.formatted(date: .abbreviated, time: .shortened))
                     } else {
+                        Text(dinnerText("Serving these portions updates the pantry count."))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
                         Button(cookCompletionText("Confirm portions served")) { begin(.serve, claim: claim) }
                             .buttonStyle(PrimaryAction()).disabled(saving || pending != nil)
                             .accessibilityIdentifier("leftover.serve")
                     }
                 }
                 if dinner.servedAt == nil {
-                    Section(cookCompletionText("Change this dinner")) {
+                    Section {
                         DinnerOptionField(title: cookCompletionText("New dinner day")) {
                             DatePicker(cookCompletionText("New dinner day"), selection: $date, displayedComponents: .date)
                                 .environment(\.timeZone, TimeZone(identifier: dinner.day.timeZoneIdentifier) ?? .current)
@@ -117,8 +129,24 @@ struct DinnerCookedPortionsView: View {
                             }
                         }.disabled((try? MealDay(date: date, timeZoneIdentifier: dinner.day.timeZoneIdentifier)) == dinner.day)
                             .accessibilityIdentifier("leftover.move")
-                        Button(cookCompletionText("Cancel dinner and release portions"), role: .destructive) { begin(.cancel, claim: claim) }
+                    } header: {
+                        DinnerSectionTitle(cookCompletionText("Change this dinner"), symbol: "calendar")
+                    }.disabled(saving || pending != nil)
+                    Section {
+                        Button(cookCompletionText("Cancel dinner and release portions"), role: .destructive) { cancellation = claim }
                             .accessibilityIdentifier("leftover.cancel")
+                            .confirmationDialog(dinnerText("Release these portions?"),
+                                isPresented: Binding(get: { cancellation != nil }, set: { if !$0 { cancellation = nil } }),
+                                titleVisibility: .visible, presenting: cancellation) { reviewed in
+                                Button(cookCompletionText("Cancel dinner and release portions"), role: .destructive) {
+                                    guard self.claim == reviewed else { return }
+                                    begin(.cancel, claim: reviewed)
+                                }
+                                Button(dinnerText("Keep dinner"), role: .cancel) {}
+                            } message: { reviewed in
+                                Text(verbatim: reviewed.name + " · " + cookCompletionText("Portions for dinner") +
+                                    " · " + (reviewed.amount?.amount.description ?? "—"))
+                            }
                     }.disabled(saving || pending != nil)
                 }
             } else if feedback == nil {
@@ -135,6 +163,7 @@ struct DinnerCookedPortionsView: View {
         }.privacySensitive()
         .navigationTitle(cookCompletionText("Leftover dinner"))
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: claim) { _, _ in cancellation = nil }
         .onChange(of: claim?.cookedDinner?.day, initial: true) { _, day in
             if let day, let saved = day.date {
                 if let suggestedDay, suggestedDay.timeZoneIdentifier == day.timeZoneIdentifier,
@@ -158,6 +187,7 @@ struct DinnerCookedPortionsView: View {
     }
 
     private func clearResult() {
+        cancellation = nil
         pending = nil
         result = nil
         workingID = nil

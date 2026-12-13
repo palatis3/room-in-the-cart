@@ -7,6 +7,8 @@ struct DinnerPreviewView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.closeDinnerDecision) private var close
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var verticalSize
     @EnvironmentObject private var pickup: PickupModel
     @State private var detailedReviewID: UUID?
     @State private var saved: SavedSchedule?
@@ -43,13 +45,16 @@ struct DinnerPreviewView: View {
             } else {
                 Text(meal.scheduledDay?.iso8601 ?? dinnerText("Unscheduled"))
             }
-            Text(dinnerFormat("Servings: %@", meal.servings.description))
-        }.accessibilityElement(children: .combine).accessibilityIdentifier("dinnerPreviewMeal-" + meal.id.uuidString)
+            Text(dinnerFormat("Servings: %@", meal.servings.description)).monospacedDigit()
+        }
+        .font(.subheadline)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine).accessibilityIdentifier("dinnerPreviewMeal-" + meal.id.uuidString)
     }
 
     private func destination(_ shop: ShoppingLedger) -> some View {
         Text(verbatim: dinnerListCaption(dinnerDestinationLabel(shop, in: model.workspace)))
-            .font(.subheadline.weight(.semibold))
+            .marketJournalTitle(.title3)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("dinner.preview.destination")
     }
@@ -128,6 +133,15 @@ struct DinnerPreviewView: View {
                     }
                 }
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if saved == nil, let preview = model.preview, let shop = model.shop,
+                   current(preview, in: shop), pinsManualAction(preview) {
+                    let meals = preview.projectedMeals.filter { preview.changedOccurrenceIDs.contains($0.id) }
+                    applyButton(preview, meals: meals)
+                        .padding(.horizontal, 20).padding(.vertical, 8)
+                        .background(Theme.canvas)
+                }
+            }
             .preference(key: DinnerScheduleReceiptVisible.self, value: saved != nil)
             .dinnerAccess(model)
     }
@@ -135,14 +149,21 @@ struct DinnerPreviewView: View {
     @ViewBuilder private func receipt(_ result: SavedSchedule, meals: [MealOccurrence], shop: ShoppingLedger) -> some View {
         Section {
             let confirmation = dinnerText(meals.count == 3 ? "Three dinners added" : "Dinner changes saved.")
-            Label(confirmation, systemImage: "checkmark.circle.fill")
-                .font(.headline)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(confirmation)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityFocused($savedFocused)
-                .accessibilityIdentifier("dinner.schedule.saved")
-                .onAppear { savedFocused = true }
+            HStack {
+                Label(confirmation, systemImage: "checkmark.circle.fill")
+                    .font(.headline).foregroundStyle(Theme.onSelection)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(confirmation)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($savedFocused)
+                    .accessibilityIdentifier("dinner.schedule.saved")
+                    .onAppear { savedFocused = true }
+                if !typeSize.isAccessibilitySize {
+                    Spacer(minLength: 8)
+                    DinnerPear(.checked, size: 58)
+                }
+            }
+            .dinnerPaper(DinnerTint.sage).listRowInsets(EdgeInsets())
             ForEach(meals) { meal in
                 scheduleFacts(meal)
                 ForEach(meal.servingGroups.filter(\.isProtected)) { group in
@@ -167,7 +188,7 @@ struct DinnerPreviewView: View {
                         let amount = !sources.isEmpty && sources.allSatisfy(\.isHandCheckedUnmeasuredIngredient)
                             ? dinnerText("No amount specified")
                             : lineAmount(try? shop.quantity(forLineID: line.id), name: line.name)
-                        Text(dinnerFormat("After: %@", amount))
+                        Text(dinnerFormat("After: %@", amount)).fontWeight(.semibold).monospacedDigit()
                     }.accessibilityElement(children: .combine).accessibilityIdentifier("dinner.schedule.line." + line.id.uuidString)
                 }
             }
@@ -180,7 +201,11 @@ struct DinnerPreviewView: View {
 
     @ViewBuilder private func scheduleReview(_ meal: MealOccurrence, preview: DinnerPreview, shop: ShoppingLedger) -> some View {
         Section {
-            scheduleFacts(meal)
+            HStack {
+                scheduleFacts(meal)
+                if !typeSize.isAccessibilitySize { DinnerPear(.date, size: 64) }
+            }
+            .dinnerPaper().listRowInsets(EdgeInsets())
             destination(shop)
             let ingredientIDs = Set(meal.ingredientContributionIDs)
             let names = preview.projectedContributions.filter { ingredientIDs.contains($0.id) && $0.removedAt == nil }.map(\.productName)
@@ -211,7 +236,16 @@ struct DinnerPreviewView: View {
         if !meals.isEmpty {
             Section {
                 ForEach(meals) { meal in
-                    mealReview(meal, preview: preview, shop: shop)
+                    HStack(spacing: 12) {
+                        mealReview(meal, preview: preview, shop: shop)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if !typeSize.isAccessibilitySize, meals.count == 1, meal.removedAt == nil,
+                           preview.proposal.tool == .manual, !preview.proposal.isIsolatedPreview {
+                            DinnerPear(.basket, size: 68)
+                        }
+                    }
+                    .dinnerPaper(meal.removedAt == nil ? DinnerTint.lavender : Theme.warningSurface)
+                    .listRowInsets(EdgeInsets())
                 }
             }
         }
@@ -239,21 +273,21 @@ struct DinnerPreviewView: View {
                     : "Cancel this preview to return to Dinners. You can still plan a dinner by hand."),
                 systemImage: "eye")
         } else if proposal.repeatWeek != nil {
-            WorkingRecordHeading(dinnerText("Review the new week"),
+            DinnerBanner(dinnerText("Review the new week"),
                 detail: dinnerText("These choices change the destination list. Last week’s dinners stay as they were."),
-                systemImage: "calendar.badge.clock")
+                pose: .date).listRowInsets(EdgeInsets())
         } else if proposal.tool == .rotation || proposal.tool == .threeDinnerBasket {
-            WorkingRecordHeading(dinnerText("Check the nights and groceries"),
+            DinnerBanner(dinnerText("Check the nights and groceries"),
                 detail: dinnerText("Confirming adds these dinners and ingredient amounts to your plan. You can still cancel without changing the list."),
-                systemImage: "calendar.badge.plus")
+                pose: .date).listRowInsets(EdgeInsets())
         } else if proposal.tool == .guests {
-            WorkingRecordHeading(dinnerText("Check the new portions"),
+            DinnerBanner(dinnerText("Check the new portions"),
                 detail: dinnerText("Check the ingredient amounts for each group. Protected portions stay the same."),
-                systemImage: "person.2")
+                pose: .math).listRowInsets(EdgeInsets())
         } else if proposal.swapOriginalID != nil || proposal.tool == .pairing {
-            WorkingRecordHeading(dinnerText("Review the replacement"),
+            DinnerBanner(dinnerText("Review the replacement"),
                 detail: dinnerText("Check which ingredients leave the list and which you’ll need. This swap does not use up pantry stock."),
-                systemImage: "arrow.left.arrow.right")
+                pose: .search).listRowInsets(EdgeInsets())
         }
     }
 
@@ -265,12 +299,18 @@ struct DinnerPreviewView: View {
         return VStack(alignment: .leading, spacing: 5) {
             Text(verbatim: meal.title).marketJournalTitle(.title2)
             Text(meal.removedAt == nil ? dinnerFormat("Servings: %@", meal.servings.description) : dinnerText("Remove chosen dinner"))
+                .font(.subheadline.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(meal.removedAt == nil ? Theme.ink : Theme.error)
             if movesDate, let original = shop.mealOccurrences.first(where: { $0.id == meal.id }) {
                 Text(dinnerFormat("Before: %@", original.scheduledDay.map(dateLabel) ?? dinnerText("Unscheduled")))
                 Text(dinnerFormat("After: %@", meal.scheduledDay.map(dateLabel) ?? dinnerText("Unscheduled")))
                 Text(dinnerText("The dinner and its serving groups move together. Grocery quantities and separate protected reservations stay as saved. Review any cook instructions already shared for this dinner."))
             } else {
-                Text(meal.scheduledDay.map(dateLabel) ?? dinnerText("Unscheduled"))
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Image(systemName: "calendar").accessibilityHidden(true)
+                    Text(meal.scheduledDay.map(dateLabel) ?? dinnerText("Unscheduled"))
+                }
+                .font(.subheadline.weight(.medium)).foregroundStyle(Theme.action)
             }
             if let day = meal.scheduledDay, meal.removedAt == nil {
                 if day.timeZoneIdentifier != shop.basis.timeZoneIdentifier || day.timeZoneIdentifier != TimeZone.current.identifier {
@@ -329,8 +369,16 @@ struct DinnerPreviewView: View {
             }
         }
         if !homeRows.isEmpty {
-            Section(dinnerText("Already at home for this dinner")) {
-                ForEach(homeRows) { source in Text(verbatim: source.productName) }
+            Section {
+                ForEach(homeRows) { source in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: "checkmark.circle").foregroundStyle(Theme.onSelection).accessibilityHidden(true)
+                        Text(verbatim: source.productName).font(.body.weight(.medium))
+                    }
+                }
+            } header: {
+                DinnerSectionTitle(dinnerText("Already at home for this dinner"), symbol: "house")
+            } footer: {
                 Text(dinnerText("Kept in the recipe. You can put it back on the shopping list in Handled."))
             }
         }
@@ -350,52 +398,66 @@ struct DinnerPreviewView: View {
                 $0.name.caseInsensitiveCompare(source.productName) == .orderedSame
             }
         } else { separate = [] }
-        return VStack(alignment: .leading, spacing: 5) {
-            Text(verbatim: source.productName).font(.headline)
-            if let old {
-                Text(dinnerFormat("Before: %@", amount(old)))
-            } else if !separate.isEmpty {
-                Text(dinnerText("Separate list item")).foregroundStyle(Theme.secondary)
-            } else {
-                Text(dinnerText(line == nil ? "New need" : "On an existing list item"))
-                    .foregroundStyle(Theme.secondary)
+        return HStack(alignment: .top, spacing: 12) {
+            if !typeSize.isAccessibilitySize {
+                let removed = source.removedAt != nil
+                Image(systemName: removed ? "minus" : old == nil ? "plus" : "arrow.left.arrow.right")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(removed ? Theme.error : old == nil ? Theme.onSelection : Theme.action)
+                    .frame(width: 32, height: 32)
+                    .background(removed ? Theme.errorSurface : old == nil ? DinnerTint.sage : DinnerTint.lavender,
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityHidden(true)
             }
-            if source.removedAt != nil {
-                Text(dinnerText("Remove this dinner need"))
-            } else if let other = separate.first {
-                Text(dinnerFormat("Amount for this need: %@", amount(source))).monospacedDigit()
-                if separate.count == 1, let existing = try? shop.quantity(forLineID: other.id) {
-                    Text(dinnerFormat("Already on a separate row: %@", lineAmount(existing, name: other.name)))
+            VStack(alignment: .leading, spacing: 5) {
+                Text(verbatim: source.productName).font(.headline)
+                if let old {
+                    Text(dinnerFormat("Before: %@", amount(old))).foregroundStyle(Theme.secondary)
+                } else if !separate.isEmpty {
+                    Text(dinnerText("Separate list item")).foregroundStyle(Theme.secondary)
                 } else {
-                    Text(dinnerText("A separate row has the same name."))
+                    Text(dinnerText(line == nil ? "New need" : "On an existing list item"))
+                        .foregroundStyle(Theme.secondary)
                 }
-            } else if old == nil, line != nil || members.count > 1,
-                      preview.proposal.tool == .manual || preview.proposal.tool == .threeDinnerBasket {
-                Text(dinnerFormat("Amount for this need: %@", amount(source))).monospacedDigit()
-            } else {
-                Text(dinnerFormat("After: %@", amount(source))).monospacedDigit()
-            }
-            if case .protectedNeed(let purpose) = source.source {
-                Text(dinnerText("Protected need"))
-                Text(dinnerFormat("Purpose: %@", purpose))
-                if let reservation = preview.proposal.changes.compactMap({ change -> DinnerReservation? in
-                    if case .reserve(let value) = change, value.contributionID == source.id { return value }
-                    return nil
-                }).first {
-                    Text(reservation.day.map(dateLabel) ?? dinnerText("Unscheduled"))
+                if source.removedAt != nil {
+                    Text(dinnerText("Remove this dinner need")).foregroundStyle(Theme.error)
+                } else if let other = separate.first {
+                    Text(dinnerFormat("Amount for this need: %@", amount(source))).monospacedDigit()
+                    if separate.count == 1, let existing = try? shop.quantity(forLineID: other.id) {
+                        Text(dinnerFormat("Already on a separate row: %@", lineAmount(existing, name: other.name)))
+                    } else {
+                        Text(dinnerText("A separate row has the same name."))
+                    }
+                } else if old == nil, line != nil || members.count > 1,
+                          preview.proposal.tool == .manual || preview.proposal.tool == .threeDinnerBasket {
+                    Text(dinnerFormat("Amount for this need: %@", amount(source))).monospacedDigit()
+                } else {
+                    Text(dinnerFormat("After: %@", amount(source))).fontWeight(.semibold).monospacedDigit()
+                }
+                if case .protectedNeed(let purpose) = source.source {
+                    Text(dinnerText("Protected need"))
+                    Text(dinnerFormat("Purpose: %@", purpose))
+                    if let reservation = preview.proposal.changes.compactMap({ change -> DinnerReservation? in
+                        if case .reserve(let value) = change, value.contributionID == source.id { return value }
+                        return nil
+                    }).first {
+                        Text(reservation.day.map(dateLabel) ?? dinnerText("Unscheduled"))
+                    }
+                }
+                // A contribution is only this dinner's share. The ledger also accounts
+                // for other dinners, manual items and food protected within a line.
+                if !members.isEmpty, line != nil || members.count > 1 {
+                    if let line {
+                        Text(dinnerFormat("List before: %@", lineAmount(try? shop.quantity(forLineID: line.id), name: line.name)))
+                    }
+                    let total = members.allSatisfy(\.isHandCheckedUnmeasuredIngredient)
+                        ? dinnerText("No amount specified")
+                        : lineAmount(try? preview.projectedQuantity(forLineID: source.lineID), name: line?.name ?? source.productName)
+                    Text(dinnerFormat("List after: %@", total)).fontWeight(.semibold)
                 }
             }
-            // A contribution is only this dinner's share. The ledger also accounts
-            // for other dinners, manual items and food protected within a line.
-            if !members.isEmpty, line != nil || members.count > 1 {
-                if let line {
-                    Text(dinnerFormat("List before: %@", lineAmount(try? shop.quantity(forLineID: line.id), name: line.name)))
-                }
-                let total = members.allSatisfy(\.isHandCheckedUnmeasuredIngredient)
-                    ? dinnerText("No amount specified")
-                    : lineAmount(try? preview.projectedQuantity(forLineID: source.lineID), name: line?.name ?? source.productName)
-                Text(dinnerFormat("List after: %@", total)).fontWeight(.semibold)
-            }
+            .font(.subheadline)
+            .fixedSize(horizontal: false, vertical: true)
         }.accessibilityElement(children: .combine).accessibilityIdentifier("dinnerPreviewNeed-\(source.id)")
     }
 
@@ -415,16 +477,28 @@ struct DinnerPreviewView: View {
             .disabled(model.busy).accessibilityIdentifier("dinnerCancelPreview")
     }
 
+    private func pinsManualAction(_ preview: DinnerPreview) -> Bool {
+        guard showsToolbarCancel, !typeSize.isAccessibilitySize, verticalSize != .compact,
+              preview.proposal.tool == .manual, !preview.needsPurchaseAmendment, !model.sharedPreview,
+              !preview.proposal.isIsolatedPreview, preview.proposal.changes.count == 1,
+              case .choose = preview.proposal.changes[0] else { return false }
+        return true
+    }
+
+    private func applyButton(_ preview: DinnerPreview, meals: [MealOccurrence]) -> some View {
+        Button(actionTitle(preview, meals: meals)) {
+            let chosen = preview.proposal.changes.compactMap { change -> UUID? in
+                if case .choose(let meal) = change { return meal.occurrenceID }
+                return nil
+            }
+            apply(preview, receiptFor: preview.proposal.tool == .threeDinnerBasket && chosen.count == 3 ? chosen : nil)
+        }.buttonStyle(PrimaryAction())
+            .disabled(!model.canApply).accessibilityIdentifier("dinnerApply")
+    }
+
     @ViewBuilder private func actions(_ preview: DinnerPreview, meals: [MealOccurrence]) -> some View {
         Section {
-            Button(actionTitle(preview, meals: meals)) {
-                let chosen = preview.proposal.changes.compactMap { change -> UUID? in
-                    if case .choose(let meal) = change { return meal.occurrenceID }
-                    return nil
-                }
-                apply(preview, receiptFor: preview.proposal.tool == .threeDinnerBasket && chosen.count == 3 ? chosen : nil)
-            }.buttonStyle(PrimaryAction())
-                .disabled(!model.canApply).accessibilityIdentifier("dinnerApply")
+            if !pinsManualAction(preview) { applyButton(preview, meals: meals) }
             cancelButton
         }
         Section {

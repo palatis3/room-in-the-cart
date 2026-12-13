@@ -43,12 +43,35 @@ import CoreDomain
 
 struct PrivateRecipeSearchField: View {
     @Binding var query: String
+    var identifier = "dinner.recipeSearch"
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @FocusState private var focused: Bool
+
     var body: some View {
-        TextField(tonightText("Search recipe titles and ingredients"), text: $query)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .submitLabel(.search)
-            .accessibilityIdentifier("dinner.recipeSearch")
+        HStack(spacing: 8) {
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.action).accessibilityHidden(true)
+            }
+            TextField(pantryMealText("Title or ingredient"), text: $query)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($focused)
+                .onSubmit { focused = false }
+                .frame(minHeight: 44)
+                .accessibilityLabel(tonightText("Search recipe titles and ingredients"))
+                .accessibilityIdentifier(identifier)
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(pantryMealText("Clear search"))
+                .accessibilityIdentifier(identifier + ".clear")
+            }
+        }
+        .privacySensitive()
     }
 }
 
@@ -82,6 +105,7 @@ struct RecipePinButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
+        .accessibilityAddTraits(pinned ? .isSelected : [])
         .disabled(!authorize() || ledger.saving || ledger.hasPendingSave)
         .accessibilityIdentifier(identifier)
     }

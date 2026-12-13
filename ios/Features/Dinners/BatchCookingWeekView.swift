@@ -16,11 +16,13 @@ private struct BatchWeekReview {
 struct BatchCookingWeekView: View {
     @ObservedObject var model: DinnerFeatureModel
     @EnvironmentObject private var pickup: PickupModel
+    @Environment(\.locale) private var locale
     let editor: DinnerFeatureModel.EditorIdentity
     @State private var start: Date
     @State private var offsets = [0, 3]
     @State private var recipes: [UUID?] = [nil, nil]
     @State private var diners = Array(repeating: 3, count: 7)
+    @State private var nightlyPortions = 3
     @State private var lunches = Array(repeating: 0, count: 7)
     @State private var review: BatchWeekReview?
     @State private var saving = false
@@ -62,12 +64,19 @@ struct BatchCookingWeekView: View {
             if authorized {
                 if review == nil {
                     if saved == nil {
-                        WorkingRecordHeading(dinnerText("Cook twice for the week"),
+                        DinnerBanner(dinnerText("Cook twice for the week"),
                             detail: dinnerText("Choose two cooking days, then count dinners and lunches for each day. Check both batches before adding groceries."),
-                            systemImage: "frying.pan")
+                            pose: .cook)
+                            .listRowInsets(EdgeInsets())
                     }
-                    DatePicker(dinnerText("Week starting"), selection: $start, displayedComponents: .date)
-                        .environment(\.timeZone, model.shop.flatMap { TimeZone(identifier: $0.basis.timeZoneIdentifier) } ?? .current)
+                    Section {
+                        DinnerOptionField(title: dinnerText("Week starting")) {
+                            DatePicker(dinnerText("Week starting"), selection: $start, displayedComponents: .date)
+                                .environment(\.timeZone, model.shop.flatMap { TimeZone(identifier: $0.basis.timeZoneIdentifier) } ?? .current)
+                        }
+                    } footer: {
+                        if let firstDay { Text(DinnerWeekDate.zoneLabel(firstDay, locale: locale)) }
+                    }
                 }
                 if let saved, let week = saved.proposal.batchWeek {
                     BatchWeekResult(model: model, pickup: pickup, proposal: saved.proposal, week: week, saved: true,
@@ -91,16 +100,23 @@ struct BatchCookingWeekView: View {
         .navigationTitle(dinnerText("Two cooking sessions"))
         .navigationBarTitleDisplayMode(.inline)
         .dinnerAccess(model)
+        .onChange(of: start) { _, _ in inputIssue = nil }
+        .onChange(of: offsets) { _, _ in inputIssue = nil }
+        .onChange(of: recipes) { _, _ in inputIssue = nil }
+        .onChange(of: diners) { _, _ in inputIssue = nil }
+        .onChange(of: lunches) { _, _ in inputIssue = nil }
     }
 
     @ViewBuilder private var inputs: some View {
         let weekDays = dates
         if weekDays.count == 7 {
             ForEach(0..<2, id: \.self) { index in
-                Section(dinnerFormat("Cooking session %d", index + 1)) {
+                Section {
                     DinnerOptionField(title: dinnerText("Cook on")) {
                         Picker(dinnerText("Cook on"), selection: $offsets[index]) {
-                            ForEach(weekDays.indices, id: \.self) { Text(dinnerDay(weekDays[$0])).tag($0) }
+                            ForEach(weekDays.indices, id: \.self) {
+                                Text(DinnerWeekDate.label(weekDays[$0], locale: locale)).tag($0)
+                            }
                         }
                     }
                     DinnerOptionField(title: dinnerText("Accepted dinner")) {
@@ -109,21 +125,63 @@ struct BatchCookingWeekView: View {
                             ForEach(model.state.acceptedDinners) { Text(verbatim: $0.template.title).tag(Optional($0.id)) }
                         }
                     }
+                } header: {
+                    DinnerSectionTitle(dinnerFormat("Cooking session %d", index + 1), symbol: "frying.pan")
                 }
             }
-            if offsets[0] >= offsets[1] { Text(dinnerText("Choose the second cooking day after the first.")) }
+            if offsets[0] >= offsets[1] {
+                Label(dinnerText("Choose the second cooking day after the first."), systemImage: "calendar.badge.exclamationmark")
+                    .foregroundStyle(Theme.warning)
+            }
             if model.state.acceptedDinners.isEmpty {
                 Text(dinnerText("Save a reusable dinner with measured ingredients before planning cooking sessions."))
+                NavigationLink(dinnerText("Save a dinner first")) { DinnerTemplateEditor(model: model, purpose: .reusable) }
             }
-            ForEach(weekDays.indices, id: \.self) { i in
-                Section(dinnerDay(weekDays[i])) {
-                    Stepper(dinnerFormat("Dinner portions: %d", diners[i]), value: $diners[i], in: 0...100)
-                    Stepper(dinnerFormat("Promised lunch portions: %d", lunches[i]), value: $lunches[i], in: 0...100)
-                }
-            }
+            portionInputs(weekDays)
             Button(dinnerText("Review portions and groceries")) { prepare() }
                 .buttonStyle(PrimaryAction())
                 .disabled(recipes.contains(nil) || offsets[0] >= offsets[1] || !model.editable)
+        }
+    }
+
+    @ViewBuilder private func portionInputs(_ weekDays: [MealDay]) -> some View {
+        let current = try? model.currentMeals(pickup: pickup)
+        Section {
+            Text(dinnerText("Choose the same number of dinner portions for all seven days. You can adjust each day below."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+            Stepper(dinnerFormat("Dinner portions: %d", nightlyPortions), value: $nightlyPortions, in: 0...100)
+            Button(dinnerText("Use for all seven days")) {
+                diners = Array(repeating: nightlyPortions, count: weekDays.count)
+            }
+            .disabled(diners.allSatisfy { $0 == nightlyPortions })
+            .accessibilityIdentifier("dinner.batch.useForWeek")
+        } header: {
+            DinnerSectionTitle(dinnerText("Eating days"), symbol: "calendar")
+        }
+        ForEach(weekDays.indices, id: \.self) { i in
+            let day = weekDays[i]
+            Section {
+                if offsets[0] < offsets[1] {
+                    if let j = offsets.lastIndex(where: { $0 <= i }),
+                       let recipe = model.state.acceptedDinners.first(where: { $0.id == recipes[j] }) {
+                        Label(dinnerFormat(offsets[j] == i ? "Cook: %@" : "Reheat: %@", recipe.template.title),
+                              systemImage: offsets[j] == i ? "frying.pan" : "microwave")
+                            .font(.subheadline.weight(.semibold))
+                    } else if i < offsets[0], diners[i] + lunches[i] > 0 {
+                        Text(dinnerText("No cooking session yet")).font(.subheadline).foregroundStyle(Theme.warning)
+                    }
+                }
+                if let current {
+                    DinnerNightContext(day: day, current: current, away: model.state.weekNotes.contains {
+                        $0.shopID == editor.shopID && $0.kind == .away && $0.day.hasSameCivilDate(as: day)
+                    })
+                }
+                Stepper(dinnerFormat("Dinner portions: %d", diners[i]), value: $diners[i], in: 0...100)
+                Stepper(dinnerFormat("Promised lunch portions: %d", lunches[i]), value: $lunches[i], in: 0...100)
+            } header: {
+                Text(DinnerWeekDate.label(day, locale: locale))
+                    .textCase(nil).font(.headline).foregroundStyle(Theme.ink)
+            }
         }
     }
 
@@ -277,12 +335,10 @@ private struct BatchWeekResult: View {
             let unchanged = meals.map { self.unchanged($0) }
             let status = unchanged.contains(false) ? nil : reconciliation(cooks)
             Section {
-                Text(dinnerText(saved ? "Saved cooking plan" : "Review cooking plan"))
-                    .marketJournalTitle(.title2).accessibilityAddTraits(.isHeader)
-                if !saved {
-                    Text(dinnerText("Confirming adds the two cooking sessions and their ingredient amounts. Record what you actually cooked later."))
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                }
+                DinnerBanner(dinnerText(saved ? "Saved cooking plan" : "Review cooking plan"),
+                    detail: saved ? nil : dinnerText("Confirming adds the two cooking sessions and their ingredient amounts. Record what you actually cooked later."),
+                    pose: saved ? .checked : .basket)
+                    .listRowInsets(EdgeInsets())
                 if let shop = model.shop, shop.id == proposal.shopID {
                     JournalSourceLabel(kind: .shoppingList, title: shop.title)
                 }
@@ -304,7 +360,9 @@ private struct BatchWeekResult: View {
                         Text(dinnerText("This session changed after the groceries were approved. Review the current dinner before using the portion plan."))
                     }
                     ForEach(meals[i].template.ingredients) { ingredient in
-                        LabeledContent(ingredient.name, value: dinnerQuantity(ingredient.quantity))
+                        let amount = ingredient.checkedWithoutAmount == true && ingredient.quantity == nil
+                            ? tonightText("Checked by hand · unmeasured") : dinnerQuantity(ingredient.quantity)
+                        LabeledContent(ingredient.name, value: amount)
                     }
                     if let cooked = cooks[i], let claims = try? model.cookedDinners(pickup: pickup) {
                         ForEach(claims.filter { $0.cookedDinner?.cookID == cooked.id && $0.state == .active }) { claim in
@@ -327,8 +385,11 @@ private struct BatchWeekResult: View {
                     if let day = try? week.date(i) {
                         VStack(alignment: .leading) {
                             Text(dinnerDay(day)).font(.headline)
-                            if let j = week.sessionIndex(on: i) {
-                                Text(dinnerFormat(week.sessions[j].offset == i ? "Cook: %@" : "Reheat: %@", meals[j].template.title))
+                            if let j = week.sessionIndex(on: i),
+                               week.sessions[j].offset == i || week.days[i].diners > week.days[i].covered || week.days[i].lunches > 0 {
+                                let cooking = week.sessions[j].offset == i
+                                Label(dinnerFormat(cooking ? "Cook: %@" : "Reheat: %@", meals[j].template.title),
+                                      systemImage: cooking ? "frying.pan" : "microwave").foregroundStyle(Theme.action)
                             }
                             Text(dinnerFormat("Dinner portions: %d", week.days[i].diners))
                             Text(dinnerFormat("Promised lunch portions: %d", week.days[i].lunches))
@@ -339,7 +400,7 @@ private struct BatchWeekResult: View {
                                 Text(dinnerFormat("Uncovered: %d dinner, %d lunch", gaps[i].diners, gaps[i].lunches))
                                     .font(.headline).foregroundStyle(Theme.warning)
                             }
-                        }
+                        }.accessibilityElement(children: .combine)
                     }
                 }
                 Text(dinnerText("Lunch portions take priority when a batch yields less. Review any physical changes in the cooked batch."))

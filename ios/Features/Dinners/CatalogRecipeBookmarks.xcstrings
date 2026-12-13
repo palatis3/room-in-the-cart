@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Your recipe shelf": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your recipe shelf"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu recetario"
+          }
+        }
+      }
+    },
     "A bookmark leaves your Free recipe, dinner dates and shopping list unchanged.": {
       "extractionState": "manual",
       "localizations": {

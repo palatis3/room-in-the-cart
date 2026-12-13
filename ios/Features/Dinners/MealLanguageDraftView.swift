@@ -55,6 +55,14 @@ private struct MealLanguageDraftReview: View {
     @State private var review: MealLanguageReview?
     @State private var message: String?
     @State private var attempts = 0
+    @FocusState private var typing: Bool
+
+    private var disclosure: String {
+        if case .householdPreferences = basis.destination {
+            return dinnerText("Type only the words you want OpenAI to read. Leave out names and personal details. Review the suggestion before saving it to household preferences.")
+        }
+        return dinnerText("Type only the words you want to send. Leave out names and personal details. Your saved meal, preferences and feedback stay on this device.")
+    }
 
     private var active: Bool { scene == .active && current() == basis && draft() == original }
     private var text: String { wording.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -64,23 +72,29 @@ private struct MealLanguageDraftReview: View {
                 if active {
                     if loading { ProgressView() }
                     else if available {
-                        Section(dinnerText("Words to share with OpenAI")) {
-                            if case .householdPreferences = basis.destination {
-                                Text(dinnerText("Type only the words you want OpenAI to read. Leave out names and personal details. Review the suggestion before saving it to household preferences."))
-                            } else {
-                                Text(dinnerText("Type only the words you want to send. Leave out names and personal details. Your saved meal, preferences and feedback stay on this device."))
+                        Section {
+                            DinnerBanner(dinnerText("Words to share with OpenAI"), detail: disclosure, pose: .book)
+                                .listRowInsets(EdgeInsets())
+                            WorkingField(dinnerText("My words")) {
+                                TextField(dinnerText("My words"), text: $wording, prompt: Text(verbatim: ""))
+                                    .textFieldStyle(WorkingInputStyle())
+                                    .focused($typing).submitLabel(.done).onSubmit { typing = false }
+                                    .accessibilityIdentifier("mealLanguage.note")
                             }
-                            TextField(dinnerText("My words"), text: $wording).submitLabel(.done)
-                                .accessibilityIdentifier("mealLanguage.note")
-                            Button(dinnerText("Send these words for a suggestion")) { send() }
+                            Button(dinnerText("Send these words for a suggestion")) {
+                                typing = false
+                                send()
+                            }
+                                .buttonStyle(PrimaryAction())
                                 .disabled(pending != nil || review != nil || attempts >= 2 || !ReceiptLineAssistanceRequest.accepts(text))
                                 .accessibilityIdentifier("mealLanguage.send")
                         }
                         if pending != nil { ProgressView() }
                         if let review {
-                            Section(dinnerText("Review the proposed addition")) {
+                            Section {
                                 Text(verbatim: review.quote)
-                                Text(review.choice.label)
+                                    .font(.body).fixedSize(horizontal: false, vertical: true)
+                                Text(review.choice.label).font(.headline)
                                 Button(dinnerText("Add to my editable draft")) {
                                     do {
                                         let edited = try review.applying(current: current(), draft: draft(), text: text)
@@ -88,13 +102,18 @@ private struct MealLanguageDraftReview: View {
                                         use(edited, basis)
                                         dismiss()
                                     } catch { clear(); message = dinnerText("The meal or draft changed. Open the suggestion again.") }
-                                }.accessibilityIdentifier("mealLanguage.use")
+                                }
+                                .buttonStyle(PrimaryAction()).accessibilityIdentifier("mealLanguage.use")
+                            } header: {
+                                DinnerSectionTitle(dinnerText("Review the proposed addition"), symbol: "checklist")
                             }
                         }
                         if let message { Text(message) }
                     } else { Text(dinnerText("Online suggestions are unavailable. You can keep editing on this device.")) }
                 } else { Text(dinnerText("The meal or draft changed. Open the suggestion again.")) }
             }.navigationTitle(dinnerText("Draft from my words"))
+                .navigationBarTitleDisplayMode(.inline)
+                .keyboardDoneAction(visible: typing, title: dinnerText("Done")) { typing = false }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(dinnerText("Cancel")) { dismiss() } } }
         }.privacySensitive()
         .task {

@@ -214,14 +214,15 @@ struct DinnerGuestPurchaseReview: View {
     }
 
     var body: some View {
-        Section(dinnerText("Package and checkout effects")) {
+        Section {
             if let impact {
                 ForEach(impact.lines) { line in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(line.name).font(.headline)
                         if let label = line.packLabel, let before = line.before, let after = line.after {
-                            Text(label)
+                            Text(label).font(.subheadline).foregroundStyle(Theme.secondary)
                             Text(dinnerFormat("Whole packages: %@ → %@", String(before), String(after)))
+                                .monospacedDigit().fontWeight(.medium)
                             if model.budgetVisible {
                                 Text(dinnerFormat("Item cost: %@ → %@", dinnerMoney(line.beforeCost), dinnerMoney(line.afterCost)))
                             }
@@ -232,10 +233,15 @@ struct DinnerGuestPurchaseReview: View {
                     Text(dinnerFormat("Pickup fees: %@ → %@", dinnerMoney(impact.beforeFees?.exact), dinnerMoney(impact.afterFees?.exact)))
                         .accessibilityIdentifier("guestFeeImpact")
                     Text(dinnerFormat("Whole pickup: %@ → %@", dinnerMoney(impact.beforeCheckout?.total.exact), dinnerMoney(impact.afterCheckout?.total.exact)))
+                        .font(.headline).monospacedDigit()
+                        .dinnerPaper().listRowInsets(EdgeInsets())
                         .accessibilityIdentifier("guestCheckoutImpact")
                     Text(dinnerText("Estimate uses the same entered checkout terms. Review current package prices and charges at checkout."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
             } else { Text(dinnerText("Reopen the current dinner and review its package and checkout terms.")) }
+        } header: {
+            DinnerSectionTitle(dinnerText("Package and checkout effects"), symbol: "basket")
         }
     }
 }

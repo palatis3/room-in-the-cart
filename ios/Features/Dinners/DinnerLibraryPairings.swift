@@ -21,6 +21,11 @@ struct DinnerLibraryPairings {
     let excludedByLimit: Int
     var candidates: [LibraryPairingCandidate]
 
+    /// Only the candidate representing this scenario belongs on its replacement action.
+    func candidateTitle(for scenarioID: UUID) -> String? {
+        candidates.first { $0.id == scenarioID }?.title
+    }
+
     /// Every candidate here uses the same physical batch in its original unit.
     /// Preserve Tonight's order when two recipes would use the same amount.
     static func usingBatch(_ lotID: UUID, reviews: [PantryMealMatcher.Review],

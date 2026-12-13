@@ -25,6 +25,7 @@ struct DinnerShoppingCheckView: View {
     @EnvironmentObject private var household: HouseholdModel
     @Environment(\.guardianChildCoordinator) private var child
     @Environment(\.scenePhase) private var scene
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var admitted: Origin?
     @State private var refreshed: Origin?
     @State private var amountCorrection: LedgerContribution?
@@ -102,17 +103,23 @@ struct DinnerShoppingCheckView: View {
                         actorID: admitted.identity.actorID.uuidString, occurrenceID: occurrenceID)
                 } ?? []
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(verbatim: check.recipe.title).marketJournalTitle(.title2)
-                            .accessibilityAddTraits(.isHeader)
-                        if let day = shop.mealOccurrences.first(where: { $0.id == occurrenceID })?.scheduledDay {
-                            Text(verbatim: DinnerWeekDate.label(day, locale: .current))
-                                .font(.subheadline)
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let day = shop.mealOccurrences.first(where: { $0.id == occurrenceID })?.scheduledDay {
+                                Text(verbatim: DinnerWeekDate.label(day, locale: .current))
+                                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                            }
+                            Text(verbatim: check.recipe.title).marketJournalTitle(.title2)
+                            Text(dinnerFormat("Servings: %@", check.recipe.servings.description)).font(.subheadline).monospacedDigit()
+                            JournalSourceLabel(kind: .shoppingList, title: dinnerDestinationLabel(shop, in: ledger.workspace))
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        }.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                        if !typeSize.isAccessibilitySize {
+                            DinnerPear(.basket, size: 64)
                         }
-                        Text(dinnerFormat("Servings: %@", check.recipe.servings.description)).font(.subheadline)
-                        JournalSourceLabel(kind: .shoppingList, title: dinnerDestinationLabel(shop, in: ledger.workspace))
-                            .font(.subheadline).foregroundStyle(Theme.secondary)
-                    }.padding(.vertical, 4)
+                    }
+                    .dinnerPaper()
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
                 let removed = check.ingredientsInTrash(in: shop)
                 if !removed.isEmpty {
@@ -123,7 +130,7 @@ struct DinnerShoppingCheckView: View {
                                 .accessibilityIdentifier("dinner.shopping.removed." + ingredient.id.uuidString)
                         }
                     } header: {
-                        Text(dinnerText("Still in the dinner, removed from shopping"))
+                        DinnerSectionTitle(dinnerText("Still in the dinner, removed from shopping"), symbol: "trash")
                     } footer: {
                         Text(dinnerText("If you still need to buy these, restore them from Trash in Shop."))
                     }
@@ -214,43 +221,54 @@ private struct DinnerShoppingEstimate: View {
             $0.hasConfirmedStock && !check.confirmedAtHomeIngredientIDs.contains($0.id)
         } ?? []
         if !check.confirmedAtHomeIngredientIDs.isEmpty {
-            Section(dinnerText("Already at home for this dinner")) {
+            Section {
                 ForEach(check.recipe.ingredients.filter { check.confirmedAtHomeIngredientIDs.contains($0.id) }) { ingredient in
-                    LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
+                    DinnerAmountRow(ingredient.name, value: ingredient.reviewedAmountLabel, symbol: "checkmark.circle")
                 }
+            } header: {
+                DinnerSectionTitle(dinnerText("Already at home for this dinner"), symbol: "house")
             }
         }
         if !available.isEmpty {
-            Section(dinnerText("Available for this dinner")) {
+            Section {
                 ForEach(available) { row in
                     if let quantity = dinnerMatchedQuantity(row) {
-                        LabeledContent(row.ingredient.name, value: ledgerQuantity(quantity))
+                        DinnerAmountRow(row.ingredient.name, value: ledgerQuantity(quantity))
                     }
                 }
+            } header: {
+                DinnerSectionTitle(dinnerText("Available for this dinner"), symbol: "refrigerator")
             }
         }
         Section {
             Text(dinnerText("Preview for this dinner only. Your matches last until you leave. The shopping list and pantry stay as they are."))
                 .font(.subheadline).fixedSize(horizontal: false, vertical: true)
-                .foregroundStyle(Theme.onSelection)
-                .listRowBackground(Theme.selection)
+                .foregroundStyle(Theme.ink)
+                .listRowBackground(DinnerTint.sage)
         }
         let matchable = check.recipe.ingredients.filter {
             !check.confirmedAtHomeIngredientIDs.contains($0.id) && ($0.quantity?.amount ?? .zero) > .zero
         }
         if let current, !current.foods.isEmpty, !matchable.isEmpty {
             let names = Dictionary(grouping: current.foods, by: \.name)
-            Section(dinnerText("Match food at home")) {
+            Section {
                 Text(dinnerText("Choose the pantry product for each ingredient you have. Only its unreserved amount counts. Unmatched ingredients show their full planned amount."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 ForEach(matchable) { ingredient in
-                    DinnerPantryMatchMenu(title: ingredient.name, identifier: "dinner.shoppingMatch." + ingredient.id.uuidString,
-                        selection: Binding(get: { matches[ingredient.id] }, set: { matches[ingredient.id] = $0 }), foods: current.foods) { food in
-                        (names[food.name]?.count ?? 0) > 1 ? food.name + " · " + food.detail + " · " + food.id.uuidString.suffix(6) : food.name
-                    }
-                    if let id = matches[ingredient.id] {
-                        DinnerMatchFacts(input: current, foodID: id, row: review?.ingredients.first { $0.id == ingredient.id })
+                    VStack(alignment: .leading, spacing: 6) {
+                        DinnerPantryMatchMenu(title: ingredient.name, identifier: "dinner.shoppingMatch." + ingredient.id.uuidString,
+                            selection: Binding(get: { matches[ingredient.id] }, set: { matches[ingredient.id] = $0 }), foods: current.foods) { food in
+                            (names[food.name]?.count ?? 0) > 1 ? food.name + " · " + food.detail + " · " + food.id.uuidString.suffix(6) : food.name
+                        }
+                        Text(dinnerFormat("Needed: %@", ingredient.reviewedAmountLabel))
+                            .font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
+                        if let id = matches[ingredient.id] {
+                            DinnerMatchFacts(input: current, foodID: id, row: review?.ingredients.first { $0.id == ingredient.id })
+                        }
                     }
                 }
+            } header: {
+                DinnerSectionTitle(dinnerText("Match food at home"), symbol: "link")
             }
         }
     }
@@ -258,30 +276,38 @@ private struct DinnerShoppingEstimate: View {
     @ViewBuilder private func remainingSection(_ review: PantryMealMatcher.Review?, hasInput: Bool) -> some View {
         if let review {
             let remaining = review.ingredients.filter { !check.confirmedAtHomeIngredientIDs.contains($0.id) && DinnerShoppingCheck.remainder($0) != .covered }
-            Section(dinnerText("Still to buy or check")) {
+            Section {
                 if review.ingredients.isEmpty {
                     Text(dinnerText("This dinner has no planned ingredients."))
                 } else if remaining.isEmpty {
                     Text(dinnerText("No additional amount needed for this dinner."))
+                        .font(.headline).listRowBackground(DinnerTint.sage)
                 }
                 ForEach(remaining) { row in
                     if case .buy(let quantity) = DinnerShoppingCheck.remainder(row) {
-                        LabeledContent(row.ingredient.name, value: ledgerQuantity(quantity))
+                        DinnerAmountRow(row.ingredient.name, value: ledgerQuantity(quantity))
                     } else if row.hasUnresolvedStock, row.foodID != nil, row.ingredient.quantity != nil {
-                        LabeledContent(row.ingredient.name, value: dinnerText("Available quantity needs review."))
+                        DinnerAmountRow(row.ingredient.name, value: dinnerText("Available quantity needs review."),
+                                        symbol: "questionmark.circle")
                     } else {
-                        LabeledContent(row.ingredient.name, value: row.ingredient.quantity == nil
-                                       ? row.ingredient.reviewedAmountLabel : dinnerText("Check amount"))
+                        DinnerAmountRow(row.ingredient.name, value: row.ingredient.quantity == nil
+                                        ? row.ingredient.reviewedAmountLabel : dinnerText("Check amount"),
+                                        symbol: "questionmark.circle")
                     }
                 }
+            } header: {
+                DinnerSectionTitle(dinnerText("Still to buy or check"), symbol: "basket")
             }.accessibilityIdentifier("dinner.shoppingRemainder")
         } else {
-            Section(dinnerText("Planned ingredients")) {
+            Section {
                 ForEach(check.recipe.ingredients.filter { !check.confirmedAtHomeIngredientIDs.contains($0.id) }) { ingredient in
-                    LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
+                    DinnerAmountRow(ingredient.name, value: ingredient.reviewedAmountLabel)
                 }
                 Text(dinnerText(!hasInput ? "Pantry availability could not be verified." :
                     "Check meal preferences and ingredient details before using these pantry matches."))
+                    .font(.subheadline).foregroundStyle(Theme.warning)
+            } header: {
+                DinnerSectionTitle(dinnerText("Planned ingredients"), symbol: "list.bullet")
             }
         }
     }
@@ -312,10 +338,10 @@ private struct DinnerMatchFacts: View {
             } else if let row, row.foodID == foodID, !row.hasUnresolvedStock,
                       input.freeLots.contains(where: { $0.foodID == foodID }) {
                 if let quantity = dinnerMatchedQuantity(row) {
-                    LabeledContent(dinnerText("Available for this dinner"), value: ledgerQuantity(quantity))
+                    DinnerAmountRow(dinnerText("Available for this dinner"), value: ledgerQuantity(quantity))
                 }
                 switch DinnerShoppingCheck.remainder(row) {
-                case .buy(let quantity): LabeledContent(dinnerText("Still to obtain"), value: ledgerQuantity(quantity))
+                case .buy(let quantity): DinnerAmountRow(dinnerText("Still to obtain"), value: ledgerQuantity(quantity))
                 case .checkAmount: Text(dinnerText("Available quantity needs review."))
                 case .covered: EmptyView()
                 }
@@ -326,6 +352,7 @@ private struct DinnerMatchFacts: View {
                 Text(dinnerText("Some batches still need a count."))
             }
         }.font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 5)
             .accessibilityElement(children: .combine)
     }
 }
@@ -600,7 +627,10 @@ struct SavedDinnerProductPicker: View {
                 let review = try? matchedReview(input)
                 let blocked = input.workspace.shoppingListsBlockingDinnerMatches(for: Set(matches.values),
                     destinationShopID: destinationShopID, reservedFoods: input.reservedFoods)
-                Text(dinnerText("Choose each pantry product you want to use. Only a separately confirmed allocation can remove a purchase."))
+                DinnerBanner(recipe.title,
+                    detail: dinnerText("Choose each pantry product you want to use. Only a separately confirmed allocation can remove a purchase."),
+                    pose: .search, acknowledgement: matches.count)
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 ForEach(recipe.ingredients.filter { !omitted.contains($0.id) && ($0.quantity?.amount ?? .zero) > .zero }) { row in
                     VStack(alignment: .leading, spacing: 6) {
                         DinnerPantryMatchMenu(title: row.name, identifier: "dinner.handoff.pantryProduct." + row.id.uuidString,
@@ -608,10 +638,11 @@ struct SavedDinnerProductPicker: View {
                             food.name + " · " + food.detail + " · " + food.id.uuidString.suffix(6)
                         }
                         Text(dinnerFormat("Needed: %@", row.reviewedAmountLabel)).font(.subheadline)
+                            .foregroundStyle(Theme.secondary).monospacedDigit()
                         if let id = matches[row.id] {
                             if let list = blocked[id] {
                                 Text(dinnerFormat("This product is already linked to %@. Choose another pantry product or leave this ingredient unmatched.", list))
-                                    .font(.subheadline)
+                                    .font(.subheadline).foregroundStyle(Theme.warning)
                                     .accessibilityIdentifier("dinner.handoff.pantryConflict." + row.id.uuidString)
                             } else {
                                 DinnerMatchFacts(input: input, foodID: id, row: review?.ingredients.first { $0.id == row.id })
@@ -628,11 +659,11 @@ struct SavedDinnerProductPicker: View {
                         choose(.init(reservedFoods: input.reservedFoods, match: match, basis: input.basis, generation: pickup.privatePantryGeneration))
                         dismiss()
                     } catch { failed = true }
-                }.disabled(matches.isEmpty || !blocked.isEmpty)
+                }.buttonStyle(PrimaryAction(journal: true)).disabled(matches.isEmpty || !blocked.isEmpty)
             } else if input != nil || !authorize() {
                 Text(dinnerText("Pantry details changed. Reopen to match your food again."))
             } else if !failed { ProgressView() }
-            if failed { Text(dinnerText("Check the product, available amount and other list commitments before trying again.")) }
+            if failed { Text(dinnerText("Check the product, available amount and other list commitments before trying again.")).foregroundStyle(Theme.warning) }
         }.navigationTitle(dinnerText("Match food at home")).navigationBarTitleDisplayMode(.inline).privacySensitive()
             .toolbar { Button(ledgerText("Cancel")) { dismiss() } }
             .task {
@@ -679,24 +710,25 @@ private struct DinnerPurchaseChoices: View {
     }
 
     var body: some View {
-        Section(dinnerText("Use food at home")) {
+        Section {
             let status = shoppingPantry.status(in: shop, ledger: ledger)
             let covered = status.atHome.intersection(linked)
             if !pickup.journeys.contains(where: { $0.id == shop.id }) {
                 if let allocation {
                     Text(dinnerPlanFormat("Save a checkout draft for %@ with all %lld buying entries. It sets aside available pantry food for the list’s needs. Every purchase stays on the shopping list.", shop.title, Int64(allocation.checkout.lines.count)))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .listRowBackground(DinnerTint.lavender)
                         .accessibilityIdentifier("dinner.allocation.checkoutScope")
                     Text(dinnerPlanText("Pantry matches for this dinner")).marketJournalTitle(.headline)
                     ForEach(allocation.checkout.lines.filter { linked.contains($0.id) }) { line in
-                        LabeledContent(line.name, value: groceryReceiptAmount(line.quantity, named: line.name))
+                        DinnerAmountRow(line.name, value: groceryReceiptAmount(line.quantity, named: line.name))
                     }
                     let others = allocation.checkout.lines.filter { !linked.contains($0.id) }
                     if !others.isEmpty {
                         DisclosureGroup(dinnerPlanFormat("Other entries in this draft (%lld)", Int64(others.count))) {
                             ForEach(others) { entry in
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(verbatim: entry.name).font(.headline)
-                                    Text(verbatim: groceryReceiptAmount(entry.quantity, named: entry.name))
+                                    DinnerAmountRow(entry.name, value: groceryReceiptAmount(entry.quantity, named: entry.name))
                                     if let line = shop.lines.first(where: { $0.id == entry.id }) {
                                         DinnerGrocerySourceCaption(shop: shop, line: line)
                                     }
@@ -731,17 +763,14 @@ private struct DinnerPurchaseChoices: View {
                             needsAmounts = false
                             failed = true
                         }
-                    }
+                    }.buttonStyle(PrimaryAction(journal: true))
                 }
             } else if pickup.journeys.first(where: { $0.id == shop.id })?.ledgerSourceRevisionID != shop.revisionID {
                 let liveBasis = ledger.sourceWorkspaceID.flatMap { try? pickup.quickGroceryPantryContext(ledgerWorkspaceID: $0)?.dinnerBasis }
                 if let servingReview, servingReview.source.shop == shop, servingReview.basis == liveBasis {
                     Text(dinnerText("Servings changed. Keep using these pantry amounts to leave these ingredients off your shopping list."))
                     ForEach(servingReview.choices) { choice in
-                        VStack(alignment: .leading) {
-                            Text(verbatim: choice.request.itemName).font(.headline)
-                            Text(verbatim: ledgerQuantity(choice.request.needed))
-                        }.accessibilityElement(children: .combine)
+                        DinnerAmountRow(choice.request.itemName, value: ledgerQuantity(choice.request.needed))
                     }
                     Button(dinnerText("Keep these amounts for dinner")) {
                         Task {
@@ -767,7 +796,7 @@ private struct DinnerPurchaseChoices: View {
                 let buying = buyingLines(excluding: status.excludedFromBuying)
                 Text(dinnerPlanFormat("%@ now has %lld to buy.", shop.title, Int64(buying.count)))
                     .marketJournalTitle(.title3)
-                    .accessibilityAddTraits(.isHeader)
+                    .listRowBackground(DinnerTint.sage)
                     .accessibilityIdentifier("dinner.allocation.result")
                 Button(dinnerPlanText("Put this dinner’s ingredients back on the list")) {
                     Task { await undo(covered) }
@@ -813,7 +842,7 @@ private struct DinnerPurchaseChoices: View {
                 occurrenceID: occurrenceID, identity: identity, linked: linked) {
                 Text(dinnerPlanText("Reserved for this dinner"))
                     .marketJournalTitle(.title3)
-                    .accessibilityAddTraits(.isHeader)
+                    .listRowBackground(DinnerTint.lavender)
                 let moving = Set(decision.selections.map(\.lineID))
                 Text(dinnerPlanFormat(moving.isDisjoint(with: status.pendingIDs)
                     ? "These ingredients are still on %@. Review what you’ll buy before you shop."
@@ -836,6 +865,7 @@ private struct DinnerPurchaseChoices: View {
                 } : []
                 if !unresolved.isEmpty {
                     Text(dinnerText("This review includes your whole shopping list. Check these grocery amounts, then review the allocations again."))
+                        .listRowBackground(DinnerTint.honey)
                     ForEach(unresolved) { line in
                         if let source = shop.ordinaryQuantitySource(for: line, contributions: shop.contributions(forLineID: line.id),
                                                                    typedItemBatches: shop.typedItemBatchIDs) {
@@ -850,10 +880,13 @@ private struct DinnerPurchaseChoices: View {
                     }
                 } else if needsAmounts {
                     Text(dinnerText("The missing grocery amounts have been entered. Review shopping allocations again."))
+                        .listRowBackground(DinnerTint.sage)
                 } else {
                     Text(dinnerText("Check the product, available amount and other list commitments before trying again."))
                 }
             }
+        } header: {
+            DinnerSectionTitle(dinnerText("Use food at home"), symbol: "house")
         }
     }
 
@@ -880,9 +913,8 @@ private struct DinnerPurchaseChoices: View {
                 countLabel(dinnerPlanText("After confirming"), after)
             }
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.selection, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .foregroundStyle(Theme.onSelection)
+        .dinnerPaper(DinnerTint.sage)
+        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(dinnerPlanFormat("%lld to buy now, %lld after confirming.", Int64(before), Int64(after)))
         .accessibilityIdentifier("dinner.allocation.counts")
@@ -905,7 +937,8 @@ private struct DinnerPurchaseChoices: View {
     }
 
     @ViewBuilder private func lineGroup(_ title: String, lines: [ShoppingLine]) -> some View {
-        Text(verbatim: title).marketJournalTitle(.headline).accessibilityAddTraits(.isHeader)
+        Text(verbatim: title).marketJournalTitle(.headline)
+            .listRowBackground(DinnerTint.lavender)
         if lines.isEmpty {
             Text(dinnerPlanText("No items to buy")).foregroundStyle(Theme.secondary)
         } else {
@@ -931,10 +964,9 @@ struct DinnerPurchaseLine: View {
     var body: some View {
         let quantity = groceryReceiptAmount(try? shop.quantity(forLineID: line.id), named: line.name)
         VStack(alignment: .leading, spacing: 3) {
-            Text(verbatim: line.name).font(.headline)
-            Text(verbatim: quantity).foregroundStyle(Theme.secondary)
+            DinnerAmountRow(line.name, value: quantity)
             if showsSource {
-                DinnerGrocerySourceCaption(shop: shop, line: line)
+                DinnerGrocerySourceCaption(shop: shop, line: line).foregroundStyle(Theme.secondary)
             }
         }.fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
@@ -963,10 +995,12 @@ struct DinnerReservedPurchaseSection: View {
     var body: some View {
         let meals = pantry.reservedMeals(in: shop, ledger: ledger, excluding: excluding)
         if !meals.isEmpty {
-            Section(dinnerPlanText("Reserved at home")) {
+            Section {
                 Text(dinnerPlanText("These groceries are still on your buying list until you confirm using food from home."))
-                    .font(.subheadline)
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
                 ForEach(meals) { meal in reviewPurchaseLink(meal, in: shop) }
+            } header: {
+                DinnerSectionTitle(dinnerPlanText("Reserved at home"), symbol: "house")
             }
         }
     }

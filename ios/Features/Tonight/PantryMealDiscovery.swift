@@ -140,13 +140,121 @@ private func pantryMatchSummary(_ evidence: TonightMealModel.PantryMatchEvidence
     return lines
 }
 
-private struct MealFacts: View {
+struct MealFacts: View {
     let recipe: MealTemplate
 
     var body: some View {
         let portions = mealFormat("Serves %@", amountText(recipe.servings))
         let time = recipe.leadTimeMinutes.map { mealFormat("%lld min", Int64($0)) } ?? pantryMealText("Time unknown")
-        Text(verbatim: time + " · " + portions).font(.subheadline).foregroundStyle(Theme.secondary)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 18) {
+                HStack(spacing: 6) {
+                    Image(systemName: "clock").accessibilityHidden(true)
+                    Text(verbatim: time)
+                }
+                HStack(spacing: 6) {
+                    Image(systemName: "person.2").accessibilityHidden(true)
+                    Text(verbatim: portions)
+                }
+            }.fixedSize()
+            Text(verbatim: time + " · " + portions)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline.weight(.medium)).monospacedDigit()
+        .foregroundStyle(Theme.secondary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: time + " · " + portions))
+    }
+}
+
+/// Keep the amount beside a short name and below a long one, without truncating either.
+struct MealIngredientLine: View {
+    let ingredient: MealIngredient
+    var body: some View {
+        let name = Text(verbatim: ingredient.name)
+        let amount = Text(verbatim: ingredient.reviewedAmountLabel)
+            .fontWeight(.semibold).monospacedDigit().foregroundStyle(Theme.action)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                name.fixedSize()
+                Spacer(minLength: 0)
+                amount.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                name
+                amount
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct MealMethodHeading: View {
+    let total: Int
+    let checked: Int
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(pantryMealText("Method")).marketJournalTitle(.title3)
+                if total > 0 {
+                    Text(verbatim: checked == 0 ? pantryMealText("Tap each step as you go.") :
+                            mealFormat("Steps checked · %1$lld of %2$lld", Int64(checked), Int64(total)))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+            if total > 0 && !typeSize.isAccessibilitySize {
+                DinnerPear(.cook, size: 52, acknowledgement: checked)
+            }
+        }.textCase(nil).accessibilityElement(children: .combine)
+    }
+}
+
+/// This checklist is a place marker while reading. It never records a cooked dinner or changes stock.
+struct MealInstructionRow: View {
+    let index: Int
+    let instruction: String
+    @Binding var checked: Set<Int>
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let marked = checked.contains(index)
+        Button {
+            if marked { checked.remove(index) }
+            else { checked.insert(index) }
+        } label: {
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+            layout {
+                Group {
+                    if marked { Image(systemName: "checkmark") }
+                    else { Text(verbatim: (index + 1).formatted()) }
+                }
+                .font(.subheadline.bold()).monospacedDigit()
+                .padding(.horizontal, 6).padding(.vertical, 3)
+                .frame(minWidth: 30, minHeight: 30)
+                .foregroundStyle(marked ? Theme.onSelection : Theme.action)
+                .background(marked ? Theme.selection : Theme.action.opacity(0.09), in: Capsule())
+                Text(verbatim: instruction)
+                    .foregroundStyle(Theme.ink).lineSpacing(3)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 4)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: mealFormat("Step %lld", Int64(index + 1)) + ". " + instruction))
+        .accessibilityAddTraits(marked ? .isSelected : [])
+        .accessibilityHint(pantryMealText(marked ? "Uncheck this step." : "Check off this step for this visit."))
     }
 }
 
@@ -154,6 +262,7 @@ struct PantryMealStatusView: View {
     let idea: TonightMealModel.PantryIdea?
     var body: some View {
         let ready = idea?.readiness == .ready
+        let highlighted = idea != nil && !ready
         let symbol: String = switch idea?.readiness {
         case .ready: "checkmark.circle.fill"
         case .needsReview: "questionmark.circle"
@@ -163,9 +272,10 @@ struct PantryMealStatusView: View {
         VStack(alignment: .leading, spacing: 6) {
             Label(pantryMealStatus(idea), systemImage: symbol)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ready ? Theme.onSelection : Theme.ink)
-                .padding(.horizontal, 9).padding(.vertical, 5)
-                .background(ready ? Theme.selection : Theme.canvas, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .foregroundStyle(highlighted ? Theme.action : Theme.ink)
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(ready ? DinnerTint.sage : highlighted ? DinnerTint.lavender : Theme.canvas,
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             if let idea {
                 ForEach(Array(pantryCardEvidence(idea).enumerated()), id: \.offset) { _, line in
                     Text(verbatim: line).font(.subheadline).foregroundStyle(Theme.secondary)
@@ -183,6 +293,17 @@ func pantryMealHasPhoto(_ recipe: MealTemplate, bundled: Bool) -> Bool {
     bundled && recipe == DinnerPatternCatalog.patterns.first
 }
 
+/// The image fills the available width without widening the list row.
+struct MealPhoto: View {
+    let height: CGFloat
+    var body: some View {
+        Color.clear.frame(height: height)
+            .overlay { Image(decorative: "PantryRiceBowls").resizable().scaledToFill() }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
 struct PantryMealIdeaRow: View {
     let recipe: MealTemplate
     let idea: TonightMealModel.PantryIdea?
@@ -192,12 +313,8 @@ struct PantryMealIdeaRow: View {
 
     var body: some View {
         Button(action: open) {
-            VStack(alignment: .leading, spacing: 8) {
-                if showsPhoto {
-                    Color.clear.frame(height: 138)
-                        .overlay { Image(decorative: "PantryRiceBowls").resizable().scaledToFill().accessibilityHidden(true) }
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
+            VStack(alignment: .leading, spacing: 9) {
+                if showsPhoto { MealPhoto(height: 142) }
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(verbatim: recipe.title).font(Theme.editorialFont(.title3))
                         .foregroundStyle(Theme.ink).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
@@ -207,10 +324,15 @@ struct PantryMealIdeaRow: View {
                 }
                 MealFacts(recipe: recipe)
                 PantryMealStatusView(idea: idea)
-                if let pantryHint { Text(verbatim: pantryHint).font(.subheadline).foregroundStyle(Theme.secondary) }
+                if let pantryHint {
+                    Text(verbatim: pantryHint).font(.subheadline).foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            .padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            .multilineTextAlignment(.leading)
+            .padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityElement(children: .combine)
+            .accessibilityHint(pantryMealText("Open the recipe to review ingredients and steps."))
             .accessibilityIdentifier("pantryMeals.idea." + recipe.id.uuidString)
     }
 }
@@ -231,6 +353,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
     let recount: (InventoryLot, MealIngredient) -> Void
     @ViewBuilder let memory: (MealIngredient) -> Memory
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.verticalSizeClass) private var heightClass
     @AccessibilityFocusState private var focusedStep: Int?
     @AccessibilityFocusState private var summaryFocused: Bool
     private enum Anchor: Hashable { case summary, step(Int) }
@@ -244,6 +367,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
         let input: TonightMealModel.Input
     }
     @State private var formChoice: FormChoice?
+    @State private var checkedSteps = Set<Int>()
     @State private var portionRoute: MealPortionRoute?
     @State private var checkedPortions: [UUID: [UUID: MealPortionCheck]] = [:]
 
@@ -262,7 +386,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
     var body: some View {
         let current = idea
         ScrollViewReader { scroll in
-            JournalList {
+            JournalList(sectionSpacing: 14) {
                 Group {
                     if catalogOnly || current != nil {
                         Section {
@@ -273,10 +397,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                     .accessibilityAddTraits(.isHeader).accessibilityIdentifier("pantryMeals.detail." + recipe.id.uuidString)
                                 MealFacts(recipe: recipe)
                                 if pantryMealHasPhoto(recipe, bundled: bundled) {
-                                    Color.clear.frame(height: 112)
-                                        .overlay { Image(decorative: "PantryRiceBowls").resizable().scaledToFill() }
-                                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                                        .accessibilityHidden(true)
+                                    MealPhoto(height: current.map(equipmentIsNext) == true ? 88 : 132)
                                 }
                                 PantryMealStatusView(idea: current).accessibilityFocused($summaryFocused)
                                     .accessibilityIdentifier("pantryMeals.state." + recipe.id.uuidString)
@@ -291,48 +412,35 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                                         }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantryMeals.reviewShortfall")
                                     }
                                 }
-                                if bundled { CatalogRecipeBookmarkButton(recipe: recipe) }
                                 if let current, model.isBundledRecipe(recipe),
                                    current.review.eligibility.unresolved.contains(.ingredientsUnknown) {
                                     Text(pantryMealText("This recipe lists the main ingredients. Check the labels on your packages for your saved food restrictions before cooking."))
                                         .font(.subheadline).foregroundStyle(Theme.secondary)
                                 }
+                                readingActions(scroll)
                             }.padding(.vertical, 4).id(Anchor.summary)
                             if let lot = model.selectedLot, let use = current?.review.projectedUse(from: lot) {
                                 LabeledContent(tonightText("Would use from this batch"), value: mealBatchQuantity(use.used))
                                 LabeledContent(tonightText("Unreserved amount left afterward"), value: mealBatchQuantity(use.remaining))
                             }
-                            if !instructions.isEmpty {
-                                let steps = Button(pantryMealText("View cooking steps")) {
-                                    if reduceMotion { scroll.scrollTo(Anchor.step(0), anchor: .top) }
-                                    else { withAnimation { scroll.scrollTo(Anchor.step(0), anchor: .top) } }
-                                    if UIAccessibility.isVoiceOverRunning {
-                                        Task { await Task.yield(); focusedStep = 0 }
-                                    }
-                                }.accessibilityIdentifier("pantryMeals.viewMethod")
-                                if catalogOnly || current?.readiness == .ready {
-                                    steps.buttonStyle(PrimaryAction())
-                                } else {
-                                    steps.frame(minHeight: 44)
-                                }
-                            }
                         }
                         if let current, current.review.eligibility.eligible, let input = model.input {
+                            suggestedMatches(current, scroll: scroll)
                             portionChecks(current, input: input)
                         }
-                        if catalogOnly || current?.readiness != .ready {
-                            Section(pantryMealText("Ingredients")) {
-                                ForEach(recipe.ingredients) { ingredient in
-                                    LabeledContent(ingredient.name, value: ingredient.reviewedAmountLabel)
-                                        .accessibilityElement(children: .combine)
-                                }
-                                if catalogOnly {
-                                    Text(pantryMealText("Set up My Pantry to check what’s available for this meal."))
-                                }
+                        Section {
+                            ForEach(recipe.ingredients) { ingredient in
+                                MealIngredientLine(ingredient: ingredient)
+                            }
+                        } header: {
+                            DinnerSectionTitle(pantryMealText("Ingredients"), symbol: "list.bullet")
+                        } footer: {
+                            if catalogOnly {
+                                Text(pantryMealText("Set up My Pantry to check what’s available for this meal."))
                             }
                         }
                         method
-                        if let current { pantryEvidence(current, scroll: scroll) }
+                        if let current { pantryEvidence(current) }
                         if current != nil, let actionIssue {
                             if actionIssue == .paidAccessRequired {
                                 WorkingRecordHeading(mtr("You can still read this recipe"),
@@ -342,19 +450,8 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                             } else {
                                 Text(tonightText("Refresh before reviewing this match.")).foregroundStyle(Theme.secondary)
                             }
-                        } else if let current, current.readiness != .needsReview, model.canPlanFromPantry(current.review) {
-                            Section {
-                                Button(pantryMealText("Plan this dinner")) {
-                                    guard authorize(), self.idea?.review == current.review else { return }
-                                    choose(current.review)
-                                }.frame(minHeight: 44, alignment: .leading).accessibilityIdentifier("pantryMeals.plan")
-                            }
-                        }
-                        if bundled, model.batch == nil, actionIssue == nil, current == nil || current?.readiness == .needsReview,
-                           current?.review.eligibility.eligible != false {
-                            NavigationLink(pantryMealText("Plan this dinner")) {
-                                SavedDinnerHandoffView(recipe: recipe, isCatalog: true)
-                            }.accessibilityIdentifier("pantryMeals.planByDate")
+                        } else if !pinPlan {
+                            planAction(current)
                         }
                         if let current { kitchen(current, scroll: scroll) }
                         if let error { Text(verbatim: error).foregroundStyle(Theme.error) }
@@ -363,6 +460,13 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                     }
                 }.listRowBackground(Theme.surface)
             }.listStyle(.insetGrouped)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if pinPlan && (catalogOnly || current != nil) {
+                    planAction(current)
+                        .padding(.horizontal).padding(.vertical, 8)
+                        .background(.bar)
+                }
+            }
             // Preserve the List and its scroll anchor across the paired-store read.
             // Hide all previous claims and actions, including from accessibility.
             .opacity(refreshing ? 0 : 1)
@@ -376,6 +480,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                 }
             }
         }
+            .onChange(of: recipe) { _, _ in checkedSteps = [] }
             .onChange(of: refreshing) { _, pending in
                 if pending { formChoice = nil }
             }
@@ -417,6 +522,49 @@ struct PantryMealIdeaDetail<Memory: View>: View {
             } message: { choice in
                 Text(verbatim: mealFormat("Your entry is %1$@. This recipe calls for %2$@.", choice.food.name, choice.ingredient.name))
             }
+    }
+
+    private var pinPlan: Bool { !typeSize.isAccessibilitySize && heightClass != .compact }
+
+    @ViewBuilder private func planAction(_ current: TonightMealModel.PantryIdea?) -> some View {
+        if actionIssue == nil {
+            if let current, current.readiness != .needsReview, model.canPlanFromPantry(current.review) {
+                Button(pantryMealText("Plan this dinner")) {
+                    guard authorize(), self.idea?.review == current.review else { return }
+                    choose(current.review)
+                }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantryMeals.plan")
+            } else if bundled, model.batch == nil, current == nil || current?.readiness == .needsReview,
+                      current?.review.eligibility.eligible != false {
+                NavigationLink(pantryMealText("Plan this dinner")) {
+                    SavedDinnerHandoffView(recipe: recipe, isCatalog: true)
+                }.buttonStyle(PrimaryAction()).accessibilityIdentifier("pantryMeals.planByDate")
+            }
+        }
+    }
+
+    private func readingActions(_ scroll: ScrollViewProxy) -> some View {
+        let layout = typeSize > .large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        return layout {
+            if bundled { CatalogRecipeBookmarkButton(recipe: recipe) }
+            if !instructions.isEmpty {
+                Button {
+                    if reduceMotion { scroll.scrollTo(Anchor.step(0), anchor: .top) }
+                    else { withAnimation { scroll.scrollTo(Anchor.step(0), anchor: .top) } }
+                    if UIAccessibility.isVoiceOverRunning {
+                        Task { await Task.yield(); focusedStep = 0 }
+                    }
+                } label: {
+                    Text(pantryMealText("View cooking steps"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.action)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }.buttonStyle(.borderless).accessibilityIdentifier("pantryMeals.viewMethod")
+            }
+        }
     }
 
     private func portionIsCurrent(_ route: MealPortionRoute) -> Bool {
@@ -472,7 +620,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                     }
                 }
             } header: {
-                Text(pantryMealText("Check by batch"))
+            DinnerSectionTitle(pantryMealText("Check by batch"), symbol: "scalemass")
             } footer: {
                 Text(pantryMealText("These measurements are just for this recipe. They don’t change your pantry or count as confirmed stock."))
             }.listRowBackground(Theme.surface)
@@ -515,11 +663,8 @@ struct PantryMealIdeaDetail<Memory: View>: View {
         }
     }
 
-    @ViewBuilder private func pantryEvidence(_ current: TonightMealModel.PantryIdea, scroll: ScrollViewProxy) -> some View {
+    @ViewBuilder private func pantryEvidence(_ current: TonightMealModel.PantryIdea) -> some View {
         Section {
-            if current.review.eligibility.eligible {
-                suggestedMatches(current, scroll: scroll)
-            }
             ForEach(recipe.ingredients) { ingredient in
                 let row = current.review.ingredients.first { $0.id == ingredient.id }
                 VStack(alignment: .leading, spacing: 6) {
@@ -572,7 +717,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                 }.padding(.vertical, 3)
             }
         } header: {
-            Text(pantryMealText("From your pantry"))
+            DinnerSectionTitle(pantryMealText("From your pantry"), symbol: "cabinet")
         } footer: {
             Text(pantryMealText("Credited amounts use confirmed stock left after reservations. Each portion is counted once for this recipe."))
         }
@@ -678,8 +823,7 @@ struct PantryMealIdeaDetail<Memory: View>: View {
             return (row.ingredient,food)
         }
         if !candidates.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(pantryMealText("Possible pantry matches")).font(.headline)
+            Section {
                 Text(pantryMealText("These matches are for this visit. To keep one, choose “Remember for this recipe” on that ingredient."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
                 ForEach(candidates, id: \.0.id) { ingredient, food in
@@ -707,11 +851,13 @@ struct PantryMealIdeaDetail<Memory: View>: View {
                         try model.confirmSuggestions(Dictionary(uniqueKeysWithValues: candidates.map { ($0.0.id,$0.1.id) }), for: recipe)
                         if let idea, equipmentIsNext(idea) { showSummary(scroll) }
                     }
-                }.buttonStyle(.borderless)
+                }.buttonStyle(PrimaryAction())
                     .lineLimit(nil).multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(minHeight: 44, alignment: .leading)
                     .accessibilityIdentifier("pantryMeals.confirmMatches")
+            } header: {
+                DinnerSectionTitle(pantryMealText("Possible pantry matches"), symbol: "cabinet")
             }
         }
     }
@@ -720,16 +866,15 @@ struct PantryMealIdeaDetail<Memory: View>: View {
         Section {
             if !instructions.isEmpty {
                 ForEach(Array(instructions.enumerated()), id: \.offset) { i, instruction in
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(verbatim: (i + 1).formatted() + ".").fontWeight(.semibold).foregroundStyle(Theme.action)
-                        Text(verbatim: instruction).frame(maxWidth: .infinity, alignment: .leading)
-                    }.id(Anchor.step(i)).accessibilityElement(children: .combine)
+                    MealInstructionRow(index: i, instruction: instruction, checked: $checkedSteps)
+                        .id(Anchor.step(i))
                         .accessibilityFocused($focusedStep, equals: i)
                         .accessibilityIdentifier("pantryMeals.step." + String(i))
                 }
             } else { Text(pantryMealText("No cooking steps saved.")) }
         } header: {
-            Text(pantryMealText("Method")).accessibilityIdentifier("pantryMeals.method")
+            MealMethodHeading(total: instructions.count, checked: checkedSteps.count)
+                .accessibilityIdentifier("pantryMeals.method")
         }
         if instructions.isEmpty, !recipe.notes.isEmpty {
             Section(pantryMealText("Recipe notes")) { Text(verbatim: recipe.notes) }

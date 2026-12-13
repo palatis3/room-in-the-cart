@@ -11,6 +11,7 @@ struct DinnerOccurrenceView: View {
     let occurrenceID: UUID
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var calendarPresentation: CalendarOrigin?
     @State private var date = Date()
     @State private var scheduled = false
@@ -103,67 +104,16 @@ struct DinnerOccurrenceView: View {
     private var occurrenceForm: some View {
         WorkingForm {
             if let meal {
-                let proposedDay = try? DinnerEntry.date(date, zone: calendarZone, scheduled: scheduled)
-                Section {
-                    mealSummary(meal)
-                    if model.store === ledger, model.localIdeaWorkspaceID == ledger.sourceWorkspaceID, let shop = model.shop {
-                        cookingLink(meal, shop: shop)
-                    }
-                    if let shop = model.shop, model.phaseProvider(shop.id) == .draft {
-                        NavigationLink(dinnerText("Change day and servings")) {
-                            DinnerManualAdjustmentView(model: model, meal: meal, editsPlan: true)
-                        }.disabled(!model.editable).accessibilityIdentifier("dinner.occurrence.editPlan")
-                    }
-                }
-                if model.store === ledger, model.localIdeaWorkspaceID == ledger.sourceWorkspaceID, let shop = model.shop {
-                    if model.phaseProvider(shop.id) == .draft {
-                        Section {
-                            let linked = ledger.sourceWorkspaceID.flatMap { id in
-                                pickup.sourceWorkspaceID.flatMap { origin in pickup.currentDinnerActorID.map { actor in
-                                    ledger.workspace.dinnerPantryLines(shop: shop, workspaceID: id, originID: origin,
-                                        actorID: actor.uuidString, occurrenceID: meal.id)
-                                }}
-                            } ?? []
-                            DinnerShoppingCheckLink(shopID: shop.id, occurrenceID: meal.id, linkedProducts: !linked.isEmpty)
-                            DinnerDecisionButton(model: model, title: dinnerText("Swap this dinner"), identifier: "dinner.swap") {
-                                DinnerSwapView(model: model, meal: meal)
-                            }.disabled(!model.editable)
-                        }
-                        if let receipt = draftSwapUndo { DinnerSwapUndoSection(model: model, receipt: receipt) }
-                    } else if model.phaseProvider(shop.id) == .reportedPlaced, pickup.ready,
-                              !pickup.saving, !pickup.hasPendingSave, pickup.recoveryLedger === ledger,
-                              pickup.journey?.id == shop.id, pickup.journey?.closedAt == nil {
-                        Section {
-                            NavigationLink(dinnerText("Swap this dinner")) {
-                                PickupMealRecoveryEntry(model: pickup, ledger: ledger, pickupID: shop.id,
-                                                        occurrenceID: meal.id, carryoverPlanner: model)
-                            }.accessibilityIdentifier("dinner.swap.placed")
-                        }
-                    }
-                }
+                mealOverview(meal)
                 ingredientList(meal)
-                if model.store === ledger, model.localIdeaWorkspaceID == ledger.sourceWorkspaceID, let shop = model.shop {
-                    Section {
-                        if pickup.pantryIsActive {
-                            NavigationLink(cookCompletionText("Record cooking and leftovers")) {
-                                CookCompletionEntry(ledger: ledger, pickup: pickup, shopID: shop.id, mealID: meal.id)
-                            }.accessibilityIdentifier("dinner.cookCompletion")
-                        } else if pickup.pantryRouteAvailable {
-                            NavigationLink(cookCompletionText("Set up My Pantry to record cooking and leftovers")) {
-                                PantrySetupView(pickup: pickup, ledger: ledger)
-                            }.accessibilityIdentifier("dinner.cookSetup")
-                        }
-                        NavigationLink(dinnerText("Private meal feedback")) {
-                            MealFeedbackEntry(ledger: ledger, source: .occurrence(shopID: shop.id, occurrenceID: meal.id), title: meal.title)
-                        }.accessibilityIdentifier("dinner.mealFeedback")
-                        if let suggested = portionSuggestion(meal) {
-                            Text(dinnerFormat("You reported too many leftovers. Consider %@ servings for this dinner.", suggested.description))
-                            NavigationLink(dinnerText("Review smaller portions")) {
-                                DinnerManualAdjustmentView(model: model, meal: meal, suggestedServings: suggested)
-                            }
-                        }
-                    }
+                Section {
+                    NavigationLink(dinnerText("Edit quantities manually")) { DinnerManualAdjustmentView(model: model, meal: meal) }
+                    DinnerDecisionButton(model: model, title: dinnerText("Review ingredient portions and guests"),
+                                         identifier: "dinnerGuests") { DinnerGuestsView(model: model, meal: meal) }
+                } header: {
+                    DinnerSectionTitle(dinnerText("Portions and needs"), symbol: "person.2")
                 }
+                calendarEditor(meal)
                 if model.basketPrepAccess(), model.store === ledger, model.localIdeaWorkspaceID == ledger.sourceWorkspaceID,
                    household.projection?.grantId == nil, child?.presented != true,
                    CapturePrivateIdentity.current(access: access, household: household) != nil {
@@ -182,39 +132,10 @@ struct DinnerOccurrenceView: View {
                     }
                 }
                 Section { DinnerAwayCarryoverLink(model: model, occurrenceID: meal.id) }
-                Section(dinnerText("Move this dinner")) {
-                    Toggle(dinnerText("Assign a date"), isOn: $scheduled)
-                    if scheduled {
-                        DatePicker(dinnerText("Dinner date"), selection: $date, displayedComponents: .date)
-                            .environment(\.timeZone, TimeZone(identifier: calendarZone) ?? .current)
-                            .accessibilityIdentifier("dinnerMoveDate")
-                    }
-                    Text(proposedDay.map { DinnerWeekDate.zoneLabel($0, locale: locale) } ?? calendarZone)
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                    if let task = model.state.prepTasks.first(where: { $0.shopID == model.shop?.id && $0.occurrenceID == meal.id }),
-                       task.completedAt == nil, model.basketPrepAccess(), model.localIdeaWorkspaceID != nil, proposedDay != meal.scheduledDay {
-                        Text(dinnerPlanText("After moving dinner, review the new prep time here."))
-                    }
-                    Button(dinnerText("Preview calendar change")) {
-                        do {
-                            guard let shop = model.shop else { return }
-                            guard calendarRevision == shop.revisionID, planningRevision == model.state.revisionID else {
-                                resetCalendarDraft()
-                                throw DinnerPlanningError.stalePreview
-                            }
-                            let day = try DinnerEntry.date(date, zone: calendarZone, scheduled: scheduled)
-                            guard day != meal.scheduledDay else { return }
-                            showPreview = model.prepare([.move(occurrenceID: meal.id, day: day)], expectedRevision: calendarRevision)
-                        } catch { model.report(error) }
-                    }.disabled(!model.editable || calendarRevision == nil || proposedDay == meal.scheduledDay)
-                        .accessibilityIdentifier("dinnerMoveReview")
-                }
-                Section(dinnerText("Portions and needs")) {
-                    NavigationLink(dinnerText("Edit quantities manually")) { DinnerManualAdjustmentView(model: model, meal: meal) }
-                    DinnerDecisionButton(model: model, title: dinnerText("Review ingredient portions and guests"), identifier: "dinnerGuests") { DinnerGuestsView(model: model, meal: meal) }
-                }
+                afterCooking(meal)
                 Section {
                     Text(dinnerText("Removing this chosen dinner preserves independent manual items and protected lunch reservations."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     Button(dinnerText("Preview removing this dinner"), role: .destructive) { showPreview = model.prepare([.remove(occurrenceID: meal.id)]) }
                         .disabled(!model.editable)
                 }
@@ -229,6 +150,115 @@ struct DinnerOccurrenceView: View {
             .dinnerApplyPresentation(model, presented: $showPreview)
     }
 
+    @ViewBuilder private func mealOverview(_ meal: MealOccurrence) -> some View {
+        Section {
+            mealSummary(meal)
+            if model.store === ledger, model.localIdeaWorkspaceID == ledger.sourceWorkspaceID, let shop = model.shop {
+                cookingLink(meal, shop: shop)
+            }
+            if let shop = model.shop, model.phaseProvider(shop.id) == .draft {
+                NavigationLink {
+                    DinnerManualAdjustmentView(model: model, meal: meal, editsPlan: true)
+                } label: {
+                    Label(dinnerText("Change day and servings"), systemImage: "calendar.badge.clock")
+                }.disabled(!model.editable).accessibilityIdentifier("dinner.occurrence.editPlan")
+            }
+        }
+        if model.store === ledger, model.localIdeaWorkspaceID == ledger.sourceWorkspaceID, let shop = model.shop {
+            if model.phaseProvider(shop.id) == .draft {
+                Section {
+                    let linked = ledger.sourceWorkspaceID.flatMap { id in
+                        pickup.sourceWorkspaceID.flatMap { origin in pickup.currentDinnerActorID.map { actor in
+                            ledger.workspace.dinnerPantryLines(shop: shop, workspaceID: id, originID: origin,
+                                actorID: actor.uuidString, occurrenceID: meal.id)
+                        }}
+                    } ?? []
+                    DinnerShoppingCheckLink(shopID: shop.id, occurrenceID: meal.id, linkedProducts: !linked.isEmpty)
+                    DinnerDecisionButton(model: model, title: dinnerText("Swap this dinner"), identifier: "dinner.swap",
+                                         systemImage: "arrow.triangle.2.circlepath") {
+                        DinnerSwapView(model: model, meal: meal)
+                    }.disabled(!model.editable)
+                }
+                if let receipt = draftSwapUndo { DinnerSwapUndoSection(model: model, receipt: receipt) }
+            } else if model.phaseProvider(shop.id) == .reportedPlaced, pickup.ready,
+                      !pickup.saving, !pickup.hasPendingSave, pickup.recoveryLedger === ledger,
+                      pickup.journey?.id == shop.id, pickup.journey?.closedAt == nil {
+                Section {
+                    NavigationLink(dinnerText("Swap this dinner")) {
+                        PickupMealRecoveryEntry(model: pickup, ledger: ledger, pickupID: shop.id,
+                                                occurrenceID: meal.id, carryoverPlanner: model)
+                    }.accessibilityIdentifier("dinner.swap.placed")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func afterCooking(_ meal: MealOccurrence) -> some View {
+        if model.store === ledger, model.localIdeaWorkspaceID == ledger.sourceWorkspaceID, let shop = model.shop {
+            Section {
+                if pickup.pantryIsActive {
+                    NavigationLink(cookCompletionText("Record cooking and leftovers")) {
+                        CookCompletionEntry(ledger: ledger, pickup: pickup, shopID: shop.id, mealID: meal.id)
+                    }.accessibilityIdentifier("dinner.cookCompletion")
+                } else if pickup.pantryRouteAvailable {
+                    NavigationLink(cookCompletionText("Set up My Pantry to record cooking and leftovers")) {
+                        PantrySetupView(pickup: pickup, ledger: ledger)
+                    }.accessibilityIdentifier("dinner.cookSetup")
+                }
+                NavigationLink(dinnerText("Private meal feedback")) {
+                    MealFeedbackEntry(ledger: ledger, source: .occurrence(shopID: shop.id, occurrenceID: meal.id), title: meal.title)
+                }.accessibilityIdentifier("dinner.mealFeedback")
+                if let suggested = portionSuggestion(meal) {
+                    Text(dinnerFormat("You reported too many leftovers. Consider %@ servings for this dinner.", suggested.description))
+                    NavigationLink(dinnerText("Review smaller portions")) {
+                        DinnerManualAdjustmentView(model: model, meal: meal, suggestedServings: suggested)
+                    }
+                }
+            } header: {
+                DinnerSectionTitle(dinnerText("After cooking"), symbol: "takeoutbag.and.cup.and.straw")
+            }
+        }
+    }
+
+    private func calendarEditor(_ meal: MealOccurrence) -> some View {
+        let proposedDay = try? DinnerEntry.date(date, zone: calendarZone, scheduled: scheduled)
+        return Section {
+            Toggle(dinnerText("Assign a date"), isOn: $scheduled)
+            if scheduled {
+                DatePicker(dinnerText("Dinner date"), selection: $date, displayedComponents: .date)
+                    .environment(\.timeZone, TimeZone(identifier: calendarZone) ?? .current)
+                    .accessibilityIdentifier("dinnerMoveDate")
+            }
+            Text(proposedDay.map { DinnerWeekDate.zoneLabel($0, locale: locale) } ?? calendarZone)
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+            if let proposedDay, proposedDay != meal.scheduledDay,
+               let current = try? model.currentMeals(pickup: pickup) {
+                DinnerNightContext(day: proposedDay, current: current, away: model.state.weekNotes.contains {
+                    $0.shopID == model.shop?.id && $0.day.hasSameCivilDate(as: proposedDay) && $0.kind == .away
+                })
+            }
+            if let task = model.state.prepTasks.first(where: { $0.shopID == model.shop?.id && $0.occurrenceID == meal.id }),
+               task.completedAt == nil, model.basketPrepAccess(), model.localIdeaWorkspaceID != nil, proposedDay != meal.scheduledDay {
+                Text(dinnerPlanText("After moving dinner, review the new prep time here."))
+            }
+            Button(dinnerText("Preview calendar change")) {
+                do {
+                    guard let shop = model.shop else { return }
+                    guard calendarRevision == shop.revisionID, planningRevision == model.state.revisionID else {
+                        resetCalendarDraft()
+                        throw DinnerPlanningError.stalePreview
+                    }
+                    let day = try DinnerEntry.date(date, zone: calendarZone, scheduled: scheduled)
+                    guard day != meal.scheduledDay else { return }
+                    showPreview = model.prepare([.move(occurrenceID: meal.id, day: day)], expectedRevision: calendarRevision)
+                } catch { model.report(error) }
+            }.disabled(!model.editable || calendarRevision == nil || proposedDay == meal.scheduledDay)
+                .accessibilityIdentifier("dinnerMoveReview")
+        } header: {
+            DinnerSectionTitle(dinnerText("Move this dinner"), symbol: "calendar")
+        }
+    }
+
     private func mealSummary(_ meal: MealOccurrence) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if let day = meal.scheduledDay {
@@ -238,8 +268,16 @@ struct DinnerOccurrenceView: View {
                         .font(.caption).foregroundStyle(Theme.secondary)
                 }
             } else { Text(dinnerText("Unscheduled")).font(.subheadline.bold()) }
-            Text(verbatim: meal.title).marketJournalTitle(.title2)
-            Text(dinnerFormat("Servings: %@", meal.servings.description))
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(verbatim: meal.title).marketJournalTitle(.title2)
+                    Text(dinnerFormat("Servings: %@", meal.servings.description))
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                if !typeSize.isAccessibilitySize { DinnerPear(.cook, size: 62) }
+            }
+            ForEach(meal.servingGroups.filter(\.isProtected)) { group in
+                Label(dinnerProtectedServings(group), systemImage: "lock.fill").font(.subheadline)
+            }
             if meal.isHidden { Text(dinnerText("Hidden dinner")).font(.subheadline.bold()) }
             if let shop = model.shop {
                 JournalSourceLabel(kind: .shoppingList, title: shop.title)
@@ -247,7 +285,9 @@ struct DinnerOccurrenceView: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, 5)
+        .dinnerPaper()
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
     }
 
     private func cookingLink(_ meal: MealOccurrence, shop: ShoppingLedger) -> some View {
@@ -266,7 +306,7 @@ struct DinnerOccurrenceView: View {
     }
 
     private func ingredientList(_ meal: MealOccurrence) -> some View {
-        Section(dinnerText("Ingredients")) {
+        Section {
             if meal.ingredientContributionIDs.isEmpty {
                 Text(dinnerText("This dinner has no planned ingredients.")).foregroundStyle(Theme.secondary)
             }
@@ -287,6 +327,8 @@ struct DinnerOccurrenceView: View {
                     }.accessibilityElement(children: .combine)
                 }
             }
+        } header: {
+            DinnerSectionTitle(dinnerText("Ingredients"), symbol: "list.bullet")
         }
     }
 
@@ -320,6 +362,7 @@ struct DinnerManualAdjustmentView: View {
     @State private var amounts: [DinnerIngredientDraft]
     @State private var bindings: [DinnerBindingDraft]
     @State private var showPreview = false
+    @FocusState private var editingAmount: UUID?
     private var reviewsAllocations: Bool { meal.servingGroups.contains(where: \.isProtected) }
     init(model: DinnerFeatureModel, meal: MealOccurrence, suggestedServings: Rational? = nil, editsPlan: Bool = false) {
         self.editsPlan = editsPlan
@@ -344,6 +387,7 @@ struct DinnerManualAdjustmentView: View {
     }
     private var reviewButton: some View {
         Button(dinnerText(editsPlan ? "Review dinner plan" : "Review")) {
+            editingAmount = nil
             do {
                 guard basePlanningRevision == model.state.revisionID else { throw DinnerPlanningError.stalePreview }
                 let changes = try amounts.map { DinnerQuantityEdit(contributionID: $0.id, quantity: try $0.reviewedQuantity()) }
@@ -360,13 +404,13 @@ struct DinnerManualAdjustmentView: View {
     }
     var body: some View {
         WorkingForm {
-            if editsPlan {
-                Section {
-                    Text(verbatim: meal.title).font(.headline)
-                    DinnerPlanDateField(date: $planDate, zone: zone)
-                }
-            }
             Section {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(verbatim: meal.title).marketJournalTitle(.title2)
+                    Text(dinnerFormat("Servings: %@", meal.servings.description)).foregroundStyle(Theme.secondary)
+                }
+                .dinnerPaper().listRowInsets(EdgeInsets())
+                if editsPlan { DinnerPlanDateField(date: $planDate, zone: zone) }
                 DinnerServingField(count: $servings, identifier: "dinner.occurrence.servings")
                 if editsPlan {
                     if servings != meal.servings.description, let shop = model.shop,
@@ -385,16 +429,17 @@ struct DinnerManualAdjustmentView: View {
                     Text(dinnerText("Enter each resulting amount explicitly. This Free editor does not scale ingredients automatically."))
                 }
             }
-            Section(dinnerText("Serving groups")) {
+            Section {
                 ForEach($groups) { $group in
                     if group.isProtected {
                         Text(group.name)
-                        Text(dinnerFormat("Protected servings: %@", group.servings))
+                        Label(dinnerFormat("Protected servings: %@", group.servings), systemImage: "lock.fill")
                     } else {
                         TextField(dinnerText("Group name"), text: $group.name)
                         VStack(alignment: .leading, spacing: 5) {
                             Text(dinnerText("Group servings")).font(.caption).foregroundStyle(Theme.secondary)
                             TextField(dinnerText("Group servings"), text: $group.servings)
+                                .focused($editingAmount, equals: group.id)
                                 .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
                                 .frame(minHeight: 44)
                         }
@@ -411,17 +456,24 @@ struct DinnerManualAdjustmentView: View {
                         }
                     }
                 }.disabled(groups.count >= 100)
+            } header: {
+                DinnerSectionTitle(dinnerText("Serving groups"), symbol: "person.2")
             }
-            Section(dinnerText("Resulting grocery amounts")) {
+            Section {
                 ForEach($amounts) { $amount in
                     VStack(alignment: .leading) {
                         Text(amount.name).font(.headline)
                         Text(dinnerText("Amount, optional")).font(.caption).foregroundStyle(Theme.secondary)
                         TextField(dinnerText("Amount, optional"), text: $amount.amount)
+                            .focused($editingAmount, equals: amount.id)
                             .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
                             .textFieldStyle(WorkingInputStyle())
                         DinnerUnitPicker(unit: $amount.unit)
                     }
+                }
+            } header: {
+                if !amounts.isEmpty {
+                    DinnerSectionTitle(dinnerText("Resulting grocery amounts"), symbol: "basket")
                 }
             }
             if reviewsAllocations {
@@ -438,6 +490,7 @@ struct DinnerManualAdjustmentView: View {
                             } else {
                                 Text(dinnerText("Resulting amount for this group")).font(.caption).foregroundStyle(Theme.secondary)
                                 TextField(dinnerText("Resulting amount for this group"), text: row.amount)
+                                    .focused($editingAmount, equals: snapshot.id)
                                     .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
                                     .frame(minHeight: 44)
                                     .accessibilityIdentifier("dinnerManualBinding.\(snapshot.contributionID).\(snapshot.groupID)")
@@ -450,9 +503,11 @@ struct DinnerManualAdjustmentView: View {
                     }
                 }
             }
-            if !editsPlan { Section { reviewButton } }
+            if !editsPlan { Section { reviewButton.buttonStyle(PrimaryAction()) } }
             DinnerFeedback(model: model)
         }.navigationTitle(dinnerText(editsPlan ? "Change day and servings" : "Manual quantities")).dinnerAccess(model)
+            .scrollDismissesKeyboard(.interactively)
+            .keyboardDoneAction(visible: editingAmount != nil, title: dinnerText("Done")) { editingAmount = nil }
             .dinnerApplyPresentation(model, presented: $showPreview)
     }
 }
@@ -516,11 +571,12 @@ struct DinnerGuestsView: View {
                 Section { Text(dinnerText("This dinner has no named serving groups. Use manual quantity editing or choose a dinner with reviewed groups.")) }
             } else {
                 Section {
-                    WorkingRecordHeading(dinnerText("How many will eat?"),
+                    DinnerBanner(dinnerText("How many will eat?"),
                         detail: dinnerText(model.paid
                             ? "Save each group’s current amounts first. Then enter the new serving totals to review how much to buy."
                             : "Explore new serving totals for free. To change groceries by hand, return to the dinner and choose Edit quantities manually."),
-                        systemImage: "person.2")
+                        pose: .math)
+                        .listRowInsets(EdgeInsets())
                 }
                 Section(dinnerText("Review the current ingredient portions")) {
                     Text(dinnerText("For every ingredient, enter the current amount assigned to each group. These amounts must total the current ingredient need. Enter zero explicitly when a group uses none."))
@@ -563,7 +619,7 @@ struct DinnerGuestsView: View {
                     Text(dinnerText("The assisted preview uses saved ingredient bindings. Protected groups remain unchanged."))
                     Button(model.paid ? dinnerText("Preview guest changes") : dinnerText("Explore guest changes without applying")) {
                         reviewGuestTotals()
-                    }.disabled(!model.editable)
+                    }.buttonStyle(PrimaryAction()).disabled(!model.editable)
                 }
             }
             DinnerFeedback(model: model)
@@ -603,6 +659,9 @@ struct DinnerNoteView: View {
     @State private var initialEditor: DinnerFeatureModel.EditorIdentity?
     @State private var kind = DinnerWeekNote.Kind.away
     @State private var text = ""
+    private enum NoteDestination { case edit(DinnerWeekNote), new, close }
+    @State private var pendingDestination: NoteDestination?
+    private var hasEdits: Bool { kind != (original?.kind ?? .away) || text != (original?.text ?? "") }
     @Environment(\.dismiss) private var dismiss
     private var editingDay: MealDay { original?.day ?? day }
 
@@ -633,21 +692,22 @@ struct DinnerNoteView: View {
                         Text(dinnerFormat("Saved time zone: %@", DinnerWeekDate.zoneLabel(editingDay, locale: locale)))
                             .font(.caption).foregroundStyle(Theme.secondary)
                     }
-                }
+                }.dinnerPaper().listRowInsets(EdgeInsets())
                 if !notes.isEmpty {
                     Text(dinnerText("Choose a note to edit, or write a new one below."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                     ForEach(notes) { note in
-                        Button { original = note; kind = note.kind; text = note.text } label: {
+                        Button { if original?.id != note.id { navigate(.edit(note)) } } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(dinnerNoteKind(note.kind)).font(.headline)
+                                Label(dinnerNoteKind(note.kind), systemImage: original?.id == note.id ? "checkmark.circle.fill" : "note.text")
+                                    .font(.headline)
                                 if !note.text.isEmpty { Text(verbatim: note.text) }
                             }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                         }
                         .accessibilityAddTraits(original?.id == note.id ? .isSelected : [])
                     }
                     if original != nil {
-                        Button(dinnerText("New day note")) { original = nil; kind = .away; text = "" }
+                        Button(dinnerText("New day note")) { navigate(.new) }
                     }
                 }
             }
@@ -680,6 +740,11 @@ struct DinnerNoteView: View {
                             DinnerOccurrenceView(model: model, occurrenceID: meal.id)
                         }
                     }
+                    ForEach(meals.cooked(on: editingDay)) { claim in
+                        NavigationLink { DinnerCookedPortionsView(model: model, id: claim.id) } label: {
+                            DinnerCookedPortionsLabel(claim: claim)
+                        }
+                    }
                 } else {
                     Text(currentDinnerText("Current dinners could not be verified. Reopen the same pickup and review its saved changes."))
                 }
@@ -689,9 +754,33 @@ struct DinnerNoteView: View {
             }
             DinnerFeedback(model: model)
         }.navigationTitle(dinnerText("Day note")).dinnerAccess(model, keepsOrigin: true)
+            .navigationBarBackButtonHidden(hasEdits)
+            .toolbar {
+                if hasEdits {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(dinnerText("Cancel")) { navigate(.close) }.disabled(model.busy)
+                    }
+                }
+            }
+            .alert(dinnerText("Discard changes to this note?"), isPresented: Binding(
+                get: { pendingDestination != nil }, set: { if !$0 { pendingDestination = nil } }),
+                presenting: pendingDestination) { target in
+                Button(dinnerText("Discard changes"), role: .destructive) { navigate(target, discard: true) }
+                Button(dinnerText("Keep editing"), role: .cancel) {}
+            }
             .keyboardDoneAction(visible: editingText, title: dinnerText("Done"), identifier: "dinnerNoteKeyboardDone") {
                 editingText = false
             }
+    }
+
+    private func navigate(_ target: NoteDestination, discard: Bool = false) {
+        editingText = false
+        if hasEdits && !discard { pendingDestination = target; return }
+        switch target {
+        case .edit(let note): original = note; kind = note.kind; text = note.text
+        case .new: original = nil; kind = .away; text = ""
+        case .close: dismiss()
+        }
     }
 }
 struct DinnerReservationView: View {
@@ -726,7 +815,7 @@ struct DinnerReservationView: View {
 
     private var form: some View {
         WorkingForm {
-            Section(dinnerText("Where will the food come from?")) {
+            Section {
                 if let shop = model.shop {
                     JournalSourceLabel(kind: .shoppingList, title: shop.title).foregroundStyle(Theme.secondary)
                 }
@@ -738,18 +827,20 @@ struct DinnerReservationView: View {
                 }
                 Text(dinnerText(parent == nil ? "This adds the amount below to the grocery list." : "This sets aside part of the selected grocery amount. Check that it is the same food."))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
+            } header: {
+                DinnerSectionTitle(dinnerText("Where will the food come from?"), symbol: "basket")
             }
             Section {
-                WorkingField(dinnerText("Food name")) {
+                WorkingField(dinnerText("Food name"), onTitleTap: { field = .food }) {
                     TextField(dinnerText("Food name"), text: $name).focused($field, equals: .food).textFieldStyle(WorkingInputStyle())
                 }
-                WorkingField(dinnerText("Protected amount")) {
+                WorkingField(dinnerText("Protected amount"), onTitleTap: { field = .amount }) {
                     TextField(dinnerText("Protected amount"), text: $amount).focused($field, equals: .amount)
                         .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .textFieldStyle(WorkingInputStyle())
                 }
                 DinnerUnitPicker(unit: $unit)
-                WorkingField(dinnerText("Purpose, such as lunch")) {
+                WorkingField(dinnerText("Purpose, such as lunch"), onTitleTap: { field = .purpose }) {
                     TextField(dinnerText("Purpose, such as lunch"), text: $purpose).focused($field, equals: .purpose).textFieldStyle(WorkingInputStyle())
                 }
                 Toggle(dinnerText("Assign a date"), isOn: $scheduled)

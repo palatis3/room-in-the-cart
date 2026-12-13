@@ -113,8 +113,14 @@ struct MealEvidenceFields: View {
 struct MealPreferenceIssues: View {
     let result: MealEligibilityPolicy.Result
     var body: some View {
-        ForEach(Array((result.blocked + result.unresolved + result.softDifferences).enumerated()), id: \.offset) { issue in
-            Text(message(issue.element))
+        ForEach(Array(result.blocked.enumerated()), id: \.offset) { issue in
+            Text(message(issue.element)).fontWeight(.semibold).foregroundStyle(Theme.error)
+        }
+        ForEach(Array(result.unresolved.enumerated()), id: \.offset) { issue in
+            Text(message(issue.element)).foregroundStyle(Theme.warning)
+        }
+        ForEach(Array(result.softDifferences.enumerated()), id: \.offset) { issue in
+            Text(message(issue.element)).foregroundStyle(Theme.secondary)
         }
     }
     private func message(_ issue: MealEligibilityPolicy.Issue) -> String {
@@ -163,6 +169,8 @@ struct PrivateMealPreferencesEntry: View {
                 }.id([identity.actorID.uuidString, identity.subject, identity.householdID, identity.memberID, identity.role, workspaceID.uuidString])
             } else { Text(dinnerText("Unlock your private workspace to review meal preferences.")) }
         }.navigationTitle(dinnerText("Private meal preferences"))
+            .navigationBarTitleDisplayMode(.inline)
+            .privacySensitive()
     }
 }
 
@@ -208,16 +216,26 @@ struct MealPreferenceEditor: View {
 
     private var preferenceForm: some View {
         WorkingForm {
-            Section(dinnerText("Hard constraints")) {
+            DinnerBanner(dinnerText("What matters at dinner?"),
+                detail: dinnerText("Exclusions always apply. Choose which other preferences a meal must meet."),
+                pose: .book)
+                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+            Section {
                 PreferenceTermsField(dinnerText("Excluded ingredients, one per line"), terms: $draft.exclusions,
                                      focus: $textFocus, identifier: "preferences.exclusions")
                 ReviewedTermsField(title: dinnerText("Limit recipes to available appliances"), field: dinnerText("Available appliances, one per line"), value: $draft.availableAppliances, focus: $textFocus)
+            } header: {
+                DinnerSectionTitle(dinnerText("Hard constraints"), symbol: "checkmark.shield")
             }.disabled(reviewing)
-            Section(dinnerText("Preferences")) {
+            Section {
                 PreferenceTermsField(dinnerText("Disliked ingredients, one per line"), terms: $draft.dislikes, focus: $textFocus)
                 if !draft.dislikes.isEmpty { Toggle(dinnerText("Require meals without these dislikes"), isOn: $draft.strictDislikes) }
                 PreferenceTermsField(dinnerText("Preferred brands, one per line"), terms: $draft.preferredBrands, focus: $textFocus)
                 if !draft.preferredBrands.isEmpty { Toggle(dinnerText("Require preferred brands"), isOn: $draft.strictBrands) }
+            } header: {
+                DinnerSectionTitle(dinnerText("Preferences"), symbol: "heart")
+            }.disabled(reviewing)
+            Section {
                 if canSetTimeLimit {
                     WorkingField(dinnerText("Available cooking time in minutes, if limited"),
                                  onTitleTap: { textFocus = "availableMinutes" }) {
@@ -237,6 +255,8 @@ struct MealPreferenceEditor: View {
                 }
                 MealEffortPicker(title: dinnerText("Preferred maximum effort"), effort: $draft.maximumEffort)
                 if draft.maximumEffort != nil { Toggle(dinnerText("Require this effort limit"), isOn: $draft.strictEffort) }
+            } header: {
+                DinnerSectionTitle(dinnerText("Time and effort"), symbol: "timer")
             }.disabled(reviewing)
             if !reviewing, let languageBasis {
                 MealLanguageDraftLink(basis: { languageBasis(base) }, draft: { .preferences(draft) }, verifyBasis: verifyLanguageBasis) { result, basis in
@@ -244,9 +264,14 @@ struct MealPreferenceEditor: View {
                 }
             }
             Section {
-                if failed { Text(dinnerText("Preferences could not be saved. Check the entries or reopen the current version.")) }
+                if failed {
+                    Text(dinnerText("Preferences could not be saved. Check the entries or reopen the current version."))
+                        .foregroundStyle(Theme.warning)
+                }
                 if reviewing {
                     Text(dinnerText("These choices apply to future meal proposals. Earlier meal records keep their original details."))
+                        .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        .listRowBackground(DinnerTint.sage)
                         .id("preferences.reviewNotice")
                     Button(dinnerText("Save reviewed preferences")) {
                         busy = true
@@ -273,6 +298,7 @@ struct MealPreferenceEditor: View {
                 }
             }
         }.disabled(busy)
+        .scrollDismissesKeyboard(.interactively)
         .keyboardDoneAction(visible: textFocus != nil, title: dinnerText("Done"),
                             identifier: "preferences.keyboardDone") { textFocus = nil }
         .onChange(of: minutes) { _, value in

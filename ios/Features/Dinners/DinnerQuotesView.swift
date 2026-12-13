@@ -1,6 +1,48 @@
 import SwiftUI
 import CoreDomain
 
+/// Keep quantities and prices intact. At large text sizes or with longer
+/// ingredient names, the value moves below its label instead of truncating.
+struct DinnerAmountRow: View {
+    let title: String
+    let value: String
+    let symbol: String?
+
+    init(_ title: String, value: String, symbol: String? = nil) {
+        self.title = title
+        self.value = value
+        self.symbol = symbol
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .foregroundStyle(Theme.action)
+                    .accessibilityHidden(true)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(verbatim: title).fixedSize()
+                    Spacer(minLength: 0)
+                    amount.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: title)
+                    amount
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var amount: some View {
+        Text(verbatim: value).fontWeight(.semibold).monospacedDigit().foregroundStyle(Theme.action)
+    }
+}
+
 struct DinnerQuotesView: View {
     @ObservedObject var model: DinnerFeatureModel
     @State private var draft = DinnerQuoteEditDraft()
@@ -12,48 +54,64 @@ struct DinnerQuotesView: View {
         WorkingForm {
             if model.budgetVisible, let shop = model.shop {
                 let basis = shop.basis
-                Section(dinnerText("Available budget")) {
+                if pair == nil {
+                    DinnerBanner(dinnerText("Which trip costs less after travel?"),
+                        detail: dinnerText("Enter prices for the same needs at both stores. Include only the extra travel cost for each trip."),
+                        pose: .math)
+                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                }
+                Section {
                     JournalSourceLabel(kind: .shoppingList, title: dinnerDestinationLabel(shop, in: model.workspace))
                         .foregroundStyle(Theme.secondary)
-                    if pair == nil {
-                        Text(dinnerText("Which trip costs less after travel?")).marketJournalTitle(.title2)
-                        Text(dinnerText("Enter prices for the same needs at both stores. Include only the extra travel cost for each trip."))
-                            .font(.subheadline).fixedSize(horizontal: false, vertical: true)
-                    }
                     if !basis.branch.isEmpty { Text(dinnerFormat("Current pickup branch: %@",basis.branch)).accessibilityIdentifier("quoteCurrentBranch") }
                     Text(dinnerFormat("Amount available for %@: %@", dinnerBudgetScope(basis.capScope), dinnerMoney(basis.cap)))
-                        .font(.headline)
-                    if let reserve = basis.fixedReserve { Text(dinnerFormat("Reserve recorded separately: %@", dinnerMoney(reserve))) }
+                        .font(.headline).monospacedDigit().foregroundStyle(Theme.action)
+                    if let reserve = basis.fixedReserve {
+                        Text(dinnerFormat("Reserve recorded separately: %@", dinnerMoney(reserve))).monospacedDigit()
+                    }
+                } header: {
+                    DinnerSectionTitle(dinnerText("Available budget"), symbol: "wallet.pass")
+                } footer: {
                     Text(dinnerText("The entered cap is already the amount available for its scope. A recorded reserve is not subtracted again."))
                 }
             }
             if let pair, let result, model.budgetVisible {
-                Section(dinnerText("Reviewed trip comparison")) {
-                    WorkingRecordHeading(dinnerText("Compare two complete trips"),
+                Section {
+                    DinnerBanner(dinnerText("Compare two complete trips"),
                         detail: dinnerText("Compare each store on its own. Saving the comparison keeps your current store. You can review a switch separately."),
-                        systemImage: "cart")
+                        pose: .math)
+                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                     Text(dinnerText("These are entered observations, not live prices or stock."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                     if model.paid {
                         if let coverage = pair.pairedItemCoverage {
-                            LabeledContent(dinnerText("Items priced for the same quantity at both stores"),
+                            DinnerAmountRow(dinnerText("Items priced for the same quantity at both stores"),
                                            value: String(coverage.matched) + " / " + (coverage.total.map(String.init) ?? dinnerText("Unknown")))
                         } else { Text(dinnerText("Price coverage by item is unknown for an inclusive total.")).font(.footnote) }
                     } else {
                         Text(dinnerText("You can compare both trips for free. A planning seat also lets you check which quantities have prices at both stores."))
                             .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
-                    quoteResult(pair.first, result.first).accessibilityIdentifier("quoteFirstResult")
-                    quoteResult(pair.second, result.second).accessibilityIdentifier("quoteSecondResult")
+                    if let preferred = result.preferredByTotalCash {
+                        DinnerAmountRow(dinnerText("Lower confirmed total cash"), value: preferred == pair.first.id ? pair.first.label : pair.second.label,
+                                        symbol: "checkmark.circle.fill")
+                            .listRowBackground(DinnerTint.sage)
+                    }
+                } header: {
+                    DinnerSectionTitle(dinnerText("Reviewed trip comparison"), symbol: "chart.bar")
+                }
+                Section { quoteResult(pair.first, result.first).accessibilityIdentifier("quoteFirstResult") }
+                Section { quoteResult(pair.second, result.second).accessibilityIdentifier("quoteSecondResult") }
+                Section {
                     quoteMoneyChange("Items before fees and discounts, second minus first: %@", result.itemSubtotalChange)
                     quoteMoneyChange("Checkout change, second minus first: %@", result.checkoutChange)
                     quoteMoneyChange("Checkout plus trip cash, second minus first: %@", result.tripCashChange)
+                        .font(.headline).foregroundStyle(Theme.action)
                     if let minutes = result.extraMinutesChange { Text(dinnerFormat("Extra minutes change: %d", minutes)) }
                     if let breakEven = result.secondTripCashBreakEven { Text(dinnerFormat("Second trip cash break-even: %@", dinnerMoney(breakEven))) }
-                    if let preferred = result.preferredByTotalCash {
-                        LabeledContent(dinnerText("Lower confirmed total cash"), value: preferred == pair.first.id ? pair.first.label : pair.second.label)
-                    }
-                    ForEach(result.issues, id: \.self) { Text(dinnerIssue($0)) }
+                    ForEach(result.issues, id: \.self) { Text(dinnerIssue($0)).foregroundStyle(Theme.warning) }
+                } header: {
+                    DinnerSectionTitle(dinnerText("How the trips differ"), symbol: "arrow.left.arrow.right")
                 }
                 Section {
                     let current = model.shop?.id == pair.shopID && model.shop?.revisionID == pair.baseRevisionID && model.shop?.basisRevision == pair.basisRevision
@@ -95,6 +153,7 @@ struct DinnerQuotesView: View {
             } else { Text(dinnerText("Budget access is required to review store quotes.")) }
             DinnerFeedback(model: model)
         }.navigationTitle(dinnerText("Two store trips"))
+            .navigationBarTitleDisplayMode(.inline)
             .onChange(of: model.shop?.basis.currency) { _, _ in
                 draft = DinnerQuoteEditDraft(); editQuotes(); showPreview = false
             }
@@ -116,17 +175,24 @@ struct DinnerQuotesView: View {
             .dinnerAccess(model, budget: true, keepsOrigin: true)
     }
     private func commitmentFields(_ title: String, rows: Binding<[DinnerCommitmentDraft]>) -> some View {
-        Section(title) {
+        Section {
             if !draft.hasSeparateCommitments {
                 Text(dinnerText("List the dinners, lunches, sides and staples that both complete store plans must cover. Include all grocery needs in each reviewed total."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
             }
             ForEach(rows.wrappedValue) { value in
                 let commitment = dinnerDraftBinding(value, in: rows)
                 VStack(alignment: .leading, spacing: 6) {
-                    TextField(dinnerText("Commitment name"), text: commitment.name)
-                        .focused($inputFocus, equals: "\(title).\(value.id).name")
-                    TextField(dinnerText("Required portions"), text: commitment.portions)
-                        .focused($inputFocus, equals: "\(title).\(value.id).portions")
+                    WorkingField(dinnerText("Commitment name")) {
+                        TextField(dinnerText("Commitment name"), text: commitment.name, prompt: Text(verbatim: ""))
+                            .textFieldStyle(WorkingInputStyle())
+                            .focused($inputFocus, equals: "\(title).\(value.id).name")
+                    }
+                    WorkingField(dinnerText("Required portions")) {
+                        TextField(dinnerText("Required portions"), text: commitment.portions, prompt: Text(verbatim: ""))
+                            .textFieldStyle(WorkingInputStyle())
+                            .focused($inputFocus, equals: "\(title).\(value.id).portions")
+                    }
                     Picker(dinnerText("Commitment type"), selection: commitment.kind) {
                         Text(dinnerText("Dinner")).tag(DinnerCommitment.Kind.dinner)
                         Text(dinnerText("Lunch")).tag(DinnerCommitment.Kind.lunch)
@@ -135,9 +201,12 @@ struct DinnerQuotesView: View {
                     }
                     Toggle(dinnerText("Protected commitment"), isOn: commitment.isProtected)
                     Button(dinnerText("Remove commitment"), role: .destructive) { rows.wrappedValue.removeAll { $0.id == value.id } }
+                        .buttonStyle(.borderless).frame(minHeight: 44)
                 }.padding(.vertical, 5)
             }
             Button(dinnerText("Add commitment")) { rows.wrappedValue.append(DinnerCommitmentDraft()) }.disabled(rows.wrappedValue.count >= 100)
+        } header: {
+            DinnerSectionTitle(title, symbol: "fork.knife")
         }
     }
     private func editQuotes() {
@@ -150,7 +219,7 @@ struct DinnerQuotesView: View {
             if !saved.isEmpty {
                 let titles = saved.map { dinnerFormat("%@ and %@", $0.first.label, $0.second.label) }
                 let counts = Dictionary(titles.map { ($0, 1) }, uniquingKeysWith: +)
-                Section(dinnerText("Saved comparisons")) {
+                Section {
                     ForEach(Array(saved.enumerated().reversed()), id: \.element.id) { index, comparison in
                         let title = titles[index]
                         let repeats = counts[title, default: 0] > 1
@@ -162,16 +231,22 @@ struct DinnerQuotesView: View {
                             } catch { model.report(error) }
                         }
                     }
+                } header: {
+                    DinnerSectionTitle(dinnerText("Saved comparisons"), symbol: "clock.arrow.circlepath")
                 }
             }
         }
     }
 
     private func quoteResult(_ option: StoreQuoteOption, _ value: StoreQuoteResult) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: option.label).marketJournalTitle(.title2)
+            Text(dinnerFormat("Checkout plus incremental trip cash: %@", dinnerMoney(value.tripInclusive.total.exact)))
+                .font(.headline).foregroundStyle(Theme.action)
             Text(option.available == true ? dinnerText("Required availability reviewed") : dinnerText("Required availability unresolved"))
                 .font(.subheadline.weight(.semibold))
+                .foregroundStyle(option.available == true ? Theme.secondary : Theme.warning)
+            Divider()
             switch option.quote.context.mode {
             case .pickup: Text(dinnerText("Pickup"))
             case .delivery: Text(dinnerText("Delivery"))
@@ -180,10 +255,11 @@ struct DinnerQuotesView: View {
             Text(dinnerFormat("Store and branch: %@ · %@", option.quote.context.storeID, option.quote.context.branchID))
             Text(dinnerFormat("Store slot: %@", DinnerStoreDraft.slotDate(option.quote.context.slot).map { dinnerStoreSlot($0, zoneID: option.adoptionBasis?.timeZoneIdentifier) } ?? option.quote.context.slot))
             if let terms = option.eligibilityTerms { Text(dinnerFormat("Price conditions: %@", terms)) }
-            Text(dinnerFormat("Items before fees and discounts: %@", dinnerMoney(try? TwoStoreQuoteEngine.itemSubtotal(option))))
             Text(dinnerFormat("Price evidence: %@ · %@", option.quote.context.source,
                               option.quote.context.observedAt.formatted(date: .abbreviated, time: .shortened)))
                 .font(.subheadline).foregroundStyle(Theme.secondary)
+            Divider()
+            Text(dinnerFormat("Items before fees and discounts: %@", dinnerMoney(try? TwoStoreQuoteEngine.itemSubtotal(option))))
             if option.quote.scope != .wholeCheckout {
                 Text(dinnerFormat("Recorded scope: %@", dinnerBudgetScope(option.quote.scope == .dinner ? .dinnersOnly : .selectedItems)))
             }
@@ -198,14 +274,13 @@ struct DinnerQuotesView: View {
             case .bounded(let lower, let upper, _): Text(dinnerFormat("Incremental trip cash range: %@ to %@", dinnerMoney(lower), dinnerMoney(upper)))
             case .unknown: Text(dinnerFormat("Incremental trip cash: %@", dinnerMoney(nil)))
             }
-            Text(dinnerFormat("Checkout plus incremental trip cash: %@", dinnerMoney(value.tripInclusive.total.exact)))
-                .font(.headline)
+            Divider()
             QuoteOrderEvidenceSummary(status: value.minimumStatus, minimum: option.orderMinimum, rows: option.supplies ?? [],
                 names: Dictionary(uniqueKeysWithValues: option.commitments.commitments.map { ($0.id, $0.name) }))
             Text(dinnerCap(value.checkout.cap))
             if let minutes = value.extraMinutes { Text(dinnerFormat("Extra minutes: %d", minutes)) }
             Text(option.trip.tripAlreadyPlanned ? dinnerText("Trip already planned") : dinnerText("Additional trip"))
-        }.padding(.vertical, 6).accessibilityElement(children: .combine)
+        }.monospacedDigit().padding(.vertical, 6).accessibilityElement(children: .combine)
     }
 }
 struct DinnerStoreFields: View {
@@ -218,7 +293,7 @@ struct DinnerStoreFields: View {
     var commitmentRows: [(id: UUID, title: String)] = []
     var showsEligibilityReview = true
     var body: some View {
-        Section(title) {
+        Section {
             textField(dinnerText("Store label"), value: $draft.label, key: "label")
             textField(dinnerText("Retailer name or identifier"), value: $draft.storeID, key: "storeID")
             textField(dinnerText("Branch"), value: $draft.branch, key: "branch")
@@ -237,6 +312,8 @@ struct DinnerStoreFields: View {
             }
             textField(dinnerText("Evidence source"), value: $draft.source, key: "source")
             DatePicker(dinnerText("Observed at"), selection: $draft.observedAt)
+            Text(dinnerText("Checkout and offers")).marketJournalTitle(.headline)
+                .listRowBackground(DinnerTint.lavender)
             if case .components = draft.retainedCheckout?.pricing {
                 Text(dinnerText("This comparison keeps the recorded line prices, fees, discounts, taxes and deposits."))
             } else {
@@ -290,6 +367,8 @@ struct DinnerStoreFields: View {
                 Text(dinnerText("Reviewed available")).tag(1)
                 Text(dinnerText("Unavailable")).tag(2)
             }.accessibilityIdentifier(prefix + "availability")
+            Text(dinnerText("Travel cost and time")).marketJournalTitle(.headline)
+                .listRowBackground(DinnerTint.lavender)
             if let (lower, upper, reason) = draft.tripRange {
                 Text(dinnerFormat("Incremental trip cash range: %@ to %@", dinnerMoney(lower), dinnerMoney(upper)))
                 Text(reason)
@@ -298,12 +377,15 @@ struct DinnerStoreFields: View {
             }
             EnteredQuoteValueField(title: dinnerText("Extra minutes, optional"), value: $draft.extraMinutes, identifier: prefix + "extraMinutes", focus: focus)
             Toggle(dinnerText("Trip already planned"), isOn: $draft.alreadyPlanned).accessibilityIdentifier(prefix + "alreadyPlanned")
+        } header: {
+            DinnerSectionTitle(title, symbol: "storefront")
+        } footer: {
             Text(dinnerText("Blank costs stay unresolved. Enter zero only when you have confirmed there is no charge."))
         }
     }
     private func textField(_ title: String, value: Binding<String>, key: String) -> some View {
         let identifier = prefix + key
-        return TextField(title, text: value).focused(focus, equals: identifier).accessibilityIdentifier(identifier)
+        return EnteredQuoteValueField(title: title, value: value, identifier: identifier, focus: focus)
     }
 }
 
@@ -343,6 +425,7 @@ func quoteMoneyChange(_ format: String, _ money: Money?) -> some View {
     let visible = amount.replacingOccurrences(of: "-", with: "-\u{2060}")
         .replacingOccurrences(of: "−", with: "−\u{2060}")
     return Text(verbatim: dinnerFormat(format, visible))
+        .monospacedDigit()
         .accessibilityLabel(Text(verbatim: dinnerFormat(format, amount)))
 }
 
@@ -353,9 +436,11 @@ struct EnteredQuoteValueField: View {
     let identifier: String
     let focus: FocusState<String?>.Binding
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(Theme.secondary)
-            TextField(title, text: $value).focused(focus, equals: identifier).accessibilityIdentifier(identifier)
+        WorkingField(title, onTitleTap: { focus.wrappedValue = identifier }) {
+            TextField(title, text: $value, prompt: Text(verbatim: ""))
+                .textFieldStyle(WorkingInputStyle())
+                .focused(focus, equals: identifier)
+                .accessibilityIdentifier(identifier)
         }
     }
 }
@@ -400,9 +485,10 @@ struct WeeklyCostReviewView: View {
     var body: some View {
         WorkingForm {
             if model.paid {
-                WorkingRecordHeading(dinnerText("Estimate and actual purchases"),
+                DinnerBanner(dinnerText("Estimate and actual purchases"),
                     detail: dinnerText("Compare the week you repeated with confirmed private purchases. Missing prices leave the totals incomplete."),
-                    systemImage: "receipt")
+                    pose: .math)
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             if receipts.count > 1, let receipt {
                 Picker(dinnerText("Accepted plan"), selection: Binding(get: { receipt.id }, set: { selected = $0 })) {
@@ -410,20 +496,23 @@ struct WeeklyCostReviewView: View {
                 }
             }
             if let receipt, let baseline = receipt.costBaseline {
-                Section(dinnerText("Original shopping estimate")) {
+                Section {
                     if let shop = model.shop {
                         JournalSourceLabel(kind: .shoppingList, title: dinnerDestinationLabel(shop, in: model.workspace))
                     }
                     Text(receipt.appliedAt.formatted()).font(.subheadline).foregroundStyle(Theme.secondary)
                     if !baseline.store.isEmpty { Text(verbatim: baseline.store) }
                     let prices = baseline.lines.compactMap(\.estimate)
-                    LabeledContent(dinnerText("Priced items"), value: "\(prices.count) / \(baseline.lines.count)")
-                    LabeledContent(dinnerText("Known estimated subtotal"), value: dinnerMoney(try? WeeklyPurchaseReview.total(prices)))
+                    DinnerAmountRow(dinnerText("Priced items"), value: "\(prices.count) / \(baseline.lines.count)")
+                    DinnerAmountRow(dinnerText("Known estimated subtotal"), value: dinnerMoney(try? WeeklyPurchaseReview.total(prices)))
                         .font(.headline)
+                        .listRowBackground(DinnerTint.lavender)
                     if prices.count < baseline.lines.count {
                         Text(dinnerFormat("Unpriced items: %d", baseline.lines.count - prices.count))
                             .foregroundStyle(Theme.warning)
                     }
+                } header: {
+                    DinnerSectionTitle(dinnerText("Original shopping estimate"), symbol: "basket")
                 }
                 let current = key != nil && loaded == key ? review : nil
                 purchaseSection(current, currency: baseline.currency)
@@ -444,10 +533,11 @@ struct WeeklyCostReviewView: View {
     }
 
     private func purchaseSection(_ current: WeeklyPurchaseReview?, currency: Currency) -> some View {
-        Section(dinnerText("Confirmed private purchases")) {
+        Section {
             if let current {
-                LabeledContent(dinnerText("Known paid subtotal"), value: dinnerMoney(current.knownActual))
+                DinnerAmountRow(dinnerText("Known paid subtotal"), value: dinnerMoney(current.knownActual))
                     .font(.headline)
+                    .listRowBackground(DinnerTint.sage)
                 let matching = current.purchases.filter { $0.net?.currency == currency }
                 Text(dinnerFormat("Receipt lines with an amount in %@: %d of %d", currency.rawValue, matching.count, current.purchases.count))
                 if matching.count < current.purchases.count {
@@ -468,20 +558,21 @@ struct WeeklyCostReviewView: View {
                 Text(dinnerText("Private purchase evidence is unavailable."))
                 if failed, let key { Button(ledgerText("Retry")) { Task { await load(key) } } }
             }
+        } header: {
+            DinnerSectionTitle(dinnerText("Confirmed private purchases"), symbol: "receipt")
         }
     }
 
     private func plannedLines(_ baseline: WeeklyCostBaseline, current: WeeklyPurchaseReview?) -> some View {
-        Section(dinnerText("Planned items")) {
+        Section {
             ForEach(baseline.lines) { line in
-                DisclosureGroup(line.name) {
+                DisclosureGroup {
                     Text(dinnerQuantity(line.quantity))
                     ForEach(Array(line.packages.enumerated()), id: \.offset) { _, pack in
                         let size = Quantity(amount: pack.amountPerPack, unit: pack.unit, originalLiteral: pack.amountPerPack.description)
                         Text(dinnerFormat("Packages: %@ × %@", String(pack.count), dinnerQuantity(size)))
                     }
                     if let containers = line.containers { Text(dinnerFormat("Reviewed containers: %lld", containers.count)) }
-                    LabeledContent(dinnerText("Original estimate"), value: dinnerMoney(line.estimate))
                     switch line.source {
                     case .pick(let at): Text(dinnerText("Recorded shelf price") + " · " + at.formatted()).font(.footnote)
                     case .reviewedPack: Text(dinnerText("Reviewed pack choice")).font(.footnote)
@@ -502,10 +593,18 @@ struct WeeklyCostReviewView: View {
                        purchases.allSatisfy({ $0.net?.currency == estimate.currency }),
                        let actual = try? WeeklyPurchaseReview.total(purchases.compactMap(\.net)),
                        let change = try? actual.subtracting(estimate) {
-                        LabeledContent(dinnerText("Paid minus estimate"), value: dinnerMoney(change))
+                        DinnerAmountRow(dinnerText("Paid minus estimate"), value: dinnerMoney(change))
                     }
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: line.name).font(.headline)
+                        DinnerAmountRow(dinnerText("Original estimate"), value: dinnerMoney(line.estimate))
+                            .font(.subheadline)
+                    }.padding(.vertical, 3)
                 }
             }
+        } header: {
+            DinnerSectionTitle(dinnerText("Planned items"), symbol: "checklist")
         }
     }
 
@@ -578,15 +677,16 @@ struct WeeklyCostReviewView: View {
     @ViewBuilder private func purchaseRow(_ purchase: WeeklyPurchaseReview.Purchase) -> some View {
         let row = purchase.acquisition
         VStack(alignment: .leading) {
-            Text(verbatim: row.name + " · " + dinnerQuantity(row.received))
-            Text(dinnerFormat("Receipt revision %lld", row.revision)).font(.footnote)
+            DinnerAmountRow(row.name, value: dinnerQuantity(row.received)).font(.headline)
+            Text(dinnerFormat("Receipt revision %lld", row.revision)).font(.footnote).foregroundStyle(Theme.secondary)
             Text(verbatim: row.merchant + " · " + row.purchaseDate.formatted(date: .abbreviated, time: .omitted))
-            LabeledContent(dinnerText("Receipt line total"), value: dinnerMoney(row.paidLineTotal))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+            DinnerAmountRow(dinnerText("Receipt line total"), value: dinnerMoney(row.paidLineTotal))
             ForEach(purchase.earlierRevisions) { earlier in
-                LabeledContent(dinnerFormat("Receipt revision %lld", earlier.revision), value: dinnerMoney(earlier.paidLineTotal))
+                DinnerAmountRow(dinnerFormat("Receipt revision %lld", earlier.revision), value: dinnerMoney(earlier.paidLineTotal))
             }
             if let credit = purchase.credit, credit.minorUnits > 0 {
-                LabeledContent(dinnerText("Confirmed discounts and refunds"), value: dinnerMoney(credit))
+                DinnerAmountRow(dinnerText("Confirmed discounts and refunds"), value: dinnerMoney(credit))
             }
             if let id = purchase.plannedLineID,
                let fragment = journey?.pickup?.receipts.first(where: { fragment in

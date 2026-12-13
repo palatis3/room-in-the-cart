@@ -62,10 +62,14 @@ struct DinnerScenarioEditor: View {
     }
     @ViewBuilder private var availableBudget: some View {
         if model.budgetVisible, let basis = model.shop?.basis {
-            Section(dinnerText("Available budget")) {
+            Section {
                 Text(dinnerFormat("Amount available for %@: %@", dinnerBudgetScope(basis.capScope), dinnerMoney(basis.cap)))
+                    .font(.headline).monospacedDigit().foregroundStyle(Theme.action)
                 if let reserve = basis.fixedReserve { Text(dinnerFormat("Reserve recorded separately: %@", dinnerMoney(reserve))) }
                 Text(dinnerText("The entered cap is already the amount available for its scope. A recorded reserve is not subtracted again."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            } header: {
+                DinnerSectionTitle(dinnerText("Available budget"), symbol: "wallet.pass")
             }
         }
     }
@@ -85,9 +89,10 @@ struct DinnerScenarioEditor: View {
                     JournalSourceLabel(kind: .shoppingList, title: dinnerDestinationLabel(shop, in: model.workspace))
                         .foregroundStyle(Theme.secondary)
                 }
-                WorkingRecordHeading(dinnerText("What would each dinner plan cost?"),
+                DinnerBanner(dinnerText("What would each dinner plan cost?"),
                     detail: dinnerText("Match each ingredient to a product. Compare whole packs at checkout with the value of the portions you use."),
-                    systemImage: "basket")
+                    pose: .math)
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 if !model.paid {
                     Text(dinnerText("Explore pairings for free. To change your list by hand, add a dinner below."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
@@ -98,7 +103,7 @@ struct DinnerScenarioEditor: View {
                 Section { NavigationLink(dinnerText("Accept a dinner before comparing scenarios")) { DinnerTemplateEditor(model: model, purpose: .reusable) } }
                 availableBudget
             } else {
-                Section(dinnerText("Which dinner do you want to compare?")) {
+                Section {
                     Button(dinnerText("Load chosen dinners and protected serving groups")) {
                         guard let shop = model.shop else { return }
                         do {
@@ -106,16 +111,22 @@ struct DinnerScenarioEditor: View {
                             if !meals.isEmpty { draft.meals = meals; target = meals.first(where: { !$0.protected })?.id; library = nil; draft.matches = [] }
                         } catch { model.report(error) }
                     }
-                    Picker(dinnerText("Commitment to replace in the comparison"), selection: $target) {
-                        Text(dinnerText("Choose a meal")).tag(UUID?.none)
-                        ForEach(draft.meals.filter { !$0.protected }) { meal in Text(meal.name).tag(Optional(meal.id)) }
+                    let title = dinnerText("Commitment to replace in the comparison")
+                    WorkingField(title) {
+                        Picker(title, selection: $target) {
+                            Text(dinnerText("Choose a meal")).tag(UUID?.none)
+                            ForEach(draft.meals.filter { !$0.protected }) { meal in
+                                Text(verbatim: meal.name.isEmpty ? dinnerText("Commitment name") : meal.name)
+                                    .tag(Optional(meal.id))
+                            }
+                        }.labelsHidden().pickerStyle(.menu)
                     }
                     .onChange(of: target) { _, newTarget in
                         if library?.target != newTarget { library = nil }
                     }
                     Button(dinnerText("Find accepted dinners not chosen for this pickup")) {
                         findCandidates(offset: 0)
-                    }.disabled(target == nil)
+                    }.buttonStyle(PrimaryAction(journal: true)).disabled(target == nil)
                     if let library {
                         if library.candidates.isEmpty {
                             Text(library.allAcceptedDinnersChosen
@@ -131,6 +142,8 @@ struct DinnerScenarioEditor: View {
                             Button(dinnerText("Next candidate group")) { findCandidates(offset: library.pageOffset+32) }
                         }
                     }
+                } header: {
+                    DinnerSectionTitle(dinnerText("Which dinner do you want to compare?"), symbol: "arrow.left.arrow.right")
                 }
                 DinnerScenarioMealFields(model: model, draft: $draft)
                     .onChange(of: draft.meals) { _, meals in
@@ -140,8 +153,9 @@ struct DinnerScenarioEditor: View {
                         }
                     }
                 availableBudget
-                Section(dinnerText("Explicit recipe ingredient matches")) {
+                Section {
                     Text(dinnerText("Prepare matches after choosing recipes and portions. Then explicitly select the same food identity only where those ingredients really are interchangeable."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     Button(dinnerText("Prepare required ingredient matches")) {
                         do { try draft.prepareMatches(accepted: model.state.acceptedDinners); library = nil; reviewed = nil }
                         catch { model.report(error) }
@@ -149,9 +163,8 @@ struct DinnerScenarioEditor: View {
                     ForEach(draft.matches) { match in
                         let fields = dinnerDraftBinding(match, in: $draft.matches)
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(match.recipeName).font(.headline)
-                            Text(match.ingredientName)
-                            Text(dinnerQuantity(match.quantity))
+                            Text(match.recipeName).font(.subheadline).foregroundStyle(Theme.secondary)
+                            DinnerAmountRow(match.ingredientName, value: dinnerQuantity(match.quantity)).font(.headline)
                             Picker(dinnerText("Reviewed food identity"), selection: fields.foodID) {
                                 Text(dinnerText("Select a food identity")).tag(UUID?.none)
                                 ForEach(draft.foods) { food in Text(food.name.isEmpty ? dinnerText("Unnamed food identity") : food.name).tag(Optional(food.id)) }
@@ -160,29 +173,50 @@ struct DinnerScenarioEditor: View {
                     }
                     Toggle(dinnerText("I reviewed recipe yields and the resulting ingredient quantities"), isOn: $draft.recipeYieldsReviewed)
                     Text(dinnerText("Unknown recipe amounts remain unresolved. For a protected serving group, accept a manually reviewed recipe version before changing its total yield."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                } header: {
+                    DinnerSectionTitle(dinnerText("Explicit recipe ingredient matches"), symbol: "link")
                 }
-                Section(dinnerText("Food identities, stock and usable packs")) {
+                Section {
                     Text(dinnerText("Create each food identity explicitly. A confirmed lot is shared once across every matched need; outside reservations are protected first."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
                     ForEach($draft.foods) { $food in
-                        NavigationLink(food.name.isEmpty ? dinnerText("Name and review this food") : food.name) {
+                        NavigationLink {
                             DinnerFoodEvidenceEditor(food: $food, currency: draft.currency, usesFreePantryStock: draft.leftoverPantryBasis != nil
                                 && draft.reviewedLeftovers.contains { $0.foodID == food.id })
+                        } label: {
+                            let name = food.name.isEmpty ? dinnerText("Name and review this food") : food.name
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(verbatim: name).font(.headline)
+                                if model.budgetVisible, let price = try? DinnerEntry.money(food.packPrice, currency: draft.currency) {
+                                    DinnerAmountRow(dinnerText("Price per pack"), value: dinnerMoney(price)).font(.subheadline)
+                                }
+                            }
                         }
                     }
                     Button(dinnerText("Add a reviewed food identity")) { draft.foods.append(DinnerFoodEvidenceDraft()) }.disabled(draft.foods.count >= 100)
+                } header: {
+                    DinnerSectionTitle(dinnerText("Food identities, stock and usable packs"), symbol: "shippingbox")
                 }
                 if pickup.pantryIsActive && canonical == nil {
-                    Section(dinnerText("Confirmed unreserved leftovers")) {
+                    Section {
                         Text(pantryText("Could not load a complete pantry. No partial availability is shown."))
+                    } header: {
+                        DinnerSectionTitle(dinnerText("Confirmed unreserved leftovers"), symbol: "refrigerator")
                     }
                 }
                 if !lots.isEmpty {
-                    Section(dinnerText("Confirmed unreserved leftovers")) {
+                    Section {
                         ForEach(lots) { lot in
-                            Text("\(lot.name) · \(dinnerQuantity(lot.usable)) · \(lot.confirmedAt.formatted())")
-                            Picker(dinnerText("Reviewed food identity"), selection: $leftoverChoices[lot.id]) {
-                                Text(dinnerText("Do not use this lot")).tag(UUID?.none)
-                                ForEach(draft.foods) { food in Text(food.name).tag(Optional(food.id)) }
+                            VStack(alignment: .leading, spacing: 6) {
+                                DinnerAmountRow(lot.name, value: dinnerQuantity(lot.usable)).font(.headline)
+                                Text(lot.confirmedAt.formatted()).font(.footnote).foregroundStyle(Theme.secondary)
+                                Picker(dinnerText("Reviewed food identity"), selection: $leftoverChoices[lot.id]) {
+                                    Text(dinnerText("Do not use this lot")).tag(UUID?.none)
+                                    ForEach(draft.foods) { food in
+                                        Text(food.name.isEmpty ? dinnerText("Unnamed food identity") : food.name).tag(Optional(food.id))
+                                    }
+                                }
                             }
                         }
                         Button(dinnerText("Use only the reviewed leftover balances")) {
@@ -203,6 +237,8 @@ struct DinnerScenarioEditor: View {
                             draft.leftoverRevision = draft.reviewedLeftovers.isEmpty || canonical != nil ? nil : currentPickup?.revision
                             draft.leftoverPantryBasis = draft.reviewedLeftovers.isEmpty ? nil : canonical?.basis
                         }
+                    } header: {
+                        DinnerSectionTitle(dinnerText("Confirmed unreserved leftovers"), symbol: "refrigerator")
                     }
                 }
                 if !draft.reviewedLeftovers.isEmpty {
@@ -210,22 +246,31 @@ struct DinnerScenarioEditor: View {
                 }
                 DinnerScenarioBasketFields(draft: $draft)
                 DinnerScenarioContextFields(draft: $draft)
-                Section(dinnerText("Preparation timing")) {
-                    TextField(dinnerText("Current plan hands-on minutes, optional"), text: $draft.currentHands)
-                    TextField(dinnerText("Current plan remaining lead minutes, optional"), text: $draft.currentLead)
+                Section {
+                    ScenarioField(dinnerText("Current plan hands-on minutes, optional"), text: $draft.currentHands)
+                    ScenarioField(dinnerText("Current plan remaining lead minutes, optional"), text: $draft.currentLead)
                     if let libraryBinding = Binding($library) {
                         ForEach(libraryBinding.candidates) { $candidate in
-                            Text(candidate.title).font(.headline)
-                            TextField(dinnerText("Candidate hands-on minutes, optional"), text: $candidate.hands)
-                            TextField(dinnerText("Candidate remaining lead minutes, optional"), text: $candidate.lead)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(candidate.title).marketJournalTitle(.headline)
+                                if let saved = model.state.acceptedDinners.first(where: { $0.id == candidate.id })?.template.leadTimeMinutes {
+                                    Text(dinnerFormat("Saved elapsed preparation: %d minutes", saved))
+                                        .font(.subheadline).monospacedDigit()
+                                }
+                            }.listRowBackground(DinnerTint.lavender)
+                            ScenarioField(dinnerText("Candidate hands-on minutes, optional"), text: $candidate.hands)
+                            ScenarioField(dinnerText("Candidate remaining lead minutes, optional"), text: $candidate.lead)
                             Toggle(dinnerText("I checked that the required advance steps are already complete"), isOn: $candidate.advanceStepsReviewed)
                         }
                     } else {
-                        TextField(dinnerText("Candidate hands-on minutes, optional"), text: $draft.candidateHands)
-                        TextField(dinnerText("Candidate remaining lead minutes, optional"), text: $draft.candidateLead)
+                        ScenarioField(dinnerText("Candidate hands-on minutes, optional"), text: $draft.candidateHands)
+                        ScenarioField(dinnerText("Candidate remaining lead minutes, optional"), text: $draft.candidateLead)
                     }
-                    TextField(dinnerText("Available minutes, optional"), text: $draft.availableMinutes)
+                    ScenarioField(dinnerText("Available minutes, optional"), text: $draft.availableMinutes)
                     Text(dinnerText("Enter the remaining elapsed preparation after any completed steps. Missing timing cannot prove a plan is feasible."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                } header: {
+                    DinnerSectionTitle(dinnerText("Preparation timing"), symbol: "timer")
                 }
                 if library == nil {
                     Section {
@@ -236,8 +281,9 @@ struct DinnerScenarioEditor: View {
             }
             DinnerFeedback(model: model)
         }.navigationTitle(dynamicTypeSize.isAccessibilitySize ? "" : dinnerText("Scenario evidence"))
-            .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .automatic)
-             .toolbar {
+            .navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar {
                 if let library, !library.candidates.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
                         Button(dinnerText("Review"), action: reviewScenarios)
@@ -256,55 +302,81 @@ struct DinnerScenarioEditor: View {
             .dinnerAccess(model, budget: true, keepsOrigin: true)
     }
 }
+/// Assumptions must still have a label once the shopper has entered a value.
+private struct ScenarioField: View {
+    let title: String
+    @Binding var text: String
+    @FocusState private var focused: Bool
+
+    init(_ title: String, text: Binding<String>) {
+        self.title = title
+        _text = text
+    }
+
+    var body: some View {
+        WorkingField(title, onTitleTap: { focused = true }) {
+            TextField(title, text: $text, prompt: Text(verbatim: ""))
+                .textFieldStyle(WorkingInputStyle())
+                .focused($focused)
+        }
+    }
+}
+
 private struct DinnerScenarioMealFields: View {
     @ObservedObject var model: DinnerFeatureModel
     @Binding var draft: DinnerScenarioDraft
     var body: some View {
-        Section(dinnerText("Same meal commitments")) {
+        Section {
             ForEach(draft.meals) { meal in
                 let fields = dinnerDraftBinding(meal, in: $draft.meals)
                 VStack(alignment: .leading, spacing: 8) {
-                    WorkingField(dinnerText("Commitment name")) {
-                        TextField(dinnerText("Commitment name"), text: fields.name, prompt: Text(verbatim: "—"))
-                    }
-                    WorkingField(dinnerText("Required portions")) {
-                        TextField(dinnerText("Required portions"), text: fields.portions, prompt: Text(verbatim: "—"))
-                    }
+                    ScenarioField(dinnerText("Commitment name"), text: fields.name)
+                    ScenarioField(dinnerText("Required portions"), text: fields.portions)
                     recipePicker(dinnerText("Current accepted recipe"), selection: fields.currentDinnerID)
                     recipePicker(dinnerText("Candidate accepted recipe"), selection: fields.candidateDinnerID)
                     Toggle(dinnerText("Protected commitment"), isOn: fields.protected)
                     Toggle(dinnerText("Assign a date"), isOn: fields.scheduled)
-                    if meal.scheduled { DatePicker(dinnerText("Dinner date"), selection: fields.date, displayedComponents: .date) }
+                    if meal.scheduled {
+                        DatePicker(dinnerText("Dinner date"), selection: fields.date, displayedComponents: .date)
+                            .environment(\.timeZone, TimeZone(identifier: draft.zone) ?? .current)
+                    }
                     Button(dinnerText("Remove commitment"), role: .destructive) { draft.meals.removeAll { $0.id == meal.id } }
+                        .buttonStyle(.borderless).frame(minHeight: 44)
                 }.padding(.vertical, 5)
             }
             Button(dinnerText("Add meal commitment")) { draft.meals.append(DinnerScenarioMealDraft()) }.disabled(draft.meals.count >= 30)
             Text(dinnerText("An unselected recipe leaves that meal unresolved. Both plans use these same portions and dates."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+        } header: {
+            DinnerSectionTitle(dinnerText("Same meal commitments"), symbol: "fork.knife")
         }
     }
     private func recipePicker(_ title: String, selection: Binding<UUID?>) -> some View {
-        Picker(title, selection: selection) {
-            Text(dinnerText("Not yet selected")).tag(UUID?.none)
-            ForEach(model.state.acceptedDinners) { dinner in Text(dinner.template.title).tag(Optional(dinner.id)) }
+        WorkingField(title) {
+            Picker(title, selection: selection) {
+                Text(dinnerText("Not yet selected")).tag(UUID?.none)
+                ForEach(model.state.acceptedDinners) { dinner in Text(dinner.template.title).tag(Optional(dinner.id)) }
+            }.labelsHidden().pickerStyle(.menu)
         }
     }
 }
 private struct DinnerScenarioBasketFields: View {
     @Binding var draft: DinnerScenarioDraft
     var body: some View {
-        Section(dinnerText("Unchanged basket costs")) {
+        Section {
             Text(dinnerText("Enter each remaining line cost after excluding the compared recipe purchases. Both plans reuse these exact lines. Review zero explicitly if a listed line is fully represented by the compared recipes."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
             ForEach($draft.baseline) { $line in
                 VStack(alignment: .leading) {
                     Text(line.name).font(.headline)
-                    TextField(dinnerFormat("Complete unchanged line cost in %@, optional", draft.currency.rawValue), text: $line.cost)
+                    ScenarioField(dinnerFormat("Complete unchanged line cost in %@, optional", draft.currency.rawValue), text: $line.cost)
                     if !draft.feeThreshold.isEmpty { Toggle(dinnerText("Counts toward the fee threshold"), isOn: $line.feeEligible) }
                 }
             }
             ForEach($draft.essentials) { $line in
                 VStack(alignment: .leading) {
-                    TextField(dinnerText("Household essential"), text: $line.name)
-                    TextField(dinnerFormat("Essential cost in %@, optional", draft.currency.rawValue), text: $line.cost)
+                    ScenarioField(dinnerText("Household essential"), text: $line.name)
+                    ScenarioField(dinnerFormat("Essential cost in %@, optional", draft.currency.rawValue), text: $line.cost)
                     if !draft.feeThreshold.isEmpty {
                         Toggle(dinnerText("Counts toward the fee threshold"), isOn: $line.feeEligible)
                     }
@@ -315,20 +387,27 @@ private struct DinnerScenarioBasketFields: View {
             }
             Toggle(dinnerText("Every other dinner, lunch, side and staple is included once"), isOn: $draft.baselineComplete)
             Toggle(dinnerText("Compared recipe purchases are excluded from these remaining line costs"), isOn: $draft.baselineExcludesComparedRecipes)
-            TextField(dinnerFormat("All checkout fees in %@, optional", draft.currency.rawValue), text: $draft.fee)
-            TextField(dinnerText("Fee waived at eligible subtotal, optional"), text: $draft.feeThreshold)
-            TextField(dinnerFormat("Tax in %@, optional", draft.currency.rawValue), text: $draft.tax)
-            TextField(dinnerFormat("Deposits in %@, optional", draft.currency.rawValue), text: $draft.deposits)
+        } header: {
+            DinnerSectionTitle(dinnerText("Unchanged basket costs"), symbol: "basket")
+        }
+        Section {
+            ScenarioField(dinnerFormat("All checkout fees in %@, optional", draft.currency.rawValue), text: $draft.fee)
+            ScenarioField(dinnerText("Fee waived at eligible subtotal, optional"), text: $draft.feeThreshold)
+            ScenarioField(dinnerFormat("Tax in %@, optional", draft.currency.rawValue), text: $draft.tax)
+            ScenarioField(dinnerFormat("Deposits in %@, optional", draft.currency.rawValue), text: $draft.deposits)
             Text(dinnerText("Enter the fixed fee or the fee below a confirmed waiver threshold. Review complex discounts separately."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+        } header: {
+            DinnerSectionTitle(dinnerText("Taxes, fees and deposits"), symbol: "receipt")
         }
     }
 }
 private struct DinnerScenarioContextFields: View {
     @Binding var draft: DinnerScenarioDraft
     var body: some View {
-        Section(dinnerText("Shared store and evidence basis")) {
-            TextField(dinnerText("Retailer name or identifier"), text: $draft.store)
-            TextField(dinnerText("Branch"), text: $draft.branch)
+        Section {
+            ScenarioField(dinnerText("Retailer name or identifier"), text: $draft.store)
+            ScenarioField(dinnerText("Branch"), text: $draft.branch)
             Picker(dinnerText("Mode"), selection: $draft.mode) {
                 Text(dinnerText("Pickup")).tag(ShoppingMode.pickup)
                 Text(dinnerText("Delivery")).tag(ShoppingMode.delivery)
@@ -338,8 +417,10 @@ private struct DinnerScenarioContextFields: View {
             DatePicker(dinnerText("Store slot"), selection: $draft.slot)
                 .environment(\.timeZone, zone)
             if zone != .current { Text(verbatim: zone.identifier) }
-            TextField(dinnerText("Evidence source"), text: $draft.source)
+            ScenarioField(dinnerText("Evidence source"), text: $draft.source)
             DatePicker(dinnerText("Observed at"), selection: $draft.observedAt)
+        } header: {
+            DinnerSectionTitle(dinnerText("Shared store and evidence basis"), symbol: "storefront")
         }
     }
 }
@@ -349,15 +430,18 @@ private struct DinnerFoodEvidenceEditor: View {
     let usesFreePantryStock: Bool
     var body: some View {
         WorkingForm {
-            Section(dinnerText("Reviewed food identity")) {
-                TextField(dinnerText("Food name"), text: $food.name)
+            Section {
+                ScenarioField(dinnerText("Food name"), text: $food.name)
                 Text(dinnerText("Use this identity only for ingredients and packs you explicitly reviewed as the same food."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            } header: {
+                DinnerSectionTitle(dinnerText("Reviewed food identity"), symbol: "magnifyingglass")
             }
             if usesFreePantryStock {
                 Text(dinnerText("This food uses confirmed free pantry stock. Its held portions are already excluded."))
             } else {
-                Section(dinnerText("Confirmed usable stock")) {
-                    TextField(dinnerText("Usable amount at home, optional"), text: $food.stockAmount)
+                Section {
+                    ScenarioField(dinnerText("Usable amount at home, optional"), text: $food.stockAmount)
                     DinnerUnitPicker(unit: $food.stockUnit)
                     Picker(dinnerText("Stock source"), selection: $food.stockSource) {
                         Text(dinnerText("Pantry")).tag(ConfirmedStockSource.pantry)
@@ -367,29 +451,38 @@ private struct DinnerFoodEvidenceEditor: View {
                     DatePicker(dinnerText("Stock confirmed at"), selection: $food.stockDate)
                     Toggle(dinnerText("I confirmed this dated usable amount"), isOn: $food.stockConfirmed)
                     Text(dinnerText("Unconfirmed stock is not allocated. No pantry quantity is guessed."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                } header: {
+                    DinnerSectionTitle(dinnerText("Confirmed usable stock"), symbol: "refrigerator")
                 }
-                Section(dinnerText("Protect needs outside this comparison")) {
-                    TextField(dinnerText("Amount reserved for other needs, optional"), text: $food.outsideAmount)
+                Section {
+                    ScenarioField(dinnerText("Amount reserved for other needs, optional"), text: $food.outsideAmount)
                     DinnerUnitPicker(unit: $food.outsideUnit)
                     Toggle(dinnerText("I reviewed all outside reservations; blank means none"), isOn: $food.outsideReservationsReviewed)
                     Text(dinnerText("Outside reservations are allocated before these dinner demands and are counted only once."))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                } header: {
+                    DinnerSectionTitle(dinnerText("Protect needs outside this comparison"), symbol: "lock")
                 }
             }
-            Section(dinnerText("One usable pack")) {
-                TextField(dinnerText("Pack description"), text: $food.packLabel)
+            Section {
+                ScenarioField(dinnerText("Pack description"), text: $food.packLabel)
                 Toggle(dinnerText("Counts toward the fee threshold"), isOn: $food.feeEligible)
-                TextField(dinnerText("Confirmed usable amount per pack, optional"), text: $food.packAmount)
+                ScenarioField(dinnerText("Confirmed usable amount per pack, optional"), text: $food.packAmount)
                 DinnerUnitPicker(unit: $food.packUnit)
                 Toggle(dinnerText("Usable pack yield reviewed"), isOn: $food.yieldReviewed)
-                TextField(dinnerFormat("Price of one pack in %@, optional", currency.rawValue), text: $food.packPrice)
+                ScenarioField(dinnerFormat("Price of one pack in %@, optional", currency.rawValue), text: $food.packPrice)
                 Picker(dinnerText("Required product availability"), selection: $food.availability) {
                     Text(dinnerText("Unknown")).tag(0)
                     Text(dinnerText("Reviewed available")).tag(1)
                     Text(dinnerText("Unavailable")).tag(2)
                 }
-                TextField(dinnerText("Maximum available packs, optional"), text: $food.maximumPacks)
+                ScenarioField(dinnerText("Maximum available packs, optional"), text: $food.maximumPacks)
                 Text(dinnerText("Use reviewed usable quantities. Bone, peel, liquid loss and cooking yield are never inferred. Incompatible units remain unresolved."))
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            } header: {
+                DinnerSectionTitle(dinnerText("One usable pack"), symbol: "shippingbox")
             }
-        }.navigationTitle(dinnerText("Food evidence"))
+        }.navigationTitle(dinnerText("Food evidence")).scrollDismissesKeyboard(.interactively)
     }
 }

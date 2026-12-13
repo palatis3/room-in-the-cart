@@ -63,6 +63,7 @@ struct ThreeDinnerBasketView: View {
     @Environment(\.advanceToDinnerApply) private var advance
     @Environment(\.closeDinnerDecision) private var close
     @Environment(\.dinnerHousehold) private var household
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var opening: ThreeDinnerBasketOpening
     @State private var started: Bool
     @State private var days: [Date]
@@ -151,17 +152,11 @@ struct ThreeDinnerBasketView: View {
     private func page<Content: View>(_ page: Step, @ViewBuilder content: () -> Content) -> some View {
         WorkingForm {
             switch page {
-            case .nights: heading("Three dinners, one basket", id: "dinner.basket.title")
+            case .nights: heading("Three dinners, one basket", id: "dinner.basket.title", page: page)
             case .groceries:
-                heading("Review groceries and prices", id: "dinner.basket.groceriesHeading")
-                    .accessibilityFocused($readingPosition, equals: .groceryHeading)
+                heading("Review groceries and prices", id: "dinner.basket.groceriesHeading", page: page)
             case .combinations:
-                heading("Dinner combinations", id: "dinner.basket.combinationsHeading")
-                    .accessibilityFocused($readingPosition, equals: .combinationsHeading)
-            }
-            if let shop = model.shop, current {
-                JournalSourceLabel(kind: .shoppingList, title: dinnerDestinationLabel(shop, in: model.workspace))
-                    .font(.subheadline).foregroundStyle(Theme.secondary)
+                heading("Dinner combinations", id: "dinner.basket.combinationsHeading", page: page)
             }
             content()
             if let message, step == page, rejectedSwap == nil { feedback(message) }
@@ -179,13 +174,32 @@ struct ThreeDinnerBasketView: View {
             .task(id: text) { readingPosition = .feedback }
     }
 
-    private func heading(_ key: String, id: String) -> some View {
-        Text(dinnerPlanText(key))
-            .marketJournalTitle(.title).accessibilityAddTraits(.isHeader)
-            .fixedSize(horizontal: false, vertical: true)
-            .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
-            .listRowBackground(Color.clear)
-            .accessibilityIdentifier(id)
+    private func heading(_ key: String, id: String, page: Step? = nil) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                if let page {
+                    Text(dinnerFormat("Step %lld of 3", Int64(page.rawValue + 1)))
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
+                }
+                let title = Text(dinnerPlanText(key)).marketJournalTitle(.title2)
+                    .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier(id)
+                switch page {
+                case .groceries: title.accessibilityFocused($readingPosition, equals: .groceryHeading)
+                case .combinations: title.accessibilityFocused($readingPosition, equals: .combinationsHeading)
+                default: title
+                }
+                if page != nil, let shop = model.shop, current {
+                    JournalSourceLabel(kind: .shoppingList, title: dinnerDestinationLabel(shop, in: model.workspace))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            if !typeSize.isAccessibilitySize {
+                DinnerPear(page == .groceries ? .math : page == .combinations ? .basket : .date,
+                           size: 68, acknowledgement: selectedCount)
+            }
+        }
+        .dinnerPaper(page == .combinations ? DinnerTint.sage : DinnerTint.lavender)
+        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
     }
 
     private var gate: some View {
@@ -215,7 +229,7 @@ struct ThreeDinnerBasketView: View {
                             .accessibilityIdentifier("dinner.basket.benefit")
                     }
                 }
-                Section(dinnerText("Included with Free")) {
+                Section {
                     Text(dinnerText("Add one dinner at a time. You can use the same grocery list for all of them."))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -230,6 +244,8 @@ struct ThreeDinnerBasketView: View {
                         .disabled(!model.editable)
                         .accessibilityIdentifier("dinner.basket.manual")
                     }
+                } header: {
+                    DinnerSectionTitle(dinnerText("Included with Free"), symbol: "fork.knife")
                 }
                 Section {
                     Text(dinnerText("The example compares two fictional dinners. Your dates, prices and groceries stay as they are."))
@@ -241,7 +257,7 @@ struct ThreeDinnerBasketView: View {
                             MembershipDinnerSampleView(household: household)
                         }
                     }
-                } header: { Text(dinnerPlanText("Try a sample basket")) }
+                } header: { DinnerSectionTitle(dinnerPlanText("Try a sample basket"), symbol: "basket") }
                 if let household {
                     Section {
                         HouseholdDiscoveryLink(household: household, accessibilityID: "dinner.basket.membership", origin: .basket)
@@ -274,11 +290,11 @@ struct ThreeDinnerBasketView: View {
                 DinnerTemplateEditor(model: model, purpose: .reusable)
             }.disabled(!model.editable)
             manualDinner
-        } header: { Text(dinnerPlanText("Start with three saved recipes")) }
+        } header: { DinnerSectionTitle(dinnerPlanText("Start with three saved recipes"), symbol: "book") }
     }
 
     @ViewBuilder private var setup: some View {
-        Section(dinnerText("Choose three open nights")) {
+        Section {
             Text(dinnerText("Choose dates first. Then check quantities and pack prices before comparing menus."))
                 .font(.subheadline).foregroundStyle(Theme.secondary)
             ForEach(0..<3, id: \.self) { index in
@@ -286,18 +302,25 @@ struct ThreeDinnerBasketView: View {
                     .environment(\.timeZone, TimeZone(identifier: model.shop?.basis.timeZoneIdentifier ?? "") ?? .current)
                     .accessibilityIdentifier("dinner.basket.night.\(index)")
             }
+        } header: {
+            DinnerSectionTitle(dinnerText("Choose three open nights"), symbol: "calendar")
         }
-        Section(dinnerPlanText("Saved recipes")) {
+        Section {
             ForEach(recipes.prefix(3)) { dinner in
                 let duration = dinner.template.leadTimeMinutes.map { dinnerPlanFormat("%lld minutes", Int64($0)) }
-                LabeledContent(dinner.template.title, value: duration ?? dinnerPlanText("Time unknown"))
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 4) {
+                    DinnerAmountRow(dinner.template.title, value: duration ?? dinnerPlanText("Time unknown"))
+                    Text(dinnerFormat("Servings: %@", dinner.template.servings.description))
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
             }
             if recipes.count > 3 {
                 Text(dinnerFormat("Other recipes selected: %d", recipes.count - 3))
             } else if recipes.isEmpty {
                 Text(dinnerText("Select at least three different recipes below."))
             }
+        } header: {
+            DinnerSectionTitle(dinnerPlanText("Saved recipes"), symbol: "book")
         }
         Section {
             DisclosureGroup(dinnerPlanText("Time, budget and lunch portions")) {
@@ -314,7 +337,7 @@ struct ThreeDinnerBasketView: View {
             let holds = shop.contributions.filter { $0.removedAt == nil && $0.source.isProtected }
             let meals = shop.mealOccurrences.filter { $0.removedAt == nil && $0.servingGroups.contains(where: \.isProtected) }
             if !holds.isEmpty || !meals.isEmpty {
-                Section(dinnerPlanText("Existing holds")) {
+                Section {
                     ForEach(holds) { row in
                         if case .protectedNeed(let purpose) = row.source {
                             Text(dinnerPlanFormat("%@ · %@ · %@", row.productName, dinnerQuantity(row.quantity), purpose))
@@ -325,6 +348,8 @@ struct ThreeDinnerBasketView: View {
                             Text(dinnerPlanFormat("%@ · %@ · %@", meal.title, group.name, dinnerFormat("Servings: %@", group.servings.description)))
                         }
                     }
+                } header: {
+                    DinnerSectionTitle(dinnerPlanText("Existing holds"), symbol: "lock")
                 }
             }
         }
@@ -334,10 +359,11 @@ struct ThreeDinnerBasketView: View {
                     Toggle(isOn: Binding(get: { selected.contains(recipe.id) }, set: { enabled in
                         if enabled { selected.insert(recipe.id) } else { selected.remove(recipe.id) }
                     })) {
-                        VStack(alignment: .leading) {
-                            Text(recipe.template.title)
-                            Text(recipe.template.leadTimeMinutes.map { dinnerPlanFormat("%lld minutes", Int64($0)) } ?? dinnerPlanText("Time unknown")).font(.caption)
-                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(recipe.template.title).font(.headline)
+                            Text(dinnerFormat("Servings: %@", recipe.template.servings.description))
+                            Text(recipe.template.leadTimeMinutes.map { dinnerPlanFormat("%lld minutes", Int64($0)) } ?? dinnerPlanText("Time unknown"))
+                        }.font(.subheadline).monospacedDigit()
                     }.disabled(!selected.contains(recipe.id) && selected.count >= 12)
                 }
             }
@@ -368,22 +394,27 @@ struct ThreeDinnerBasketView: View {
             .accessibilityFocused($readingPosition, equals: .reviewButton)
     }
     @ViewBuilder private var evidence: some View {
-        Section { Text(dinnerPlanText("Review the current list and recipe ingredients. Combine rows only when the same product can cover each need. Enter dated pack evidence or leave the price open.")) }
+        Section {
+            Text(dinnerPlanText("Review the current list and recipe ingredients. Combine rows only when the same product can cover each need. Enter dated pack evidence or leave the price open."))
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+        }
         ForEach($groceries) { $row in
-            Section(row.label.name) {
+            Section {
                 if row.needsPriceReview {
                     Label(dinnerPlanText("The recipe selection changed. Review this grocery’s pack and price again."),
                           systemImage: "arrow.clockwise")
-                        .font(.subheadline.weight(.medium))
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Theme.warning)
                 }
-                if row.existingLine != nil { Text(dinnerPlanFormat("Already on list · %@", dinnerQuantity(row.existingQuantity))) }
+                if row.existingLine != nil {
+                    Text(dinnerPlanFormat("Already on list · %@", dinnerQuantity(row.existingQuantity)))
+                        .font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondary)
+                }
                 ForEach(row.members) { member in
-                    LabeledContent(member.recipeTitle, value: dinnerQuantity(member.quantity))
+                    DinnerAmountRow(member.recipeTitle, value: dinnerQuantity(member.quantity))
                 }
                 if !row.label.notes.isEmpty { Text(row.label.notes) }
                 if !row.label.exclusions.isEmpty { Text(dinnerPlanFormat("Exclusions · %@", row.label.exclusions.joined(separator: ", "))) }
-                let multiple = row.members.count + (row.existingLine == nil ? 0 : 1) > 1
-                if multiple {
+                if row.hasMultipleNeeds {
                     Toggle(dinnerPlanText("Use the same grocery for these needs"), isOn: $row.combine)
                         .toggleStyle(LabeledRowToggleStyle())
                         .accessibilityIdentifier("dinner.basket.combine." + row.id.uuidString)
@@ -392,7 +423,7 @@ struct ThreeDinnerBasketView: View {
                             .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
                 }
-                if !multiple || row.combine || row.existingLine != nil {
+                if row.canEnterPack {
                     if !row.priceDetailsExpanded {
                         packSummary(row)
                     }
@@ -406,6 +437,8 @@ struct ThreeDinnerBasketView: View {
                         DatePicker(dinnerPlanText("Price observed"), selection: $row.observed, in: ...Date(), displayedComponents: .date)
                     }
                 }
+            } header: {
+                Text(verbatim: row.label.name).marketJournalTitle(.title3)
             }
         }
         Button(dinnerPlanText("Find dinner combinations")) { search() }
@@ -418,9 +451,9 @@ struct ThreeDinnerBasketView: View {
         if row.price.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Text(dinnerPlanText("Price missing")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
         } else if let price = try? DinnerEntry.money(row.price, currency: row.origin.currency) {
-            LabeledContent(dinnerFormat("Price per pack in %@", row.origin.currency.rawValue), value: dinnerMoney(price))
+            DinnerAmountRow(dinnerFormat("Price per pack in %@", row.origin.currency.rawValue), value: dinnerMoney(price))
             if let pack = try? DinnerEntry.quantity(row.amount, unit: row.unit), pack.amount > .zero {
-                LabeledContent(dinnerPlanText("Usable quantity per pack"), value: dinnerQuantity(pack))
+                DinnerAmountRow(dinnerPlanText("Usable quantity per pack"), value: dinnerQuantity(pack))
             } else {
                 Text(dinnerText("Enter a usable pack size to estimate this grocery.")).foregroundStyle(Theme.warning)
             }
@@ -444,23 +477,31 @@ struct ThreeDinnerBasketView: View {
             Button(dinnerPlanText("Change nights or recipes")) { open(.nights) }
         }
         ForEach(Array(plans.enumerated()), id: \.offset) { offset, plan in
-            Section(dinnerPlanFormat("Option %lld", Int64(offset + 1))) {
+            Section {
                 ForEach(Array(plan.meals.enumerated()), id: \.offset) { index, meal in
-                    VStack(alignment: .leading) {
-                        VStack(alignment: .leading) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: 5) {
                             Text(days[index], style: .date)
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.action)
                                 .environment(\.timeZone, TimeZone(identifier: model.shop?.basis.timeZoneIdentifier ?? "") ?? .current)
-                            Text(meal.template.title).font(.headline)
+                            Text(meal.template.title).marketJournalTitle(.title3)
+                            Text(dinnerFormat("Servings: %@", meal.template.servings.description))
+                                .font(.subheadline).monospacedDigit()
                             ForEach(meal.template.servingGroups.filter(\.isProtected)) { group in
                                 Text(dinnerProtectedServings(group))
+                                    .font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
                             }
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("dinner.basket.meal." + meal.id.uuidString)
-                        Button(dinnerPlanText("Swap this meal")) {
+                        Button {
                             var pins: [Int: UUID] = [:]
                             for (i, keep) in plan.meals.enumerated() where i != index { pins[i] = keep.id }
                             search(pins: pins, exclude: [meal.id])
+                        } label: {
+                            Label(dinnerPlanText("Swap this meal"), systemImage: "arrow.left.arrow.right")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(minHeight: 44).contentShape(Rectangle())
                         }.buttonStyle(.borderless)
                             .accessibilityLabel(dinnerPlanFormat("Swap %@", meal.template.title))
                         if rejectedSwap == meal.id, let message { feedback(message) }
@@ -470,14 +511,18 @@ struct ThreeDinnerBasketView: View {
                 switch plan.priceCoverage {
                 case .unpriced:
                     Text(dinnerPlanText("No groceries priced yet")).font(.headline)
+                        .listRowBackground(DinnerTint.honey)
                         .accessibilityIdentifier("dinner.basket.priceCoverage")
                     Text(dinnerPlanText("A pack price and usable quantity are needed to estimate the basket."))
                 case .partial(let known, let missing):
                     Text(dinnerPlanFormat("Known grocery subtotal · %@", dinnerMoney(known))).marketJournalTitle(.title2)
+                        .monospacedDigit().listRowBackground(DinnerTint.honey)
                         .accessibilityIdentifier("dinner.basket.priceCoverage")
-                    Text(dinnerPlanFormat("Unpriced groceries: %lld. The total is uncertain.", Int64(missing))).accessibilityIdentifier("dinner.basket.missing")
+                    Text(dinnerPlanFormat("Unpriced groceries: %lld. The total is uncertain.", Int64(missing)))
+                        .foregroundStyle(Theme.warning).accessibilityIdentifier("dinner.basket.missing")
                 case .complete(let subtotal):
                     Text(dinnerPlanFormat("Estimated grocery subtotal · %@", dinnerMoney(subtotal))).marketJournalTitle(.title2)
+                        .monospacedDigit().listRowBackground(DinnerTint.sage)
                         .accessibilityIdentifier("dinner.basket.priceCoverage")
                 }
                 if case .partial = plan.priceCoverage {
@@ -491,20 +536,24 @@ struct ThreeDinnerBasketView: View {
                 Text(dinnerPlanText("Grocery estimate before tax, fees and stock deductions.")).font(.footnote)
                 DisclosureGroup(dinnerPlanText("Groceries and price sources")) {
                     ForEach(plan.lines) { line in
-                        VStack(alignment: .leading) {
-                            Text(line.food.name).bold()
-                            if !line.recipes.isEmpty { Text(line.recipes.joined(separator: " · ")) }
+                        VStack(alignment: .leading, spacing: 5) {
+                            DinnerAmountRow(line.food.name, value: line.cost.map { dinnerMoney($0) } ?? dinnerPlanText("Unpriced"))
+                                .font(.headline)
+                            if !line.recipes.isEmpty {
+                                Text(line.recipes.joined(separator: " · ")).foregroundStyle(Theme.secondary)
+                            }
                             if let count = line.packs, let offer = line.food.offer {
                                 Text(dinnerPlanFormat("Whole packs: %lld", count))
                                 if let size = offer.usableQuantity, let price = offer.price {
                                     Text(dinnerPlanFormat("%@ per pack · %@", dinnerQuantity(size), dinnerMoney(price)))
                                 }
                             }
-                            Text(line.cost.map { dinnerMoney($0) } ?? dinnerPlanText("Unpriced"))
                             if let source = line.food.source, !source.isEmpty, let date = line.food.observedAt {
-                                Text(source); Text(date, style: .date)
+                                Text(source).foregroundStyle(Theme.secondary)
+                                Text(date, style: .date).foregroundStyle(Theme.secondary)
                             }
-                        }.accessibilityElement(children: .combine)
+                        }.font(.subheadline).monospacedDigit().padding(.vertical, 4)
+                            .accessibilityElement(children: .combine)
                     }
                 }
                 Button(dinnerPlanText("Review adding these dinners")) {
@@ -516,16 +565,18 @@ struct ThreeDinnerBasketView: View {
                     } catch { model.report(error) }
                 }.buttonStyle(PrimaryAction()).disabled(!model.editable)
                     .accessibilityIdentifier("dinner.basket.reviewDinners")
+            } header: {
+                DinnerSectionTitle(dinnerPlanFormat("Option %lld", Int64(offset + 1)), symbol: "calendar")
             }
         }
         Button(dinnerPlanText("Back to grocery review")) { open(.groceries) }
             .accessibilityIdentifier("dinner.basket.backToGroceries")
     }
     private func labeledField(_ label: String, text: Binding<String>, keyboard: UIKeyboardType, rowID: UUID? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.subheadline).accessibilityHidden(true)
+        let focus = (rowID?.uuidString ?? "") + label
+        return WorkingField(label, onTitleTap: { field = focus }) {
             TextField(label, text: text, prompt: Text(verbatim: ""))
-                .focused($field, equals: (rowID?.uuidString ?? "") + label)
+                .focused($field, equals: focus)
                 .keyboardType(keyboard)
                 .textFieldStyle(WorkingInputStyle())
         }
