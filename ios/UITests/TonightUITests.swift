@@ -486,7 +486,10 @@ import XCTest
         XCTAssertTrue(editor.waitForNonExistence(timeout: 8))
         openDinnerRecipeSource()
         XCTAssertTrue(servings.waitForExistence(timeout: 8))
-        XCTAssertEqual(servings.value as? String ?? "", "")
+        // XCTest can expose the visible example as the value of an empty field.
+        let reopenedServings = servings.value as? String ?? ""
+        XCTAssertTrue(reopenedServings.isEmpty || reopenedServings == "e.g. 2",
+                      "Discarding the draft must clear the entered servings, found \(reopenedServings)")
         reveal(ingredient)
         XCTAssertEqual(ingredient.value as? String ?? "", "")
         tap(cancel)
