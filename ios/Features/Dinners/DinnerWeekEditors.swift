@@ -892,13 +892,18 @@ struct DinnerReservationView: View {
 
     var body: some View {
         if let initialEditor, model.editorIdentity == initialEditor {
-            form
+            ScrollViewReader { scroll in form(scroll) }
         } else {
             Text(dinnerText("Planning access changed or expired. Reconnect and review again.")).padding()
         }
     }
 
-    private var form: some View {
+    private func advance(to target: Field, using scroll: ScrollViewProxy) {
+        scroll.scrollTo(target, anchor: .center)
+        field = target
+    }
+
+    private func form(_ scroll: ScrollViewProxy) -> some View {
         WorkingForm {
             Section {
                 if let shop = model.shop {
@@ -917,23 +922,29 @@ struct DinnerReservationView: View {
             }
             Section {
                 WorkingField(dinnerText("Food name")) {
-                    TextField(dinnerText("Food name"), text: $name).focused($field, equals: .food).textFieldStyle(WorkingInputStyle())
+                    TextField(dinnerText("Food name"), text: $name).focused($field, equals: .food)
+                        .submitLabel(.next).onSubmit { advance(to: .amount, using: scroll) }.textFieldStyle(WorkingInputStyle())
                 }
                 .contentShape(Rectangle())
                 .simultaneousGesture(TapGesture().onEnded { field = .food })
+                .id(Field.food)
                 WorkingField(dinnerText("Protected amount")) {
                     TextField(dinnerText("Protected amount"), text: $amount).focused($field, equals: .amount)
+                        .submitLabel(.next).onSubmit { advance(to: .purpose, using: scroll) }
                         .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .textFieldStyle(WorkingInputStyle())
                 }
                 .contentShape(Rectangle())
                 .simultaneousGesture(TapGesture().onEnded { field = .amount })
+                .id(Field.amount)
                 DinnerUnitPicker(unit: $unit)
                 WorkingField(dinnerText("Purpose, such as lunch")) {
-                    TextField(dinnerText("Purpose, such as lunch"), text: $purpose).focused($field, equals: .purpose).textFieldStyle(WorkingInputStyle())
+                    TextField(dinnerText("Purpose, such as lunch"), text: $purpose).focused($field, equals: .purpose)
+                        .submitLabel(.done).onSubmit { field = nil }.textFieldStyle(WorkingInputStyle())
                 }
                 .contentShape(Rectangle())
                 .simultaneousGesture(TapGesture().onEnded { field = .purpose })
+                .id(Field.purpose)
                 Toggle(dinnerText("Assign a date"), isOn: $scheduled)
                 if scheduled {
                     DatePicker(dinnerText("Needed date"), selection: $date, displayedComponents: .date)
@@ -952,7 +963,30 @@ struct DinnerReservationView: View {
             }
             DinnerFeedback(model: model)
         }.navigationTitle(dinnerText("Protect food")).dinnerAccess(model, keepsOrigin: true)
-            .keyboardDoneAction(visible: field != nil, title: dinnerText("Done"), identifier: "dinnerReservationKeyboardDone") { field = nil }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let active = field {
+                    HStack {
+                        if active != .purpose {
+                            Button { advance(to: active == .food ? .amount : .purpose, using: scroll) } label: {
+                                ViewThatFits(in: .horizontal) {
+                                    Text(tonightText("Next")).fixedSize()
+                                    Image(systemName: "arrow.forward")
+                                }.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(tonightText("Next"))
+                            .accessibilityIdentifier("dinnerReservationKeyboardNext")
+                        }
+                        Spacer()
+                        Button { field = nil } label: {
+                            Text(dinnerText("Done")).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("dinnerReservationKeyboardDone")
+                    }
+                    .font(.body.weight(.semibold))
+                    .padding(.horizontal)
+                    .background(.bar)
+                }
+            }
             .dinnerApplyPresentation(model, presented: $showPreview)
     }
 }

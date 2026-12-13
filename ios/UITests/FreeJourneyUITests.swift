@@ -6274,7 +6274,14 @@ import XCTest
         for (label, value) in [("Food name", "Fictional original lunch"), ("Protected amount", "2"),
                                ("Purpose, such as lunch", "Original pickup only")] {
             let field = app.textFields[label]
-            tap(field)
+            if label == "Food name" {
+                tap(field)
+            } else {
+                let next = app.buttons["dinnerReservationKeyboardNext"]
+                XCTAssertTrue(next.wait(for: \.isHittable, toEqual: true, timeout: 5))
+                next.tap()
+                XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            }
             field.typeText(value)
             XCTAssertEqual(field.value as? String, value, label)
         }
