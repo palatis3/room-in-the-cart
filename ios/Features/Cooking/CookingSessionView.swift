@@ -110,7 +110,7 @@ import SwiftUI
                     if !ingredients.isEmpty {
                         Section(linked.isEmpty ? recordsText("All recipe ingredients") : recordsText("Ingredients for this step")) {
                             if linked.isEmpty, step != nil {
-                                Text(recordsText("This step has no reviewed ingredient links. Use the original wording below."))
+                                Text(dinnerText("No ingredients are linked to this step. Check the full recipe list below."))
                                     .font(.body).foregroundStyle(Theme.secondary)
                             }
                             ForEach(linked.isEmpty ? Array(ingredients.indices) : linked, id: \.self) { position in

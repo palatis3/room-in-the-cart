@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "No ingredients are linked to this step. Check the full recipe list below.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "No ingredients are linked to this step. Check the full recipe list below."}}, "es": {"stringUnit": {"state": "translated", "value": "Este paso no tiene ingredientes vinculados. Consulta la lista completa de la receta a continuación."}}}},
     "Jump to a day": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Jump to a day"}}, "es": {"stringUnit": {"state": "translated", "value": "Ir a un día"}}}},
     "Start a list now and choose dinners later.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Start a list now and choose dinners later."}}, "es": {"stringUnit": {"state": "translated", "value": "Empieza una lista y elige las cenas después."}}}},
     "Compare dinner costs": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Compare dinner costs"}}, "es": {"stringUnit": {"state": "translated", "value": "Comparar costos de cenas"}}}},

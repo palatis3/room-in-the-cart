@@ -535,7 +535,10 @@ struct DinnerWorkspaceView<SaveStatus: View>: View {
                 HStack {
                     Text(dinnerText("This week")).marketJournalTitle(.title3).foregroundStyle(Theme.ink).fixedSize()
                     Spacer()
-                    Label(dinnerText("View week"), systemImage: "chevron.forward").font(.subheadline.bold()).fixedSize()
+                    HStack(spacing: 5) {
+                        Text(dinnerText("View week"))
+                        Image(systemName: "chevron.forward").accessibilityHidden(true)
+                    }.font(.subheadline.bold()).fixedSize()
                 }
                 HStack(spacing: 6) {
                     Text(dinnerText("View the week")).font(.headline).fixedSize(horizontal: false, vertical: true)
